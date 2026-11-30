@@ -74,3 +74,32 @@ def test_setup_database_before_the_event_store_is_built_skips_it():
     domain._infrastructure.setup_database()
 
     assert domain.event_store._adapter is None
+
+
+@pytest.mark.sqlite
+@pytest.mark.no_test_domain
+def test_drop_database_drops_the_event_store_before_the_databases(
+    tmp_path, monkeypatch
+):
+    domain = Domain(name="DropOrder")
+    domain.config["event_store"] = {
+        "provider": "sql",
+        "database_uri": sqlite_uri(tmp_path),
+    }
+    domain.init(traverse=False)
+    calls = []
+    store = domain.event_store._adapter
+    provider = domain.databases["default"]
+    for name, target in (("event store", store), ("default", provider)):
+        original = target.drop_schema
+        monkeypatch.setattr(
+            target,
+            "drop_schema",
+            lambda name=name, original=original: (calls.append(name), original()),
+        )
+
+    with domain.domain_context():
+        domain.drop_database()
+    store.close()
+
+    assert calls == ["event store", "default"]

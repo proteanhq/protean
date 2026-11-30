@@ -11,11 +11,15 @@ from sqlalchemy import (
     Index,
     Integer,
     MetaData,
+    Sequence,
     Table,
     Text,
     UniqueConstraint,
 )
+from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.engine import Dialect
+from sqlalchemy.schema import CreateIndex, CreateSequence, CreateTable, DDLElement
 
 # ``JSONB`` on PostgreSQL, ``JSON`` elsewhere. A Python ``None`` is stored as SQL
 # ``NULL``, not the JSON value ``null``.
@@ -28,6 +32,12 @@ _GLOBAL_POSITION = BigInteger().with_variant(Integer(), "sqlite")
 # The name of the unique constraint a stale write breaks. The store maps a
 # violation of it, and only it, to ``ExpectedVersionError``.
 STREAM_POSITION_CONSTRAINT = "uq_messages_stream_position"
+
+# The databases ``render_ddl`` compiles for.
+DDL_DIALECTS: dict[str, type[Dialect]] = {
+    "postgresql": postgresql.dialect,
+    "sqlite": sqlite.dialect,
+}
 
 
 def build_tables(metadata: MetaData) -> tuple[Table, Table]:
@@ -76,3 +86,51 @@ def build_tables(metadata: MetaData) -> tuple[Table, Table]:
         Column("time", DateTime(timezone=True), nullable=False),
     )
     return messages, snapshots
+
+
+def render_ddl(dialect_name: str, schema: str | None) -> list[str]:
+    """Return the statements that create the two tables in ``schema``.
+
+    ``dialect_name`` is a key of ``DDL_DIALECTS``. The list holds a
+    ``CREATE SEQUENCE`` for each sequence a column uses that ``CREATE TABLE``
+    does not create, on PostgreSQL only, then a ``CREATE TABLE`` for
+    ``messages`` and for ``snapshots``, then a ``CREATE INDEX`` for each of
+    their indexes. Each statement ends with ``;``. Rendering connects to no
+    database.
+
+    Raises:
+        KeyError: ``dialect_name`` is not a key of ``DDL_DIALECTS``.
+    """
+    dialect = DDL_DIALECTS[dialect_name]()
+    tables = build_tables(MetaData(schema=schema))
+    statements: list[DDLElement] = []
+    if dialect_name == "postgresql":
+        statements.extend(CreateSequence(seq) for seq in _sequences(tables))
+    statements.extend(CreateTable(table) for table in tables)
+    statements.extend(
+        CreateIndex(index)
+        for table in tables
+        for index in sorted(table.indexes, key=lambda index: str(index.name))
+    )
+    return [_statement_text(stmt, dialect) for stmt in statements]
+
+
+def _statement_text(statement: DDLElement, dialect: Dialect) -> str:
+    """Return ``statement`` compiled for ``dialect``, ending with ``;``."""
+    # SQLAlchemy ends each column line of a ``CREATE TABLE`` with a space.
+    lines = str(statement.compile(dialect=dialect)).strip().splitlines()
+    return "\n".join(line.rstrip() for line in lines) + ";"
+
+
+def _sequences(tables: tuple[Table, ...]) -> list[Sequence]:
+    """Return the sequences the columns of ``tables`` take their default from.
+
+    An ``Identity`` column is not in the list: ``CREATE TABLE`` creates its
+    sequence.
+    """
+    return [
+        column.default
+        for table in tables
+        for column in table.columns
+        if isinstance(column.default, Sequence)
+    ]

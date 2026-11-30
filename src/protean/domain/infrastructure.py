@@ -216,12 +216,13 @@ class InfrastructureManager:
         """Drop all database tables for managed providers.
 
         Databases with ``managed = false`` are skipped. An event store that
-        declares ``SCHEMA_MANAGEMENT`` drops its tables too.
+        declares ``SCHEMA_MANAGEMENT`` drops its tables first, which deletes
+        every stored event.
         """
+        store = self._schema_managing_event_store()
+        if store is not None:
+            store.drop_schema()
         for provider in self._domain.databases.values():
             if not provider.managed:
                 continue
             provider.drop_schema()
-        store = self._schema_managing_event_store()
-        if store is not None:
-            store.drop_schema()

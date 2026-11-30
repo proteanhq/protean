@@ -1,4 +1,4 @@
-"""CLI commands that check the event store and manage its dead-letter queue."""
+"""CLI commands that check the event store, print its DDL and manage its dead-letter queue."""
 
 from __future__ import annotations
 
@@ -6,7 +6,8 @@ import asyncio
 import json
 from collections.abc import Iterator
 from contextlib import contextmanager
-from typing import TYPE_CHECKING, Annotated, Any, NoReturn
+from enum import StrEnum
+from typing import TYPE_CHECKING, Annotated, Any, NoReturn, cast
 
 import typer
 from rich import print
@@ -23,6 +24,7 @@ from protean.exceptions import ConfigurationError
 from protean.utils.dlq import collect_failed_streams, exhausted_records
 
 if TYPE_CHECKING:
+    from protean.adapters.event_store.sql.store import SqlEventStore
     from protean.domain import Domain
     from protean.infra.event_store import EventStore
     from protean.server.engine import Engine
@@ -40,6 +42,71 @@ app.add_typer(dlq_app, name="dlq")
 @app.callback()
 def callback() -> None:
     """Inspect and maintain the event store."""
+
+
+class DdlDialect(StrEnum):
+    """A database ``protean eventstore ddl`` compiles for."""
+
+    SQLITE = "sqlite"
+    POSTGRESQL = "postgresql"
+
+
+def _require_sql_store(domain: Domain, command: str) -> SqlEventStore:
+    """Return the domain's SQL event store, or exit ``EXIT_USAGE``.
+
+    Call it inside the domain's context.
+    """
+    provider = domain.config["event_store"]["provider"]
+    if provider != "sql":
+        emit_usage_error(
+            as_json=False,
+            message=(
+                f"`protean eventstore {command}` applies to the 'sql' event store "
+                f"provider only. This domain's event store uses provider "
+                f"'{provider}'."
+            ),
+        )
+    return cast("SqlEventStore", domain.event_store._require_adapter())
+
+
+@app.command()
+@handle_cli_exceptions("eventstore ddl")
+def ddl(
+    domain: Annotated[str, typer.Option(help="Domain module path")] = ".",
+    dialect: Annotated[
+        DdlDialect | None,
+        typer.Option(help="Database to compile for. Defaults to the store's."),
+    ] = None,
+    schema: Annotated[
+        str | None,
+        typer.Option(help="PostgreSQL schema of the tables. Defaults to the store's."),
+    ] = None,
+) -> None:
+    """Print the SQL statements that create the SQL event store's tables.
+
+    Prints ``CREATE TABLE`` for ``messages`` and ``snapshots`` and
+    ``CREATE INDEX`` for their indexes, compiled for the store's database and
+    schema, and runs none of them. Exits 2 when the event store is not the
+    ``sql`` provider, or when ``--schema`` is given for SQLite.
+    """
+    derived_domain = load_domain(domain)
+    with derived_domain.domain_context():
+        store = _require_sql_store(derived_domain, "ddl")
+        dialect_name = dialect.value if dialect is not None else store._backend
+        if dialect_name == DdlDialect.SQLITE and schema is not None:
+            emit_usage_error(
+                as_json=False,
+                message="SQLite has no schemas. Remove --schema, or pass "
+                "--dialect postgresql.",
+            )
+        if dialect_name == DdlDialect.POSTGRESQL and schema is None:
+            schema = store._schema
+
+    # The renderer imports SQLAlchemy, which the memory event store does not need.
+    from protean.adapters.event_store.sql.schema import render_ddl  # noqa: PLC0415
+
+    # ``typer.echo`` leaves long lines whole, so the output stays valid SQL.
+    typer.echo("\n\n".join(render_ddl(dialect_name, schema)))
 
 
 @app.command()

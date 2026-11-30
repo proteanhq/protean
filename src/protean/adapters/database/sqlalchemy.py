@@ -13,7 +13,7 @@ import typing
 import uuid
 import weakref
 from abc import abstractmethod
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import UTC
 from datetime import date as _date
 from datetime import datetime as _datetime
@@ -2722,6 +2722,7 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
     _session_factory: sessionmaker[Session]
     _scoped_session_cls: scoped_session[Session]
     _database_model_classes: dict[str, type]
+    _table_sources: list[Callable[[], Iterable[Table]]]
 
     @property
     @override
@@ -2763,6 +2764,10 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
         projection, an abstract element, or an element assigned to another
         provider.
 
+        It also holds the ``messages`` and ``snapshots`` tables of a SQL event
+        store that shares this provider. A SQL event store with its own
+        ``database_uri`` keeps its tables out of it.
+
         Reading it builds the table definitions without connecting to the
         database, so it is safe to call before any table exists and after
         ``domain.drop_database()``. Call it after ``domain.init()``.
@@ -2772,7 +2777,29 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
         """
         for cls in self._owned_element_classes():
             self._register_table(cls)
+        for source in self._table_sources:
+            self._copy_tables(source())
         return self._metadata
+
+    def _add_table_source(self, source: Callable[[], Iterable[Table]]) -> None:
+        """Add ``source`` to the callables whose tables ``metadata`` lists.
+
+        ``source`` returns ``Table`` objects bound to another ``MetaData``.
+        Adding a source equal to one already added does nothing.
+        """
+        # A bound method is a new object on each attribute read, so the
+        # membership test compares with ``==``, which matches the same method
+        # of the same instance.
+        if source not in self._table_sources:
+            self._table_sources.append(source)
+
+    def _copy_tables(self, tables: Iterable[Table]) -> None:
+        """Copy each table not yet in ``self._metadata`` into it."""
+        for table in tables:
+            # A second ``to_metadata`` of one table into one ``MetaData``
+            # emits an ``SAWarning``.
+            if table.key not in self._metadata.tables:
+                table.to_metadata(self._metadata)
 
     def _owned_element_classes(self) -> list[type]:
         """Return every aggregate, entity and projection this provider owns.
@@ -2877,6 +2904,10 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
         )
 
         self._metadata = MetaData(schema=schema)
+
+        # Callables that return tables defined outside this provider, such as
+        # a shared SQL event store's, which ``metadata`` copies in.
+        self._table_sources = []
 
         self._database_model_classes: dict[str, type] = {}
 

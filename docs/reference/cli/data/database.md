@@ -44,7 +44,8 @@ domain model.
 ## `protean db drop`
 
 Drops all database tables and schema objects for every configured provider.
-With the `sql` event store, it also drops the store's tables.
+With the `sql` event store, it first drops the store's tables. That deletes
+every stored event, also when the store has its own `database_uri`.
 
 ```bash
 # Interactive — prompts for confirmation

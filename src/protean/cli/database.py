@@ -40,7 +40,10 @@ def callback() -> None:
 def setup(
     domain: Annotated[str, typer.Option(help="Domain module path")] = ".",
 ) -> None:
-    """Create all database tables (aggregates, entities, projections, outbox)."""
+    """Create all database tables (aggregates, entities, projections, outbox).
+
+    A SQL event store's tables are created too.
+    """
     derived_domain = load_domain(domain)
     with derived_domain.domain_context():
         derived_domain.setup_database()
@@ -56,9 +59,16 @@ def drop(
         bool, typer.Option("--yes", "-y", help="Skip confirmation prompt")
     ] = False,
 ) -> None:
-    """Drop all database tables."""
+    """Drop all database tables.
+
+    A SQL event store's tables are dropped too, which deletes every stored
+    event, also when the store has its own database_uri.
+    """
     if not yes:
-        confirmed = typer.confirm("This will drop all database tables. Are you sure?")
+        confirmed = typer.confirm(
+            "This will drop all database tables, including the event store's, "
+            "and delete every stored event. Are you sure?"
+        )
         if not confirmed:
             raise typer.Abort()
 
