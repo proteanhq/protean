@@ -79,19 +79,28 @@ def _call_name(call: ast.Call) -> str:
     return ""
 
 
+_Position = tuple[int, int]
+
+
+def _position(node: ast.stmt | ast.expr) -> _Position:
+    return node.lineno, node.col_offset
+
+
 class _Module:
     """The code strings in one test file, and the places that run them.
 
     A string bound to a name has the key ``NAME``, or ``scope:NAME`` inside a
-    function or class. A string written inline has the key ``scope#N``, where N
-    counts the inline code strings of that scope in source order.
+    function or class. A later code string bound to the same name in the same
+    scope adds ``@K``, where K counts those bindings in source order. A string
+    written inline has the key ``scope#N``, where N counts the inline code
+    strings of that scope in source order.
     """
 
     def __init__(self, rel: str, source: str) -> None:
         self.rel = rel
         self.tree = ast.parse(source)
         self.scopes: dict[ast.AST, str] = {}
-        self.code_names: dict[tuple[str, str], str] = {}
+        self.code_names: dict[tuple[str, str], list[tuple[_Position, str]]] = {}
         self.inline: dict[ast.AST, str] = {}
         self.methods: set[ast.AST] = set()
         self._inline_counts: dict[str, int] = {}
@@ -134,8 +143,11 @@ class _Module:
         targets = node.targets if isinstance(node, ast.Assign) else [node.target]
         for target in targets:
             if isinstance(target, ast.Name):
+                bindings = self.code_names.setdefault((scope, target.id), [])
                 key = f"{scope}:{target.id}" if scope else target.id
-                self.code_names[(scope, target.id)] = key
+                if bindings:
+                    key = f"{key}@{len(bindings) + 1}"
+                bindings.append((_position(node), key))
         return True
 
     def _index_targets(self, node: ast.Assign | ast.AnnAssign, scope: str) -> None:
@@ -150,16 +162,25 @@ class _Module:
             if sub in self.inline:
                 yield self.inline[sub]
             elif isinstance(sub, ast.Name):
-                key = self._named(sub.id, scope)
-                if key is not None:
-                    yield key
+                yield from self._named(sub, scope)
 
-    def _named(self, name: str, scope: str) -> str | None:
+    def _named(self, use: ast.Name, scope: str) -> list[str]:
+        """Return the keys of the code strings that ``use`` can read.
+
+        In its own scope a name reads the bindings before it, or every binding
+        when none comes before, as in a loop. From an enclosing scope it reads
+        every binding.
+        """
         for owner in _enclosing(scope):
-            key = self.code_names.get((owner, name))
-            if key is not None:
-                return key
-        return None
+            bindings = self.code_names.get((owner, use.id))
+            if not bindings:
+                continue
+            keys = [key for _, key in bindings]
+            if owner != scope:
+                return keys
+            before = [key for at, key in bindings if at < _position(use)]
+            return before or keys
+        return []
 
     def functions(
         self,
@@ -229,7 +250,7 @@ def _bound_args(call: ast.Call, sink: _Sink) -> list[ast.expr]:
 
 def _python_c_args(call: ast.Call) -> list[ast.expr]:
     """Return the items after ``-c`` in a command list that ``call`` receives."""
-    for arg in call.args:
+    for arg in [*call.args, *(kw.value for kw in call.keywords)]:
         if not isinstance(arg, ast.List | ast.Tuple):
             continue
         for index, item in enumerate(arg.elts):
@@ -407,6 +428,39 @@ def test_python_c():
     subprocess.run([sys.executable, "-c", """
 import os
 """])
+
+
+def test_python_c_by_keyword():
+    subprocess.run(args=[sys.executable, "-c", """
+import os
+"""])
+'''
+
+REASSIGNED = '''
+def test_it():
+    source = """
+import os
+"""
+    exec(source)
+    source = """
+import sys
+"""
+    exec(source)
+'''
+
+REBOUND_AFTER_USE = '''
+import ast
+
+
+def test_it():
+    src = """
+import os
+"""
+    exec(src)
+    src = """
+import sys
+"""
+    ast.parse(src)
 '''
 
 
@@ -427,4 +481,19 @@ def test_a_string_that_is_only_parsed_is_not_reported() -> None:
 
 
 def test_exec_and_python_c_are_reported() -> None:
-    assert _scan({"t.py": SINKS}) == {"t.py::SRC", "t.py::test_python_c#1"}
+    assert _scan({"t.py": SINKS}) == {
+        "t.py::SRC",
+        "t.py::test_python_c#1",
+        "t.py::test_python_c_by_keyword#1",
+    }
+
+
+def test_each_binding_of_a_reassigned_name_has_its_own_key() -> None:
+    assert _scan({"t.py": REASSIGNED}) == {
+        "t.py::test_it:source",
+        "t.py::test_it:source@2",
+    }
+
+
+def test_a_use_reads_only_the_bindings_before_it() -> None:
+    assert _scan({"t.py": REBOUND_AFTER_USE}) == {"t.py::test_it:src"}
