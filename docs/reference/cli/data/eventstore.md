@@ -135,9 +135,11 @@ The output holds a `CREATE TABLE` for each table and a `CREATE INDEX` for
 create. The `global_position` identity column creates its own sequence, so the
 tables use no such sequence.
 
-The command loads the domain the same way `verify` does, so the configured
-database must be reachable. By default it compiles for the store's database
-and uses the store's schema.
+The command loads the domain, which connects to each database in
+`databases`. When one of them is unreachable, the command exits 1. A store
+with its own `database_uri` needs no connection, so the command prints its
+statements also when that database is unreachable. By default it compiles for
+the store's database and uses the store's schema.
 
 ```bash
 protean eventstore ddl --domain=my_domain

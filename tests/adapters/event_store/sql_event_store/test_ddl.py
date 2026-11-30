@@ -1,7 +1,6 @@
 """``render_ddl`` prints the statements that create the SQL event store's tables."""
 
 from pathlib import Path
-from typing import Any
 
 import pytest
 from sqlalchemy import (
@@ -12,48 +11,34 @@ from sqlalchemy import (
     Sequence,
     Table,
     create_engine,
-    inspect,
     text,
 )
 
-from protean.adapters.event_store.sql.schema import _sequences, render_ddl
+from protean.adapters.event_store.sql.schema import (
+    _render_tables,
+    _sequences,
+    render_ddl,
+)
 from protean.adapters.event_store.sql.store import SqlEventStore
 from tests.shared import POSTGRES_URI
 
-from .conftest import PG_SCHEMA
+from .conftest import PG_SCHEMA, describe_schema
 
 DDL_SCHEMA = f"{PG_SCHEMA}_ddl"
 STORE_SCHEMA = f"{PG_SCHEMA}_store"
 
-
-def _describe(engine: Engine, schema: str | None) -> dict[str, Any]:
-    """Return what the inspector reports of ``schema``'s tables and sequences."""
-    inspector = inspect(engine)
-    tables = {}
-    for name in sorted(inspector.get_table_names(schema=schema)):
-        tables[name] = {
-            "columns": [
-                (column["name"], str(column["type"]), column["nullable"])
-                for column in inspector.get_columns(name, schema=schema)
-            ],
-            "primary_key": inspector.get_pk_constraint(name, schema=schema)[
-                "constrained_columns"
-            ],
-            "unique": sorted(
-                (constraint["name"], tuple(constraint["column_names"]))
-                for constraint in inspector.get_unique_constraints(name, schema=schema)
-            ),
-            "indexes": sorted(
-                (index["name"], tuple(index["column_names"]))
-                for index in inspector.get_indexes(name, schema=schema)
-            ),
-        }
-    sequences = (
-        sorted(inspector.get_sequence_names(schema=schema))
-        if engine.dialect.name == "postgresql"
-        else []
-    )
-    return {"tables": tables, "sequences": sequences}
+# The ``messages`` columns ADR-0048 decides, with the type PostgreSQL reports.
+MESSAGES_POSTGRESQL_COLUMNS = [
+    ("global_position", "BIGINT()"),
+    ("id", "TEXT()"),
+    ("stream_name", "TEXT()"),
+    ("category", "TEXT()"),
+    ("position", "BIGINT()"),
+    ("type", "TEXT()"),
+    ("data", "JSONB(astext_type=Text())"),
+    ("metadata", "JSONB(astext_type=Text())"),
+    ("time", "TIMESTAMP(timezone=True)"),
+]
 
 
 def _run(engine: Engine, statements: list[str]) -> None:
@@ -99,16 +84,34 @@ class TestRenderedText:
         assert "events." not in ddl
 
 
+def _counter_table(sequence: Sequence) -> Table:
+    return Table(
+        "counter",
+        MetaData(),
+        Column("value", Integer, sequence, primary_key=True),
+    )
+
+
 class TestSequences:
     def test_lists_a_sequence_a_column_takes_its_default_from(self):
         sequence = Sequence("counter_seq")
-        table = Table(
-            "counter",
-            MetaData(),
-            Column("value", Integer, sequence, primary_key=True),
+
+        assert _sequences((_counter_table(sequence),)) == [sequence]
+
+    def test_postgresql_creates_the_sequence_before_the_table(self):
+        statements = _render_tables(
+            (_counter_table(Sequence("counter_seq")),), "postgresql"
         )
 
-        assert _sequences((table,)) == [sequence]
+        assert statements[0] == "CREATE SEQUENCE counter_seq;"
+        assert statements[1].startswith("CREATE TABLE counter (")
+
+    def test_sqlite_creates_no_sequence(self):
+        statements = _render_tables(
+            (_counter_table(Sequence("counter_seq")),), "sqlite"
+        )
+
+        assert [s.split("(")[0].strip() for s in statements] == ["CREATE TABLE counter"]
 
     def test_leaves_out_the_identity_column(self):
         tables = render_ddl("postgresql", None)
@@ -128,9 +131,10 @@ def test_sqlite_ddl_creates_what_create_schema_creates(test_domain, tmp_path: Pa
         _run(ddl_engine, render_ddl("sqlite", None))
         store.create_schema()
 
-        from_ddl = _describe(ddl_engine, None)
+        from_ddl = describe_schema(ddl_engine, None)
         assert set(from_ddl["tables"]) == {"messages", "snapshots"}
-        assert from_ddl == _describe(store.get_connection(), None)
+        assert from_ddl["tables"]["messages"]["autoincrement"] is True
+        assert from_ddl == describe_schema(store.get_connection(), None)
     finally:
         ddl_engine.dispose()
         store.close()
@@ -151,10 +155,24 @@ def test_postgresql_ddl_creates_what_create_schema_creates(test_domain):
         _run(engine, render_ddl("postgresql", DDL_SCHEMA))
         store.create_schema()
 
-        from_ddl = _describe(engine, DDL_SCHEMA)
+        from_ddl = describe_schema(engine, DDL_SCHEMA)
         assert set(from_ddl["tables"]) == {"messages", "snapshots"}
         assert from_ddl["sequences"] == ["messages_global_position_seq"]
-        assert from_ddl == _describe(engine, STORE_SCHEMA)
+        messages = from_ddl["tables"]["messages"]
+        assert [(column[0], column[1]) for column in messages["columns"]] == (
+            MESSAGES_POSTGRESQL_COLUMNS
+        )
+        assert messages["columns"][0][4]["start"] == 1
+        assert messages["indexes"] == [
+            (
+                "ix_messages_category_global_position",
+                ("category", "global_position"),
+                False,
+            ),
+            ("uq_messages_id", ("id",), True),
+            ("uq_messages_stream_position", ("stream_name", "position"), True),
+        ]
+        assert from_ddl == describe_schema(engine, STORE_SCHEMA)
     finally:
         store.close()
         with engine.begin() as conn:

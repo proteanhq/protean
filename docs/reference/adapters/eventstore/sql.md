@@ -181,10 +181,11 @@ Create the tables once before the first write. A write to a database without
 the tables fails. `protean db drop` deletes every stored event, also when the
 store has its own `database_uri`.
 
-Protean does not change a production database. To create the tables there,
-print their SQL with
+Run `protean db setup` in development and tests only. Protean leaves the
+schema of a production database to your database tooling. To create the
+tables there, print their SQL with
 [`protean eventstore ddl`](../../cli/data/eventstore.md#protean-eventstore-ddl)
-and apply it with your database tooling:
+and apply it with that tooling:
 
 ```bash
 protean eventstore ddl --domain=my_domain > event_store.sql

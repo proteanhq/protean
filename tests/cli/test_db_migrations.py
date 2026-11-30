@@ -90,6 +90,16 @@ class Ledger:
 """
 
 
+PRODUCT_WITH_SHARED_EVENT_STORE = """
+domain.config["event_store"] = {"provider": "sql"}
+
+
+@domain.aggregate
+class Product:
+    name = String(max_length=50)
+"""
+
+
 def sqlite_url(path: Path) -> str:
     return f"sqlite:///{path}"
 
@@ -259,6 +269,27 @@ class TestMigrateFindsNoChange:
         assert "No changes detected; no migration written." in result.output
         assert len(project.versions()) == 1
         assert "legacy" in table_names(sqlite_url(database))
+
+
+class TestASharedSqlEventStore:
+    def test_migrate_and_upgrade_create_the_store_tables(self, project, database):
+        start_at_head(project, PRODUCT_WITH_SHARED_EVENT_STORE)
+
+        assert {"product", "messages", "snapshots"} <= table_names(sqlite_url(database))
+        assert "The database matches the table definitions." in (
+            project.run_ok("check").output
+        )
+        result = project.run_ok("migrate", "-m", "nothing")
+        assert "No changes detected; no migration written." in result.output
+
+    def test_the_migration_renders_the_json_columns_with_the_sa_prefix(self, project):
+        project.write(PRODUCT_WITH_SHARED_EVENT_STORE)
+        project.run_ok("init")
+        project.run_ok("migrate", "-m", "initial")
+
+        [initial] = project.versions()
+        source = initial.read_text(encoding="utf-8")
+        assert "postgresql.JSONB(none_as_null=True, astext_type=sa.Text())" in source
 
 
 class TestRawIndexes:

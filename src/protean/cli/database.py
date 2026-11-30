@@ -19,6 +19,7 @@ from protean.exceptions import (
     NoDomainException,
     NotSupportedError,
 )
+from protean.port.event_store import EventStoreCapabilities
 from protean.utils.domain_discovery import derive_domain
 
 if TYPE_CHECKING:
@@ -64,19 +65,31 @@ def drop(
     A SQL event store's tables are dropped too, which deletes every stored
     event, also when the store has its own database_uri.
     """
+    derived_domain = load_domain(domain)
     if not yes:
-        confirmed = typer.confirm(
-            "This will drop all database tables, including the event store's, "
-            "and delete every stored event. Are you sure?"
-        )
+        confirmed = typer.confirm(_drop_prompt(derived_domain))
         if not confirmed:
             raise typer.Abort()
 
-    derived_domain = load_domain(domain)
     with derived_domain.domain_context():
         derived_domain.drop_database()
 
     print("Database tables dropped successfully.")
+
+
+def _drop_prompt(domain: "Domain") -> str:
+    """Return the ``db drop`` confirmation, naming the stored events when
+    ``drop_database`` drops the event store's tables."""
+    store = domain.event_store._adapter
+    if (
+        store is not None
+        and EventStoreCapabilities.SCHEMA_MANAGEMENT in store.capabilities
+    ):
+        return (
+            "This will drop all database tables, including the event store's, "
+            "and delete every stored event. Are you sure?"
+        )
+    return "This will drop all database tables. Are you sure?"
 
 
 @app.command()

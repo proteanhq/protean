@@ -101,8 +101,12 @@ def render_ddl(dialect_name: str, schema: str | None) -> list[str]:
     Raises:
         KeyError: ``dialect_name`` is not a key of ``DDL_DIALECTS``.
     """
+    return _render_tables(build_tables(MetaData(schema=schema)), dialect_name)
+
+
+def _render_tables(tables: tuple[Table, ...], dialect_name: str) -> list[str]:
+    """Return the statements of ``render_ddl`` for ``tables``."""
     dialect = DDL_DIALECTS[dialect_name]()
-    tables = build_tables(MetaData(schema=schema))
     statements: list[DDLElement] = []
     if dialect_name == "postgresql":
         statements.extend(CreateSequence(seq) for seq in _sequences(tables))

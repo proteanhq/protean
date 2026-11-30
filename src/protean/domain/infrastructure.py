@@ -155,7 +155,8 @@ class InfrastructureManager:
         Delegates to each managed provider's ``create_schema()``
         which is idempotent — existing tables are left untouched.
         Databases with ``managed = false`` are skipped. An event store that
-        declares ``SCHEMA_MANAGEMENT`` creates its tables too.
+        declares ``SCHEMA_MANAGEMENT`` creates its tables too, also when it
+        shares a database with ``managed = false``.
         """
         for provider in self._domain.databases.values():
             if not provider.managed:
@@ -217,7 +218,8 @@ class InfrastructureManager:
 
         Databases with ``managed = false`` are skipped. An event store that
         declares ``SCHEMA_MANAGEMENT`` drops its tables first, which deletes
-        every stored event.
+        every stored event, also when it shares a database with
+        ``managed = false``.
         """
         store = self._schema_managing_event_store()
         if store is not None:

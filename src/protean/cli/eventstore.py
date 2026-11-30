@@ -69,6 +69,23 @@ def _require_sql_store(domain: Domain, command: str) -> SqlEventStore:
     return cast("SqlEventStore", domain.event_store._require_adapter())
 
 
+def _check_schema_option(dialect_name: str, schema: str | None) -> None:
+    """Exit ``EXIT_USAGE`` when ``--schema`` is blank or given for SQLite."""
+    if schema is None:
+        return
+    if dialect_name == DdlDialect.SQLITE:
+        emit_usage_error(
+            as_json=False,
+            message="SQLite has no schemas. Remove --schema, or pass "
+            "--dialect postgresql.",
+        )
+    if not schema.strip():
+        emit_usage_error(
+            as_json=False,
+            message="--schema needs a schema name. Remove it to use the store's.",
+        )
+
+
 @app.command()
 @handle_cli_exceptions("eventstore ddl")
 def ddl(
@@ -84,21 +101,17 @@ def ddl(
 ) -> None:
     """Print the SQL statements that create the SQL event store's tables.
 
-    Prints ``CREATE TABLE`` for ``messages`` and ``snapshots`` and
-    ``CREATE INDEX`` for their indexes, compiled for the store's database and
-    schema, and runs none of them. Exits 2 when the event store is not the
-    ``sql`` provider, or when ``--schema`` is given for SQLite.
+    Prints CREATE TABLE for messages and snapshots and CREATE INDEX for their
+    indexes, and runs none of them. The statements target the store's database
+    and schema. --dialect sets another database and --schema another
+    PostgreSQL schema. Exits 2 when the event store is not the sql provider,
+    when --schema is given for SQLite, or when --schema is blank.
     """
     derived_domain = load_domain(domain)
     with derived_domain.domain_context():
         store = _require_sql_store(derived_domain, "ddl")
         dialect_name = dialect.value if dialect is not None else store._backend
-        if dialect_name == DdlDialect.SQLITE and schema is not None:
-            emit_usage_error(
-                as_json=False,
-                message="SQLite has no schemas. Remove --schema, or pass "
-                "--dialect postgresql.",
-            )
+        _check_schema_option(dialect_name, schema)
         if dialect_name == DdlDialect.POSTGRESQL and schema is None:
             schema = store._schema
 

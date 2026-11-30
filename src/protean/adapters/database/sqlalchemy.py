@@ -7,6 +7,7 @@ import importlib
 import json
 import logging
 import pathlib
+import threading
 import time
 import types
 import typing
@@ -2712,6 +2713,10 @@ def queue_pool_stats(engine: Engine) -> PoolStats | None:
     )
 
 
+# The ``Table.info`` key that marks a table ``SADatabase._copy_tables`` copied in.
+_COPIED_TABLE = "protean_copied_table"
+
+
 class SADatabase(BaseDatabase, RawQueryDatabasePort):
     """Base database adapter for the SQLAlchemy dialects."""
 
@@ -2723,6 +2728,7 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
     _scoped_session_cls: scoped_session[Session]
     _database_model_classes: dict[str, type]
     _table_sources: list[Callable[[], Iterable[Table]]]
+    _table_copy_lock: threading.Lock
 
     @property
     @override
@@ -2774,6 +2780,10 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
 
         The returned object is the provider's own ``MetaData``, the one the
         model classes are bound to. Callers must not add or remove tables.
+
+        Raises:
+            ConfigurationError: An element table has the name of a table of the
+                SQL event store that shares this provider.
         """
         for cls in self._owned_element_classes():
             self._register_table(cls)
@@ -2794,12 +2804,29 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
             self._table_sources.append(source)
 
     def _copy_tables(self, tables: Iterable[Table]) -> None:
-        """Copy each table not yet in ``self._metadata`` into it."""
-        for table in tables:
-            # A second ``to_metadata`` of one table into one ``MetaData``
-            # emits an ``SAWarning``.
-            if table.key not in self._metadata.tables:
-                table.to_metadata(self._metadata)
+        """Copy each table not yet in ``self._metadata`` into it.
+
+        Raises:
+            ConfigurationError: An element table has the name of a table in
+                ``tables``.
+        """
+        # Two threads that pass the key check together would both copy, and
+        # the second ``to_metadata`` raises ``InvalidRequestError``.
+        with self._table_copy_lock:
+            for table in tables:
+                present = self._metadata.tables.get(table.key)
+                if present is None:
+                    copy = table.to_metadata(self._metadata)
+                    copy.info[_COPIED_TABLE] = True
+                elif not present.info.get(_COPIED_TABLE):
+                    raise ConfigurationError(
+                        f"Database '{self.name}' holds an element table named "
+                        f"'{table.key}', and the SQL event store that shares "
+                        "this database has a table of the same name. Give the "
+                        "element another `schema_name`."
+                    )
+                # A present copy stays: a second ``to_metadata`` of one table
+                # into one ``MetaData`` emits an ``SAWarning``.
 
     def _owned_element_classes(self) -> list[type]:
         """Return every aggregate, entity and projection this provider owns.
@@ -2908,6 +2935,7 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
         # Callables that return tables defined outside this provider, such as
         # a shared SQL event store's, which ``metadata`` copies in.
         self._table_sources = []
+        self._table_copy_lock = threading.Lock()
 
         self._database_model_classes: dict[str, type] = {}
 
