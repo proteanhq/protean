@@ -517,16 +517,6 @@ def test_retry_becomes_due():
 --8<-- "community/contributing/testing/008.py:recorded_time"
 ```
 
-### Keep code that a test runs in a real file
-
-Some tests need a child process: a fresh interpreter, a generated project, or a pytest session that loads a test adapter. Write the code that the child runs as a `.py` file in the repository, where ruff and mypy check it. They never check code kept in a string. A stale import in a string fails only when the test runs, and the child's output is the only error message.
-
-- An adapter or helper module that the child imports goes next to the test as a module. `tests/conformance/stale_write_event_store.py` is one.
-- Tests, a conftest or a project that a child pytest session runs go in a `project_checks/` folder next to the outer test. The folder's `conftest.py` sets `collect_ignore_glob = ["*.py"]`, so the outer session skips them. The outer test copies them in with `run_tests_in` from `tests/support/project_tests.py`. `tests/scaffold/test_generation_gap_seam.py` shows the shape.
-- Code under `docs_src/` runs through `run_example_tests` from `tests/docs/support.py`.
-
-`tests/test_no_code_in_strings.py` fails a test that writes a multi-line Python string to a file, passes it to `exec`, or runs it with `python -c`. A one-line program, such as an import check in a fresh interpreter, passes. Two kinds of string may stay strings: source that the test only parses as input to a static analyser, and source that is broken on purpose to trigger a diagnostic. Add such a string to the guard's `EXEMPT` table with its reason. `tests/code_strings_snapshot.txt` lists the strings that were in the suite when the guard was added. When you convert a string, remove its entry. The guard also fails on an entry that matches nothing.
-
 ### Extend an existing test before writing a new one
 
 Before you add a test file, look for the tests that already cover the code you changed. The test folders follow the source packages (see [Distribution](#distribution)):

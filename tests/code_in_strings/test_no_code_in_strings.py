@@ -2,8 +2,7 @@
 
 Ruff and mypy never check code inside a string, so a stale name in it fails
 only at run time, with the child's output as the only error message. The
-"Keep code that a test runs in a real file" section of
-``docs/community/contributing/testing.md`` gives the patterns to use instead.
+failure message says where to put the code instead.
 
 The guard finds every string constant under ``tests/`` that parses as a Python
 module with a top-level ``import``, ``def`` or ``class``, and that a test runs:
@@ -12,7 +11,7 @@ string through a name bound to it and through helper functions that write or
 run one of their parameters. A string reached through a loop variable or a
 container is not followed.
 
-``code_strings_snapshot.txt`` lists the strings that were on ``main`` when the
+``snapshot.txt`` lists the strings that were on ``main`` when the
 guard was added. A new string fails the guard, and a converted string must leave
 the snapshot, so the list only shrinks. ``EXEMPT`` holds strings that stay
 strings on purpose, each with its reason.
@@ -28,9 +27,10 @@ from pathlib import Path
 
 import pytest
 
-TESTS = Path(__file__).resolve().parent
+HERE = Path(__file__).resolve().parent
+TESTS = HERE.parent
 REPO_ROOT = TESTS.parent
-SNAPSHOT = TESTS / "code_strings_snapshot.txt"
+SNAPSHOT = HERE / "snapshot.txt"
 
 # Strings that stay strings on purpose, keyed like the snapshot, with the reason.
 EXEMPT: dict[str, str] = {}
@@ -336,15 +336,22 @@ def _snapshot() -> set[str]:
     return {line for line in lines if line and not line.startswith("#")}
 
 
+WHERE_CODE_GOES = """
+Write the code as a .py file instead:
+  - A module the child imports goes next to the test.
+  - Tests or a project that a child pytest session runs go in a project_checks/
+    folder next to the test, copied in with run_tests_in from
+    tests/support/project_tests.py.
+  - An example under docs_src/ runs through run_example_tests from
+    tests/docs/support.py.
+A string that must stay a string goes into EXEMPT with its reason."""
+
+
 def test_no_new_test_runs_code_from_a_string() -> None:
     new = sorted(_run_code_strings() - _snapshot() - EXEMPT.keys())
     assert not new, (
         "These tests run Python code kept in a string, which ruff and mypy never "
-        "check:\n  "
-        + "\n  ".join(new)
-        + "\nMove the code into a real .py file, as the 'Keep code that a test runs "
-        "in a real file' section of docs/community/contributing/testing.md "
-        "describes."
+        "check:\n  " + "\n  ".join(new) + WHERE_CODE_GOES
     )
 
 
@@ -352,7 +359,7 @@ def test_the_snapshot_lists_only_strings_that_remain() -> None:
     stale = sorted(_snapshot() - _run_code_strings())
     assert not stale, (
         "These snapshot entries no longer match a code string. Remove them from "
-        "tests/code_strings_snapshot.txt:\n  " + "\n  ".join(stale)
+        "tests/code_in_strings/snapshot.txt:\n  " + "\n  ".join(stale)
     )
 
 
