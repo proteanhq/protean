@@ -33,6 +33,7 @@ from tests.shared import MESSAGE_DB_URI, POSTGRES_URI, REDIS_URI
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PLUGIN = Path(__file__).parent / "conftest.py"
+REGISTER_TEST_ADAPTERS = Path(__file__).parent / "register_test_adapters.py"
 
 DATABASE_SUITE = """
 import pytest
@@ -579,84 +580,6 @@ class TestCapabilityOption:
         }
 
 
-FORGETFUL_CACHE = """
-from protean.adapters.cache.memory import MemoryCache
-from protean.port.cache import CacheCapabilities
-
-
-class ForgetfulCache(MemoryCache):
-    @property
-    def capabilities(self):
-        return CacheCapabilities.LOCAL | CacheCapabilities.DURABLE
-"""
-
-REGISTER_TEST_CACHES = """
-from protean.infra.registry import caches
-
-caches.register("forgetful", "forgetful_cache.ForgetfulCache")
-caches.register("volatile", "shared_volatile_cache.SharedVolatileCache")
-caches.register("failing_put", "failing_put_cache.FailingPutCache")
-"""
-
-FAILING_PUT_CACHE = """
-from protean.adapters.cache.memory import MemoryCache
-from protean.port.cache import CacheCapabilities
-
-
-class FailingPutCache(MemoryCache):
-    def __init__(self, name, domain, config):
-        super().__init__(name, domain, config)
-        self._closed = False
-
-    def put(self, key, value, ttl):
-        if key.startswith("durable"):
-            raise ValueError("put failed")
-        super().put(key, value, ttl)
-
-    def clear(self):
-        if self._closed:
-            raise RuntimeError("cleared after close")
-        super().clear()
-
-    def close(self):
-        self._closed = True
-
-    @property
-    def capabilities(self):
-        return CacheCapabilities.LOCAL | CacheCapabilities.DURABLE
-"""
-
-SHARED_VOLATILE_CACHE = """
-from protean.adapters.cache.memory import MemoryCache, TTLDict
-from protean.port.cache import CacheCapabilities
-
-_store = TTLDict(None)
-_open = 0
-
-
-class SharedVolatileCache(MemoryCache):
-    def __init__(self, name, domain, config):
-        global _open
-        super().__init__(name, domain, config)
-        self._db = _store
-        _open += 1
-
-    def close(self):
-        global _open
-        _open -= 1
-        if _open == 0:
-            _store.clear()
-
-    @property
-    def capabilities(self):
-        return (
-            CacheCapabilities.LOCAL
-            | CacheCapabilities.SHARED
-            | CacheCapabilities.DURABLE
-        )
-"""
-
-
 @pytest.fixture
 def cache_suite(tmp_path: Path) -> Path:
     """The real cache suite, with three memory caches that claim to be durable.
@@ -675,10 +598,7 @@ def cache_suite(tmp_path: Path) -> Path:
         root / "cache",
         ignore=shutil.ignore_patterns("__pycache__"),
     )
-    (tmp_path / "forgetful_cache.py").write_text(FORGETFUL_CACHE)
-    (tmp_path / "shared_volatile_cache.py").write_text(SHARED_VOLATILE_CACHE)
-    (tmp_path / "failing_put_cache.py").write_text(FAILING_PUT_CACHE)
-    (tmp_path / "conftest.py").write_text(REGISTER_TEST_CACHES)
+    shutil.copy(REGISTER_TEST_ADAPTERS, tmp_path / "conftest.py")
     (tmp_path / "pytest.ini").write_text("[pytest]\naddopts = --strict-markers\n")
     return tmp_path
 
@@ -769,15 +689,6 @@ class TestTheCacheSuite:
         assert errors == []
 
 
-REGISTER_STALE_WRITE_EVENT_STORE = """
-from protean.infra.registry import event_stores
-
-event_stores.register(
-    "stale_write", "tests.conformance.stale_write_event_store.StaleWriteEventStore"
-)
-"""
-
-
 @pytest.fixture
 def event_store_suite(tmp_path: Path) -> Path:
     """The real event-store suite, with a store that ignores the expected version."""
@@ -790,7 +701,7 @@ def event_store_suite(tmp_path: Path) -> Path:
         root / "event_store",
         ignore=shutil.ignore_patterns("__pycache__"),
     )
-    (tmp_path / "conftest.py").write_text(REGISTER_STALE_WRITE_EVENT_STORE)
+    shutil.copy(REGISTER_TEST_ADAPTERS, tmp_path / "conftest.py")
     (tmp_path / "pytest.ini").write_text("[pytest]\naddopts = --strict-markers\n")
     return tmp_path
 
@@ -835,15 +746,6 @@ class TestTheEventStoreSuite:
         )
 
 
-REGISTER_OUT_OF_ORDER_BROKER = """
-from protean.infra.registry import brokers
-
-brokers.register(
-    "out_of_order", "tests.conformance.out_of_order_broker.OutOfOrderBroker"
-)
-"""
-
-
 @pytest.fixture
 def broker_suite(tmp_path: Path) -> Path:
     """The real broker suite, with a broker that reverses each read."""
@@ -856,7 +758,7 @@ def broker_suite(tmp_path: Path) -> Path:
         root / "broker",
         ignore=shutil.ignore_patterns("__pycache__"),
     )
-    (tmp_path / "conftest.py").write_text(REGISTER_OUT_OF_ORDER_BROKER)
+    shutil.copy(REGISTER_TEST_ADAPTERS, tmp_path / "conftest.py")
     (tmp_path / "pytest.ini").write_text("[pytest]\naddopts = --strict-markers\n")
     return tmp_path
 
