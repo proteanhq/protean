@@ -661,14 +661,7 @@ class _FlowBuilder:
         nested block) ends the body early — nothing after it in the body runs or
         raises — so ``handler_entry`` stops accumulating there too.
         """
-        handler_entry = _copy(state)
-        after_body: _State | None = _copy(state)
-        for body_stmt in stmt.body:
-            if after_body is None:
-                break
-            after_body = self._step(body_stmt, after_body)
-            if after_body is not None:
-                handler_entry = _merge(handler_entry, after_body)
+        handler_entry, after_body = self._run_try_body(stmt.body, state)
 
         result: _State | None = (
             self._run(stmt.orelse, _copy(after_body))
@@ -694,6 +687,25 @@ class _FlowBuilder:
             )
             return self._run(stmt.finalbody, finally_entry)
         return result
+
+    def _run_try_body(
+        self, body: list[ast.stmt], state: _State
+    ) -> tuple[_State, _State | None]:
+        """Run a ``try`` body from *state*.
+
+        Returns the handler entry state, which is the union of *state* and the
+        state after each statement that ran, and the state after the body, which
+        is ``None`` when the body exits early.
+        """
+        handler_entry = _copy(state)
+        after_body: _State | None = _copy(state)
+        for body_stmt in body:
+            if after_body is None:
+                break
+            after_body = self._step(body_stmt, after_body)
+            if after_body is not None:
+                handler_entry = _merge(handler_entry, after_body)
+        return handler_entry, after_body
 
     def _step_match(self, stmt: ast.Match, state: _State, order: int) -> _State:
         """Advance across a ``match``, treating each case as a branch.

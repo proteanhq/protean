@@ -133,15 +133,7 @@ def _propagate_through_assignments(tree: ast.Module, names: set[str]) -> bool:
     """
     grew = False
     for node in ast.walk(tree):
-        if not isinstance(node, ast.Assign):
-            continue
-        source = node.value
-        origin = (
-            _root_name(source.func) if isinstance(source, ast.Call) else None
-        ) or _root_name(source)
-        if origin is None:
-            continue
-        if not any(origin == n or origin.startswith(f"{n}.") for n in names):
+        if not isinstance(node, ast.Assign) or not _derives_from(node.value, names):
             continue
         for target in node.targets:
             bound = _root_name(target)
@@ -149,6 +141,20 @@ def _propagate_through_assignments(tree: ast.Module, names: set[str]) -> bool:
                 names.add(bound)
                 grew = True
     return grew
+
+
+def _derives_from(source: ast.expr, names: set[str]) -> bool:
+    """Return whether *source* is rooted in a name in *names* or an attribute of one.
+
+    A call counts by the callee's root name, falling back to the root of the
+    whole expression.
+    """
+    origin = (
+        _root_name(source.func) if isinstance(source, ast.Call) else None
+    ) or _root_name(source)
+    if origin is None:
+        return False
+    return any(origin == n or origin.startswith(f"{n}.") for n in names)
 
 
 def _external_io_in(block: ast.AST, http_names: set[str]) -> list[tuple[str, int]]:
