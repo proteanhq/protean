@@ -57,9 +57,9 @@ def test_value_object_is_a_def_with_a_ref(example, tmp_path):
     schema = _read(tmp_path, "Order/aggregates/Order.v1.json")
 
     assert schema["properties"]["shipping_address"] == {
-        "$ref": "#/$defs/ShippingAddress"
+        "$ref": f"#/$defs/{example.__name__}.ShippingAddress"
     }
-    assert schema["$defs"]["ShippingAddress"] == {
+    assert schema["$defs"][f"{example.__name__}.ShippingAddress"] == {
         "type": "object",
         "properties": {
             "street": {"type": "string", "maxLength": 255, "minLength": 1},

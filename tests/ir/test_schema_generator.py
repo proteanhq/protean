@@ -14,6 +14,7 @@ from protean.ir.generators.schema import (
     generate_schemas,
 )
 
+from . import elements
 from .elements import (
     build_cluster_test_domain,
     build_command_event_test_domain,
@@ -28,6 +29,11 @@ from .elements import (
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+
+def _elements_fqn(name: str) -> str:
+    """Return the FQN of an element class defined in ``tests.ir.elements``."""
+    return f"{elements.__name__}.{name}"
 
 
 def _ir_for(builder_fn):
@@ -235,7 +241,7 @@ class TestRefAndDefs:
         # Optional VO field is wrapped in anyOf with null
         assert "anyOf" in p
         ref_schema = p["anyOf"][0]
-        assert ref_schema["$ref"] == "#/$defs/ShippingAddress"
+        assert ref_schema["$ref"] == f"#/$defs/{_elements_fqn('ShippingAddress')}"
         assert p["anyOf"][1] == {"type": "null"}
 
     def test_has_many_ref(self):
@@ -244,20 +250,20 @@ class TestRefAndDefs:
         assert "anyOf" in p
         array_schema = p["anyOf"][0]
         assert array_schema["type"] == "array"
-        assert array_schema["items"]["$ref"] == "#/$defs/LineItem"
+        assert array_schema["items"]["$ref"] == f"#/$defs/{_elements_fqn('LineItem')}"
 
     def test_defs_shipping_address(self):
         defs = self.schema["$defs"]
-        assert "ShippingAddress" in defs
-        sa = defs["ShippingAddress"]
+        assert _elements_fqn("ShippingAddress") in defs
+        sa = defs[_elements_fqn("ShippingAddress")]
         assert sa["type"] == "object"
         assert "street" in sa["properties"]
         assert "city" in sa["properties"]
 
     def test_defs_line_item(self):
         defs = self.schema["$defs"]
-        assert "LineItem" in defs
-        li = defs["LineItem"]
+        assert _elements_fqn("LineItem") in defs
+        li = defs[_elements_fqn("LineItem")]
         assert li["type"] == "object"
         assert "product_name" in li["properties"]
         assert "quantity" in li["properties"]
@@ -292,7 +298,7 @@ class TestHasOneRef:
         # HasOne is optional, so wrapped in anyOf with null
         p = schema["properties"]["featured"]
         assert "anyOf" in p
-        assert p["anyOf"][0]["$ref"] == "#/$defs/FeaturedItem"
+        assert p["anyOf"][0]["$ref"] == f"#/$defs/{_elements_fqn('FeaturedItem')}"
         assert p["anyOf"][1] == {"type": "null"}
 
 
@@ -667,7 +673,7 @@ class TestIntegrationDomain:
         element = _find_element(self.ir, "LineItem")
         schema = generate_element_schema(element, all_elements=flat)
         assert "$defs" in schema
-        assert "Money" in schema["$defs"]
+        assert _elements_fqn("Money") in schema["$defs"]
 
     def test_all_schemas_json_serializable(self):
         for schema in self.schemas.values():
@@ -741,7 +747,7 @@ class TestMinimalElementsAndFieldShapes:
         field = {"kind": "value_object_list", "target": "app.Money"}
         schema = _field_to_schema(field)
         assert schema["type"] == "array"
-        assert schema["items"]["$ref"] == "#/$defs/Money"
+        assert schema["items"]["$ref"] == "#/$defs/app.Money"
 
     def test_published_event_extension(self):
         """Published events get x-protean-published."""
@@ -766,5 +772,5 @@ class TestMinimalElementsAndFieldShapes:
         }
         # Should complete without RecursionError
         defs = _collect_defs(all_elements["app.A"]["fields"], all_elements)
-        assert "B" in defs
-        assert "A" in defs
+        assert "app.B" in defs
+        assert "app.A" in defs

@@ -331,9 +331,11 @@ class TestJsonSchema:
     def test_value_object_field_refers_to_the_value_object(self, flat):
         _, index = flat
         schema = generate_element_schema(index[fqn(Moved)], all_elements=index)
-        assert schema["properties"]["addr"]["anyOf"][0] == {"$ref": "#/$defs/Addr"}
-        assert schema["properties"]["home"] == {"$ref": "#/$defs/Addr"}
-        assert set(schema["$defs"]["Addr"]["properties"]) == {"city"}
+        assert schema["properties"]["addr"]["anyOf"][0] == {
+            "$ref": f"#/$defs/{fqn(Addr)}"
+        }
+        assert schema["properties"]["home"] == {"$ref": f"#/$defs/{fqn(Addr)}"}
+        assert set(schema["$defs"][fqn(Addr)]["properties"]) == {"city"}
 
 
 class TestAvro:

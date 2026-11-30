@@ -158,15 +158,16 @@ metadata in `x-protean-*` extension fields:
 
 Value objects and entities referenced by an aggregate, value objects
 referenced by a command or event, and value objects referenced by another value
-object in an aggregate's cluster, are resolved as `$defs` with `$ref` pointers:
+object in an aggregate's cluster, are resolved as `$defs` with `$ref` pointers.
+Each `$defs` key is the referenced element's fully qualified name:
 
 ```json
 {
   "properties": {
-    "shipping_address": { "$ref": "#/$defs/ShippingAddress" }
+    "shipping_address": { "$ref": "#/$defs/my_app.ordering.ShippingAddress" }
   },
   "$defs": {
-    "ShippingAddress": {
+    "my_app.ordering.ShippingAddress": {
       "type": "object",
       "properties": {
         "street": { "type": "string", "maxLength": 255, "minLength": 1 },
@@ -186,7 +187,7 @@ entry from `additionalProperties`:
 {
   "address_book": {
     "type": "object",
-    "additionalProperties": { "$ref": "#/$defs/Address" }
+    "additionalProperties": { "$ref": "#/$defs/my_app.ordering.Address" }
   }
 }
 ```
@@ -216,10 +217,12 @@ class PriceBook:
 
 ```json
 {
-  "PriceBook": {
+  "my_app.ordering.PriceBook": {
     "type": "object",
     "properties": {
-      "geo": { "anyOf": [{ "$ref": "#/$defs/Geo" }, { "type": "null" }] }
+      "geo": {
+        "anyOf": [{ "$ref": "#/$defs/my_app.ordering.Geo" }, { "type": "null" }]
+      }
     }
   }
 }

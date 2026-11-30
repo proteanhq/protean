@@ -19,6 +19,7 @@ from protean.ir.generators.schema import (
     generate_schemas,
 )
 
+from . import elements
 from .elements import (
     build_cluster_test_domain,
     build_command_event_test_domain,
@@ -168,10 +169,10 @@ class TestDeeplyNested:
         schema = generate_element_schema(element, all_elements=flat)
 
         assert "$defs" in schema
-        assert "LineItem" in schema["$defs"]
+        assert f"{elements.__name__}.LineItem" in schema["$defs"]
 
         # Money should also be in $defs (from nested resolution)
-        assert "Money" in schema["$defs"]
+        assert f"{elements.__name__}.Money" in schema["$defs"]
 
         _validate_against_meta_schema(schema)
 
