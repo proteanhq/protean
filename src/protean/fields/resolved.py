@@ -30,7 +30,7 @@ from typing_extensions import TypeForm
 
 from protean.exceptions import ValidationError
 from protean.fields.base import (
-    FieldValidatorError,
+    _FieldValidatorError,
     flatten_field_messages,
     merge_field_messages,
 )
@@ -253,7 +253,7 @@ def pydantic_errors_and_codes(
     for error in exc.errors():
         field = str(error["loc"][0]) if error["loc"] else "_entity"
         cause = error.get("ctx", {}).get("error")
-        if isinstance(cause, FieldValidatorError):
+        if isinstance(cause, _FieldValidatorError):
             merge_field_messages(errors, flatten_field_messages(field, cause.messages))
             codes.extend(cause.codes)
             continue

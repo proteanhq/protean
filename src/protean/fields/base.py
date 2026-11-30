@@ -323,7 +323,7 @@ class Field(FieldBase, FieldDescriptorMixin, metaclass=ABCMeta):
         return value
 
 
-class FieldValidatorError(ValueError):
+class _FieldValidatorError(ValueError):
     """A field validator's ``ValidationError``, re-raised as a ``ValueError``.
 
     Pydantic maps a ``ValueError`` from a field's validator to that field.

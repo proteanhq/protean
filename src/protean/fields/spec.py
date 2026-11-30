@@ -25,7 +25,7 @@ from protean.exceptions import ConfigurationError
 from protean.exceptions import ValidationError as ProteanValidationError
 from protean.fields.base import (
     EMPTY_VALUES,
-    FieldValidatorError,
+    _FieldValidatorError,
     normalize_field_renamed_from,
 )
 from protean.ir.diagnostics import DiagnosticCode
@@ -566,7 +566,7 @@ def _make_protean_validators_runner(
                 # the messages. If the validator set an error string on
                 # itself, that string replaces the messages.
                 messages = getattr(validator_fn, "error", e.messages)
-                raise FieldValidatorError(messages, e.codes) from e
+                raise _FieldValidatorError(messages, e.codes) from e
         return v
 
     return _run_protean_validators
