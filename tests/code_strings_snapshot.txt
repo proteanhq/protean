@@ -1,5 +1,5 @@
 # Tests that ran Python code kept in a string when tests/test_no_code_in_strings.py
-# arrived. Remove an entry when its string becomes a real file or an EXEMPT entry.
+# was added. Remove an entry when its string becomes a real file or an EXEMPT entry.
 # TODO(#2432): convert or exempt every entry, then delete this file.
 
 tests/adapters/database/sqlalchemy_repo/postgresql/test_db_check.py::ORDER

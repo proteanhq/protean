@@ -13,7 +13,7 @@ run one of their parameters. A string reached through a loop variable or a
 container is not followed.
 
 ``code_strings_snapshot.txt`` lists the strings that were on ``main`` when the
-guard arrived. A new string fails the guard, and a converted string must leave
+guard was added. A new string fails the guard, and a converted string must leave
 the snapshot, so the list only shrinks. ``EXEMPT`` holds strings that stay
 strings on purpose, each with its reason.
 """
