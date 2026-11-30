@@ -33,6 +33,7 @@ from tests.shared import MESSAGE_DB_URI, POSTGRES_URI, REDIS_URI
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PLUGIN = Path(__file__).parent / "conftest.py"
+REGISTER_TEST_ADAPTERS = Path(__file__).parent / "register_test_adapters.py"
 
 DATABASE_SUITE = """
 import pytest
@@ -579,27 +580,15 @@ class TestCapabilityOption:
         }
 
 
-FORGETFUL_CACHE = """
-from protean.adapters.cache.memory import MemoryCache
-from protean.port.cache import CacheCapabilities
-
-
-class ForgetfulCache(MemoryCache):
-    @property
-    def capabilities(self):
-        return CacheCapabilities.LOCAL | CacheCapabilities.DURABLE
-"""
-
-REGISTER_FORGETFUL_CACHE = """
-from protean.infra.registry import caches
-
-caches.register("forgetful", "forgetful_cache.ForgetfulCache")
-"""
-
-
 @pytest.fixture
 def cache_suite(tmp_path: Path) -> Path:
-    """The real cache suite, with a memory cache that claims to be durable."""
+    """The real cache suite, with three memory caches that claim to be durable.
+
+    ``forgetful`` gives each adapter its own store. ``volatile`` shares one
+    store across its adapters and empties it when the last adapter closes.
+    ``failing_put`` raises from ``put`` for the DURABLE test's key, and raises
+    from ``clear`` once it is closed.
+    """
     root = tmp_path / "conformance"
     root.mkdir()
     (root / "__init__.py").write_text("")
@@ -609,8 +598,7 @@ def cache_suite(tmp_path: Path) -> Path:
         root / "cache",
         ignore=shutil.ignore_patterns("__pycache__"),
     )
-    (tmp_path / "forgetful_cache.py").write_text(FORGETFUL_CACHE)
-    (tmp_path / "conftest.py").write_text(REGISTER_FORGETFUL_CACHE)
+    shutil.copy(REGISTER_TEST_ADAPTERS, tmp_path / "conftest.py")
     (tmp_path / "pytest.ini").write_text("[pytest]\naddopts = --strict-markers\n")
     return tmp_path
 
@@ -643,14 +631,62 @@ class TestTheCacheSuite:
         skipped = [reason for reason in found.values() if reason != "passed"]
         assert skipped == ["forgetful does not declare SHARED"]
 
+    def test_fails_a_cache_that_loses_its_entries_when_the_last_adapter_closes(
+        self, cache_suite
+    ):
+        result = run(
+            cache_suite,
+            "conformance/cache",
+            "--port",
+            "cache",
+            "--adapter",
+            "volatile",
+            "--adapter-config",
+            '{"TTL": 300}',
+        )
 
-REGISTER_STALE_WRITE_EVENT_STORE = """
-from protean.infra.registry import event_stores
+        assert result.returncode == 1, result.stdout + result.stderr
+        failed = [
+            line.split(" - ")[0].removeprefix("FAILED ")
+            for line in result.stdout.splitlines()
+            if line.startswith("FAILED ")
+        ]
+        durable_test = "test_an_entry_outlasts_the_adapter_that_wrote_it"
+        assert failed == [
+            f"conformance/cache/test_shared_and_durable.py::{durable_test}"
+        ]
+        shared_test = (
+            "test_a_second_adapter_from_the_same_config_reads_the_first_ones_writes"
+        )
+        assert outcomes(result)[shared_test] == "passed"
 
-event_stores.register(
-    "stale_write", "tests.conformance.stale_write_event_store.StaleWriteEventStore"
-)
-"""
+    def test_leaves_the_adapter_open_for_teardown_when_the_durable_write_raises(
+        self, cache_suite
+    ):
+        result = run(
+            cache_suite,
+            "conformance/cache",
+            "--port",
+            "cache",
+            "--adapter",
+            "failing_put",
+            "--adapter-config",
+            '{"TTL": 300}',
+        )
+
+        assert result.returncode == 1, result.stdout + result.stderr
+        failed = [
+            line.split(" - ")[0].removeprefix("FAILED ")
+            for line in result.stdout.splitlines()
+            if line.startswith("FAILED ")
+        ]
+        durable_test = "test_an_entry_outlasts_the_adapter_that_wrote_it"
+        assert failed == [
+            f"conformance/cache/test_shared_and_durable.py::{durable_test}"
+        ]
+        assert "ValueError: put failed" in result.stdout
+        errors = [line for line in result.stdout.splitlines() if "ERROR " in line]
+        assert errors == []
 
 
 @pytest.fixture
@@ -665,7 +701,7 @@ def event_store_suite(tmp_path: Path) -> Path:
         root / "event_store",
         ignore=shutil.ignore_patterns("__pycache__"),
     )
-    (tmp_path / "conftest.py").write_text(REGISTER_STALE_WRITE_EVENT_STORE)
+    shutil.copy(REGISTER_TEST_ADAPTERS, tmp_path / "conftest.py")
     (tmp_path / "pytest.ini").write_text("[pytest]\naddopts = --strict-markers\n")
     return tmp_path
 
@@ -710,15 +746,6 @@ class TestTheEventStoreSuite:
         )
 
 
-REGISTER_OUT_OF_ORDER_BROKER = """
-from protean.infra.registry import brokers
-
-brokers.register(
-    "out_of_order", "tests.conformance.out_of_order_broker.OutOfOrderBroker"
-)
-"""
-
-
 @pytest.fixture
 def broker_suite(tmp_path: Path) -> Path:
     """The real broker suite, with a broker that reverses each read."""
@@ -731,7 +758,7 @@ def broker_suite(tmp_path: Path) -> Path:
         root / "broker",
         ignore=shutil.ignore_patterns("__pycache__"),
     )
-    (tmp_path / "conftest.py").write_text(REGISTER_OUT_OF_ORDER_BROKER)
+    shutil.copy(REGISTER_TEST_ADAPTERS, tmp_path / "conftest.py")
     (tmp_path / "pytest.ini").write_text("[pytest]\naddopts = --strict-markers\n")
     return tmp_path
 
