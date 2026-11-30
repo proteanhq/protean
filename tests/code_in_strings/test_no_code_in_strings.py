@@ -1,0 +1,506 @@
+"""No test runs Python code that it keeps in a string.
+
+Ruff and mypy never check code inside a string, so a stale name in it fails
+only at run time, with the child's output as the only error message. The
+failure message says where to put the code instead.
+
+The guard finds every string constant under ``tests/`` that parses as a Python
+module with a top-level ``import``, ``def`` or ``class``, and that a test runs:
+writes to a file, passes to ``exec``, or hands to ``python -c``. It follows a
+string through a name bound to it and through helper functions that write or
+run one of their parameters. A string reached through a loop variable or a
+container is not followed.
+
+``snapshot.txt`` lists the strings that were on ``main`` when the
+guard was added. A new string fails the guard, and a converted string must leave
+the snapshot, so the list only shrinks. ``EXEMPT`` holds strings that stay
+strings on purpose, each with its reason.
+"""
+
+from __future__ import annotations
+
+import ast
+import functools
+import textwrap
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+
+HERE = Path(__file__).resolve().parent
+TESTS = HERE.parent
+REPO_ROOT = TESTS.parent
+SNAPSHOT = HERE / "snapshot.txt"
+
+# Strings that stay strings on purpose, keyed like the snapshot, with the reason.
+EXEMPT: dict[str, str] = {}
+
+SINK_METHODS = frozenset({"write_text", "write", "writelines"})
+SINK_FUNCTIONS = frozenset({"exec"})
+DEFINITIONS = (
+    ast.Import,
+    ast.ImportFrom,
+    ast.FunctionDef,
+    ast.AsyncFunctionDef,
+    ast.ClassDef,
+)
+
+pytestmark = pytest.mark.no_test_domain
+
+
+def _is_code(text: str) -> bool:
+    """Return whether ``text`` is a multi-line module with a top-level definition."""
+    if "\n" not in text:
+        return False
+    try:
+        module = ast.parse(textwrap.dedent(text))
+    except SyntaxError:
+        return False
+    return any(isinstance(node, DEFINITIONS) for node in module.body)
+
+
+def _literal_text(node: ast.expr) -> str | None:
+    """Return the text of a string literal or f-string, with each field as ``x``."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    if isinstance(node, ast.JoinedStr):
+        return "".join(
+            part.value if isinstance(part, ast.Constant) else "x"
+            for part in node.values
+        )
+    return None
+
+
+def _call_name(call: ast.Call) -> str:
+    if isinstance(call.func, ast.Attribute):
+        return call.func.attr
+    if isinstance(call.func, ast.Name):
+        return call.func.id
+    return ""
+
+
+_Position = tuple[int, int]
+
+
+def _position(node: ast.stmt | ast.expr) -> _Position:
+    return node.lineno, node.col_offset
+
+
+class _Module:
+    """The code strings in one test file, and the places that run them.
+
+    A string bound to a name has the key ``NAME``, or ``scope:NAME`` inside a
+    function or class. A later code string bound to the same name in the same
+    scope adds ``@K``, where K counts those bindings in source order. A string
+    written inline has the key ``scope#N``, where N counts the inline code
+    strings of that scope in source order.
+    """
+
+    def __init__(self, rel: str, source: str) -> None:
+        self.rel = rel
+        self.tree = ast.parse(source)
+        self.scopes: dict[ast.AST, str] = {}
+        self.code_names: dict[tuple[str, str], list[tuple[_Position, str]]] = {}
+        self.inline: dict[ast.AST, str] = {}
+        self.methods: set[ast.AST] = set()
+        self._inline_counts: dict[str, int] = {}
+        self._index(self.tree, "")
+
+    def _index(self, node: ast.AST, scope: str) -> None:
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+                self._enter(node, child, scope)
+                continue
+            self.scopes.setdefault(child, scope)
+            if isinstance(child, ast.Assign | ast.AnnAssign) and self._names_code(
+                child, scope
+            ):
+                self._index_targets(child, scope)
+                continue
+            if isinstance(child, ast.expr) and _code_text(child) is not None:
+                count = self._inline_counts.get(scope, 0) + 1
+                self._inline_counts[scope] = count
+                self.inline[child] = f"{scope or '<module>'}#{count}"
+                continue
+            self._index(child, scope)
+
+    def _enter(
+        self,
+        parent: ast.AST,
+        child: ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef,
+        scope: str,
+    ) -> None:
+        inner = f"{scope}.{child.name}" if scope else child.name
+        self.scopes[child] = inner
+        if isinstance(parent, ast.ClassDef) and _binds_receiver(child):
+            self.methods.add(child)
+        self._index(child, inner)
+
+    def _names_code(self, node: ast.Assign | ast.AnnAssign, scope: str) -> bool:
+        """Remember each name that ``node`` binds to a code string."""
+        if node.value is None or _code_text(node.value) is None:
+            return False
+        targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+        for target in targets:
+            if isinstance(target, ast.Name):
+                bindings = self.code_names.setdefault((scope, target.id), [])
+                key = f"{scope}:{target.id}" if scope else target.id
+                if bindings:
+                    key = f"{key}@{len(bindings) + 1}"
+                bindings.append((_position(node), key))
+        return True
+
+    def _index_targets(self, node: ast.Assign | ast.AnnAssign, scope: str) -> None:
+        targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+        for target in targets:
+            self.scopes.setdefault(target, scope)
+            self._index(target, scope)
+
+    def code_in(self, node: ast.expr, scope: str) -> Iterator[str]:
+        """Yield the key of each code string that ``node`` reads."""
+        for sub in ast.walk(node):
+            if sub in self.inline:
+                yield self.inline[sub]
+            elif isinstance(sub, ast.Name):
+                yield from self._named(sub, scope)
+
+    def _named(self, use: ast.Name, scope: str) -> list[str]:
+        """Return the keys of the code strings that ``use`` can read.
+
+        In its own scope a name reads the bindings before it, or every binding
+        when none comes before, as in a loop. From an enclosing scope it reads
+        every binding.
+        """
+        for owner in _enclosing(scope):
+            bindings = self.code_names.get((owner, use.id))
+            if not bindings:
+                continue
+            keys = [key for _, key in bindings]
+            if owner != scope:
+                return keys
+            before = [key for at, key in bindings if at < _position(use)]
+            return before or keys
+        return []
+
+    def functions(
+        self,
+    ) -> Iterator[tuple[ast.FunctionDef | ast.AsyncFunctionDef, bool]]:
+        """Yield each function, and whether a call binds its first parameter."""
+        for node in ast.walk(self.tree):
+            if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+                yield node, node in self.methods
+
+    def calls(self) -> Iterator[tuple[ast.Call, str]]:
+        for node in ast.walk(self.tree):
+            if isinstance(node, ast.Call):
+                yield node, self.scopes.get(node, "")
+
+
+def _code_text(node: ast.expr) -> str | None:
+    """Return the code text ``node`` builds, or None when it builds no code."""
+    if isinstance(node, ast.Call) and _call_name(node) == "dedent" and node.args:
+        node = node.args[0]
+    text = _literal_text(node)
+    return text if text is not None and _is_code(text) else None
+
+
+def _binds_receiver(
+    func: ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef,
+) -> bool:
+    """Return whether a call through an instance or class fills the first parameter."""
+    if isinstance(func, ast.ClassDef):
+        return False
+    return not any(
+        isinstance(d, ast.Name) and d.id == "staticmethod" for d in func.decorator_list
+    )
+
+
+def _enclosing(scope: str) -> Iterator[str]:
+    """Yield ``scope`` and each scope around it, out to the module."""
+    parts = scope.split(".") if scope else []
+    for end in range(len(parts), -1, -1):
+        yield ".".join(parts[:end])
+
+
+# A helper's positional parameters as a caller fills them, and the names of the
+# parameters it writes or runs.
+_Sink = tuple[tuple[str, ...], frozenset[str]]
+
+
+def _run_args(call: ast.Call, sinks: dict[str, set[_Sink]]) -> list[ast.expr]:
+    """Return the arguments of ``call`` that it writes to a file or runs."""
+    name = _call_name(call)
+    if name in SINK_METHODS or name in SINK_FUNCTIONS:
+        return [*call.args, *(kw.value for kw in call.keywords)]
+    program = _python_c_args(call)
+    if program:
+        return program
+    return [arg for sink in sinks.get(name, ()) for arg in _bound_args(call, sink)]
+
+
+def _bound_args(call: ast.Call, sink: _Sink) -> list[ast.expr]:
+    """Return the arguments of ``call`` that fill the parameters ``sink`` names."""
+    positional, names = sink
+    by_position = [
+        arg for param, arg in zip(positional, call.args, strict=False) if param in names
+    ]
+    by_keyword = [kw.value for kw in call.keywords if kw.arg in names]
+    return by_position + by_keyword
+
+
+def _python_c_args(call: ast.Call) -> list[ast.expr]:
+    """Return the items after ``-c`` in a command list that ``call`` receives."""
+    for arg in [*call.args, *(kw.value for kw in call.keywords)]:
+        if not isinstance(arg, ast.List | ast.Tuple):
+            continue
+        for index, item in enumerate(arg.elts):
+            if isinstance(item, ast.Constant) and item.value == "-c":
+                return list(arg.elts[index + 1 :])
+    return []
+
+
+def _helper_sinks(modules: list[_Module]) -> dict[str, set[_Sink]]:
+    """Map each helper name to the parameters it writes or runs, followed to a fixed point."""
+    found: dict[ast.AST, tuple[str, _Sink]] = {}
+    changed = True
+    while changed:
+        changed = False
+        sinks = _by_name(found)
+        for module in modules:
+            for func, is_method in module.functions():
+                names = _params_run_by(func, sinks)
+                if names and (func not in found or found[func][1][1] != names):
+                    found[func] = (func.name, (_positional(func, is_method), names))
+                    changed = True
+    return _by_name(found)
+
+
+def _by_name(found: dict[ast.AST, tuple[str, _Sink]]) -> dict[str, set[_Sink]]:
+    sinks: dict[str, set[_Sink]] = {}
+    for name, sink in found.values():
+        sinks.setdefault(name, set()).add(sink)
+    return sinks
+
+
+def _positional(
+    func: ast.FunctionDef | ast.AsyncFunctionDef, is_method: bool
+) -> tuple[str, ...]:
+    params = [a.arg for a in [*func.args.posonlyargs, *func.args.args]]
+    return tuple(params[1:] if is_method else params)
+
+
+def _params_run_by(
+    func: ast.FunctionDef | ast.AsyncFunctionDef, sinks: dict[str, set[_Sink]]
+) -> frozenset[str]:
+    """Return the names of the parameters that ``func`` writes or runs."""
+    arguments = func.args
+    params = {
+        a.arg for a in [*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs]
+    }
+    calls = (node for node in ast.walk(func) if isinstance(node, ast.Call))
+    return frozenset(
+        sub.id
+        for call in calls
+        for arg in _run_args(call, sinks)
+        for sub in ast.walk(arg)
+        if isinstance(sub, ast.Name) and sub.id in params
+    )
+
+
+def _scan(sources: dict[str, str]) -> frozenset[str]:
+    """Return ``path::key`` for every code string in ``sources`` that a test runs."""
+    modules = [_Module(rel, source) for rel, source in sources.items()]
+    sinks = _helper_sinks(modules)
+    found: set[str] = set()
+    for module in modules:
+        for call, scope in module.calls():
+            for arg in _run_args(call, sinks):
+                for key in module.code_in(arg, scope):
+                    found.add(f"{module.rel}::{key}")
+    return frozenset(found)
+
+
+@functools.cache
+def _run_code_strings() -> frozenset[str]:
+    """Return ``path::key`` for every code string under ``tests/`` that a test runs."""
+    return _scan(
+        {
+            path.relative_to(REPO_ROOT).as_posix(): path.read_text()
+            for path in sorted(TESTS.rglob("*.py"))
+        }
+    )
+
+
+def _snapshot() -> set[str]:
+    lines = SNAPSHOT.read_text().splitlines()
+    return {line for line in lines if line and not line.startswith("#")}
+
+
+WHERE_CODE_GOES = """
+Write the code as a .py file instead:
+  - A module the child imports goes next to the test.
+  - Tests or a project that a child pytest session runs go in a project_checks/
+    folder next to the test, copied in with run_tests_in from
+    tests/support/project_tests.py.
+  - An example under docs_src/ runs through run_example_tests from
+    tests/docs/support.py.
+A string that must stay a string goes into EXEMPT with its reason."""
+
+
+def test_no_new_test_runs_code_from_a_string() -> None:
+    new = sorted(_run_code_strings() - _snapshot() - EXEMPT.keys())
+    assert not new, (
+        "These tests run Python code kept in a string, which ruff and mypy never "
+        "check:\n  " + "\n  ".join(new) + WHERE_CODE_GOES
+    )
+
+
+def test_the_snapshot_lists_only_strings_that_remain() -> None:
+    stale = sorted(_snapshot() - _run_code_strings())
+    assert not stale, (
+        "These snapshot entries no longer match a code string. Remove them from "
+        "tests/code_in_strings/snapshot.txt:\n  " + "\n  ".join(stale)
+    )
+
+
+def test_every_exemption_matches_a_code_string() -> None:
+    stale = sorted(EXEMPT.keys() - _run_code_strings())
+    assert not stale, f"Remove these EXEMPT entries, which match nothing: {stale}"
+
+
+HELPER_BY_KEYWORD = '''
+SRC = """
+import os
+"""
+
+
+def write_module(path, *, body):
+    path.write_text(body)
+
+
+def test_it(tmp_path):
+    write_module(tmp_path / "m.py", body=SRC)
+'''
+
+HELPER_ON_A_METHOD = '''
+SRC = """
+import os
+"""
+
+
+class TestIt:
+    def _write(self, tmp_path, body):
+        (tmp_path / "m.py").write_text(body)
+
+    def test_it(self, tmp_path):
+        self._write(tmp_path, SRC)
+'''
+
+TWO_INLINE_STRINGS = '''
+def test_it(tmp_path):
+    (tmp_path / "a.py").write_text("""
+import os
+""")
+    (tmp_path / "b.py").write_text("""
+import sys
+""")
+'''
+
+PARSED_ONLY = '''
+import ast
+
+SRC = """
+import os
+"""
+
+
+def test_it():
+    assert ast.parse(SRC)
+'''
+
+SINKS = '''
+import subprocess
+import sys
+
+SRC = """
+import os
+"""
+
+
+def test_exec():
+    exec(SRC)
+
+
+def test_python_c():
+    subprocess.run([sys.executable, "-c", """
+import os
+"""])
+
+
+def test_python_c_by_keyword():
+    subprocess.run(args=[sys.executable, "-c", """
+import os
+"""])
+'''
+
+REASSIGNED = '''
+def test_it():
+    source = """
+import os
+"""
+    exec(source)
+    source = """
+import sys
+"""
+    exec(source)
+'''
+
+REBOUND_AFTER_USE = '''
+import ast
+
+
+def test_it():
+    src = """
+import os
+"""
+    exec(src)
+    src = """
+import sys
+"""
+    ast.parse(src)
+'''
+
+
+def test_a_keyword_argument_to_a_helper_is_followed() -> None:
+    assert _scan({"t.py": HELPER_BY_KEYWORD}) == {"t.py::SRC"}
+
+
+def test_a_method_helper_skips_its_receiver() -> None:
+    assert _scan({"t.py": HELPER_ON_A_METHOD}) == {"t.py::SRC"}
+
+
+def test_each_inline_string_in_a_scope_has_its_own_key() -> None:
+    assert _scan({"t.py": TWO_INLINE_STRINGS}) == {"t.py::test_it#1", "t.py::test_it#2"}
+
+
+def test_a_string_that_is_only_parsed_is_not_reported() -> None:
+    assert _scan({"t.py": PARSED_ONLY}) == frozenset()
+
+
+def test_exec_and_python_c_are_reported() -> None:
+    assert _scan({"t.py": SINKS}) == {
+        "t.py::SRC",
+        "t.py::test_python_c#1",
+        "t.py::test_python_c_by_keyword#1",
+    }
+
+
+def test_each_binding_of_a_reassigned_name_has_its_own_key() -> None:
+    assert _scan({"t.py": REASSIGNED}) == {
+        "t.py::test_it:source",
+        "t.py::test_it:source@2",
+    }
+
+
+def test_a_use_reads_only_the_bindings_before_it() -> None:
+    assert _scan({"t.py": REBOUND_AFTER_USE}) == {"t.py::test_it:src"}
