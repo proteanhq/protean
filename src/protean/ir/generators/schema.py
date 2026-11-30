@@ -26,6 +26,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from typing import Any
+from urllib.parse import quote
 
 # ---------------------------------------------------------------------------
 # IR type → JSON Schema type mapping
@@ -56,6 +57,17 @@ _TYPE_MAP: dict[str, dict[str, Any]] = {
 # ---------------------------------------------------------------------------
 
 
+def _def_ref(target: str) -> str:
+    """Return the ``$ref`` that points at ``target``'s ``$defs`` entry.
+
+    The ``$defs`` key stays the raw FQN. The reference escapes it as a JSON
+    Pointer token (RFC 6901) and then percent-encodes it for the URI
+    fragment, so a hand-authored FQN with ``/``, ``~`` or ``%`` resolves.
+    """
+    token = target.replace("~", "~0").replace("/", "~1")
+    return f"#/$defs/{quote(token, safe='~')}"
+
+
 def _dict_schema(field: dict[str, Any]) -> dict[str, Any]:
     """Return the JSON Schema for a ``dict`` field.
 
@@ -66,7 +78,7 @@ def _dict_schema(field: dict[str, Any]) -> dict[str, Any]:
     if not target:
         return {"type": "object"}
     return {
-        "additionalProperties": {"$ref": f"#/$defs/{target}"},
+        "additionalProperties": {"$ref": _def_ref(target)},
         "type": "object",
     }
 
@@ -115,7 +127,7 @@ def _ref_schema(kind: str, field: dict[str, Any]) -> dict[str, Any]:
     A ``value_object`` or ``has_one`` field is the ``$ref`` itself; a
     ``has_many`` or ``value_object_list`` field is an array of it.
     """
-    ref = {"$ref": f"#/$defs/{field.get('target', '')}"}
+    ref = {"$ref": _def_ref(field.get("target", ""))}
     if kind in ("value_object", "has_one"):
         return ref
     return {"items": ref, "type": "array"}

@@ -175,3 +175,40 @@ def test_target_missing_from_the_index_keys_its_minimal_def_by_fqn():
         SHIPPING: {"type": "object"},
     }
     _assert_refs_resolve(schema)
+
+
+def _payload(kind: str, address: dict[str, Any]) -> Any:
+    """Return a value for a field of the given kind that holds ``address``."""
+    if kind == "has_many":
+        return [address]
+    if kind == "dict":
+        return {"main": address}
+    return address
+
+
+@pytest.mark.parametrize(
+    "target, ref",
+    [
+        ("billing/legacy.Address", "#/$defs/billing~1legacy.Address"),
+        ("billing~legacy.Address", "#/$defs/billing~0legacy.Address"),
+        ("billing%legacy.Address", "#/$defs/billing%25legacy.Address"),
+    ],
+)
+@pytest.mark.parametrize("kind", ["value_object", "has_many", "dict"])
+def test_ref_escapes_the_fqn_and_the_def_key_stays_raw(target, ref, kind):
+    flat = {
+        target: {
+            "name": "Address",
+            "fields": {"iban": {"kind": "standard", "type": "String"}},
+        }
+    }
+    schema = generate_element_schema(
+        _order({"home": {"kind": kind, "target": target}}), all_elements=flat
+    )
+
+    assert list(schema["$defs"]) == [target]
+    assert _ref_of(schema["properties"]["home"], kind) == ref
+
+    jsonschema.validate({"home": _payload(kind, {"iban": "DE00"})}, schema)
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate({"home": _payload(kind, {"iban": 42})}, schema)
