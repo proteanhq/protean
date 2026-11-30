@@ -217,7 +217,7 @@ class TestGenerators:
         schemas = generate_schemas(_projection_only_ir())
 
         card = schemas[fqn(CustomerCard)]
-        assert "city" in card["$defs"]["ShippingAddress"]["properties"]
+        assert "city" in card["$defs"][SHIPPING_FQN]["properties"]
         assert "city" in schemas[SHIPPING_FQN]["properties"]
 
     def test_avro_record_carries_the_fields_and_module_namespace(self):
@@ -252,7 +252,7 @@ class TestGenerators:
         }
 
         card_json = generate_schemas(ir)[fqn(unplaced_geo.CustomerCard)]
-        assert "lat" in card_json["$defs"]["Geo"]["properties"]
+        assert "lat" in card_json["$defs"][geo_fqn]["properties"]
 
         card_avro = generate_avro_schemas(ir)[fqn(unplaced_geo.CustomerCard)]
         address = next(f for f in card_avro["fields"] if f["name"] == "address")

@@ -17,7 +17,8 @@ The output follows JSON Schema Draft 2020-12 conventions:
 
 - ``$schema`` is set to ``https://json-schema.org/draft/2020-12/schema``
 - Optional fields use ``anyOf: [{...}, {"type": "null"}]``
-- Nested value objects and entities are placed in ``$defs`` with ``$ref``
+- Nested value objects and entities are placed in ``$defs`` with ``$ref``,
+  keyed by the referenced element's fully qualified name (FQN)
 - Deterministic output: all dict keys are sorted alphabetically
 """
 
@@ -25,8 +26,6 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from typing import Any
-
-from protean.ir.generators.base import short_name
 
 # ---------------------------------------------------------------------------
 # IR type → JSON Schema type mapping
@@ -67,7 +66,7 @@ def _dict_schema(field: dict[str, Any]) -> dict[str, Any]:
     if not target:
         return {"type": "object"}
     return {
-        "additionalProperties": {"$ref": f"#/$defs/{short_name(target)}"},
+        "additionalProperties": {"$ref": f"#/$defs/{target}"},
         "type": "object",
     }
 
@@ -116,7 +115,7 @@ def _ref_schema(kind: str, field: dict[str, Any]) -> dict[str, Any]:
     A ``value_object`` or ``has_one`` field is the ``$ref`` itself; a
     ``has_many`` or ``value_object_list`` field is an array of it.
     """
-    ref = {"$ref": f"#/$defs/{short_name(field.get('target', ''))}"}
+    ref = {"$ref": f"#/$defs/{field.get('target', '')}"}
     if kind in ("value_object", "has_one"):
         return ref
     return {"items": ref, "type": "array"}
@@ -185,7 +184,7 @@ def _collect_defs(
     Walks the fields looking for ``value_object``, ``value_object_list``,
     ``has_one``, and ``has_many`` kinds, and ``dict`` fields whose values are
     a value object, then builds a schema for each referenced element and
-    includes it in ``$defs``.
+    includes it in ``$defs`` under the element's FQN.
 
     A shared ``_visited`` set (keyed by target FQN) prevents infinite
     recursion on cyclic references and avoids expanding the same
@@ -205,8 +204,7 @@ def _collect_defs(
             continue
 
         target_fqn = field.get("target", "")
-        ref_name = short_name(target_fqn)
-        if not ref_name or target_fqn in _visited:
+        if not target_fqn or target_fqn in _visited:
             continue
 
         _visited.add(target_fqn)
@@ -223,14 +221,14 @@ def _collect_defs(
             }
             if nested_required:
                 nested_schema["required"] = nested_required
-            defs[ref_name] = dict(sorted(nested_schema.items()))
+            defs[target_fqn] = dict(sorted(nested_schema.items()))
 
             # Recurse into nested refs (shared visited set prevents cycles)
             nested_defs = _collect_defs(target_fields, all_elements, _visited)
             defs.update(nested_defs)
         else:
             # No fields found — emit a minimal object schema
-            defs[ref_name] = {"type": "object"}
+            defs[target_fqn] = {"type": "object"}
 
     return defs
 

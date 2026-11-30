@@ -175,11 +175,14 @@ class TestJsonSchema:
         schema = generate_element_schema(_element(index, Contact), all_elements=index)
         assert schema["properties"]["address_book"] == {
             "anyOf": [
-                {"additionalProperties": {"$ref": "#/$defs/Address"}, "type": "object"},
+                {
+                    "additionalProperties": {"$ref": f"#/$defs/{fqn(Address)}"},
+                    "type": "object",
+                },
                 {"type": "null"},
             ]
         }
-        assert set(schema["$defs"]["Address"]["properties"]) == {"street", "city"}
+        assert set(schema["$defs"][fqn(Address)]["properties"]) == {"street", "city"}
 
     def test_untyped_dict_stays_an_object(self, flat):
         _, index = flat
@@ -211,7 +214,7 @@ class TestJsonSchema:
     def test_dict_only_value_object_def_has_its_fields(self, flat):
         _, index = flat
         schema = generate_element_schema(_element(index, Directory), all_elements=index)
-        assert schema["$defs"]["Phone"]["properties"] == {
+        assert schema["$defs"][fqn(Phone)]["properties"] == {
             "number": {"maxLength": 20, "minLength": 1, "type": "string"}
         }
 
@@ -227,12 +230,14 @@ class TestJsonSchema:
     def test_value_object_used_twice_has_one_def(self, flat):
         _, index = flat
         schema = generate_element_schema(_element(index, Customer), all_elements=index)
-        assert list(schema["$defs"]) == ["Address"]
+        assert list(schema["$defs"]) == [fqn(Address)]
         props = schema["properties"]
         assert props["address_book"]["anyOf"][0]["additionalProperties"] == {
-            "$ref": "#/$defs/Address"
+            "$ref": f"#/$defs/{fqn(Address)}"
         }
-        assert props["shipping_address"]["anyOf"][0] == {"$ref": "#/$defs/Address"}
+        assert props["shipping_address"]["anyOf"][0] == {
+            "$ref": f"#/$defs/{fqn(Address)}"
+        }
 
 
 class TestAvro:
@@ -851,8 +856,10 @@ class TestSelfReference:
         }
 
     def test_json_schema_refers_to_itself(self, ir):
-        node = generate_schemas(ir)[fqn(Tree)]["$defs"]["Node"]
-        assert node["properties"]["parent"]["anyOf"][0] == {"$ref": "#/$defs/Node"}
+        node = generate_schemas(ir)[fqn(Tree)]["$defs"][fqn(Node)]
+        assert node["properties"]["parent"]["anyOf"][0] == {
+            "$ref": f"#/$defs/{fqn(Node)}"
+        }
 
     def test_avro_refers_to_the_record_by_full_name(self, ir):
         schema = generate_avro_schemas(ir)[fqn(Tree)]
@@ -973,12 +980,14 @@ class TestPriceBookReproduction:
 
     def test_json_schema_defines_each_value_object(self, ir):
         schemas = generate_schemas(ir)
-        assert set(schemas[fqn(OrderPlaced)]["$defs"]["Line"]["properties"]) == {"sku"}
+        assert set(schemas[fqn(OrderPlaced)]["$defs"][fqn(Line)]["properties"]) == {
+            "sku"
+        }
         defs = schemas[fqn(Order)]["$defs"]
-        assert set(defs["Rate"]["properties"]) == {"code"}
-        assert set(defs["Geo"]["properties"]) == {"lat"}
-        assert defs["PriceBook"]["properties"]["geo"]["anyOf"] == [
-            {"$ref": "#/$defs/Geo"},
+        assert set(defs[fqn(Rate)]["properties"]) == {"code"}
+        assert set(defs[fqn(Geo)]["properties"]) == {"lat"}
+        assert defs[fqn(PriceBook)]["properties"]["geo"]["anyOf"] == [
+            {"$ref": f"#/$defs/{fqn(Geo)}"},
             {"type": "null"},
         ]
 
