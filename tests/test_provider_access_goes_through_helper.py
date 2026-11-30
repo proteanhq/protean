@@ -173,6 +173,21 @@ def _params(scope: ast.AST) -> set[str]:
     return {arg.arg for arg in every if arg is not None}
 
 
+def _fixture_params(scope: ast.AST) -> set[str]:
+    """Parameters pytest fills with fixtures: those without a default, less ``*args`` and ``**kwargs``."""
+    if not isinstance(scope, _FUNCTIONS):
+        return set()
+    args = scope.args
+    positional = [*args.posonlyargs, *args.args]
+    required = positional[: len(positional) - len(args.defaults)]
+    required += [
+        arg
+        for arg, default in zip(args.kwonlyargs, args.kw_defaults, strict=True)
+        if default is None
+    ]
+    return {arg.arg for arg in required}
+
+
 def _local_names(scope: ast.AST, nodes: list[ast.AST]) -> set[str]:
     """Names ``scope`` binds itself, which hide the same name from an outer scope."""
     stored = {
@@ -260,10 +275,14 @@ def _fixture_name(func: ast.FunctionDef | ast.AsyncFunctionDef) -> str:
     return func.name
 
 
-def _returns_provider(func: ast.AST) -> bool:
-    """A function whose ``return`` or ``yield`` hands back a provider."""
+def _returns_provider(func: ast.AST, inherited: set[str]) -> bool:
+    """A function whose ``return`` or ``yield`` hands back a provider.
+
+    ``inherited`` names the provider fixtures the function takes as parameters, so
+    a fixture that returns one of them hands back a provider too.
+    """
     nodes = list(_scope_nodes(func))
-    tracked = _tracked_names(nodes, set())
+    tracked = _tracked_names(nodes, inherited)
     return any(
         isinstance(node, (ast.Return, ast.Yield))
         and node.value is not None
@@ -277,17 +296,66 @@ def _fixture_reach(path: Path) -> Path:
     return path.parent if path.name == "conftest.py" else path
 
 
-def provider_fixtures(modules: dict[Path, ast.Module]) -> dict[str, list[Path]]:
-    """Fixtures that hand a test the provider, by name, with where each is visible."""
+def _shared_reach(first: Path, second: Path) -> Path | None:
+    """The narrower of two reaches when one holds the other, else ``None``."""
+    if first == second or first in second.parents:
+        return second
+    if second in first.parents:
+        return first
+    return None
+
+
+def _provider_reaches(
+    func: ast.AST, reach: Path, known: dict[str, list[Path]]
+) -> list[Path]:
+    """Where ``func``, a fixture visible at ``reach``, hands a test a provider.
+
+    A relayed parameter counts only where the provider fixture it names is visible
+    too, because pytest resolves the parameter from the requesting test's path.
+    """
+    if _returns_provider(func, set()):
+        return [reach]
+    reaches: list[Path] = []
+    for name in sorted(_fixture_params(func) & known.keys()):
+        if not _returns_provider(func, {name}):
+            continue
+        for provider_reach in known[name]:
+            shared = _shared_reach(reach, provider_reach)
+            if shared is not None and shared not in reaches:
+                reaches.append(shared)
+    return reaches
+
+
+def _discover_fixtures(
+    modules: dict[Path, ast.Module], known: dict[str, list[Path]]
+) -> dict[str, list[Path]]:
+    """Fixtures that return a provider, given the provider fixtures in ``known``."""
     fixtures: dict[str, list[Path]] = {}
     for path, tree in modules.items():
         for node in ast.walk(tree):
-            if _is_fixture(node) and _returns_provider(node):
-                assert isinstance(node, _FUNCTIONS)
-                fixtures.setdefault(_fixture_name(node), []).append(
-                    _fixture_reach(path)
-                )
-    return fixtures
+            if not _is_fixture(node):
+                continue
+            assert isinstance(node, _FUNCTIONS)
+            reaches = fixtures.setdefault(_fixture_name(node), [])
+            for reach in _provider_reaches(node, _fixture_reach(path), known):
+                if reach not in reaches:
+                    reaches.append(reach)
+    # Sorted, so the caller's fixed-point check ignores the order reaches were found in.
+    return {name: sorted(reaches) for name, reaches in fixtures.items() if reaches}
+
+
+def provider_fixtures(modules: dict[Path, ast.Module]) -> dict[str, list[Path]]:
+    """Fixtures that hand a test the provider, by name, with where each is visible.
+
+    Repeats until nothing new is found, so a fixture that returns another provider
+    fixture counts once that fixture does.
+    """
+    fixtures: dict[str, list[Path]] = {}
+    while True:
+        found = _discover_fixtures(modules, fixtures)
+        if found == fixtures:
+            return fixtures
+        fixtures = found
 
 
 def _requested_fixtures(
@@ -300,7 +368,7 @@ def _requested_fixtures(
         return set()
     return {
         name
-        for name in _params(scope) & fixtures.keys()
+        for name in _fixture_params(scope) & fixtures.keys()
         if any(reach == path or reach in path.parents for reach in fixtures[name])
     }
 
@@ -545,6 +613,29 @@ def test_guard_follows_a_fixture_into_the_tests_that_take_it():
             '@pytest.fixture\ndef provider(d):\n    return d.databases["x"]\n',
             "@pytest.fixture\ndef engine(provider): return provider._engine\n",
         ),
+        # A fixture that takes the provider fixture and hands it on.
+        (
+            (
+                '@pytest.fixture\ndef provider(d):\n    return d.databases["x"]\n\n'
+                "@pytest.fixture\ndef relayed(provider):\n    return provider\n"
+            ),
+            "def test_a(relayed):\n    relayed._engine\n",
+        ),
+        (
+            (
+                '@pytest.fixture\ndef provider(d):\n    return d.databases["x"]\n\n'
+                "@pytest.fixture\ndef relayed(provider):\n    return provider\n\n"
+                "@pytest.fixture\ndef relayed2(relayed):\n    return relayed\n"
+            ),
+            "def test_a(relayed2):\n    relayed2._engine\n",
+        ),
+        (
+            (
+                '@pytest.fixture\ndef provider(d):\n    return d.databases["x"]\n\n'
+                "@pytest.fixture\ndef relayed(provider):\n    p = provider\n    yield p\n"
+            ),
+            "def test_a(relayed):\n    relayed._engine\n",
+        ),
     ],
 )
 def test_guard_follows_each_fixture_form(fixture, test):
@@ -582,3 +673,100 @@ def test_guard_scopes_a_module_fixture_to_its_module():
     }
 
     assert find_violations(modules) == ["tests/test_a.py:9: x"]
+
+
+def test_guard_does_not_relay_a_fixture_hidden_from_the_relay():
+    modules = {
+        Path("tests/a/conftest.py"): _FIXTURE,
+        Path("tests/b/conftest.py"): (
+            "import pytest\n\n"
+            "@pytest.fixture\ndef relayed(provider):\n    return provider\n"
+        ),
+        Path("tests/b/test_b.py"): "def test_b(relayed):\n    relayed._engine\n",
+    }
+
+    assert find_violations(modules) == []
+
+
+def test_guard_relays_a_provider_visible_only_below_the_relay():
+    modules = {
+        Path("tests/conftest.py"): (
+            "import pytest\n\n"
+            "@pytest.fixture\ndef relayed(provider):\n    return provider\n"
+        ),
+        Path("tests/a/conftest.py"): _FIXTURE,
+        Path("tests/a/test_a.py"): "def test_a(relayed):\n    relayed._engine\n",
+        # Here the relay's ``provider`` parameter is some other fixture.
+        Path("tests/test_b.py"): "def test_b(relayed):\n    relayed._engine\n",
+    }
+
+    assert find_violations(modules) == ["tests/a/test_a.py:2: _engine"]
+
+
+@pytest.mark.parametrize(
+    "relay",
+    [
+        "@pytest.fixture\ndef relayed(provider):\n    return provider.name\n",
+        "@pytest.fixture\ndef relayed(provider):\n    return 1\n",
+        "@pytest.fixture\ndef relayed(provider):\n    yield\n",
+        # Two fixtures that relay each other end without a provider.
+        (
+            "@pytest.fixture\ndef relayed(other):\n    return other\n\n"
+            "@pytest.fixture\ndef other(relayed):\n    return relayed\n"
+        ),
+    ],
+)
+def test_guard_ignores_a_relay_that_hands_back_no_provider(relay):
+    modules = {
+        Path("tests/conftest.py"): _FIXTURE + "\n" + relay,
+        Path("tests/test_a.py"): "def test_a(relayed):\n    relayed._engine\n",
+    }
+
+    assert find_violations(modules) == []
+
+
+def test_guard_stops_when_two_relays_reach_each_other_in_turn():
+    modules = {
+        Path("tests/conftest.py"): (
+            "import pytest\n\n"
+            "@pytest.fixture\ndef a(b):\n    return b\n\n"
+            "@pytest.fixture\ndef b(a):\n    return a\n"
+        ),
+        Path("tests/left/conftest.py"): (
+            '@pytest.fixture\ndef a(d):\n    return d.databases["x"]\n'
+        ),
+        Path("tests/right/conftest.py"): (
+            '@pytest.fixture\ndef b(d):\n    return d.databases["x"]\n'
+        ),
+        Path("tests/left/test_l.py"): "def test_l(b):\n    b._engine\n",
+        Path("tests/right/test_r.py"): "def test_r(a):\n    a._engine\n",
+    }
+
+    assert find_violations(modules) == [
+        "tests/left/test_l.py:2: _engine",
+        "tests/right/test_r.py:2: _engine",
+    ]
+
+
+@pytest.mark.parametrize(
+    "fixture, test",
+    [
+        # pytest leaves a parameter with a default alone, so it keeps the default.
+        (
+            "@pytest.fixture\ndef relayed(provider=None):\n    return provider\n",
+            "def test_a(relayed):\n    relayed._engine\n",
+        ),
+        (
+            "@pytest.fixture\ndef relayed(*, provider=None):\n    return provider\n",
+            "def test_a(relayed):\n    relayed._engine\n",
+        ),
+        ("", "def test_a(provider=None):\n    provider._engine\n"),
+    ],
+)
+def test_guard_ignores_a_parameter_with_a_default(fixture, test):
+    modules = {
+        Path("tests/conftest.py"): _FIXTURE + "\n" + fixture,
+        Path("tests/test_a.py"): test,
+    }
+
+    assert find_violations(modules) == []
