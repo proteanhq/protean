@@ -260,10 +260,14 @@ def _fixture_name(func: ast.FunctionDef | ast.AsyncFunctionDef) -> str:
     return func.name
 
 
-def _returns_provider(func: ast.AST) -> bool:
-    """A function whose ``return`` or ``yield`` hands back a provider."""
+def _returns_provider(func: ast.AST, inherited: set[str]) -> bool:
+    """A function whose ``return`` or ``yield`` hands back a provider.
+
+    ``inherited`` names the provider fixtures the function takes as parameters, so
+    a fixture that returns one of them hands back a provider too.
+    """
     nodes = list(_scope_nodes(func))
-    tracked = _tracked_names(nodes, set())
+    tracked = _tracked_names(nodes, inherited)
     return any(
         isinstance(node, (ast.Return, ast.Yield))
         and node.value is not None
@@ -277,17 +281,36 @@ def _fixture_reach(path: Path) -> Path:
     return path.parent if path.name == "conftest.py" else path
 
 
-def provider_fixtures(modules: dict[Path, ast.Module]) -> dict[str, list[Path]]:
-    """Fixtures that hand a test the provider, by name, with where each is visible."""
+def _discover_fixtures(
+    modules: dict[Path, ast.Module], known: dict[str, list[Path]]
+) -> dict[str, list[Path]]:
+    """Fixtures that return a provider, given the provider fixtures in ``known``."""
     fixtures: dict[str, list[Path]] = {}
     for path, tree in modules.items():
         for node in ast.walk(tree):
-            if _is_fixture(node) and _returns_provider(node):
+            if not _is_fixture(node):
+                continue
+            inherited = _requested_fixtures(node, path, known)
+            if _returns_provider(node, inherited):
                 assert isinstance(node, _FUNCTIONS)
                 fixtures.setdefault(_fixture_name(node), []).append(
                     _fixture_reach(path)
                 )
     return fixtures
+
+
+def provider_fixtures(modules: dict[Path, ast.Module]) -> dict[str, list[Path]]:
+    """Fixtures that hand a test the provider, by name, with where each is visible.
+
+    Repeats until nothing new is found, so a fixture that returns another provider
+    fixture counts once that fixture does.
+    """
+    fixtures: dict[str, list[Path]] = {}
+    while True:
+        found = _discover_fixtures(modules, fixtures)
+        if found == fixtures:
+            return fixtures
+        fixtures = found
 
 
 def _requested_fixtures(
@@ -545,6 +568,29 @@ def test_guard_follows_a_fixture_into_the_tests_that_take_it():
             '@pytest.fixture\ndef provider(d):\n    return d.databases["x"]\n',
             "@pytest.fixture\ndef engine(provider): return provider._engine\n",
         ),
+        # A fixture that takes the provider fixture and hands it on.
+        (
+            (
+                '@pytest.fixture\ndef provider(d):\n    return d.databases["x"]\n\n'
+                "@pytest.fixture\ndef relayed(provider):\n    return provider\n"
+            ),
+            "def test_a(relayed):\n    relayed._engine\n",
+        ),
+        (
+            (
+                '@pytest.fixture\ndef provider(d):\n    return d.databases["x"]\n\n'
+                "@pytest.fixture\ndef relayed(provider):\n    return provider\n\n"
+                "@pytest.fixture\ndef relayed2(relayed):\n    return relayed\n"
+            ),
+            "def test_a(relayed2):\n    relayed2._engine\n",
+        ),
+        (
+            (
+                '@pytest.fixture\ndef provider(d):\n    return d.databases["x"]\n\n'
+                "@pytest.fixture\ndef relayed(provider):\n    p = provider\n    yield p\n"
+            ),
+            "def test_a(relayed):\n    relayed._engine\n",
+        ),
     ],
 )
 def test_guard_follows_each_fixture_form(fixture, test):
@@ -582,3 +628,16 @@ def test_guard_scopes_a_module_fixture_to_its_module():
     }
 
     assert find_violations(modules) == ["tests/test_a.py:9: x"]
+
+
+def test_guard_does_not_relay_a_fixture_hidden_from_the_relay():
+    modules = {
+        Path("tests/a/conftest.py"): _FIXTURE,
+        Path("tests/b/conftest.py"): (
+            "import pytest\n\n"
+            "@pytest.fixture\ndef relayed(provider):\n    return provider\n"
+        ),
+        Path("tests/b/test_b.py"): "def test_b(relayed):\n    relayed._engine\n",
+    }
+
+    assert find_violations(modules) == []
