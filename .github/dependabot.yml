@@ -56,6 +56,11 @@ updates:
       # the adapter is pinned to the 8.x line, and CI runs against ES 8.7.
       - dependency-name: "elasticsearch"
         versions: [">=9.0.0"]
+      # complexipy: hold on 9.x. A new major can score the same code higher and
+      # fail the complexity check, so adopt it in a PR that splits the functions
+      # it puts over the limit.
+      - dependency-name: "complexipy"
+        versions: [">=10.0.0"]
 
   # Keep the pinned GitHub Actions (checkout, setup-uv, codeql-action, …) current
   # so security fixes to the actions themselves land as PRs. Grouped into one PR
