@@ -159,3 +159,19 @@ def test_one_target_from_two_fields_has_one_def():
     props = schema["properties"]
     assert _ref_of(props["home"], "value_object") == f"#/$defs/{BILLING}"
     assert _ref_of(props["book"], "dict") == f"#/$defs/{BILLING}"
+
+
+def test_target_missing_from_the_index_keys_its_minimal_def_by_fqn():
+    order = _order(
+        {
+            "billing": {"kind": "value_object", "target": BILLING},
+            "shipping": {"kind": "value_object", "target": SHIPPING},
+        }
+    )
+    schema = generate_element_schema(order, all_elements={})
+
+    assert schema["$defs"] == {
+        BILLING: {"type": "object"},
+        SHIPPING: {"type": "object"},
+    }
+    _assert_refs_resolve(schema)
