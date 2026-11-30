@@ -848,17 +848,7 @@ def diff_managed_file(
         raise ManagedFileError(str(exc)) from exc
     entry = state.entries.get(managed_file.target)
 
-    if isinstance(managed_file, ManagedBlock):
-        new_slice = managed_file.body
-        create_content = _create_block(managed_file)
-    elif isinstance(managed_file, ManagedWholeFile):
-        # The whole file is the managed slice, so the slice hash equals the file
-        # hash and any hand edit anywhere reads as a changed slice.
-        new_slice = managed_file.body
-        create_content = managed_file.body
-    else:
-        new_slice = _json_new_slice(managed_file)
-        create_content = _create_json(managed_file)
+    new_slice, create_content = _render(managed_file)
     new_slice_hash = _hash_text(new_slice)
 
     if target_path.is_symlink():
@@ -879,33 +869,8 @@ def diff_managed_file(
             outside_modified=False,
         )
 
-    try:
-        disk_content = target_path.read_text(encoding="utf-8")
-    except UnicodeDecodeError as exc:
-        raise ManagedFileError(
-            f"Target {managed_file.target!r} is not valid utf-8: {exc}. "
-            "Refusing to overwrite it."
-        ) from exc
-    except OSError as exc:
-        # A directory at the target, a permission error, or any other read
-        # failure. Surface the module's error type, not a raw OSError.
-        raise ManagedFileError(
-            f"Could not read target {managed_file.target!r}: {exc}. "
-            "Refusing to overwrite it."
-        ) from exc
-    disk_keys_absent = False
-    if isinstance(managed_file, ManagedBlock):
-        disk_slice = _extract_block_body(disk_content, managed_file)
-        merged = _merge_block(disk_content, managed_file)
-    elif isinstance(managed_file, ManagedWholeFile):
-        # The whole disk content is the slice; the merge is the render, verbatim.
-        disk_slice = disk_content
-        merged = managed_file.body
-    else:
-        disk = _parse_json_object(disk_content, managed_file.target)
-        disk_slice = _json_disk_slice(disk, managed_file)
-        disk_keys_absent = _json_disk_keys_absent(disk, managed_file)
-        merged = _merge_json(disk, managed_file)
+    disk_content = _read_target(target_path, managed_file.target)
+    disk_slice, merged, disk_keys_absent = _merge_with_disk(disk_content, managed_file)
 
     disk_slice_hash = _hash_text(disk_slice)
     version_match = entry is not None and entry.version == managed_file.version
@@ -934,6 +899,62 @@ def diff_managed_file(
         content=merged if writes else None,
         file_hash=_hash_text(merged) if writes else None,
         outside_modified=outside_modified,
+    )
+
+
+def _render(managed_file: ManagedFile) -> tuple[str, str]:
+    """Return the managed slice *managed_file* renders, and the file it creates."""
+    if isinstance(managed_file, ManagedBlock):
+        return managed_file.body, _create_block(managed_file)
+    if isinstance(managed_file, ManagedWholeFile):
+        # The whole file is the managed slice, so the slice hash equals the file
+        # hash and any hand edit anywhere reads as a changed slice.
+        return managed_file.body, managed_file.body
+    return _json_new_slice(managed_file), _create_json(managed_file)
+
+
+def _read_target(target_path: Path, target: str) -> str:
+    """Return the text of *target_path*.
+
+    Raises :exc:`ManagedFileError` when the file is not valid utf-8 or cannot
+    be read.
+    """
+    try:
+        return target_path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as exc:
+        raise ManagedFileError(
+            f"Target {target!r} is not valid utf-8: {exc}. Refusing to overwrite it."
+        ) from exc
+    except OSError as exc:
+        # A directory at the target, a permission error, or any other read
+        # failure. Surface the module's error type, not a raw OSError.
+        raise ManagedFileError(
+            f"Could not read target {target!r}: {exc}. Refusing to overwrite it."
+        ) from exc
+
+
+def _merge_with_disk(
+    disk_content: str, managed_file: ManagedFile
+) -> tuple[str, str, bool]:
+    """Return the slice on disk, the merged file, and whether managed keys are absent.
+
+    The third value is ``True`` only for a managed-JSON-keys target with every
+    managed key absent on disk.
+    """
+    if isinstance(managed_file, ManagedBlock):
+        return (
+            _extract_block_body(disk_content, managed_file),
+            _merge_block(disk_content, managed_file),
+            False,
+        )
+    if isinstance(managed_file, ManagedWholeFile):
+        # The whole disk content is the slice; the merge is the render, verbatim.
+        return disk_content, managed_file.body, False
+    disk = _parse_json_object(disk_content, managed_file.target)
+    return (
+        _json_disk_slice(disk, managed_file),
+        _merge_json(disk, managed_file),
+        _json_disk_keys_absent(disk, managed_file),
     )
 
 

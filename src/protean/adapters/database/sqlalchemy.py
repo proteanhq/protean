@@ -1306,44 +1306,59 @@ def _check_mysql_index_key_widths(
         if not isinstance(index, ProteanIndex):
             continue
 
-        covered = ", ".join(index.fields)
-        name = index.name or f"over {covered}"
         if column_for is None:
             width, unbounded, json_columns = _mysql_index_key_width(index, entity_cls)
         else:
             width, unbounded, json_columns = _mysql_index_key_width_from_columns(
                 index, column_for
             )
+        _reject_unindexable_mysql_key(index, entity_cls, width, unbounded, json_columns)
 
-        if json_columns:
-            raise IncorrectUsageError(
-                f"Index {name!r} on '{entity_cls.__name__}' covers "
-                f"{', '.join(json_columns)}, which "
-                f"{'map' if len(json_columns) > 1 else 'maps'} to MySQL's JSON "
-                f"type. MySQL indexes a JSON column only through a generated "
-                f"column on a JSON path, which Protean does not emit. Index a "
-                f"scalar field instead."
-            )
 
-        if unbounded:
-            raise IncorrectUsageError(
-                f"Index {name!r} on '{entity_cls.__name__}' covers "
-                f"{', '.join(unbounded)}, which "
-                f"{'map' if len(unbounded) > 1 else 'maps'} to a TEXT or BLOB "
-                f"column. InnoDB cannot index either without a prefix length. "
-                f"Give the field a max_length (e.g. Field(max_length=255)), or "
-                f"map it to a VARCHAR column."
-            )
+def _reject_unindexable_mysql_key(
+    index: ProteanIndex,
+    entity_cls: typing.Any,
+    width: int,
+    unbounded: list[str],
+    json_columns: list[str],
+) -> None:
+    """Raise ``IncorrectUsageError`` when InnoDB cannot index the measured key.
 
-        if width > _MYSQL_MAX_INDEX_KEY_BYTES:
-            raise IncorrectUsageError(
-                f"Index {name!r} on '{entity_cls.__name__}' covers {covered}, "
-                f"needing {width} bytes. InnoDB caps an index key at "
-                f"{_MYSQL_MAX_INDEX_KEY_BYTES} bytes across every column in it, "
-                f"which is {_MYSQL_MAX_INDEXED_VARCHAR} utf8mb4 characters if "
-                f"the key is all string. Shorten the fields' max_length, or "
-                f"index fewer of them."
-            )
+    InnoDB refuses a JSON column, a TEXT or BLOB column without a prefix length,
+    and a key wider than its byte cap. The error names the first of these.
+    """
+    covered = ", ".join(index.fields)
+    name = index.name or f"over {covered}"
+
+    if json_columns:
+        raise IncorrectUsageError(
+            f"Index {name!r} on '{entity_cls.__name__}' covers "
+            f"{', '.join(json_columns)}, which "
+            f"{'map' if len(json_columns) > 1 else 'maps'} to MySQL's JSON "
+            f"type. MySQL indexes a JSON column only through a generated "
+            f"column on a JSON path, which Protean does not emit. Index a "
+            f"scalar field instead."
+        )
+
+    if unbounded:
+        raise IncorrectUsageError(
+            f"Index {name!r} on '{entity_cls.__name__}' covers "
+            f"{', '.join(unbounded)}, which "
+            f"{'map' if len(unbounded) > 1 else 'maps'} to a TEXT or BLOB "
+            f"column. InnoDB cannot index either without a prefix length. "
+            f"Give the field a max_length (e.g. Field(max_length=255)), or "
+            f"map it to a VARCHAR column."
+        )
+
+    if width > _MYSQL_MAX_INDEX_KEY_BYTES:
+        raise IncorrectUsageError(
+            f"Index {name!r} on '{entity_cls.__name__}' covers {covered}, "
+            f"needing {width} bytes. InnoDB caps an index key at "
+            f"{_MYSQL_MAX_INDEX_KEY_BYTES} bytes across every column in it, "
+            f"which is {_MYSQL_MAX_INDEXED_VARCHAR} utf8mb4 characters if "
+            f"the key is all string. Shorten the fields' max_length, or "
+            f"index fewer of them."
+        )
 
 
 def _build_sa_indexes(
