@@ -223,7 +223,7 @@ def test_store_beside_a_memory_default_database_adds_no_source(tmp_path):
     domain.init(traverse=False)
 
     try:
-        assert not hasattr(domain.databases["default"], "_table_sources")
+        assert not hasattr(provider_adapter(domain), "_table_sources")
     finally:
         domain.event_store._require_adapter().close()
 

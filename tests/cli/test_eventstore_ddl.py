@@ -10,7 +10,7 @@ from typer.testing import CliRunner
 
 from protean import Domain
 from protean.cli import app
-from tests.shared import POSTGRES_URI
+from tests.shared import POSTGRES_URI, provider_adapter
 
 runner = CliRunner()
 
@@ -33,8 +33,8 @@ def _invoke(domain: Domain, *args: str):
     finally:
         if domain.event_store._adapter is not None:
             domain.event_store._adapter.close()
-        for provider in domain.databases.values():
-            provider.close()
+        for name in domain.databases:
+            provider_adapter(domain, name).close()
 
 
 def _sqlite_store(tmp_path: Path) -> dict[str, Any]:

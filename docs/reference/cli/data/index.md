@@ -4,7 +4,7 @@ Commands for managing databases, event stores, and data inspection.
 
 - [`protean db`](./database.md): Database setup, teardown, and migrations
 - [`protean events`](./events.md): Inspect event store contents
-- [`protean eventstore`](./eventstore.md): Check event-store integrity
+- [`protean eventstore`](./eventstore.md): Check event-store integrity and print the `sql` event store's table DDL
 - [`protean eventstore dlq`](./eventstore-dlq.md): Inspect exhausted event-store positions
 - [`protean snapshot`](./snapshot.md): Create aggregate snapshots
 - [`protean projection`](./projection.md): Rebuild projections and check their status
