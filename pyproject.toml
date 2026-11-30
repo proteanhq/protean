@@ -225,8 +225,9 @@ dev = [
     "nox>=2026.7.11",
     "bump-my-version>=1.4.1",
     "pyright>=1.1.411",
-    # complexipy-snapshot.json holds 8.x scores; 9.0 scores the same code higher.
-    "complexipy>=8.3.0,<10",
+    # 8.x and 9.x score the same code differently, so every CI lane, including
+    # the lowest-direct one, runs 9.x. A new major needs its own change.
+    "complexipy>=9.0.0,<10",
 ]
 test = [
     "chardet>=7.4.3,<8",
