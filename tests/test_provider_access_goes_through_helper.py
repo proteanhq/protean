@@ -173,6 +173,21 @@ def _params(scope: ast.AST) -> set[str]:
     return {arg.arg for arg in every if arg is not None}
 
 
+def _fixture_params(scope: ast.AST) -> set[str]:
+    """Parameters pytest fills with fixtures: those without a default, less ``*args`` and ``**kwargs``."""
+    if not isinstance(scope, _FUNCTIONS):
+        return set()
+    args = scope.args
+    positional = [*args.posonlyargs, *args.args]
+    required = positional[: len(positional) - len(args.defaults)]
+    required += [
+        arg
+        for arg, default in zip(args.kwonlyargs, args.kw_defaults, strict=True)
+        if default is None
+    ]
+    return {arg.arg for arg in required}
+
+
 def _local_names(scope: ast.AST, nodes: list[ast.AST]) -> set[str]:
     """Names ``scope`` binds itself, which hide the same name from an outer scope."""
     stored = {
@@ -301,7 +316,7 @@ def _provider_reaches(
     if _returns_provider(func, set()):
         return [reach]
     reaches: list[Path] = []
-    for name in sorted(_params(func) & known.keys()):
+    for name in sorted(_fixture_params(func) & known.keys()):
         if not _returns_provider(func, {name}):
             continue
         for provider_reach in known[name]:
@@ -325,7 +340,8 @@ def _discover_fixtures(
             for reach in _provider_reaches(node, _fixture_reach(path), known):
                 if reach not in reaches:
                     reaches.append(reach)
-    return {name: reaches for name, reaches in fixtures.items() if reaches}
+    # Sorted, so the caller's fixed-point check ignores the order reaches were found in.
+    return {name: sorted(reaches) for name, reaches in fixtures.items() if reaches}
 
 
 def provider_fixtures(modules: dict[Path, ast.Module]) -> dict[str, list[Path]]:
@@ -352,7 +368,7 @@ def _requested_fixtures(
         return set()
     return {
         name
-        for name in _params(scope) & fixtures.keys()
+        for name in _fixture_params(scope) & fixtures.keys()
         if any(reach == path or reach in path.parents for reach in fixtures[name])
     }
 
@@ -704,6 +720,53 @@ def test_guard_ignores_a_relay_that_hands_back_no_provider(relay):
     modules = {
         Path("tests/conftest.py"): _FIXTURE + "\n" + relay,
         Path("tests/test_a.py"): "def test_a(relayed):\n    relayed._engine\n",
+    }
+
+    assert find_violations(modules) == []
+
+
+def test_guard_stops_when_two_relays_reach_each_other_in_turn():
+    modules = {
+        Path("tests/conftest.py"): (
+            "import pytest\n\n"
+            "@pytest.fixture\ndef a(b):\n    return b\n\n"
+            "@pytest.fixture\ndef b(a):\n    return a\n"
+        ),
+        Path("tests/left/conftest.py"): (
+            '@pytest.fixture\ndef a(d):\n    return d.databases["x"]\n'
+        ),
+        Path("tests/right/conftest.py"): (
+            '@pytest.fixture\ndef b(d):\n    return d.databases["x"]\n'
+        ),
+        Path("tests/left/test_l.py"): "def test_l(b):\n    b._engine\n",
+        Path("tests/right/test_r.py"): "def test_r(a):\n    a._engine\n",
+    }
+
+    assert find_violations(modules) == [
+        "tests/left/test_l.py:2: _engine",
+        "tests/right/test_r.py:2: _engine",
+    ]
+
+
+@pytest.mark.parametrize(
+    "fixture, test",
+    [
+        # pytest leaves a parameter with a default alone, so it keeps the default.
+        (
+            "@pytest.fixture\ndef relayed(provider=None):\n    return provider\n",
+            "def test_a(relayed):\n    relayed._engine\n",
+        ),
+        (
+            "@pytest.fixture\ndef relayed(*, provider=None):\n    return provider\n",
+            "def test_a(relayed):\n    relayed._engine\n",
+        ),
+        ("", "def test_a(provider=None):\n    provider._engine\n"),
+    ],
+)
+def test_guard_ignores_a_parameter_with_a_default(fixture, test):
+    modules = {
+        Path("tests/conftest.py"): _FIXTURE + "\n" + fixture,
+        Path("tests/test_a.py"): test,
     }
 
     assert find_violations(modules) == []
