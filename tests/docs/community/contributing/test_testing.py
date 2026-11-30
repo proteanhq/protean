@@ -155,6 +155,7 @@ def test_the_section_has_one_heading_per_rule_in_order():
         "### Keep `if` and `for` out of the test body",
         "### Mock only an external service, the clock, or a failure you cannot cause",
         "### Read the recorded time instead of racing a sleep",
+        "### Keep code that a test runs in a real file",
         "### Extend an existing test before writing a new one",
         "### Do not write a test only to reach a line",
         "### Delete a test when the evidence says it adds nothing",

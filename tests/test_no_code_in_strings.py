@@ -1,9 +1,9 @@
 """No test runs Python code that it keeps in a string.
 
 Ruff and mypy never check code inside a string, so a stale name in it fails
-only at run time, with the child's output as the only error message. The rule
-and the patterns to use instead are in the "Never keep test code in a string"
-section of ``tests/AGENTS.md``.
+only at run time, with the child's output as the only error message. The
+"Keep code that a test runs in a real file" section of
+``docs/community/contributing/testing.md`` gives the patterns to use instead.
 
 The guard finds every string constant under ``tests/`` that parses as a Python
 module with a top-level ``import``, ``def`` or ``class``, and that a test runs:
@@ -229,8 +229,9 @@ def test_no_new_test_runs_code_from_a_string() -> None:
         "These tests run Python code kept in a string, which ruff and mypy never "
         "check:\n  "
         + "\n  ".join(new)
-        + "\nMove the code into a real .py file, as the 'Never keep test code in a "
-        "string' section of tests/AGENTS.md describes."
+        + "\nMove the code into a real .py file, as the 'Keep code that a test runs "
+        "in a real file' section of docs/community/contributing/testing.md "
+        "describes."
     )
 
 
