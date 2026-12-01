@@ -1,8 +1,4 @@
-"""IR compatibility configuration — load `.protean/config.toml`.
-
-Provides a ``CompatConfig`` dataclass and a ``load_config()`` loader that
-reads the optional ``.protean/config.toml`` file.  When no config file
-exists, sensible defaults are used.
+"""Settings for IR compatibility checks, read from the optional `.protean/config.toml`.
 
 Usage::
 
@@ -26,29 +22,29 @@ __all__ = [
 ]
 
 _CONFIG_FILENAME = "config.toml"
-
-# Valid values for ``strictness``
 _STRICTNESS_VALUES = frozenset({"strict", "warn", "off"})
 
 
 @dataclass(frozen=True)
 class CompatConfig:
-    """Configuration for IR compatibility checking.
+    """Settings for IR compatibility checks.
 
     Attributes:
-        strictness: How breaking changes are handled. ``"strict"`` treats them
+        strictness: The response to breaking changes. ``"strict"`` treats them
             as errors (exit code 1), ``"warn"`` reports them and allows the
             operation, and ``"off"`` skips compatibility checking.
         exclude: Fully-qualified names of elements to leave out of the
             compatibility report. The published-event contract check ignores
-            this list, so a contract break on an excluded published event
-            still counts as breaking.
-        min_versions_before_removal: Minimum number of minor versions a
-            deprecated element or field must survive before it can be removed.
-        staleness_enabled: Whether the staleness check is active.
+            this list. A contract break on an excluded published event still
+            counts as breaking.
+        min_versions_before_removal: A deprecated element or field must
+            survive at least this many minor versions before its removal.
+        staleness_enabled: When ``False``, the staleness check reports the IR
+            as fresh without comparing checksums.
         domains: Logical domain names mapped to module paths, from the
-            ``[domains]`` section of ``config.toml``. When non-empty, hooks
-            run over every domain in it.
+            ``[domains]`` section of ``config.toml``. When it is non-empty and
+            no ``--domain`` argument is given, the CLI hooks check every domain
+            in it.
 
     Raises:
         ValueError: If ``strictness`` is not one of the three values,
@@ -89,13 +85,13 @@ class CompatConfig:
 
 
 def load_config(protean_dir: Path | str = ".protean") -> CompatConfig:
-    """Load compatibility config from *protean_dir*/config.toml.
+    """Load the compatibility settings from *protean_dir*/config.toml.
 
-    Returns a ``CompatConfig`` populated from the TOML file.  When the
-    file does not exist, default values are used.
+    Returns the defaults when the file does not exist.
 
-    Raises :exc:`ValueError` if the file exists but is malformed or
-    contains invalid values.
+    Raises:
+        ValueError: If the file exists but is malformed or contains invalid
+            values.
     """
     config_path = Path(protean_dir) / _CONFIG_FILENAME
 
@@ -116,7 +112,6 @@ def load_config(protean_dir: Path | str = ".protean") -> CompatConfig:
 
 
 def _parse_config(data: dict[str, Any]) -> CompatConfig:
-    """Build a ``CompatConfig`` from parsed TOML data."""
     compat = _require_table(data.get("compatibility", {}), "compatibility")
     staleness = _require_table(data.get("staleness", {}), "staleness")
     deprecation = _require_table(
@@ -139,7 +134,6 @@ def _parse_config(data: dict[str, Any]) -> CompatConfig:
     if "enabled" in staleness:
         kwargs["staleness_enabled"] = _parse_staleness_enabled(staleness["enabled"])
 
-    # Parse [domains] section — maps logical names to module paths
     domains = _parse_domains(data.get("domains", {}))
     if domains:
         kwargs["domains"] = domains
@@ -148,7 +142,6 @@ def _parse_config(data: dict[str, Any]) -> CompatConfig:
 
 
 def _require_table(value: Any, name: str) -> dict[str, Any]:
-    """Return *value* if it is a TOML table, else raise ``ValueError``."""
     if not isinstance(value, dict):
         raise ValueError(f"{name} must be a TOML table, not " + type(value).__name__)
     return value
@@ -176,7 +169,6 @@ def _parse_staleness_enabled(value: Any) -> bool:
 
 
 def _parse_domains(value: Any) -> dict[str, str]:
-    """Return a copy of the ``[domains]`` table, or raise ``ValueError``."""
     domains = _require_table(value, "domains")
     if not all(isinstance(k, str) and isinstance(v, str) for k, v in domains.items()):
         raise ValueError(

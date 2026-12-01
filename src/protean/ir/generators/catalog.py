@@ -1,22 +1,8 @@
-"""Event and command catalog generator.
+"""Event and command catalogs built from the IR.
 
-Produces human-readable Markdown tables describing every event and command
-in the domain, grouped by aggregate cluster.  Each message includes its
-type string, version, published/fact-event flags, and a field table with
-Type / Required / Constraints columns.
-
-A summary section at the end lists all published event contracts.
-
-For the evolution-focused, data-first catalog consumed by
-``protean events catalog`` (version / deprecation / supersession / upcaster
-chain / consumers), use :func:`build_event_catalog` instead.
-
-Usage::
-
-    from protean.ir.generators.catalog import generate_catalog, build_event_catalog
-
-    md = generate_catalog(ir)              # Markdown docs
-    entries = build_event_catalog(ir)      # list of per-event dicts
+:func:`generate_catalog` writes a Markdown catalog for people to read.
+:func:`build_event_catalog` returns the data that ``protean events catalog`` shows,
+with the evolution details of each event.
 """
 
 from __future__ import annotations
@@ -25,13 +11,8 @@ from typing import Any
 
 from protean.ir.generators.base import field_type_label, short_name
 
-# ---------------------------------------------------------------------------
-# Field table helpers
-# ---------------------------------------------------------------------------
-
 
 def _constraints_summary(field: dict[str, Any]) -> str:
-    """Build a compact constraints string from an IR field dict."""
     parts: list[str] = []
     if field.get("identifier"):
         parts.append("identifier")
@@ -51,7 +32,6 @@ def _constraints_summary(field: dict[str, Any]) -> str:
 
 
 def _render_field_table(fields: dict[str, dict[str, Any]]) -> list[str]:
-    """Render a Markdown table of fields with Type, Required, Constraints."""
     if not fields:
         return ["_No fields._", ""]
 
@@ -64,17 +44,11 @@ def _render_field_table(fields: dict[str, dict[str, Any]]) -> list[str]:
         required = "Yes" if fspec.get("required") else "No"
         constraints = _constraints_summary(fspec)
         lines.append(f"| {fname} | {ftype} | {required} | {constraints} |")
-    lines.append("")  # trailing blank line
+    lines.append("")
     return lines
 
 
-# ---------------------------------------------------------------------------
-# Message renderers
-# ---------------------------------------------------------------------------
-
-
 def _render_event(fqn: str, event: dict[str, Any]) -> list[str]:
-    """Render a single event entry as Markdown."""
     name = short_name(fqn)
     type_str = event.get("__type__", "\u2014")
     version = event.get("__version__", "\u2014")
@@ -95,7 +69,6 @@ def _render_event(fqn: str, event: dict[str, Any]) -> list[str]:
 
 
 def _render_command(fqn: str, command: dict[str, Any]) -> list[str]:
-    """Render a single command entry as Markdown."""
     name = short_name(fqn)
     type_str = command.get("__type__", "\u2014")
     version = command.get("__version__", "\u2014")
@@ -111,20 +84,13 @@ def _render_command(fqn: str, command: dict[str, Any]) -> list[str]:
     return lines
 
 
-# ---------------------------------------------------------------------------
-# Cluster section renderer
-# ---------------------------------------------------------------------------
-
-
 def _render_cluster_section(cluster_fqn: str, cluster: dict[str, Any]) -> list[str]:
-    """Render events and commands for a single aggregate cluster."""
     agg_name = short_name(cluster_fqn)
     lines: list[str] = [
         f"## {agg_name} (`{cluster_fqn}`)",
         "",
     ]
 
-    # Events
     events = cluster.get("events", {})
     if events:
         lines.append("### Events")
@@ -132,7 +98,6 @@ def _render_cluster_section(cluster_fqn: str, cluster: dict[str, Any]) -> list[s
         for evt_fqn, evt in sorted(events.items()):
             lines.extend(_render_event(evt_fqn, evt))
 
-    # Commands
     commands = cluster.get("commands", {})
     if commands:
         lines.append("### Commands")
@@ -143,13 +108,7 @@ def _render_cluster_section(cluster_fqn: str, cluster: dict[str, Any]) -> list[s
     return lines
 
 
-# ---------------------------------------------------------------------------
-# Contract summary
-# ---------------------------------------------------------------------------
-
-
 def _render_contract_summary(ir: dict[str, Any]) -> list[str]:
-    """Render the published event contracts summary table."""
     contracts = ir.get("contracts", {}).get("events", [])
     if not contracts:
         return []
@@ -171,25 +130,14 @@ def _render_contract_summary(ir: dict[str, Any]) -> list[str]:
     return lines
 
 
-# ---------------------------------------------------------------------------
-# Public entry point
-# ---------------------------------------------------------------------------
-
-
 def generate_catalog(ir: dict[str, Any]) -> str:
-    """Generate a Markdown event and command catalog from the IR.
+    """Generate a Markdown catalog of every event and command in the IR.
 
-    The catalog is grouped by aggregate cluster.  Each event shows its
-    type string, version, published/fact-event flags, and a field table.
-    Commands follow the same structure (without published/fact flags).
-
-    A trailing section lists all published event contracts.
-
-    Args:
-        ir: The full IR dict.
-
-    Returns:
-        A string containing the Markdown catalog.
+    The catalog has one section per aggregate cluster. Each event shows its type
+    string, version, published and fact-event flags, and a table of its fields with
+    their type, whether each is required, and their constraints. A command shows
+    the same without the two flags. A closing section lists the published event
+    contracts.
     """
     clusters = ir.get("clusters", {})
     if not clusters:
@@ -205,19 +153,12 @@ def generate_catalog(ir: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-# ---------------------------------------------------------------------------
-# Event catalog (data-first) — consumed by ``protean events catalog``
-# ---------------------------------------------------------------------------
-
-
 def _consumers_by_type(ir: dict[str, Any]) -> dict[str, set[str]]:
-    """Invert every consumer's handler map into ``type string -> {consumer}``.
+    """Map each event type string to the names of the elements that handle it.
 
-    Walks the three IR collections whose ``handlers`` maps are keyed by the
-    versioned event type string (``Domain.Event.vN``): per-cluster event
-    handlers, projectors (under ``projections``), and process managers (under
-    ``flows``). Process-manager handler *values* are dicts rather than lists, so
-    only the keys are read.
+    Each ``handlers`` map is keyed by the versioned event type string
+    (``Domain.Event.vN``). A process manager's
+    handler values are dicts, so only the keys are read.
     """
     consumers: dict[str, set[str]] = {}
 

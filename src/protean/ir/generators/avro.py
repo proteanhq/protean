@@ -1,29 +1,17 @@
-"""Avro schema generator from IR field metadata.
-
-Converts IR element dicts into Apache Avro schema dicts (`.avsc` content).
-
-Usage::
-
-    from protean.ir.generators.avro import generate_avro_schema, generate_avro_schemas
-
-    # Single element
-    schema = generate_avro_schema(element_ir, all_elements=flat_index)
-
-    # All data-carrying elements in the IR
-    schemas = generate_avro_schemas(ir)
+"""Generator for Apache Avro schema dicts (``.avsc`` content) from IR element dicts.
 
 Conventions:
 
-- Each element becomes an Avro ``record`` with a ``namespace`` from its module.
-- Optional fields become a ``["null", <type>]`` union with ``"default": null``
-  (null first, per the Avro rule that a union default matches the first branch).
-- Date/DateTime map to Avro logical types (``date``, ``timestamp-millis``).
-- Identifier maps to a plain ``string`` with no logical type, because an
-  identifier can hold any string, not only a UUID.
-- Nested value objects / entities become named records, defined once and
-  referenced by fullname (``namespace.Name``) on subsequent use, so a value
-  object reused across namespaces stays resolvable (Avro's named-type model).
-- Output is deterministic: fields are emitted in sorted order.
+- Each element becomes an Avro ``record`` whose ``namespace`` is the element's
+  module.
+- An optional field becomes a ``["null", <type>]`` union with ``"default": null``.
+  Null comes first because Avro requires a union default to match the first branch.
+- ``Identifier`` maps to a plain ``string`` with no logical type, because an
+  identifier can hold any string and is not limited to a UUID.
+- A nested value object or entity becomes a named record. The schema defines it
+  once and refers to it by fullname (``namespace.Name``) after that, so a value
+  object reused across namespaces still resolves.
+- Fields appear in sorted order, so the output is deterministic.
 """
 
 from __future__ import annotations
@@ -34,13 +22,9 @@ from typing import Any
 from protean.ir.generators.base import module_path, short_name
 from protean.ir.generators.schema import _build_flat_elements, iter_data_elements
 
-# ---------------------------------------------------------------------------
-# IR type → Avro type mapping
-# ---------------------------------------------------------------------------
-#
-# Integers map to ``long`` (64-bit) because Python ints are unbounded and a
-# 32-bit ``int`` would silently truncate. Floats map to ``double`` for the same
-# reason. Logical types annotate a base type with domain meaning.
+# ``Integer`` maps to ``long`` (64-bit) because a Python int is unbounded and a
+# 32-bit ``int`` would truncate it without an error. ``Float`` maps to ``double``
+# for the same reason.
 
 _TYPE_MAP: dict[str, Any] = {
     "String": "string",
@@ -58,12 +42,11 @@ _TYPE_MAP: dict[str, Any] = {
 
 
 def _avro_namespace(element: dict[str, Any]) -> str:
-    """Derive an Avro namespace (the element's module) for an element."""
     return module_path(element.get("fqn", "")) or "protean"
 
 
 def _scalar_avro_type(field: dict[str, Any]) -> Any:
-    """Map a scalar/auto IR field to its Avro type (no optional wrapping)."""
+    """Return the Avro type of a scalar or auto IR field, without the optional union."""
     ir_type = field.get("type", "")
     if field.get("kind") == "auto" or ir_type == "Auto":
         return "long" if field.get("increment") else "string"
@@ -100,8 +83,8 @@ def _decimal_avro_default(default: Any, avro_type: Any) -> Any:
         return _NO_DEFAULT
     if not value.is_finite():
         return _NO_DEFAULT
-    # Integer arithmetic, because Decimal operations round to the context
-    # precision (28 digits by default) and a decimal type can be wider.
+    # Integer arithmetic avoids the rounding of Decimal operations to the context
+    # precision (28 digits by default), because an Avro decimal can be wider.
     sign, digits, exponent = value.as_tuple()
     coefficient = int("".join(map(str, digits)))
     shift = int(exponent) + avro_type["scale"]
@@ -140,10 +123,10 @@ def _required_field_default(field: dict[str, Any], avro_type: Any) -> Any:
 
 
 def has_emittable_default(field: dict[str, Any]) -> bool:
-    """Whether the Avro schema for a required *field* carries a default.
+    """Return whether the Avro schema gives a required ``field`` a default.
 
-    The compatibility classifier uses this so its verdict matches the schema
-    this generator emits.
+    The compatibility classifier calls this function. Its verdict then matches the
+    schema this module generates.
     """
     return _required_field_default(field, _scalar_avro_type(field)) is not _NO_DEFAULT
 
@@ -153,11 +136,11 @@ def _field_to_avro_type(
     all_elements: dict[str, dict[str, Any]],
     defined: set[str],
 ) -> Any:
-    """Return the Avro type for an IR field (before optional wrapping).
+    """Return the Avro type of an IR field, without the optional union.
 
-    ``defined`` tracks record names already emitted in this schema so a
-    repeated value-object/entity reference is emitted by name, not redefined
-    (Avro rejects a duplicate record definition).
+    ``defined`` holds the record names this schema has already emitted. A repeated
+    value object or entity reference is emitted by name, because Avro rejects a
+    duplicate record definition.
     """
     kind = field.get("kind", "standard")
 
@@ -195,14 +178,13 @@ def _named_record(
     all_elements: dict[str, dict[str, Any]],
     defined: set[str],
 ) -> Any:
-    """Build (or reference by fullname) the Avro record for a nested element.
+    """Return a nested element's Avro record, or its fullname once ``defined`` holds it.
 
-    ``defined`` tracks records by their Avro *fullname* (``namespace.Name``),
-    and a repeated reference is emitted as that fullname string. Referencing by
-    the bare short name would be wrong when the nested record's namespace
-    differs from the enclosing record's: Avro resolves an unqualified name
-    against the enclosing namespace, so a shared-kernel value object reused
-    across clusters would resolve to a non-existent type.
+    ``defined`` holds records by their Avro fullname (``namespace.Name``). A
+    reference by the bare short name fails when the nested record's namespace
+    differs from the enclosing record's. Avro resolves an unqualified name against
+    the enclosing namespace. A shared-kernel value object reused across clusters
+    would then resolve to a type that does not exist.
     """
     ref_name = short_name(target_fqn)
     if not ref_name:
@@ -212,7 +194,6 @@ def _named_record(
     namespace = _avro_namespace(target)
     fullname = f"{namespace}.{ref_name}"
     if fullname in defined:
-        # Already defined earlier in this schema — reference by fullname.
         return fullname
     defined.add(fullname)
 
@@ -229,7 +210,6 @@ def _build_avro_fields(
     all_elements: dict[str, dict[str, Any]],
     defined: set[str],
 ) -> list[dict[str, Any]]:
-    """Build the Avro ``fields`` list from IR fields (deterministic order)."""
     result: list[dict[str, Any]] = []
     for fname, fspec in sorted(fields.items()):
         avro_type = _field_to_avro_type(fspec, all_elements, defined)
@@ -243,19 +223,17 @@ def _build_avro_fields(
             if default is not _NO_DEFAULT:
                 entry["default"] = default
         else:
-            # Optional: null-first union. Avro requires a union default to match
-            # the first branch, so the default is always null — a non-null IR
-            # default cannot be expressed on a null-first union.
+            # A null-first union can only default to null, so a non-null IR default
+            # is dropped.
             entry["type"] = ["null", avro_type]
             entry["default"] = None
 
         if fspec.get("description"):
             entry["doc"] = fspec["description"]
 
-        # A declared field rename (renamed_from) becomes Avro field aliases so a
-        # reader on the new schema resolves data written under the old name —
-        # keeping the rename backward-compatible on the wire, not just at
-        # Protean's read-time alias resolution.
+        # Avro aliases let a reader on the new schema read data written under the
+        # old name. The rename then stays backward-compatible on the wire, as well as
+        # in Protean's read-time alias resolution.
         renamed_from = fspec.get("renamed_from")
         if renamed_from:
             entry["aliases"] = list(renamed_from)
@@ -273,8 +251,8 @@ def generate_avro_schema(
     flat = all_elements or {}
     name = element.get("name", "") or short_name(element.get("fqn", ""))
     namespace = _avro_namespace(element)
-    # Seed ``defined`` with this record's fullname so a self-reference (a field
-    # whose value object points back to it) is emitted by name, not redefined.
+    # ``defined`` starts with this record's fullname. The generator then emits a
+    # value object field that points back to this record by name.
     defined: set[str] = {f"{namespace}.{name}"}
 
     schema: dict[str, Any] = {

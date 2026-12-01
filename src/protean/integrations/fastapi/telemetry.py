@@ -1,19 +1,4 @@
-"""OpenTelemetry auto-instrumentation for FastAPI applications.
-
-Wraps ``opentelemetry-instrumentation-fastapi`` with Protean's domain-scoped
-tracer and meter providers.  When telemetry is enabled on a domain, HTTP
-request spans automatically parent command/event processing spans via
-standard OTEL context propagation.
-
-Usage::
-
-    from protean.integrations.fastapi import instrument_app
-
-    instrument_app(app, domain)
-
-The call is safe even when ``opentelemetry`` is not installed — it returns
-``False`` and logs a warning.
-"""
+"""Instrument a FastAPI app with ``opentelemetry-instrumentation-fastapi``."""
 
 from __future__ import annotations
 
@@ -42,40 +27,43 @@ def instrument_app(
     excluded_urls: str | None = None,
     **kwargs: Any,
 ) -> bool:
-    """Instrument a FastAPI app with OpenTelemetry using the domain's providers.
+    """Instrument ``app`` with OpenTelemetry through the domain's providers.
 
     Every HTTP request gets a span with the standard HTTP attributes
-    (``http.method``, ``http.route``, ``http.status_code``). A
-    ``protean.command.process`` span created during the request is a child of
-    the HTTP span, so the command and handler spans share its trace.
+    (``http.method``, ``http.route``, ``http.status_code``). OpenTelemetry
+    propagates the context of the HTTP span to each command or event processing
+    span that starts during the request, such as ``protean.command.process``.
+    Each of those spans is a child of the HTTP span. The command and handler
+    spans then share the trace of the HTTP span.
 
-    Does nothing unless ``[telemetry].enabled`` is true in the domain config.
-    Initializes the domain's telemetry providers if no attempt has been made.
+    The call does nothing unless ``[telemetry].enabled`` is true in the domain
+    config. It initializes the domain's telemetry providers when no attempt has
+    been made yet. When ``opentelemetry`` is not installed, it logs a warning and
+    returns ``False``.
 
     Args:
-        app: The FastAPI application instance.
-        domain: The Protean domain whose tracer/meter providers are used.
-        excluded_urls: Comma-separated URL patterns to exclude from tracing
-            (e.g. ``"health,ready"``).
-        **kwargs: Additional keyword arguments forwarded to
-            ``FastAPIInstrumentor.instrument_app()``.
+        app: The app whose HTTP requests get spans.
+        domain: The domain whose tracer and meter providers the spans use.
+        excluded_urls: Comma-separated URL patterns to leave out of tracing, such
+            as ``"health,ready"``.
+        **kwargs: Passed on to ``FastAPIInstrumentor.instrument_app()``.
 
     Returns:
-        ``True`` if instrumentation was applied, ``False`` otherwise
-        (telemetry disabled, packages missing, or already instrumented).
+        ``True`` when the call instrumented ``app``. ``False`` when telemetry is
+        disabled, a package is missing, or ``app`` is already instrumented.
     """
     config = domain.config.get("telemetry", {})
     if not config.get("enabled", False):
         return False
 
-    # Check early to avoid side-effects when already instrumented
+    # Returning before ``init_telemetry`` keeps an instrumented app free of side
+    # effects.
     if getattr(app, "_is_instrumented_by_opentelemetry", False):
         logger.debug(
             "FastAPI app is already instrumented with OpenTelemetry, skipping."
         )
         return False
 
-    # Ensure domain telemetry providers are initialized
     if not getattr(domain, "_otel_init_attempted", False):
         init_telemetry(domain)
 

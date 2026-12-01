@@ -1,23 +1,9 @@
-"""Generator for the project ``AGENTS.md`` negative-constraint pack.
+"""Generator for the project ``AGENTS.md`` pack of hard rules.
 
-Renders one hard rule for every error-level diagnostic code in
-:data:`protean.ir.diagnostics.REGISTRY`. Each rule is a prohibition: Protean
-raises an error when the rule is broken, so an agent working on a Protean
-project must not write code that breaks it. The rule text is built only from
-the registry's ``meaning``, ``rationale``, and ``fix`` fields, never from
-hand-authored per-code prose, so the file stays correct as the registry
-evolves.
-
-The output is deterministic by construction: a fixed header stamped with the
-Protean version, then the error-level codes sorted by code name, each rendered
-from static registry fields. It reads no timestamp and no IR, so generating
-twice for the same version yields byte-identical output.
-
-Usage::
-
-    from protean.ir.generators.agents import generate_agents_md
-
-    md = generate_agents_md(version="0.18.0")
+Each rule forbids code that makes Protean raise an error-level diagnostic code from
+:data:`protean.ir.diagnostics.REGISTRY`. The generator builds each rule only from the
+registry's ``meaning``, ``rationale`` and ``fix`` fields. No rule text is written by
+hand for one code. The file therefore stays correct when the registry changes.
 """
 
 from __future__ import annotations
@@ -32,12 +18,11 @@ _SUMMARY = (
 
 
 def _constraint_line(code: DiagnosticCode, meta: CodeMeta) -> str:
-    """Render one error-level code as a single negative-constraint bullet.
+    """Render one error-level code as a "do not" bullet.
 
-    The text derives only from the code's registry fields: ``meaning`` states
-    the error condition, ``rationale`` says why it is an error, and ``fix`` says
-    how to comply. The code is kept as an anchor so a reader can trace the rule
-    back to the registry.
+    ``meaning`` states the error condition, ``rationale`` says why it is an error,
+    and ``fix`` says how to comply. The bullet ends with the code, so a reader can
+    trace the rule back to the registry.
     """
     return (
         f"- **Do not** write code that causes this error: {meta.meaning} "
@@ -46,18 +31,15 @@ def _constraint_line(code: DiagnosticCode, meta: CodeMeta) -> str:
 
 
 def generate_agents_md(*, version: str) -> str:
-    """Build the ``AGENTS.md`` negative-constraint pack for *version*.
+    """Build the ``AGENTS.md`` content for ``version``.
 
-    Renders one "do not" constraint for each error-level code in
-    :data:`REGISTRY`, sorted by code, from the code's ``meaning``,
-    ``rationale`` and ``fix``. Warning and info codes are left out. The same
-    *version* always gives the same output.
+    Renders one "do not" rule for each error-level code in :data:`REGISTRY`, sorted
+    by code name. Warning and info codes are left out. The function reads no
+    timestamp and no IR. The same ``version`` therefore always gives byte-identical
+    output.
 
     Args:
-        version: The Protean version string to stamp into the header.
-
-    Returns:
-        The ``AGENTS.md`` content as a single string.
+        version: The Protean version to stamp into the header.
     """
     error_codes = sorted(
         (code for code, meta in REGISTRY.items() if meta.level == "error"),

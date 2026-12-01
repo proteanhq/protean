@@ -1,40 +1,13 @@
-"""Adapter conformance pytest plugin.
+"""Pytest plugin that runs the generic adapter conformance tests on any database.
 
-Provides fixtures, markers, and hooks to run Protean's generic database
-adapter conformance tests against any provider.
-
-This plugin is NOT auto-registered via ``pytest11``.  Load it explicitly
-in a conftest.py::
+Pytest does not register this plugin through ``pytest11``. Load it in a
+``conftest.py``::
 
     pytest_plugins = ["protean.integrations.pytest.adapter_conformance"]
 
 Then point pytest at the generic conformance test directory::
 
     pytest "$(python -c 'from protean.testing import get_generic_test_dir; print(get_generic_test_dir())')"
-
-CLI options
------------
-``--db``
-    Known provider key (MEMORY, POSTGRESQL, SQLITE, MSSQL, ELASTICSEARCH).
-``--db-provider``
-    Provider name for custom/external adapters (e.g. ``dynamodb``).
-``--db-uri``
-    Database connection URI for custom adapters.
-``--db-extra``
-    JSON string of extra provider config (e.g. ``'{"pool_size": 5}'``).
-
-Fixture overrides
------------------
-External adapter packages can override ``db_config`` in their own
-conftest.py for full control over provider configuration::
-
-    @pytest.fixture(scope="session")
-    def db_config():
-        return {
-            "provider": "dynamodb",
-            "database_uri": "dynamodb://localhost:8000",
-            "region": "us-east-1",
-        }
 """
 
 from __future__ import annotations
@@ -56,14 +29,11 @@ warn_from_registry(
     "adapter_conformance_plugin", "protean.integrations.pytest.adapter_conformance"
 )
 
-# ---------------------------------------------------------------------------
-# Built-in provider configurations (mirrors tests/conftest.py)
-#
-# Port constants come from tests.shared when running inside Protean's own
-# repository.  External adapter packages that load this plugin won't have
-# tests.shared, but they always override `db_config` in their conftest
-# anyway — the BUILTIN_DB_CONFIGS dict is never reached.
-# ---------------------------------------------------------------------------
+# The built-in provider configurations mirror ``tests/conftest.py``. Inside
+# Protean's own repository, the port constants come from ``tests.shared``. In an
+# external adapter package that loads this plugin, the import of
+# ``tests.shared`` fails. Such a package always overrides ``db_config`` in its
+# conftest, so it never reaches ``BUILTIN_DB_CONFIGS``.
 try:
     from tests.shared import (
         ELASTICSEARCH_URI,
@@ -122,10 +92,7 @@ BUILTIN_DB_CONFIGS: dict[str, dict[str, Any]] = {
     },
 }
 
-# ---------------------------------------------------------------------------
-# Capability marker → DatabaseCapabilities mapping
-# (mirrors tests/adapters/database/generic/conftest.py)
-# ---------------------------------------------------------------------------
+# Mirrors ``tests/adapters/database/generic/conftest.py``.
 MARKER_TO_CAPABILITY: dict[str, DatabaseCapabilities] = {
     "basic_storage": DatabaseCapabilities.BASIC_STORAGE,
     "transactional": (
@@ -139,18 +106,12 @@ MARKER_TO_CAPABILITY: dict[str, DatabaseCapabilities] = {
 }
 
 
-# ===================================================================
-# Pytest hooks
-# ===================================================================
-
-
 def pytest_addoption(parser: pytest.Parser) -> None:
-    """Register CLI options for adapter conformance testing."""
+    """Add the plugin's command-line options to pytest."""
     group = parser.getgroup("protean-conformance", "Protean adapter conformance")
 
-    # --db may already be defined by tests/conftest.py when running
-    # inside Protean's own repository. Suppress the ValueError raised when it
-    # was already registered by another conftest.
+    # Inside Protean's own repository, ``tests/conftest.py`` may already define
+    # ``--db``, and pytest raises ValueError when another conftest registers it.
     with contextlib.suppress(ValueError):
         group.addoption(
             "--db",
@@ -180,7 +141,7 @@ def pytest_addoption(parser: pytest.Parser) -> None:
 
 
 def pytest_configure(config: pytest.Config) -> None:
-    """Register capability markers so ``--strict-markers`` doesn't complain."""
+    """Register the plugin's markers, which ``--strict-markers`` would reject."""
     for marker_name in MARKER_TO_CAPABILITY:
         config.addinivalue_line(
             "markers",
@@ -197,7 +158,10 @@ def pytest_configure(config: pytest.Config) -> None:
 def pytest_collection_modifyitems(
     config: pytest.Config, items: list[pytest.Item]
 ) -> None:
-    """Auto-inject ``db`` fixture and annotate capability requirements."""
+    """Add the ``db`` fixture to each test that needs a database.
+
+    The hook also records the capability marker of each test.
+    """
     capability_markers = list(MARKER_TO_CAPABILITY.keys())
 
     for item in items:
@@ -211,7 +175,6 @@ def pytest_collection_modifyitems(
 
 
 def _needs_db(item: pytest.Item, capability_markers: list[str]) -> bool:
-    """Return whether the item is marked ``database`` or with a capability marker."""
     if item.get_closest_marker("database"):
         return True
     return any(item.get_closest_marker(name) for name in capability_markers)
@@ -231,26 +194,21 @@ def _annotate_required_capability(item: pytest.Item) -> None:
             break
 
 
-# ===================================================================
-# Fixtures
-# ===================================================================
-
-
 def resolve_db_config(
     db_key: str = "MEMORY",
     db_provider: str | None = None,
     db_uri: str | None = None,
     db_extra: str | None = None,
 ) -> dict[str, Any]:
-    """Resolve database provider configuration from CLI options.
+    """Return the database provider config for the command-line options.
 
-    Priority:
-    1. *db_provider* + *db_uri* (custom adapter)
-    2. *db_key* mapped to a built-in config
-    3. *db_key* value treated as provider name (fallback)
+    The first match wins:
 
-    This is a plain function so it can be tested independently of
-    the pytest fixture machinery.
+    1. ``db_provider`` with ``db_uri``, for a custom adapter.
+    2. The built-in config that ``db_key`` names.
+    3. ``db_key``, lowercased, as a provider name.
+
+    A test can call this plain function without the pytest fixture machinery.
     """
     if db_provider is not None:
         cfg: dict[str, Any] = {"provider": db_provider}
@@ -263,19 +221,27 @@ def resolve_db_config(
     if db_key in BUILTIN_DB_CONFIGS:
         return BUILTIN_DB_CONFIGS[db_key]
 
-    # Unknown key — treat as provider name (lowercased)
     return {"provider": db_key.lower()}
 
 
 @pytest.fixture(scope="session")
 def db_config(request: pytest.FixtureRequest) -> dict[str, Any]:
-    """Resolve database provider configuration.
+    """Return the database provider config that the command-line options select.
 
-    See :func:`resolve_db_config` for resolution priority.
-    Override this fixture in your conftest for full control.
+    The order of precedence is in :func:`resolve_db_config`. An external adapter
+    package can override this fixture in its own ``conftest.py`` for full control
+    over the provider config::
+
+        @pytest.fixture(scope="session")
+        def db_config():
+            return {
+                "provider": "dynamodb",
+                "database_uri": "dynamodb://localhost:8000",
+                "region": "us-east-1",
+            }
     """
-    # ``getoption`` is typed as returning ``Any`` (untyped source); coerce the
-    # required ``--db`` key to ``str`` for the typed ``resolve_db_config`` call.
+    # ``getoption`` returns ``Any`` because its source is untyped. The typed
+    # ``resolve_db_config`` call needs ``--db`` as a ``str``.
     return resolve_db_config(
         db_key=cast(str, request.config.getoption("--db", default="MEMORY")),
         db_provider=request.config.getoption("--db-provider", default=None),
@@ -286,13 +252,13 @@ def db_config(request: pytest.FixtureRequest) -> dict[str, Any]:
 
 @pytest.fixture(scope="session")
 def store_config() -> dict[str, Any]:
-    """Default event store config for conformance tests."""
+    """Return the default event store config for conformance tests."""
     return {"provider": "memory"}
 
 
 @pytest.fixture(scope="session")
 def broker_config() -> dict[str, Any]:
-    """Default broker config for conformance tests."""
+    """Return the default broker config for conformance tests."""
     return {"provider": "inline"}
 
 
@@ -303,9 +269,9 @@ def test_domain(
     broker_config: dict[str, Any],
     request: pytest.FixtureRequest,
 ) -> Iterator[Domain | None]:
-    """Create a Domain configured with the adapter under test.
+    """Yield a domain configured with the adapter under test.
 
-    Skipped for tests marked ``no_test_domain``.
+    A test marked ``no_test_domain`` gets None.
     """
     if "no_test_domain" in request.keywords:
         yield None
@@ -329,10 +295,10 @@ def test_domain(
 
 @pytest.fixture
 def db(test_domain: Domain) -> Iterator[None]:
-    """Create and drop database artifacts around each test.
+    """Create the database artifacts before a test and drop them after it.
 
-    Auto-injected for tests marked with ``database`` or any
-    capability marker via ``pytest_collection_modifyitems``.
+    ``pytest_collection_modifyitems`` adds this fixture to each test marked
+    ``database`` or with a capability marker.
     """
     test_domain.databases["default"].create_schema()
 
@@ -344,7 +310,7 @@ def db(test_domain: Domain) -> Iterator[None]:
 
 @pytest.fixture(autouse=True)
 def run_around_tests(test_domain: Domain | None) -> Iterator[None]:
-    """Reset all data stores after each test."""
+    """Clear all data stores after each test."""
     yield
 
     if test_domain:
@@ -388,7 +354,6 @@ def _skip_if_provider_lacks_capability(
     request: pytest.FixtureRequest,
     test_domain: Domain,
 ) -> None:
-    """Skip the test if the provider lacks the required capability."""
     cap_info = getattr(request.node, "_database_required_capability", None)
     if cap_info is None:
         return
@@ -412,7 +377,10 @@ def _skip_if_provider_lacks_capability(
 
 @pytest.fixture(scope="session", autouse=True)
 def cleanup_logging_handlers() -> Iterator[None]:
-    """Avoid closed-resource errors from logging after async tests."""
+    """Remove the root stream handlers at the end of the session.
+
+    Logging after async tests would otherwise raise closed-resource errors.
+    """
     try:
         yield
     finally:

@@ -1,8 +1,7 @@
-"""Static-analysis substrate for ``protean check``.
+"""Shared static analysis that the IR diagnostic rules of ``protean check`` build on.
 
-Internal API. Nothing here is re-exported from ``protean`` or ``protean.ir`` —
-the modules in this package are the shared machinery that IR diagnostic rules
-build on, not a public surface.
+The package is internal API. Neither ``protean`` nor ``protean.ir`` re-exports any
+of it.
 """
 
 from __future__ import annotations

@@ -1,22 +1,7 @@
-"""Handler wiring diagram generator.
+"""Generators for Mermaid flowcharts of the commands and events each handler receives.
 
-Produces Mermaid ``flowchart TD`` output from an IR dict, organised by
-handler type.  Each handler category is rendered as a subgraph with
-incoming edges from the commands or events it handles.
-
-Groups:
-
-- **Command Handlers** — commands → handler → aggregate
-- **Event Handlers** — events → handler
-- **Process Managers** — events → PM (with lifecycle labels)
-- **Projectors** — events → projector (with projection target label)
-- **Subscribers** — standalone nodes labelled with their broker stream
-
-Usage::
-
-    from protean.ir.generators.handlers import generate_handler_wiring_diagram
-
-    diagram = generate_handler_wiring_diagram(ir)
+The per-type generators draw one handler type each, for Markdown output that gives
+each type its own diagram.
 """
 
 from __future__ import annotations
@@ -32,9 +17,7 @@ from protean.ir.generators.base import (
     short_name,
 )
 
-# ---------------------------------------------------------------------------
-# Node ID helpers — prefixed to avoid collisions across handler types
-# ---------------------------------------------------------------------------
+# A prefix per element type keeps node IDs from colliding across types.
 
 
 def _cmd_node_id(fqn: str) -> str:
@@ -69,18 +52,13 @@ def _sub_node_id(fqn: str) -> str:
     return f"sub_{sanitize_mermaid_id(fqn)}"
 
 
-# ---------------------------------------------------------------------------
-# Subgraph renderers
-# ---------------------------------------------------------------------------
-
-
 def _render_command_handlers(
     ir: dict[str, Any],
     cmd_type_to_fqn: dict[str, str],
 ) -> tuple[list[str], list[str]]:
-    """Render Command Handler subgraph and external edges.
+    """Render the command handler subgraph and its edges.
 
-    Returns ``(subgraph_lines, edge_lines)`` so the caller can place edges
+    Returns ``(subgraph_lines, edge_lines)``, so the caller can place the edges
     after all subgraphs.
     """
     nodes: list[str] = []
@@ -92,7 +70,6 @@ def _render_command_handlers(
             ch_short = short_name(ch_fqn)
             nodes.append(f"        {ch_id}[{mermaid_escape(ch_short)}]")
 
-            # commands → handler
             for cmd_type in sorted(ch.get("handlers", {}).keys()):
                 cmd_fqn = cmd_type_to_fqn.get(cmd_type, "")
                 if cmd_fqn:
@@ -102,7 +79,6 @@ def _render_command_handlers(
                         f"    {cmd_id}[/{mermaid_escape(cmd_short)}/] --> {ch_id}"
                     )
 
-            # handler → aggregate
             agg_id = _agg_node_id(cluster_fqn)
             agg_short = short_name(cluster_fqn)
             edges.append(f"    {ch_id} --> {agg_id}[{mermaid_escape(agg_short)}]")
@@ -166,7 +142,6 @@ def _render_process_managers(
         label = _pm_label(short_name(pm_fqn), pm)
         nodes.append(f"        {pm_id}[{mermaid_escape(label)}]")
 
-        # events → PM with lifecycle edge labels
         for evt_type in sorted(pm.get("handlers", {}).keys()):
             evt_fqn = evt_type_to_fqn.get(evt_type, "")
             if evt_fqn:
@@ -262,7 +237,7 @@ def _render_projectors(
 
 
 def _render_subscribers(ir: dict[str, Any]) -> tuple[list[str], list[str]]:
-    """Render Subscriber subgraph (no external edges — streams are labels)."""
+    """Render the subscriber subgraph, with each broker stream in its node label."""
     nodes: list[str] = []
     subscribers = ir.get("flows", {}).get("subscribers", {})
 
@@ -288,13 +263,7 @@ def _render_subscribers(ir: dict[str, Any]) -> tuple[list[str], list[str]]:
     return subgraph, []
 
 
-# ---------------------------------------------------------------------------
-# Per-category public generators (used for split Markdown output)
-# ---------------------------------------------------------------------------
-
-
 def _assemble_flowchart(subgraph: list[str], edges: list[str]) -> str:
-    """Wrap subgraph + edges into a complete ``flowchart TD``."""
     if not subgraph:
         return "flowchart TD"
     lines: list[str] = ["flowchart TD", *subgraph]
@@ -376,22 +345,18 @@ def generate_subscriber_diagram(ir: dict[str, Any]) -> str:
     return _assemble_flowchart(subgraph, edges)
 
 
-# ---------------------------------------------------------------------------
-# Combined public entry point (used for raw Mermaid output)
-# ---------------------------------------------------------------------------
-
-
 def generate_handler_wiring_diagram(ir: dict[str, Any]) -> str:
-    """Generate a Mermaid ``flowchart TD`` showing handler wiring.
+    """Generate a Mermaid ``flowchart TD`` of every handler and what it receives.
 
-    The diagram groups handlers by type, with incoming edges from the
-    commands or events they consume.
+    Each handler type gets its own subgraph:
 
-    Args:
-        ir: The full IR dict.
-
-    Returns:
-        A string containing the Mermaid ``flowchart TD`` source.
+    - Command handlers, with edges from their commands and to their aggregate.
+    - Event handlers, with edges from their events.
+    - Process managers, with edges from their events. The node label and the edge
+      carry ``start`` or ``end`` for a handler that starts or ends the process.
+    - Projectors, with edges from their events and a label that names their
+      projection.
+    - Subscribers, labelled with their broker stream and drawn with no edges.
     """
     clusters = ir.get("clusters", {})
     flows = ir.get("flows", {})
@@ -406,7 +371,6 @@ def generate_handler_wiring_diagram(ir: dict[str, Any]) -> str:
     lines: list[str] = ["flowchart TD"]
     all_edges: list[str] = []
 
-    # Render each handler group
     renderers: tuple[Callable[[], tuple[list[str], list[str]]], ...] = (
         lambda: _render_command_handlers(ir, cmd_type_to_fqn),
         lambda: _render_event_handlers(ir, evt_type_to_fqn),
@@ -420,7 +384,7 @@ def generate_handler_wiring_diagram(ir: dict[str, Any]) -> str:
             lines.extend(subgraph)
         all_edges.extend(edges)
 
-    # Edges after all subgraphs (Mermaid best practice)
+    # Mermaid recommends placing edges after all subgraphs.
     lines.extend(all_edges)
 
     return "\n".join(lines)

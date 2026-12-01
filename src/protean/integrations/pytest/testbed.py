@@ -1,4 +1,4 @@
-"""DomainFixture — test lifecycle manager for Protean domains."""
+"""Domain lifecycle manager for pytest suites."""
 
 import warnings
 from collections.abc import Iterator
@@ -11,12 +11,12 @@ from protean.infra.broker import Broker
 
 
 class DomainFixture:
-    """Test lifecycle manager for a Protean domain.
+    """Set up, activate, reset and tear down a Protean domain for tests.
 
-    Handles domain initialization, database schema management,
-    per-test context activation, and data store cleanup.
+    Args:
+        domain: The domain under test.
 
-    Usage in conftest.py::
+    Example, in ``conftest.py``::
 
         import pytest
         from protean.integrations.pytest import DomainFixture
@@ -39,19 +39,19 @@ class DomainFixture:
         self.domain = domain
 
     def setup(self) -> None:
-        """Initialize the domain, create database schema, and check brokers.
+        """Initialize the domain, check its brokers, and create its database schema.
 
-        Calls ``domain.init()`` to register all domain elements, then
-        pings every configured broker once and emits a ``UserWarning`` for
-        each one that does not answer. The warning names the broker and its
-        URI, with any password replaced by ``***``. When the broker has no
-        URI, or its URI cannot be shown without risking part of the password,
-        the warning names the broker's provider instead. Finally creates
+        ``domain.init()`` registers all domain elements. The method then pings every
+        configured broker once and emits a ``UserWarning`` for each one that does
+        not answer. The warning names the broker and its URI, with any password
+        replaced by ``***``. When the broker has no URI, the warning names the
+        broker's provider. The warning also names the provider when the URI cannot
+        be shown without risking part of the password. Last, the method creates
         database tables for every configured provider.
 
-        ``setup()`` still returns normally after a warning, so tests that
-        never touch the broker keep running.
-        Run pytest with ``-W error::UserWarning`` to make the warning fatal.
+        The method still returns normally after a warning, so tests that never
+        touch the broker keep running. Run pytest with ``-W error::UserWarning`` to
+        make the warning fatal.
         """
         self.domain.init()
         with self.domain.domain_context():
@@ -70,23 +70,23 @@ class DomainFixture:
             self.domain.setup_database()
 
     def teardown(self) -> None:
-        """Drop database schema for every configured provider."""
+        """Drop the database schema of every configured provider."""
         with self.domain.domain_context():
             self.domain.drop_database()
 
     @contextmanager
     def domain_context(self) -> Iterator[Domain]:
-        """Per-test context manager: push domain, yield, reset stores, pop.
+        """Push the domain context for one test, then reset the data stores and pop.
 
-        Activates the domain context so ``current_domain`` resolves to this
-        domain inside the test.  On exit, resets all data in this fixture's
-        domain (its providers, brokers, and event store), then pops the
-        context.  The context is popped even when a reset raises.
+        Inside the block, ``current_domain`` resolves to this domain. On exit, the
+        method resets all data in this fixture's domain (its providers, brokers and
+        event store), then pops the context. The context is popped even when a
+        reset raises.
 
         A test that leaves another domain's context pushed still fails with
-        ``AssertionError: Popped wrong domain context``.  Before that error
-        is raised, the leaked contexts and this fixture's context are popped,
-        so later tests start from the stack this fixture found.
+        ``AssertionError: Popped wrong domain context``. Before the method raises
+        that error, it pops the leaked contexts and this fixture's context. Later
+        tests then start from the stack this fixture found.
         """
         ctx = self.domain.domain_context()
         ctx.push()
@@ -149,7 +149,8 @@ def _display_uri(uri: object) -> str | None:
 
     try:
         parts = urlsplit(uri)
-        # ``port`` is parsed lazily; reading it rejects a malformed netloc.
+        # ``urlsplit`` parses ``port`` lazily, and reading it rejects a malformed
+        # netloc.
         _ = parts.port
     except ValueError:
         return None
@@ -179,5 +180,6 @@ def _display_uri(uri: object) -> str | None:
         safe="*",
     )
 
-    # The fragment is dropped: an unencoded ``#`` in a password lands there.
+    # ``urlsplit`` puts an unencoded ``#`` in a password, and the text after it,
+    # into the fragment. The function drops the fragment.
     return urlunsplit((parts.scheme, netloc, parts.path, query, ""))

@@ -1,12 +1,4 @@
-"""IRBuilder — walks a Domain composite root and produces an IR dict.
-
-Usage::
-
-    from protean.ir.builder import IRBuilder
-
-    domain.init()
-    ir = IRBuilder(domain).build()
-"""
+"""Build the IR dict of an initialized domain with ``IRBuilder(domain).build()``."""
 
 from __future__ import annotations
 
@@ -68,27 +60,24 @@ if TYPE_CHECKING:
     from protean.ir.analysis import SourceLocation
 
     class _ElementCls(Element, OptionsMixin):
-        """Static-only view of a registered domain element class.
+        """Type a registered element class for the extractor methods.
 
         Every element base (``BaseEntity``, ``BaseValueObject``,
-        ``BaseCommandHandler``, ...) inherits both :class:`Element` (nominal
-        base expected by :func:`declared_fields`/:func:`fqn`) and
-        :class:`OptionsMixin` (which carries the injected ``meta_`` metadata).
-        No single runtime class combines the two, so this TYPE_CHECKING-only
-        class gives the extractor methods a param type that both checkers can
-        follow to ``cls.meta_`` and the reflection helpers at once. It has no
-        runtime effect.
+        ``BaseCommandHandler``, ...) inherits :class:`Element` and
+        :class:`OptionsMixin`. :func:`declared_fields` and :func:`fqn` expect an
+        :class:`Element`. :class:`OptionsMixin` carries the injected ``meta_``.
+        No runtime class combines the two, so both type checkers follow this
+        class to ``cls.meta_`` and to the reflection helpers. It exists only
+        under ``TYPE_CHECKING``.
         """
 
 
-# Naming-convention fitness functions (info-level advisory diagnostics).
-#
-# Imperative verbs a well-named command is expected to begin with. The check is
-# case-insensitive: the (lowercased) command name is compared against these
-# prefixes, so every entry is stored lowercase. This is a closed, pinned
-# heuristic floor — not an exhaustive lexicon — so teams whose ubiquitous
-# language uses verbs outside this set can add them through
-# ``[lint].command_verbs``, or silence a single finding via ``suppress_checks``.
+# Imperative verbs a command name should start with, for an info-level naming
+# diagnostic. The check compares the lowercased command name against these
+# prefixes, so every entry is lowercase. The set is a fixed minimum and does not
+# list every verb. A team that uses other verbs in its ubiquitous language adds
+# them through ``[lint].command_verbs``. An element's ``suppress_checks`` option
+# silences one finding.
 IMPERATIVE_VERBS = {
     "accept",
     "activate",
@@ -170,12 +159,11 @@ IMPERATIVE_VERBS = {
     "withdraw",
 }
 
-# Suffixes that signal an aggregate is named as a verb, gerund, or adjective
-# rather than a domain-concept noun. Agent-noun suffixes (``-er``/``-or``/
-# ``-ator``) are deliberately excluded so ``Customer``, ``Supplier``,
-# ``Vendor``, and ``Auditor`` pass without an allow-list. Matched
-# case-insensitively against a lowercased name, with a length guard so a name
-# equal to a suffix never self-matches.
+# Suffixes that mark an aggregate name as a verb, gerund or adjective. The set
+# leaves out the agent-noun suffixes (``-er``, ``-or``, ``-ator``) so
+# ``Customer``, ``Supplier``, ``Vendor`` and ``Auditor`` pass with no allow-list.
+# The check matches a lowercased name, and a length guard stops a name equal to
+# a suffix from matching itself.
 NON_NOUN_AGGREGATE_SUFFIXES = (
     "ing",  # gerund / present participle: Processing, Shipping
     "ify",  # verb infinitive:            Notify, Classify
@@ -188,26 +176,25 @@ NON_NOUN_AGGREGATE_SUFFIXES = (
     "ful",  # adjective:                  Delightful, Successful
 )
 
-# Repository-query method names whose keyword fields name a filter path the
-# UNINDEXED_FILTER_PATH rule evaluates. These are the read/lookup surfaces of the
-# ``QuerySet``/repository API (``facts._QUERY_METHODS`` minus ``add``, which
-# persists rather than queries): each names the field(s) a query filters on, so a
-# call to one on a recognized repository receiver is a filter path to check
-# against the target aggregate's declared indexes.
+# Repository query methods whose keyword arguments name the fields a query
+# filters on. The UNINDEXED_FILTER_PATH rule checks a call to one on a recognized
+# repository receiver against the target aggregate's declared indexes. The set is
+# ``facts._QUERY_METHODS`` without ``add``, which persists.
 FILTER_PATH_QUERY_METHODS = frozenset({"filter", "get", "find", "find_by", "exclude"})
 
-# Field ``kind`` values that map to no single scalar column named for the
-# field, so a filter on the field *name* cannot be served by an ``Index`` on
-# that name: embedded value objects (which expand into several columns, none
-# named for the field), ``has_one``/``has_many`` associations (which live on
-# the other side of the relationship, with no column here at all), and
-# ``reference`` (which *does* persist a single FK column, but under the
-# differently-named shadow attribute ``Reference.get_attribute_name()``
-# produces — e.g. ``vendor`` persists as ``vendor_id`` — never under the
-# ``reference`` field's own declared name; a declared ``Index("vendor")``
-# resolves through that same shadow-attribute map, so it covers a filter on
-# the declared name identically). The rule evaluates only scalar fields, the
-# same scalar-field scope the sibling ``UNBOUNDED_INDEXED_STRING`` rule keeps.
+# A field of one of these kinds has no single scalar column with its own name.
+# An ``Index`` on the field name cannot serve a filter on that name.
+# - An embedded value object expands into several columns. No column has the
+#   field's name.
+# - A ``has_one`` or ``has_many`` association stores its data in the table of
+#   the related element. The owning element's table has no column for it.
+# - A ``reference`` persists one FK column. The column takes the shadow
+#   attribute name from ``Reference.get_attribute_name()``, such as ``vendor_id``
+#   for ``vendor``. The column never has the declared name. A declared
+#   ``Index("vendor")`` resolves through the same shadow-attribute map, so it
+#   covers a filter on the declared name in the same way.
+# The rule checks scalar fields only, the same scope as the sibling
+# ``UNBOUNDED_INDEXED_STRING`` rule.
 NON_SCALAR_FILTER_FIELD_KINDS = frozenset(
     {"value_object", "value_object_list", "has_one", "has_many", "reference"}
 )
@@ -216,14 +203,13 @@ NON_SCALAR_FILTER_FIELD_KINDS = frozenset(
 def validate_lint_suppressions(suppressions: Any) -> str | None:
     """Return an error message if ``[lint].suppressions`` is malformed, else ``None``.
 
-    ``[lint].suppressions`` must be a table mapping diagnostic codes to
-    non-negative integer counts (``{CODE: N}``). Without this guard a
-    non-integer value crashes the IR build with a bare ``TypeError`` /
-    ``AttributeError`` at *every* entry point that builds the IR (``protean
-    check``, ``protean generate``, the pre-commit/materialize hooks, staleness
-    detection) — see :meth:`IRBuilder._apply_suppressions`. Callers surface the
-    returned message in whatever form suits them (a CLI error, a raised
-    :class:`ConfigurationError`).
+    ``[lint].suppressions`` must be a table that maps diagnostic codes to
+    non-negative integer counts (``{CODE: N}``). Without this check, a
+    non-integer value crashes :meth:`IRBuilder._apply_suppressions` with a bare
+    ``TypeError`` or ``AttributeError``. The crash hits every entry point that
+    builds the IR: ``protean check``, ``protean generate``, the pre-commit and
+    materialize hooks, and staleness detection. The caller reports the message
+    as a CLI error or a raised :class:`ConfigurationError`.
     """
     if not isinstance(suppressions, dict):
         return (
@@ -231,8 +217,8 @@ def validate_lint_suppressions(suppressions: Any) -> str | None:
             f"{type(suppressions).__name__}."
         )
     for code, count in suppressions.items():
-        # ``bool`` is an ``int`` subclass — reject it explicitly so a stray
-        # ``CODE = true`` is not silently read as ``1``.
+        # ``bool`` is an ``int`` subclass, so a stray ``CODE = true`` would
+        # read as ``1``.
         if isinstance(count, bool) or not isinstance(count, int) or count < 0:
             return (
                 f"[lint].suppressions.{code} must be a non-negative integer, "
@@ -244,14 +230,20 @@ def validate_lint_suppressions(suppressions: Any) -> str | None:
 def validate_lint_table(lint_config: Any) -> str | None:
     """Return an error message if ``[lint]`` or one of its options is malformed.
 
-    Returns ``None`` when ``[lint]`` is a table, ``rules`` is a list of strings,
-    ``command_verbs`` is a list of non-empty words made of ASCII letters,
-    ``aggregate_size_limit`` and ``handler_breadth_limit`` are non-negative
-    integers, and ``check_infra_imports`` and ``check_adapter_calls`` are
-    booleans. ``level`` and ``suppressions`` are checked elsewhere.
+    Returns ``None`` when every check passes:
 
-    Call this before reading any ``[lint]`` key. The reads go through
-    ``domain.config.get("lint", {}).get(...)``, which raises a bare
+    - ``[lint]`` is a table.
+    - ``rules`` is a list of strings.
+    - ``command_verbs`` is a list of non-empty words of ASCII letters.
+    - ``aggregate_size_limit`` and ``handler_breadth_limit`` are non-negative
+      integers.
+    - ``check_infra_imports`` and ``check_adapter_calls`` are booleans.
+
+    :func:`validate_lint_suppressions` checks ``suppressions``. ``protean check``
+    and ``protean verify`` check ``level``.
+
+    Call this before reading any ``[lint]`` key. The reads use
+    ``domain.config.get("lint", {}).get(...)``. That call raises a bare
     ``AttributeError`` when ``[lint]`` is not a table.
     """
     if not isinstance(lint_config, dict):
@@ -301,9 +293,9 @@ def _is_adapters_name(name: str) -> bool:
 
 
 class _TarjanSCC:
-    """Tarjan's strongly-connected-components algorithm over one graph.
+    """Find the strongly connected components of one graph with Tarjan's algorithm.
 
-    Iterative, with an explicit work stack of ``[node, next-neighbour-index]``
+    The search keeps an explicit work stack of ``[node, next-neighbour-index]``
     frames, so a deep graph cannot hit the recursion limit.
     """
 
@@ -332,10 +324,9 @@ class _TarjanSCC:
                 self._enter(node)
             if self._descend(work, node, i):
                 continue
-            # Node fully explored: close a component if it is a root.
             self._close_if_root(node)
             work.pop()
-            if work:  # propagate lowlink up to the parent frame
+            if work:
                 parent = work[-1][0]
                 self._lowlink[parent] = min(self._lowlink[parent], self._lowlink[node])
 
@@ -347,17 +338,17 @@ class _TarjanSCC:
         self._on_stack[node] = True
 
     def _descend(self, work: list[list[Any]], node: str, i: int) -> bool:
-        """Scan ``node``'s neighbours from index ``i``.
+        """Scan the neighbours of ``node`` from index ``i``.
 
-        Returns ``True`` after pushing a frame for the first unvisited
-        neighbour, and ``False`` once every neighbour has been scanned.
+        Returns ``True`` after it pushes a frame for the first unvisited
+        neighbour. Returns ``False`` once it has scanned every neighbour.
         """
         neighbours = self._adjacency[node]
         while i < len(neighbours):
             nxt = neighbours[i]
             i += 1
             if nxt not in self._index_of:
-                work[-1][1] = i  # resume after this neighbour
+                work[-1][1] = i
                 work.append([nxt, 0])
                 return True
             if self._on_stack.get(nxt):
@@ -383,7 +374,7 @@ _DEPRECATED_FIELDS = frozenset({"Method", "Nested"})
 
 
 class _DeprecatedImportScan:
-    """The deprecated import surfaces one parsed module uses.
+    """Collect the deprecated import surfaces one parsed module uses.
 
     :meth:`IRBuilder._find_deprecated_import_uses` states which surfaces count.
     """
@@ -398,8 +389,6 @@ class _DeprecatedImportScan:
     @staticmethod
     def _whole_module_aliases(tree: ast.Module) -> dict[str, str]:
         """Return alias -> module for each ``import <module> as <alias>``."""
-        # Whole-module import aliases: `import protean.fields as pf` binds
-        # `pf` -> `protean.fields`.
         module_aliases: dict[str, str] = {}
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
@@ -411,8 +400,7 @@ class _DeprecatedImportScan:
     @staticmethod
     def _field_import_aliases(tree: ast.Module) -> dict[str, str]:
         """Return local name -> canonical name of module-level Method/Nested imports."""
-        # Module-level names bound to Method/Nested from either field module.
-        field_aliases: dict[str, str] = {}  # local name -> canonical
+        field_aliases: dict[str, str] = {}
         for stmt in tree.body:
             if isinstance(stmt, ast.ImportFrom) and stmt.module in _FIELD_MODULES:
                 for alias in stmt.names:
@@ -421,7 +409,11 @@ class _DeprecatedImportScan:
         return field_aliases
 
     def _dotted(self, node: ast.AST) -> str | None:
-        """Dotted name of an attribute/name chain, or ``None`` if impure."""
+        """Return the dotted name of a name or attribute chain, or ``None``.
+
+        Module aliases are expanded. A chain that holds any other node returns
+        ``None``.
+        """
         if isinstance(node, ast.Name):
             return self._module_aliases.get(node.id, node.id)
         if isinstance(node, ast.Attribute):
@@ -432,17 +424,14 @@ class _DeprecatedImportScan:
     def _uses(self) -> list[tuple[str, str]]:
         """Return the sorted ``(kind, symbol)`` pairs found in the tree."""
         for node in ast.walk(self._tree):
-            # ``from protean.utils import <plumbing-name>`` — the import itself
-            # is the deprecated access (it fires ``__getattr__`` at runtime).
+            # ``from protean.utils import <plumbing-name>`` is itself the
+            # deprecated access, because the import fires ``__getattr__`` at run
+            # time.
             if isinstance(node, ast.ImportFrom) and node.module == "protean.utils":
                 self._visit_utils_import(node)
-            # ``protean.utils.<plumbing-name>`` attribute access.
             elif isinstance(node, ast.Attribute) and node.attr in self._plumbing:
                 if self._dotted(node.value) == "protean.utils":
                     self._found.add(("util", f"protean.utils.{node.attr}"))
-            # ``Method(...)`` / ``Nested(...)`` call bound to a module import, or
-            # a ``protean.fields.Method(...)`` or ``protean.fields.basic.Method(...)``
-            # attribute call.
             elif isinstance(node, ast.Call):
                 self._visit_call(node)
         return sorted(self._found)
@@ -454,7 +443,11 @@ class _DeprecatedImportScan:
                 self._found.add(("util", f"protean.utils.{alias.name}"))
 
     def _visit_call(self, node: ast.Call) -> None:
-        """Record a ``Method``/``Nested`` call reached through a field module."""
+        """Record a ``Method`` or ``Nested`` call reached through a field module.
+
+        The call names an imported name, or a ``protean.fields`` or
+        ``protean.fields.basic`` attribute.
+        """
         func = node.func
         if isinstance(func, ast.Name) and func.id in self._field_aliases:
             self._found.add(("field", self._field_aliases[func.id]))
@@ -465,16 +458,16 @@ class _DeprecatedImportScan:
 
 
 class _ClusterSurfaces:
-    """The name surfaces of a build's clusters, computed once per cluster.
+    """Compute the name surface of each cluster in a build, once per cluster.
 
     A cluster's surface maps a method name to the ``(element_fqn, method_name)``
-    pairs that define it across the aggregate and its entities. It holds
-    body-only methods (via ``element_methods``), so inherited framework methods
-    (``raise_``/``add``/``get``) are not in the surface. Every section key
-    resolves through ``fqn_to_cls`` by construction: a cluster/flow/projection
-    key is the ``fqn`` of a registered element, and ``fqn_to_cls`` is keyed by
-    that same ``fqn``, so the lookups index directly (fail-open lives one layer
-    down, in ``element_facts``).
+    pairs that define it across the aggregate and its entities. It holds only the
+    methods a class body defines (from ``element_methods``). It leaves out
+    inherited framework methods (``raise_``, ``add``, ``get``). A cluster, flow
+    or projection key is the ``fqn`` of a registered element. ``fqn_to_cls``
+    uses the same ``fqn`` as its key. The class indexes ``fqn_to_cls`` directly
+    and never checks for a missing key. ``element_facts`` holds the fail-open
+    handling.
     """
 
     def __init__(
@@ -512,18 +505,18 @@ class _ClusterSurfaces:
 
 
 class IRBuilder:
-    """Build the Intermediate Representation for a Protean domain.
+    """Build the Intermediate Representation (IR) of a Protean domain.
 
-    The domain **must** be initialised (``domain.init()``) before calling
-    :meth:`build` — the builder reads the fully-wired composite root.
+    Call ``domain.init()`` before :meth:`build`, because the builder reads the
+    fully wired composite root.
     """
 
     def __init__(self, domain: Domain) -> None:
         self._domain = domain
-        # Built-in diagnostics are the full ``Diagnostic`` shape from
-        # ``build_diagnostic``; custom lint rules (``_run_custom_lint_rules``)
-        # contribute dicts that only guarantee ``code``/``element``/``level``/
-        # ``message``, so the element type reflects both shapes.
+        # Built-in diagnostics have the full ``Diagnostic`` shape from
+        # ``build_diagnostic``. Custom lint rules (``_run_custom_lint_rules``)
+        # add dicts that guarantee only ``code``, ``element``, ``level`` and
+        # ``message``.
         self._diagnostics: list[Diagnostic | dict[str, Any]] = []
         self._source: SourceProvider | None = None
         self._index: ElementIndex | None = None
@@ -531,12 +524,12 @@ class IRBuilder:
 
     @property
     def source(self) -> SourceProvider:
-        """Parsed-source access for the diagnostic rules that need it.
+        """Parsed-source provider for the diagnostic rules that read source.
 
-        One provider per builder, so its cache dies with the build and a later
-        build in the same process re-reads files that changed in between.
-        Created on first use; the real cost (locating, reading and parsing a
-        module) is deferred until a rule actually asks for a tree.
+        Each builder holds its own provider, so the cache ends with the build. A
+        later build in the same process re-reads files that changed in between.
+        The provider locates, reads and parses a module only when a rule asks for
+        its tree.
         """
         if self._source is None:
             self._source = SourceProvider(self._domain)
@@ -544,13 +537,12 @@ class IRBuilder:
 
     @property
     def index(self) -> ElementIndex:
-        """Class/method index over the parsed sources, for behavioral rules.
+        """Class and method index over the parsed sources, for behavioral rules.
 
-        One index per builder, sharing this builder's :attr:`source` provider,
-        so a module the index has already read is not parsed again for a rule
-        that asks the provider for it under the same name. Created on first
-        use, and it walks the domain's package only when first queried, so a
-        build whose rules never ask for it costs nothing.
+        Each builder holds its own index, and the index shares :attr:`source`.
+        The provider parses a module once and caches the tree by module name.
+        The index and the rules read the same cached tree. The index walks the
+        domain's package only when first queried.
         """
         if self._index is None:
             self._index = ElementIndex(self._domain, self.source)
@@ -558,22 +550,17 @@ class IRBuilder:
 
     @property
     def view(self) -> BehavioralView:
-        """Queryable behavioral view over the parsed sources, for rules.
+        """Behavioral view over the parsed sources that rules query.
 
-        One view per builder, sharing this builder's :attr:`source` provider and
-        :attr:`index`, so the modules a rule already read are not parsed again
-        for their facts or dataflow. It is the single object a ``_diagnose_*``
-        rule asks for method-level facts and flow, the way it reads the IR —
-        created on first use, and each layer under it stays lazy, so a build
-        whose rules never ask for it costs nothing.
+        Each builder holds its own view. The view shares :attr:`source` and
+        :attr:`index`. It reuses each module a rule already parsed. A
+        ``_diagnose_*`` rule asks this one object for method-level facts and
+        flow, the way it reads the IR. Each layer under the view reads and
+        parses files only when queried.
         """
         if self._view is None:
             self._view = BehavioralView(self._domain, self.source, self.index)
         return self._view
-
-    # ------------------------------------------------------------------
-    # Public API
-    # ------------------------------------------------------------------
 
     def build(self) -> dict[str, Any]:
         """Return the complete IR dictionary."""
@@ -591,40 +578,37 @@ class IRBuilder:
             "projections": self._build_projections(),
         }
 
-        # Sparse: only project upcasters when the domain has any, so
-        # upcaster-free domains keep a byte-identical IR (and checksum).
+        # The IR holds ``upcasters`` only when the domain has any, so a domain
+        # with no upcasters keeps a byte-identical IR and checksum.
         upcasters = self._build_upcasters()
         if upcasters:
             ir["upcasters"] = upcasters
 
-        # Sparse for the same reason: enricher-free domains keep their IR.
+        # The IR holds ``enrichers`` only when the domain has any. A domain with
+        # no enrichers keeps a byte-identical IR and checksum.
         enrichers = self._build_enrichers()
         if enrichers:
             ir["enrichers"] = enrichers
 
-        # Sparse for the same reason: a domain whose value objects all have a
-        # cluster keeps its IR.
+        # The IR holds ``value_objects`` only when a value object has no
+        # cluster, so a domain whose value objects all have a cluster keeps its
+        # IR.
         value_objects = self._build_unplaced_value_objects(ir["clusters"])
         if value_objects:
             ir["value_objects"] = value_objects
 
-        # Materialize raise/invoke edges as a post-pass over the assembled
-        # clusters, flows and projections (the per-element extractors do not
-        # hold a cluster's whole element set, which ``invokes`` needs).
+        # Raise and invoke edges run as a pass over the assembled clusters,
+        # flows and projections, because ``invokes`` needs a cluster's whole
+        # element set and a per-element extractor does not hold it.
         self._materialize_method_edges(ir)
 
-        # Collect diagnostics (must run after clusters are built)
+        # Diagnostics read the built clusters, so they run after them.
         self._collect_diagnostics(ir)
 
-        # Attach collected diagnostics
         ir["diagnostics"] = sorted(self._diagnostics, key=lambda d: d.get("code", ""))
-        # Compute checksum last
+        # The checksum hashes the finished IR, so it runs last.
         ir["checksum"] = self._compute_checksum(ir)
         return ir
-
-    # ------------------------------------------------------------------
-    # Domain metadata
-    # ------------------------------------------------------------------
 
     def _build_domain_metadata(self) -> dict[str, Any]:
         cfg = self._domain.config
@@ -638,32 +622,18 @@ class IRBuilder:
             "normalized_name": self._domain.normalized_name,
         }
 
-    # ------------------------------------------------------------------
-    # Deprecation extraction
-    # ------------------------------------------------------------------
-
     @staticmethod
     def _extract_deprecated(element_cls: type[_ElementCls]) -> dict[str, str] | None:
-        """Return the normalized ``deprecated`` metadata from an element's meta_.
-
-        Returns ``None`` when the element is not deprecated (sparse IR).
-        """
         return getattr(getattr(element_cls, "meta_", None), "deprecated", None)
-
-    # ------------------------------------------------------------------
-    # Field extraction
-    # ------------------------------------------------------------------
 
     @staticmethod
     def _resolved_fqn(target: type | str) -> str:
-        """Return the FQN of an association/VO target class.
+        """Return the FQN of an association or value object target class.
 
-        Association (``HasOne``/``HasMany``/``Reference``) and embedded
-        (``ValueObject``) fields carry their target as either a concrete class
-        or, before resolution, a string name. IRBuilder runs against an
-        initialised domain (its documented precondition), so every target has
-        been resolved to a class by this point; the ``str`` branch is a
-        defensive guard, not an expected path.
+        Association (``HasOne``, ``HasMany``, ``Reference``) and embedded
+        (``ValueObject``) fields hold their target as a class, or as a string
+        name before resolution. IRBuilder requires an initialized domain, where
+        every target is a class. The ``str`` check is a defensive guard.
         """
         assert not isinstance(target, str), (
             f"unresolved target {target!r}; IRBuilder requires an initialised domain"
@@ -671,30 +641,24 @@ class IRBuilder:
         return fqn(target)
 
     def _extract_fields(self, cls: type[_ElementCls]) -> dict[str, Any]:
-        """Extract field definitions from a domain element class.
-
-        Returns a dict keyed by field name, each value a sparse IR field dict.
-        """
-
+        """Return a dict that maps each declared field name to its sparse IR entry."""
         result: dict[str, Any] = {}
         field_meta: dict[str, Any] = getattr(cls, "__protean_field_meta__", {})
 
         for name, field_obj in sorted(declared_fields(cls).items()):
             entry = self._field_entry(cls, field_obj, field_meta.get(name))
             if entry is None:
-                # Unknown field type — skip
                 continue
 
-            # Deprecated — for non-ResolvedField types (ResolvedField handles
-            # this in _extract_resolved_field via the FieldSpec).
+            # A ``ResolvedField`` gets ``deprecated`` from its FieldSpec in
+            # ``_extract_resolved_field``.
             if not isinstance(field_obj, ResolvedField):
                 deprecated = getattr(field_obj, "deprecated", None)
                 if deprecated is not None:
                     entry["deprecated"] = deprecated
 
-            # Renamed-from — carried on the field object for both classic
-            # ``Field`` and ``ResolvedField`` (unlike ``deprecated``), so it can
-            # be emitted uniformly here for every field type.
+            # Classic ``Field`` and ``ResolvedField`` both hold ``renamed_from``
+            # on the field object, so it is read here for every field type.
             renamed_from = getattr(field_obj, "renamed_from", None)
             if renamed_from:
                 entry["renamed_from"] = renamed_from
@@ -782,12 +746,13 @@ class IRBuilder:
     def _message_value_object(self, cls: Any, field: ResolvedField) -> type | None:
         """Return the value object class a single-value field holds, if any.
 
-        A command, an event or a value object turns its ``ValueObject`` fields
-        into plain resolved fields typed by the value object class (``Addr`` or
-        ``Addr | None``), the same type a bare annotation such as ``addr: Addr``
-        gives. Fields of any other element, list and dict fields, and unions of
-        more than one type besides ``None`` (``Addr | str``) return ``None``.
-        A value-object ``Dict`` field is read by ``_dict_value_object`` instead.
+        In a command, an event or a value object, each ``ValueObject`` field
+        resolves to a plain field. That field has the value object class as its
+        type (``Addr`` or ``Addr | None``). A bare annotation such as ``addr:
+        Addr`` gives the same type. Fields of any other element, list and dict
+        fields, and unions of more than one type besides ``None`` (``Addr |
+        str``) return ``None``. ``_dict_value_object`` reads a value-object
+        ``Dict`` field.
         """
         if getattr(cls, "element_type", None) not in (
             DomainObjects.COMMAND,
@@ -801,8 +766,9 @@ class IRBuilder:
     def _single_value_object(python_type: Any) -> type | None:
         """Return the value object class ``python_type`` names on its own, if any.
 
-        ``Annotated`` wrappers and ``None`` union members are stripped. Any other
-        type, including a union with a second non-``None`` member, returns ``None``.
+        The check strips ``Annotated`` wrappers and ``None`` union members. Any
+        other type, including a union with a second non-``None`` member, returns
+        ``None``.
         """
         if typing.get_origin(python_type) is typing.Annotated:
             return IRBuilder._single_value_object(typing.get_args(python_type)[0])
@@ -843,7 +809,7 @@ class IRBuilder:
         return entry
 
     def _extract_resolved_field(self, field: Any, spec: Any | None) -> dict[str, Any]:
-        """Build an IR field dict from a ResolvedField + optional FieldSpec."""
+        """Return the IR field dict of a ``ResolvedField`` and its FieldSpec, if any."""
         entry = self._resolved_type_entry(field)
         self._add_identity_flags(field, entry)
         self._add_bounds(field, entry)
@@ -862,8 +828,8 @@ class IRBuilder:
         python_type = field._python_type
         base_type = self._unwrap_type(python_type)
 
-        # Auto-generated identifier fields (injected by __init_subclass__)
-        # have field_kind="standard" but should be kind="auto"
+        # ``__init_subclass__`` injects an auto-generated identifier with
+        # ``field_kind="standard"``. The IR gives it the kind ``auto``.
         if field._auto_generated and field.identifier:
             entry["kind"] = "auto"
             entry["type"] = "Auto"
@@ -889,7 +855,7 @@ class IRBuilder:
         if field.identifier:
             entry["identifier"] = True
         if field.unique and not field.identifier:
-            # identifier already implies unique; don't duplicate
+            # An identifier is already unique, so the IR leaves ``unique`` out.
             entry["unique"] = True
         if field._auto_generated:
             entry["auto_generated"] = True
@@ -929,22 +895,19 @@ class IRBuilder:
         field: Any, spec: Any | None, entry: dict[str, Any]
     ) -> None:
         """Add choices, transitions and deprecation markers."""
-        # Choices — from the original FieldSpec
         if spec is not None and getattr(spec, "choices", None) is not None:
             entry["choices"] = IRBuilder._choices_list(spec.choices)
 
-        # Transitions — from ResolvedField
         if getattr(field, "transitions", None) is not None:
             entry["transitions"] = field.transitions
 
-        # Deprecated — from FieldSpec
         if spec is not None and getattr(spec, "deprecated", None) is not None:
             entry["deprecated"] = spec.deprecated
 
-        # Deprecated ``pickled=`` on ``List`` — the residue marker the ``List``
-        # factory leaves on the spec (see ``fields/containers.py``). Surfaced as
-        # a sparse flag so ``_check_element_deprecated`` can emit a
-        # ``DEPRECATED_FIELD`` diagnostic without re-reading source.
+        # The ``List`` factory leaves this marker on the spec for the deprecated
+        # ``pickled=`` argument (see ``fields/containers.py``). The sparse flag
+        # lets ``_check_element_deprecated`` emit a ``DEPRECATED_FIELD``
+        # diagnostic without re-reading source.
         if spec is not None and getattr(spec, "_pickled_deprecated", False):
             entry["deprecated_pickled"] = True
 
@@ -958,23 +921,22 @@ class IRBuilder:
 
     def _add_default(self, field: Any, spec: Any | None, entry: dict[str, Any]) -> None:
         """Add the field's default, when it has one."""
-        # Default — from FieldSpec for accurate representation. A default JSON
-        # cannot encode (a custom type instance, a ``decimal.Decimal``) goes
-        # through the field's ``as_dict``, the same serialization the
-        # persistence and event paths use.
+        # The FieldSpec holds the default as declared. ``_default_entry`` passes
+        # a default that JSON cannot encode (a custom type instance, a
+        # ``decimal.Decimal``) through the field's ``as_dict``. The persistence
+        # and event paths use the same serialization.
         if spec is not None:
             if spec.default is not _UNSET:
                 entry["default"] = self._default_entry(field, spec.default)
         elif field.default is not None:
-            # Fallback to ResolvedField default if no spec. Generated elements —
-            # a fact event, a value object projected from an entity — rebuild
-            # their fields from ``FieldInfo`` and carry no spec, so a custom
-            # default arrives here as a live instance and needs the same
-            # serialization.
+            # Generated elements (a fact event, a value object projected from an
+            # entity) rebuild their fields from ``FieldInfo`` and carry no spec.
+            # A custom default then arrives here as a live instance and needs the
+            # same serialization.
             entry["default"] = self._default_entry(field, field.default)
 
     def _default_entry(self, field: Any, default: Any) -> Any:
-        """Return the IR value of a default: a marker for a callable."""
+        """Return the IR value of a default, or ``"<callable>"`` for a callable."""
         if callable(default):
             return "<callable>"
         return self._serialize_default(field, default)
@@ -996,7 +958,7 @@ class IRBuilder:
             try:
                 value = decimal.Decimal(value)
             except decimal.InvalidOperation:
-                # Not a number, so the schema reports it rather than the builder.
+                # The schema check reports a value that is not a number.
                 return value
         if not isinstance(value, decimal.Decimal):
             return value
@@ -1023,36 +985,34 @@ class IRBuilder:
 
     @staticmethod
     def _unwrap_type(python_type: type | None) -> type | None:
-        """Unwrap Optional/Union to get the base concrete type.
+        """Return the base concrete type under a union, ``Literal`` or ``Annotated``.
 
         Examples:
-            ``float | None``  → ``float``
-            ``str | int | UUID``  → ``str``  (first non-None arg)
-            ``list[str]``  → ``list[str]``  (unchanged)
-            ``Literal['A','B'] | None``  → ``str``  (first Literal arg type)
-            ``Annotated[int, PlainValidator(...)]``  → ``int``
+            ``float | None`` -> ``float``
+            ``str | int | UUID`` -> ``str`` (first non-None arg)
+            ``list[str]`` -> ``list[str]`` (unchanged)
+            ``Literal['A','B'] | None`` -> ``str`` (first Literal arg type)
+            ``Annotated[int, PlainValidator(...)]`` -> ``int``
         """
         if python_type is None:
             return None
 
-        # A custom field's annotation carries its Pydantic validators and
-        # serializers, so the concrete type sits under an ``Annotated`` wrapper.
-        # ``Custom`` accepts any class, and a class is free to carry an unrelated
-        # ``__metadata__`` attribute, so ask ``get_origin`` instead of sniffing it.
+        # A custom field with Pydantic validators or serializers wraps its
+        # concrete type in ``Annotated``. The wrapper carries that metadata.
+        # ``Custom`` accepts any class. A class can carry an unrelated
+        # ``__metadata__`` attribute, so the check calls ``get_origin`` and
+        # never reads that attribute.
         if typing.get_origin(python_type) is typing.Annotated:
             return IRBuilder._unwrap_type(typing.get_args(python_type)[0])
 
         origin = typing.get_origin(python_type)
 
-        # Handle Union types (e.g., float | None, str | int | UUID)
         if origin is _types.UnionType or origin is typing.Union:
             args = [a for a in typing.get_args(python_type) if a is not type(None)]
             if args:
-                # Recurse on first non-None type to handle nested generics
                 return IRBuilder._unwrap_type(args[0])
             return None
 
-        # Handle Literal types — extract the Python type of the first value
         if origin is typing.Literal:
             literal_args = typing.get_args(python_type)
             if literal_args:
@@ -1063,17 +1023,16 @@ class IRBuilder:
 
     @staticmethod
     def _is_list_type(python_type: type | None) -> bool:
-        """Check if a (possibly unwrapped) type is a list origin."""
         if python_type is None:
             return False
         return typing.get_origin(python_type) is list
 
     @staticmethod
     def _is_dict_type(base_type: type | None, original_type: type | None) -> bool:
-        """Check if a type is a dict.
+        """Return whether a field type is a dict.
 
-        Handles bare ``dict``, ``dict[K, V]`` (from ``Dict(value_type=...)``),
-        and ``dict | list`` (from an untyped ``Dict()`` field).
+        Bare ``dict``, ``dict[K, V]`` (from ``Dict(value_type=...)``) and
+        ``dict | list`` (from an untyped ``Dict()`` field) count.
         """
         if base_type is dict or typing.get_origin(base_type) is dict:
             return True
@@ -1086,7 +1045,7 @@ class IRBuilder:
 
     @staticmethod
     def _resolve_type_name(python_type: type | None, kind: str) -> str:
-        """Map a Python type + field kind to the IR type name."""
+        """Return the IR type name of a Python type and field kind, else ``String``."""
         _TYPE_MAP: dict[tuple[type, str], str] = {
             (str, "standard"): "String",
             (str, "text"): "Text",
@@ -1106,10 +1065,10 @@ class IRBuilder:
             if result:
                 return result
             if kind == "custom":
-                # A custom field over a primitive stores that primitive —
-                # ``as_dict`` hands the value back untouched — so the IR has to
-                # name that shape. The schema, Avro and Protobuf generators read
-                # this name, and without the lookup ``Custom(int, ...)`` is
+                # A custom field over a primitive stores that primitive, because
+                # ``as_dict`` returns the value unchanged. The IR names that
+                # primitive type. The schema, Avro and Protobuf generators read
+                # this name. Without the lookup, ``Custom(int, ...)`` is
                 # persisted as an integer but published as a string. An
                 # arbitrary class serializes through its own ``to_dict``, whose
                 # shape the builder cannot know, so it keeps the String
@@ -1117,11 +1076,11 @@ class IRBuilder:
                 primitive = _TYPE_MAP.get((python_type, "standard"))
                 if primitive:
                     return primitive
-        return "String"  # Fallback
+        return "String"
 
     @staticmethod
     def _python_type_name(python_type: type | None) -> str:
-        """Map a Python type to its IR content_type name."""
+        """Return the IR ``content_type`` name of a Python type."""
         _CONTENT_TYPE_MAP: dict[type, str] = {
             str: "String",
             int: "Integer",
@@ -1136,12 +1095,7 @@ class IRBuilder:
             return _CONTENT_TYPE_MAP.get(python_type, python_type.__name__)
         return "String"
 
-    # ------------------------------------------------------------------
-    # Element extractors
-    # ------------------------------------------------------------------
-
     def _extract_invariants(self, cls: type[_ElementCls]) -> dict[str, list[str]]:
-        """Extract pre/post invariant method names as sorted lists."""
         invariants = getattr(cls, "_invariants", {})
         return {
             "post": sorted(invariants.get("post", {}).keys()),
@@ -1149,11 +1103,10 @@ class IRBuilder:
         }
 
     def _extract_indexes(self, cls: type[_ElementCls]) -> list[dict[str, Any]]:
-        """Extract a JSON-safe summary of an element's index declarations.
+        """Return a JSON-safe summary of the element's index declarations.
 
-        The ``where`` partial predicate is summarized as ``partial: true``
-        rather than serialized; the rendered DDL (via ``protean schema render
-        --indexes``) carries the exact predicate.
+        A ``where`` partial predicate appears as ``partial: true``. The rendered
+        DDL (``protean schema render --indexes``) carries the exact predicate.
         """
         declared = getattr(getattr(cls, "meta_", None), "indexes", ()) or ()
         result: list[dict[str, Any]] = []
@@ -1194,15 +1147,12 @@ class IRBuilder:
         return entry
 
     def _extract_aggregate(self, cls: type[_ElementCls], record: Any) -> dict[str, Any]:
-        """Extract aggregate IR dict."""
         entry: dict[str, Any] = {}
 
-        # Sparse: only emit deprecated when set
         deprecated = self._extract_deprecated(cls)
         if deprecated is not None:
             entry["deprecated"] = deprecated
 
-        # Apply handlers (ES aggregates only)
         if cls.meta_.is_event_sourced:
             projections = getattr(cls, "_projections", {})
             if projections:
@@ -1212,7 +1162,6 @@ class IRBuilder:
                         apply_handlers[event_fqn] = method.__name__
                 entry["apply_handlers"] = dict(sorted(apply_handlers.items()))
 
-        # Description from docstring
         doc = (cls.__doc__ or "").strip()
         if doc:
             entry["description"] = doc
@@ -1239,8 +1188,8 @@ class IRBuilder:
             "schema_name": cls.meta_.schema_name,
             "stream_category": cls.meta_.stream_category,
         }
-        # Sparse: only emit `reserved` when declared, so aggregates without it
-        # get no IR noise. Sorted for a stable, comparable snapshot.
+        # ``reserved`` appears only when declared, so an aggregate without it
+        # keeps its IR. Sorting keeps the snapshot stable for comparison.
         reserved = getattr(cls.meta_, "reserved", ())
         if reserved:
             options["reserved"] = sorted(set(reserved))
@@ -1249,7 +1198,6 @@ class IRBuilder:
         return dict(sorted(entry.items()))
 
     def _extract_entity(self, cls: type[_ElementCls], record: Any) -> dict[str, Any]:
-        """Extract entity IR dict."""
         entry: dict[str, Any] = {}
 
         deprecated = self._extract_deprecated(cls)
@@ -1293,7 +1241,6 @@ class IRBuilder:
     def _extract_value_object(
         self, cls: type[_ElementCls], record: Any, aggregate_fqn: str | None = None
     ) -> dict[str, Any]:
-        """Extract value object IR dict."""
         entry: dict[str, Any] = {}
 
         deprecated = self._extract_deprecated(cls)
@@ -1317,7 +1264,6 @@ class IRBuilder:
         return dict(sorted(entry.items()))
 
     def _extract_command(self, cls: type[_ElementCls], record: Any) -> dict[str, Any]:
-        """Extract command IR dict."""
         entry: dict[str, Any] = {}
         entry["__type__"] = getattr(cls, "__type__", "")
         entry["__version__"] = getattr(cls, "__version__", 1)
@@ -1326,9 +1272,9 @@ class IRBuilder:
         if deprecated is not None:
             entry["deprecated"] = deprecated
 
-        # Sparse: only present when the command was declared with a deprecated
-        # event-only option (``published``/``is_fact_event``). ``command_factory``
-        # drops the option but records it here so ``protean check`` can flag it.
+        # ``command_factory`` drops a deprecated event-only option
+        # (``published``, ``is_fact_event``) from a command and records it here,
+        # so ``protean check`` can flag it.
         deprecated_options = getattr(cls, "_deprecated_options", None)
         if deprecated_options:
             entry["deprecated_options"] = sorted(deprecated_options)
@@ -1350,7 +1296,6 @@ class IRBuilder:
         return dict(sorted(entry.items()))
 
     def _extract_event(self, cls: type[_ElementCls], record: Any) -> dict[str, Any]:
-        """Extract event IR dict."""
         entry: dict[str, Any] = {}
         entry["__type__"] = getattr(cls, "__type__", "")
         entry["__version__"] = getattr(cls, "__version__", 1)
@@ -1383,7 +1328,6 @@ class IRBuilder:
         if agg_cls is not None:
             entry["part_of"] = fqn(agg_cls)
 
-        # Sparse: only emit published when true
         if getattr(cls.meta_, "published", False):
             entry["published"] = True
 
@@ -1393,9 +1337,9 @@ class IRBuilder:
     def _extract_resilience_policy(
         element_cls: type[_ElementCls],
     ) -> dict[str, Any] | None:
-        """Extract the handler's deadline/retry policy as a sparse IR dict.
+        """Return the handler's deadline and retry policy as a sparse IR dict.
 
-        Returns ``None`` when no resilience options are set (sparse IR).
+        Returns ``None`` when no resilience option is set.
         """
         meta = getattr(element_cls, "meta_", None)
         policy: dict[str, Any] = {}
@@ -1427,13 +1371,12 @@ class IRBuilder:
             return exc
         if isinstance(exc, type):
             return fqn(exc)
-        # Misconfigured entry (e.g. an exception instance rather than its
-        # class) — serialize its class instead of crashing IR materialization
-        # with an opaque AttributeError.
+        # This serializes a misconfigured entry, such as an exception instance in
+        # place of its class, as its class. IR materialization then does not
+        # crash with an opaque AttributeError.
         return fqn(type(exc))
 
     def _extract_handler_map(self, cls: type[_ElementCls]) -> dict[str, list[str]]:
-        """Extract handler map as {__type__: sorted([method_names])}."""
         handlers = getattr(cls, "_handlers", {})
         result: dict[str, list[str]] = {}
         for type_key, methods in sorted(handlers.items()):
@@ -1441,7 +1384,6 @@ class IRBuilder:
         return result
 
     def _extract_subscription(self, cls: type[_ElementCls]) -> dict[str, Any]:
-        """Extract subscription config as {type, profile, config}."""
         sub_type = getattr(cls.meta_, "subscription_type", None)
         sub_profile = getattr(cls.meta_, "subscription_profile", None)
         sub_config = getattr(cls.meta_, "subscription_config", {})
@@ -1469,7 +1411,6 @@ class IRBuilder:
     def _extract_command_handler(
         self, cls: type[_ElementCls], record: Any
     ) -> dict[str, Any]:
-        """Extract command handler IR dict."""
         entry: dict[str, Any] = {}
 
         deprecated = self._extract_deprecated(cls)
@@ -1505,7 +1446,6 @@ class IRBuilder:
     def _extract_event_handler(
         self, cls: type[_ElementCls], record: Any
     ) -> dict[str, Any]:
-        """Extract event handler IR dict."""
         entry: dict[str, Any] = {}
 
         deprecated = self._extract_deprecated(cls)
@@ -1542,7 +1482,6 @@ class IRBuilder:
     def _extract_application_service(
         self, cls: type[_ElementCls], record: Any
     ) -> dict[str, Any]:
-        """Extract application service IR dict."""
         entry: dict[str, Any] = {}
 
         deprecated = self._extract_deprecated(cls)
@@ -1567,7 +1506,6 @@ class IRBuilder:
     def _extract_repository(
         self, cls: type[_ElementCls], record: Any
     ) -> dict[str, Any]:
-        """Extract repository IR dict."""
         entry: dict[str, Any] = {}
 
         deprecated = self._extract_deprecated(cls)
@@ -1578,7 +1516,6 @@ class IRBuilder:
         if doc:
             entry["description"] = doc
 
-        # Sparse: omit database when default "ALL"
         database = cls.meta_.database_type
         if database != "ALL":
             entry["database"] = database
@@ -1597,7 +1534,6 @@ class IRBuilder:
     def _extract_database_model(
         self, cls: type[_ElementCls], record: Any
     ) -> dict[str, Any]:
-        """Extract database model IR dict."""
         entry: dict[str, Any] = {}
 
         database = cls.meta_.database_type
@@ -1627,14 +1563,9 @@ class IRBuilder:
 
         return dict(sorted(entry.items()))
 
-    # ------------------------------------------------------------------
-    # Projection extractors
-    # ------------------------------------------------------------------
-
     def _extract_projection(
         self, cls: type[_ElementCls], record: Any
     ) -> dict[str, Any]:
-        """Extract projection IR dict."""
         entry: dict[str, Any] = {}
 
         deprecated = self._extract_deprecated(cls)
@@ -1676,7 +1607,6 @@ class IRBuilder:
         return dict(sorted(entry.items()))
 
     def _extract_projector(self, cls: type[_ElementCls], record: Any) -> dict[str, Any]:
-        """Extract projector IR dict."""
         entry: dict[str, Any] = {}
 
         aggregates = getattr(cls.meta_, "aggregates", [])
@@ -1710,7 +1640,6 @@ class IRBuilder:
         return dict(sorted(entry.items()))
 
     def _extract_query(self, cls: type[_ElementCls], record: Any) -> dict[str, Any]:
-        """Extract query IR dict."""
         entry: dict[str, Any] = {}
         entry["__type__"] = getattr(cls, "__type__", "")
 
@@ -1737,7 +1666,6 @@ class IRBuilder:
     def _extract_query_handler(
         self, cls: type[_ElementCls], record: Any
     ) -> dict[str, Any]:
-        """Extract query handler IR dict."""
         entry: dict[str, Any] = {}
 
         deprecated = self._extract_deprecated(cls)
@@ -1761,11 +1689,10 @@ class IRBuilder:
         return dict(sorted(entry.items()))
 
     def _build_projections(self) -> dict[str, Any]:
-        """Build projections dict keyed by projection FQN."""
+        """Return the projections section, keyed by projection FQN."""
         registry = self._domain._domain_registry
         projections: dict[str, Any] = {}
 
-        # Build projection entries
         for record in registry._elements.get("PROJECTION", {}).values():
             proj_cls = record.cls
             proj_fqn = fqn(proj_cls)
@@ -1776,7 +1703,6 @@ class IRBuilder:
                 "query_handlers": {},
             }
 
-        # Populate projectors, queries and query handlers
         self._attach_to_projections(
             projections,
             "PROJECTOR",
@@ -1795,7 +1721,6 @@ class IRBuilder:
             self._extract_query_handler,
         )
 
-        # Sort inner dicts
         for proj in projections.values():
             for section in ("projectors", "queries", "query_handlers"):
                 proj[section] = dict(sorted(proj[section].items()))
@@ -1825,14 +1750,9 @@ class IRBuilder:
             if proj_fqn in projections:
                 projections[proj_fqn][section][fqn(cls)] = extract(cls, record)
 
-    # ------------------------------------------------------------------
-    # Flow extractors
-    # ------------------------------------------------------------------
-
     def _extract_domain_service(
         self, cls: type[_ElementCls], record: Any
     ) -> dict[str, Any]:
-        """Extract domain service IR dict."""
         entry: dict[str, Any] = {}
 
         deprecated = self._extract_deprecated(cls)
@@ -1861,7 +1781,6 @@ class IRBuilder:
     def _extract_process_manager(
         self, cls: type[_ElementCls], record: Any
     ) -> dict[str, Any]:
-        """Extract process manager IR dict."""
         entry: dict[str, Any] = {}
 
         deprecated = self._extract_deprecated(cls)
@@ -1876,7 +1795,6 @@ class IRBuilder:
         entry["fields"] = self._extract_fields(cls)
         entry["fqn"] = fqn(cls)
 
-        # PM handler format: {__type__: {methods, start, end, correlate}}
         handlers = getattr(cls, "_handlers", {})
         pm_handlers: dict[str, Any] = {}
         for type_key, methods in sorted(handlers.items()):
@@ -1904,7 +1822,6 @@ class IRBuilder:
             entry["sequential_by"] = sequential_by
         entry["subscription"] = self._extract_subscription(cls)
 
-        # Transition event
         transition_cls = getattr(cls, "_transition_event_cls", None)
         if transition_cls is not None:
             entry["transition_event"] = {
@@ -1917,7 +1834,6 @@ class IRBuilder:
     def _extract_subscriber(
         self, cls: type[_ElementCls], record: Any
     ) -> dict[str, Any]:
-        """Extract subscriber IR dict."""
         entry: dict[str, Any] = {}
         entry["broker"] = getattr(cls.meta_, "broker", "default")
 
@@ -1938,7 +1854,7 @@ class IRBuilder:
         return dict(sorted(entry.items()))
 
     def _build_flows(self) -> dict[str, Any]:
-        """Build flows dict with domain_services, process_managers, subscribers."""
+        """Return the flows section, keyed by section and then by element FQN."""
         registry = self._domain._domain_registry
         flows: dict[str, Any] = {
             "domain_services": {},
@@ -1962,25 +1878,19 @@ class IRBuilder:
             cls = record.cls
             flows["subscribers"][fqn(cls)] = self._extract_subscriber(cls, record)
 
-        # Sort each section
         for section, entries in flows.items():
             flows[section] = dict(sorted(entries.items()))
 
         return flows
 
-    # ------------------------------------------------------------------
-    # Cluster assembly
-    # ------------------------------------------------------------------
-
     @staticmethod
     def _resolve_aggregate_cls(element_cls: type[_ElementCls]) -> type | None:
-        """Resolve the root aggregate class for an element.
+        """Return the root aggregate class of an element, or ``None``.
 
-        Tries ``aggregate_cluster`` first (set by resolver for entities,
-        commands, events), then falls back to traversing ``part_of``
-        (needed for fact events generated after cluster assignment).
+        The resolver sets ``aggregate_cluster`` on entities, commands and events.
+        A fact event generated after cluster assignment has none, so the lookup
+        then follows the ``part_of`` chain.
         """
-
         agg: type | None = getattr(element_cls.meta_, "aggregate_cluster", None)
         if agg is not None:
             return agg
@@ -2011,21 +1921,23 @@ class IRBuilder:
         return None
 
     def _build_vo_cluster_map(self) -> dict[str, type]:
-        """Build a mapping of VO FQN → aggregate class.
+        """Return value object FQN -> aggregate class.
 
-        Value objects don't get ``aggregate_cluster`` set by the resolver, so
-        the cluster is derived in four steps. A value object an earlier step
-        places keeps that cluster:
+        The resolver sets no ``aggregate_cluster`` on a value object, so four
+        steps derive its cluster. A later step never moves a value object that an
+        earlier step placed.
 
         1. A value object that declares ``part_of`` goes to that aggregate.
-        2. A value object an aggregate or entity holds in a ``ValueObject``,
-           ``ValueObjectList`` or value-object ``Dict`` field goes to that
-           aggregate.
-        3. A value object a command or event holds in a single-value field or a
-           value-object ``Dict`` field goes to the message's aggregate.
-        4. A value object that a placed value object holds in a single-value
-           field or a value-object ``Dict`` field goes to the holder's cluster,
-           breadth-first from the value objects the first three steps placed.
+        2. An aggregate or entity places each value object it holds in a
+           ``ValueObject``, ``ValueObjectList`` or value-object ``Dict`` field in
+           its aggregate's cluster.
+        3. A command or event places each value object it holds in a
+           single-value field or a value-object ``Dict`` field in the message's
+           aggregate cluster.
+        4. A placed value object places each value object it holds in a
+           single-value field or a value-object ``Dict`` field in its own
+           cluster. This step runs breadth-first from the value objects the
+           first three steps placed.
 
         A ``List`` field on a command, an event or a value object places nothing.
         """
@@ -2045,7 +1957,8 @@ class IRBuilder:
         for element_type in ("AGGREGATE", "ENTITY"):
             for record in registry._elements.get(element_type, {}).values():
                 owner_cls = record.cls
-                # For entities, use their aggregate cluster; for aggregates, use self
+                # An entity holds ``aggregate_cluster``, and an aggregate falls
+                # back to itself.
                 agg_cls = getattr(owner_cls.meta_, "aggregate_cluster", owner_cls)
 
                 for field_obj in declared_fields(owner_cls).values():
@@ -2116,7 +2029,7 @@ class IRBuilder:
                         queue.append(registered[vo_fqn])
 
     def _held_value_objects(self, holder_cls: Any) -> list[type]:
-        """Return the value object classes the fields of a message or value object hold.
+        """Return the value object classes a message's or value object's fields hold.
 
         Lists each single-value field's value object and each value-object
         ``Dict`` field's value object, in field declaration order.
@@ -2132,11 +2045,11 @@ class IRBuilder:
         return vo_classes
 
     def _build_clusters(self) -> dict[str, Any]:
-        """Build cluster dict keyed by aggregate FQN."""
+        """Return the clusters section, keyed by aggregate FQN."""
         registry = self._domain._domain_registry
         clusters: dict[str, Any] = {}
 
-        # Build aggregate entries (skip internal framework aggregates like Outbox)
+        # Internal framework aggregates such as Outbox get no cluster.
         for record in registry._elements.get("AGGREGATE", {}).values():
             if record.internal:
                 continue
@@ -2174,10 +2087,8 @@ class IRBuilder:
         for element_type_key, section, extractor in sections:
             self._place_in_cluster(clusters, element_type_key, section, extractor)
 
-        # Populate value objects (derive cluster from field references)
         self._place_value_objects(clusters)
 
-        # Sort all inner dicts within each cluster, and sort clusters by key
         for cluster in clusters.values():
             for section in (
                 "application_services",
@@ -2254,31 +2165,26 @@ class IRBuilder:
             unplaced[vo_fqn] = dict(sorted(entry.items()))
         return dict(sorted(unplaced.items()))
 
-    # ------------------------------------------------------------------
-    # Method edges (raise / invoke derivation)
-    # ------------------------------------------------------------------
-
     def _materialize_method_edges(self, ir: dict[str, Any]) -> None:
         """Write ``method_edges`` onto the elements that own the methods.
 
-        A post-pass over the already-assembled ``clusters``, ``flows`` and
-        ``projections`` sections. ``raises`` is derived for aggregates and
-        entities by co-location (an EVENT constructed in a method that also
-        calls ``raise_``); ``invokes`` is derived for command handlers, event
-        handlers, projectors and process managers by matching a call's method
-        name against exactly one method of the elements in scope. Both derivations
-        fail open: an element whose source cannot be read yields no edges and the
-        build still succeeds.
+        The pass runs over the assembled ``clusters``, ``flows`` and
+        ``projections`` sections. Aggregates and entities get ``raises`` edges by
+        co-location: an EVENT constructed in a method that also calls
+        ``raise_``. Command handlers, event handlers, projectors and process
+        managers get ``invokes`` edges when a call's method name matches exactly
+        one method of the elements in scope. Both derivations fail open: an
+        element whose source cannot be read yields no edges, and the build still
+        succeeds.
         """
         fqn_to_cls, event_fqns = self._registered_classes_and_events()
         clusters = ir["clusters"]
         type_to_aggs = self._message_type_clusters(clusters)
         surfaces = _ClusterSurfaces(self.view, clusters, fqn_to_cls)
 
-        # raises: aggregates and entities.
         self._apply_raise_edges(clusters, fqn_to_cls, event_fqns)
 
-        # invokes: command and event handlers, scoped to their own cluster.
+        # A command or event handler's ``invokes`` scope is its own cluster.
         for agg_fqn, cluster in clusters.items():
             surface = surfaces._cluster(agg_fqn)
             for section in ("command_handlers", "event_handlers"):
@@ -2287,8 +2193,8 @@ class IRBuilder:
                     if invoke_edges:
                         handler_entry["method_edges"] = invoke_edges
 
-        # invokes: process managers (flows) and projectors (projections), each
-        # scoped to the union of the clusters the messages it handles reach.
+        # A process manager's or projector's ``invokes`` scope is the union of
+        # the clusters the messages it handles reach.
         for pm_fqn, pm_entry in ir["flows"]["process_managers"].items():
             self._apply_handler_invokes(
                 pm_fqn, pm_entry, fqn_to_cls, type_to_aggs, surfaces._union
@@ -2304,15 +2210,15 @@ class IRBuilder:
                 )
 
     def _registered_classes_and_events(self) -> tuple[dict[str, type], set[str]]:
-        """Return ``fqn(cls)`` -> cls for every registered element, and the EVENT names.
+        """Return the class of each registered ``fqn`` and the set of event names.
 
-        The first map resolves an assembled section's string keys (which the
-        builder writes as ``fqn(cls)``) back to a class. The set holds the
-        registered EVENT names, so only an event construction counts toward
-        ``raises``. It is keyed by the registry's own ``qualname``, which is
-        what a ``ConstructionFact.fqn`` is matched against (the facts layer
-        recognizes an element by the name the registry recorded, not by the
-        class's current ``__module__``).
+        The map turns the string keys of an assembled section back into classes.
+        The builder writes those keys as ``fqn(cls)``. The set holds the
+        registered EVENT names. The builder counts a construction toward
+        ``raises`` only when the set holds its name. The set holds the
+        registry's own ``qualname``. The facts layer matches a
+        ``ConstructionFact.fqn`` against the name the registry recorded. It
+        ignores the class's current ``__module__``.
         """
         registry = self._domain._domain_registry
         fqn_to_cls: dict[str, type] = {}
@@ -2328,9 +2234,10 @@ class IRBuilder:
     def _message_type_clusters(clusters: dict[str, Any]) -> dict[str, set[str]]:
         """Return message ``__type__`` -> the aggregate clusters that own it.
 
-        A command or event named in more than one cluster maps to each, which
-        only widens an invoke scope (and so makes an ambiguous name more likely
-        to be skipped, never wrongly matched).
+        A command or event named in more than one cluster maps to each. The
+        extra clusters only add methods to the set the builder searches for an
+        invoke edge. More methods make the builder more likely to skip an
+        ambiguous name. They never cause a wrong match.
         """
         type_to_aggs: dict[str, set[str]] = {}
         for agg_fqn, cluster in clusters.items():
@@ -2365,13 +2272,13 @@ class IRBuilder:
         type_to_aggs: dict[str, set[str]],
         union_surface: Any,
     ) -> None:
-        """Derive ``invokes`` for a handler whose scope is its handled messages.
+        """Write ``invokes`` edges for a handler whose scope is its handled messages.
 
-        Shared by process managers and projectors: neither has a ``part_of``
-        cluster, so the scope is the union of the clusters the ``__type__`` keys
-        in its ``handlers`` map resolve to. A handled type that no cluster owns
-        (an external message) contributes nothing; if none resolve, the handler
-        gets no edges.
+        Process managers and projectors have no ``part_of`` cluster. Their scope
+        is the union of the clusters that the ``__type__`` keys in the
+        ``handlers`` map resolve to. A handled type that no cluster owns (an
+        external message) adds nothing. When no type resolves, the handler gets
+        no edges.
         """
         agg_fqns: set[str] = set()
         for handled_type in entry.get("handlers", {}):
@@ -2385,14 +2292,14 @@ class IRBuilder:
     def _raise_edges(
         self, cls: type, event_fqns: set[str]
     ) -> dict[str, dict[str, list[str]]]:
-        """The ``raises`` edges of an element, method name -> ``{"raises": [...]}``.
+        """Return method name -> ``{"raises": [...]}`` for an element's methods.
 
-        A method contributes only when it calls ``raise_`` (by the called
-        method's name, whatever the receiver role, so the ``user.raise_(...)``
-        factory idiom counts). Every EVENT constructed anywhere in that method is
-        recorded, sorted and de-duplicated — the accepted co-location over-report.
-        A method with no ``raise_`` call, or one that builds no registered event,
-        contributes nothing.
+        A method counts only when it calls ``raise_``. The match uses the called
+        method's name whatever the receiver role, so the ``user.raise_(...)``
+        factory idiom counts. Every EVENT constructed anywhere in that method is
+        recorded, sorted and de-duplicated. The co-location rule over-reports by
+        design. A method with no ``raise_`` call, or one that builds no
+        registered event, adds nothing.
         """
         edges: dict[str, dict[str, list[str]]] = {}
         for method_name, facts in self.view.element_facts(cls).items():
@@ -2406,13 +2313,14 @@ class IRBuilder:
     def _invoke_edges(
         self, cls: type, surface: dict[str, list[tuple[str, str]]]
     ) -> dict[str, dict[str, list[dict[str, str]]]]:
-        """The ``invokes`` edges of a handler, method name -> ``{"invokes": [...]}``.
+        """Return method name -> ``{"invokes": [...]}`` for a handler's methods.
 
-        For each call written in a handler method, its trailing method name is
-        looked up in the scope's name surface. A name that maps to exactly one
-        ``(element_fqn, method)`` pair records that edge; a name that maps to more
-        than one is ambiguous and records nothing (skip, never guess). Edges are
-        de-duplicated and sorted by ``(element, method)`` for a stable baseline.
+        For each call in a handler method, the builder looks up the call's
+        trailing method name in the scope's name surface. The builder records an
+        edge when the name maps to exactly one ``(element_fqn, method)`` pair. A
+        name that maps to more than one pair is ambiguous. The builder records
+        no edge for it. Edges are de-duplicated and sorted by ``(element,
+        method)`` for a stable baseline.
         """
         edges: dict[str, dict[str, list[dict[str, str]]]] = {}
         for method_name, facts in self.view.element_facts(cls).items():
@@ -2433,14 +2341,10 @@ class IRBuilder:
                 }
         return dict(sorted(edges.items()))
 
-    # ------------------------------------------------------------------
-    # Elements index
-    # ------------------------------------------------------------------
-
     def _build_elements_index(self) -> dict[str, list[str]]:
-        """Build elements index: {element_type: sorted([FQN, ...])}."""
+        """Return ``{element_type: sorted([FQN, ...])}`` of non-internal elements."""
         registry = self._domain._domain_registry
-        # Element types to include (skip internal types)
+        # The list leaves out internal element types.
         element_types = [
             "AGGREGATE",
             "APPLICATION_SERVICE",
@@ -2472,13 +2376,14 @@ class IRBuilder:
         return elements
 
     def _build_upcasters(self) -> dict[str, list[dict[str, int]]]:
-        """Project registered upcaster chains into the IR.
+        """Return the registered upcaster chains, keyed by event base name.
 
-        Keyed by event base name (matching the ``Domain.Name`` type string and
-        ``_diagnose_upcaster_gap``) → sorted ``from_version``/``to_version``
-        edges, so the compatibility checker can tell whether an upcaster covers
-        an event's version bump without a live domain. Emitted only when
-        upcasters exist, so upcaster-free domains keep a byte-identical IR.
+        The key matches the ``Domain.Name`` type string and
+        ``_diagnose_upcaster_gap``. Each value holds sorted ``from_version`` and
+        ``to_version`` edges. With them, the compatibility checker tells whether
+        an upcaster covers an event's version bump, without a live domain. The IR
+        holds the section only when upcasters exist. A domain with no upcasters
+        keeps a byte-identical IR.
         """
         edges_by_event: dict[str, list[dict[str, int]]] = {}
         for upcaster_cls in self._domain._upcasters:
@@ -2495,10 +2400,10 @@ class IRBuilder:
         }
 
     def _build_enrichers(self) -> dict[str, list[str]]:
-        """List the registered enrichers by qualified name, per kind.
+        """Return the qualified names of the registered enrichers, per kind.
 
         Each list keeps registration order, because enrichers run in that
-        order and a later one can overwrite what an earlier one set. A kind
+        order. A later enricher can overwrite what an earlier one set. A kind
         with no enrichers is left out.
         """
         registered = {
@@ -2512,17 +2417,12 @@ class IRBuilder:
             if enrichers
         }
 
-    # ------------------------------------------------------------------
-    # Contracts
-    # ------------------------------------------------------------------
-
     def _build_contracts(self) -> dict[str, list[dict[str, Any]]]:
-        """Build contracts section — published events with language-neutral keys.
+        """Return the contracts section: published events with language-neutral keys.
 
-        Contract entries use ``type`` (not ``__type__``), ``version`` (not
-        ``__version__``), and include field schemas so that downstream
-        consumers (schema generators, contract checkers) have everything
-        they need without reaching into element-level IR.
+        A contract entry uses ``type`` for ``__type__`` and ``version`` for
+        ``__version__``, and includes field schemas, so downstream consumers
+        (schema generators, contract checkers) need no element-level IR.
         """
         registry = self._domain._domain_registry
         published_events: list[dict[str, Any]] = []
@@ -2543,21 +2443,16 @@ class IRBuilder:
 
         return {"events": sorted(published_events, key=lambda e: e.get("type", ""))}
 
-    # ------------------------------------------------------------------
-    # Diagnostics
-    # ------------------------------------------------------------------
-
     def _collect_diagnostics(self, ir: dict[str, Any]) -> None:
         """Collect diagnostic warnings and info findings from the built IR."""
-        # Guard the whole ``[lint]`` table up front — every rule below reads
-        # ``self._domain.config.get("lint", {})``, so a malformed non-table
-        # value must fail here with a clear error, not as a bare
-        # AttributeError from whichever rule happens to read it first.
+        # Every rule below reads ``self._domain.config.get("lint", {})``, so a
+        # malformed non-table ``[lint]`` fails here with a clear error. Otherwise
+        # it raises a bare AttributeError from whichever rule reads it first.
         lint_error = validate_lint_table(self._domain.config.get("lint", {}))
         if lint_error:
             raise ConfigurationError(lint_error)
 
-        # Warning-level rules
+        # Warning-level rules.
         self._diagnose_unhandled_events(ir)
         self._diagnose_unused_commands(ir)
         self._diagnose_es_missing_apply(ir)
@@ -2578,7 +2473,7 @@ class IRBuilder:
         self._diagnose_unbounded_indexed_string(ir)
         self._diagnose_unindexed_filter_path(ir)
         self._diagnose_event_handler_foreign_event(ir)
-        # Info-level rules (design smells)
+        # Info-level rules, for design smells.
         self._diagnose_handler_persists_and_calls_out(ir)
         self._diagnose_unraised_event(ir)
         self._diagnose_aggregate_too_large(ir)
@@ -2593,30 +2488,27 @@ class IRBuilder:
         self._diagnose_event_not_past_tense(ir)
         self._diagnose_command_not_imperative(ir)
         self._diagnose_aggregate_not_noun(ir)
-        # Custom lint rules from config
         self._run_custom_lint_rules(ir)
-        # Suppression stage — runs last so custom-rule findings are also
-        # subject to per-element ``suppress_checks`` and ``[lint].suppressions``.
+        # Suppression runs last, so per-element ``suppress_checks`` and
+        # ``[lint].suppressions`` also apply to custom-rule findings.
         self._apply_suppressions()
 
     def _diagnose_circular_cluster_dependencies(self, ir: dict[str, Any]) -> None:
-        """Report CIRCULAR_CLUSTER_DEPENDENCY for each aggregate cluster on a
-        directed cycle of cross-cluster references.
+        """Report CIRCULAR_CLUSTER_DEPENDENCY for each cluster on a reference cycle.
 
         An edge is a ``reference`` field whose target is another cluster's
-        aggregate root. A reference inside one cluster, including a child
-        entity's back-pointer to its root, is not an edge. Each cluster on a
-        cycle is reported once, even when it sits on more than one cycle, and
-        the output order is deterministic.
+        aggregate root, and a cycle follows the edges in their direction. The
+        rule ignores a reference inside one cluster, including a child entity's
+        back-pointer to its root. Each cluster on a cycle is reported once, even
+        when it is on more than one cycle. The output order is deterministic.
         """
-        # 1. Build adjacency: cluster_fqn -> sorted list of target cluster FQNs.
         adjacency = self._cluster_adjacency(ir["clusters"])
 
-        # 2. One diagnostic per cluster in each cyclic component. Every cluster in
-        #    a strongly connected component is reachable from every other, so
-        #    the whole component is on a cycle. A component of
-        #    size >= 2 is exactly the set of mutually-dependent clusters (a
-        #    self-loop is impossible here — ``target != cluster_fqn`` guards it).
+        # Every cluster in a strongly connected component reaches every other,
+        # so the whole component is on a cycle. A component of two or more is
+        # exactly the set of mutually dependent clusters. A self-loop cannot
+        # occur, because ``_referenced_clusters`` drops a target equal to its
+        # own cluster.
         for component in self._strongly_connected_components(adjacency):
             if len(component) >= 2:
                 self._emit_cluster_cycle(component)
@@ -2652,20 +2544,21 @@ class IRBuilder:
     def _strongly_connected_components(
         adjacency: dict[str, list[str]],
     ) -> list[list[str]]:
-        """Tarjan's SCC algorithm, iterative (no recursion-limit risk on deep
-        graphs).
+        """Return the strongly connected components of a graph, by Tarjan's algorithm.
 
-        Returns each strongly-connected component as a sorted member list, and
-        the components themselves in sorted order, so the caller emits a stable,
-        byte-identical result across builds. Every node appears in exactly one
-        component, so a cluster on two overlapping cycles is reported once.
+        Each component is a sorted member list. The components come in sorted
+        order. The caller then emits a byte-identical result across
+        builds. Every node belongs to exactly one component, so a cluster on two
+        overlapping cycles is reported once.
         """
         return _TarjanSCC(adjacency)._components()
 
     def _emit_cluster_cycle(self, component: list[str]) -> None:
-        """Append one CIRCULAR_CLUSTER_DEPENDENCY diagnostic per cluster in the
-        strongly-connected component, naming the whole mutually-dependent group
-        so the reported set is stable and each cluster is reported once."""
+        """Append one CIRCULAR_CLUSTER_DEPENDENCY diagnostic per cluster in a component.
+
+        Each message names the whole mutually dependent group, so the reported
+        set is stable and each cluster is reported once.
+        """
         group = ", ".join(f"`{fqn}`" for fqn in component)
         for cluster_fqn in component:
             self._diagnostics.append(
@@ -2678,27 +2571,26 @@ class IRBuilder:
             )
 
     def _diagnose_infra_imports(self, ir: dict[str, Any]) -> None:
-        """INFRA_IMPORT_IN_DOMAIN (opt-in): a domain element's source module
-        imports from ``protean.adapters``, coupling the domain layer to a
-        concrete adapter.
+        """Report INFRA_IMPORT_IN_DOMAIN when an element's module imports an adapter.
 
-        Off by default; runs only when ``[lint].check_infra_imports`` is true,
-        because it reads and AST-parses source files.
+        An import from ``protean.adapters`` couples the domain layer to a
+        concrete adapter. The rule is off by default, because it reads and
+        parses source files. It runs only when ``[lint].check_infra_imports`` is
+        true.
 
-        Scans *every* registered domain element — aggregates, entities, value
-        objects, repositories, handlers, domain services, process managers,
-        subscribers, and so on — not just aggregate-cluster members, because
-        infrastructure coupling is at least as likely in a repository or a
-        handler as in an aggregate.
+        The rule scans every registered domain element: aggregates, entities,
+        value objects, repositories, handlers, domain services, process managers,
+        subscribers and the rest. Infrastructure coupling is at least as likely
+        in a repository or a handler as in an aggregate, so the scan goes beyond
+        the aggregate-cluster members.
         """
         if not self._domain.config.get("lint", {}).get("check_infra_imports", False):
             return
 
-        # module -> True/False cache of "imports infra", to parse each file once.
+        # The map caches each module's answer, and each file is parsed once.
         module_flags: dict[str, bool] = {}
 
-        # Iterate every non-internal registered element in a stable (fqn) order
-        # so emitted diagnostics are deterministic.
+        # Sorting by FQN makes the diagnostic order deterministic.
         scanned: list[tuple[str, str, str]] = []  # (fqn, name, module)
         for element_fqn, cls in self._unique_registered_elements():
             module = getattr(cls, "__module__", None)
@@ -2745,8 +2637,8 @@ class IRBuilder:
         if module in module_flags:
             return module_flags[module]
         flag = False
-        # Fails open: an unresolvable, unreadable or unparseable module
-        # yields no tree, and is treated as not importing infra.
+        # An unresolvable, unreadable or unparseable module yields no tree and
+        # counts as not importing infra.
         tree = self.source.tree(module)
         if tree is not None:
             flag = any(
@@ -2759,12 +2651,12 @@ class IRBuilder:
 
     @staticmethod
     def _module_level_imports(tree: ast.Module) -> list[ast.Import | ast.ImportFrom]:
-        """Import statements at the module's top level only.
+        """Return the import statements at the module's top level.
 
-        Nested imports are deliberately excluded: a ``TYPE_CHECKING`` guard,
-        an ``except ImportError`` fallback, or a function-local lazy import
-        introduce no runtime coupling — they are the idiomatic ways to
-        *avoid* it — so flagging them would be a false positive.
+        The list leaves out nested imports to skip three idioms: a
+        ``TYPE_CHECKING`` guard, an ``except ImportError`` fallback and a
+        function-local lazy import. None of the three adds run-time coupling.
+        Flagging one would be a false positive.
         """
         return [
             node for node in tree.body if isinstance(node, (ast.Import, ast.ImportFrom))
@@ -2772,11 +2664,11 @@ class IRBuilder:
 
     @staticmethod
     def _import_names(node: ast.Import | ast.ImportFrom) -> list[str]:
-        """Dotted names an import statement brings the adapter package under.
+        """Return the dotted names an import statement brings in.
 
-        ``ast.ImportFrom`` must also contribute the imported alias names so
-        ``from protean import adapters`` (module ``protean``, alias
-        ``adapters``) is matched, not just ``from protean.adapters import``.
+        An ``ast.ImportFrom`` also adds each imported alias name, so ``from
+        protean import adapters`` (module ``protean``, alias ``adapters``)
+        matches as well as ``from protean.adapters import``.
         """
         if isinstance(node, ast.Import):
             return [a.name for a in node.names]
@@ -2786,18 +2678,19 @@ class IRBuilder:
         ]
 
     def _diagnose_adapter_calls(self, ir: dict[str, Any]) -> None:
-        """Report ADAPTER_CALL_IN_DOMAIN for each call in a registered element's
-        method whose callee statically resolves under ``protean.adapters``.
+        """Report ADAPTER_CALL_IN_DOMAIN for each call into ``protean.adapters``.
 
-        Runs only when ``[lint].check_adapter_calls`` is true. Emits one
-        diagnostic per call-site. A callee that does not resolve is skipped.
+        The rule checks each method of each registered element. A call counts
+        when its callee resolves statically under ``protean.adapters``. The rule
+        runs only when ``[lint].check_adapter_calls`` is true. It emits one
+        diagnostic per call site. A callee that does not resolve is skipped.
         """
         if not self._domain.config.get("lint", {}).get("check_adapter_calls", False):
             return
 
-        # Iterate every non-internal registered element in a stable (fqn) order
-        # so emitted diagnostics are deterministic; dedupe by FQN as the
-        # module-import rule does.
+        # Sorting by FQN makes the diagnostic order deterministic.
+        # ``_unique_registered_elements`` drops duplicate FQNs, the same as in
+        # ``_diagnose_infra_imports``.
         scanned = self._unique_registered_elements()
         for element_fqn, cls in sorted(scanned, key=lambda pair: pair[0]):
             self._diagnose_adapter_calls_in(element_fqn, cls)
@@ -2805,8 +2698,9 @@ class IRBuilder:
     def _diagnose_adapter_calls_in(self, element_fqn: str, cls: type) -> None:
         """Report ADAPTER_CALL_IN_DOMAIN for each adapter call in one element."""
         name = cls.__name__
-        # Facts come method-name-ordered, calls within a method in source
-        # order — so one diagnostic per adapter call-site, in a stable order.
+        # Facts come in method-name order. Calls within a method come in source
+        # order. The diagnostics then come one per call site in a stable
+        # order.
         for method_name, facts in self.view.element_facts(cls).items():
             for call in facts.calls:
                 callee = call.callee_fqn
@@ -2824,17 +2718,16 @@ class IRBuilder:
                 )
 
     def _diagnose_event_handler_foreign_event(self, ir: dict[str, Any]) -> None:
-        """EVENT_HANDLER_FOREIGN_EVENT: an event handler whose ``part_of``
-        cluster differs from the cluster that owns an event it handles.
+        """Report EVENT_HANDLER_FOREIGN_EVENT when a handler takes a foreign event.
 
-        Scope is ``event_handlers`` only. Projectors and process managers are
-        designed to consume events across clusters, so they are excluded by
-        construction — this rule never reads ``ir["projections"]`` or
-        ``ir["flows"]``. A handled ``__type__`` owned by no cluster, or owned
-        ambiguously by more than one cluster (``__type__`` encodes only the
-        domain and class name, so same-named events in different clusters
-        collide), is not flagged — there is no single deterministic owner to
-        compare against.
+        The rule flags an event handler whose ``part_of`` cluster does not own an
+        event the handler takes. It reads ``event_handlers`` only. Projectors and
+        process managers are designed to consume events across clusters, so the
+        rule never reads ``ir["projections"]`` or ``ir["flows"]``. The rule skips
+        a handled ``__type__`` that no cluster owns, or that more than one
+        cluster owns, because there is no single owner to compare against.
+        ``__type__`` encodes only the domain and class name, so same-named events
+        in different clusters collide.
         """
         type_to_owner = self._event_type_owners(ir["clusters"])
 
@@ -2860,8 +2753,8 @@ class IRBuilder:
                 if not event_type:
                     continue
                 if event_type in type_to_owner:
-                    # Collision: __type__ owned by more than one cluster.
-                    # No single deterministic owner — treat like an orphan.
+                    # A type with more than one owner maps to ``None``, the same
+                    # as a type with no owner.
                     type_to_owner[event_type] = None
                 else:
                     type_to_owner[event_type] = (
@@ -2918,7 +2811,6 @@ class IRBuilder:
         Raises:
             ConfigurationError: If ``[lint].suppressions`` is malformed.
         """
-        # 1. Drop each diagnostic its element suppresses.
         fqn_suppress = self._element_suppressions()
         survivors = [
             d
@@ -2927,9 +2819,9 @@ class IRBuilder:
             not in fqn_suppress.get(d.get("element", ""), frozenset())
         ]
 
-        # 2. Total order first, then grandfather the first N per code. Ordering
-        #    the survivors *before* counting makes "the first N" deterministic
-        #    and independent of the order rules happened to run in.
+        # Sorting the survivors before counting makes the choice of the N
+        # suppressed diagnostics of each code deterministic, whatever order the
+        # rules ran in.
         survivors.sort(
             key=lambda d: (
                 d.get("code", ""),
@@ -2942,9 +2834,9 @@ class IRBuilder:
         suppressions: dict[str, int] = self._domain.config.get("lint", {}).get(
             "suppressions", {}
         )
-        # Fail fast on a malformed value rather than crashing mid-loop with a
-        # bare TypeError/AttributeError (this runs on every IR build path, not
-        # just ``protean check``).
+        # A malformed value raises ConfigurationError here. Without this check,
+        # the loop would crash with a bare TypeError or AttributeError. Every IR
+        # build path runs this check, and ``protean check`` is one of them.
         error = validate_lint_suppressions(suppressions)
         if error:
             raise ConfigurationError(error)
@@ -2966,15 +2858,13 @@ class IRBuilder:
         """
         registry = self._domain._domain_registry
 
-        # FQN -> suppressed codes, read from the registry because events,
-        # commands and value objects carry no IR ``options`` block.
-        # ``getattr(..., ()) or ()`` is defensive:
-        # element types whose Root never declared the ``suppress_checks``
-        # option (e.g. UPCASTER) carry no ``suppress_checks`` key on
-        # ``meta_``, so the stage must not assume the option's presence — it
-        # guards a missing *option*, not a missing ``meta_``. A bare string
-        # is normalised to a single-code tuple so ``suppress_checks="CODE"``
-        # is not iterated character-by-character.
+        # Events, commands and value objects carry no IR ``options`` block, so
+        # the codes come from the registry. An element type whose Root never
+        # declared ``suppress_checks`` (such as UPCASTER) has no such key on
+        # ``meta_``. ``getattr(..., ()) or ()`` guards that missing option. It
+        # does not guard a missing ``meta_``. A bare string becomes a one-code
+        # tuple, so ``suppress_checks="CODE"`` is not iterated character by
+        # character.
         fqn_suppress: dict[str, set[str]] = {}
         for records in registry._elements.values():
             for record in records.values():
@@ -2988,15 +2878,14 @@ class IRBuilder:
         return fqn_suppress
 
     def _diagnose_unhandled_events(self, ir: dict[str, Any]) -> None:
-        """UNHANDLED_EVENT: events with no registered handler.
+        """Report UNHANDLED_EVENT for each event with no registered handler.
 
-        Excludes published events (intentionally external), fact events
-        (auto-generated), and auto-generated events (e.g. process manager
-        transition events).
+        Published events (external by intent), fact events (generated from
+        aggregate changes) and other auto-generated events (such as process
+        manager transition events) are exempt.
         """
         handled_event_types = self._handled_event_types(ir)
 
-        # Check each event
         for cluster in ir["clusters"].values():
             for event in cluster["events"].values():
                 if self._expects_no_handler(event):
@@ -3014,20 +2903,16 @@ class IRBuilder:
 
     @staticmethod
     def _handled_event_types(ir: dict[str, Any]) -> set[str]:
-        """Return every ``__type__`` an event handler, projector or PM handles."""
         handled_event_types: set[str] = set()
 
-        # Collect all handled event types from event handlers in clusters
         for cluster in ir["clusters"].values():
             for eh in cluster["event_handlers"].values():
                 handled_event_types.update(eh.get("handlers", {}).keys())
 
-        # Collect from projectors
         for proj in ir["projections"].values():
             for projector in proj["projectors"].values():
                 handled_event_types.update(projector.get("handlers", {}).keys())
 
-        # Collect from process managers
         for pm in ir["flows"]["process_managers"].values():
             handled_event_types.update(pm.get("handlers", {}).keys())
 
@@ -3036,25 +2921,19 @@ class IRBuilder:
     @staticmethod
     def _expects_no_handler(event: dict[str, Any]) -> bool:
         """Return whether an event is exempt from UNHANDLED_EVENT."""
-        # Skip published events — they are intentionally external
         if event.get("published", False):
             return True
-        # Skip fact events — auto-generated from aggregate changes
         if event.get("is_fact_event", False):
             return True
-        # Skip auto-generated events (e.g. PM transition events)
         return bool(event.get("auto_generated", False))
 
     def _diagnose_unused_commands(self, ir: dict[str, Any]) -> None:
-        """UNUSED_COMMAND: commands with no handler method wired."""
         handled_command_types: set[str] = set()
 
-        # Collect all handled command types from command handlers
         for cluster in ir["clusters"].values():
             for ch in cluster["command_handlers"].values():
                 handled_command_types.update(ch.get("handlers", {}).keys())
 
-        # Check each command
         for cluster in ir["clusters"].values():
             for command in cluster["commands"].values():
                 command_type = command.get("__type__", "")
@@ -3068,11 +2947,10 @@ class IRBuilder:
                     )
 
     def _diagnose_es_missing_apply(self, ir: dict[str, Any]) -> None:
-        """ES_EVENT_MISSING_APPLY: ES aggregate events without @apply handler.
+        """Report ES_EVENT_MISSING_APPLY for each event with no ``@apply`` handler.
 
-        For event-sourced aggregates, every domain event (excluding fact
-        events and auto-generated events) should have a corresponding
-        @apply handler on the aggregate.
+        Every domain event of an event-sourced aggregate, except fact events and
+        auto-generated events, needs an ``@apply`` handler on the aggregate.
         """
         for cluster in ir["clusters"].values():
             aggregate = cluster["aggregate"]
@@ -3084,7 +2962,6 @@ class IRBuilder:
             apply_handlers = aggregate.get("apply_handlers", {})
 
             for event in cluster["events"].values():
-                # Skip fact events and auto-generated events
                 if event.get("is_fact_event", False):
                     continue
                 if event.get("auto_generated", False):
@@ -3102,11 +2979,11 @@ class IRBuilder:
                     )
 
     def _diagnose_published_no_external_broker(self, ir: dict[str, Any]) -> None:
-        """PUBLISHED_NO_EXTERNAL_BROKER: published events without external brokers.
+        """Report published events when no external broker is configured.
 
-        When events are marked as ``published`` but no external brokers are
-        configured, they will only be dispatched internally — which is likely
-        not the intent.
+        When events are marked ``published`` and no external broker is
+        configured, they are dispatched only internally. That is likely not the
+        intent.
         """
         external_brokers = self._domain.config.get("outbox", {}).get(
             "external_brokers", []
@@ -3131,13 +3008,13 @@ class IRBuilder:
             )
 
     def _diagnose_aggregate_without_command_handler(self, ir: dict[str, Any]) -> None:
-        """AGGREGATE_WITHOUT_COMMAND_HANDLER: aggregate with no write path.
+        """Report AGGREGATE_WITHOUT_COMMAND_HANDLER for an aggregate with no write path.
 
-        An aggregate cluster that has no command handlers has no way to
-        receive commands — likely a wiring gap.  Internal/infrastructure
+        An aggregate cluster with no command handlers cannot receive commands.
+        The usual cause is a missing handler. Internal and infrastructure
         aggregates (from ``protean.adapters``) and abstract aggregates are
-        excluded: an abstract base is never instantiated, so its concrete
-        subclasses carry the write path.
+        exempt. An abstract base is never instantiated, so its concrete
+        subclasses provide the write path.
         """
         abstract_fqns = self._abstract_aggregate_fqns()
         for cluster in ir["clusters"].values():
@@ -3155,12 +3032,11 @@ class IRBuilder:
                 )
 
     def _diagnose_projection_without_projector(self, ir: dict[str, Any]) -> None:
-        """PROJECTION_WITHOUT_PROJECTOR: projection with no projector to populate it."""
         for proj_entry in ir["projections"].values():
             proj = proj_entry["projection"]
-            # Projections populated by a subscriber/event handler (the
-            # anti-corruption-layer / cross-domain pattern) opt out via
-            # @domain.projection(externally_populated=True).
+            # A projection that a subscriber or event handler populates opts out
+            # with ``@domain.projection(externally_populated=True)``. This is the
+            # anti-corruption-layer or cross-domain pattern.
             if proj.get("options", {}).get("externally_populated"):
                 continue
             if not proj_entry["projectors"]:
@@ -3174,17 +3050,17 @@ class IRBuilder:
                 )
 
     def _diagnose_unsourced_projection_field(self, ir: dict[str, Any]) -> None:
-        """Report UNSOURCED_PROJECTION_FIELD for each projection field that no
-        projector method writes.
+        """Report UNSOURCED_PROJECTION_FIELD for each field no projector writes.
 
-        A field is written when any method of any projector of the projection
-        constructs the projection with the field as a keyword, or assigns an
-        attribute of that name. Helper methods count as well as ``@on``
-        handlers. A delete, or a write on a handler's parameter or a helper's
-        receiver, does not count. Emits nothing for a projection that is
-        ``externally_populated``, that is constructed with a ``**kwargs`` splat
-        or a positional template, or whose projectors show no write to any of
-        its fields. The ``identity_field`` is never reported.
+        A projector method writes a field when it constructs the projection with
+        the field as a keyword, or assigns an attribute of that name. Any method
+        of any projector of the projection counts, helper methods as well as
+        ``@on`` handlers. A delete does not count. A write on a handler's
+        parameter or a helper's receiver does not count either. The rule emits
+        nothing for a projection that is ``externally_populated``, or that is
+        constructed with a ``**kwargs`` splat or a positional template. It also
+        emits nothing when the projectors show no write to any of the fields.
+        The ``identity_field`` is never reported.
         """
         registry = self._domain._domain_registry
         projector_cls_by_fqn = {
@@ -3202,7 +3078,8 @@ class IRBuilder:
             )
 
             # A dynamic construction anywhere in the union makes the field set
-            # unknowable; the evidence guard trips only when the union is empty.
+            # unknowable. A union with no write gives no evidence, so the rule
+            # reports nothing.
             if dynamic or not written:
                 continue
 
@@ -3270,9 +3147,9 @@ class IRBuilder:
             if construction.fqn != proj_fqn:
                 continue
             # Only a construction can disable the rule. A
-            # ``QuerySet.update(**data)`` also fills fields from a
-            # mapping, but its ``CallFact`` carries only the callee
-            # name, so it cannot be told apart from ``dict.update``.
+            # ``QuerySet.update(**data)`` also fills fields from a mapping, but its
+            # ``CallFact`` carries only the callee name, so it cannot be told
+            # apart from ``dict.update``.
             if construction.dynamic_kwargs or (construction.positional_template):
                 dynamic = True
             written.update(construction.field_names)
@@ -3297,11 +3174,10 @@ class IRBuilder:
         if not writes:
             return writes
         if method.name in handler_names:
-            # A handler's parameters are the projector and the
-            # message, never the record, so a write on one is
-            # provably not a record write. Asking for the flow
-            # costs a walk, so ask only when there is a write to
-            # judge.
+            # A handler's parameters are the projector and the message, so a
+            # write on one is never a record write. The flow query walks the
+            # whole method, so the code asks for it only when a write needs
+            # judging.
             excluded = {
                 definition.name
                 for definition in self.view.method_flow(
@@ -3315,11 +3191,9 @@ class IRBuilder:
     @staticmethod
     def _helper_receiver(method: Any) -> set[str]:
         """Return the receiver parameter name of a non-static helper method."""
-        # A helper's parameter often *is* the record
-        # (``_apply(self, record, event)``), so only its
-        # receiver is dropped: the first parameter of a
-        # non-static method is the projector, never a
-        # record.
+        # A helper's parameter is often the record (``_apply(self, record,
+        # event)``), so only the receiver is dropped. The first parameter of a
+        # non-static method is the projector, never a record.
         positional = method.node.args.posonlyargs or method.node.args.args
         return (
             {positional[0].arg}
@@ -3349,34 +3223,34 @@ class IRBuilder:
             )
 
     def _diagnose_unbounded_indexed_string(self, ir: dict[str, Any]) -> None:
-        """UNBOUNDED_INDEXED_STRING: an aggregate field that is both included in
-        a declared index and an unbounded string.
+        """Report UNBOUNDED_INDEXED_STRING for each indexed string field with no bound.
 
-        A field is unbounded when it is string-typed and carries no bound: IR
-        ``type == "Text"`` (unbounded by construction) or ``type == "String"``
-        with no ``max_length`` key (the ``String(max_length=None)`` escape
-        hatch — a normal ``String()`` defaults to ``max_length=255`` and so is
-        bounded). Indexing such a field produces DDL that fails on SQL Server,
-        needs a prefix length on MySQL, and is inefficient on PostgreSQL.
+        The rule checks the aggregate fields a declared index includes. A string
+        field is unbounded when its IR ``type`` is ``"Text"``, which has no
+        bound. A ``"String"`` field with no ``max_length`` key is also
+        unbounded. ``String(max_length=None)`` declares such a field. A plain
+        ``String()`` has ``max_length=255`` by default. An index on an unbounded
+        field produces DDL that fails on SQL Server, needs a prefix length on
+        MySQL, and is inefficient on PostgreSQL.
 
-        One finding is emitted per flagged field per index occurrence: a field
-        in two indexes yields two findings; a composite index over one bounded
-        and one unbounded field yields one finding for the unbounded field only.
+        The rule emits one finding per flagged field per index. A field in two
+        indexes yields two findings. A composite index over one bounded and one
+        unbounded field yields one finding, for the unbounded field.
         """
         abstract_fqns = self._abstract_aggregate_fqns()
         for cluster in ir["clusters"].values():
             aggregate = cluster["aggregate"]
-            # Abstract aggregates are non-instantiable bases: they emit no DDL,
-            # and their indexes describe a shape no table is built from (the
-            # concrete subclass does not carry them). Skip them, matching the
-            # other cluster-walking design rules.
+            # An abstract aggregate is a base that is never instantiated. It
+            # emits no DDL. Its indexes describe a shape no table is built from,
+            # because the concrete subclass does not carry them. The other
+            # cluster-walking design rules skip it too.
             if aggregate["fqn"] in abstract_fqns:
                 continue
             for index in aggregate.get("indexes", []):
-                # Only ``Index`` entries carry a ``fields`` key; ``RawIndex``
-                # entries carry verbatim, opaque DDL and no ``fields``. The
-                # missing key is therefore exactly the RawIndex signal, and it
-                # also guards the lookup below from raising.
+                # Only ``Index`` entries carry a ``fields`` key. A ``RawIndex``
+                # entry carries verbatim, opaque DDL and no ``fields``, so the
+                # missing key marks a RawIndex and keeps the lookup below from
+                # raising.
                 if "fields" not in index:
                     continue
                 self._diagnose_unbounded_index(aggregate, index)
@@ -3388,13 +3262,12 @@ class IRBuilder:
         fields = aggregate.get("fields", {})
         index_name = index.get("name", "(unnamed)")
 
-        # A field listed twice within one index is a single occurrence;
-        # dedupe (preserving declaration order) so a degenerate
-        # ``Index("body", "body")`` yields one finding, not two.
+        # A field listed twice in one index counts once, so a degenerate
+        # ``Index("body", "body")`` yields one finding. ``dict.fromkeys`` keeps
+        # declaration order.
         for field_name in dict.fromkeys(index["fields"]):
-            # A field name may reference a value-object or association
-            # attribute absent from the scalar fields dict; skip it
-            # rather than raise.
+            # A field name can name a value-object or association attribute that
+            # the scalar fields dict lacks, and the loop skips it without raising.
             field = fields.get(field_name)
             if field is None:
                 continue
@@ -3424,34 +3297,31 @@ class IRBuilder:
             )
 
     def _diagnose_unindexed_filter_path(self, ir: dict[str, Any]) -> None:
-        """Report UNINDEXED_FILTER_PATH for each aggregate field a repository
-        query filters on that no declared index covers.
+        """Report UNINDEXED_FILTER_PATH for each filtered field no index covers.
 
-        Reads the ``filter``, ``get``, ``find``, ``find_by`` and ``exclude``
-        calls in every registered element's methods. A query whose target
-        aggregate :meth:`_resolve_filter_target` cannot resolve is skipped, and
-        so is a query on an abstract aggregate. :meth:`_covered_index_fields`
-        decides coverage. Only scalar fields are checked, and an operator lookup
-        such as ``age__gte`` checks its base field. Emits one diagnostic per
-        uncovered field per call-site.
+        The rule reads the repository ``filter``, ``get``, ``find``, ``find_by``
+        and ``exclude`` calls in every registered element's methods. It checks
+        each aggregate field such a call filters on. It skips a query whose
+        target aggregate :meth:`_resolve_filter_target` cannot resolve, and a
+        query on an abstract aggregate. :meth:`_covered_index_fields` decides
+        coverage. The rule checks only scalar fields. For an operator lookup such
+        as ``age__gte``, the rule checks the base field ``age``. The rule emits
+        one diagnostic per uncovered field per call site.
         """
         clusters = ir["clusters"]
         aggregate_fqns = set(clusters.keys())
         abstract_fqns = self._abstract_aggregate_fqns()
 
-        # Repository FQN -> its aggregate FQN, read straight from the clusters
-        # the build already assembled. Reading the cluster's ``repositories``
-        # section (rather than re-resolving each repository) means only
-        # repositories of a real, non-internal cluster are mapped, and the map's
-        # values are cluster keys by construction.
+        # The map reads each cluster's ``repositories`` section and does not
+        # resolve each repository again. The map then holds only the
+        # repositories of a real, non-internal cluster. Every value is a cluster
+        # key.
         repo_to_aggregate = {
             repo_fqn: agg_fqn
             for agg_fqn, cluster in clusters.items()
             for repo_fqn in cluster["repositories"]
         }
 
-        # Covered-field sets are computed once per target aggregate and reused
-        # across all of its call-sites.
         covered_cache: dict[str, set[str]] = {}
 
         for element_fqn, method_name, call in self._named_field_queries():
@@ -3461,8 +3331,9 @@ class IRBuilder:
                 repo_to_aggregate,
                 aggregate_fqns,
             )
-            # No join target, or an abstract aggregate that builds no
-            # table: skip rather than guess (target is a cluster key).
+            # The rule reports a finding only against a resolved target. Protean
+            # creates no table for an abstract aggregate. ``target_fqn`` is a
+            # cluster key.
             if target_fqn is None or target_fqn in abstract_fqns:
                 continue
 
@@ -3480,10 +3351,9 @@ class IRBuilder:
         A field-filter query is a repository query call to one of the
         ``FILTER_PATH_QUERY_METHODS`` that names at least one field.
         """
-        # Walk every registered (non-internal) element in sorted-FQN order, so
-        # the emitted findings are deterministic regardless of registration
-        # order. ``element_fqn`` is the enclosing element, used to resolve a
-        # self-rooted query written inside a repository.
+        # Sorted-FQN order makes the findings deterministic whatever the
+        # registration order. ``element_fqn`` is the enclosing element, which
+        # resolves a self-rooted query written inside a repository.
         for element_fqn, cls in self._registered_elements_by_key():
             for method_name, facts in self.view.element_facts(cls).items():
                 for call in facts.calls:
@@ -3507,8 +3377,7 @@ class IRBuilder:
         """Return whether a call is a field-filter repository query."""
         if call.receiver_role is not ReceiverRole.REPOSITORY_QUERY:
             return False
-        # A query surface with at least one named field: a persist
-        # (``add``) or a dynamic ``filter(**kwargs)`` names none.
+        # A persist (``add``) or a dynamic ``filter(**kwargs)`` names no field.
         return call.method in FILTER_PATH_QUERY_METHODS and bool(call.field_names)
 
     def _diagnose_unindexed_filter_call(
@@ -3523,22 +3392,21 @@ class IRBuilder:
         fields = aggregate.get("fields", {})
         seen: set[str] = set()
         for raw_name in call.field_names:
-            # An operator lookup (``age__gte``, ``status__in``)
-            # filters its base field; strip the ``__<lookup>`` suffix
-            # and evaluate the base, and evaluate each base at most
-            # once per call-site (``age__gte`` + ``age__lte`` name the
-            # one field ``age``). A real field name never contains a
-            # ``__``, so the split is unambiguous.
+            # An operator lookup (``age__gte``, ``status__in``) filters its base
+            # field, so the loop strips the ``__<lookup>`` suffix. The loop
+            # checks each base once per call site, because ``age__gte`` and
+            # ``age__lte`` name the one field ``age``. A real field name never
+            # contains ``__``, so the split is unambiguous.
             field_name = raw_name.split("__", 1)[0]
             if field_name in seen:
                 continue
             seen.add(field_name)
 
             field = fields.get(field_name)
-            # Only a real scalar field can be index-covered on its own
-            # name; an unknown name, a value-object attribute, or an
-            # association names no coverable column and is left alone
-            # (conservative, matching the sibling rule's scalar scope).
+            # Only a real scalar field has a column of its own name that an
+            # index can cover. An unknown name, a value-object attribute or an
+            # association names no such column. ``UNBOUNDED_INDEXED_STRING``
+            # checks the same scalar fields.
             if (
                 field is None
                 or field.get("kind") in NON_SCALAR_FILTER_FIELD_KINDS
@@ -3555,29 +3423,28 @@ class IRBuilder:
 
     @staticmethod
     def _covered_index_fields(aggregate: dict[str, Any]) -> set[str]:
-        """The fields an aggregate's declared indexes cover for a filter.
+        """Return the fields an aggregate's declared indexes cover for a filter.
 
-        Covered: the identity field (every aggregate IR carries a non-empty
-        ``identity_field``), any field carrying a single-column ``unique``
-        constraint, and the *leading* column of each ``Index``. ``RawIndex``
-        entries carry no ``fields`` key and are skipped; a non-leading composite
-        column is deliberately *not* covered, because a filter on it alone
-        cannot use the composite index.
+        The identity field is covered (every aggregate IR carries a non-empty
+        ``identity_field``). So is any field with a single-column ``unique``
+        constraint, and the leading column of each ``Index``. ``RawIndex``
+        entries carry no ``fields`` key and are skipped. A non-leading composite
+        column is not covered, because a filter on it alone cannot use the
+        composite index.
         """
-        # ``identity_field`` is always present and non-empty for an aggregate
-        # (the extractor defaults it to ``"id"``), so it seeds the set directly.
+        # The extractor defaults ``identity_field`` to ``"id"``, so it is never
+        # empty.
         covered: set[str] = {aggregate["identity_field"]}
 
         for field_name, field in aggregate.get("fields", {}).items():
             # A field-level ``unique`` constraint is a real index on a relational
-            # backend. The identifier never carries this key (the extractor omits
-            # it as redundant), so this is only non-PK unique fields.
+            # backend. The extractor leaves the ``unique`` key off the identifier
+            # field. This branch therefore adds only unique fields other than the
+            # primary key.
             if field.get("unique"):
                 covered.add(field_name)
 
         for index in aggregate.get("indexes", []):
-            # Only ``Index`` entries carry a ``fields`` key; ``RawIndex`` carries
-            # opaque DDL and no fields, and the missing key guards the lookup.
             columns = index.get("fields")
             if columns:
                 covered.add(columns[0])
@@ -3604,8 +3471,8 @@ class IRBuilder:
         A returned FQN is always a key of ``ir["clusters"]``.
         """
         if receiver_fqn is None:
-            # Case 3 (repository self-query) or 4: ``get`` returns ``None`` for a
-            # self-rooted query written outside a repository.
+            # A receiver of ``None`` is case 3, a self-query inside a repository.
+            # Outside a repository, ``get`` returns ``None``, which is case 4.
             return repo_to_aggregate.get(element_fqn)
         if receiver_fqn in repo_to_aggregate:
             return repo_to_aggregate[receiver_fqn]  # case 1
@@ -3623,12 +3490,12 @@ class IRBuilder:
     ) -> None:
         """Append one UNINDEXED_FILTER_PATH finding for a filtered field.
 
-        The call-site is named by the enclosing element's FQN, its method, and
-        the source line — all stable across machines. The absolute file path the
-        substrate carries is deliberately kept out of the message: diagnostics
-        are part of the content-checksummed IR (see
-        :data:`~protean.ir.constants.VOLATILE_IR_KEYS`), and an absolute path
-        would make a committed baseline machine-specific.
+        The message names the call site by the enclosing element's FQN, its
+        method and the source line. These are stable across machines. The
+        message leaves out the absolute file path that ``location`` carries.
+        Diagnostics are part of the content-checksummed IR (see
+        :data:`~protean.ir.constants.VOLATILE_IR_KEYS`). An absolute path would
+        make a committed baseline machine-specific.
         """
         where = f"{source_fqn}.{method_name}, line {location.line}"
         self._diagnostics.append(
@@ -3644,20 +3511,22 @@ class IRBuilder:
         )
 
     def _diagnose_upcaster_gap(self, ir: dict[str, Any]) -> None:
-        """UPCASTER_GAP: an event at version N>1 whose stored predecessors have
-        no upcaster path to N (build-time signal for a read-time failure).
+        """Report UPCASTER_GAP for an event with no upcaster path to its version.
 
-        Reads the registry because an event's ``abstract`` flag is not
-        projected into the IR. A malformed chain (duplicate/cyclic/non-convergent)
-        is already an error that preempts IR building, so this only reaches the
-        two silent cases: no upcasters at all, or partial coverage of ``1..N-1``.
+        The rule flags an event at version N > 1 whose stored predecessors have
+        no upcaster path to N. It flags the gap at build time, before a read
+        fails. It reads the registry, because the IR does not hold an event's
+        ``abstract`` flag. A malformed chain (duplicate, cyclic, non-convergent)
+        is already an error that stops the IR build. The rule therefore reaches
+        only two silent cases: no upcasters at all, or partial coverage of
+        ``1..N-1``.
         """
         registry = self._domain._domain_registry
 
-        # (from_version, to_version) edges per event, keyed by bare name so a
-        # string event_type resolves the same way build_chains does. Two events
-        # sharing a class name across aggregates would pool edges, a
-        # limitation of the name-based type string.
+        # Edges are keyed by bare name, so a string ``event_type`` resolves the
+        # same way ``build_chains`` does. The name-based type string has a limit:
+        # two events with one class name in different aggregates pool their
+        # edges.
         # TODO(#1985): key by the event's qualified name.
         edges_by_event: dict[str, list[tuple[int, int]]] = {}
         for upcaster_cls in self._domain._upcasters:
@@ -3694,14 +3563,14 @@ class IRBuilder:
                 )
 
     def _abstract_aggregate_fqns(self) -> set[str]:
-        """FQNs of registered aggregates flagged ``abstract`` in their metadata.
+        """Return the FQNs of registered aggregates marked ``abstract``.
 
-        ``abstract`` is not projected into the aggregate IR ``options`` block, so
-        the registry is the source of truth (mirroring
-        ``_diagnose_aggregate_no_invariants``). Abstract aggregates still get
-        clusters (``_build_clusters`` skips only ``record.internal``), so the
-        cluster-walking design rules must filter them out here to avoid flagging
-        a shape that only exists on a non-instantiable base.
+        The ``options`` block of an aggregate's IR does not hold ``abstract``, so
+        the registry is the source of truth, as in
+        ``_diagnose_aggregate_no_invariants``. Abstract aggregates still get
+        clusters, because ``_build_clusters`` skips only ``record.internal``. The
+        design rules that walk clusters filter them out with this set. They then
+        never flag a shape that exists only on a non-instantiable base.
         """
         registry = self._domain._domain_registry
         return {
@@ -3711,23 +3580,24 @@ class IRBuilder:
         }
 
     def _diagnose_cross_aggregate_reference(self, ir: dict[str, Any]) -> None:
-        """CROSS_AGGREGATE_REFERENCE: a ``Reference`` field pointing at a
-        *different* aggregate's root (Vernon's Rule 3).
+        """Report CROSS_AGGREGATE_REFERENCE for a reference to another aggregate's root.
 
-        The compliant, dominant shape is a child entity pointing back at its own
-        aggregate root, where ``target`` equals the enclosing cluster key; that
-        case must never be flagged. Only ``kind == "reference"`` fields are
-        evaluated — ``has_one``/``has_many`` associations are out of scope.
-        Framework-injected back-references (``auto_generated``) are skipped, as
-        are abstract aggregates.
+        The rule applies Vernon's Rule 3 for aggregate design to ``Reference``
+        fields: aggregates reference each other by identity. A child entity often
+        references its own aggregate root. That reference stays inside one
+        aggregate. Its ``target`` equals the enclosing cluster key, and the rule
+        never flags it. The rule checks only ``kind == "reference"`` fields and
+        leaves out ``has_one`` and ``has_many`` associations. It skips
+        framework-injected back-references (``auto_generated``) and abstract
+        aggregates.
         """
         cluster_keys = set(ir["clusters"])
         abstract_fqns = self._abstract_aggregate_fqns()
         for own, cluster in ir["clusters"].items():
             if cluster["aggregate"]["fqn"] in abstract_fqns:
                 continue
-            # The root and every child entity belong to *this* cluster, so the
-            # "own cluster" of any field found here is the current cluster key.
+            # The root and every child entity belong to this cluster, so the own
+            # cluster of any field found here is the current cluster key.
             owners = [(cluster["aggregate"]["fqn"], cluster["aggregate"]["fields"])]
             owners.extend(
                 (entity["fqn"], entity["fields"])
@@ -3745,8 +3615,7 @@ class IRBuilder:
         own: str,
         cluster_keys: set[str],
     ) -> None:
-        """Report CROSS_AGGREGATE_REFERENCE for each field of one element that
-        references another cluster's root."""
+        """Report CROSS_AGGREGATE_REFERENCE for each field that targets another root."""
         for field_name, field in fields.items():
             if field.get("kind") != "reference":
                 continue
@@ -3767,13 +3636,14 @@ class IRBuilder:
                 )
 
     def _diagnose_es_aggregate_no_events(self, ir: dict[str, Any]) -> None:
-        """ES_AGGREGATE_NO_EVENTS: an ``event_sourced=True`` aggregate with no
-        *domain* events. It has no state history and cannot be rebuilt by replay.
+        """Report ES_AGGREGATE_NO_EVENTS for an event-sourced aggregate with no events.
 
-        Framework-generated events (the ``fact_events`` snapshot, which carries
-        ``auto_generated``) do not count: a fact-event snapshot cannot
-        reconstitute an event-sourced aggregate by replay. Abstract aggregates
-        are skipped.
+        An ``event_sourced=True`` aggregate with no domain events has no state
+        history and cannot be rebuilt by replay. The framework generates a
+        snapshot event for an aggregate with ``fact_events``. That event carries
+        ``auto_generated``, and the rule does not count it. A fact-event
+        snapshot cannot reconstitute an event-sourced aggregate by replay.
+        Abstract aggregates are skipped.
         """
         abstract_fqns = self._abstract_aggregate_fqns()
         for cluster in ir["clusters"].values():
@@ -3799,18 +3669,19 @@ class IRBuilder:
                 )
 
     def _diagnose_handler_persists_and_calls_out(self, ir: dict[str, Any]) -> None:
-        """Report HANDLER_PERSISTS_AND_CALLS_OUT for each handler method that
-        calls a known I/O library after its first ``repository_for(...)`` call.
+        """Report HANDLER_PERSISTS_AND_CALLS_OUT for I/O after a handler persists.
 
-        Scans event handlers, command handlers, projectors and process managers.
-        Both calls must resolve statically, and only the method's own body is
-        read. See ADR-0031.
+        A handler method counts when it calls a known I/O library after its
+        first ``repository_for(...)`` call. The rule scans event handlers,
+        command handlers, projectors and process managers. Both calls must
+        resolve statically, and only the method's own body is read. See
+        ADR-0031.
         """
-        # Process managers are included: they run their own dispatch loop, but
-        # it wraps each method in a UnitOfWork too, so the hazard is identical.
-        # (ADR-0031 defers process managers on *sibling failure isolation*, a
-        # state-transition question. This rule is about transaction boundaries,
-        # which has no process-manager-specific semantics.)
+        # Process managers run their own dispatch loop. That loop also wraps each
+        # method in a UnitOfWork, so the hazard is the same. ADR-0031 defers
+        # process managers on sibling failure isolation, a state-transition
+        # question. This rule is about transaction boundaries, which mean the
+        # same for a process manager.
         handler_types = (
             "EVENT_HANDLER",
             "COMMAND_HANDLER",
@@ -3818,9 +3689,9 @@ class IRBuilder:
             "PROCESS_MANAGER",
         )
 
-        # `_elements[<type>]` is already keyed by fqn, and a class lands in
-        # exactly one bucket, so no dedupe is needed. Sorted for a stable
-        # diagnostic order.
+        # ``_elements[<type>]`` is keyed by FQN. The registry files each class
+        # under exactly one type. No class appears twice in the list. Sorting
+        # keeps the diagnostic order stable.
         registry = self._domain._domain_registry
         scanned = sorted(
             (element_fqn, record.cls)
@@ -3852,7 +3723,7 @@ class IRBuilder:
         Returns ``None`` when the method makes no persistence call, or no I/O
         call after it.
         """
-        # `(line, col)` so a persist and an I/O call on the same physical
+        # The position is ``(line, col)``, so a persist and an I/O call on one
         # line still order correctly.
         persist_pos = min(
             (
@@ -3864,8 +3735,8 @@ class IRBuilder:
         )
         if persist_pos is None:
             return None
-        # Only an I/O call after the first repository access can be
-        # inside the transaction; one before it runs outside.
+        # Only an I/O call after the first repository access can be inside the
+        # transaction. One before it runs outside.
         return next(
             (
                 call
@@ -3877,19 +3748,19 @@ class IRBuilder:
         )
 
     def _diagnose_unraised_event(self, ir: dict[str, Any]) -> None:
-        """Report UNRAISED_EVENT for each cluster event that no method of the
-        cluster's aggregate or entity classes raises.
+        """Report UNRAISED_EVENT for each cluster event that no cluster method raises.
 
-        A method raises an event when it both calls ``raise_`` and constructs
-        the event. Skips fact events, auto-generated events, clusters whose
-        aggregate is abstract, and clusters none of whose classes resolve to
-        indexed source. Published events are checked.
+        The rule reads the methods of the cluster's aggregate and entity
+        classes. A method raises an event when it both calls ``raise_`` and
+        constructs the event. The rule skips fact events and auto-generated
+        events. It also skips a cluster whose aggregate is abstract, and a
+        cluster none of whose classes resolve to indexed source. Published
+        events are checked.
         """
         abstract_fqns = self._abstract_aggregate_fqns()
 
-        # Cluster IR carries FQNs, not class objects. Map each aggregate/entity
-        # FQN back to its class through the registry so the view can be asked for
-        # its facts and class entry.
+        # Cluster IR carries FQNs, so the registry maps each aggregate and
+        # entity FQN back to its class for the view to read.
         registry = self._domain._domain_registry
         cls_by_fqn: dict[str, type] = {}
         for element_type in ("AGGREGATE", "ENTITY"):
@@ -3903,8 +3774,8 @@ class IRBuilder:
             class_fqns = [cluster["aggregate"]["fqn"], *cluster["entities"].keys()]
             classes = [cls_by_fqn[f] for f in class_fqns if f in cls_by_fqn]
 
-            # Fail open on the class entry: analyze the cluster only when at least
-            # one of its classes resolves to indexed source.
+            # Fail open on the class entry: the rule analyzes a cluster only when
+            # at least one of its classes resolves to indexed source.
             analyzed = [
                 cls for cls in classes if self.view.element_class_entry(cls) is not None
             ]
@@ -3916,10 +3787,10 @@ class IRBuilder:
 
     def _raised_event_fqns(self, classes: list[type]) -> set[str]:
         """Return the FQNs constructed in any method of ``classes`` that raises."""
-        # An event is raised when a single method both calls `raise_` and
-        # constructs it. Correlate at the method level, not the argument span.
-        # Match on the method name: the factory idiom
-        # `user.raise_(Registered(...))` leaves the receiver role UNKNOWN.
+        # A method raises an event when it calls ``raise_`` and constructs the
+        # event. The match is per method and ignores the argument span. The
+        # match uses the method name. The factory idiom
+        # ``user.raise_(Registered(...))`` leaves the receiver role UNKNOWN.
         raised_fqns: set[str] = set()
         for cls in classes:
             for facts in self.view.element_facts(cls).values():
@@ -3932,7 +3803,7 @@ class IRBuilder:
     def _emit_unraised_events(
         self, cluster: dict[str, Any], raised_fqns: set[str]
     ) -> None:
-        """Report UNRAISED_EVENT for each checked cluster event not in ``raised_fqns``."""
+        """Report UNRAISED_EVENT for each checked event missing from ``raised_fqns``."""
         for _event_fqn, event in sorted(cluster["events"].items()):
             if event.get("is_fact_event", False) or event.get("auto_generated", False):
                 continue
@@ -3948,11 +3819,10 @@ class IRBuilder:
             )
 
     def _diagnose_query_handler_without_query(self, ir: dict[str, Any]) -> None:
-        """QUERY_HANDLER_WITHOUT_QUERY: projection with query handlers but no queries.
+        """Report QUERY_HANDLER_WITHOUT_QUERY when a projection declares no query.
 
-        A projection wiring a query handler but declaring no ``Query`` has a
-        read path that nothing can invoke — the projection registers no query
-        for the handler to serve.
+        Such a projection has a query handler and no registered ``Query``. No
+        caller can invoke that read path.
         """
         for proj in ir["projections"].values():
             if len(proj["query_handlers"]) > 0 and len(proj["queries"]) == 0:
@@ -3967,19 +3837,26 @@ class IRBuilder:
                 )
 
     def _diagnose_value_object_mutable_field(self, ir: dict[str, Any]) -> None:
-        """VALUE_OBJECT_MUTABLE_FIELD: a value object with a ``list``/``dict``
-        field, which gives it mutable state and breaks equality-by-value.
+        """Report VALUE_OBJECT_MUTABLE_FIELD for each ``list`` or ``dict`` field.
 
-        Checks the value objects placed in a (non-abstract) aggregate cluster
-        and the ones in the top-level ``value_objects`` section, which no
-        cluster places. A cluster places a VO that carries ``part_of``, one an
-        aggregate or an entity holds in a field, one a command or an event
-        holds in a single-value or value-object ``Dict`` field, and one a
-        placed VO holds in such a field. A VO whose ``part_of`` names an
-        abstract aggregate lands in that abstract cluster and is not checked,
-        even when a concrete aggregate holds it in a field. Emits one finding
-        per offending field, naming it in the optional ``field`` key
-        (mirroring ``DEPRECATED_FIELD``).
+        A value object with such a field has mutable state. Mutable state breaks
+        equality by value.
+
+        The rule checks the value objects placed in a non-abstract aggregate
+        cluster. It also checks the ones in the top-level ``value_objects``
+        section, which no cluster places. A cluster places these value objects:
+
+        - one that carries ``part_of``
+        - one an aggregate or an entity holds in a field
+        - one a command or an event holds in a single-value or value-object
+          ``Dict`` field
+        - one a placed value object holds in such a field
+
+        The rule skips a value object whose ``part_of`` names an abstract
+        aggregate, because it goes into that abstract cluster. The skip holds
+        even when a concrete aggregate holds it in a field. The rule emits one
+        finding per offending field and names it in the optional ``field`` key,
+        as ``DEPRECATED_FIELD`` does.
         """
         abstract_fqns = self._abstract_aggregate_fqns()
         value_objects = [
@@ -4005,15 +3882,14 @@ class IRBuilder:
                 )
 
     def _diagnose_projector_handles_orphaned_event(self, ir: dict[str, Any]) -> None:
-        """PROJECTOR_HANDLES_ORPHANED_EVENT: projector handling an unregistered event.
+        """Report PROJECTOR_HANDLES_ORPHANED_EVENT for each unregistered handled event.
 
-        A projector whose handler map keys on an event ``__type__`` that the
-        domain does not register is wired to an event that can never be
-        dispatched — typically a stale reference after the event was renamed or
-        removed. The registered-type set spans *every* registered event, since a
-        projector legitimately handles events owned by other aggregates — and
-        includes events on ``internal`` aggregates (which are excluded from
-        clusters but are still registered and dispatchable).
+        Such a projector handles an event ``__type__`` that the domain does not
+        register. That event can never be dispatched. The cause is typically a
+        stale reference after the event's rename or removal. The registered-type
+        set holds every registered event. A projector can handle events that
+        other aggregates own. The set includes events on ``internal`` aggregates,
+        which have no cluster but are still registered and dispatchable.
         """
         registry = self._domain._domain_registry
         registered = {
@@ -4035,14 +3911,13 @@ class IRBuilder:
                         )
 
     def _diagnose_command_handler_cross_cluster(self, ir: dict[str, Any]) -> None:
-        """COMMAND_HANDLER_CROSS_CLUSTER: handler processing another cluster's command.
+        """Report COMMAND_HANDLER_CROSS_CLUSTER when a handler takes a foreign command.
 
-        A command handler in cluster A that handles a command owned by cluster
-        B crosses an aggregate boundary — the write path for B's command lives
-        outside B's cluster. Commands registered in *no* cluster are out of
-        scope (they cannot be attributed to an owner), and same-cluster commands
-        are the expected case. Only commands are considered — event handlers may
-        legitimately react across clusters.
+        A command handler in cluster A can handle a command that cluster B owns.
+        The write path for that command is then outside B's cluster, across an
+        aggregate boundary. A command registered in no cluster has no owner and
+        is out of scope. A same-cluster command is the expected case. The rule
+        checks commands only. Event handlers can react across clusters.
         """
         cmd_type_to_cluster = {
             command["__type__"]: agg_fqn
@@ -4064,14 +3939,10 @@ class IRBuilder:
                             )
                         )
 
-    # ------------------------------------------------------------------
-    # Info-level diagnostics (design smells)
-    # ------------------------------------------------------------------
-
     def _diagnose_aggregate_too_large(self, ir: dict[str, Any]) -> None:
-        """AGGREGATE_TOO_LARGE: cluster with too many entities.
+        """Report AGGREGATE_TOO_LARGE for a cluster with more entities than the limit.
 
-        Configurable via ``[lint] aggregate_size_limit`` in domain config
+        ``[lint] aggregate_size_limit`` in the domain config sets the limit
         (default 5).
         """
         limit = self._domain.config.get("lint", {}).get("aggregate_size_limit", 5)
@@ -4089,14 +3960,13 @@ class IRBuilder:
                 )
 
     def _diagnose_handler_too_broad(self, ir: dict[str, Any]) -> None:
-        """HANDLER_TOO_BROAD: handler handling too many message types.
+        """Report HANDLER_TOO_BROAD for a handler of more message types than the limit.
 
-        Configurable via ``[lint] handler_breadth_limit`` in domain config
+        ``[lint] handler_breadth_limit`` in the domain config sets the limit
         (default 5).
         """
         limit = self._domain.config.get("lint", {}).get("handler_breadth_limit", 5)
         for cluster in ir["clusters"].values():
-            # Check command handlers
             for ch in cluster["command_handlers"].values():
                 handler_count = len(ch.get("handlers", {}))
                 if handler_count > limit:
@@ -4108,7 +3978,6 @@ class IRBuilder:
                             f"message types (limit: {limit})",
                         )
                     )
-            # Check event handlers
             for eh in cluster["event_handlers"].values():
                 handler_count = len(eh.get("handlers", {}))
                 if handler_count > limit:
@@ -4122,15 +3991,14 @@ class IRBuilder:
                     )
 
     def _diagnose_event_without_data(self, ir: dict[str, Any]) -> None:
-        """EVENT_WITHOUT_DATA: event with zero user-defined fields.
+        """Report EVENT_WITHOUT_DATA for an event with no user-defined fields.
 
-        An event with no fields carries no information beyond its type name.
-        This is usually a mistake — events should capture the relevant state
-        change data.  Auto-generated fields (id, _metadata) are excluded.
+        Such an event carries no information beyond its type name. That is
+        usually a mistake, because an event should capture the data of the state
+        change. Auto-generated fields (``id``, ``_metadata``) do not count.
         """
         for cluster in ir["clusters"].values():
             for event in cluster["events"].values():
-                # Skip fact events and auto-generated events
                 if event.get("is_fact_event", False):
                     continue
                 if event.get("auto_generated", False):
@@ -4153,10 +4021,10 @@ class IRBuilder:
         }
 
     def _diagnose_subscriber_no_streams(self, ir: dict[str, Any]) -> None:
-        """SUBSCRIBER_NO_STREAMS: subscriber with no stream to consume.
+        """Report SUBSCRIBER_NO_STREAMS for a subscriber with no stream to consume.
 
-        A subscriber whose ``stream`` is empty or unset has nothing to
-        subscribe to, so it will never be invoked.
+        A subscriber whose ``stream`` is empty or unset has nothing to subscribe
+        to, so it is never invoked.
         """
         for sub in ir["flows"]["subscribers"].values():
             if not sub.get("stream"):
@@ -4169,12 +4037,12 @@ class IRBuilder:
                 )
 
     def _diagnose_process_manager_unclosed(self, ir: dict[str, Any]) -> None:
-        """PROCESS_MANAGER_UNCLOSED: process manager with no terminating handler.
+        """Report PROCESS_MANAGER_UNCLOSED for a process manager with no end handler.
 
-        A process manager that has handlers but none marked ``end=True`` has no
-        explicit completion, so instances accumulate without ever being retired.
-        A handler-less process manager is not flagged here — it has no flow to
-        close and is a different (empty-definition) smell.
+        A process manager with handlers and none marked ``end=True`` has no
+        explicit completion. Its instances accumulate and are never retired. A
+        process manager with no handlers has no flow to close, so this rule does
+        not flag it. It is a different smell, an empty definition.
         """
         for pm in ir["flows"]["process_managers"].values():
             handlers = pm["handlers"]
@@ -4189,11 +4057,10 @@ class IRBuilder:
                 )
 
     def _diagnose_deprecated_elements(self, ir: dict[str, Any]) -> None:
-        """DEPRECATED_ELEMENT: elements or fields marked as deprecated.
+        """Report the deprecated elements and fields so ``protean check`` shows them.
 
-        Reports deprecated elements and deprecated fields as INFO-level
-        diagnostics so that ``protean check`` surfaces them. Scans clusters,
-        the top-level ``value_objects`` section, projections and flows.
+        Deprecated elements and fields become INFO-level DEPRECATED_ELEMENT and
+        DEPRECATED_FIELD diagnostics.
         """
         elements = itertools.chain(
             self._cluster_elements(ir),
@@ -4236,11 +4103,10 @@ class IRBuilder:
                 yield from proj_entry.get(section, {}).values()
 
     def _check_element_deprecated(self, element: dict[str, Any]) -> None:
-        """Emit DEPRECATED_ELEMENT / DEPRECATED_FIELD diagnostics."""
+        """Report the deprecations on one element, its fields and its options."""
         name = element.get("name", element.get("fqn", "unknown"))
         fqn_val = element.get("fqn", name)
 
-        # Element-level deprecation
         deprecated = element.get("deprecated")
         if deprecated is not None:
             self._diagnostics.append(
@@ -4253,14 +4119,14 @@ class IRBuilder:
                 )
             )
 
-        # Field-level deprecation (independent of element deprecation)
+        # Fields are checked whether or not the element is deprecated.
         for field_name, field_info in element.get("fields", {}).items():
             self._check_field_deprecated(name, fqn_val, field_name, field_info)
 
-        # Option-level deprecation (currently only commands passed the event-only
-        # ``published`` option). Warning-level: unlike a still-functional
-        # deprecated element, the option is inert today and becomes a hard
-        # ``IncorrectUsageError`` at its removal version.
+        # Only events use the ``published`` option. Setting it on a command is
+        # deprecated. The finding is warning level, because the option already
+        # has no effect. A deprecated element still works. The option becomes a
+        # hard ``IncorrectUsageError`` at its removal version.
         published_removal = DEPRECATIONS["command_published_option"].removal
         for opt in element.get("deprecated_options", []):
             self._diagnostics.append(
@@ -4300,7 +4166,7 @@ class IRBuilder:
     def _check_field_deprecated(
         self, name: str, fqn_val: str, field_name: str, field_info: dict[str, Any]
     ) -> None:
-        """Emit DEPRECATED_FIELD diagnostics for one field of an element."""
+        """Report DEPRECATED_FIELD for one field of an element."""
         field_deprecated = field_info.get("deprecated")
         if field_deprecated is not None:
             f_since = field_deprecated.get("since", "?")
@@ -4321,9 +4187,9 @@ class IRBuilder:
                 )
             )
 
-        # Deprecated ``pickled=`` argument on a ``List`` field. The argument
-        # is inert (it never had an effect); this only nudges the user to
-        # drop it before the removal version.
+        # The deprecated ``pickled=`` argument on a ``List`` field never had an
+        # effect. The finding only asks the user to drop it before the removal
+        # version.
         if field_info.get("deprecated_pickled"):
             p_removal = DEPRECATIONS["list_pickled"].removal
             self._diagnostics.append(
@@ -4342,17 +4208,18 @@ class IRBuilder:
             )
 
     def _diagnose_deprecated_options(self, ir: dict[str, Any]) -> None:
-        """DEPRECATED_OPTION: a deprecated decorator/register option was used.
+        """Report DEPRECATED_OPTION for a deprecated decorator or register option.
 
-        Reads the aggregate registry (the deprecated-option marker is not
-        projected into the IR, keeping the IR wire format unchanged) and emits
-        an INFO-level diagnostic per aggregate that used a deprecated option
-        alias, e.g. ``is_event_sourced=`` instead of ``event_sourced=``.
+        The rule reads each aggregate's record in the domain registry. The IR
+        does not hold the deprecated-option marker, so the IR wire format stays
+        unchanged. It emits an INFO-level diagnostic per aggregate that used a
+        deprecated option alias, such as ``is_event_sourced=`` in place of
+        ``event_sourced=``.
         """
         registry = self._domain._domain_registry
         removal = DEPRECATIONS["is_event_sourced_alias"].removal
         for record in registry._elements.get("AGGREGATE", {}).values():
-            # Read the class's own attribute (not an inherited one) so a
+            # The class's own attribute is read, and never an inherited one, so a
             # subclass of an alias-using aggregate is not wrongly flagged.
             used = record.cls.__dict__.get("_deprecated_options_used", ())
             for option in used:
@@ -4366,14 +4233,15 @@ class IRBuilder:
                 )
 
     def _diagnose_deprecated_imports(self, ir: dict[str, Any]) -> None:
-        """Report DEPRECATED_IMPORT for each deprecated import surface used in a
-        module that hosts a registered element.
+        """Report DEPRECATED_IMPORT for each deprecated import in an element's module.
 
-        :meth:`_find_deprecated_import_uses` defines the surfaces. Runs by
-        default. Emits one diagnostic per ``(module, symbol)``, attributed to
-        the module. A module that cannot be read or parsed is skipped.
+        The rule reads the module of each registered element. It looks for the
+        deprecated surfaces that :meth:`_find_deprecated_import_uses` lists. The
+        rule runs by default and emits one diagnostic per ``(module, symbol)``,
+        attributed to the module. The rule skips a module it cannot read or parse.
         """
-        removal = DEPRECATIONS["method_field"].removal  # all three share one version
+        # The three deprecated surfaces share one removal version.
+        removal = DEPRECATIONS["method_field"].removal
 
         for module in self._element_modules():
             tree = self.source.tree(module)
@@ -4391,8 +4259,8 @@ class IRBuilder:
 
     def _element_modules(self) -> list[str]:
         """Return the sorted modules that host a non-internal registered element."""
-        # A module-level import is one fact regardless of how many elements
-        # live in the module, so dedupe on the module here.
+        # A module-level import is one fact however many elements the module
+        # holds, so the set holds each module once.
         registry = self._domain._domain_registry
         modules: set[str] = set()
         for records in registry._elements.values():
@@ -4426,8 +4294,9 @@ class IRBuilder:
 
     @staticmethod
     def _find_deprecated_import_uses(tree: ast.Module) -> list[tuple[str, str]]:
-        """Return a ``(kind, symbol)`` pair, in a deterministic order, for each
-        deprecated import surface used in ``tree``.
+        """Return ``(kind, symbol)`` for each deprecated import surface ``tree`` uses.
+
+        The pairs come in a deterministic order.
 
         - ``"field"``: a ``Method`` or ``Nested`` call through a name bound by
           a module-level ``from protean.fields import ...`` or
@@ -4443,14 +4312,14 @@ class IRBuilder:
         return _DeprecatedImportScan(tree)._uses()
 
     def _diagnose_aggregate_no_invariants(self, ir: dict[str, Any]) -> None:
-        """AGGREGATE_NO_INVARIANTS: an aggregate with no pre/post invariants,
-        usually an anemic data holder rather than a true consistency boundary.
-        INFO-level design nudge, not a build failure.
+        """Report AGGREGATE_NO_INVARIANTS for an aggregate with no invariants.
 
-        ``abstract`` is not projected into the aggregate IR ``options`` block, so
-        it is sourced from the registry (mirroring ``_diagnose_upcaster_gap``).
-        Internal and abstract aggregates are skipped. ``invariants`` is the dict
-        ``{"pre": [...], "post": [...]}``; flag only when *both* lists are empty.
+        An aggregate with no pre or post invariants usually only holds data, as
+        in an anemic domain model. Such an aggregate is no true consistency
+        boundary. The finding is INFO level and never fails the build. The
+        ``options`` block of an aggregate's IR does not hold ``abstract``. The
+        rule reads ``abstract`` from the registry, as ``_diagnose_upcaster_gap``
+        does.
         """
         registry = self._domain._domain_registry
         for record in registry._elements.get("AGGREGATE", {}).values():
@@ -4473,19 +4342,16 @@ class IRBuilder:
                 )
 
     def _diagnose_event_not_past_tense(self, ir: dict[str, Any]) -> None:
-        """EVENT_NOT_PAST_TENSE: domain event named as a gerund, not past tense.
+        """Report EVENT_NOT_PAST_TENSE for a domain event named as a gerund.
 
-        Advisory (info-level) naming check. A domain event records a fact that
-        has already happened, so it reads best in the past tense
-        (``OrderPlaced``). A gerund name (``OrderPlacing``) describes an
-        in-flight action and reads like a command. Framework-managed events —
-        fact events and auto-generated process-manager events — are not
-        user-named and are skipped.
+        The check is an info-level naming advisory. A domain event records a
+        fact that has already happened, so it reads best in the past tense
+        (``OrderPlaced``). A gerund name (``OrderPlacing``) describes an action
+        in progress and reads like a command. The framework names fact events
+        and auto-generated process-manager events. The rule skips them.
         """
         for cluster in ir["clusters"].values():
             for event in cluster["events"].values():
-                # Framework-managed events (fact events, PM-generated events)
-                # are not user-named — skip them.
                 if event.get("is_fact_event", False) or event.get(
                     "auto_generated", False
                 ):
@@ -4501,16 +4367,17 @@ class IRBuilder:
                     )
 
     def _diagnose_command_not_imperative(self, ir: dict[str, Any]) -> None:
-        """COMMAND_NOT_IMPERATIVE: command not named as an imperative verb phrase.
+        """Report COMMAND_NOT_IMPERATIVE for a command name without an imperative verb.
 
-        Advisory (info-level) naming check. A command expresses an intent to
-        act, so it reads best as an imperative verb phrase (``PlaceOrder``). A
-        name that does not begin with a known imperative verb (``OrderCreation``,
-        ``OrderCommand``) reads like a noun or an event. The prefix match is
-        case-insensitive and requires a CamelCase token boundary right after
-        the verb, so ``AddressChange`` is not mistaken for ``Add``-prefixed
-        (``AddItem``). Verbs listed in ``[lint].command_verbs`` are accepted
-        alongside :data:`IMPERATIVE_VERBS`, under the same rules.
+        The check is an info-level naming advisory. A command expresses an
+        intent to act, so it reads best as an imperative verb phrase
+        (``PlaceOrder``). A name that does not begin with a known imperative
+        verb (``OrderCreation``, ``OrderCommand``) reads like a noun or an
+        event. The prefix match ignores case and requires a CamelCase token
+        boundary right after the verb. So ``AddressChange`` does not count as
+        ``Add``-prefixed the way ``AddItem`` does. The rule accepts the verbs in
+        ``[lint].command_verbs`` as well as :data:`IMPERATIVE_VERBS`, under the
+        same rules.
         """
         project_verbs = self._domain.config.get("lint", {}).get("command_verbs", [])
         verbs = IMPERATIVE_VERBS | {verb.lower() for verb in project_verbs}
@@ -4534,21 +4401,22 @@ class IRBuilder:
                     )
 
     def _diagnose_aggregate_not_noun(self, ir: dict[str, Any]) -> None:
-        """AGGREGATE_NOT_NOUN: aggregate named as a verb, gerund, or adjective.
+        """Report AGGREGATE_NOT_NOUN for an aggregate whose name is not a noun.
 
-        Advisory (info-level) naming check. An aggregate models a *thing* in
-        the domain, so it reads best as a noun (``Order``, ``Customer``). A
-        gerund, verb, or adjective name (``OrderProcessing``, ``Notify``,
-        ``Recursive``) reads like a process or a capability rather than a
-        concept. Agent nouns legitimately end in ``-er``/``-or``/``-ator``
-        (``Customer``, ``Auditor``) and are *not* flagged.
+        The check is an info-level naming advisory. An aggregate models a thing
+        in the domain, so it reads best as a noun (``Order``, ``Customer``). A
+        gerund, verb or adjective name (``OrderProcessing``, ``Notify``,
+        ``Recursive``) reads like a process or a capability. Agent nouns end in
+        ``-er``, ``-or`` or ``-ator`` (``Customer``, ``Auditor``) and are not
+        flagged.
         """
         for cluster in ir["clusters"].values():
             aggregate = cluster["aggregate"]
             name = aggregate["name"]
             lowered = name.lower()
             for suffix in NON_NOUN_AGGREGATE_SUFFIXES:
-                # Length guard: a name equal to a suffix must not self-match.
+                # A name equal to a suffix fails the length check, so it never
+                # matches itself.
                 if lowered.endswith(suffix) and len(name) > len(suffix):
                     self._diagnostics.append(
                         build_diagnostic(
@@ -4561,23 +4429,18 @@ class IRBuilder:
                     )
                     break
 
-    # ------------------------------------------------------------------
-    # Custom lint rules
-    # ------------------------------------------------------------------
-
     _VALID_LEVELS = frozenset({"warning", "info"})
     _REQUIRED_KEYS = frozenset({"code", "element", "level", "message"})
 
     def _run_custom_lint_rules(self, ir: dict[str, Any]) -> None:
-        """Run user-defined lint rules from ``[lint] rules`` in domain config.
+        """Run the user-defined lint rules that ``[lint] rules`` names.
 
         Each entry is a dotted import path to a callable with the signature
-        ``(ir: dict) -> list[dict]``.  Each returned dict must contain the
-        keys ``code``, ``element``, ``level``, and ``message``.  Invalid
-        results are logged and skipped.  Exceptions in rules are caught so
-        they never crash ``protean check``.
+        ``(ir: dict) -> list[dict]``. Each returned dict must hold the keys
+        ``code``, ``element``, ``level`` and ``message``. The builder logs and
+        skips an invalid result. The builder catches a rule's exceptions, so a rule
+        never crashes ``protean check``.
         """
-
         logger = logging.getLogger(__name__)
 
         rule_paths: list[str] = self._domain.config.get("lint", {}).get("rules", [])
@@ -4591,9 +4454,11 @@ class IRBuilder:
             for item in results:
                 if not self._is_valid_custom_item(path, item, logger):
                     continue
-                # Custom findings default to the ``custom`` category so they
-                # carry the same schema shape as built-in diagnostics; the
-                # forward-compat ``rule``/``suggestion`` keys stay optional.
+                # The builder gives a custom finding the ``custom`` category by
+                # default. The finding then has the same schema shape as a
+                # built-in diagnostic. A custom finding may leave out the ``rule``
+                # and ``suggestion`` keys. The builder accepts a finding from a
+                # rule written before the schema had those keys.
                 item.setdefault("category", "custom")
                 self._diagnostics.append(item)
 
@@ -4663,31 +4528,29 @@ class IRBuilder:
     @staticmethod
     def _import_callable(dotted_path: str) -> Any:
         """Import a callable from a dotted path like ``'my_app.lint.check_names'``."""
-
         module_path, _, attr_name = dotted_path.rpartition(".")
         if not module_path:
             raise ImportError(f"Invalid dotted path: {dotted_path!r}")
         module = importlib.import_module(module_path)
         return getattr(module, attr_name)
 
-    # ------------------------------------------------------------------
-    # Checksum
-    # ------------------------------------------------------------------
-
     @staticmethod
     def _compute_checksum(ir: dict[str, Any]) -> str:
-        """SHA-256 of canonical JSON with volatile/version keys removed.
+        """Return the SHA-256 of the canonical JSON IR, minus volatile and version keys.
 
-        Excludes :data:`protean.ir.constants.VOLATILE_IR_KEYS` so the checksum
-        reflects domain *content* only and stays in lockstep with ``ir diff``.
+        The checksum leaves out :data:`protean.ir.constants.VOLATILE_IR_KEYS`, so
+        it reflects domain content only and agrees with ``ir diff``.
 
-        Also strips ``teaching_skills`` from each diagnostic before hashing. That
-        key names the DX-pack skills that teach a code, so it is present or absent
-        with the pack, not with the domain. Hashing it would make the same domain
-        check STALE when the pack is stripped (a CI runner without the pack, or
-        an upgrade from a version that never emitted the key), so it stays out of
-        the digest. ``ir diff`` already ignores it: diagnostics are matched by
-        ``(code, element)`` and their inner fields are not compared.
+        It also strips ``teaching_skills`` from each diagnostic before hashing.
+        That key names the skills that teach the diagnostic's code. Those skills
+        ship in the optional developer-experience (DX) skill pack. Protean adds
+        the key only when the pack is installed. A CI runner without the pack
+        builds an IR with no ``teaching_skills``. Protean versions before the key
+        also built an IR without it. If the hash covered the key, the staleness
+        check would report STALE for the same domain in both cases. The checksum
+        leaves the key out to prevent those two STALE reports.
+        ``ir diff`` also ignores ``teaching_skills``. It matches diagnostics by
+        ``(code, element)`` and does not compare their inner fields.
         """
         ir_copy = {k: v for k, v in ir.items() if k not in VOLATILE_IR_KEYS}
         diagnostics = ir_copy.get("diagnostics")

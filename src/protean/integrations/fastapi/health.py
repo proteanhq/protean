@@ -1,17 +1,4 @@
-"""FastAPI health check router factory for Protean applications.
-
-Provides standardised ``/healthz`` and ``/readyz`` endpoints that inspect
-the domain's infrastructure (database providers, brokers, event store,
-caches) and return structured JSON responses.
-
-Usage::
-
-    from fastapi import FastAPI
-    from protean.integrations.fastapi.health import create_health_router
-
-    app = FastAPI()
-    app.include_router(create_health_router(domain))
-"""
+"""FastAPI router with health check endpoints for a Protean domain."""
 
 from __future__ import annotations
 
@@ -40,16 +27,15 @@ def create_health_router(
     prefix: str = "",
     tags: list[str | Enum] | None = None,
 ) -> APIRouter:
-    """Create a FastAPI router with health check endpoints.
+    """Create a router with ``/healthz``, ``/livez`` and ``/readyz`` endpoints.
+
+    ``/readyz`` checks the domain's database providers, brokers, event store and
+    caches. It returns a JSON report of each check.
 
     Args:
         domain: An initialised Protean domain.
-        prefix: URL prefix for the health endpoints (default: no prefix).
-        tags: OpenAPI tags for the endpoints.
-
-    Returns:
-        A :class:`fastapi.APIRouter` with ``/healthz``, ``/livez``, and
-        ``/readyz`` routes.
+        prefix: URL prefix for the health endpoints.
+        tags: OpenAPI tags for the endpoints. Defaults to ``["health"]``.
 
     Example::
 
@@ -64,7 +50,7 @@ def create_health_router(
     @router.get("/healthz")
     @router.get("/livez")
     async def liveness() -> JSONResponse:
-        """Liveness probe: is the application process alive?"""
+        """Report that the application process is alive."""
         return JSONResponse(
             status_code=200,
             content={
@@ -75,7 +61,7 @@ def create_health_router(
 
     @router.get("/readyz")
     async def readiness() -> JSONResponse:
-        """Readiness probe: are all infrastructure dependencies reachable?"""
+        """Report whether every infrastructure dependency is reachable."""
         checks: dict[str, Any] = {}
         all_ok = True
 

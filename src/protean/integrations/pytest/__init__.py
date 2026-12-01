@@ -1,8 +1,11 @@
-"""Pytest integration for Protean.
+"""Pytest fixtures, query assertions and a plugin for testing a Protean domain.
 
-Provides `DomainFixture` for managing the domain lifecycle in tests,
-and an auto-registered pytest plugin that sets ``PROTEAN_ENV`` before
-test collection.
+``DomainFixture`` sets up the domain for a test run, activates it for each test
+and tears it down. Pytest loads the plugin through the ``pytest11`` entry point.
+The plugin sets ``PROTEAN_ENV`` before test collection.
+The query assertions check query shape and the number of database round trips::
+
+    from protean.integrations.pytest import assert_query_count
 
 The adapter conformance plugin for every port is ``tests/conformance/conftest.py``
 in a source checkout, with one folder per port under ``tests/conformance/``. The
@@ -11,13 +14,9 @@ is deprecated: importing it raises ``RemovedInProtean020Warning``, and it is
 removed in 0.20.0. Run ``protean test test-adapter --provider <name>`` from a
 source checkout instead.
 
-For event-sourcing test DSL, use [`protean.testing`][protean.testing]::
+The event-sourcing test DSL is in [`protean.testing`][protean.testing]::
 
     from protean.testing import given
-
-For asserting query shape and round-trip count, use the query assertions::
-
-    from protean.integrations.pytest import assert_query_count
 """
 
 from .query_assertions import (

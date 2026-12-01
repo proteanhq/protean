@@ -1,8 +1,6 @@
-"""Architecture documentation generators powered by the IR.
+"""Generators that turn an IR dict into documentation.
 
-Generators consume an IR dict (from ``IRBuilder.build()`` or a JSON file)
-and produce human-readable documentation artefacts — Mermaid diagrams,
-Markdown tables, event catalogs, and similar.
-
-Shared helpers live in :mod:`protean.ir.generators.base`.
+The output includes Mermaid diagrams, Markdown tables and event catalogs. The IR dict
+comes from ``IRBuilder.build()`` or a JSON file. The module
+:mod:`protean.ir.generators.base` holds the shared helpers.
 """

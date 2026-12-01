@@ -1,26 +1,4 @@
-"""Domain context middleware for FastAPI applications.
-
-Automatically pushes the correct Protean domain context per HTTP request
-based on URL path prefix matching. Essential for multi-domain applications
-where different URL paths map to different bounded contexts.
-
-Also emits one wide event per HTTP request on the ``protean.access.http``
-logger, capturing the request envelope (method, path, status, duration),
-the request/correlation IDs, and the domain commands dispatched during
-the request.
-
-Usage::
-
-    from protean.integrations.fastapi import DomainContextMiddleware
-
-    app.add_middleware(
-        DomainContextMiddleware,
-        route_domain_map={
-            "/customers": identity_domain,
-            "/products": catalogue_domain,
-        },
-    )
-"""
+"""Middleware that activates a Protean domain context for FastAPI requests."""
 
 from __future__ import annotations
 
@@ -48,24 +26,21 @@ _REQUEST_ID_HEADER = "X-Request-ID"
 _FORWARDED_FOR_HEADER = "x-forwarded-for"
 _USER_AGENT_HEADER = "user-agent"
 
-# Cap overly-large User-Agent strings so operators cannot accidentally blow
-# up log storage with a crafted header. Matches the issue spec (256 chars).
+# The cap stops a crafted User-Agent header from filling log storage.
 _USER_AGENT_MAX_CHARS = 256
 
-# Cap client-supplied request/correlation IDs at a generous limit so that
-# a malformed or malicious header cannot balloon log volume or trip
-# downstream header-size validators. Well-formed identifiers (UUID,
-# hex, snowflake) all fit comfortably under 200 characters.
+# The cap limits client request and correlation IDs. Without it, a malformed or
+# malicious header could inflate log volume or fail downstream header-size
+# checks. Well-formed IDs (UUID, hex, snowflake) all fit well under 200
+# characters.
 _ID_HEADER_MAX_CHARS = 200
 
 
 def _sanitize_id_header(value: str | None) -> str | None:
-    """Strip and truncate a client-supplied ID header.
+    """Return a client ID header stripped and cut to ``_ID_HEADER_MAX_CHARS``.
 
-    Returns ``None`` when the input is ``None`` or empty after stripping,
-    otherwise the first :data:`_ID_HEADER_MAX_CHARS` characters of the
-    trimmed value. Preserves the original token form so operators can
-    still match it in their log aggregator.
+    The value keeps its original form, so operators can still match it in their
+    log aggregator.
     """
     if value is None:
         return None
@@ -75,8 +50,8 @@ def _sanitize_id_header(value: str | None) -> str | None:
     return trimmed[:_ID_HEADER_MAX_CHARS]
 
 
-# Keys that the middleware fills in itself. Application-provided context
-# bound via ``bind_event_context`` must not silently overwrite them.
+# The middleware fills in these keys itself. The application's
+# ``bind_event_context`` calls must not overwrite them without notice.
 _HTTP_FRAMEWORK_FIELDS = frozenset(
     {
         "http_method",
@@ -102,43 +77,55 @@ _HTTP_FRAMEWORK_FIELDS = frozenset(
 class DomainContextMiddleware(BaseHTTPMiddleware):
     """ASGI middleware that activates the right Protean domain context per request.
 
-    For each request, the middleware pushes the context of the domain whose
-    path prefix is the longest match, and pops it when the request ends. A
-    request that matches no prefix runs without a domain context.
+    For each request, the middleware pushes the context of the domain with the
+    longest matching path prefix. It pops the context when the request ends. A
+    request that matches no prefix runs without a domain context. An app with
+    several domains maps each URL path to its bounded context this way.
 
-    When a domain is active, the middleware reads ``X-Correlation-ID``, falling
-    back to ``X-Request-ID``, or generates an ID when neither header is set. It
-    stores the ID in ``g.request_correlation_id``, where
+    When a domain is active, the middleware reads ``X-Correlation-ID``, with
+    ``X-Request-ID`` as the fallback. It generates an ID when neither header is
+    set. It stores the ID in ``g.request_correlation_id``, where
     :meth:`CommandProcessor.enrich` uses it as the default correlation ID. The
     response carries the correlation ID that was used in ``X-Correlation-ID``.
     Every response carries ``X-Request-ID``.
 
     The middleware also emits one wide event per request on the
-    ``protean.access.http`` logger: INFO for 2xx and 3xx, WARNING for 4xx,
-    ERROR for 5xx. The event carries the request details, the commands
-    dispatched during the request, and the request and correlation IDs.
+    ``protean.access.http`` logger. The level is INFO for 2xx and 3xx, WARNING for
+    4xx and ERROR for 5xx. The event carries the request method, path, status and
+    duration, the commands dispatched during the request, and the request and
+    correlation IDs.
 
     Args:
-        app: The ASGI application (injected by Starlette).
-        route_domain_map: Dict mapping URL path prefixes to Domain instances.
-        resolver: Optional custom callable that maps a URL path to a Domain
-            (or None). When provided, ``route_domain_map`` is ignored.
-        emit_http_wide_event: When ``True``, emit one wide event per request
-            on ``protean.access.http``. When ``False``, emit none. When
-            ``None`` (default), defer to ``[logging.http].enabled`` on the
-            resolved domain's config.
-        exclude_paths: Iterable of exact request paths to exclude from wide
-            event emission (e.g. ``["/healthz", "/readyz"]``). When ``None``
-            (default), defer to ``[logging.http].exclude_paths``.
-        log_request_headers: When ``True``, include the request headers dict
-            in the wide event (redacted by the framework's redaction filter).
-            When ``None`` (default), defer to ``[logging.http].log_request_headers``.
-        log_response_headers: When ``True``, include the response headers dict
-            in the wide event. When ``None`` (default), defer to
-            ``[logging.http].log_response_headers``.
+        app: The ASGI application, which Starlette passes in.
+        route_domain_map: Maps URL path prefixes to domains.
+        resolver: Maps a URL path to a domain or None. When given, the middleware
+            ignores ``route_domain_map``.
+        emit_http_wide_event: ``True`` emits one wide event per request on
+            ``protean.access.http``, and ``False`` emits none. ``None`` defers to
+            ``[logging.http].enabled`` in the resolved domain's config.
+        exclude_paths: Exact request paths that emit no wide event, such as
+            ``["/healthz", "/readyz"]``. ``None`` defers to
+            ``[logging.http].exclude_paths``.
+        log_request_headers: ``True`` adds the request headers to the wide event,
+            redacted by the framework's redaction filter. ``None`` defers to
+            ``[logging.http].log_request_headers``.
+        log_response_headers: ``True`` adds the response headers to the wide
+            event. ``None`` defers to ``[logging.http].log_response_headers``.
 
     Raises:
         ValueError: If neither ``route_domain_map`` nor ``resolver`` is given.
+
+    Example::
+
+        from protean.integrations.fastapi import DomainContextMiddleware
+
+        app.add_middleware(
+            DomainContextMiddleware,
+            route_domain_map={
+                "/customers": identity_domain,
+                "/products": catalogue_domain,
+            },
+        )
     """
 
     def __init__(
@@ -158,7 +145,7 @@ class DomainContextMiddleware(BaseHTTPMiddleware):
                 "DomainContextMiddleware requires either route_domain_map or resolver"
             )
 
-        # Sort by prefix length descending for longest-prefix-first matching
+        # Sorting longest first makes ``_resolve_domain`` pick the longest match.
         self._route_domain_map = (
             dict(
                 sorted(route_domain_map.items(), key=lambda x: len(x[0]), reverse=True)
@@ -168,8 +155,6 @@ class DomainContextMiddleware(BaseHTTPMiddleware):
         )
         self._resolver = resolver
 
-        # Explicit middleware overrides win over per-domain [logging.http]
-        # config values; a ``None`` override defers to the domain config.
         self._emit_http_wide_event_override = emit_http_wide_event
         self._exclude_paths_override = (
             frozenset(exclude_paths) if exclude_paths is not None else None
@@ -177,16 +162,15 @@ class DomainContextMiddleware(BaseHTTPMiddleware):
         self._log_request_headers_override = log_request_headers
         self._log_response_headers_override = log_response_headers
 
-        # Pick a "fallback" domain for sourcing [logging.http] config when no
-        # request-specific domain is resolvable (unmapped paths, resolver-only
-        # setups). The first registered domain is a stable choice — most
-        # FastAPI apps only use one domain.
+        # The first mapped domain supplies the ``[logging.http]`` config when a
+        # request resolves to no domain, as with an unmapped path or a
+        # resolver-only setup. The first domain stays the same across requests.
+        # Most FastAPI apps use one domain.
         self._default_domain: Domain | None = next(
             iter(self._route_domain_map.values()), None
         )
 
     def _resolve_domain(self, path: str) -> Domain | None:
-        """Resolve a URL path to a Domain instance."""
         if self._resolver:
             return self._resolver(path)
 
@@ -198,14 +182,6 @@ class DomainContextMiddleware(BaseHTTPMiddleware):
 
     @staticmethod
     def _extract_correlation_id(request: Request) -> str | None:
-        """Extract correlation ID from request headers.
-
-        Checks ``X-Correlation-ID`` first, then falls back to ``X-Request-ID``.
-        Returns ``None`` when neither header is present. Values are
-        whitespace-stripped and truncated to :data:`_ID_HEADER_MAX_CHARS`
-        so a malformed or oversized client-supplied header cannot balloon
-        log volume.
-        """
         raw = request.headers.get(_CORRELATION_HEADER) or request.headers.get(
             _REQUEST_ID_HEADER
         )
@@ -214,11 +190,12 @@ class DomainContextMiddleware(BaseHTTPMiddleware):
     def _resolve_http_logging_config(
         self, request_domain: Domain | None
     ) -> dict[str, Any]:
-        """Build the effective HTTP logging config for this request.
+        """Return the HTTP logging config for a request.
 
-        Explicit middleware constructor overrides win; otherwise the
-        resolved domain's ``[logging.http]`` section is used, falling back
-        to the middleware's default domain, and finally built-in defaults.
+        A constructor override wins. Without one, the value comes from the
+        ``[logging.http]`` section of the request's domain. A request with no domain
+        reads the default domain's section instead. A key missing from that section
+        takes its built-in default.
         """
         domain = request_domain or self._default_domain
         domain_cfg: dict[str, Any] = (
@@ -253,7 +230,6 @@ class DomainContextMiddleware(BaseHTTPMiddleware):
     async def dispatch(
         self, request: Request, call_next: RequestResponseEndpoint
     ) -> Response:
-        """Push domain context for the request and forward to the next handler."""
         domain = self._resolve_domain(request.url.path)
         correlation_id = self._extract_correlation_id(request)
         request_id = (
@@ -267,11 +243,10 @@ class DomainContextMiddleware(BaseHTTPMiddleware):
 
         started_at = time.perf_counter()
         commands_dispatched: list[str] = []
-        # ``http_extras`` is mutated by reference through ``g`` so that
-        # ``bind_event_context`` calls made inside the endpoint are visible
-        # back here. Starlette runs ``call_next`` in a child asyncio task
-        # whose ``contextvars`` copy is not observable from the parent, so
-        # structlog bindings alone would be lost at the HTTP boundary.
+        # The endpoint's ``bind_event_context`` calls write into ``http_extras``
+        # through ``g``. Starlette runs ``call_next`` in a child asyncio task. The
+        # parent cannot see that task's ``contextvars`` copy, so structlog
+        # bindings alone would be lost at the HTTP boundary.
         http_extras: dict[str, Any] = {}
 
         ctx = domain.domain_context() if domain is not None else nullcontext()
@@ -280,9 +255,9 @@ class DomainContextMiddleware(BaseHTTPMiddleware):
                 if correlation_id is None:
                     correlation_id = uuid4().hex
                 g.request_correlation_id = correlation_id
-                # ``ProteanCorrelationFilter`` reads ``g.correlation_id`` to
-                # tag log records with the same correlation_id that domain
-                # wide events inherit from message metadata.
+                # ``ProteanCorrelationFilter`` tags log records with
+                # ``g.correlation_id``. Domain wide events inherit the same ID
+                # from message metadata.
                 g.correlation_id = correlation_id
                 g._http_commands_dispatched = commands_dispatched
                 g._http_wide_event_extras = http_extras
@@ -291,11 +266,11 @@ class DomainContextMiddleware(BaseHTTPMiddleware):
                 request, call_next
             )
 
-            # Unhandled exceptions produce no response; synthesise a plain 500
-            # here so ``X-Request-ID`` (and ``X-Correlation-ID`` when a domain
-            # is active) are always echoed back. Returning from the middleware
-            # pre-empts Starlette's ``ServerErrorMiddleware``, which would
-            # otherwise strip our request-scoped headers.
+            # An unhandled exception leaves no response. A plain 500 built here
+            # still echoes ``X-Request-ID``, and ``X-Correlation-ID`` when a domain
+            # is active. Returning from the middleware pre-empts Starlette's
+            # ``ServerErrorMiddleware``, which would strip the request-scoped
+            # headers.
             if response is None:
                 response = PlainTextResponse(
                     "Internal Server Error",
@@ -304,20 +279,19 @@ class DomainContextMiddleware(BaseHTTPMiddleware):
 
             response.headers[_REQUEST_ID_HEADER] = request_id
             if domain is not None:
-                # Prefer the correlation id command processing actually used
-                # (set by CommandProcessor.enrich), falling back to the
-                # request-supplied one when no command ran. ``correlation_id``
-                # is guaranteed non-None in this branch because the block
-                # above auto-generates one when absent.
+                # Command processing sets ``g.used_correlation_id`` through
+                # ``CommandProcessor.enrich``. When no command ran, the request's
+                # ID applies. The block above generates an ID when none came in,
+                # so ``correlation_id`` is never None here.
                 assert correlation_id is not None
                 used_id: str = getattr(g, "used_correlation_id", None) or correlation_id
                 response.headers[_CORRELATION_HEADER] = used_id
 
         if emit_wide_event:
             duration_ms = round((time.perf_counter() - started_at) * 1000, 2)
-            # Merge structlog contextvars (parent-task bindings) with the
-            # extras dict shared through ``g`` (child-task bindings from
-            # ``bind_event_context``). Child-task writes win on conflict.
+            # The structlog contextvars hold the parent task's bindings, and
+            # ``http_extras`` holds the endpoint task's ``bind_event_context``
+            # bindings. The endpoint task's values win on a conflict.
             app_context = {
                 **structlog.contextvars.get_contextvars(),
                 **http_extras,
@@ -350,14 +324,12 @@ class DomainContextMiddleware(BaseHTTPMiddleware):
         request: Request,
         call_next: Callable[[Request], Any],
     ) -> tuple[Response | None, int, Exception | None]:
-        """Run the downstream handler and normalise the result.
+        """Return ``(response, status_code, error)`` from the downstream handler.
 
-        Returns a ``(response, status_code, error)`` tuple. When the
-        downstream raises, ``response`` is ``None``, ``status_code`` is
-        ``500``, and ``error`` carries the exception so the caller can log
-        it. The caller answers with a plain 500 response. ``Exception`` is caught (not
-        ``BaseException``) so ``SystemExit`` and ``KeyboardInterrupt`` still
-        propagate immediately as intended.
+        When the handler raises, the result is ``(None, 500, exc)``, and the caller
+        logs the error and answers with a plain 500 response. The method catches
+        ``Exception`` only, so ``SystemExit`` and ``KeyboardInterrupt`` still
+        propagate at once.
         """
         try:
             response = await call_next(request)
@@ -368,9 +340,8 @@ class DomainContextMiddleware(BaseHTTPMiddleware):
     @staticmethod
     def _client_ip(request: Request) -> str:
         """Return the client address to record on the HTTP wide event."""
-        # Prefer X-Forwarded-For (first hop) to capture the original
-        # client when a reverse proxy is in front, falling back to the
-        # direct peer recorded by Starlette.
+        # Behind a reverse proxy, the first X-Forwarded-For hop is the original
+        # client. Without the header, Starlette's direct peer applies.
         forwarded = request.headers.get(_FORWARDED_FOR_HEADER)
         if forwarded:
             return forwarded.split(",", 1)[0].strip()
@@ -382,7 +353,6 @@ class DomainContextMiddleware(BaseHTTPMiddleware):
     def _log_http_wide_event(
         extra: dict[str, Any], status_code: int, error_info: Exception | None
     ) -> None:
-        """Log the wide event at a level chosen by the error and status code."""
         if error_info is not None:
             extra["error_type"] = type(error_info).__name__
             extra["error_message"] = str(error_info)[:256]
@@ -412,12 +382,12 @@ class DomainContextMiddleware(BaseHTTPMiddleware):
         app_context: dict[str, Any],
         config: dict[str, Any],
     ) -> None:
-        """Build and log the HTTP wide event.
+        """Build and log the HTTP wide event without raising.
 
-        Never raises — emission failures fall back to a DEBUG log on the
-        internal logger so broken observability cannot crash an otherwise
-        successful request. When the request failed, the endpoint error is
-        then logged at ERROR on the same logger.
+        When the emission fails, the method logs the failure at DEBUG on the
+        internal logger. Broken observability then cannot crash a request that
+        otherwise succeeded. When the request failed, the method then logs the
+        endpoint error at ERROR on the same logger.
         """
         try:
             route = request.scope.get("route")
@@ -429,11 +399,10 @@ class DomainContextMiddleware(BaseHTTPMiddleware):
                 :_USER_AGENT_MAX_CHARS
             ]
 
-            # Start from app-provided context so ``bind_event_context``
-            # fields land on the wide event — but strip any keys that
-            # collide with framework-reserved names or stdlib LogRecord
-            # attributes, to avoid silent overwrites and KeyError on the
-            # logging side.
+            # The wide event carries the ``bind_event_context`` fields, minus keys
+            # that clash with framework fields or stdlib ``LogRecord`` attributes.
+            # Such a key would overwrite a value without notice or make logging
+            # raise KeyError.
             forbidden = _HTTP_FRAMEWORK_FIELDS | LOG_RECORD_RESERVED_ATTRS
             extra: dict[str, Any] = {
                 k: v for k, v in app_context.items() if k not in forbidden
@@ -461,7 +430,7 @@ class DomainContextMiddleware(BaseHTTPMiddleware):
                 extra["http_response_headers"] = dict(response.headers)
 
             DomainContextMiddleware._log_http_wide_event(extra, status_code, error_info)
-        except Exception:  # a failed access log must not break the response
+        except Exception:  # A failed access log must not break the response.
             logger = logging.getLogger(__name__)
             logger.debug("http_wide_event_emission_failed", exc_info=True)
             # The wide event never recorded the endpoint error, so log it here.

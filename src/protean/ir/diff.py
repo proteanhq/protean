@@ -1,4 +1,4 @@
-"""IR diff — compare two IR snapshots at field-level granularity.
+"""Compare two IR snapshots field by field.
 
 Public API::
 
@@ -23,12 +23,12 @@ from protean.ir.generators.protobuf import field_numbers
 from protean.utils import _require_version_string
 from protean.utils.upcasting import missing_upcaster_source_versions
 
-# The Avro compatibility verdict vocabulary (matches Confluent/Avro terms).
+# The Avro compatibility verdicts, in Confluent and Avro terms.
 AvroVerdict = Literal["FULL", "BACKWARD", "FORWARD", "NONE"]
 
-# The version segment a ``__type__`` string ends with, e.g. the ``.v2`` of
-# ``"Ordering.OrderPlaced.v2"``. Stripping it leaves the base the runtime
-# upcaster chain is keyed by.
+# Matches the version segment at the end of a ``__type__`` string, such as
+# ``.v2`` in ``"Ordering.OrderPlaced.v2"``. The rest of the string is the base.
+# The runtime registers each upcaster chain under the base.
 _VERSION_SUFFIX = re.compile(r"\.v\d+$")
 
 
@@ -40,25 +40,27 @@ def diff_ir(
 ) -> dict[str, Any]:
     """Compare two IR dicts and return a structured diff.
 
-    The result contains per-section diffs (clusters, projections, flows,
-    contracts, diagnostics, domain, enrichers, and ``value_objects``, the
-    value objects that no cluster places) plus a summary with counts and
-    breaking-change flags. A value object that moves between that section and
-    a cluster appears as removed from one and added to the other. An enricher kind whose list changed, including a
-    change of order, appears under ``enrichers["changed"]`` with its left and
-    right lists. The keys in :data:`protean.ir.constants.VOLATILE_IR_KEYS`
-    are not compared.
+    The result holds one diff per section and a summary. The sections are
+    clusters, projections, flows, contracts, diagnostics, domain, enrichers and
+    ``value_objects``. ``value_objects`` holds the value objects that no cluster
+    places. The summary holds counts and breaking-change flags. A value object
+    that moves between that section and a cluster appears as removed from one and
+    added to the other. An enricher kind whose list changed, including a change of
+    order, appears under ``enrichers["changed"]`` with its left and right lists.
+    The diff skips the keys in :data:`protean.ir.constants.VOLATILE_IR_KEYS`.
 
     Args:
+        left: The old IR.
+        right: The new IR.
         current_version: The release version to compare deprecated removals
             against. A deprecated element or field removed at or past its
-            ``removal`` version is an expected (safe) removal. Without it, every
-            deprecated removal is premature (breaking).
+            ``removal`` version is an expected (safe) removal. Without a current
+            version, every deprecated removal is premature (breaking).
 
     Raises:
-        ConfigurationError: A ``deprecated`` block in either IR is malformed,
-            such as a ``since`` or ``removal`` version written as a number, or
-            *current_version* is not a string.
+        ConfigurationError: If a ``deprecated`` block in either IR is malformed
+            (for example, a ``since`` or ``removal`` version written as a
+            number), or if *current_version* is not a string.
     """
     _check_current_version(current_version)
     _check_deprecations(left, "left")
@@ -107,11 +109,6 @@ def diff_ir(
     return result
 
 
-# ------------------------------------------------------------------
-# Generic helpers
-# ------------------------------------------------------------------
-
-
 def _diff_keyed_section(
     left: dict[str, Any],
     right: dict[str, Any],
@@ -140,16 +137,14 @@ def _diff_keyed_section(
 
 
 def _element_summary(entry: dict[str, Any]) -> dict[str, Any]:
-    """Produce a minimal summary of an element for added/removed listings."""
+    """Return a minimal summary of an element for the added and removed listings."""
     summary: dict[str, Any] = {}
     for key in ("name", "element_type", "fqn"):
         if key in entry:
             summary[key] = entry[key]
-    # For cluster entries, extract aggregate name
     if "aggregate" in entry:
         summary["name"] = entry["aggregate"].get("name", "")
         summary["element_type"] = "CLUSTER"
-    # For projection groups
     if "projection" in entry:
         summary["name"] = entry["projection"].get("name", "")
         summary["element_type"] = "PROJECTION"
@@ -265,19 +260,14 @@ def _diff_handlers(
     return _prune_empty({"added": added, "removed": removed, "changed": changed})
 
 
-# ------------------------------------------------------------------
-# Element-level diffing
-# ------------------------------------------------------------------
-
-
 def _diff_method_edges(
     left_edges: dict[str, Any],
     right_edges: dict[str, Any],
 ) -> dict[str, Any]:
     """Diff ``method_edges`` maps ({method_name: {raises, invokes}}).
 
-    Keyed by the owning method name, each edge value compared whole — a gained,
-    lost or altered producer/consumer edge is reported once under that method.
+    Each method's edge value is compared whole, so a gained, lost or altered
+    producer or consumer edge is reported once under that method.
     """
     added: dict[str, Any] = {}
     removed: dict[str, Any] = {}
@@ -320,7 +310,7 @@ def _diff_element(
     left_el: dict[str, Any],
     right_el: dict[str, Any],
 ) -> dict[str, Any]:
-    """Diff a single domain element (aggregate, entity, command, etc.)."""
+    """Diff one domain element, such as an aggregate, an entity or a command."""
     delta: dict[str, Any] = {}
 
     for key, differ in _ELEMENT_SECTION_DIFFERS:
@@ -328,7 +318,6 @@ def _diff_element(
         if section_diff:
             delta[key] = section_diff
 
-    # Scalar attributes
     skip = {key for key, _ in _ELEMENT_SECTION_DIFFERS} | {"subscription"}
     scalar_diff = _diff_flat_dict(left_el, right_el, skip_keys=skip)
     if scalar_diff.get("changed"):
@@ -351,10 +340,6 @@ def _diff_element_section(
     return differ(left_section, right_section)
 
 
-# ------------------------------------------------------------------
-# Section-level diffing
-# ------------------------------------------------------------------
-
 _CLUSTER_SUBSECTIONS = (
     "entities",
     "value_objects",
@@ -376,15 +361,12 @@ def _diff_cluster(
     left_cluster: dict[str, Any],
     right_cluster: dict[str, Any],
 ) -> dict[str, Any]:
-    """Diff a single aggregate cluster."""
     delta: dict[str, Any] = {}
 
-    # Aggregate itself
     agg_diff = _diff_element(left_cluster["aggregate"], right_cluster["aggregate"])
     if agg_diff:
         delta["aggregate"] = agg_diff
 
-    # Sub-sections (entities, commands, events, etc.)
     for section in _CLUSTER_SUBSECTIONS:
         left_sec = left_cluster.get(section, {})
         right_sec = right_cluster.get(section, {})
@@ -400,10 +382,8 @@ def _diff_projection_group(
     left_proj: dict[str, Any],
     right_proj: dict[str, Any],
 ) -> dict[str, Any]:
-    """Diff a single projection group."""
     delta: dict[str, Any] = {}
 
-    # Projection element
     proj_diff = _diff_element(
         left_proj.get("projection", {}),
         right_proj.get("projection", {}),
@@ -426,7 +406,6 @@ def _diff_flows(
     left_flows: dict[str, Any],
     right_flows: dict[str, Any],
 ) -> dict[str, Any]:
-    """Diff the flows section (domain_services, process_managers, subscribers)."""
     delta: dict[str, Any] = {}
 
     for section in _FLOW_SUBSECTIONS:
@@ -443,7 +422,7 @@ def _diff_flows(
 def _parse_version_tuple(version_str: str) -> tuple[int | str, ...]:
     """Parse a version string into a comparable tuple.
 
-    Handles versions like ``"0.15"``, ``"0.15.0"``, ``"1.2.3"``.
+    Accepts versions such as ``"0.15"``, ``"0.15.0"`` and ``"1.2.3"``.
     Non-numeric segments are kept as strings. Comparing a string segment
     with an int segment at the same position raises ``TypeError``.
     """
@@ -457,7 +436,6 @@ def _parse_version_tuple(version_str: str) -> tuple[int | str, ...]:
 
 
 def _check_current_version(current_version: object) -> None:
-    """Raise ``ConfigurationError`` when *current_version* is not a string."""
     if current_version is not None and not isinstance(current_version, str):
         raise ConfigurationError(
             f"current_version is {current_version!r}, which is not a string. "
@@ -466,8 +444,10 @@ def _check_current_version(current_version: object) -> None:
 
 
 def _check_deprecated(value: object, subject: str) -> None:
-    """Raise ``ConfigurationError`` when *value* is not a well-formed
-    ``deprecated`` block. ``None`` means not deprecated."""
+    """Raise ``ConfigurationError`` unless *value* is a valid ``deprecated`` block.
+
+    ``None`` means not deprecated.
+    """
     if value is None:
         return
     if not isinstance(value, Mapping):
@@ -488,15 +468,14 @@ def _check_deprecated(value: object, subject: str) -> None:
 def _as_mapping(value: object) -> Mapping[str, Any]:
     """Return *value* when it is a mapping, else an empty one.
 
-    The check looks only at ``deprecated`` blocks. A section or entry of some
-    other shape is the diff's to handle, as it was before the check existed.
+    The check looks only at ``deprecated`` blocks. A section or entry of any
+    other shape goes to the diff unchecked.
     """
     return value if isinstance(value, Mapping) else {}
 
 
 def _element_entries(ir: Mapping[str, Any]) -> Iterator[tuple[str, Mapping[str, Any]]]:
-    """Yield a label and the entry of every element in *ir*, published events
-    included."""
+    """Yield a label and the entry of each element in *ir*, published events too."""
     for event in _as_mapping(ir.get("contracts")).get("events") or []:
         if isinstance(event, Mapping):
             yield f"published event '{event.get('type') or event.get('fqn')}'", event
@@ -523,13 +502,12 @@ def _element_entries(ir: Mapping[str, Any]) -> Iterator[tuple[str, Mapping[str, 
 
 
 def _check_deprecations(ir: Mapping[str, Any], side: str) -> None:
-    """Raise ``ConfigurationError`` on a malformed ``deprecated`` block on any
-    element or field in *ir*.
+    """Raise ``ConfigurationError`` on a malformed ``deprecated`` block in *ir*.
 
-    The builder always writes a well-formed block, so a bad one comes from a
-    hand-edited IR file. Checking every block before diffing refuses that file
-    whatever else changed. A check made only when an element or field is
-    removed would accept it until the removal.
+    Every element and field is checked. The builder always writes a well-formed
+    block, so a bad one comes from a hand-edited IR file. Checking every block
+    before diffing refuses that file whatever else changed. A check run only on
+    a removal would accept the file until that removal.
     """
     for label, entry in _element_entries(ir):
         where = f"{label} in the {side} IR"
@@ -545,34 +523,36 @@ def _classify_removal(
     deprecated: Mapping[str, str] | None,
     current_version: str | None = None,
 ) -> Literal["expected_removal", "premature_removal", "unexpected_removal"]:
-    """Classify a removal based on deprecation metadata.
+    """Classify a removal by its deprecation metadata.
 
     Expects *deprecated* and *current_version* to have passed
     :func:`_check_deprecations` and :func:`_check_current_version`.
 
-    Returns one of:
-    - ``"expected_removal"`` — deprecated and past the removal version (safe)
-    - ``"premature_removal"`` — deprecated but before removal version (breaking)
-    - ``"unexpected_removal"`` — not deprecated at all (breaking)
+    Returns:
+        ``"expected_removal"`` (safe) for a deprecated entry past its removal
+        version. ``"premature_removal"`` (breaking) for a deprecated entry
+        before its removal version. ``"unexpected_removal"`` (breaking) for an
+        entry that was never deprecated.
     """
     if deprecated is None:
         return "unexpected_removal"
 
     removal = deprecated.get("removal")
     if removal is None:
-        # Deprecated without explicit removal version — still breaking if
-        # removed, since consumers may not have migrated yet.
+        # Consumers may not have migrated off an element deprecated with no
+        # removal version. Removing it is still breaking.
         return "premature_removal"
 
     if current_version is not None:
-        # Mixed numeric and text segments (``"1.0"`` vs ``"1.x"``) cannot be
-        # ordered and raise ``TypeError``; treat those as premature.
+        # Versions with mixed numeric and text segments (``"1.0"`` and ``"1.x"``)
+        # cannot be ordered. The comparison raises ``TypeError``, and the removal
+        # counts as premature.
         with contextlib.suppress(TypeError):
             if _parse_version_tuple(current_version) >= _parse_version_tuple(removal):
                 return "expected_removal"
 
-    # Without a current version to compare, we can't confirm the removal
-    # is past the deadline — treat as premature.
+    # Without a current version, the removal cannot be confirmed as past its
+    # removal version, so it counts as premature.
     return "premature_removal"
 
 
@@ -592,13 +572,10 @@ def _diff_contracts(
 ) -> dict[str, Any]:
     """Diff the contracts section and detect breaking changes.
 
-    Contract entries use language-neutral keys: ``type`` (not ``__type__``),
-    ``version``, ``fields``, and ``fqn``.
+    Contract entries use language-neutral keys: ``type`` (in place of
+    ``__type__``), ``version``, ``fields`` and ``fqn``.
 
-    Deprecation-aware classification:
-    - Removing a deprecated element **after** its removal version → safe
-    - Removing a deprecated element **before** its removal version → breaking
-    - Removing a non-deprecated element → breaking
+    Removals follow the deprecation rules of :func:`_classify_removal`.
     """
     left_events = left_contracts.get("events", [])
     right_events = right_contracts.get("events", [])
@@ -614,11 +591,9 @@ def _diff_contracts(
 
     changes = _ContractChanges()
 
-    # Removed published events — classify by deprecation status
     for event in removed:
         _classify_removed_contract_event(event, current_version, changes)
 
-    # Check events present in both for type/version/field changes
     for event_fqn in sorted(left_fqns & right_fqns):
         _diff_contract_event(
             event_fqn,
@@ -694,7 +669,6 @@ def _diff_contract_event(
     changes: _ContractChanges,
 ) -> None:
     """Record the changes to a published event present on both sides."""
-    # type string change is breaking
     left_type = left_evt.get("type", "")
     right_type = right_evt.get("type", "")
     if left_type != right_type:
@@ -710,13 +684,12 @@ def _diff_contract_event(
             }
         )
 
-    # Field-level changes — classify removed fields by deprecation
     left_fields = left_evt.get("fields", {})
     right_fields = right_evt.get("fields", {})
     removed_fields = set(left_fields.keys()) - set(right_fields.keys())
 
-    # A removed field claimed by a `renamed_from` on a surviving field is a
-    # safe rename (the alias resolves old payloads), not a breaking removal.
+    # A surviving field can claim a removed field in `renamed_from`. The pair is
+    # a safe rename, because the alias resolves old payloads.
     added_fields = {
         name: right_fields[name]
         for name in sorted(right_fields.keys() - left_fields.keys())
@@ -923,7 +896,7 @@ def _diff_diagnostics(
     left_diag: list[dict[str, Any]],
     right_diag: list[dict[str, Any]],
 ) -> dict[str, Any]:
-    """Diff diagnostic lists. Identity is (code, element)."""
+    """Diff two diagnostic lists, matching entries on ``(code, element)``."""
     left_set = {(d["code"], d["element"]) for d in left_diag}
     right_set = {(d["code"], d["element"]) for d in right_diag}
 
@@ -946,17 +919,10 @@ def _diff_domain(
     left_domain: dict[str, Any],
     right_domain: dict[str, Any],
 ) -> dict[str, Any]:
-    """Diff domain metadata."""
     return _diff_flat_dict(left_domain, right_domain)
 
 
-# ------------------------------------------------------------------
-# Summary
-# ------------------------------------------------------------------
-
-
 def _count_changes(section: dict[str, Any]) -> dict[str, int]:
-    """Count added/removed/changed in a section dict."""
     return {
         "added": len(section.get("added", {})),
         "removed": len(section.get("removed", {})),
@@ -969,7 +935,6 @@ def _build_summary(
     left: dict[str, Any],
     right: dict[str, Any],
 ) -> dict[str, Any]:
-    """Build the summary section from the diff result."""
     total_added = 0
     total_removed = 0
     total_changed = 0
@@ -980,7 +945,6 @@ def _build_summary(
         total_removed += counts["removed"]
         total_changed += counts["changed"]
 
-    # Flows has sub-sections
     flows = result.get("flows", {})
     for sub in ("domain_services", "process_managers", "subscribers"):
         counts = _count_changes(flows.get(sub, {}))
@@ -1014,19 +978,9 @@ def _build_summary(
     }
 
 
-# ------------------------------------------------------------------
-# Utilities
-# ------------------------------------------------------------------
-
-
 def _prune_empty(d: dict[str, Any]) -> dict[str, Any]:
-    """Remove keys whose values are empty dicts, lists, or None."""
     return {k: v for k, v in d.items() if v}
 
-
-# ------------------------------------------------------------------
-# Compatibility classification
-# ------------------------------------------------------------------
 
 _PERSISTED_CLUSTER_SUBSECTIONS: tuple[str, ...] = (
     "entities",
@@ -1047,50 +1001,53 @@ _SECTION_TO_ELEMENT_TYPE: dict[str, str] = {
 
 @dataclass
 class CompatibilityChange:
-    """A single entry in a compatibility report."""
+    """One entry in a compatibility report."""
 
     severity: str  # "breaking" or "safe"
     element_fqn: str
     change_type: str
     message: str
-    # When an otherwise-breaking change is downgraded to safe because a
-    # registered upcaster transforms old payloads, this names the mitigating
-    # upcaster coverage (e.g. "upcaster OrderPlaced v1->v3").
+    # The upcaster coverage that makes a breaking entry safe, such as
+    # "upcaster OrderPlaced v1->v3". A registered upcaster transforms the old
+    # payloads.
     mitigated_by: str | None = None
-    # Per-field Avro safety overrides. ``None`` means "not applicable — use the
-    # ``_AVRO_CHANGE_SAFETY`` table default for this change type". They are set
-    # only where safety is per-field rather than fixed by the change type:
-    # ``field_removed`` / ``field_renamed`` set ``forward_safe`` (depends on the
-    # old field's optionality), and a required-field-add sets
-    # ``backward_safe=False`` when Avro cannot emit its default (a callable
-    # default, or a Decimal default the field's Avro decimal type cannot hold).
+    # ``backward_safe`` and ``forward_safe`` override the Avro safety that
+    # ``_AVRO_CHANGE_SAFETY`` gives the change type. ``None`` means the table
+    # default applies. A producer sets one only where safety depends on the field
+    # and the change type does not fix it. ``field_removed`` and ``field_renamed``
+    # set ``forward_safe``, which depends on the old field's optionality. For an
+    # added required field, the producer sets ``backward_safe=False`` when Avro
+    # cannot emit the field's default. Avro cannot emit a callable default, or a
+    # Decimal default that the field's Avro decimal type cannot hold.
     backward_safe: bool | None = None
     forward_safe: bool | None = None
-    # The name of the field this change is about, for the change types that
-    # concern one field (``field_removed``, ``field_type_changed`` (the old
-    # name, for a rename), ``required_field_added``, ``reservation_removed``).
-    # Lets a per-field mitigation match a specific removal when an element
-    # removes several fields with only some reserved, and lets the text output
-    # match a report change to the published-contract entry for the same field.
-    # ``None`` for every other change type.
+    # The field the entry is about. Only the change types about one field set
+    # it: ``field_removed``, ``field_type_changed`` (the old name, for a rename),
+    # ``required_field_added`` and ``reservation_removed``. Every other change
+    # type leaves it ``None``. A per-field mitigation uses it to match one
+    # removal when an element removes several fields and reserves only some. The
+    # text output uses it to match a report change to the published-contract
+    # entry for the same field.
     field_name: str | None = None
 
 
-# Avro compatibility safety per change type: (backward_safe, forward_safe).
-# BACKWARD = a new-schema reader decodes old-written data; FORWARD = an
-# old-schema reader decodes new-written data. Change types absent from this
-# table are treated as fully incompatible (conservative). A change's per-field
-# ``backward_safe``/``forward_safe`` override wins over the table when set.
+# Avro compatibility safety per change type, as (backward_safe, forward_safe).
+# BACKWARD means a new-schema reader decodes data written with the old schema.
+# FORWARD means an old-schema reader decodes data written with the new schema.
+# A change type absent from this table counts as fully incompatible. A change's
+# own ``backward_safe`` or ``forward_safe`` override wins over the table when
+# set.
 _AVRO_CHANGE_SAFETY: dict[str, tuple[bool, bool]] = {
     "element_added": (True, True),
     "element_removed": (False, False),
     "optional_field_added": (True, True),
     "required_field_with_default_added": (True, True),
     "required_field_added": (False, True),
-    # Removing / renaming a field is backward-safe (a new reader ignores the
-    # absent old field; a rename resolves via the emitted Avro ``aliases``);
-    # forward-safety depends on the old field and is set per-change. The table
-    # default is the conservative False in case a producer forgets to set it.
+    # Removing or renaming a field is backward-safe. A new reader ignores the
+    # absent old field. A rename resolves through the emitted Avro ``aliases``.
+    # Forward safety depends on the old field and is set per change. The table
+    # default is False. A change with ``forward_safe`` unset then counts as
+    # forward-incompatible.
     "field_removed": (True, False),
     "field_renamed": (True, False),
     "field_type_changed": (False, False),
@@ -1099,17 +1056,17 @@ _AVRO_CHANGE_SAFETY: dict[str, tuple[bool, bool]] = {
     # scale both match, so its verdict differs from the report's.
     "field_precision_widened": (False, False),
     "type_string_changed": (False, False),
-    # Visibility flips change the publication contract, not the payload bytes,
-    # so they are neutral for Avro decode. They remain breaking in the report
-    # (and still gate the exit code via ``is_breaking``) — the verdict and the
-    # gate are separate axes.
+    # Visibility flips change the publication contract and leave the payload
+    # bytes unchanged, so they are neutral for Avro decode. They remain breaking
+    # in the report and still gate the exit code through ``is_breaking``. The
+    # verdict and the gate are computed separately.
     "visibility_public_to_internal": (True, True),
     "visibility_internal_to_public": (True, True),
-    # Replay hazards say an event-sourced aggregate can no longer be rebuilt
-    # from its history. They move where the history is read from, or drop the
-    # handler that reads it; none of them changes a payload's bytes, so like a
-    # visibility flip they are neutral for Avro decode and breaking in the
-    # report.
+    # A replay hazard means an event-sourced aggregate can no longer be rebuilt
+    # from its history. Each change type below moves the history's source or
+    # drops its handler. None of them changes a payload's
+    # bytes. Like a visibility flip, they are neutral for Avro decode and
+    # breaking in the report.
     "event_sourcing_changed": (True, True),
     "stream_category_changed": (True, True),
     "identity_field_changed": (True, True),
@@ -1129,10 +1086,10 @@ def _change_avro_safety(change: CompatibilityChange) -> tuple[bool, bool]:
     backward = table_backward if change.backward_safe is None else change.backward_safe
     forward = table_forward if change.forward_safe is None else change.forward_safe
     if change.mitigated_by is not None:
-        # The change is earned safe: a registered upcaster transforms old
-        # payloads to the new shape at read time, or an event-sourced
-        # aggregate's `reserved` declaration drops the removed name at replay.
-        # Either way old data reaches the new shape -> backward-safe.
+        # A registered upcaster transforms old payloads to the new shape at
+        # read time, or an event-sourced aggregate's `reserved` declaration
+        # drops the removed name at replay. Either way old data reaches the new
+        # shape, so the change is backward-safe.
         backward = True
     return backward, forward
 
@@ -1150,8 +1107,7 @@ def _verdict_from_safety(backward: bool, forward: bool) -> AvroVerdict:
 def _avro_verdict(changes: list[CompatibilityChange]) -> AvroVerdict:
     """Fold per-change Avro safety into one verdict.
 
-    The verdict holds a direction only if *every* change is safe in that
-    direction (the intersection). An empty change set is vacuously ``FULL``.
+    An empty change set is ``FULL``.
     """
     backward = all(_change_avro_safety(c)[0] for c in changes)
     forward = all(_change_avro_safety(c)[1] for c in changes)
@@ -1167,23 +1123,26 @@ class CompatibilityReport:
 
     @property
     def is_breaking(self) -> bool:
-        """Return True if there are any breaking changes."""
+        """Return whether the report holds a breaking change."""
         return bool(self.breaking_changes)
 
     @property
     def avro_verdict(self) -> AvroVerdict:
-        """Domain-wide Avro compatibility verdict — the intersection across all
-        changes (breaking and safe alike, since a safe change like a rename can
-        still be forward-incompatible). This is the conservative whole-domain
-        answer; use :meth:`avro_verdicts_by_element` for a per-element breakdown."""
+        """Return the domain-wide Avro compatibility verdict.
+
+        The verdict is the intersection across all changes, breaking and safe
+        alike, because a safe change such as a rename can still be
+        forward-incompatible. :meth:`avro_verdicts_by_element` gives the verdict
+        of each element.
+        """
         return _avro_verdict(self.breaking_changes + self.safe_changes)
 
     def avro_verdicts_by_element(self) -> dict[str, AvroVerdict]:
         """Return the Avro verdict for each element that changed, keyed by FQN.
 
-        The domain-wide :attr:`avro_verdict` is the intersection of these; a
-        per-element breakdown shows exactly which element carries a weaker
-        verdict (Avro compatibility is per-subject).
+        The domain-wide :attr:`avro_verdict` is the intersection of these. Avro
+        compatibility is per subject. The breakdown shows which element carries a
+        weaker verdict.
         """
         by_element: dict[str, list[CompatibilityChange]] = {}
         for change in self.breaking_changes + self.safe_changes:
@@ -1195,8 +1154,8 @@ class CompatibilityReport:
     ) -> list[tuple[Literal["BACKWARD", "FORWARD"], CompatibilityChange]]:
         """Return ``(direction, change)`` for each change that breaks a direction.
 
-        Direction is ``"BACKWARD"`` or ``"FORWARD"``; a change unsafe in both
-        yields two entries. Used to explain a non-``FULL`` verdict.
+        A change unsafe in both directions yields two entries. Callers use the
+        list to explain a non-``FULL`` verdict.
         """
         breaks: list[tuple[Literal["BACKWARD", "FORWARD"], CompatibilityChange]] = []
         for change in self.breaking_changes + self.safe_changes:
@@ -1216,11 +1175,12 @@ def classify_changes(
 ) -> CompatibilityReport:
     """Classify persisted-schema changes in a diff result as breaking or safe.
 
-    Classifies the persisted elements in the ``clusters``, ``projections``
-    and ``value_objects`` sections of *diff_result*: aggregates, entities,
-    value objects, commands, events, database models and projections. Handlers, repositories,
-    application services and flows are not classified. Replay hazards on an
-    event-sourced aggregate are read from *left_ir* and *right_ir*.
+    Classifies the persisted elements in the ``clusters``, ``projections`` and
+    ``value_objects`` sections of *diff_result*: aggregates, entities, value
+    objects, commands, events, database models and projections. Handlers,
+    repositories, application services and flows are not classified. Replay
+    hazards on an event-sourced aggregate are read from *left_ir* and
+    *right_ir*.
 
     The rules, and the deprecation, upcaster and ``reserved`` refinements that
     downgrade a break to safe, are listed in the compatibility reference
@@ -1252,21 +1212,17 @@ def classify_changes(
     _classify_unplaced_value_objects(
         diff_result.get("value_objects", {}), report, current_version
     )
-    # Replay hazards on an event-sourced aggregate: read from the two IRs rather
-    # than the diff, because the question is about the aggregate's state on both
-    # sides (is it event-sourced at all?), not only about what moved.
+    # Replay hazards come from the two IRs and never from the diff. They depend
+    # on the aggregate's state on both sides, such as whether it is event-sourced
+    # at all. They also depend on what moved.
     _classify_replay_hazards(report, left_ir, right_ir)
     _classify_field_number_changes(report, left_ir, right_ir)
 
-    # Downgrade breaking changes on an event whose version bump is covered by a
-    # registered upcaster (the upcaster transforms old payloads to the new
-    # shape), citing the mitigating coverage.
     _apply_upcaster_mitigation(report, left_ir, right_ir)
 
-    # Downgrade a removed field on an event-sourced aggregate that declares the
-    # field name in `reserved` (the declaration does the migration: replay drops
-    # assignments to the name and calls to its `add_`/`remove_` helpers),
-    # citing the reserved declaration.
+    # An event-sourced aggregate can list a removed field in `reserved`. Replay
+    # then drops assignments to that field and calls to its `add_` and `remove_`
+    # helpers, so the declaration migrates the old events.
     _apply_reserved_mitigation(report, left_ir, right_ir)
 
     return report
@@ -1313,7 +1269,6 @@ def breaking_change_messages(
 
 
 def _events_by_fqn(ir: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    """Collect every event entry across an IR's clusters, keyed by fqn."""
     events: dict[str, dict[str, Any]] = {}
     for cluster in ir.get("clusters", {}).values():
         events.update(cluster.get("events", {}))
@@ -1321,22 +1276,22 @@ def _events_by_fqn(ir: dict[str, Any]) -> dict[str, dict[str, Any]]:
 
 
 def _type_string_base(entry: dict[str, Any]) -> str:
-    """The ``__type__`` string of *entry* without its trailing version segment.
+    """Return the ``__type__`` string of *entry* without its version segment.
 
-    ``"Ordering.OrderPlaced.v2"`` gives ``"Ordering.OrderPlaced"``. This is the
-    key the runtime upcaster chain is registered under: ``TypeManager`` builds
-    every chain's key as ``f"{domain.camel_case_name}.{event_name}"``
-    (``domain/type_manager.py``) and ``UpcasterChain`` looks a stored message up
-    by the base of its own type string. An entry carrying no ``__type__`` gives
-    ``""``, which compares equal across the two snapshots and so decides nothing
-    on its own.
+    ``"Ordering.OrderPlaced.v2"`` gives ``"Ordering.OrderPlaced"``. The runtime
+    registers each upcaster chain under this key. ``TypeManager`` builds every
+    chain's key as ``f"{domain.camel_case_name}.{event_name}"``
+    (``domain/type_manager.py``). ``UpcasterChain`` looks up a stored message by
+    the base of its own type string. An entry with no ``__type__`` gives ``""``.
+    Two entries with no ``__type__`` compare equal, so the base comparison alone
+    never rejects them.
     """
     return _VERSION_SUFFIX.sub("", str(entry.get("__type__") or ""))
 
 
-# Change types that make up a payload-schema transformation an upcaster can
-# perform. Orthogonal changes that happen to ride along with the version bump
-# (e.g. a visibility flip or the element being removed) are NOT covered.
+# Change types that alter the payload shape. An upcaster can transform an old
+# payload across them. An upcaster cannot cover a change that only comes with the
+# version bump, such as a visibility flip or the removal of the element.
 _UPCASTER_MITIGATABLE = frozenset(
     {
         "field_removed",
@@ -1352,17 +1307,16 @@ def _apply_upcaster_mitigation(
     left_ir: dict[str, Any],
     right_ir: dict[str, Any],
 ) -> None:
-    """Downgrade breaking changes on events whose version bump an upcaster covers.
+    """Downgrade a breaking event change to safe when an upcaster covers the bump.
 
-    A registered upcaster chain that reaches an event's new ``__version__`` from
-    *every* prior version transforms stored old-version payloads to the new
-    shape, so the
-    schema-transformation changes that make up that version bump (field removals,
-    type changes, required-field additions, the ``__type__`` version-string bump)
-    are not breaking. Only those change types are downgraded — an orthogonal
-    change such as a public→internal visibility flip is left breaking. Each
-    downgraded change is moved to ``safe_changes`` with ``mitigated_by`` set to
-    the covering upcaster.
+    An upcaster chain covers the bump when it reaches the event's new
+    ``__version__`` from every prior version. The chain then transforms stored
+    old-version payloads to the new shape. The payload changes in that bump are
+    then safe: field removals, type changes, required-field additions and the
+    ``__type__`` version-string bump. Only those change types are
+    downgraded. An unrelated change such as a public-to-internal visibility flip
+    stays breaking. Each downgraded change moves to ``safe_changes`` with
+    ``mitigated_by`` set to the covering upcaster.
     """
     upcasters = right_ir.get("upcasters", {})
     if not upcasters or not report.breaking_changes:
@@ -1390,8 +1344,6 @@ def _upcaster_mitigation_for(
     mitigation: Mapping[str, str], change: CompatibilityChange
 ) -> str | None:
     """Return the upcaster citation for *change*, or ``None`` to keep it breaking."""
-    # Only downgrade schema-transformation changes the upcaster actually
-    # performs; leave orthogonal changes (e.g. a visibility flip) breaking.
     if change.change_type not in _UPCASTER_MITIGATABLE:
         return None
     return mitigation.get(change.element_fqn)
@@ -1414,31 +1366,28 @@ def _upcaster_citation(
         return None
     if right_v <= left_v:
         return None
-    # Keyed by event base name (matching the `Domain.Name` type string and
-    # `_diagnose_upcaster_gap`). Two events sharing a class name across
-    # aggregates would pool edges, a limitation of the name-based key. The
-    # matching TODO in the IR builder tracks keying by the qualified name.
+    # The IR keys upcasters by the event's class name, the `Name` in the
+    # `Domain.Name` type string, as `_diagnose_upcaster_gap` does. Two events that
+    # share a class name across aggregates have their edges merged under one key.
+    # A TODO in `IRBuilder._diagnose_upcaster_gap` tracks keying by the
+    # qualified name.
     edges = [
         (e["from_version"], e["to_version"])
         for e in upcasters.get(right_entry.get("name", ""), [])
     ]
-    # Every stored version has to reach right_v, not only left_v. The old
-    # IR's version is the newest payload in the store, not the only one: v1
-    # payloads written before an earlier bump are still there. An event
-    # bumped v2->v3 whose v1->v2 edge was deleted strands every stored v1
-    # payload, and a change riding on that bump is not earned-safe. This is
-    # the same rule the build-time ``UPCASTER_GAP`` diagnostic applies, so
-    # the two agree about the same domain.
+    # Every stored version has to reach right_v. The old IR's version is only
+    # the newest payload in the store. The store still holds v1 payloads written
+    # before an earlier bump. Take an event bumped from v2 to v3 whose v1->v2
+    # edge was deleted. No upcaster can bring its stored v1 payloads to v3. The
+    # upcaster does not make a change that comes with that bump safe. The build-time
+    # ``UPCASTER_GAP`` diagnostic applies the same rule, so this check and the
+    # diagnostic agree about the same domain.
     if missing_upcaster_source_versions(edges, right_v):
         return None
-    # The chain is keyed by the type string's base, not by the event class.
-    # ``TypeManager`` registers every chain under
-    # ``f"{domain.camel_case_name}.{event_name}"``, and a stored message is
-    # looked up by the base of the type string it was written with. Move
-    # that base (rename the domain, rename the event class) and a stored
-    # ``Ordering.OrderPlaced.v1`` message reaches neither a chain nor a
-    # class, whatever upcasters are registered under the new base. The bump
-    # earns nothing then.
+    # The chain is keyed by the type string's base (see `_type_string_base`).
+    # Renaming the domain or the event class moves that base. A stored
+    # ``Ordering.OrderPlaced.v1`` message then matches no chain and no class.
+    # Upcasters registered under the new base do not change that.
     if _type_string_base(left_entry) != _type_string_base(right_entry):
         return None
     return f"upcaster {right_entry.get('name', '')} v{left_v}->v{right_v}"
@@ -1616,14 +1565,12 @@ def _classify_field_number_changes(
 
 
 def _is_generated_event(entry: dict[str, Any]) -> bool:
-    """Whether the framework, not the user, defines the event class."""
     return bool(entry.get("is_fact_event") or entry.get("auto_generated"))
 
 
 def _same_event_version(
     left_entry: dict[str, Any], right_entry: dict[str, Any]
 ) -> bool:
-    """Whether both entries carry a ``__version__`` and the two are equal."""
     left_v = left_entry.get("__version__")
     right_v = right_entry.get("__version__")
     return left_v is not None and right_v is not None and left_v == right_v
@@ -1693,9 +1640,10 @@ def _aggregate_replay_hazards(
         direction = (
             "classic to event-sourced" if right_es else "event-sourced to classic"
         )
-        # The remaining checks compare two event-sourced snapshots. With the
-        # storage mode itself moving there is no like-for-like stream to ask
-        # about, and this change already says the rebuild is broken.
+        # The checks below need an event-sourced aggregate on both sides. A
+        # change of storage mode leaves no like-for-like stream to compare. The
+        # ``event_sourcing_changed`` entry already reports that the rebuild is
+        # broken.
         return [
             CompatibilityChange(
                 severity="breaking",
@@ -1762,12 +1710,12 @@ def _apply_handler_hazards(
 ) -> list[CompatibilityChange]:
     """Return one change per dropped ``@apply`` handler, in the old IR's order."""
     right_apply_handlers = right_aggregate.get("apply_handlers", {})
-    # Not when this diff deleted the event itself. Removing an event
-    # class and its `@apply` method together is one act, and
-    # `element_removed` on the event is the report for it; a second
-    # entry here would say the same thing twice. Any other shape still
-    # reports, including a handler naming an event neither snapshot
-    # registers, where nothing else would.
+    # The list skips a handler whose event this diff deleted. The
+    # `element_removed` entry on that event already reports the deletion of the
+    # class and its `@apply` method as one change. A second entry would report
+    # it twice. The list reports every other dropped handler. That includes a
+    # handler for an event that neither snapshot registers. No other check
+    # reports that case.
     return [
         CompatibilityChange(
             severity="breaking",
@@ -1926,10 +1874,10 @@ def _detect_field_renames(
 ) -> dict[str, str]:
     """Return ``{old_name: new_name}`` for declared renames in a fields diff.
 
-    An added field whose ``renamed_from`` names a removed field is a rename,
-    not a remove+add: the alias resolves old stored payloads, so it is a safe
-    change. ``removed`` is any container of removed field names. Each removed
-    name is claimed by at most one rename.
+    When an added field's ``renamed_from`` names a removed field, the pair
+    counts as one rename. The alias resolves old stored
+    payloads, so the rename is safe. Each removed name is claimed by at most one
+    rename.
     """
     renames: dict[str, str] = {}
     for new_name, field_dict in added.items():
@@ -1940,7 +1888,7 @@ def _detect_field_renames(
 
 
 def _has_static_default(field: dict[str, Any]) -> bool:
-    """Whether *field* carries a default Avro can emit as a schema default.
+    """Return whether *field* carries a default Avro can emit as a schema default.
 
     A callable default (the ``<callable>`` IR sentinel) is not emittable, and
     neither is a Decimal default the field's Avro decimal type cannot hold.
@@ -1949,11 +1897,12 @@ def _has_static_default(field: dict[str, Any]) -> bool:
 
 
 def _removal_forward_safe(old_field: dict[str, Any]) -> bool:
-    """Whether removing (or renaming) away *old_field* keeps forward compatibility.
+    """Return whether removing or renaming *old_field* keeps forward compatibility.
 
-    An old-schema reader can decode new data that lacks the old field only when
-    the field was optional or carried a static default. Identifier fields count
-    as required (Avro encodes them as required — see ``generators/avro.py``).
+    New data lacks the old field. An old-schema reader can decode it only when
+    the field was optional or carried a static default. Avro encodes identifier
+    fields as required (see ``generators/avro.py``). The function counts them as
+    required too.
     """
     is_required = old_field.get("required") or old_field.get("identifier")
     return not is_required or _has_static_default(old_field)
@@ -1969,11 +1918,11 @@ def _classify_field_changes(
     added = fields_diff.get("added", {})
     removed = fields_diff.get("removed", {})
 
-    # Declared renames are safe (the alias covers old payloads) and suppress
-    # the remove+add pair they would otherwise be diffed as — unless the rename
-    # also changes the field type, a Dict or List value type, or a Decimal
-    # field's precision or scale in a breaking way, which old payloads cannot
-    # satisfy.
+    # The alias covers old payloads, so a declared rename is safe. The
+    # classifier skips the removal and the addition that the diff holds for
+    # the old and new names. The rename is breaking when it also changes the
+    # field type, a Dict or List value type, or a Decimal field's precision or
+    # scale in a breaking way. Old payloads cannot satisfy such a change.
     renames = _detect_field_renames(added, removed)
     renamed_new = set(renames.values())
     for old_name, new_name in renames.items():
@@ -2053,9 +2002,9 @@ def _classify_field_rename(
             message=(
                 f"Field '{old_name}' renamed to '{new_name}' in {element_type} '{fqn}'"
             ),
-            # Backward-safe via the emitted Avro ``aliases``; forward
-            # safety depends on whether an old reader can fill the
-            # now-absent old name (optional or defaulted).
+            # The rename is backward-safe through the emitted Avro ``aliases``.
+            # It is forward-safe only when the old field was optional or
+            # defaulted. An old reader can then fill the absent old name.
             forward_safe=_removal_forward_safe(old_field),
         )
     )
@@ -2110,9 +2059,9 @@ def _field_removal_change(
     current_version: str | None,
 ) -> CompatibilityChange:
     """Rate a removed field by its deprecation status."""
-    # Deprecation-aware removal: a field deprecated and past its removal
-    # version is a safe (expected) removal. This applies to every
-    # persisted element, including internal and event-sourced events.
+    # A field deprecated and past its removal version is a safe, expected
+    # removal. This applies to every persisted element, including internal and
+    # event-sourced events.
     deprecated: Any = old_field.get("deprecated")
     classification = _classify_removal(deprecated, current_version)
     forward_safe = _removal_forward_safe(old_field)
@@ -2130,10 +2079,11 @@ def _field_removal_change(
             forward_safe=forward_safe,
         )
 
-    # Breaking (premature/unexpected). State the deprecation facts
-    # rather than asserting the removal is "before its removal version"
-    # — which cannot be known without a removal version and a
-    # current_version (which the `ir diff` CLI does not yet supply).
+    # Past this point the removal is premature or unexpected, so it is breaking.
+    # The message states the deprecation facts and never claims the removal is
+    # "before its removal version". The message could make that claim only with
+    # both a removal version and a current_version. The `ir diff` CLI does not
+    # yet supply current_version.
     message = f"Field '{field_name}' removed from {element_type} '{fqn}'"
     if deprecated:
         removal = deprecated.get("removal")
@@ -2164,8 +2114,8 @@ def _field_delta_change(
     Returns a breaking change, a safe change for a widened Decimal, or
     ``None`` when the delta needs no entry in the report.
     """
-    # The delta holds only the keys that differ; a key left out is equal on
-    # both sides, so comparing the delta alone gives the same answer as
+    # The delta holds only the keys that differ. A key left out is equal on both
+    # sides. Comparing the delta alone therefore gives the same answer as
     # comparing the full fields.
     left = {k: v.get("left") for k, v in field_changes.items()}
     right = {k: v.get("right") for k, v in field_changes.items()}
@@ -2211,7 +2161,6 @@ def _field_change_kind(left: dict[str, Any], right: dict[str, Any]) -> str | Non
 
 
 def _is_breaking_addition(field: dict[str, Any]) -> bool:
-    """Whether adding *field* breaks old payloads: required with no default."""
     return bool(field.get("required", False)) and "default" not in field
 
 
@@ -2233,7 +2182,7 @@ def _classify_decimal_shape(left: dict[str, Any], right: dict[str, Any]) -> str 
 
 
 def _decimal_shape_delta(left: dict[str, Any], right: dict[str, Any]) -> str:
-    """Describe how ``precision`` and ``scale`` differ, e.g. ``precision from 10 to 19``."""
+    """Describe how ``precision`` and ``scale`` differ: ``precision from 10 to 19``."""
 
     def shown(value: Any) -> str:
         return "unset" if value is None else str(value)
@@ -2246,7 +2195,7 @@ def _decimal_shape_delta(left: dict[str, Any], right: dict[str, Any]) -> str:
 
 
 def _content_type_delta(left: dict[str, Any], right: dict[str, Any]) -> str:
-    """Describe how ``content_type`` differs, e.g. ``from 'unset' to 'TierPrice'``."""
+    """Describe how ``content_type`` differs: ``from 'unset' to 'TierPrice'``."""
 
     def shown(value: Any) -> str:
         return "unset" if value is None else str(value)
