@@ -516,7 +516,8 @@ class _Worker:
     def __init__(self, target):
         self.result = None
         self.error = None
-        self._thread = threading.Thread(target=self._run, args=(target,))
+        # A daemon thread lets the test process exit when a deadlock leaves it stuck.
+        self._thread = threading.Thread(target=self._run, args=(target,), daemon=True)
 
     def _run(self, target):
         try:
@@ -615,3 +616,105 @@ class TestTrimInAWorkerThread:
         assert trim.finish() == 1
         new_id = publish.finish()
         assert [entry.dlq_id for entry in broker.dlq_list([DLQ_STREAM])] == [new_id]
+
+
+LOCKED_CALLS = {
+    "publish": lambda adapter: adapter.publish(STREAM, {"n": 1}),
+    "read": lambda adapter: adapter.read(STREAM, GROUP, 1),
+    "ack": lambda adapter: adapter.ack(STREAM, "missing", GROUP),
+    "nack": lambda adapter: adapter.nack(STREAM, "missing", GROUP),
+    "dlq_list": lambda adapter: adapter.dlq_list([DLQ_STREAM]),
+    "dlq_get": lambda adapter: adapter.dlq_get(DLQ_STREAM, "missing"),
+    "dlq_replay": lambda adapter: adapter.dlq_replay(DLQ_STREAM, "missing", STREAM),
+    "dlq_replay_all": lambda adapter: adapter.dlq_replay_all(DLQ_STREAM, STREAM),
+    "dlq_purge": lambda adapter: adapter.dlq_purge(DLQ_STREAM),
+    "dlq_trim": lambda adapter: adapter.dlq_trim(DLQ_STREAM, START),
+    "dlq_depth": lambda adapter: adapter.dlq_depth(DLQ_STREAM),
+    "create_group": lambda adapter: adapter.create_group(STREAM, GROUP),
+    "mark_subscription_owned": lambda adapter: adapter.mark_subscription_owned(
+        STREAM, GROUP
+    ),
+    "consumer_groups": lambda adapter: adapter.consumer_groups(),
+    "clear": lambda adapter: adapter.clear(),
+    "health": lambda adapter: adapter.health(),
+}
+
+
+class TestEveryPublicMethodHoldsTheLock:
+    @pytest.mark.parametrize("name", sorted(LOCKED_CALLS))
+    def test_the_method_waits_for_another_thread_that_holds_the_lock(
+        self, broker, name
+    ):
+        adapter = broker._adapter
+        call = LOCKED_CALLS[name]
+
+        with adapter._lock:
+            worker = _Worker(lambda: call(adapter))
+            worker.start()
+            worker.join(0.2)
+            assert worker._thread.is_alive(), f"{name} ran without the lock"
+
+        worker.finish()
+
+
+class TestANestedCallDoesNotDeadlock:
+    """A locked method that calls another locked method finishes in a worker thread.
+
+    Each scenario runs whole in the worker, because ``read`` always calls
+    ``create_group`` and would deadlock the main thread under a plain lock.
+    """
+
+    @pytest.fixture(autouse=True)
+    def release_a_deadlocked_lock(self, broker):
+        # A deadlocked worker never releases the lock, and the broker's
+        # teardown would then wait on it forever.
+        yield
+        broker._adapter._lock = threading.RLock()
+
+    def test_read_on_a_new_group(self, broker):
+        def scenario():
+            broker.publish(STREAM, {"n": 1})
+            return broker._adapter.read(STREAM, "new_group", 1)
+
+        worker = _Worker(scenario)
+        worker.start()
+
+        [message] = worker.finish()
+        assert message[1] == {"n": 1}
+
+    def test_nack_past_the_retry_limit(self, broker, clock):
+        def scenario():
+            _dead_letter(broker, {"n": 1})
+            return broker.dlq_depth(DLQ_STREAM)
+
+        worker = _Worker(scenario)
+        worker.start()
+
+        assert worker.finish() == 1
+
+    def test_dlq_replay(self, broker, clock):
+        def scenario():
+            _dead_letter(broker, {"n": 1})
+            [entry] = broker.dlq_list([DLQ_STREAM])
+            return broker.dlq_replay(DLQ_STREAM, entry.dlq_id, STREAM)
+
+        worker = _Worker(scenario)
+        worker.start()
+
+        assert worker.finish() is True
+        assert broker.dlq_depth(DLQ_STREAM) == 0
+        assert [message for _id, message in broker._adapter._messages[STREAM]][-1] == {
+            "n": 1
+        }
+
+    def test_dlq_replay_all(self, broker, clock):
+        def scenario():
+            for n in range(2):
+                _dead_letter(broker, {"n": n})
+            return broker.dlq_replay_all(DLQ_STREAM, STREAM)
+
+        worker = _Worker(scenario)
+        worker.start()
+
+        assert worker.finish() == 2
+        assert broker.dlq_depth(DLQ_STREAM) == 0
