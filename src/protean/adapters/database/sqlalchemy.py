@@ -3087,7 +3087,11 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
 
     @override
     def clear(self) -> None:
-        """Delete every row, after rolling back an active Unit of Work."""
+        """Delete every row, after rolling back an active Unit of Work.
+
+        Leaves the tables of a SQL event store that shares this provider. The
+        store's own ``clear()`` empties them.
+        """
         # A leaked Unit of Work can hold row locks from a flushed write. The
         # delete below would block on those locks. The rollback that frees them
         # would never run.
@@ -3102,7 +3106,11 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
                 conn.execute(text("PRAGMA foreign_keys = OFF;"))
 
             for table in self._metadata.sorted_tables:
-                conn.execute(table.delete())
+                # The store's tables are in ``_metadata`` only after a read of
+                # ``metadata``, so deleting their rows here would depend on
+                # whether something read it first.
+                if not table.info.get(_COPIED_TABLE):
+                    conn.execute(table.delete())
 
             if self.database_type == SqliteDatabase.database_type:
                 conn.execute(text("PRAGMA foreign_keys = ON;"))

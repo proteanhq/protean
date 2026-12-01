@@ -116,6 +116,18 @@ class TestSharedStore:
 
         provider.clear()
 
+    def test_clear_after_a_metadata_read_keeps_the_stored_events(self, make_domain):
+        domain = make_domain()
+        store = domain.event_store._require_adapter()
+        provider = provider_adapter(domain, "default")
+        domain.setup_database()
+        store.write_message("account-1", "Opened", {"name": "A"})
+        assert _table_names(provider) >= STORE_TABLES
+
+        provider.clear()
+
+        assert len(store.get_stream_messages("account-1")) == 1
+
     def test_store_tables_take_the_provider_schema(self, make_domain):
         provider = provider_adapter(make_domain(), "default")
 
