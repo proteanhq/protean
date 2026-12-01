@@ -208,6 +208,28 @@ lists which tables it holds.
 The tool does not run the committed migration files. A data migration or a
 backfill written in one of them has to be written again in the tool.
 
+### Keep the schema compatible with the running code
+
+During a rolling deploy, instances of the old release keep serving requests
+after the migration has run. This holds for both
+[Print the SQL and run it by hand](#print-the-sql-and-run-it-by-hand) and
+[Run `protean db upgrade` from the deploy job](#run-protean-db-upgrade-from-the-deploy-job).
+A rename or drop of a column or table breaks the queries of those instances.
+
+The expand-and-contract method avoids this. Expand-and-contract splits one
+incompatible change into compatible steps across several deploys:
+
+1. Add the new column or table as an additive change: nullable, or with a
+   default.
+2. Deploy code that writes the new shape and reads both the old and the new
+   one.
+3. Backfill the data into the new column or table.
+4. Remove the old column or table in a later deploy, once no instance of the
+   old release runs.
+
+The alternative is to stop every instance of the old release before you run a
+migration that the old release cannot read.
+
 ---
 
 ## Adopt migrations on an existing database
