@@ -1,20 +1,11 @@
-"""Base utilities for IR-powered documentation generators.
-
-This module provides shared helpers used by all documentation generators:
-
-- **Mermaid helpers**: escape text for Mermaid diagram labels, wrap output
-  in fenced code blocks.
-- **Name helpers**: shorten fully-qualified names, format field type strings
-  for display.
-"""
+"""Mermaid and naming helpers that the IR documentation generators share."""
 
 from __future__ import annotations
 
 import re
 from typing import Any
 
-# Characters that have syntactic meaning in Mermaid and must be escaped
-# or quoted inside node labels and edge labels.
+# Characters with syntactic meaning in Mermaid node and edge labels.
 _MERMAID_SPECIAL = re.compile(r'([|{}\[\]()<>#"&])')
 
 
@@ -46,13 +37,13 @@ def mermaid_escape(text: str) -> str:
 
 
 def mermaid_fence(body: str, *, title: str = "") -> str:
-    """Wrap *body* in a Markdown fenced code block with ``mermaid`` language tag.
+    r"""Wrap ``body`` in a fenced ``mermaid`` code block.
 
-    An optional *title* is prepended as a Markdown heading before the fence.
+    A non-empty ``title`` goes before the fence as a level-2 Markdown heading.
 
     Examples::
 
-        >>> print(mermaid_fence("graph LR\\n  A --> B"))
+        >>> print(mermaid_fence("graph LR\n  A --> B"))
         ```mermaid
         graph LR
           A --> B
@@ -94,10 +85,7 @@ def short_name(fqn: str) -> str:
 
 
 def module_path(fqn: str) -> str:
-    """Extract the module path from a fully-qualified name.
-
-    Returns everything before the last dot.  If there is no dot the
-    empty string is returned.
+    """Return the part of a fully qualified name before the last dot, or ``""``.
 
     Examples::
 
@@ -163,16 +151,12 @@ def field_type_label(field: dict[str, Any]) -> str:
     if kind == "dict":
         return "Dict"
 
-    # standard / fallback
     type_name: str = field.get("type", "?")
     return type_name
 
 
 def field_summary(field: dict[str, Any]) -> str:
-    """Build a compact summary string for an IR field.
-
-    Combines the type label with key constraints (required, identifier,
-    unique) in a parenthesised suffix.
+    """Return the type label of an IR field, followed by its constraints in parentheses.
 
     Examples::
 
@@ -197,11 +181,10 @@ def field_summary(field: dict[str, Any]) -> str:
 
 
 def mermaid_field_summary(field: dict[str, Any]) -> str:
-    """Build a Mermaid-safe field summary without parentheses.
+    """Return :func:`field_summary` with the constraints in Mermaid generic notation.
 
-    In Mermaid ``classDiagram``, parentheses trigger method parsing.
-    This function uses the generic notation ``~tag~`` (rendered as
-    ``<tag>`` in the diagram) for constraint annotations instead.
+    A Mermaid ``classDiagram`` parses parentheses as a method. The constraints
+    therefore go in ``~tag~``, and the diagram renders it as ``<tag>``.
 
     Examples::
 
@@ -226,11 +209,11 @@ def mermaid_field_summary(field: dict[str, Any]) -> str:
 
 
 def sanitize_mermaid_id(text: str) -> str:
-    """Turn an arbitrary string into a valid Mermaid node identifier.
+    """Return ``text`` as a valid Mermaid node ID.
 
-    Mermaid node IDs must be alphanumeric (plus underscores).  This
-    function replaces dots and other non-word characters with
-    underscores.
+    A Mermaid node ID holds only letters, digits and underscores. Each run of other
+    characters becomes one underscore. Leading and trailing underscores are
+    stripped, and an empty result becomes ``"node"``.
 
     Examples::
 
@@ -243,17 +226,11 @@ def sanitize_mermaid_id(text: str) -> str:
     return sanitized or "node"
 
 
-# ---------------------------------------------------------------------------
-# Type-string → FQN lookup builders
-# ---------------------------------------------------------------------------
-
-
 def build_cmd_type_to_fqn(ir: dict[str, Any]) -> dict[str, str]:
-    """Map command ``__type__`` strings to their fully-qualified names.
+    """Map the ``__type__`` string of each command in the IR to the command's FQN.
 
-    Scans all clusters in the IR and returns a dict that maps each
-    command's type string (e.g. ``"Ordering.PlaceOrder.v1"``) to its
-    FQN (e.g. ``"ecommerce.ordering.PlaceOrder"``).
+    For example, ``"Ordering.PlaceOrder.v1"`` maps to
+    ``"ecommerce.ordering.PlaceOrder"``.
     """
     mapping: dict[str, str] = {}
     for cluster in ir.get("clusters", {}).values():
@@ -265,11 +242,10 @@ def build_cmd_type_to_fqn(ir: dict[str, Any]) -> dict[str, str]:
 
 
 def build_evt_type_to_fqn(ir: dict[str, Any]) -> dict[str, str]:
-    """Map event ``__type__`` strings to their fully-qualified names.
+    """Map the ``__type__`` string of each event in the IR to the event's FQN.
 
-    Scans all clusters in the IR and returns a dict that maps each
-    event's type string (e.g. ``"Ordering.OrderPlaced.v1"``) to its
-    FQN (e.g. ``"ecommerce.ordering.OrderPlaced"``).
+    For example, ``"Ordering.OrderPlaced.v1"`` maps to
+    ``"ecommerce.ordering.OrderPlaced"``.
     """
     mapping: dict[str, str] = {}
     for cluster in ir.get("clusters", {}).values():

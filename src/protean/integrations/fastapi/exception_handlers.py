@@ -1,10 +1,4 @@
-"""Standard exception-to-HTTP-response mappings for Protean FastAPI applications.
-
-When a Protean domain context is active (via ``DomainContextMiddleware``), error
-responses automatically include ``correlation_id`` in the JSON body so that API
-consumers can correlate errors with the originating request without inspecting
-response headers.
-"""
+"""Map Protean exceptions to JSON error responses in a FastAPI app."""
 
 from typing import Any
 
@@ -23,11 +17,10 @@ from protean.utils.globals import g
 
 
 def _get_correlation_id() -> str | None:
-    """Read the active correlation ID from the domain context, if available.
+    """Return the correlation ID of the active domain context, or None without one.
 
-    Prefers ``g.used_correlation_id`` (set by ``CommandProcessor.enrich()``)
-    and falls back to ``g.request_correlation_id`` (set by the middleware).
-    Returns ``None`` when no domain context is active.
+    ``CommandProcessor.enrich()`` sets ``g.used_correlation_id``, and the middleware
+    sets ``g.request_correlation_id``.
     """
     if not has_domain_context():
         return None
@@ -38,7 +31,6 @@ def _get_correlation_id() -> str | None:
 
 
 def _error_body(error: Any, correlation_id: str | None) -> dict[str, Any]:
-    """Build the error response body, including ``correlation_id`` when present."""
     body: dict[str, Any] = {"error": error}
     if correlation_id is not None:
         body["correlation_id"] = correlation_id
@@ -46,12 +38,12 @@ def _error_body(error: Any, correlation_id: str | None) -> dict[str, Any]:
 
 
 def register_exception_handlers(app: FastAPI) -> None:
-    """Register exception handlers that map Protean exceptions to HTTP responses.
+    """Register handlers on ``app`` that turn Protean exceptions into HTTP responses.
 
-    Call this on any FastAPI app to get standard error handling for Protean
-    exceptions.  When a domain context is active, each error response body
-    includes a ``correlation_id`` field matching the ``X-Correlation-ID``
-    response header.
+    An error body carries a ``correlation_id`` when ``DomainContextMiddleware``
+    activated a domain context for the request. The ID matches the
+    ``X-Correlation-ID`` response header, so an API client can match an error to
+    its request without reading the headers.
     """
 
     @app.exception_handler(ValidationError)

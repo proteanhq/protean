@@ -1,22 +1,22 @@
-"""Typed diagnostics and the stable diagnostic-code registry.
+"""Typed diagnostics and the registry of stable diagnostic codes.
 
-This module is the single source of truth for every rule-based diagnostic
-code Protean emits from IR build, ``protean check``, and validation warnings.
-Each code is a stable public identifier: renaming or removing one is a
-breaking change, guarded by the golden code-set snapshot test. Producers
+This module registers every rule-based diagnostic code that Protean emits from
+the IR build, ``protean check`` and validation warnings. Each code is a stable
+public identifier. Renaming or removing one is a breaking change. A test compares
+the codes with a frozen list and fails on such a change. Producers
 (``ir.builder``, ``domain.validation``, ``_deprecation``) reference
-:class:`DiagnosticCode` members instead of bare string literals, and build
-their wire records through :func:`build_diagnostic`, so the code string and
-its metadata live here once and nowhere else.
+:class:`DiagnosticCode` members and never bare string literals. They build their
+wire records through :func:`build_diagnostic`, so each code string and its
+metadata are defined only here.
 
-Out of scope: the ``_errors`` channel emits a diagnostic whose ``code`` is
-the raised exception's class name (``domain.validation``), not a rule code.
-Those dynamic codes are computed, not registered here, and the no-bare-literal
-linter does not flag them.
+The ``_errors`` channel is out of scope. It emits a diagnostic whose ``code`` is
+the raised exception's class name (``domain.validation``) and is no rule code.
+Those codes are computed at run time. The registry never holds them, and the
+no-bare-literal linter does not flag them.
 
-The wire shape is unchanged: :func:`build_diagnostic` returns a plain
-``dict`` with exactly the keys the IR JSON, SARIF, and ``check`` output
-already carry. :class:`Diagnostic` names that shape for type-checking.
+:func:`build_diagnostic` returns a plain ``dict`` with exactly the keys that the
+IR JSON, SARIF and ``check`` output carry. :class:`Diagnostic` names that shape
+for type checking.
 """
 
 from __future__ import annotations
@@ -29,9 +29,8 @@ from typing import Literal, TypedDict
 class DiagnosticCode(StrEnum):
     """Stable identifier for every diagnostic Protean can emit.
 
-    A ``StrEnum`` so a member serializes to its plain code string in JSON and
-    compares equal to that string, while call sites reference the member (never
-    a bare literal).
+    A member serializes to its plain code string in JSON and compares equal to
+    that string. Call sites reference the member and never a bare literal.
     """
 
     ADAPTER_CALL_IN_DOMAIN = "ADAPTER_CALL_IN_DOMAIN"
@@ -92,7 +91,7 @@ class DiagnosticCode(StrEnum):
 
 
 class DiagnosticRule(TypedDict):
-    """The ``rule`` block carried on a diagnostic: why it fires and how to fix it."""
+    """The ``rule`` block on a diagnostic: why it fires and how to fix it."""
 
     rationale: str
     fix: str
@@ -101,10 +100,9 @@ class DiagnosticRule(TypedDict):
 class ResolvingOperationDict(TypedDict):
     """The ``resolving_operation`` block on a diagnostic: the command that clears it.
 
-    ``command`` is the console script to run and ``args`` its fixed arguments:
+    ``command`` is the console script to run and ``args`` its fixed arguments,
     the structured form an agent dispatches directly. ``display`` is the same
-    command rendered as one string for a human to read. ``display`` is for
-    reading, not shell-safe quoting.
+    command as one string for a human to read. It is not quoted for a shell.
     """
 
     command: str
@@ -130,14 +128,15 @@ class Diagnostic(_DiagnosticRequired, total=False):
 
     - ``field``: on a field-scoped diagnostic.
     - ``location``: when the producer passes one.
-    - ``resolving_operation``: for a code that a deterministic ``protean``
-      command clears, as mapped in :data:`REGISTRY`.
-    - ``teaching_skills``: for a code some DX-pack skill declares it teaches
-      (under ``metadata.diagnostic_codes``). It lists the skill names, sorted.
+    - ``resolving_operation``: when :data:`REGISTRY` maps the code to a
+      deterministic ``protean`` command.
+    - ``teaching_skills``: when a DX-pack skill lists the code in its
+      ``metadata.diagnostic_codes`` (the codes it teaches). The key holds the
+      skill names, sorted.
 
     Not every entry in ``ir["diagnostics"]`` has this shape. Custom lint rules
     contribute dicts that require only ``code``, ``element``, ``level`` and
-    ``message``; ``rule`` and ``suggestion`` are optional there.
+    ``message``. In those dicts ``rule`` and ``suggestion`` are optional.
     """
 
     field: str
@@ -150,24 +149,25 @@ class Diagnostic(_DiagnosticRequired, total=False):
 class ResolvingOperation:
     """A deterministic command that clears a diagnostic.
 
-    ``command`` is the console script an agent invokes (e.g.
-    ``"protean-check-staleness"``); ``args`` are the fixed arguments that make it
-    resolve the failure (e.g. ``("--fix",)``). An agent runs ``command`` with
-    ``args`` directly, supplying its own context (``--domain``, ``--dir``); a
-    human reads :meth:`render`.
+    ``command`` is the console script an agent runs (such as
+    ``"protean-check-staleness"``). ``args`` are the fixed arguments that make it
+    resolve the failure (such as ``("--fix",)``). An agent runs ``command``
+    directly with ``args`` and its own context arguments (``--domain``,
+    ``--dir``). A human reads :meth:`render`.
     """
 
     command: str
     args: tuple[str, ...] = ()
 
     def render(self) -> str:
-        """The command as a human would read it: ``command`` and ``args`` joined
-        by spaces. For display only, not shell-quoted."""
+        """Return ``command`` and ``args`` joined by spaces, for a human to read.
+
+        The result is for display only and is not shell-quoted.
+        """
         return " ".join((self.command, *self.args))
 
     def as_wire(self) -> ResolvingOperationDict:
-        """The wire record: structured ``command``/``args`` plus the rendered
-        ``display`` string."""
+        """Return the wire record for a diagnostic's ``resolving_operation``."""
         return {
             "command": self.command,
             "args": list(self.args),
@@ -177,8 +177,9 @@ class ResolvingOperation:
 
 @dataclass(frozen=True)
 class CodeMeta:
-    """Metadata for one diagnostic code, looked up by code and not stored on
-    each diagnostic.
+    """Metadata for one diagnostic code, looked up by code.
+
+    The metadata is not stored on each diagnostic.
 
     Attributes:
         category: The code's category, the same for every emission.
@@ -978,8 +979,9 @@ REGISTRY: dict[DiagnosticCode, CodeMeta] = {
 def resolve(code: DiagnosticCode) -> CodeMeta:
     """Return the registry metadata for ``code``.
 
-    The thin ``_warnings`` channel stores only ``code`` plus per-instance
-    context; callers resolve category/level/rationale/fix through this.
+    The ``_warnings`` channel stores only ``code`` and per-instance context.
+    Callers resolve the category, level, rationale and fix through this
+    function.
     """
     return REGISTRY[code]
 
@@ -987,13 +989,12 @@ def resolve(code: DiagnosticCode) -> CodeMeta:
 def _teaching_skills_for(code: str) -> list[str]:
     """Return the DX-pack skills that teach ``code``, sorted, or ``[]``.
 
-    The DX pack is an optional subsystem that can be stripped from an install,
-    and core IR must not gain a hard dependency on ``protean.dx`` or an import
-    cycle. So the reverse index is reached through a function-local, guarded
-    import. A missing module yields ``[]``. A pack whose data is stripped or
-    unreadable also yields ``[]``, because
-    :func:`protean.dx.pack.diagnostic_code_skills` degrades to an empty index
-    on its own. That function also caches the index.
+    An install can strip the optional DX pack. Core IR must not gain a hard
+    dependency on ``protean.dx`` or an import cycle. The reverse index is
+    therefore reached through a guarded import inside the function. When
+    ``protean.dx.pack`` is missing, the function returns ``[]``. A pack whose
+    data is stripped or unreadable also yields ``[]``. In that case :func:`protean.dx.pack.diagnostic_code_skills`
+    falls back to an empty index on its own. That function also caches the index.
     """
     try:
         from protean.dx.pack import diagnostic_code_skills  # noqa: PLC0415
@@ -1020,6 +1021,9 @@ def build_diagnostic(
     :data:`REGISTRY` entry.
 
     Args:
+        code: The registered code to emit.
+        element: The element the diagnostic is about.
+        message: The text that describes this instance.
         level: Overrides the registry's default severity.
         field: Added as ``field`` when given.
         location: Added as ``location`` when given.
@@ -1029,9 +1033,9 @@ def build_diagnostic(
 
     Returns:
         The diagnostic. ``resolving_operation`` is added when the registry maps
-        the code to a resolving command. ``teaching_skills`` is added when a
-        DX-pack skill declares it teaches the code; it is left out when no
-        skill does or the pack is not installed.
+        the code to a resolving command. ``teaching_skills`` lists the DX-pack
+        skills that teach the code. It is left out when no skill teaches the code
+        or the pack is not installed.
     """
     meta = REGISTRY[code]
     resolved_rationale = rationale if rationale is not None else meta.rationale

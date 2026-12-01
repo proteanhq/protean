@@ -1,105 +1,92 @@
-"""Behavioral facts inside a method body, over a domain's parsed sources.
+"""Collect the calls, attribute accesses and constructions in a method body.
 
-:class:`FactCatalog` is the fourth layer of the ``protean check`` behavioral
-substrate. The three below it turn a domain into parsed trees
-(:class:`~protean.ir.analysis.source_provider.SourceProvider`), a class/method
-index (:class:`~protean.ir.analysis.element_index.ElementIndex`), and a name
-resolver (:class:`~protean.ir.analysis.symbols.SymbolResolver`). This one reads
-a single method body and reports the three fact kinds a behavioral rule needs:
+:class:`FactCatalog` reads one method body through the parsed trees of
+:class:`~protean.ir.analysis.source_provider.SourceProvider`, the class index of
+:class:`~protean.ir.analysis.element_index.ElementIndex` and the name resolver
+:class:`~protean.ir.analysis.symbols.SymbolResolver`. It reports the three kinds
+of fact a behavioral rule of ``protean check`` needs:
 
-- **call facts** — a call site, with the callee's FQN (where it resolves), the
-  keyword field names it passes, and the Protean role of the object it is
-  called on (repository query, ``raise_``, Unit of Work, or unknown);
-- **attribute facts** — an attribute read or an attribute write
-  (``self.total`` versus ``self.status = "x"``), told apart by the ctx the
-  grammar gives the node;
-- **construction facts** — a call whose callee resolves to a registered domain
-  element (``Order(...)``), which is what lets a rule see an aggregate being
-  built.
+- A call fact is a call site. It carries the callee's fully qualified name (FQN)
+  where the name resolves, the keyword field names the call passes, and the
+  Protean role of the object the call is made on: repository query, ``raise_``,
+  Unit of Work, or unknown.
+- An attribute fact is an attribute read or write, such as ``self.total`` or
+  ``self.status = "x"``. The ``ctx`` that the grammar gives the node tells the
+  two apart.
+- A construction fact is a call whose callee resolves to a registered domain
+  element, such as ``Order(...)``. A rule uses it to find where a method builds
+  an aggregate.
 
-Internal API. Nothing here is re-exported from ``protean`` or ``protean.ir``.
+Nothing here is re-exported from ``protean`` or ``protean.ir``.
 
-Scope is this method's own body
--------------------------------
-The walk descends through every expression of the method body — a call nests in
-an argument, a comprehension, an f-string, a boolean chain — because a call-only
-statement walk would miss most of them. It stops at a nested ``def``, ``async
-def``, ``lambda`` or ``class`` scope: a call written inside a nested function is
-a fact of *that* function, not of the method that encloses it, mirroring the
-element index's rule that a method of a nested class is not a method of the
-outer one. That stop is whole-node, so a nested callable's own signature
-(default argument values, decorators, annotations) is dropped with its body,
-even though those expressions run in this method's frame — a rare
-``def inner(x=self.repo.find()): ...`` loses the ``self.repo.find()`` fact. A
-comprehension does not open such a boundary here — its calls are lexically part
-of the method's logic — so the walk descends into it. The method's own signature
-(decorators, default argument values, annotations) is not walked either: those
-execute in the enclosing class body, not in this method.
+The walk descends through every expression of the method body, because a call
+can appear in an argument, a comprehension, an f-string or a boolean chain. A
+walk over call statements alone would miss most of them. The walk stops at a
+nested ``def``, ``async def``, ``lambda`` or ``class``. A call written inside a
+nested function is a fact of that function. The element index uses the same
+rule: a method of a nested class is no method of the outer class. The walk skips
+the whole nested node, including the nested callable's signature (default
+argument values, decorators, annotations). Those expressions run in this
+method's frame, so a rare ``def inner(x=self.repo.find()): ...`` loses the
+``self.repo.find()`` fact. The walk descends into a comprehension, because its
+calls are part of the method's logic. The walk also skips the method's own
+signature (decorators, default argument values, annotations), because those run
+in the enclosing class body.
 
-A call is a construction, or it is a call — not both
-----------------------------------------------------
-A call whose resolved callee names a registered domain element is recorded as a
-:class:`ConstructionFact` and nothing else; every other call is a
-:class:`CallFact`. The two never overlap: a construction is a bare-name or
-dotted-name call on the element itself (no receiver to give a role), and a call
-fact is a method invoked on a receiver. Recording a construction as both would
-force every consumer to dedupe.
+The catalog records a call whose resolved callee names a registered domain
+element as a :class:`ConstructionFact` and nothing else. It records every other
+call as a :class:`CallFact`. A construction calls the element itself by a bare
+or dotted name, so it has no receiver that could carry a role. A call fact
+records a method called on a receiver. Recording a construction as both would
+force every consumer to remove duplicates.
 
-Read versus write is the ctx the grammar gives
-----------------------------------------------
 ``ast.Attribute.ctx`` is ``Store`` for ``self.status = "x"`` and for the target
 of an augmented assignment (``self.count += 1``), ``Del`` for ``del self.x``,
-and ``Load`` for a plain read. A write is ``Store`` or ``Del``; everything else
-is a read. An augmented assignment reads as well as writes, but the grammar
-models its target as a single store node, so it is recorded as a write — which
-is the half a lost-write rule keys on. The attribute that names the method of a
-call (``self._dao.filter`` — the ``filter``) is *not* a data access and yields
-no attribute fact; the receiver it is loaded from (``self._dao``) still does.
+and ``Load`` for a plain read. A write is ``Store`` or ``Del``, and everything
+else is a read. An augmented assignment reads and writes, but the grammar gives
+its target a single store node, so the catalog records a write. The write is the
+half that a lost-write rule checks. The attribute that names the method of a call
+(``filter`` in ``self._dao.filter``) is no data access and yields no attribute
+fact. The receiver it is loaded from (``self._dao``) still yields one.
 
-Two mutations the ctx does *not* surface as a ``self.*`` write, because Python
-loads the outer attribute in both: a subscripted write (``self.items[0] = 5``
-stores into the subscript, so ``items`` is a *read*) and a nested-attribute
-write (``self.a.b = 1`` writes ``b`` with no plain-name receiver, and reads
-``a``). Faithful to the grammar, but a mutation-of-``self`` rule built on this
-must know a write to ``self.items[0]`` or ``self.a.b`` shows here as a read of
-the container, not a write of it.
+The ``ctx`` does not show two kinds of mutation as a ``self.*`` write, because
+Python loads the outer attribute in both. ``self.items[0] = 5`` stores into the
+subscript, so ``items`` is a read. ``self.a.b = 1`` writes ``b`` with no
+plain-name receiver and reads ``a``. For a write to ``self.items[0]`` or
+``self.a.b``, the catalog records only a read of the container. A rule that
+checks mutation of ``self`` must account for this.
 
-Receiver-role resolution is conservative
------------------------------------------
-A call's receiver is classified into a Protean role only when it is statically
-recognizable — ``self``, a name or attribute chain rooted at ``self`` or at a
-name the resolver knows (a module-level name, or one a method-local import binds
-earlier in the method), or a construction. A receiver rooted at a
-plain local variable (``repo = ...; repo.filter(...)``) needs dataflow to know
-what it holds, which the separate layer in :mod:`protean.ir.analysis.dataflow`
-answers, so here it is left :attr:`ReceiverRole.UNKNOWN` rather than guessed. Recognition is by the known
-method-name surface plus a recognizable receiver, never by proving a receiver
-"is a repository" by type — that is what keeps every verdict reproducible. The
-cost is precision, not soundness: a self-rooted call to a method that happens to
-share a name with the repository surface (``self.items.add(...)``) is tagged
-``REPOSITORY_QUERY`` here, and a later layer with type or dataflow information
+The catalog gives a call's receiver a Protean role only when the receiver is
+recognizable from source: ``self``, a name or attribute chain rooted at ``self``
+or at a name the resolver knows, or a construction. A name the resolver knows is
+a module-level name, or one that a method-local import binds earlier in the
+method. A receiver rooted at a plain local variable (``repo = ...;
+repo.filter(...)``) needs dataflow to know its value. The dataflow layer in
+:mod:`protean.ir.analysis.dataflow` answers that question. Here the role stays
+:attr:`ReceiverRole.UNKNOWN`. The catalog matches the known method names on a
+recognizable receiver. It never proves by type that a receiver is a repository,
+which keeps every verdict reproducible. The cost of this is precision, and
+soundness is unchanged. A call rooted at ``self`` to a method that shares a name
+with the repository surface (``self.items.add(...)``) is tagged
+``REPOSITORY_QUERY`` here. A later layer with type or dataflow information
 narrows it.
 
-Skip, never guess
------------------
-A ``**kwargs`` double-star in a call marks the call as having dynamic keywords
-and contributes no field name — a fabricated ``status`` feeds a downstream false
-positive and a miss does not. A field name reached only through ``getattr`` or a
-computed string is likewise absent. A ``Q(field=...)`` written inline in a query
-call contributes ``field``; a ``Q`` held in a variable, or one composed with
-``&``/``|``, is not statically a field set and contributes nothing.
+A ``**kwargs`` argument marks the call as having dynamic keywords and adds no
+field name. An invented ``status`` field would cause a false positive
+downstream, and a missing one causes only a miss. A field name reached only
+through ``getattr`` or a computed string is absent too. A ``Q(field=...)``
+written inline in a query call adds ``field``. A ``Q`` held in a variable, or
+combined with ``&`` or ``|``, is no static field set and adds nothing.
 
-Contracts
----------
-- **Fail open.** A method whose module has no source, or a node the resolver
-  cannot place, yields empty facts, never a raise.
-- **Analysis is of source as written.** Facts are read from the AST, not from
-  what would run, which is what makes them reproducible.
-- **Deterministic.** Facts are emitted in source order and the public accessors
-  sort them by ``(line, col)``, so two catalogs over the same source produce the
-  same facts in the same order.
-- **Single-threaded.** One catalog per build, sharing that build's provider,
-  index, and resolver; give each thread its own, as with the other layers.
+- A method whose module has no source, or a node the resolver cannot place,
+  yields empty facts and never raises.
+- Facts come from the source as written in the AST, which makes them
+  reproducible.
+- Facts are collected in source order, and the public accessors sort them by
+  ``(line, col)``. Two catalogs over the same source return the same facts in
+  the same order.
+- One catalog serves one build and shares that build's provider, index and
+  resolver. Give each thread its own catalog, as with the other layers.
 """
 
 from __future__ import annotations
@@ -122,32 +109,32 @@ if TYPE_CHECKING:
     from protean.domain import Domain
 
 #: The FQN of a repository/DAO query method the receiver-role rule recognizes.
-#: ``add``/``get`` are the repository surface (``repository.py``), ``find``/
-#: ``find_by`` its query helpers, ``filter``/``exclude`` the ``QuerySet``
-#: surface (``queryset.py``). Matching is by this name plus a recognizable
-#: receiver, never by the receiver's type.
+#: ``add`` and ``get`` are the repository surface (``repository.py``), ``find``
+#: and ``find_by`` its query helpers, and ``filter`` and ``exclude`` the
+#: ``QuerySet`` surface (``queryset.py``). Matching uses this name plus a
+#: recognizable receiver, and never the receiver's type.
 _QUERY_METHODS = frozenset({"add", "get", "find_by", "find", "filter", "exclude"})
 
-#: The method name Protean raises a domain event through (``self.raise_(...)``,
-#: on both aggregates and entities). Public because the builder matches on it
-#: too, when deriving ``raises`` edges; one name, one definition.
+#: Method through which an aggregate or an entity raises a domain event
+#: (``self.raise_(...)``). It is public because the IR builder also matches on it
+#: to derive ``raises`` edges.
 RAISE_METHOD = "raise_"
 
-#: The FQN of the Unit of Work, so a call on a recognizable Unit-of-Work
-#: receiver is tagged even before dataflow lands.
+#: Lets the catalog tag a call on a recognizable Unit of Work receiver without
+#: dataflow.
 _UNIT_OF_WORK_FQN = "protean.core.unit_of_work.UnitOfWork"
 
-#: The FQN of ``Q``, whose inline ``Q(field=...)`` form names query fields.
+#: The inline ``Q(field=...)`` form names query fields.
 _Q_FQN = "protean.utils.query.Q"
 
 
 class ReceiverRole(StrEnum):
-    """The Protean role of the object a call is made on.
+    """Protean role of the object a call is made on.
 
-    A call carries exactly one role. :attr:`UNKNOWN` is the single "not
-    statically determinable" answer: a receiver that is a plain local variable,
-    a computed expression, or a recognizable receiver whose method names none of
-    the known surfaces.
+    A call carries exactly one role. :attr:`UNKNOWN` is the single answer for a
+    receiver whose role the source does not show: a plain local variable, a
+    computed expression, or a recognizable receiver whose method name matches
+    none of the known surfaces.
     """
 
     REPOSITORY_QUERY = "REPOSITORY_QUERY"
@@ -158,11 +145,11 @@ class ReceiverRole(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class SourceLocation:
-    """Where a fact is, as ``path:line:col``.
+    """Position of a fact in source.
 
     ``path`` is the file the tree was read from, or ``None`` when the provider
-    has no origin for the module. ``line`` and ``col`` are the node's own
-    1-based line and 0-based column, straight from the AST.
+    has no origin for the module. ``line`` is the node's 1-based line and ``col``
+    its 0-based column, as the AST gives them.
     """
 
     path: str | None
@@ -174,23 +161,23 @@ class SourceLocation:
 class CallFact:
     """A call site that is not a domain-element construction."""
 
-    #: The callee's fully-qualified name, or ``None`` where it does not resolve
-    #: (a method on a receiver whose root is not a resolvable name).
+    #: Fully qualified name of the callee, or ``None`` when it does not resolve.
+    #: A method on a receiver whose root is not a resolvable name does not
+    #: resolve.
     callee_fqn: str | None
-    #: The trailing name of the callee — the method name for ``x.method(...)``,
-    #: the function name for ``func(...)`` — or ``None`` for a computed callee.
+    #: Last name of the callee, such as ``method`` in ``x.method(...)`` and
+    #: ``func`` in ``func(...)``, or ``None`` for a computed callee.
     method: str | None
-    #: The FQN the receiver resolves to, or ``None``. Present only when the
-    #: whole receiver chain resolves; ``self``-rooted receivers do not.
+    #: FQN the receiver resolves to, or ``None``. It is set only when the whole
+    #: receiver chain resolves, so a receiver rooted at ``self`` has none.
     receiver_fqn: str | None
-    #: The Protean role of the receiver.
     receiver_role: ReceiverRole
-    #: The keyword field names the call passes, in source order, plus any names
-    #: from an inline ``Q(field=...)`` in a query call. A ``**kwargs`` star
-    #: contributes none.
+    #: Keyword field names the call passes, in source order, plus the names from
+    #: an inline ``Q(field=...)`` in a query call. A ``**kwargs`` argument adds
+    #: none.
     field_names: tuple[str, ...]
-    #: Whether the call passes a ``**kwargs`` double-star, so a consumer knows
-    #: the field set is not exhaustive.
+    #: Whether the call passes a ``**kwargs`` argument. When it does, the field
+    #: set may be incomplete.
     dynamic_kwargs: bool
     location: SourceLocation
 
@@ -201,18 +188,19 @@ class CallFact:
 
 @dataclass(frozen=True, slots=True)
 class AttributeFact:
-    """An attribute read or write on some receiver."""
+    """An attribute read or write on a receiver."""
 
-    #: The attribute name (``status`` for ``self.status``).
+    #: Attribute name, such as ``status`` for ``self.status``.
     name: str
-    #: The receiver's name when it is a plain name (``self`` for ``self.x``), or
-    #: ``None`` when the receiver is a more complex expression.
+    #: Receiver name when the receiver is a plain name (``self`` for ``self.x``),
+    #: or ``None`` for a more complex expression.
     receiver: str | None
     #: ``True`` for a store or delete, ``False`` for a load.
     is_write: bool
-    #: ``True`` for a ``del`` of the attribute. :attr:`is_write` covers these
-    #: too, so a rule that reads a write as "a value was put here" must exclude
-    #: them: ``del record.city`` unbinds the attribute, it does not fill it.
+    #: ``True`` for a ``del`` of the attribute. :attr:`is_write` is also ``True``
+    #: for a delete. A rule that reads a write as "a value was put here" must
+    #: exclude deletes, because ``del record.city`` unbinds the attribute and puts
+    #: no value in it.
     is_delete: bool
     location: SourceLocation
 
@@ -229,17 +217,17 @@ class AttributeFact:
 class ConstructionFact:
     """A call whose callee resolves to a registered domain element."""
 
-    #: The constructed element's fully-qualified name.
+    #: Fully qualified name of the constructed element.
     fqn: str
-    #: The keyword field names passed to the constructor, in source order.
+    #: Keyword field names passed to the constructor, in source order.
     field_names: tuple[str, ...]
-    #: Whether the construction passes a ``**kwargs`` double-star.
+    #: Whether the construction passes a ``**kwargs`` argument.
     dynamic_kwargs: bool
     #: Whether the construction passes a positional argument. A domain element
-    #: reads one as a template mapping (``Projection(data, key=...)``) whose
-    #: keys are filled in alongside the keywords, and those keys are not visible
-    #: here. A rule that reads :attr:`field_names` as the complete field set has
-    #: to treat this the way it treats :attr:`dynamic_kwargs`.
+    #: reads it as a template mapping (``Projection(data, key=...)``) and fills
+    #: in its keys with the keywords. Those keys are not visible here. A rule
+    #: that reads :attr:`field_names` as the complete field set must treat this
+    #: flag as it treats :attr:`dynamic_kwargs`.
     positional_template: bool
     location: SourceLocation
 
@@ -252,8 +240,8 @@ class ConstructionFact:
 class MethodFacts:
     """Every fact of one method body, split by kind.
 
-    Each tuple is sorted by ``(line, col)``, so two catalogs over the same
-    source produce the same facts in the same order.
+    Each tuple is sorted by ``(line, col)``, so two catalogs over the same source
+    return the same facts in the same order.
     """
 
     calls: tuple[CallFact, ...]
@@ -261,18 +249,26 @@ class MethodFacts:
     constructions: tuple[ConstructionFact, ...]
 
 
-#: The empty result a fail-open path returns, shared so every such path returns
-#: an equal (and cheap) value.
+#: Empty result for every fail-open path. Every such path returns this one
+#: instance, so the results compare equal and no new object is built.
 _NO_FACTS = MethodFacts((), (), ())
 
 
 class FactCatalog:
     """Catalog the behavioral facts of a domain's method bodies.
 
-    One catalog per :class:`~protean.ir.builder.IRBuilder`, sharing that
-    builder's provider, index, and resolver so a module a rule already read is
-    not parsed again. Facts for a method are computed on first request and
-    cached, so a build whose rules never ask pays nothing.
+    The catalog computes a method's facts on the first request and caches them.
+    A build whose rules never ask does no work.
+
+    Args:
+        domain: Domain whose sources the catalog reads.
+        provider: Source provider shared with the
+            :class:`~protean.ir.builder.IRBuilder`, so a module a rule already
+            read is not parsed again. Defaults to a new provider for ``domain``.
+        index: Element index shared with the ``IRBuilder``. Defaults to a new
+            index over ``provider``.
+        resolver: Symbol resolver shared with the ``IRBuilder``. Defaults to a
+            new resolver over ``provider``.
     """
 
     def __init__(
@@ -290,20 +286,17 @@ class FactCatalog:
         self._resolver = (
             resolver if resolver is not None else SymbolResolver(domain, self._provider)
         )
-        # (module, id(node)) -> its facts. Node identity is stable: the trees
-        # are the provider's, held for its lifetime and shared with every layer.
+        # Node identity is stable as a key, because the provider holds the trees
+        # for its lifetime and shares them with every layer.
         self._cache: dict[tuple[str, int], MethodFacts] = {}
 
-    # ------------------------------------------------------------------
-    # Access
-    # ------------------------------------------------------------------
-
     def method_facts(self, module: str, method: FunctionNode) -> MethodFacts:
-        """The facts of one method body, computed once and cached.
+        """Return the facts of one method body, computed once and cached.
 
-        ``module`` is the name the method's tree is cached under, used to
-        resolve names and to locate the source file. A method whose module has
-        no origin still yields facts; their locations simply carry no path.
+        ``module`` is the name the provider caches the method's tree under. The
+        catalog uses it to resolve names and to find the source file. A method
+        whose module has no origin still yields facts, and their locations carry
+        no path.
         """
         key = (module, id(method))
         facts = self._cache.get(key)
@@ -313,12 +306,12 @@ class FactCatalog:
         return facts
 
     def element_facts(self, cls: type) -> dict[str, MethodFacts]:
-        """Every method of a registered element, name -> its facts.
+        """Return the facts of each method of a registered element, by method name.
 
-        Resolves ``cls`` through the shared index, so an element whose source is
-        unavailable or ambiguous yields an empty mapping (fail open). The
-        methods are those written in the class body, in name order, matching the
-        index; a nested class's methods are not among them.
+        The catalog resolves ``cls`` through the shared index. An element whose
+        source is unavailable or ambiguous returns an empty dict. The methods are
+        those written in the class body, in name order as in the index. The
+        methods of a nested class are left out.
         """
         entry = self._index.element_class_entry(cls)
         if entry is None:
@@ -328,19 +321,14 @@ class FactCatalog:
             for method in entry.methods
         }
 
-    # ------------------------------------------------------------------
-    # Collection
-    # ------------------------------------------------------------------
-
     def _collect(self, module: str, method: FunctionNode) -> MethodFacts:
-        """Walk a method body and gather its three fact kinds."""
         path = self._provider.origin(module)
         calls: list[CallFact] = []
         attributes: list[AttributeFact] = []
         constructions: list[ConstructionFact] = []
-        # Every resolution in this method reads the method's own imports before
-        # the module table. The scope walk is iterative, so it needs no share of
-        # the recursion guard below.
+        # The scope resolves each name from the method's own imports first, then
+        # from the module table. Building the scope is iterative, so the
+        # recursion guard below need not cover it.
         scope = self._resolver.method_scope(module, method)
 
         walker = _FactWalker(
@@ -354,10 +342,11 @@ class FactCatalog:
             for statement in method.body:
                 walker._visit(statement, False)
         except RecursionError:
-            # A method that parses but nests expressions deeper than the
-            # interpreter's stack (a pathological attribute or operator chain)
-            # must not raise out of a fail-open catalog. Drop to no facts rather
-            # than emit a partial, order-dependent set.
+            # A method can parse and still nest expressions past the
+            # interpreter's stack limit, as in a deeply nested attribute or
+            # operator chain. A fail-open catalog must not raise for it. A
+            # partial fact set would depend on walk order, so the catalog returns
+            # no facts.
             return _NO_FACTS
 
         return MethodFacts(
@@ -374,7 +363,7 @@ class FactCatalog:
         calls: list[CallFact],
         constructions: list[ConstructionFact],
     ) -> None:
-        """Record a call as a construction or a call fact, never both."""
+        """Record a call as a construction fact or a call fact, never both."""
         location = _location(path, node)
         callee_fqn = scope.resolve(node.func)
         method = _callee_name(node.func)
@@ -389,10 +378,10 @@ class FactCatalog:
             return
 
         role, receiver_fqn = self._receiver_role(scope, node.func, method)
-        # Field extraction follows the method-name surface, not the receiver
-        # role: a query call names the same fields whether or not its receiver
-        # could be tied to a repository, so a variable-held ``repo.find(Q(...))``
-        # reports its fields as consistently as a recognized one does.
+        # The method name decides field extraction, and the receiver role does
+        # not. A query call names the same fields whether or not the catalog ties
+        # its receiver to a repository. ``repo.find(Q(...))`` on a local variable
+        # therefore reports its fields as a recognized receiver does.
         field_names, dynamic = self._call_fields(scope, node, method in _QUERY_METHODS)
         calls.append(
             CallFact(
@@ -407,7 +396,6 @@ class FactCatalog:
         )
 
     def _attribute_fact(self, path: str | None, node: ast.Attribute) -> AttributeFact:
-        """Build an attribute read/write fact from an ``ast.Attribute`` node."""
         receiver = node.value.id if isinstance(node.value, ast.Name) else None
         is_delete = isinstance(node.ctx, ast.Del)
         is_write = is_delete or isinstance(node.ctx, ast.Store)
@@ -415,19 +403,15 @@ class FactCatalog:
             node.attr, receiver, is_write, is_delete, _location(path, node)
         )
 
-    # ------------------------------------------------------------------
-    # Receiver role
-    # ------------------------------------------------------------------
-
     def _receiver_role(
         self, scope: MethodScope, func: ast.expr, method: str | None
     ) -> tuple[ReceiverRole, str | None]:
-        """Classify the receiver of a call, and report the FQN it resolves to.
+        """Classify the receiver of a call and return the FQN it resolves to.
 
-        A bare-name call (``Order(...)``, ``helper(...)``) has no receiver, so
-        it is :attr:`ReceiverRole.UNKNOWN`. Otherwise the receiver is the object
-        the method is called on; it is classified only when statically
-        recognizable, and left unknown when it is a plain variable.
+        A bare-name call (``Order(...)``, ``helper(...)``) has no receiver, so its
+        role is :attr:`ReceiverRole.UNKNOWN`. Otherwise the receiver is the object
+        the method is called on. The catalog classifies it only when the source
+        makes it recognizable. A plain variable stays unknown.
         """
         if not isinstance(func, ast.Attribute):
             return ReceiverRole.UNKNOWN, None
@@ -448,15 +432,20 @@ class FactCatalog:
     def _receiver_recognized(
         self, scope: MethodScope, receiver: ast.expr, receiver_fqn: str | None
     ) -> bool:
-        """Whether a receiver is statically recognizable, not a plain variable.
+        """Return whether the source makes a receiver recognizable.
 
-        Recognizable: the whole chain resolves, through a module-level name or
-        one a method-local import bound earlier in the body; or it is a
-        name/attribute chain rooted at ``self``; or it is a construction of a domain element or the Unit of Work
-        (``UnitOfWork().commit()``). A chain rooted at a local variable (``repo``,
-        ``repo.query``) is not — that needs dataflow — and neither is an
-        arbitrary call result (``get_repo().filter(...)``), which is less
-        knowable than a variable, not more.
+        A receiver is recognizable in three cases:
+
+        - The whole chain resolves, through a module-level name or a name that a
+          method-local import bound earlier in the body.
+        - The receiver is a name or attribute chain rooted at ``self``.
+        - The receiver constructs a domain element or the Unit of Work
+          (``UnitOfWork().commit()``).
+
+        A chain rooted at a local variable (``repo``, ``repo.query``) needs
+        dataflow and is not recognizable. An arbitrary call result
+        (``get_repo().filter(...)``) is not recognizable either. It tells less
+        about the receiver than a variable does.
         """
         if receiver_fqn is not None:
             return True
@@ -465,10 +454,8 @@ class FactCatalog:
             # A chain whose root the scope knows has already resolved above, so
             # only ``self`` is left to recognize here.
             return root == "self"
-        # A construction receiver has no name root, but only a construction of a
-        # domain element or the Unit of Work is recognizable — an arbitrary call
-        # result (``get_repo().filter(...)``) is *less* knowable than a plain
-        # variable, so it must stay unknown, not be waved through as a query.
+        # A receiver that is a call has no root name. An arbitrary call result
+        # stays unknown and is never tagged as a query.
         if isinstance(receiver, ast.Call):
             callee = scope.resolve(receiver.func)
             return callee is not None and (
@@ -479,11 +466,10 @@ class FactCatalog:
     def _is_unit_of_work(
         self, scope: MethodScope, receiver: ast.expr, receiver_fqn: str | None
     ) -> bool:
-        """Whether a recognized receiver is the Unit of Work.
+        """Return whether a recognized receiver is the Unit of Work.
 
-        Either it resolves to the Unit-of-Work FQN, or it is an inline
-        ``UnitOfWork()`` construction. A ``uow`` bound to a local variable is not
-        recognized here and never reaches this check.
+        A ``uow`` held in a local variable fails recognition and never reaches
+        this check.
         """
         if receiver_fqn == _UNIT_OF_WORK_FQN:
             return True
@@ -491,19 +477,15 @@ class FactCatalog:
             return scope.resolve(receiver.func) == _UNIT_OF_WORK_FQN
         return False
 
-    # ------------------------------------------------------------------
-    # Field names
-    # ------------------------------------------------------------------
-
     def _call_fields(
         self, scope: MethodScope, node: ast.Call, include_q: bool
     ) -> tuple[tuple[str, ...], bool]:
-        """Field names a call passes: its keywords, plus inline ``Q`` fields.
+        """Return the field names a call passes and whether it passes ``**kwargs``.
 
-        ``include_q`` is set for a query-surface call (``find``/``filter``/...),
-        where a positional ``Q(field=...)`` names a query field. A ``Q`` held in
-        a variable, or composed with ``&``/``|``, is not an ``ast.Call`` on
-        ``Q`` and adds nothing.
+        A caller sets ``include_q`` for a call on the query surface (``find``,
+        ``filter`` and the rest), where a positional ``Q(field=...)`` names a
+        query field. A ``Q`` held in a variable, or combined with ``&`` or ``|``,
+        adds nothing, because it is no ``ast.Call`` on ``Q``.
         """
         names, dynamic = _keyword_fields(node)
         if not include_q:
@@ -523,11 +505,15 @@ class FactCatalog:
 
 
 class _FactWalker:
-    """Walk the expressions of one method body, gathering its facts.
+    """Walk the expressions of one method body and collect its facts.
 
-    Calls go to ``record_call``; attribute reads and writes are built by
-    ``attribute_fact`` and appended to ``attributes``. The walk stops at a
-    nested function, lambda or class, whose facts are its own.
+    The walk stops at a nested function, lambda or class, whose facts belong to
+    that scope.
+
+    Args:
+        record_call: Receives each call node.
+        attribute_fact: Builds the fact for an attribute read or write.
+        attributes: List the walker appends each attribute fact to.
     """
 
     def __init__(
@@ -542,13 +528,13 @@ class _FactWalker:
 
     def _visit(self, node: ast.AST, is_callee: bool) -> None:
         if isinstance(node, NESTED_SCOPES):
-            # A fact inside a nested function/lambda/class belongs to it,
-            # not to the method being cataloged.
+            # A fact inside a nested function, lambda or class belongs to that
+            # scope.
             return
         if isinstance(node, ast.Call):
             self._record_call(node)
-            # The callee names the method, not a data access; its receiver
-            # and the argument expressions still carry facts of their own.
+            # The callee names a method and is no data access. Its receiver and
+            # the arguments still carry their own facts.
             self._visit(node.func, True)
             for arg in node.args:
                 self._visit(arg, False)
@@ -564,17 +550,11 @@ class _FactWalker:
             self._visit(child, False)
 
 
-# ----------------------------------------------------------------------
-# Module-level helpers
-# ----------------------------------------------------------------------
-
-
 def _keyword_fields(node: ast.Call) -> tuple[tuple[str, ...], bool]:
-    """The keyword field names of a call, and whether it has a ``**kwargs`` star.
+    """Return the keyword field names of a call and whether it passes ``**kwargs``.
 
-    A keyword with a name (``status=...``) contributes that name; a double-star
-    keyword (``**filters``) has no name and instead marks the call dynamic, so a
-    field set is never fabricated for it.
+    A ``**filters`` argument has no name and marks the call dynamic, so no field
+    set is invented for it.
     """
     names: list[str] = []
     dynamic = False
@@ -587,11 +567,7 @@ def _keyword_fields(node: ast.Call) -> tuple[tuple[str, ...], bool]:
 
 
 def _callee_name(func: ast.expr) -> str | None:
-    """The trailing name of a callee — its method or function name — or ``None``.
-
-    ``x.method(...)`` gives ``method``, ``func(...)`` gives ``func``; a computed
-    callee (a call result, a subscript) gives ``None``.
-    """
+    """Return the method or function name of a callee, or ``None`` when computed."""
     if isinstance(func, ast.Attribute):
         return func.attr
     if isinstance(func, ast.Name):
@@ -600,11 +576,10 @@ def _callee_name(func: ast.expr) -> str | None:
 
 
 def _root_name(node: ast.expr) -> str | None:
-    """The base name of a name or attribute chain, or ``None``.
+    """Return the base name of a name or attribute chain, or ``None``.
 
-    ``self`` -> ``self``, ``self._dao`` -> ``self``, ``a.b.c`` -> ``a``.
-    Anything whose base is not a plain name (a call result, a subscript) is
-    ``None``.
+    The base of ``self._dao`` is ``self``. For a chain whose base is not a plain
+    name, such as a call result or a subscript, the function returns ``None``.
     """
     while isinstance(node, ast.Attribute):
         node = node.value
@@ -612,7 +587,6 @@ def _root_name(node: ast.expr) -> str | None:
 
 
 def _location(path: str | None, node: ast.AST) -> SourceLocation:
-    """The source location of a node, path included."""
     return SourceLocation(
         path, getattr(node, "lineno", 0), getattr(node, "col_offset", 0)
     )
@@ -621,5 +595,4 @@ def _location(path: str | None, node: ast.AST) -> SourceLocation:
 def _position(
     fact: CallFact | AttributeFact | ConstructionFact,
 ) -> tuple[int, int]:
-    """The ``(line, col)`` sort key that orders facts deterministically."""
     return (fact.location.line, fact.location.col)

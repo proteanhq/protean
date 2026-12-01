@@ -1,7 +1,7 @@
-"""Protean Intermediate Representation (IR) schema and utilities.
+"""Schema and helpers for the Intermediate Representation (IR) of a domain.
 
-The IR captures the topology of a Protean domain model -- what elements exist,
-their shape, and how they connect -- in a portable JSON format.
+The IR records in a portable JSON format which elements a domain model has, their
+shape, and how they connect.
 """
 
 from __future__ import annotations
@@ -39,14 +39,14 @@ EXAMPLES_DIR = _IR_DIR / "examples"
 
 
 def load_schema() -> dict[str, Any]:
-    """Load and return the IR JSON Schema as a Python dict."""
-    # json.loads is untyped (returns Any); annotate the local to hold the
-    # declared return type.
+    """Return the IR JSON Schema."""
+    # ``json.loads`` is untyped and returns ``Any``, so the annotated local holds
+    # the declared return type.
     schema: dict[str, Any] = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
     return schema
 
 
-# Deferred imports to avoid circular dependencies
+# ``__getattr__`` imports each name on first access to avoid circular imports.
 def __getattr__(name: str) -> Any:
     if name == "IRBuilder":
         from protean.ir.builder import IRBuilder  # noqa: PLC0415

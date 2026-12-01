@@ -1,4 +1,4 @@
-"""FastAPI integration utilities for Protean."""
+"""Helpers that connect a FastAPI app to a Protean domain."""
 
 try:
     from .exception_handlers import register_exception_handlers
@@ -6,11 +6,11 @@ try:
     from .middleware import DomainContextMiddleware
     from .telemetry import instrument_app
 except ImportError as exc:
-    # These submodules import only fastapi (which pulls starlette). fastapi ships
-    # in the optional protean[server] extra, so translate a genuinely-absent
-    # fastapi into an install hint. Test importability with find_spec, not
-    # exc.name: an ImportError from a fastapi that IS installed but broken names
-    # "fastapi" too, and we must not tell the user to install what they have.
+    # These submodules import only fastapi, which pulls in starlette. The optional
+    # protean[server] extra ships fastapi, so an absent fastapi gets an install
+    # hint. A broken fastapi install also raises an ImportError that names
+    # "fastapi". The find_spec check re-raises the original error when fastapi is
+    # installed. A user who has fastapi never gets a hint to install it.
     from importlib.util import find_spec
 
     if find_spec("fastapi") is not None:

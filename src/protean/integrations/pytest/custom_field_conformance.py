@@ -1,22 +1,4 @@
-"""Custom-field conformance harness.
-
-A reusable check a ``Custom``-built field runs against itself. Import
-``run_custom_field_conformance``, hand it a ``Custom(...)`` field plus a raw
-value that should parse, the value it should parse to, and a raw value that
-should be rejected. The harness declares a throwaway aggregate carrying the
-field, then asserts the whole custom-field contract holds:
-
-- the outcome of each validation stage (a missing value resolves to the
-  default, or to ``None``; the cast parses a raw value into the type and
-  rejects one it cannot parse),
-- the ``ResolvedField`` reflection an adapter reads (``required`` and a
-  JSON-serializable ``as_dict``),
-- a serialize, persist, reload, and event-replay round-trip.
-
-It builds its own in-memory domain, so a third party needs nothing from
-Protean's own test tree to run it. This mirrors the adapter conformance harness
-in ``protean.integrations.pytest.adapter_conformance``.
-"""
+"""Conformance check for a field built with ``Custom``."""
 
 from __future__ import annotations
 
@@ -38,17 +20,34 @@ def run_custom_field_conformance(
     expected: Any,
     invalid_input: Any,
 ) -> None:
-    """Assert a ``Custom`` field honours the custom-field contract.
+    """Assert that a ``Custom`` field honours the custom-field contract.
 
-    ``field`` is the ``Custom(...)`` field under test. It is typed ``Any``
-    because a type checker sees ``Custom(Color)`` as ``Color``, not as the
-    declaration object it is at runtime; the guards below check the real object.
-    ``valid_input`` is a raw value the field should parse; ``expected`` is what
-    it should parse to (compared with ``==``, so the custom type needs a
-    meaningful ``__eq__``). ``invalid_input`` is a raw value the field should
-    reject.
+    The harness declares a throwaway aggregate that carries the field. It then
+    asserts each part of the contract:
 
-    Raises ``AssertionError`` on any contract violation.
+    - Each validation stage. A missing value resolves to the default, or to
+      ``None``. The cast parses a raw value into the type and rejects one it
+      cannot parse.
+    - The ``ResolvedField`` reflection that an adapter reads: ``required`` and a
+      JSON-serializable ``as_dict``.
+    - A serialize, persist, reload and event-replay round trip.
+
+    The harness builds its own in-memory domain, so a third party needs nothing
+    from Protean's own test tree to run it. It mirrors the adapter conformance
+    harness in ``protean.integrations.pytest.adapter_conformance``.
+
+    Args:
+        field: A field built with ``Custom(...)``. A type checker sees
+            ``Custom(Color)`` as ``Color``. At runtime the field is a declaration
+            object. The hint is therefore ``Any``. The function checks the type
+            of the real object at runtime.
+        valid_input: A raw value the field should parse.
+        expected: The value ``valid_input`` should parse to. The check compares
+            with ``==``, so the custom type needs a meaningful ``__eq__``.
+        invalid_input: A raw value the field should reject.
+
+    Raises:
+        AssertionError: The field breaks the custom-field contract.
     """
     if not isinstance(field, FieldSpec):
         raise TypeError(
@@ -67,8 +66,8 @@ def run_custom_field_conformance(
     domain = Domain(name="CustomFieldConformance")
     domain.config["event_processing"] = "sync"
 
-    # A throwaway aggregate carrying only the field under test (plus the
-    # auto-generated id). Assignment style so ``resolve_fieldspecs`` collects it.
+    # Besides the generated id, the aggregate carries only the field under test.
+    # The assignment style lets ``resolve_fieldspecs`` collect the field.
     subject = type(
         "CustomFieldConformanceSubject",
         (BaseAggregate,),
@@ -86,7 +85,6 @@ def run_custom_field_conformance(
 
 
 def _assert_cast(subject: Any, valid_input: Any, expected: Any) -> None:
-    """The cast parses a raw value into the field's type."""
     instance = subject(sample=valid_input)
     assert instance.sample == expected, (
         f"casting {valid_input!r} produced {instance.sample!r}, expected {expected!r}"
@@ -94,7 +92,6 @@ def _assert_cast(subject: Any, valid_input: Any, expected: Any) -> None:
 
 
 def _assert_rejects_invalid(subject: Any, invalid_input: Any) -> None:
-    """A raw value the cast cannot parse is rejected as a ValidationError."""
     try:
         subject(sample=invalid_input)
     except ValidationError:
@@ -105,11 +102,12 @@ def _assert_rejects_invalid(subject: Any, invalid_input: Any) -> None:
 
 
 def _assert_empty_handling(subject: Any, field: FieldSpec) -> None:
-    """Empty short-circuits before the cast.
+    """Assert that an empty value short-circuits before the cast.
 
-    A required field rejects a missing value. An optional field left unset falls
-    back to its declared default, or to ``None`` when it has none; either way the
-    parser is not asked to make an instance out of nothing.
+    A required field rejects a missing value with a ``ValidationError``. An
+    optional field left unset takes its declared default. With no default, it
+    takes ``None``. In both cases the field never calls the parser on a missing
+    value.
     """
     if field.required:
         try:
@@ -123,15 +121,15 @@ def _assert_empty_handling(subject: Any, field: FieldSpec) -> None:
     instance = subject()
 
     if field.default is not _UNSET:
-        # A declared default is what a missing value resolves to. It may be an
+        # A missing value resolves to the declared default. It may be an
         # instance of the custom type, a raw value, or a callable producing
-        # either; Pydantic does not run the parser over it.
+        # either. Pydantic does not run the parser over it.
         if callable(field.default):
-            # Pydantic has already run the factory to fill ``instance``.
-            # Running it a second time here to compute an expected value would
-            # fail any stateful or non-deterministic factory, which is a
-            # conforming field, so check the field is wired to the declared
-            # factory and leave the value it produced alone.
+            # Pydantic has already called the factory once, for ``instance``. The
+            # check would wrongly fail a stateful or non-deterministic factory if
+            # it called the factory again for an expected value. Such a field
+            # still conforms. The check confirms that the field is wired to the
+            # declared factory and leaves the value it produced alone.
             wired = subject.model_fields["sample"].default_factory
             assert wired is field.default, (
                 f"an optional Custom field with a callable default should be "
@@ -150,7 +148,6 @@ def _assert_empty_handling(subject: Any, field: FieldSpec) -> None:
 
 
 def _assert_reflection(subject: Any, field: FieldSpec, expected: Any) -> ResolvedField:
-    """The field surfaces as a ResolvedField with a JSON-serializable as_dict."""
     resolved = fields(subject)["sample"]
     assert isinstance(resolved, ResolvedField), (
         f"expected a ResolvedField for the custom field, got {type(resolved).__name__}"
@@ -167,13 +164,13 @@ def _assert_reflection(subject: Any, field: FieldSpec, expected: Any) -> Resolve
 
 
 def _assert_json_encodable(serialized: Any, what: str) -> None:
-    """The stored form of a custom value must survive JSON encoding.
+    """Assert that the stored form of a custom value survives JSON encoding.
 
-    The persistence and event payloads are JSON-encoded, so a value ``as_dict``
-    leaves unserialized breaks the round-trip. ``json.dumps`` reports that as a
-    ``TypeError`` (or a ``ValueError`` for a cycle), and the harness promises an
-    ``AssertionError`` on every contract violation, so it is restated here with
-    the rule it broke.
+    Persistence and event payloads are JSON-encoded, so a value that ``as_dict``
+    leaves unserialized breaks the round trip. ``json.dumps`` reports that as a
+    ``TypeError``, or a ``ValueError`` for a cycle. The harness reports a contract
+    violation as an ``AssertionError``. The function raises one and names the
+    rule the value broke.
     """
     try:
         json.dumps(serialized)
@@ -192,7 +189,7 @@ def _assert_round_trip(
     expected: Any,
     resolved: ResolvedField,
 ) -> None:
-    """Serialize, persist, reload, and replay from the fact event."""
+    """Assert that a value survives a save, a reload and a replay of its fact event."""
     instance = subject(sample=valid_input)
     repository = domain.repository_for(subject)
     repository.add(instance)

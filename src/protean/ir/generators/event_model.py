@@ -1,41 +1,25 @@
 """EventModeling slice-timeline generator.
 
-Produces Mermaid ``flowchart LR`` output from an IR dict, rendering the
-domain as an EventModeling slice timeline. One slice per aggregate cluster
-is drawn as a subgraph that reads left to right through up to four kinds of
-node (a consumerless or eventless cluster shows fewer):
+The timeline is a Mermaid ``flowchart LR`` with one slice per aggregate cluster.
+Each slice is a subgraph that reads left to right through up to four kinds of node.
+A cluster with no events or no consumers shows fewer.
 
-1. **Command(s)** — the triggers, drawn as parallelograms ``[/.../]``.
-2. **Aggregate (state)** — the decider that holds state, a rectangle ``[...]``.
-3. **Event(s)** — the cluster's non-fact events, stadiums ``([...])``.
-4. **Read models and automations** — the downstream consumers of those
-   events. Projectors are read models, drawn as cylinders ``[(...)]``.
-   Event handlers and process managers are automations, drawn as hexagons
-   ``{{...}}`` so a read model and an automation are told apart at a glance
-   and neither is confused with the aggregate box. A process-manager node
-   carries its ``start``/``end`` lifecycle, both in the node label and on
-   the edge from the triggering event.
+1. Commands: the triggers, drawn as parallelograms ``[/.../]``.
+2. The aggregate: the decider that holds state, drawn as a rectangle ``[...]``.
+3. Events: the cluster's non-fact events, drawn as stadiums ``([...])``.
+4. Read models and automations: the consumers of those events. A projector is a
+   read model, drawn as a cylinder ``[(...)]``. An event handler or a process
+   manager is an automation, drawn as a hexagon ``{{...}}``. A reader can then tell
+   an automation from a read model and from the aggregate box. A
+   process manager node shows its ``start`` and ``end`` lifecycle in its label and
+   on the edge from the event that triggers it.
 
-The render is derived purely from ``to_ir()`` (clusters, projections,
-flows). A consumer attaches to a slice's event when the event's
-``__type__`` string is a key in the consumer's ``handlers`` map, so there is
-no dependence on the optional, fail-open ``method_edges`` field. This is the
-same predicate :mod:`protean.ir.generators.events` uses; the two diverge in
-that this view filters fact events and draws a distinct node per matched
-event rather than folding ``__type__`` collisions into one edge.
-
-Usage::
-
-    from protean.ir.generators.event_model import (
-        generate_event_model_sections,
-        generate_event_model_slice,
-        generate_event_model_timeline,
-    )
-
-    diagram = generate_event_model_timeline(ir)
-
-    # Markdown: one section per slice, consumer indexes built once.
-    sections = generate_event_model_sections(ir, annotations)
+The generator reads only the ``to_ir()`` output (clusters, projections, flows). A
+consumer attaches to a slice's event when the event's ``__type__`` string is a key in
+the consumer's ``handlers`` map. The view never reads the optional, fail-open
+``method_edges`` field. :mod:`protean.ir.generators.events` uses the same test. This
+view differs from it in two ways. It filters out fact events, and it draws one node per
+matched event where the events view folds ``__type__`` collisions into one edge.
 """
 
 from __future__ import annotations
@@ -74,12 +58,10 @@ def _automation_node_id(cluster_fqn: str, fqn: str) -> str:
 
 
 def _read_model_node_line(node_id: str, label: str) -> str:
-    """Read-model node: a cylinder ``[(...)]``, marking a queryable view."""
     return f"        {node_id}[({mermaid_escape(label)})]"
 
 
 def _automation_node_line(node_id: str, label: str) -> str:
-    """Automation node: a hexagon ``{{...}}``, distinct from the aggregate box."""
     escaped = mermaid_escape(label)
     return f"        {node_id}{{{{{escaped}}}}}"
 
@@ -187,16 +169,15 @@ def _render_slice(
     node_lines: list[str] = []
     edge_lines: list[str] = []
 
-    # Commands (parallelogram) -> aggregate
     for cmd_fqn in sorted(cluster.get("commands", {})):
         cmd_id = _cmd_node_id(cmd_fqn)
         node_lines.append(f"        {cmd_id}[/{mermaid_escape(short_name(cmd_fqn))}/]")
         edge_lines.append(f"    {cmd_id} --> {agg_id}")
 
-    # The aggregate, drawn as a state box
     node_lines.append(f"        {agg_id}[{mermaid_escape(agg_short)}]")
 
-    # Events (stadium) and their consumers, deduped per slice
+    # ``consumer_nodes`` keeps one node for a consumer that handles several of the
+    # slice's events.
     consumer_nodes: dict[str, str] = {}
     for evt_fqn, evt in sorted(cluster.get("events", {}).items()):
         if evt.get("is_fact_event"):
@@ -256,12 +237,8 @@ def generate_slice_gwt(ir: dict[str, Any], cluster_fqn: str) -> str:
     - **Then:** the cluster's non-fact events, by short name, sorted by FQN.
       Omitted when the cluster raises no non-fact events.
 
-    Each line has one entry per FQN, so two elements from different modules
-    that share a short name are listed twice.
-
-    Args:
-        ir: The full IR dict.
-        cluster_fqn: FQN of the cluster to render.
+    Each line has one entry per FQN. Two elements from different modules that
+    share a short name are listed twice.
 
     Returns:
         The Markdown GWT block for the cluster, or ``""`` when the cluster is
@@ -376,13 +353,6 @@ def slice_annotation_targets(ir: dict[str, Any], cluster_fqn: str) -> set[str]:
     Returns an empty set when the cluster is absent from the IR. An empty
     cluster mapping is present, not absent, so its aggregate FQN is still a
     valid target (the slice still draws the aggregate box).
-
-    Args:
-        ir: The full IR dict.
-        cluster_fqn: FQN of the cluster to inspect.
-
-    Returns:
-        The set of element FQNs drawn in that slice.
     """
     cluster = ir.get("clusters", {}).get(cluster_fqn)
     if cluster is None:
@@ -399,12 +369,6 @@ def element_fqns(ir: dict[str, Any]) -> set[str]:
     with the consumer indexes assembled once for the whole IR. This is the
     match set for annotations: a key in this set attaches to a slice, a key
     outside it is unmatched.
-
-    Args:
-        ir: The full IR dict.
-
-    Returns:
-        The set of every drawn element FQN.
     """
     read_models = _read_model_index(ir)
     automations = _automation_index(ir)
@@ -421,16 +385,10 @@ def unmatched_annotations(
 ) -> list[str]:
     """Return the sorted annotation keys that match no element in the model.
 
-    An unmatched key is a note orphaned by a rename or a typo. It is reported,
-    never dropped in silence (ADR-0032). Returns an empty list when there are
-    no annotations or every key matches.
-
-    Args:
-        ir: The full IR dict.
-        annotations: Mapping of element FQN to its annotation entry.
-
-    Returns:
-        The sorted list of keys present in *annotations* but not in the model.
+    An unmatched key is a note whose element has been renamed, or whose key has a typo.
+    The function returns each one, so no note is dropped without a report (ADR-0032).
+    Returns an empty list when there are no annotations or every key matches.
+    ``annotations`` maps an element FQN to its annotation entry.
     """
     if not annotations:
         return []
@@ -492,12 +450,8 @@ def generate_slice_annotations(
     Returns the Markdown for every annotation whose FQN is drawn in the
     slice, in sorted FQN order. To render every slice, use
     :func:`generate_event_model_sections`, which builds the consumer indexes
-    once for the whole model.
-
-    Args:
-        ir: The full IR dict.
-        cluster_fqn: FQN of the cluster whose slice is being rendered.
-        annotations: Mapping of element FQN to its annotation entry.
+    once for the whole model. ``annotations`` maps an element FQN to its
+    annotation entry.
 
     Returns:
         The Markdown note block(s) for the slice, or ``""``.
@@ -510,16 +464,9 @@ def generate_slice_annotations(
 def _inline_code(text: str) -> str:
     """Wrap *text* in a Markdown code span that survives any content.
 
-    The fence is one backtick longer than the longest backtick run inside
-    *text*, which is how CommonMark keeps a code span open, so a key carrying
-    backticks cannot terminate the span early. Text that starts or ends with
-    a backtick is padded with a space, which the renderer strips back off.
-
-    Args:
-        text: The literal text to show as code.
-
-    Returns:
-        The code span.
+    CommonMark closes a code span only at a backtick run of the fence's length.
+    Backticks in *text* therefore cannot close the span early. CommonMark strips the
+    space that pads text with a backtick at either end.
     """
     longest = max((len(run) for run in re.findall(r"`+", text)), default=0)
     fence = "`" * (longest + 1)
@@ -530,18 +477,14 @@ def _inline_code(text: str) -> str:
 def render_unmatched_annotations(keys: list[str]) -> str:
     """Render the unmatched-annotation report from a list of *keys*.
 
-    Returns ``""`` for an empty list so callers append nothing when every
-    annotation matched. The keys are shown in a Markdown list under an
-    ``## Unmatched annotations`` heading, each on its own line. Newlines in a
-    key (a valid but pathological TOML key) are collapsed to spaces so a key
-    cannot break the list or forge a heading below it, and backticks in a key
-    are held inside a longer fence so they cannot cut the code span short.
+    Returns ``""`` for an empty list. Otherwise the report lists one key per line
+    under an ``## Unmatched annotations`` heading. A newline in a key (a valid but
+    unusual TOML key) becomes a space. The key then stays on its list line and
+    cannot start a heading. A backtick in a key sits inside a longer fence, so
+    it cannot cut the code span short.
 
     Args:
         keys: The sorted unmatched annotation keys.
-
-    Returns:
-        The Markdown report, or ``""`` when *keys* is empty.
     """
     if not keys:
         return ""
@@ -561,13 +504,6 @@ def generate_event_model_slice(ir: dict[str, Any], cluster_fqn: str) -> str:
     Renders command -> aggregate -> event -> consumer for the given
     cluster. Returns the bare ``flowchart LR`` sentinel when the cluster is
     absent.
-
-    Args:
-        ir: The full IR dict.
-        cluster_fqn: FQN of the cluster to render.
-
-    Returns:
-        A string containing the Mermaid ``flowchart LR`` source.
     """
     cluster = ir.get("clusters", {}).get(cluster_fqn)
     if cluster is None:
@@ -599,17 +535,12 @@ def generate_event_model_sections(
 ) -> list[EventModelSection]:
     """Render every aggregate slice, in sorted cluster order.
 
-    Each section holds the same GWT, notes and diagram the per-slice functions
-    render. Prefer this to calling :func:`generate_event_model_slice` and
-    :func:`generate_slice_annotations` in a loop: those rebuild the projector
-    and automation indexes on every call, and this builds them once.
-
-    Args:
-        ir: The full IR dict.
-        annotations: Mapping of element FQN to its annotation entry.
-
-    Returns:
-        One :class:`EventModelSection` per cluster, sorted by cluster FQN.
+    Each section carries the Given-When-Then (GWT) block, notes and diagram that the
+    per-slice functions return for that slice. Prefer this function to a loop over
+    :func:`generate_event_model_slice` and :func:`generate_slice_annotations`.
+    Those functions rebuild the projector and automation indexes on every call.
+    This function builds them once.
+    ``annotations`` maps an element FQN to its annotation entry.
     """
     read_models = _read_model_index(ir)
     automations = _automation_index(ir)
@@ -628,19 +559,13 @@ def generate_event_model_sections(
     return sections
 
 
-# ------------------------------------------------------------------
-# Diff rendering — an IR diff in slice vocabulary
-# ------------------------------------------------------------------
-
-
 def _summary_name(info: dict[str, Any], fqn: str) -> str:
     """Name an element from its diff summary, falling back to the short FQN.
 
     ``_element_summary`` (``ir/diff.py``) sets ``name`` to the aggregate name
     for a cluster and the projection name for a projection group. A removed
     element is absent from the right snapshot, so its name can only come from
-    the summary; when the summary carries none, the short FQN is the honest
-    fallback.
+    the summary.
     """
     name = info.get("name")
     return name if name else short_name(fqn)
@@ -672,12 +597,12 @@ _UNDRAWN_DELTA_KEYS = frozenset({"method_edges"})
 
 
 def _handler_lifecycle(handler_entry: Any) -> tuple[bool, bool]:
-    """The ``(start, end)`` lifecycle one handler-map entry contributes.
+    """Return the ``(start, end)`` lifecycle that one handler-map entry carries.
 
-    A process-manager entry is a dict carrying ``start``/``end``; an event
-    handler or projector entry is a list of method names and carries none. The
-    event model reads a consumer's routing keys and, for a process manager,
-    this lifecycle. It never reads the mapped method names.
+    A process-manager entry is a dict with ``start`` and ``end``. An event handler
+    or projector entry is a list of method names and carries neither. The generator
+    reads a consumer's routing keys and, for a process manager, this lifecycle. It
+    never reads the mapped method names.
     """
     if isinstance(handler_entry, dict):
         return bool(handler_entry.get("start")), bool(handler_entry.get("end"))
@@ -697,7 +622,7 @@ class _DrawnEventTypes(NamedTuple):
 
 
 def _drawn_event_types(ir: dict[str, Any]) -> frozenset[str]:
-    """Every event ``__type__`` the model draws anywhere in *ir*.
+    """Return every event ``__type__`` the model draws anywhere in *ir*.
 
     Applies the filters :func:`_render_slice` applies: a fact event is not
     drawn, and an empty ``__type__`` is a key in no handler map.
@@ -716,19 +641,17 @@ def _drawn_event_types(ir: dict[str, Any]) -> frozenset[str]:
 def _handlers_delta_is_drawn(
     handlers_delta: dict[str, Any], drawn_types: _DrawnEventTypes
 ) -> bool:
-    """Whether a ``handlers`` diff moves a node the event model draws.
+    """Return whether a ``handlers`` diff moves a node the event model draws.
 
-    A consumer attaches to a slice by the event ``__type__`` strings that key
-    its ``handlers`` map, so gaining or losing a routing key moves its node, but
-    only when that key names an event the diagram draws. A route to a fact
-    event, or to an event no cluster raises, draws nothing, so adding or
-    dropping it leaves the slice as it was. Each key is checked against the side
-    it lands on: an added key against the right snapshot, a removed key against
-    the left. A same-key change is drawn only when a process manager's
-    ``start``/``end`` lifecycle flips on a drawn route; renaming the mapped
-    handler method leaves the diagram unchanged. A lifecycle flip on an undrawn
-    route still changes the PM's node label, which is why
-    :func:`_consumer_transitions` compares node labels as well as this delta.
+    A consumer attaches to a slice by the event ``__type__`` strings that key its
+    ``handlers`` map. A routing key that a consumer gains or loses moves its node only
+    when the key names an event the diagram draws. A route to a fact event, or to an
+    event no cluster raises, draws nothing. Adding or dropping such a route leaves the
+    slice unchanged. A same-key change is drawn only when a process manager's
+    ``start``/``end`` lifecycle flips on a drawn route. A rename of the mapped handler
+    method leaves the diagram unchanged. A lifecycle flip on an undrawn route still
+    changes the PM's node label, which is why :func:`_consumer_transitions` compares
+    node labels as well as this delta.
     """
     if any(
         evt_type in drawn_types.right for evt_type in handlers_delta.get("added", {})
@@ -747,11 +670,11 @@ def _handlers_delta_is_drawn(
 
 
 def _delta_is_drawn(delta: dict[str, Any], drawn_types: _DrawnEventTypes) -> bool:
-    """Whether *delta* touches anything the event model reads.
+    """Return whether *delta* touches anything the event model reads.
 
     ``method_edges`` is never read. A ``handlers`` delta counts only when it
     changes a drawn routing key or a process manager's lifecycle (see
-    :func:`_handlers_delta_is_drawn`), so a bare method rename does not, and
+    :func:`_handlers_delta_is_drawn`). A bare method rename does not count, and
     neither does a route to an event no slice draws. Every other key is treated
     as drawn.
     """
@@ -793,7 +716,7 @@ def _element_change_phrases(
 
 
 def _draws_event(events: dict[str, Any], evt_fqn: str) -> bool:
-    """Whether the model draws *evt_fqn* in a snapshot's cluster events.
+    """Return whether the model draws *evt_fqn* in a snapshot's cluster events.
 
     The same predicate :func:`_render_slice` applies: an event is drawn unless
     it is a fact event. An event absent from the snapshot is not drawn.
@@ -816,16 +739,17 @@ class _ConsumerNodes(NamedTuple):
 
 
 def _drawn_consumer_nodes(ir: dict[str, Any]) -> _ConsumerNodes:
-    """Every consumer node the event model draws anywhere in *ir*.
+    """Return every consumer node the event model draws anywhere in *ir*.
 
     A projector, event handler or process manager is a node in the diagram only
     when its ``handlers`` map matches the ``__type__`` of some cluster's non-fact
-    event. Reuses the same indexes and the same matcher the renderer does, over
-    every cluster, so a consumer's presence here means some slice draws it.
+    event. The function reuses the renderer's indexes and matcher over every
+    cluster. A consumer in the result is therefore drawn in some slice.
 
-    The cluster dimension is kept: a consumer is one node per slice that draws
-    it, so a consumer rewired from one aggregate's events to another's shows up
-    as a different set of slices even though its FQN is drawn on both sides.
+    The result keeps the cluster of each node, because a consumer is one node per
+    slice that draws it. A consumer rewired from one aggregate's events to
+    another's then shows a different set of slices. Its FQN alone is drawn on both
+    sides and would not show the move.
     """
     read_models = _read_model_index(ir)
     automations = _automation_index(ir)
@@ -864,7 +788,7 @@ def _cluster_change_phrases(
     Returns:
         The phrases, in the order the slice reports them.
     """
-    # A changed cluster exists on both sides; the right side names the slice.
+    # A changed cluster exists on both sides. The right side names the slice.
     right_cluster = right_clusters.get(cluster_fqn, {})
     agg = right_cluster.get("aggregate", {}).get("name") or short_name(cluster_fqn)
     prefix = f"slice {agg}: "
@@ -945,17 +869,16 @@ def _event_change_phrases(
 
 
 def _automation_deltas(diff_result: dict[str, Any]) -> dict[str, Any]:
-    """Every changed automation's delta, keyed by FQN.
+    """Return every changed automation's delta, keyed by FQN.
 
     Automations are the event-model consumers driven by events: event handlers
     (defined inside a cluster) and process managers (under ``flows``). Only the
-    changed ones need a delta. An automation that appeared, disappeared or
-    moved is read off the two snapshots' nodes instead (see
-    :func:`_consumer_transitions`). That is what covers the handlers of a
-    cluster added or removed whole, since the diff collapses such a cluster to a
-    one-line summary, and the handler rewired to another aggregate's events,
-    which the diff reports as ``event_handlers.removed`` under its old cluster
-    plus ``event_handlers.added`` under its new one rather than as a change.
+    changed ones need a delta. :func:`_consumer_transitions` finds an automation
+    that appeared, disappeared or moved from the two snapshots' nodes. That check
+    covers two cases the deltas miss. The diff collapses a cluster added or removed
+    whole to a one-line summary. The diff reports a handler rewired to another
+    aggregate's events as ``event_handlers.removed`` under its old cluster and
+    ``event_handlers.added`` under its new one.
     """
     deltas: dict[str, Any] = {}
     for delta in diff_result.get("clusters", {}).get("changed", {}).values():
@@ -966,10 +889,11 @@ def _automation_deltas(diff_result: dict[str, Any]) -> dict[str, Any]:
 
 
 def _projector_deltas(diff_result: dict[str, Any]) -> dict[str, Any]:
-    """Every changed projector's delta, keyed by FQN, across all projections.
+    """Return every changed projector's delta, keyed by FQN, across all projections.
 
-    A projector retargeted from one existing projection to another is not here:
-    the diff reports it as removed from the old group and added to the new one.
+    The result leaves out a projector retargeted from one existing projection to
+    another. :func:`protean.ir.diff.diff_ir` reports that projector as removed from
+    the old group and added to the new one.
     Its node label carries the projection it feeds, so
     :func:`_consumer_transitions` catches the retarget as a changed node.
     """
@@ -1124,7 +1048,6 @@ def generate_event_model_diff(
         drawn_types,
     )
 
-    # --- Added slices and read models ----------------------------------
     added = _added_slices_and_read_models(clusters, projections, right_clusters)
 
     # A consumer the right snapshot draws and the left does not is a node the
@@ -1137,14 +1060,12 @@ def generate_event_model_diff(
         _projector_lines(proj_added, right_homes, projections.get("added", {}))
     )
 
-    # --- Removed slices and read models --------------------------------
     removed = _removed_slices_and_read_models(clusters, projections, left_clusters)
     removed.extend(f"automation {short_name(fqn)}" for fqn in auto_removed)
     removed.extend(
         _projector_lines(proj_removed, left_homes, projections.get("removed", {}))
     )
 
-    # --- Changed slices ------------------------------------------------
     changed: list[str] = []
     for cluster_fqn, delta in sorted(clusters.get("changed", {}).items()):
         changed.extend(
@@ -1203,7 +1124,7 @@ def _added_slices_and_read_models(
     projections: dict[str, Any],
     right_clusters: dict[str, Any],
 ) -> list[str]:
-    """The added section's slice and read-model entries, consumers aside."""
+    """Return the added section's slice and read-model entries, without consumers."""
     added: list[str] = []
     for cluster_fqn in sorted(clusters.get("added", {})):
         added.extend(
@@ -1228,7 +1149,7 @@ def _removed_slices_and_read_models(
     projections: dict[str, Any],
     left_clusters: dict[str, Any],
 ) -> list[str]:
-    """The removed section's slice and read-model entries, consumers aside."""
+    """Return the removed section's slice and read-model entries, without consumers."""
     removed: list[str] = []
     for cluster_fqn, info in sorted(clusters.get("removed", {}).items()):
         removed.extend(
@@ -1296,12 +1217,6 @@ def generate_event_model_timeline(ir: dict[str, Any]) -> str:
     Renders one slice per aggregate cluster, in sorted order, each slice a
     subgraph of command -> aggregate -> event -> consumer. Returns the bare
     ``flowchart LR`` sentinel when there are no clusters.
-
-    Args:
-        ir: The full IR dict.
-
-    Returns:
-        A string containing the Mermaid ``flowchart LR`` source.
     """
     clusters = ir.get("clusters", {})
     if not clusters:

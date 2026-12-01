@@ -1,83 +1,91 @@
 """Name and symbol resolution over a domain's parsed sources.
 
-:class:`SymbolResolver` is the third layer of the ``protean check`` behavioral
-substrate. :class:`~protean.ir.analysis.source_provider.SourceProvider` hands
-out module trees; this turns a *use-site name* in one of those trees into the
-fully-qualified name (FQN) it refers to, where that is statically determinable,
-and returns ``None`` everywhere it is not.
+:class:`SymbolResolver` is the third layer of the behavioral analysis that
+``protean check`` runs. :class:`~protean.ir.analysis.source_provider.SourceProvider`
+returns the parsed module trees. The resolver maps a name at a use site in one of
+those trees to its fully qualified name (FQN). Where the source does not
+determine the FQN statically, it returns ``None``.
 
 Internal API. Nothing here is re-exported from ``protean`` or ``protean.ir``.
 
-The one rule: never guess
--------------------------
-Every method has a single "I don't know" answer — ``None`` from
-:meth:`resolve`, an absent key in a symbol table, ``False`` from a predicate
-handed an FQN that resolves to nothing. A use site that cannot be resolved to
-exactly one FQN is left unresolved rather than bound to a plausible-but-wrong
-one, because a wrong FQN feeds a downstream false positive and a miss does not.
+Unresolved names
+----------------
+
+Each method has one answer for "unknown". :meth:`resolve` returns ``None``. A
+symbol table leaves the key out. A predicate returns ``False`` for an FQN that
+names nothing. The resolver leaves a use site unresolved unless it resolves
+to exactly one FQN. A wrong FQN makes a later check report a false positive. A
+miss does not.
 
 Per-module symbol table
 -----------------------
-:meth:`resolve` works off a ``name -> FQN`` table built once per module from its
-**module-level** bindings, alias-aware:
 
-- ``import a.b.c`` binds ``a`` to ``a`` — Python binds the top name, and an
-  attribute walk off it (``a.b.c.Thing``) reconstructs the rest.
+:meth:`resolve` reads a ``name -> FQN`` table built once per module from its
+module-level bindings, with aliases:
+
+- ``import a.b.c`` binds ``a`` to ``a``, as Python does. Code at the use site
+  reaches the rest (``a.b.c.Thing``) through attribute access.
+
 - ``import a.b.c as w`` binds ``w`` to ``a.b.c``.
-- ``from a.b import c`` binds ``c`` to ``a.b.c``; ``... as d`` binds ``d``.
+
+- ``from a.b import c`` binds ``c`` to ``a.b.c``, and ``... as d`` binds ``d``.
+
 - A relative import (``from . import x``, ``from ..p import y``) is anchored on
-  the module's package, computed from its origin: an ``__init__`` file means the
-  module name *is* the package, otherwise the package is the module name minus
-  its last segment. The import is then resolved with Python's own rule (go up
-  ``level - 1`` packages). One that walks past the top-level package, or whose
-  package cannot be determined, leaves its names **unresolved** rather than
-  fabricating an FQN.
-- A module-level ``class`` / ``def`` / ``async def`` binds its name to
+  the module's package, computed from its origin. For an ``__init__`` file the
+  module name is the package. Otherwise the package is the module name without
+  its last segment. From that package, the import goes up ``level - 1``
+  packages, by Python's own rule. Its names stay unresolved when it goes above
+  the top-level package. An unknown package leaves them unresolved too.
+
+- A module-level ``class``, ``def`` or ``async def`` binds its name to
   ``<module>.<name>``.
 
-Only the module's top-level statements are read, so a name bound solely inside a
-conditional or a function body is conservatively absent from the table (it
-resolves to ``None``, never to a wrong FQN). A ``*`` import binds no name and a
-relative import that escapes binds none. :meth:`resolve` and :meth:`symbols`
-keep this module-only meaning; method-local imports are read only through a
-:class:`MethodScope`.
+The resolver reads only the module's top-level statements. A name bound only
+inside a conditional or a function body is absent from the table.
+:meth:`resolve` returns ``None`` for it. A ``*`` import binds no name, and a
+relative import that goes above the top-level package binds none. :meth:`resolve`
+and :meth:`symbols` answer from module-level bindings only. Method-local imports
+are read only through a :class:`MethodScope`.
 
-Shadowing: the last binding in source order wins
-------------------------------------------------
-The table is built in a single top-level pass, so a name bound more than once
-takes its **last** binding — exactly as Python binds a module-level name at
-runtime. A ``class``/``def`` after a same-named import shadows the import; an
-import after a same-named definition shadows the definition. A module-level
-assignment (``x = ...``, ``x: T = ...``, ``x += ...``) rebinds its target to a
-value this static table cannot follow, so it *removes* that name rather than
-keep a now-stale FQN — the name resolves to ``None`` (a miss, never a wrong
-FQN). Attribute and subscript targets (``a.b = ...``) rebind no module name.
+Shadowing
+---------
+
+The resolver builds the table in one pass over the top-level statements. A name
+bound more than once takes its last binding. Python binds a module-level name the
+same way at runtime. A
+``class`` or ``def`` after a same-named import shadows the import, and an import
+after a same-named definition shadows the definition. A module-level assignment
+(``x = ...``, ``x: T = ...``, ``x += ...``) rebinds its target to a value this
+static table cannot follow. The assignment removes that name, and the name then
+resolves to ``None``, a miss in place of a stale FQN. Attribute and subscript
+targets (``a.b = ...``) rebind no module name.
 
 Use-site resolution
 -------------------
+
 :meth:`resolve` takes a module name and an expression node:
 
-- an ``ast.Name`` is looked up in the table;
-- an ``ast.Attribute`` chain (``mixins.handle``, ``pkg.Thing``) is resolved
-  through its root ``ast.Name`` and the trailing segments appended to the root's
-  FQN;
-- anything else — a call result, a subscript, ``self.x`` (its root ``self`` is
-  never in the table) — is ``None``.
+- An ``ast.Name`` is looked up in the table.
+- An ``ast.Attribute`` chain (``mixins.handle``, ``pkg.Thing``) resolves through
+  its root ``ast.Name``, with the trailing segments appended to the root's FQN.
+- Anything else, such as a call result, a subscript or ``self.x`` (its root
+  ``self`` is never in the table), is ``None``.
 
 Method-local imports
 --------------------
+
 :meth:`SymbolResolver.method_scope` reads the ``import`` and ``from ... import``
-statements written inside one method body, and the returned
-:class:`MethodScope` resolves use sites in that body:
+statements inside one method body. The returned :class:`MethodScope` resolves the
+use sites in that body:
 
 - An import anywhere in the body counts, including inside ``if``, ``try``,
   ``with``, ``for`` and ``while``. One inside a nested ``def``, ``async def``,
   ``lambda`` or ``class`` binds nothing for the method.
 - A name a method-local import binds resolves to that import's FQN for a use
-  after the first such import, by ``(line, col)``. A use at or before it
-  resolves to ``None``: unless the method declares it ``global``, Python treats
-  the name as local for the whole function, so the module binding would be
-  wrong there.
+  after the first such import, by ``(line, col)``. A use at or before that
+  import resolves to ``None``. Python treats the name as local for the whole
+  function, unless the method declares it ``global``. The module binding would
+  therefore be wrong at that use.
 - A method-local binding shadows a module-level binding of the same name.
 - Method-local imports that give a name different FQNs leave it ``None``.
   So does a relative import that escapes the top-level package, a ``global`` or
@@ -88,13 +96,13 @@ statements written inside one method body, and the returned
   give it the same FQN still bind it.
 - A parameter of the same name leaves it ``None`` too, unless the first import
   of the name is a statement of the body itself, outside any ``if``, ``try``,
-  loop or ``with``. That import always runs, so it replaces the argument for
-  every later use.
-- A comprehension's own ``for`` targets bind only inside that comprehension,
-  as Python scopes them, so they do not rebind the method's name. A use of a
-  target's name inside the comprehension's own scope, a lambda body there
-  included, resolves to ``None`` whether or not an import binds the name: its
-  value is an element of the iterable. The outermost iterable runs in the
+  loop or ``with``. That import always runs. It replaces the argument for every
+  later use.
+- A comprehension's own ``for`` targets bind only inside that comprehension, as
+  Python scopes them. They do not rebind the method's name. Inside the
+  comprehension's own scope, a lambda body there included, a use of a target's
+  name resolves to ``None``. That holds even when an import binds the name. The
+  name's value there is an element of the iterable. The outermost iterable runs in the
   scope enclosing the comprehension, so a use there keeps the import. A later
   ``for`` iterable, an ``if`` condition and the element run in the
   comprehension's scope. A nested comprehension shadows the name only inside
@@ -106,24 +114,29 @@ statements written inside one method body, and the returned
 
 Classification predicates
 -------------------------
-Given a resolved FQN, :meth:`is_framework_symbol` says whether it names Protean
-itself, and :meth:`is_domain_element` whether it names a registered element. The
-element set is snapshotted on first use from the domain registry, matching the
-one-resolver-per-build lifetime the other layers keep: an element registered
-after that first query is invisible to it.
+
+Given a resolved FQN, :meth:`is_framework_symbol` returns whether it names
+Protean itself, and :meth:`is_domain_element` whether it names a registered
+element. The resolver snapshots the element set from the domain registry on
+first use, to match the one-resolver-per-build lifetime of the other layers. An
+element registered after that first query is invisible to it.
 
 Contracts
 ---------
+
 - **Fail open.** A module with no source, or one that does not parse, yields an
   empty table, and :meth:`resolve` over it returns ``None``. No lookup raises for
   a missing or unparseable module.
-- **Analysis is of source as written.** The table is built from the AST, not
-  from what the import system would load at runtime, which is what makes it
-  reproducible. It does not import anything.
+
+- **Source as written.** The resolver builds the table from the AST and imports
+  no module. The table never depends on what the import system would load at
+  runtime.
+
 - **Deterministic.** Two resolvers over the same source produce the same table
   and the same answers.
-- **Single-threaded.** One resolver per build, sharing that build's provider;
-  give each thread its own, as with the other layers.
+
+- **Single-threaded.** One resolver serves one build. It shares that build's
+  provider. Give each thread its own resolver, as with the other layers.
 """
 
 from __future__ import annotations
@@ -139,15 +152,11 @@ if TYPE_CHECKING:
     from protean.domain import Domain
     from protean.ir.analysis.element_index import FunctionNode
 
-#: Module-level statements that bind a name to a definition in this module.
-#: A class, a function, or an ``async def`` at module scope binds its own name
-#: to ``<module>.<name>``. Bindings are applied in source order, so whichever of
-#: a definition and a same-named import comes last is the one that stands.
+#: Module-level statements that bind their own name to ``<module>.<name>``.
 _DEF_NODES = (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
 
-#: Scopes a walk of one method body does not descend into: a name bound or a
-#: call made inside one of these belongs to that nested callable, not to the
-#: method enclosing it.
+#: Scopes a walk of one method body does not enter. A name bound or a call made
+#: inside one of these belongs to that nested callable.
 NESTED_SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)
 
 #: Expressions that open a scope of their own for their ``for`` targets.
@@ -187,9 +196,8 @@ class MethodScope:
     """Resolve use sites in one method body, method-local imports included.
 
     Built by :meth:`SymbolResolver.method_scope`. A name with no method-local
-    import resolves exactly as :meth:`SymbolResolver.resolve` resolves it,
-    except inside a comprehension that binds it as a target, where it is
-    ``None``.
+    import resolves as :meth:`SymbolResolver.resolve` resolves it. Inside a
+    comprehension that binds the name as a target, it resolves to ``None``.
     """
 
     def __init__(
@@ -207,7 +215,7 @@ class MethodScope:
         self._shadowed = shadowed
 
     def resolve(self, node: ast.expr) -> str | None:
-        """The FQN a use-site expression in this method names, or ``None``.
+        """Return the FQN that a use-site expression in this method names, or ``None``.
 
         Accepts the same shapes as :meth:`SymbolResolver.resolve`.
         """
@@ -223,12 +231,17 @@ class MethodScope:
 
 
 class SymbolResolver:
-    """Resolve a use-site name to its fully-qualified name over parsed sources.
+    """Resolve a use-site name to its fully qualified name over parsed sources.
 
-    One resolver per :class:`~protean.ir.builder.IRBuilder`, sharing that
-    builder's provider, so a module a rule already read is not parsed again.
-    Each module's symbol table is built once, on the first :meth:`resolve` for
-    that module, so a build whose rules never ask pays nothing.
+    One resolver serves one :class:`~protean.ir.builder.IRBuilder` and shares
+    that builder's provider, so a module a rule already read is not parsed
+    again. The resolver builds a module's symbol table once, on the first lookup
+    in that module. A build that never looks a name up builds no table.
+
+    Args:
+        domain: The domain whose registry :meth:`is_domain_element` reads.
+        provider: The source provider to share. A new one over *domain* when
+            omitted.
     """
 
     def __init__(self, domain: Domain, provider: SourceProvider | None = None) -> None:
@@ -241,18 +254,12 @@ class SymbolResolver:
         # The registered-element FQN set, snapshotted on first use.
         self._element_fqns: frozenset[str] | None = None
 
-    # ------------------------------------------------------------------
-    # Resolution
-    # ------------------------------------------------------------------
-
     def resolve(self, module: str, node: ast.expr) -> str | None:
-        """The FQN a use-site expression names in ``module``, or ``None``.
+        """Return the FQN that a use-site expression names in ``module``, or ``None``.
 
-        ``node`` is a use site: an ``ast.Name`` or an ``ast.Attribute`` chain
-        rooted at a name. A name is looked up in the module's symbol table; an
-        attribute chain resolves its root name and appends the trailing dotted
-        segments. Every other shape — and any root that is not in the table —
-        is ``None``, the single "unresolved" answer.
+        ``node`` is an ``ast.Name`` or an ``ast.Attribute`` chain rooted at a
+        name. The method returns ``None`` for every other shape and for a root
+        missing from the module's symbol table.
         """
         parts = _dotted_parts(node)
         if parts is None:
@@ -263,10 +270,11 @@ class SymbolResolver:
         return ".".join([root, *parts[1:]])
 
     def symbols(self, module: str) -> dict[str, str]:
-        """The ``name -> FQN`` table for ``module``, built once and cached.
+        """Return the ``name -> FQN`` table for ``module``, built once and cached.
 
-        Empty when the module has no source or does not parse. The returned
-        mapping is the resolver's own cache; callers must not mutate it.
+        The table is empty when the module has no source or does not parse. The
+        returned mapping is the resolver's own cache. Callers must not mutate
+        the mapping.
         """
         table = self._tables.get(module)
         if table is None:
@@ -275,10 +283,10 @@ class SymbolResolver:
         return table
 
     def method_scope(self, module: str, method: FunctionNode) -> MethodScope:
-        """The scope that resolves use sites in ``method``, a body in ``module``.
+        """Return the scope that resolves use sites in ``method``, a body in ``module``.
 
         Reads the imports written in the method body, outside any nested scope.
-        The module's own table is not changed: :meth:`resolve` and
+        The module's own table stays unchanged, so :meth:`resolve` and
         :meth:`symbols` still answer from module-level bindings only.
         """
         walk = _MethodWalk()
@@ -356,35 +364,26 @@ class SymbolResolver:
                     fqn = None
             bindings[name] = _LocalBinding(position, fqn)
 
-    # ------------------------------------------------------------------
-    # Classification
-    # ------------------------------------------------------------------
-
     @staticmethod
     def is_framework_symbol(fqn: str) -> bool:
-        """Whether ``fqn`` names Protean itself.
+        """Return whether ``fqn`` is ``protean`` or a name under it.
 
-        ``protean`` and anything under it (``protean.core.aggregate.Aggregate``,
-        ``protean.adapters...``). A name that resolved to ``None`` is not an FQN
-        and is neither a framework symbol nor a domain element.
+        A name that resolved to ``None`` is not an FQN and is neither a
+        framework symbol nor a domain element.
         """
         return fqn == "protean" or fqn.startswith("protean.")
 
     def is_domain_element(self, fqn: str) -> bool:
-        """Whether ``fqn`` names a class registered as a domain element.
+        """Return whether ``fqn`` names a class registered as a domain element.
 
-        Matched against the FQNs the registry recorded for non-internal
-        elements (``module.__qualname__`` at registration time). Framework
-        internals are excluded, for the same reason the element index leaves
-        them untagged: they are Protean's machinery, not the user's domain.
+        The match is against the FQNs the registry recorded for non-internal
+        elements (``module.__qualname__`` at registration time). The match
+        leaves out framework internals, because they are Protean's own
+        machinery. The element index leaves them untagged for the same reason.
         """
         if self._element_fqns is None:
             self._element_fqns = _registered_element_fqns(self._domain)
         return fqn in self._element_fqns
-
-    # ------------------------------------------------------------------
-    # Table construction
-    # ------------------------------------------------------------------
 
     def _build_table(self, module: str) -> dict[str, str]:
         """Build ``module``'s symbol table from its top-level statements."""
@@ -393,12 +392,10 @@ class SymbolResolver:
             return {}
 
         table: dict[str, str] = {}
-        # One pass in source order: the last statement to bind a name wins,
-        # matching how Python binds a module-level name at runtime. So a
-        # definition after a same-named import shadows it, an import after a
-        # same-named definition shadows that, and an assignment removes the name
-        # (its new value is not statically followable) rather than leave a stale
-        # FQN that would be a wrong answer.
+        # The table keeps the last binding of a name in source order, as Python
+        # does for a module-level name at runtime. An assignment removes the name,
+        # because its new value cannot be followed statically and a stale FQN
+        # would be a wrong answer.
         for statement in tree.body:
             if isinstance(statement, ast.Import):
                 self._bind_import(table, statement)
@@ -412,21 +409,18 @@ class SymbolResolver:
 
     @staticmethod
     def _bind_import(table: dict[str, str], node: ast.Import) -> None:
-        """Bind an ``import a.b.c`` / ``import a.b.c as w`` statement."""
         for alias in node.names:
             if alias.asname:
-                # ``import a.b.c as w`` binds ``w`` to the imported module.
                 table[alias.asname] = alias.name
             else:
-                # ``import a.b.c`` binds the *top* name ``a``; the rest is
-                # reached by walking attributes off it at the use site.
+                # ``import a.b.c`` binds the top name ``a``. The use site
+                # reaches the rest through attribute access on it.
                 top = alias.name.split(".", 1)[0]
                 table[top] = top
 
     def _bind_import_from(
         self, table: dict[str, str], module: str, node: ast.ImportFrom
     ) -> None:
-        """Bind a ``from ... import ...`` statement, relative or absolute."""
         # An absolute import always carries a module, so ``None`` comes only from
         # a relative import that escaped the top-level package or whose package
         # is unknown: leave every name it would bind unresolved.
@@ -441,15 +435,14 @@ class SymbolResolver:
             table[bound] = f"{base}.{alias.name}"
 
     def _resolve_relative(self, module: str, node: ast.ImportFrom) -> str | None:
-        """The absolute module a relative ``from`` import reads from, or ``None``.
+        """Return the absolute module a relative ``from`` import reads from.
 
-        Applies Python's own rule: anchor on the module's package, then go up
-        ``level - 1`` further packages. Returns ``None`` when the import walks
-        past the top-level package or the anchoring package cannot be formed.
+        Returns ``None`` when the import goes above the top-level package or
+        the anchoring package cannot be formed.
         """
         package = self._package_of(module)
-        # ``package.rsplit('.', level - 1)`` is exactly how CPython resolves a
-        # relative name; too few parts means the import escaped the top level.
+        # CPython resolves a relative name with ``package.rsplit('.', level - 1)``.
+        # Too few parts means the import goes above the top-level package.
         bits = package.rsplit(".", node.level - 1)
         if len(bits) < node.level or not bits[0]:
             return None
@@ -457,11 +450,9 @@ class SymbolResolver:
         return f"{base}.{node.module}" if node.module else base
 
     def _package_of(self, module: str) -> str:
-        """The package a module belongs to, for anchoring relative imports.
+        """Return the package that anchors a relative import in ``module``.
 
-        A module whose source is an ``__init__`` file *is* its package;
-        otherwise the package is the module name minus its last segment (``""``
-        for a top-level module, which cannot anchor a relative import).
+        A top-level module gets ``""``. It cannot anchor a relative import.
         """
         origin = self._provider.origin(module)
         if origin is not None and _is_package_init(origin):
@@ -469,17 +460,13 @@ class SymbolResolver:
         return module.rpartition(".")[0]
 
 
-# ----------------------------------------------------------------------
-# Module-level helpers
-# ----------------------------------------------------------------------
-
-
 def _dotted_parts(node: ast.expr) -> list[str] | None:
-    """The dotted segments of a name or attribute chain, root first.
+    """Return the dotted segments of a name or attribute chain, root first.
 
     ``Order`` -> ``["Order"]``, ``pkg.a.Thing`` -> ``["pkg", "a", "Thing"]``.
-    Anything whose root is not a plain ``ast.Name`` — a call, a subscript, a
-    literal — is ``None``, so it never reaches the table.
+    The function returns ``None`` for a chain whose root is not a plain
+    ``ast.Name``, such as a call, a subscript or a literal. Such a chain never
+    reaches the table.
     """
     parts: list[str] = []
     while isinstance(node, ast.Attribute):
@@ -493,14 +480,14 @@ def _dotted_parts(node: ast.expr) -> list[str] | None:
 
 
 def _unbind_assignments(table: dict[str, str], statement: ast.stmt) -> None:
-    """Drop any table name a module-level assignment rebinds.
+    """Drop each table name that a module-level assignment rebinds.
 
     ``x = ...``, ``x: T = ...``, ``x += ...`` and unpacking assignments rebind
-    ``x`` to a value this static table cannot follow. Rather than keep the FQN a
-    prior import or definition left for ``x``, the name is removed so it
-    resolves to ``None`` — a miss, never a wrong FQN. Attribute and subscript
-    targets (``a.b = ...``) rebind no module name, and a bare annotation
-    (``x: int`` with no value) binds nothing, so both are left untouched.
+    ``x``. The static table cannot follow the new value. The function removes
+    the FQN that a prior import or definition left for ``x``. ``x`` then resolves
+    to ``None``, a miss. An attribute or subscript target (``a.b = ...``) rebinds
+    no module name. A bare annotation (``x: int`` with no value) binds nothing.
+    The table keeps the name in both cases.
     """
     if isinstance(statement, ast.Assign):
         targets: list[ast.expr] = statement.targets
@@ -516,10 +503,10 @@ def _unbind_assignments(table: dict[str, str], statement: ast.stmt) -> None:
 
 
 def _assigned_names(target: ast.expr) -> list[str]:
-    """The plain names an assignment target binds, recursing into unpacking.
+    """Return the plain names an assignment target binds, recursing into unpacking.
 
     ``x`` -> ``["x"]``, ``a, *b`` -> ``["a", "b"]``. Attribute and subscript
-    targets bind no module name and yield nothing.
+    targets bind no module name and add nothing.
     """
     if isinstance(target, ast.Name):
         return [target.id]
@@ -534,7 +521,7 @@ def _assigned_names(target: ast.expr) -> list[str]:
 
 
 def _imported_names(node: ast.Import | ast.ImportFrom) -> list[str]:
-    """The names an import statement binds in the scope it runs in.
+    """Return the names an import statement binds in the scope it runs in.
 
     The compiler rejects a ``*`` import inside a function, but ``ast.parse``
     accepts one. It yields the name ``*``, which never matches a use-site root.
@@ -551,15 +538,14 @@ def _imported_names(node: ast.Import | ast.ImportFrom) -> list[str]:
 
 
 def _bound_names(node: ast.AST) -> list[str]:
-    """The plain names one node binds other than by an import.
+    """Return the plain names one node binds other than by an import.
 
-    Covers every ``Store`` or ``Del`` name (assignment, augmented and annotated
-    assignment, ``for``/``with`` targets, a walrus, ``del``), an ``except ... as``
-    name, a ``match`` capture, and the name of a nested ``def``, ``async def`` or
-    ``class``. A comprehension's ``for`` targets never reach this function:
-    :func:`_comprehension_parts` leaves them out of the method walk, because
-    they bind only inside the comprehension. A walrus inside a comprehension
-    still reaches it and binds the method's name.
+    Assignments of every kind, ``for`` and ``with`` targets, a walrus and a
+    ``del`` all bind through a ``Store`` or ``Del`` name node. A comprehension's
+    ``for`` targets never reach this function: :func:`_comprehension_parts`
+    leaves them out of the method walk, because they bind only inside the
+    comprehension. A walrus inside a comprehension still reaches it and binds
+    the method's name.
     """
     if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
         return [node.name]
@@ -575,11 +561,12 @@ def _bound_names(node: ast.AST) -> list[str]:
 
 
 def _rebinding_names(node: ast.AST) -> list[str]:
-    """The names one non-import node in a method body binds for the method.
+    """Return the names one non-import node in a method body binds for the method.
 
-    Adds to :func:`_bound_names` a ``global`` or ``nonlocal`` declaration, after
-    which the import binds an outer name that a use on a path skipping the
-    import still sees, and a ``nonlocal`` declaration inside a nested scope.
+    A ``global`` or ``nonlocal`` declaration counts as a binding. With that
+    declaration in place, an import of the name rebinds the outer name. A use on
+    a path that skips the import then sees the outer value. A ``nonlocal``
+    declaration inside a nested scope counts too.
     """
     names = _bound_names(node)
     if isinstance(node, (ast.Global, ast.Nonlocal)):
@@ -590,15 +577,15 @@ def _rebinding_names(node: ast.AST) -> list[str]:
 
 
 def _parts_in_method_scope(node: ast.AST) -> list[ast.AST]:
-    """The child nodes of ``node`` that run in the method's own scope.
+    """Return the child nodes of ``node`` that run in the method's own scope.
 
-    All children of an ordinary node. Of a nested scope node, only the parts
-    evaluated where it is defined, so a walrus in one binds the method's name.
-    Of an annotated assignment, never the annotation: Python does not evaluate
-    the annotation of a local variable. The target is left out too when it is a
-    plain name with no value (``x: int``), since nothing is bound to it at
-    runtime. An attribute or subscript target is still evaluated, so a walrus
-    inside it binds the method's name.
+    For an ordinary node, the function returns all children. For a nested scope
+    node, it returns only the parts evaluated where the node is defined. A walrus
+    in those parts binds the method's name. For an annotated assignment, it never
+    returns the annotation. Python does not evaluate the annotation of a local
+    variable. A plain-name target with no value (``x: int``) is left out too.
+    Nothing is bound to it at runtime. An attribute or subscript target is still
+    evaluated, so a walrus inside it binds the method's name.
     """
     if isinstance(node, NESTED_SCOPES):
         return list(_enclosing_scope_parts(node))
@@ -616,13 +603,13 @@ def _comprehension_parts(
     node: ast.ListComp | ast.SetComp | ast.DictComp | ast.GeneratorExp,
     shadow: frozenset[str],
 ) -> list[tuple[ast.AST, frozenset[str]]]:
-    """The parts of a comprehension to walk, each with the names shadowed there.
+    """Return the parts of a comprehension to walk, each with its shadowed names.
 
     The outermost iterable runs in the enclosing scope, under ``shadow``. Every
     other part runs in the comprehension's own scope, where its target names
-    shadow the method's too. A target binds no name for the method, so only the
-    parts of a target that are evaluated are returned: the object and index of
-    an attribute or subscript target, never a plain name.
+    shadow the method's too. A target binds no name for the method. Only its
+    evaluated parts are returned: the object and index of an attribute or
+    subscript target. A plain name is never returned.
     """
     targets: set[str] = set()
     for generator in node.generators:
@@ -644,9 +631,9 @@ def _comprehension_parts(
 
 
 def _evaluated_target_parts(target: ast.expr) -> list[ast.expr]:
-    """The attribute and subscript targets inside a ``for`` target.
+    """Return the attribute and subscript targets inside a ``for`` target.
 
-    A plain name binds and is left out; unpacking is followed into its elements.
+    A plain name is left out, because it binds.
     """
     if isinstance(target, ast.Name):
         return []
@@ -661,7 +648,6 @@ def _evaluated_target_parts(target: ast.expr) -> list[ast.expr]:
 
 
 def _parameter_names(method: FunctionNode) -> set[str]:
-    """Every name ``method`` binds as a parameter, ``*args`` and ``**kwargs`` too."""
     args = method.args
     params = [*args.posonlyargs, *args.args, *args.kwonlyargs]
     params.extend(arg for arg in (args.vararg, args.kwarg) if arg is not None)
@@ -671,11 +657,7 @@ def _parameter_names(method: FunctionNode) -> set[str]:
 def _enclosing_scope_parts(
     node: ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda | ast.ClassDef,
 ) -> list[ast.expr]:
-    """The parts of a nested scope node that run in the scope enclosing it.
-
-    Decorators, argument defaults and annotations, a return annotation, and a
-    class's bases and keywords.
-    """
+    """Return the parts of a nested scope node that run in the scope enclosing it."""
     parts: list[ast.expr] = []
     if isinstance(node, ast.ClassDef):
         parts.extend(node.decorator_list)
@@ -697,10 +679,11 @@ def _enclosing_scope_parts(
 
 
 def _nonlocal_names(node: ast.AST) -> list[str]:
-    """The names a ``nonlocal`` statement anywhere inside ``node`` declares.
+    """Return the names a ``nonlocal`` statement anywhere inside ``node`` declares.
 
-    Such a name may be the method's own, rebound from the nested scope. One
-    that names a scope in between is counted too, which costs a miss only.
+    Such a name may be the method's own, rebound from the nested scope. A name
+    declared for a scope in between is counted too, which can only cause a
+    miss.
     """
     names: list[str] = []
     for inner in ast.walk(node):
@@ -710,11 +693,11 @@ def _nonlocal_names(node: ast.AST) -> list[str]:
 
 
 def _shadowed_loads(node: ast.AST, shadow: frozenset[str]) -> list[_Position]:
-    """Positions of the uses of ``shadow`` names that ``node`` itself holds.
+    """Return the positions where ``node`` reads a ``shadow`` name.
 
-    ``node`` itself when it reads one of the names. For a nested scope, every
-    such read anywhere inside it: the method walk never enters a lambda body,
-    yet a lambda in a comprehension's element sees the comprehension's target.
+    Inside a nested scope the function counts every read. The method walk never
+    enters a lambda body. A lambda in a comprehension's element reads the
+    comprehension's target.
     """
     if not shadow:
         return []
@@ -724,7 +707,6 @@ def _shadowed_loads(node: ast.AST, shadow: frozenset[str]) -> list[_Position]:
 
 
 def _is_load_of_any(node: ast.AST, names: frozenset[str]) -> bool:
-    """Whether ``node`` reads a plain name that is one of ``names``."""
     return (
         isinstance(node, ast.Name)
         and isinstance(node.ctx, ast.Load)
@@ -733,28 +715,26 @@ def _is_load_of_any(node: ast.AST, names: frozenset[str]) -> bool:
 
 
 def _root_name(node: ast.expr) -> ast.expr:
-    """The root of an attribute chain, or ``node`` itself when it is no chain."""
     while isinstance(node, ast.Attribute):
         node = node.value
     return node
 
 
 def _position_of(node: ast.AST) -> _Position:
-    """A node's ``(line, col)`` source position."""
     return (getattr(node, "lineno", 0), getattr(node, "col_offset", 0))
 
 
 def _is_package_init(origin: str) -> bool:
-    """Whether a source path is a package's ``__init__`` file."""
     return os.path.splitext(os.path.basename(origin))[0] == "__init__"
 
 
 def _registered_element_fqns(domain: Domain) -> frozenset[str]:
-    """The FQNs of every non-internal registered element.
+    """Return the FQNs of every non-internal registered element.
 
-    Read off ``record.qualname``, which registration set to the element's
-    ``module.__qualname__``. Internal elements — Protean's own machinery — are
-    excluded, so classifying a use site never marks framework code as domain.
+    The registry sets ``record.qualname`` to the element's
+    ``module.__qualname__`` at registration. The function leaves out internal
+    elements, so a use site in framework code is never classified as domain
+    code.
     """
     fqns: set[str] = set()
     for records in domain._domain_registry._elements.values():

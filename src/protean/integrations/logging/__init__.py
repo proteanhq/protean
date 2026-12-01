@@ -1,49 +1,4 @@
-"""Automatic correlation and trace context injection for Python logging.
-
-Provides stdlib ``logging.Filter`` classes and ``structlog`` processors that
-read the active domain context (``g.message_in_context`` or ``g.correlation_id``)
-and the active OpenTelemetry span, then inject ``correlation_id``,
-``causation_id``, ``trace_id``, ``span_id``, and ``trace_flags`` into every
-log record — zero boilerplate required.
-
-Typical usage with stdlib logging::
-
-    import logging
-    from protean.integrations.logging import (
-        ProteanCorrelationFilter,
-        OTelTraceContextFilter,
-    )
-
-    handler = logging.StreamHandler()
-    handler.addFilter(ProteanCorrelationFilter())
-    handler.addFilter(OTelTraceContextFilter())
-    handler.setFormatter(
-        logging.Formatter(
-            "%(message)s correlation_id=%(correlation_id)s trace_id=%(trace_id)s"
-        )
-    )
-    logging.getLogger().addHandler(handler)
-
-Typical usage with structlog::
-
-    import structlog
-    from protean.integrations.logging import (
-        protean_correlation_processor,
-        protean_otel_processor,
-    )
-
-    structlog.configure(
-        processors=[
-            protean_correlation_processor,
-            protean_otel_processor,
-            structlog.dev.ConsoleRenderer(),
-        ]
-    )
-
-All integrations are safe to use when no domain context, no active span, or
-no ``opentelemetry`` installation exists — they silently fall back to empty
-strings (or ``0`` for ``trace_flags``).
-"""
+"""Logging filters and structlog processors that add context IDs and mask secrets."""
 
 import logging
 from collections.abc import Callable, Iterable
@@ -55,28 +10,26 @@ from typing_extensions import override
 # True while the multi-worker supervisor's listener thread hands a worker's
 # record to its handlers. The worker ran the context filters where its domain
 # context and span were active. The listener thread has neither, so the
-# filters keep the ids already on the record instead of blanking them.
+# filters keep the IDs already on the record.
 _keep_record_context: ContextVar[bool] = ContextVar(
     "_keep_record_context", default=False
 )
 
-# OpenTelemetry trace helpers are resolved lazily on first use so that merely
-# importing this module (e.g. from ``Domain.configure_logging``) does not
-# trigger the ``opentelemetry`` import when telemetry is disabled. After the
-# first call the module-level slots act as a cache, keeping the hot path a
-# pure attribute lookup — no repeated ``from ... import`` on every log record.
-_OTEL_UNLOADED = object()  # sentinel: helpers have not been resolved yet
+# The OpenTelemetry trace helpers load on first use. ``Domain.configure_logging``
+# imports this module, and that import must not pull in ``opentelemetry`` while
+# telemetry is disabled. After the first call, these variables cache the
+# helpers, so a log record costs one attribute lookup and no import.
+_OTEL_UNLOADED = object()
 _get_current_span: Any = _OTEL_UNLOADED
 _format_trace_id: Any = _OTEL_UNLOADED
 _format_span_id: Any = _OTEL_UNLOADED
 
 
 def _load_otel_helpers() -> None:
-    """Populate the module-level OTel trace helper slots.
+    """Load the OpenTelemetry trace helpers into the module-level variables.
 
-    Called on the first access from :func:`_get_otel_trace_context`. Sets the
-    slots to ``None`` when ``opentelemetry`` is not installed, so subsequent
-    calls short-circuit without re-attempting the import.
+    The variables become ``None`` when ``opentelemetry`` is not installed, so later
+    calls skip the import.
     """
     global _get_current_span, _format_trace_id, _format_span_id
     try:
@@ -96,18 +49,16 @@ def _load_otel_helpers() -> None:
 
 
 def _get_correlation_context() -> tuple[str, str]:
-    """Extract correlation_id and causation_id from the active domain context.
+    """Return the correlation and causation IDs of the active domain context.
 
-    Returns a ``(correlation_id, causation_id)`` tuple. The message-based
-    extraction from ``g.message_in_context.metadata.domain`` takes precedence.
-    When no message is in scope, falls back to the conventional
-    ``g.correlation_id`` / ``g.causation_id`` attributes — the documented
-    extension point for HTTP middleware, CLI commands, and background jobs
-    that want their log records tagged before any domain message exists.
-    Both values default to ``""`` when nothing is available.
+    The IDs come from ``g.message_in_context.metadata.domain`` when a message is in
+    scope. Otherwise they come from ``g.correlation_id`` and ``g.causation_id``.
+    HTTP middleware, CLI commands and background jobs set those attributes to tag
+    log records before any domain message exists. They are the documented
+    extension point for this. Each ID is ``""`` when nothing sets it.
 
-    Uses the public ``has_domain_context()`` and ``g`` proxy rather than
-    reaching into private stack internals.
+    The function uses the public ``has_domain_context()`` and the ``g`` proxy, and
+    never reads the private context stack.
     """
     try:
         from protean.domain.context import has_domain_context  # noqa: PLC0415
@@ -118,7 +69,6 @@ def _get_correlation_context() -> tuple[str, str]:
     if not has_domain_context():
         return ("", "")
 
-    # Primary: extract from the active message's domain metadata.
     msg = g.get("message_in_context")
     if msg is not None:
         metadata = getattr(msg, "metadata", None)
@@ -129,22 +79,16 @@ def _get_correlation_context() -> tuple[str, str]:
                 domain_meta.causation_id or "",
             )
 
-    # Fallback: explicit g.correlation_id / g.causation_id — the documented
-    # extension point for HTTP middleware, CLI commands, and background jobs
-    # that need logs tagged before any domain message exists.
     return (g.get("correlation_id", "") or "", g.get("causation_id", "") or "")
 
 
 def _get_otel_trace_context() -> tuple[str, str, int]:
-    """Extract trace_id, span_id, and trace_flags from the active OTel span.
+    """Return ``(trace_id, span_id, trace_flags)`` for the active OpenTelemetry span.
 
-    Returns a ``(trace_id, span_id, trace_flags)`` tuple. ``trace_id`` is a
-    32-character hex string, ``span_id`` is a 16-character hex string, and
-    ``trace_flags`` is an integer (``0`` or ``1``).
-
-    Safe no-op when ``opentelemetry`` is not installed (the ``telemetry``
-    extra is optional) or when no valid span is active — returns
-    ``("", "", 0)``.
+    ``trace_id`` is 32 hex characters, ``span_id`` is 16 hex characters, and
+    ``trace_flags`` is the integer ``0`` or ``1``. The result is ``("", "", 0)``
+    when ``opentelemetry`` is not installed or no valid span is active. The
+    ``telemetry`` extra that provides ``opentelemetry`` is optional.
     """
     if _get_current_span is _OTEL_UNLOADED:
         _load_otel_helpers()
@@ -164,19 +108,19 @@ def _get_otel_trace_context() -> tuple[str, str, int]:
 
 
 class ProteanCorrelationFilter(logging.Filter):
-    """Stdlib logging filter that adds ``correlation_id`` and ``causation_id``.
+    """Add ``correlation_id`` and ``causation_id`` to each stdlib log record.
 
-    The filter prefers values from ``g.message_in_context.metadata.domain``;
-    when no message is in scope it falls back to ``g.correlation_id`` and
-    ``g.causation_id``. Outside any domain context both attributes are set
-    to ``""`` so formatters that reference ``%(correlation_id)s`` never raise
+    The filter takes the values from ``g.message_in_context.metadata.domain``.
+    When no message is in scope, it takes ``g.correlation_id`` and
+    ``g.causation_id``. Outside any domain context, it sets both attributes to
+    ``""``. A formatter that references ``%(correlation_id)s`` then never raises
     ``KeyError``.
 
     The filter never suppresses records: it always returns ``True``.
 
-    Attach the filter to the root logger's handlers. A filter on the root
-    logger itself does not run for records that propagate from child
-    loggers such as ``logging.getLogger("myapp.orders")``.
+    Attach the filter to the root logger's handlers. Python runs a filter on the
+    root logger itself only for records logged on the root logger. Records from a
+    child logger, such as ``logging.getLogger("myapp.orders")``, skip it.
 
     Example::
 
@@ -198,19 +142,18 @@ class ProteanCorrelationFilter(logging.Filter):
 
 
 class OTelTraceContextFilter(logging.Filter):
-    """Stdlib logging filter that adds OpenTelemetry trace context.
+    """Add the current OpenTelemetry span's trace context to each stdlib log record.
 
-    Sets ``record.trace_id`` (32-char hex), ``record.span_id`` (16-char
-    hex) and ``record.trace_flags`` (``int``) from the current OpenTelemetry
-    span.
+    The filter sets ``record.trace_id`` (32 hex characters), ``record.span_id`` (16
+    hex characters) and ``record.trace_flags`` (``int``).
 
     When ``opentelemetry`` is not installed or no valid span is active,
     ``trace_id`` and ``span_id`` are ``""`` and ``trace_flags`` is ``0``.
     The filter never suppresses records: it always returns ``True``.
 
-    Attach the filter to the root logger's handlers. A filter on the root
-    logger itself does not run for records that propagate from child
-    loggers such as ``logging.getLogger("myapp.orders")``.
+    Attach the filter to the root logger's handlers. Python runs a filter on the
+    root logger itself only for records logged on the root logger. Records from a
+    child logger, such as ``logging.getLogger("myapp.orders")``, skip it.
 
     Example::
 
@@ -235,14 +178,13 @@ class OTelTraceContextFilter(logging.Filter):
 def protean_correlation_processor(
     logger: Any, method: str, event_dict: dict[str, Any]
 ) -> dict[str, Any]:
-    """Structlog processor that injects correlation context into the event dict.
+    """Add the correlation and causation IDs of the domain context to the event dict.
 
-    Reads the active domain context and adds ``correlation_id`` and
-    ``causation_id`` keys. Prefers ``g.message_in_context`` metadata, falling
-    back to ``g.correlation_id`` / ``g.causation_id`` when no message is in
-    scope. Both keys default to ``""`` when no context is available.
+    The IDs come from the ``g.message_in_context`` metadata. When no message is in
+    scope, they come from ``g.correlation_id`` and ``g.causation_id``. Both keys
+    are ``""`` when no context is available.
 
-    Add this processor to your structlog pipeline::
+    Example::
 
         import structlog
         from protean.integrations.logging import protean_correlation_processor
@@ -263,14 +205,13 @@ def protean_correlation_processor(
 def protean_otel_processor(
     logger: Any, method: str, event_dict: dict[str, Any]
 ) -> dict[str, Any]:
-    """Structlog processor that injects OpenTelemetry trace context.
+    """Add the current OpenTelemetry span's trace context to the structlog event.
 
-    Adds ``trace_id`` (32-char hex), ``span_id`` (16-char hex) and
-    ``trace_flags`` (``int``) from the current OpenTelemetry span. When
-    ``opentelemetry`` is not installed or no valid span is active, the keys
-    are ``""``, ``""`` and ``0``.
+    The keys are ``trace_id`` (32 hex characters), ``span_id`` (16 hex
+    characters) and ``trace_flags`` (``int``). When ``opentelemetry`` is not
+    installed or no valid span is active, they are ``""``, ``""`` and ``0``.
 
-    Add this processor to your structlog pipeline::
+    Example::
 
         import structlog
         from protean.integrations.logging import protean_otel_processor
@@ -289,14 +230,10 @@ def protean_otel_processor(
     return event_dict
 
 
-# ---------------------------------------------------------------------------
-# stdlib LogRecord reserved attribute names
-# ---------------------------------------------------------------------------
-
-#: stdlib ``LogRecord`` attribute names that must never be overwritten by
-#: user ``extra`` fields or by redaction — they are part of the logging
-#: contract (timestamps, source info, levels, etc.). Exposed as a module
-#: constant so other subsystems (:mod:`protean.utils.logging`) can share it.
+#: Stdlib ``LogRecord`` attributes that belong to the logging contract. They
+#: include timestamps, source info and levels. A user ``extra`` field must never
+#: overwrite them. Redaction must never change them. Other subsystems, such as
+#: :mod:`protean.utils.logging`, share the constant.
 LOG_RECORD_RESERVED_ATTRS: frozenset[str] = frozenset(
     {
         "name",
@@ -326,13 +263,8 @@ LOG_RECORD_RESERVED_ATTRS: frozenset[str] = frozenset(
 )
 
 
-# ---------------------------------------------------------------------------
-# Sensitive-field redaction
-# ---------------------------------------------------------------------------
-
-#: Default keys whose values are replaced with ``[REDACTED]`` in log output.
-#: Matching is case-insensitive. Operators can extend this list via
-#: ``[logging].redact`` in ``domain.toml``.
+#: Keys whose values log output shows as ``[REDACTED]``, matched ignoring case.
+#: Operators add keys through ``[logging].redact`` in ``domain.toml``.
 DEFAULT_REDACT_KEYS: tuple[str, ...] = (
     "password",
     "token",
@@ -346,19 +278,17 @@ DEFAULT_REDACT_KEYS: tuple[str, ...] = (
 
 _REDACTED = "[REDACTED]"
 
-# Hard cap on recursion depth to prevent pathological payloads from triggering
-# unbounded traversal. Beyond this depth, nested structures are left untouched
-# — redaction is a best-effort hygiene filter, not a security boundary.
+# The depth cap stops a pathological payload from causing unbounded traversal.
+# Deeper structures stay as they are, because redaction is a best-effort hygiene
+# filter and no security boundary.
 _MAX_REDACT_DEPTH = 5
 
 
 def _build_key_set(redact: Iterable[str] | None) -> frozenset[str]:
-    """Return a frozenset of lowercased redact keys.
+    """Return the lowercased redact keys, always including ``DEFAULT_REDACT_KEYS``.
 
-    Always includes :data:`DEFAULT_REDACT_KEYS` so operators cannot
-    accidentally stop masking core fields (``password``, ``token``, …) by
-    supplying a custom list — the configured list is unioned with the
-    defaults rather than replacing them.
+    A configured list adds to the defaults. An operator who supplies a custom list
+    therefore still masks core fields such as ``password`` and ``token``.
     """
     defaults = (k.lower() for k in DEFAULT_REDACT_KEYS)
     if not redact:
@@ -367,11 +297,11 @@ def _build_key_set(redact: Iterable[str] | None) -> frozenset[str]:
 
 
 def _redact(value: Any, keys: frozenset[str], depth: int) -> Any:
-    """Return ``value`` with keys in ``keys`` replaced by ``[REDACTED]``.
+    """Return ``value`` with the values of keys in ``keys`` set to ``[REDACTED]``.
 
-    Recurses into ``dict`` and ``list`` up to ``_MAX_REDACT_DEPTH`` levels.
-    Keys are matched case-insensitively. Other value types are returned
-    unchanged. The input is never mutated in place.
+    The function recurses into ``dict`` and ``list`` up to ``_MAX_REDACT_DEPTH``
+    levels and matches keys ignoring case. Other value types come back unchanged.
+    The input is never changed in place.
     """
     if depth >= _MAX_REDACT_DEPTH:
         return value
@@ -393,23 +323,23 @@ def _redact(value: Any, keys: frozenset[str], depth: int) -> Any:
 
 
 class ProteanRedactionFilter(logging.Filter):
-    """Stdlib logging filter that masks sensitive fields on log records.
+    """Mask sensitive fields on stdlib log records.
 
-    Replaces the value of a record attribute with ``"[REDACTED]"`` when its
-    name matches a redact key, ignoring case. Keys inside nested ``dict`` and
+    The filter sets a record attribute to ``"[REDACTED]"`` when the attribute name
+    matches a redact key. The match ignores case. Keys inside nested ``dict`` and
     ``list`` values are masked the same way, down to a fixed depth. The
     standard ``LogRecord`` attributes in :data:`LOG_RECORD_RESERVED_ATTRS`
     are never changed. The filter never suppresses records: it always
     returns ``True``.
 
-    Attach the filter to the root logger's handlers. A filter on the root
-    logger itself does not run for records that propagate from child
-    loggers such as ``logging.getLogger("myapp.orders")``.
+    Attach the filter to the root logger's handlers. Python runs a filter on the
+    root logger itself only for records logged on the root logger. Records from a
+    child logger, such as ``logging.getLogger("myapp.orders")``, skip it.
 
     Add it after ``ProteanCorrelationFilter`` and ``OTelTraceContextFilter``.
-    Filters run in the order they were added, and those two write
-    ``correlation_id``, ``causation_id``, ``trace_id`` and ``span_id`` onto
-    the record, so a redaction filter added before them cannot mask those ids.
+    Filters run in the order they were added. Those two filters write
+    ``correlation_id``, ``causation_id``, ``trace_id`` and ``span_id`` onto the
+    record. A redaction filter added before them cannot mask those IDs.
 
     Example::
 
@@ -420,8 +350,8 @@ class ProteanRedactionFilter(logging.Filter):
             handler.addFilter(ProteanRedactionFilter(["password"]))
 
     Args:
-        redact: Extra keys to mask. They are added to
-            :data:`DEFAULT_REDACT_KEYS`, which are always masked.
+        redact: Extra keys to mask, on top of :data:`DEFAULT_REDACT_KEYS`, which
+            are always masked.
     """
 
     def __init__(self, redact: Iterable[str] | None = None) -> None:
@@ -465,12 +395,8 @@ def make_redaction_processor(
         )
 
     Args:
-        redact: Extra keys to mask. They are added to
-            :data:`DEFAULT_REDACT_KEYS`, which are always masked.
-
-    Returns:
-        A structlog processor for the ``processors`` list of
-        ``structlog.configure``.
+        redact: Extra keys to mask, on top of :data:`DEFAULT_REDACT_KEYS`, which
+            are always masked.
     """
     keys = _build_key_set(redact)
 
@@ -494,10 +420,10 @@ def make_redaction_processor(
 def protean_redaction_processor(
     logger: Any, method: str, event_dict: dict[str, Any]
 ) -> dict[str, Any]:
-    """Default-configured redaction processor using :data:`DEFAULT_REDACT_KEYS`.
+    """Mask the :data:`DEFAULT_REDACT_KEYS` in a structlog event dict.
 
-    Equivalent to ``make_redaction_processor()`` called with no arguments,
-    exposed as a module-level callable for direct use in structlog pipelines::
+    The processor matches ``make_redaction_processor()`` called with no arguments,
+    and a structlog pipeline can use it directly::
 
         structlog.configure(
             processors=[
@@ -512,35 +438,29 @@ def protean_redaction_processor(
 _DEFAULT_REDACTION_PROCESSOR = make_redaction_processor()
 
 
-# ---------------------------------------------------------------------------
-# Wide-event logger helpers (security, snapshot)
-# ---------------------------------------------------------------------------
-
 _security_logger = logging.getLogger("protean.security")
 _snapshot_logger = logging.getLogger("protean.snapshot")
 
-#: Event-type constants emitted on the ``protean.security`` logger. Kept as
-#: module constants so call sites never drift typographically from what
-#: operators query in log aggregators.
+#: These constants name the event types on the ``protean.security`` logger.
+#: Every call site uses the constants. The spelling in each log record then
+#: matches what operators query in log aggregators.
 SECURITY_EVENT_INVARIANT_FAILED = "invariant_failed"
 SECURITY_EVENT_VALIDATION_FAILED = "validation_failed"
 SECURITY_EVENT_INVALID_OPERATION = "invalid_operation"
 SECURITY_EVENT_INVALID_STATE = "invalid_state"
 
-#: Event-type constant emitted on the ``protean.snapshot`` logger, kept as a
-#: module constant for the same reason as the security constants above.
+#: Event type on the ``protean.snapshot`` logger, a constant for the same reason
+#: as the security event types.
 SNAPSHOT_EVENT_DISCARDED = "snapshot_discarded"
 
 
 def _emit_wide_event(
     logger: logging.Logger, event_type: str, fields: dict[str, Any]
 ) -> None:
-    """Emit a WARNING wide event on ``logger``.
+    """Log a WARNING wide event on ``logger``.
 
-    Fills in ``correlation_id`` and ``causation_id`` from the active domain
-    context when the caller has not supplied them, and drops any field whose
-    name collides with a stdlib ``LogRecord`` attribute so the logging
-    contract stays intact.
+    The logging contract reserves the stdlib ``LogRecord`` attribute names, so the
+    function drops fields with those names.
     """
     correlation_id, causation_id = _get_correlation_context()
     extra = {k: v for k, v in fields.items() if k not in LOG_RECORD_RESERVED_ATTRS}
@@ -550,30 +470,29 @@ def _emit_wide_event(
 
 
 def log_security_event(event_type: str, **fields: Any) -> None:
-    """Emit a WARNING on the ``protean.security`` logger.
+    """Log a WARNING on the ``protean.security`` logger.
 
-    Dedicated channel for invariant violations, validation failures that
-    cross a domain boundary, and other signals operators may want to route
-    to a SIEM or alerting pipeline.
+    The logger carries invariant violations and validation failures that cross a
+    domain boundary. It also carries other signals that operators may route to a
+    SIEM or an alerting pipeline.
 
-    ``correlation_id`` and ``causation_id`` are pulled from the active domain
-    context when available, so callers only need to pass domain-specific
-    fields (``aggregate``, ``aggregate_id``, ``invariant``, etc.). Keys that
-    collide with stdlib ``LogRecord`` attributes are silently dropped to keep
-    the logging contract intact.
+    The function takes ``correlation_id`` and ``causation_id`` from the active
+    domain context when it has them. A caller passes only domain fields, such as
+    ``aggregate``, ``aggregate_id`` and ``invariant``. The function drops each key
+    that collides with a stdlib ``LogRecord`` attribute and gives no notice. Those
+    attribute names belong to the logging contract.
     """
     _emit_wide_event(_security_logger, event_type, fields)
 
 
 def log_snapshot_event(event_type: str, **fields: Any) -> None:
-    """Emit a WARNING on the ``protean.snapshot`` logger.
+    """Log a WARNING on the ``protean.snapshot`` logger.
 
-    Dedicated channel for snapshot lifecycle signals an operator may want to
-    act on, such as a snapshot discarded because it predates the current
-    aggregate schema. Same context handling as ``log_security_event``:
-    ``correlation_id`` and ``causation_id`` come from the active domain
-    context, and keys colliding with stdlib ``LogRecord`` attributes are
-    dropped.
+    The logger carries snapshot lifecycle signals that an operator may act on.
+    One example is a snapshot discarded because it predates the current aggregate
+    schema. As in ``log_security_event``, the function takes ``correlation_id``
+    and ``causation_id`` from the active domain context. It drops keys that
+    collide with stdlib ``LogRecord`` attributes.
     """
     _emit_wide_event(_snapshot_logger, event_type, fields)
 

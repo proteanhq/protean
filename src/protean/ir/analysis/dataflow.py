@@ -1,84 +1,78 @@
-"""Intra-procedural dataflow over a single method body.
+"""Analyze the dataflow inside a single method body.
 
-:class:`DataflowAnalyzer` is the fourth layer of the ``protean check`` behavioral
-substrate. The first three turn a domain into parsed trees
-(:class:`~protean.ir.analysis.source_provider.SourceProvider`), a class/method
-index (:class:`~protean.ir.analysis.element_index.ElementIndex`) and a name
-resolver (:class:`~protean.ir.analysis.symbols.SymbolResolver`); this one looks
-*inside* one method body and answers the three questions a rule needs to link
-facts across statements:
+:class:`DataflowAnalyzer` reads one method body through the parsed trees of
+:class:`~protean.ir.analysis.source_provider.SourceProvider`, the class index of
+:class:`~protean.ir.analysis.element_index.ElementIndex` and the name resolver
+:class:`~protean.ir.analysis.symbols.SymbolResolver`. It answers three
+questions, and a ``protean check`` rule uses the answers to link facts across
+statements:
 
-- **Statement ordering.** Every statement in the body carries a document-order
-  index, so a rule can ask "does this use come after that assignment?".
-- **Intra-procedural def-use.** For a local-name load, which assignment(s) in the
-  same body could have bound it at that point — the reaching definitions.
-- **Lexical block coverage.** For a statement, the enclosing ``with`` context
-  managers (each resolved to an FQN through the shared resolver) and the
-  enclosing ``for`` / ``while`` loops, outermost first.
+- Statement order. Every statement in the body has an index in document order.
+  A rule can then ask whether a use comes after an assignment.
+- Def-use inside the method. For a load of a local name, the analyzer returns
+  the assignments in the same body that could have bound the name at that point.
+  These are the reaching definitions.
+- Block coverage. For a statement, the analyzer returns the enclosing ``with``
+  context managers and the enclosing ``for`` and ``while`` loops, outermost
+  first. The shared resolver resolves each context manager to an FQN.
 
-Internal API. Nothing here is re-exported from ``protean`` or ``protean.ir``.
+Nothing here is re-exported from ``protean`` or ``protean.ir``.
 
-The one rule: never guess
--------------------------
-Like the resolver, every answer has a single "I don't know": an empty reaching
-tuple, an ``fqn`` of ``None`` on a context, an absent order. A load that cannot
-be tied to a definition is left with the empty tuple rather than bound to a
-plausible-but-wrong one, because a wrong definition feeds a downstream false
-positive and a miss does not.
+As in the resolver, each answer has a single "unknown" value: an empty reaching
+tuple, an ``fqn`` of ``None`` on a context, or a missing order. A load that
+cannot be tied to a definition gets the empty tuple. The analyzer never binds it
+to a plausible wrong definition. A wrong definition causes a false positive
+downstream, and a miss causes none.
 
-May-reach, not must-reach
--------------------------
-The reaching-definition analysis is a *may* analysis: a definition is reported
-if it *could* reach the use on some path, so a name assigned in both arms of an
-``if`` resolves to the set of both assignments, never a single arm. Straight-line
-code collapses to exactly one (last write in source order wins). The analysis
-over-approximates on purpose — an extra candidate is safe, a dropped true
-assignment is the bug that would later hide a lost write. Loops are walked twice
-so a use fed by a prior iteration's assignment is not missed, and a loop's
-``break`` states are merged into its exit so a definition on the break path
-survives an ``else``. ``try`` handlers and ``finally`` blocks see the union of
-the entry state and *every* intermediate state of the body, because an exception
-can propagate from any point in it. ``del`` and the binding forms this analysis
-cannot value — an ``except ... as`` name, a ``match`` capture, an in-body
-``import`` — unbind their name, so a use resolves to the empty tuple rather than
-a stale prior definition.
+The reaching-definition analysis is a may analysis. It reports a definition when
+the definition could reach the use on some path. A name assigned in both arms of
+an ``if`` therefore resolves to both assignments. Straight-line code resolves to
+exactly one, the last write in source order. The analysis over-approximates on
+purpose. An extra candidate is safe, and a dropped true assignment would later
+hide a lost write.
 
-What binds a local name
------------------------
-``ast.Assign``, ``ast.AnnAssign`` with a value, ``ast.AugAssign`` (a use *and* a
-def of its target), ``for`` / ``with ... as`` targets, and walrus
-(``:=``) targets, recursing into tuple/list/starred unpacking. Attribute and
-subscript targets (``self.x = ...``, ``a[i] = ...``) bind no local name — they
-are attribute writes, a later layer's concern. Parameters are bindings visible
-from the top of the body, represented as parameter-origin definitions distinct
-from "unresolved".
+- The analyzer walks each loop body twice, so it finds a use fed by an
+  assignment in a prior iteration.
+- It merges a loop's ``break`` states into the loop's exit. A definition on the
+  break path then survives an ``else``.
+- A ``try`` handler and a ``finally`` block see the union of the entry state and
+  every intermediate state of the body. An exception can propagate from any
+  point in the body.
+- ``del`` unbinds its name. So do the binding forms the analysis cannot value:
+  an ``except ... as`` name, a ``match`` capture and an import inside the body.
+  A use of the name then resolves to the empty tuple and never to a stale
+  earlier definition.
 
-This body only
---------------
-Intra-procedural means the analysis never descends into a nested ``def`` /
-``async def`` / ``lambda`` / comprehension / nested ``class``: those are separate
-scopes with their own names. A walrus inside a comprehension therefore does not
-leak into the outer body's def-use, and the outer body's names do not resolve
-into a nested scope. ``async def`` bodies, ``async with`` and ``async for`` are
-first-class here — handlers are commonly ``async``, and matching only the sync
-nodes would silently yield empty answers for them. A use written in a nested
-scope's *header* but evaluated in this scope — a decorator or default argument on
-a nested ``def``, a base class, a comprehension's outermost iterable — is a
-conservative miss: it resolves to the empty tuple rather than to a wrong
-definition.
+These forms bind a local name: ``ast.Assign``, ``ast.AnnAssign`` with a value,
+``ast.AugAssign`` (a use and a def of its target), ``for`` and ``with ... as``
+targets, and walrus (``:=``) targets. Tuple, list and starred unpacking in a
+target binds each name in it. An attribute or subscript target (``self.x = ...``,
+``a[i] = ...``) binds no local name. It is an attribute write, and a later layer
+records attribute writes. Each parameter is a binding visible from the top of
+the body. A parameter definition stands for it, distinct from an unresolved
+name.
 
-Contracts
----------
-- **Fail open.** A body that cannot be analyzed — unparseable content reachable
-  only through a bug, an interpreter limit — yields an empty
-  :class:`MethodFlow`, never an exception. A diagnostics pass must not abort on
-  one method.
-- **Read-only nodes.** Result objects wrap nodes owned by the provider's cached
-  trees. Rules must not mutate them.
-- **Deterministic.** Reaching tuples and coverage tuples are in a stable order
-  (document order, then position), so two runs over the same source agree.
-- **Single-threaded.** One analyzer per build, sharing that build's provider and
-  resolver; give each thread its own, as with the other layers.
+The analysis never descends into a nested ``def``, ``async def``, ``lambda``,
+comprehension or ``class``. Each of these is a separate scope with its own names.
+A walrus inside a comprehension stays out of the outer body's def-use. The outer
+body's names do not resolve inside a nested scope. The analysis covers ``async
+def`` bodies, ``async with`` and ``async for``. Protean handlers are often
+``async``, and a walk that matches only the sync nodes would return empty answers
+for them. Some uses are written in a nested scope's header and evaluated in this
+scope: a decorator or default argument on a nested ``def``, a base class, and a
+comprehension's outermost iterable. Each such use is a conservative miss and
+resolves to the empty tuple.
+
+- A body that cannot be analyzed yields an empty :class:`MethodFlow` and never
+  an exception. A body is unparseable here only through a bug. An interpreter
+  limit gives the same empty result. A diagnostics pass must not stop on one
+  method.
+- Result objects wrap nodes that the provider's cached trees own. Rules must not
+  mutate them.
+- Reaching tuples and coverage tuples are in a stable order (document order,
+  then position). Two runs over the same source agree.
+- One analyzer serves one build and shares that build's provider and resolver.
+  Give each thread its own analyzer, as with the other layers.
 """
 
 from __future__ import annotations
@@ -101,18 +95,16 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-#: A method body node, sync or async. Every walk must admit both: Protean
-#: handlers are commonly ``async def``, and matching only ``ast.FunctionDef``
-#: silently yields empty answers for them.
+#: A method node, sync or async. Protean handlers are often ``async def``, and a
+#: walk that matches only ``ast.FunctionDef`` returns empty answers for them.
 FunctionNode = ast.FunctionDef | ast.AsyncFunctionDef
 
-#: A loop statement, carried on a statement's coverage. ``async for`` is a loop
-#: exactly as ``for`` is.
+#: A loop that can enclose a statement in its coverage.
 LoopNode = ast.For | ast.AsyncFor | ast.While
 
-#: Expression nodes that open a new scope. The def-use walk stops at each: a
+#: Expression nodes that open a new scope. The def-use walk stops at each one. A
 #: comprehension target, a lambda parameter and a walrus inside a comprehension
-#: all belong to a scope that is not this body.
+#: belong to that scope.
 _SCOPE_NODES = (
     ast.Lambda,
     ast.ListComp,
@@ -121,17 +113,17 @@ _SCOPE_NODES = (
     ast.GeneratorExp,
 )
 
-#: A per-name map from a name to the definitions that may reach the current
-#: point. Frozensets so a merge is a union and a copy is shallow.
+#: Map from each name to the definitions that may reach the current point. The
+#: values are frozensets, so a merge is a union and a copy can be shallow.
 _State = dict[str, "frozenset[Definition]"]
 
 
 class DefKind(StrEnum):
     """How a definition binds its name.
 
-    A rule that inspects a reaching definition often cares about the shape of
-    the binding — a plain assignment carries an inspectable right-hand side, a
-    parameter carries none — so the kind is reported alongside the node.
+    A rule that inspects a reaching definition often needs the shape of the
+    binding. A plain assignment has a right-hand side to inspect, and a parameter
+    has none. The analyzer therefore reports the kind with the node.
     """
 
     ASSIGN = "ASSIGN"
@@ -149,22 +141,22 @@ class Definition:
 
     name: str
     kind: DefKind
-    #: The binding statement (or the ``ast.arg`` for a parameter). Shared with
-    #: the provider's cached tree; do not mutate.
+    #: The binding statement, or the ``ast.arg`` for a parameter. It is a node of
+    #: the provider's cached tree, so do not mutate it.
     node: ast.AST
-    #: The specific target the name was bound at, when there is one — a plain
-    #: ``ast.Name`` in Store context. ``None`` for a parameter.
+    #: The ``ast.Name`` in Store context that the name was bound at, or ``None``
+    #: for a parameter.
     target: ast.expr | None
-    #: The right-hand side the name was bound to, when a single expression is
-    #: statically knowable: an ``Assign`` / ``AnnAssign`` / ``AugAssign`` value,
-    #: a ``with`` context expression, a walrus value. ``None`` for a parameter,
-    #: a ``for`` target, and an unpacking target (no single value is
-    #: attributable to one name). This is the primitive a receiver-role rule
-    #: reads: ``repo = current_domain.repository_for(Order)`` binds ``repo`` with
+    #: Right-hand side the name was bound to, when the source shows one
+    #: expression: an ``Assign``, ``AnnAssign`` or ``AugAssign`` value, a
+    #: ``with`` context expression, or a walrus value. ``None`` for a parameter,
+    #: a ``for`` target and an unpacking target, where no single value belongs to
+    #: one name. A receiver-role rule reads this field. For example,
+    #: ``repo = current_domain.repository_for(Order)`` binds ``repo`` with
     #: ``value`` set to the ``repository_for(...)`` call.
     value: ast.expr | None
-    #: Document-order index of the binding statement; ``-1`` for a parameter,
-    #: which is bound before the body's first statement.
+    #: Document-order index of the binding statement. A parameter has ``-1``,
+    #: because it is bound before the first statement of the body.
     order: int
 
     @override
@@ -176,13 +168,13 @@ class Definition:
 class WithContext:
     """One ``with`` context manager enclosing a statement."""
 
-    #: The context expression's FQN, resolved through the shared resolver, or
-    #: ``None`` when it cannot be resolved to exactly one name. A call like
-    #: ``with UnitOfWork():`` resolves its callee, so both import spellings of
-    #: ``UnitOfWork`` are recognizable.
+    #: FQN of the context expression from the shared resolver, or ``None`` when
+    #: it does not resolve to exactly one name. For a call such as
+    #: ``with UnitOfWork():`` the resolver resolves the callee, so it recognizes
+    #: both import spellings of ``UnitOfWork``.
     fqn: str | None
-    #: The context expression node (``item.context_expr``). Shared with the
-    #: cached tree; do not mutate.
+    #: The context expression (``item.context_expr``). It is a node of the cached
+    #: tree, so do not mutate it.
     node: ast.expr
 
     @override
@@ -192,30 +184,30 @@ class WithContext:
 
 @dataclass(frozen=True, slots=True)
 class BlockCoverage:
-    """The lexical ``with`` / loop blocks enclosing one statement."""
+    """The ``with`` and loop blocks that enclose one statement."""
 
     #: Enclosing ``with`` items, outermost first. A single ``with a, b:`` yields
     #: two, in written order.
     contexts: tuple[WithContext, ...]
-    #: Enclosing ``for`` / ``while`` loops, outermost first. Its length is the
+    #: Enclosing ``for`` and ``while`` loops, outermost first. The length is the
     #: loop-nesting depth of the statement.
     loops: tuple[LoopNode, ...]
 
 
 @dataclass(frozen=True, slots=True)
 class MethodFlow:
-    """The dataflow facts of one analyzed method body.
+    """Dataflow facts of one analyzed method body.
 
-    Every lookup answers with the single "unknown" for its kind: an absent order
-    is ``None``, an unrecorded load has the empty reaching tuple, an unindexed
-    statement has empty coverage. Nothing here raises.
+    Each lookup returns the single "unknown" value for its kind: ``None`` for an
+    absent order, the empty reaching tuple for an unrecorded load, and empty
+    coverage for an unindexed statement. No lookup raises.
     """
 
     module: str
     node: FunctionNode
-    #: Parameters of the body, in declaration order, as parameter-origin
-    #: definitions. A use of a parameter resolves to one of these, distinct from
-    #: an unbound name's empty tuple.
+    #: Parameters of the body in declaration order, as parameter definitions. A
+    #: use of a parameter resolves to one of these, distinct from the empty tuple
+    #: of an unbound name.
     parameters: tuple[Definition, ...]
     _order: dict[int, int]
     _reaching: dict[int, tuple[Definition, ...]]
@@ -223,49 +215,47 @@ class MethodFlow:
     _statements: tuple[ast.stmt, ...]
 
     def statements(self) -> tuple[ast.stmt, ...]:
-        """Every statement of the body, in document order.
+        """Return every statement of the body in document order.
 
-        Statements at every nesting depth of *this* body, flattened in the order
-        they are written. Statements inside a nested ``def`` / ``class`` /
-        ``lambda`` are not this body's and are absent.
+        The tuple holds the statements at every nesting depth of this body.
+        Statements inside a nested ``def``, ``class`` or ``lambda`` belong to that
+        scope and are absent.
         """
         return self._statements
 
     def order_of(self, stmt: ast.stmt) -> int | None:
-        """The document-order index of ``stmt``, or ``None`` if not in the body.
+        """Return the document-order index of ``stmt``, or ``None`` outside the body.
 
-        Two statements of the same body compare by this index; a smaller index
-        is written earlier. ``None`` for a statement that belongs to a different
-        body (or a nested scope of this one).
+        A smaller index means the statement is written earlier. A statement in a
+        nested scope of this body also returns ``None``.
         """
         return self._order.get(id(stmt))
 
     def reaching(self, use: ast.expr) -> tuple[Definition, ...]:
-        """The definitions that may reach a local-name load ``use``.
+        """Return the definitions that may reach the local-name load ``use``.
 
-        ``use`` is a name read inside the body — an ``ast.Name`` in Load
-        context. The answer is every definition that could have bound that name
-        on some path to this point, in document order. Empty when the name is
-        free (never bound in the body and not a parameter), or when ``use`` is
+        ``use`` is an ``ast.Name`` in Load context inside the body. The result
+        holds every definition that could have bound the name on some path to
+        this point, in document order. It is empty when the name is free (never
+        bound in the body and not a parameter). It is also empty when ``use`` is
         not a recorded load of this body.
         """
         return self._reaching.get(id(use), ())
 
     def coverage(self, stmt: ast.stmt) -> BlockCoverage:
-        """The ``with`` / loop blocks enclosing ``stmt``.
+        """Return the ``with`` and loop blocks enclosing ``stmt``.
 
-        Empty coverage for a statement at the body's top level, or one not in
-        the body at all.
+        The coverage is empty for a statement at the top level of the body and for
+        a statement outside the body.
         """
         return self._coverage.get(id(stmt), _EMPTY_COVERAGE)
 
     def covered_by(self, stmt: ast.stmt, fqns: Iterable[str]) -> bool:
-        """Whether ``stmt`` is inside a ``with`` whose context resolves into ``fqns``.
+        """Return whether ``stmt`` is inside a ``with`` whose context is in ``fqns``.
 
-        A convenience over :meth:`coverage` so a consumer names the surface it
-        cares about (the accepted set of ``UnitOfWork`` FQNs, say) and the
-        analyzer stays free of that surface. A context that resolved to ``None``
-        matches nothing.
+        The caller names the context managers it accepts, such as the
+        ``UnitOfWork`` FQNs. The analyzer then needs no knowledge of them. A
+        context that resolved to ``None`` matches nothing.
         """
         accepted = frozenset(fqns)
         return any(
@@ -274,17 +264,24 @@ class MethodFlow:
         )
 
 
-#: Shared empty coverage, returned for any statement with no enclosing block.
+#: Returned for every statement with no enclosing block.
 _EMPTY_COVERAGE = BlockCoverage((), ())
 
 
 class DataflowAnalyzer:
-    """Answer def-use, ordering and block-coverage questions for a method body.
+    """Answer def-use, order and block-coverage questions about a method body.
 
-    One analyzer per :class:`~protean.ir.builder.IRBuilder`, sharing that
-    builder's provider and resolver so a module a rule already read is not parsed
-    or tabled again. Each body's analysis is done once, on the first
-    :meth:`analyze` for that node, and cached for the analyzer's lifetime.
+    The analyzer analyzes each body once, on the first :meth:`analyze` call for
+    that node. It keeps the result for its own lifetime.
+
+    Args:
+        domain: Domain whose sources the analyzer reads.
+        provider: Source provider shared with the
+            :class:`~protean.ir.builder.IRBuilder`, so a module a rule already
+            read is not parsed again. Defaults to a new provider for ``domain``.
+        symbols: Symbol resolver shared with the ``IRBuilder``, so the resolver
+            builds each module's symbol table once. Defaults to a new resolver
+            over ``provider``.
     """
 
     def __init__(
@@ -298,19 +295,19 @@ class DataflowAnalyzer:
         self._symbols = (
             symbols if symbols is not None else SymbolResolver(domain, self._provider)
         )
-        # ``(module, id(node)) -> MethodFlow``. A node lives in exactly one
-        # module, but the module is part of the key so a re-analysis under a
-        # different name (the element index's two "doors") is not confused for
-        # a cache hit.
+        # Keyed by ``(module, id(node))``. A node belongs to one module, and the
+        # element index can still name one file under two module names. The
+        # module is in the key, so an analysis under the second name misses the
+        # cache entry of the first.
         self._cache: dict[tuple[str, int], MethodFlow] = {}
 
     def analyze(self, module: str, node: FunctionNode) -> MethodFlow:
-        """The dataflow facts of ``node``'s body, built once and cached.
+        """Return the dataflow facts of ``node``'s body, built once and cached.
 
-        ``module`` is the name the body's module is tabled under in the shared
-        resolver — the name whose symbol table resolves the body's ``with``
-        context managers. A body that cannot be analyzed yields an empty
-        :class:`MethodFlow`; no input makes this raise.
+        ``module`` is the module name the shared resolver uses for the body.
+        That module's symbol table resolves the body's ``with`` context managers.
+        A body that cannot be analyzed yields an empty :class:`MethodFlow`. No
+        input makes this method raise.
         """
         key = (module, id(node))
         cached = self._cache.get(key)
@@ -322,20 +319,20 @@ class DataflowAnalyzer:
     def _build(self, module: str, node: FunctionNode) -> MethodFlow:
         try:
             return _FlowBuilder(self._symbols).build(module, node)
-        # Fail open: the substrate must not abort a diagnostics pass over one
-        # pathological body. A genuine interpreter limit (deep nesting) is as
-        # much "cannot analyze" here as anything else.
+        # One body that cannot be analyzed must not stop a diagnostics pass. An
+        # interpreter limit such as deep nesting counts as a body that cannot be
+        # analyzed.
         except Exception as exc:  # noqa: BLE001 - logged; the body counts as unanalyzable
             logger.debug("Cannot analyze a body in module %s: %r", module, exc)
             return MethodFlow(module, node, (), {}, {}, {}, ())
 
 
 class _FlowBuilder:
-    """The single-body worker behind one :meth:`DataflowAnalyzer.analyze`.
+    """Analyze one body for :meth:`DataflowAnalyzer.analyze`.
 
-    Instantiated fresh per body so its scratch maps never cross bodies — the
-    analyzer itself holds no per-build state, which keeps a re-entrant or
-    concurrent misuse from corrupting an in-flight build.
+    Each body gets a new builder, so its scratch maps never cross bodies. The
+    analyzer holds no per-build state. A re-entrant or concurrent call therefore
+    cannot corrupt a build in progress.
     """
 
     def __init__(self, symbols: SymbolResolver) -> None:
@@ -345,14 +342,14 @@ class _FlowBuilder:
         self._reaching: dict[int, tuple[Definition, ...]] = {}
         self._coverage: dict[int, BlockCoverage] = {}
         self._statements: list[ast.stmt] = []
-        #: A stack of break-state accumulators, one frame per enclosing loop. A
-        #: ``break`` records the current state onto the top frame so the loop can
-        #: merge every break-path exit past its ``else``.
+        #: One frame of break states per enclosing loop. A ``break`` records the
+        #: current state on the top frame. The loop then merges every break exit
+        #: past its ``else``.
         self._break_states: list[list[_State]] = []
-        #: A stack of continue-state accumulators, one frame per enclosing loop.
-        #: A ``continue`` records the current state onto the top frame so the
-        #: next iteration's entry — and, for a ``while``, its re-evaluated
-        #: ``test`` — sees a definition made before the ``continue``.
+        #: One frame of continue states per enclosing loop. A ``continue``
+        #: records the current state on the top frame. The next iteration's entry
+        #: and a ``while`` loop's re-evaluated ``test`` then see a definition made
+        #: before the ``continue``.
         self._continue_states: list[list[_State]] = []
 
     def build(self, module: str, node: FunctionNode) -> MethodFlow:
@@ -370,21 +367,16 @@ class _FlowBuilder:
             tuple(self._statements),
         )
 
-    # ------------------------------------------------------------------
-    # Structure: statement order and block coverage
-    # ------------------------------------------------------------------
-
     def _walk_structure(
         self,
         stmts: list[ast.stmt],
         contexts: tuple[WithContext, ...],
         loops: tuple[LoopNode, ...],
     ) -> None:
-        """Index statements and record their enclosing ``with`` / loop blocks.
+        """Index statements and record their enclosing ``with`` and loop blocks.
 
-        Descends every compound statement of the body but not a nested ``def`` /
-        ``class`` — those hold a different scope's statements, which are not this
-        body's.
+        The walk descends into every compound statement of the body. It skips a
+        nested ``def`` or ``class``, whose statements belong to another scope.
         """
         for stmt in stmts:
             self._order[id(stmt)] = len(self._statements)
@@ -401,8 +393,8 @@ class _FlowBuilder:
         """Index the blocks one compound statement holds, in written order."""
         if isinstance(stmt, (ast.For, ast.AsyncFor, ast.While)):
             self._walk_structure(stmt.body, contexts, (*loops, stmt))
-            # ``else`` runs after the loop completes, so it is not nested in
-            # the loop it belongs to.
+            # ``else`` runs after the loop finishes, so its statements are
+            # outside the loop's coverage.
             self._walk_structure(stmt.orelse, contexts, loops)
         elif isinstance(stmt, (ast.With, ast.AsyncWith)):
             added = tuple(
@@ -424,29 +416,24 @@ class _FlowBuilder:
                 self._walk_structure(case.body, contexts, loops)
 
     def _resolve_context(self, context_expr: ast.expr) -> str | None:
-        """The FQN a ``with`` context expression names, or ``None``.
+        """Return the FQN a ``with`` context expression names, or ``None``.
 
-        A call (``with UnitOfWork():``) resolves its callee, so the manager is
-        recognized however it is spelled at the call. Anything the resolver
-        cannot pin to one name is ``None``, never a wrong FQN.
+        For a call such as ``with UnitOfWork():``, the resolver recognizes the
+        manager under any import spelling. An expression that does not resolve to
+        one name gives ``None`` and never a wrong FQN.
         """
         target = (
             context_expr.func if isinstance(context_expr, ast.Call) else context_expr
         )
         return self._symbols.resolve(self._module, target)
 
-    # ------------------------------------------------------------------
-    # Def-use: reaching definitions
-    # ------------------------------------------------------------------
-
     def _seed_parameters(
         self, node: FunctionNode
     ) -> tuple[tuple[Definition, ...], _State]:
-        """The body's parameters, and the entry state they seed.
+        """Return the body's parameters and the entry state they seed.
 
-        Every parameter — positional-only, positional, keyword-only, ``*args``,
-        ``**kwargs`` — is a binding visible from the top of the body, so a use of
-        one resolves to it rather than to the empty tuple.
+        Every parameter is a binding visible from the top of the body. A use of
+        one resolves to its parameter definition and never to the empty tuple.
         """
         args = node.args
         arguments = [
@@ -470,11 +457,11 @@ class _FlowBuilder:
         return tuple(parameters), state
 
     def _run(self, stmts: list[ast.stmt], state: _State) -> _State | None:
-        """Thread ``state`` through a straight-line block of statements.
+        """Pass ``state`` through a straight-line block of statements.
 
-        ``None`` means the block never falls through — every path exited early
-        via ``break`` or ``continue`` — so nothing after it in the same block is
-        reachable, and the remaining statements are not walked.
+        ``None`` means the block never falls through, because every path exited
+        early via ``break`` or ``continue``. Nothing after that point in the
+        block is reachable, and the walk skips the remaining statements.
         """
         for stmt in stmts:
             result = self._step(stmt, state)
@@ -484,11 +471,11 @@ class _FlowBuilder:
         return state
 
     def _step(self, stmt: ast.stmt, state: _State) -> _State | None:
-        """Advance the reaching state across one statement, recording its uses.
+        """Advance the reaching state across one statement and record its uses.
 
-        Returns ``None`` for a statement that never falls through to whatever
-        follows it in the same block (``break``, ``continue``, or a compound
-        statement every one of whose paths does).
+        Returns ``None`` for a statement that never falls through to the next
+        statement in its block: ``break``, ``continue``, or a compound statement
+        whose every path does the same.
         """
         order = self._order.get(id(stmt), -1)
 
@@ -526,7 +513,6 @@ class _FlowBuilder:
         return self._step_simple(stmt, state, order)
 
     def _step_if(self, stmt: ast.If, state: _State, order: int) -> _State | None:
-        """Advance across an ``if``: the merge of the taken and skipped branches."""
         self._record_uses(stmt.test, state, order)
         taken = self._run(stmt.body, _copy(state))
         skipped = self._run(stmt.orelse, _copy(state)) if stmt.orelse else _copy(state)
@@ -535,7 +521,6 @@ class _FlowBuilder:
     def _step_for(
         self, stmt: ast.For | ast.AsyncFor, state: _State, order: int
     ) -> _State | None:
-        """Advance across a ``for`` loop, whose target is bound on loop entry."""
         self._record_uses(stmt.iter, state, order)
         entry = _copy(state)
         self._bind(stmt.target, stmt, None, DefKind.FOR_TARGET, entry)
@@ -560,17 +545,16 @@ class _FlowBuilder:
 
     def _record_break(self, state: _State) -> None:
         """Record a ``break`` exit for the innermost loop."""
-        # A break is a possible loop exit that skips the ``else``; record the
-        # state so the enclosing loop can merge it in. It does not fall
-        # through to whatever follows it in the same block.
+        # A break exits the loop and skips its ``else``. Nothing after it in the
+        # block runs. The enclosing loop merges this state into its exit.
         if self._break_states:
             self._break_states[-1].append(_copy(state))
 
     def _record_continue(self, state: _State) -> None:
         """Record a ``continue`` exit for the innermost loop."""
-        # A continue jumps back to the loop rather than falling through to
-        # whatever follows it in the same block; its state instead feeds
-        # the next iteration's entry (and a ``while``'s re-evaluated ``test``).
+        # A continue jumps back to the loop head. Nothing after it in the block
+        # runs. Its state feeds the next iteration's entry and a ``while`` loop's
+        # re-evaluated ``test``.
         if self._continue_states:
             self._continue_states[-1].append(_copy(state))
 
@@ -598,17 +582,17 @@ class _FlowBuilder:
         before: _State,
         on_test: Callable[[_State], None] | None = None,
     ) -> _State:
-        """Analyze a loop body, twice, and return the state after the loop.
+        """Analyze a loop body twice and return the state after the loop.
 
-        The first pass gives what the body binds; the second pass runs the body
-        against the merge of entry and first-pass state, so a use fed by a prior
-        iteration's assignment is recorded rather than missed. A ``continue``
-        does not fall through the body's end, so it is folded into each pass
-        separately rather than carried in the body's own return value. The loop
-        may run zero times, so the state after it is the merge of the pre-loop
-        state and the body's. ``on_test``, when given, records a ``while``
-        test's uses against the invariant a second and later iteration actually
-        sees, so a definition the body makes reaches the re-evaluated test.
+        The first pass finds what the body binds. The second pass runs the body
+        from the merge of the entry state and the first-pass state. It records a
+        use fed by an assignment in a prior iteration. A ``continue`` never
+        reaches the end of the body, so each pass folds in the continue states
+        apart from the body's return value. The loop may run zero times, so the
+        state after it merges the state before the loop with the body's state.
+        When ``on_test`` is given, it records a ``while`` test's uses against the
+        state that the second and later iterations see. A definition the body
+        makes then reaches the re-evaluated test.
         """
         first_run = self._run(body, _copy(entry))
         first = _merge(entry, first_run) if first_run is not None else entry
@@ -623,9 +607,8 @@ class _FlowBuilder:
     def _fold_continues(self, state: _State) -> _State:
         """Merge every ``continue`` exit recorded so far for the innermost loop.
 
-        A ``continue`` jumps back to the loop rather than falling through the
-        body's end, so its state never appears in a body pass's own return
-        value and is merged in here instead.
+        A ``continue`` jumps back to the loop head and never reaches the end of
+        the body. Its state therefore never appears in a pass's return value.
         """
         result = state
         for continue_state in self._continue_states[-1]:
@@ -635,14 +618,15 @@ class _FlowBuilder:
     def _after_loop(
         self, after: _State, breaks: list[_State], orelse: list[ast.stmt]
     ) -> _State | None:
-        """Merge a loop's exits: normal completion runs ``else``, ``break`` skips it.
+        """Merge a loop's exits, running ``else`` only on normal completion.
 
-        ``else`` runs only when the loop finished without a ``break`` (including
-        zero iterations), so it threads onto the normal-completion state; each
-        ``break`` is a separate exit that bypasses ``else`` entirely, and every
-        one is a may-reach exit merged in so a definition on the break path is not
-        dropped. ``None`` only if ``else`` itself never falls through (an outer
-        loop's ``break``/``continue``) and there were no ``break`` exits either.
+        ``else`` runs only when the loop finished without a ``break``, including
+        after zero iterations. It continues from the normal-completion state. Each
+        ``break`` is a separate exit that bypasses ``else``. The method merges
+        each one in as a may-reach exit, so it keeps a definition on the break
+        path. Returns ``None`` only when ``else`` never falls through (it hits an
+        outer loop's ``break`` or ``continue``) and the loop has no ``break``
+        exit.
         """
         result: _State | None = self._run(orelse, after) if orelse else after
         for break_state in breaks:
@@ -652,18 +636,17 @@ class _FlowBuilder:
     def _step_try(
         self, stmt: ast.Try | ast.TryStar, state: _State, order: int
     ) -> _State | None:
-        """Advance across a ``try`` conservatively.
+        """Advance across a ``try``, assuming any statement in the body can raise.
 
-        A handler — or the ``finally`` — can be entered after *any* prefix of the
-        body ran, because an exception may propagate from any statement in it, so
-        it sees the union of the entry state and every intermediate state, not
-        just the body's fully-executed end state. Missing an intermediate here is
-        the "dropped true assignment that later hides a lost write" the module's
-        contract forbids. ``else`` runs only on the body's success; ``finally``
-        runs on every path, so it runs last on the broad handler entry too. A
-        ``break``/``continue`` partway through the body (directly, or through a
-        nested block) ends the body early — nothing after it in the body runs or
-        raises — so ``handler_entry`` stops accumulating there too.
+        A handler or the ``finally`` can start after any prefix of the body ran.
+        It therefore sees the union of the entry state and every intermediate
+        state, besides the state after the whole body. A missed intermediate
+        state would drop a true assignment and later hide a lost write, which the
+        module contract forbids. ``else`` runs only when the body succeeds.
+        ``finally`` runs on every path, so it also runs last from the handler
+        entry state. A ``break`` or ``continue`` partway through the body,
+        directly or in a nested block, ends the body early. Nothing after it in
+        the body runs or raises, so ``handler_entry`` stops growing there too.
         """
         handler_entry, after_body = self._run_try_body(stmt.body, state)
 
@@ -677,15 +660,15 @@ class _FlowBuilder:
                 self._record_uses(handler.type, handler_entry, order)
             handler_state = _copy(handler_entry)
             if handler.name is not None:
-                # ``except ... as e`` rebinds ``e`` to the caught exception for
-                # the handler body; kill any shadowed outer ``e`` so a use
-                # resolves to the empty tuple, never a stale prior definition.
+                # ``except ... as e`` binds ``e`` to the caught exception in the
+                # handler body. Unbinding it here makes a use resolve to the
+                # empty tuple and never to a stale outer ``e``.
                 handler_state[handler.name] = frozenset()
             result = _merge_optional(result, self._run(handler.body, handler_state))
 
         if stmt.finalbody:
-            # ``finally`` runs regardless of how the body/handlers exited, so its
-            # entry is never bottom: ``handler_entry`` is always a real state.
+            # ``finally`` runs however the body and handlers exited, so its entry
+            # always has a state. ``handler_entry`` is never ``None``.
             finally_entry = (
                 handler_entry if result is None else _merge(result, handler_entry)
             )
@@ -695,11 +678,11 @@ class _FlowBuilder:
     def _run_try_body(
         self, body: list[ast.stmt], state: _State
     ) -> tuple[_State, _State | None]:
-        """Run a ``try`` body from *state*.
+        """Return the handler entry state and the state after a ``try`` body.
 
-        Returns the handler entry state, which is the union of *state* and the
-        state after each statement that ran, and the state after the body, which
-        is ``None`` when the body exits early.
+        The handler entry state is the union of ``state`` and the state after each
+        statement that ran. The state after the body is ``None`` when the body
+        exits early.
         """
         handler_entry = _copy(state)
         after_body: _State | None = _copy(state)
@@ -714,13 +697,13 @@ class _FlowBuilder:
     def _step_match(self, stmt: ast.Match, state: _State, order: int) -> _State:
         """Advance across a ``match``, treating each case as a branch.
 
-        The subject is used once; each case runs from the entry state with its
-        capture names killed, so a use of a captured name (in the guard or the
-        body) resolves to the empty tuple rather than a stale outer definition
-        the capture shadows. The match may match no case, so the entry state is
-        merged into the result too. A case whose body always exits early via
-        ``break``/``continue`` contributes nothing here — its state is already
-        captured by the enclosing loop's exit handling.
+        The subject is used once. Each case runs from the entry state with its
+        capture names unbound. A use of a captured name, in the guard or the body,
+        then resolves to the empty tuple and never to a stale outer definition
+        that the capture shadows. The subject may match no case, so the entry
+        state is merged into the result too. A case whose body always exits early
+        via ``break`` or ``continue`` adds nothing here. The enclosing loop's exit
+        handling already holds its state.
         """
         self._record_uses(stmt.subject, state, order)
         result = _copy(state)
@@ -736,13 +719,7 @@ class _FlowBuilder:
         return result
 
     def _step_simple(self, stmt: ast.stmt, state: _State, order: int) -> _State:
-        """Advance across a non-compound statement, recording its uses.
-
-        The three assignment forms are handled explicitly because each binds a
-        name; every other simple statement (a call, a ``return``, an ``assert``)
-        only reads, so its expression children are recorded as uses and the state
-        passes through unchanged.
-        """
+        """Advance across a non-compound statement and record its uses."""
         if isinstance(stmt, ast.Assign):
             return self._step_assign(stmt, state, order)
 
@@ -776,11 +753,10 @@ class _FlowBuilder:
     def _step_ann_assign(
         self, stmt: ast.AnnAssign, state: _State, order: int
     ) -> _State:
-        """Advance across ``x: T = value``; a bare ``x: T`` binds nothing."""
+        """Advance across ``x: T = value``. A bare ``x: T`` binds nothing."""
         self._record_uses(stmt.annotation, state, order)
         self._record_uses(stmt.target, state, order)
         if stmt.value is None:
-            # A bare annotation (``x: int``) binds no value.
             return state
         self._record_uses(stmt.value, state, order)
         new = _copy(state)
@@ -791,8 +767,8 @@ class _FlowBuilder:
         """Advance across a ``del``, unbinding every plain-name target."""
         new = _copy(state)
         for target in stmt.targets:
-            # ``del a[i]`` reads ``a`` and ``i``; a plain ``del x`` reads
-            # nothing (its target is in Del context, not Load).
+            # ``del a[i]`` reads ``a`` and ``i``. A plain ``del x`` reads
+            # nothing, because its target is in Del context.
             self._record_uses(target, state, order)
             self._kill(target, new)
         return new
@@ -802,8 +778,7 @@ class _FlowBuilder:
     ) -> _State:
         """Advance across ``x += value``, which reads ``x`` before writing it."""
         self._record_uses(stmt.value, state, order)
-        # ``x += 1`` reads ``x`` before it writes it. The target is in Store
-        # context, so record it as a use explicitly.
+        # The target is in Store context, so it is recorded as a use here.
         if isinstance(stmt.target, ast.Name):
             self._record_name(stmt.target, state)
         else:
@@ -813,12 +788,11 @@ class _FlowBuilder:
         return new
 
     def _record_uses(self, expr: ast.expr, state: _State, order: int) -> None:
-        """Record every local-name load in ``expr`` against the current state.
+        """Record every local-name load in ``expr`` against ``state``.
 
-        Walks the expression but stops at a nested scope, so a comprehension's
-        or a lambda's names are not read as this body's. A walrus binding found
-        along the way is applied to ``state`` after its siblings are recorded, so
-        it is visible to later statements.
+        The walk stops at a nested scope, so a name in a comprehension or a lambda
+        is not read as this body's. A walrus binding found on the way is applied
+        to ``state`` after the loads are recorded. Later statements then see it.
         """
         loads: list[ast.Name] = []
         walruses: list[ast.NamedExpr] = []
@@ -826,7 +800,7 @@ class _FlowBuilder:
         while stack:
             current = stack.pop()
             if isinstance(current, _SCOPE_NODES):
-                # A separate scope: its bindings and reads are not this body's.
+                # A nested scope has its own bindings and reads.
                 continue
             if isinstance(current, ast.Name):
                 if isinstance(current.ctx, ast.Load):
@@ -851,7 +825,7 @@ class _FlowBuilder:
                 state[walrus.target.id] = frozenset({definition})
 
     def _record_name(self, name: ast.Name, state: _State) -> None:
-        """Record one name read: its reaching definitions in document order."""
+        """Record the reaching definitions of one name read, in document order."""
         definitions = state.get(name.id)
         self._reaching[id(name)] = (
             _ordered(definitions) if definitions is not None else ()
@@ -865,11 +839,10 @@ class _FlowBuilder:
         kind: DefKind,
         state: _State,
     ) -> None:
-        """Bind the local names a target introduces, overwriting prior defs.
+        """Bind the local names a target introduces, replacing earlier definitions.
 
-        A plain ``ast.Name`` binds; a tuple/list/starred target recurses, each
-        plain name binding with no single attributable value; an attribute or
-        subscript target binds no local name.
+        Each plain name inside a tuple, list or starred target binds with no
+        single value. An attribute or subscript target binds no local name.
         """
         if isinstance(target, ast.Name):
             definition = Definition(
@@ -881,15 +854,13 @@ class _FlowBuilder:
                 self._bind(element, node, None, kind, state)
         elif isinstance(target, ast.Starred):
             self._bind(target.value, node, None, kind, state)
-        # Attribute / subscript: not a local name — an attribute write, which a
-        # later layer owns, not def-use.
 
     def _kill(self, target: ast.expr, state: _State) -> None:
         """Unbind the local names a ``del`` target removes.
 
-        A plain ``ast.Name`` is set to the empty set so a later use resolves to
-        the empty tuple, never the deleted definition; a tuple/list/starred
-        target recurses; an attribute or subscript target removes no local name.
+        A later use of a deleted name resolves to the empty tuple and never to the
+        deleted definition. An attribute or subscript target removes no local
+        name.
         """
         if isinstance(target, ast.Name):
             state[target.id] = frozenset()
@@ -900,16 +871,11 @@ class _FlowBuilder:
             self._kill(target.value, state)
 
 
-# ----------------------------------------------------------------------
-# Module-level helpers
-# ----------------------------------------------------------------------
-
-
 def _step_import(stmt: ast.Import | ast.ImportFrom, state: _State) -> _State:
-    """Advance across an in-body import, unbinding every name it binds."""
-    # An in-body import binds a module or imported object this analysis
-    # cannot value; kill the name so a use resolves to the empty tuple
-    # rather than a prior definition the import shadows.
+    """Advance across an import in the body, unbinding every name it binds."""
+    # The analysis cannot value an imported module or object. Unbinding the
+    # name makes a use resolve to the empty tuple and never to an earlier
+    # definition that the import shadows.
     new = _copy(state)
     for alias in stmt.names:
         bound = alias.asname or alias.name.split(".", 1)[0]
@@ -919,11 +885,11 @@ def _step_import(stmt: ast.Import | ast.ImportFrom, state: _State) -> _State:
 
 
 def _pattern_names(pattern: ast.pattern) -> set[str]:
-    """The names a ``match`` case pattern captures.
+    """Return the names a ``match`` case pattern captures.
 
     Capture (``case x``), star (``case [*rest]``) and mapping-rest
-    (``case {**rest}``) patterns bind names; this collects them across the whole
-    pattern so a case body can kill them, since the analysis cannot value a
+    (``case {**rest}``) patterns bind names. The function collects them across the
+    whole pattern, so a case body can unbind them. The analysis cannot value a
     captured binding.
     """
     names: set[str] = set()
@@ -936,12 +902,15 @@ def _pattern_names(pattern: ast.pattern) -> set[str]:
 
 
 def _copy(state: _State) -> _State:
-    """A shallow copy of a state — its frozenset values are immutable."""
+    """Copy a state.
+
+    A shallow copy is enough, because the frozenset values are immutable.
+    """
     return dict(state)
 
 
 def _merge(left: _State, right: _State) -> _State:
-    """The may-reach union of two states: per name, the union of both sets.
+    """Return the may-reach union of two states, uniting the sets for each name.
 
     A name bound on only one side keeps that side's set, because the other path
     leaves it unbound and an unbound name adds no candidate.
@@ -954,11 +923,12 @@ def _merge(left: _State, right: _State) -> _State:
 
 
 def _merge_optional(left: _State | None, right: _State | None) -> _State | None:
-    """The may-reach union of two flows, either of which may have exited early.
+    """Return the may-reach union of two flows, either of which may have exited early.
 
-    ``None`` means that side never falls through here — every path on it broke,
-    continued, or returned — so it contributes nothing and is dropped rather
-    than merged. Both ``None`` propagates: neither side reaches this point.
+    ``None`` means that side never falls through here, because every path on it
+    broke, continued, or returned. That side adds nothing and is dropped. When
+    both sides are ``None``, the result is ``None``, because neither side reaches
+    this point.
     """
     if left is None:
         return right
@@ -968,7 +938,7 @@ def _merge_optional(left: _State | None, right: _State | None) -> _State | None:
 
 
 def _ordered(definitions: Iterable[Definition]) -> tuple[Definition, ...]:
-    """Definitions in a stable order: document order, then source position."""
+    """Return definitions in a stable order: document order, then source position."""
     return tuple(sorted(definitions, key=_sort_key))
 
 
