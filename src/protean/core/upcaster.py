@@ -26,9 +26,9 @@ class BaseUpcaster(Element, OptionsMixin):
 
     | Option | Type | Description |
     |--------|------|-------------|
-    | ``event_type`` | ``type`` | The event class this upcaster targets (current version). |
-    | ``from_version`` | ``int`` | Source version number (e.g. ``1``). |
-    | ``to_version`` | ``int`` | Target version number (e.g. ``2``). |
+    | ``event_type`` | ``type`` or ``str`` | The current event class this upcaster converts payloads for, as the class or its name. Protean resolves a name when it builds the upcaster chain. A name that matches no event raises ``ConfigurationError``. Required. |
+    | ``from_version`` | ``int`` | The version of the payload ``upcast()`` reads, a positive integer. Required. |
+    | ``to_version`` | ``int`` | The version of the payload ``upcast()`` returns, a positive integer other than ``from_version``. Required. |
 
     Example::
 

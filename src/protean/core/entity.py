@@ -318,10 +318,13 @@ class BaseEntity(Element, BaseModel, OptionsMixin):
 
     | Option | Type | Description |
     |--------|------|-------------|
-    | ``part_of`` | ``type`` | The aggregate this entity belongs to, or the parent entity for a nested entity. Required. |
-    | ``database`` | ``str`` | The ``[databases.*]`` entry that persists it (default: ``"default"``). |
-    | ``schema_name`` | ``str`` | The storage table/collection name. |
-    | ``auto_add_id_field`` | ``bool`` | Whether to auto-inject an ``id`` field (default: ``True``). |
+    | ``part_of`` | ``type`` or ``str`` | The aggregate this entity belongs to, or the parent entity for a nested entity, as the class or its name. Required. |
+    | ``auto_add_id_field`` | ``bool`` | Whether Protean adds an ``id`` identity field when no field sets ``identifier=True``. |
+    | ``indexes`` | ``tuple`` of ``Index`` | Indexes the persistence layer creates for the entity's table. |
+    | ``database`` | ``str`` | The ``[databases.*]`` entry that persists the entity. A value other than the aggregate's ``database`` makes ``domain.init()`` raise ``IncorrectUsageError``. |
+    | ``schema_name`` | ``str`` | The table or collection name in the database. |
+    | ``limit`` | ``int`` | The number of records a query returns when it sets no limit. ``None`` or a negative value removes the limit. |
+    | ``suppress_checks`` | ``tuple`` of ``str`` | Diagnostic codes that ``protean check`` does not report for this entity. |
 
     Args:
         *args: Dicts of field values. Keyword arguments override their values.

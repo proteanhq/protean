@@ -32,11 +32,10 @@ the same module.
 
 ### Decorator options
 
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `part_of` | class or string | *required* | The aggregate or process manager this command targets. |
-| `abstract` | bool | `False` | When `True`, the command serves as a base class and cannot be instantiated directly. |
-| `aggregate_cluster` | class | derived from `part_of` | Explicitly set the aggregate cluster for stream routing. Rarely needed. |
+The [`BaseCommand`][protean.core.command.BaseCommand] reference lists each
+option the decorator accepts.
+[Read legacy payloads leniently](../evolving-events.md#read-legacy-payloads-leniently)
+covers `lenient`.
 
 ## Submitting Commands
 

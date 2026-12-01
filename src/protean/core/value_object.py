@@ -227,6 +227,14 @@ class BaseValueObject(Element, BaseModel, OptionsMixin):
     Methods decorated with ``@invariant.post`` hold validation rules, checked
     after construction.
 
+    **Meta Options**
+
+    | Option | Type | Description |
+    |--------|------|-------------|
+    | ``abstract`` | ``bool`` | When ``True``, the class is a base for other value objects, and creating an instance raises ``NotSupportedError``. |
+    | ``part_of`` | ``type`` or ``str`` | The aggregate that owns this value object, as the class or its name. Optional. ``protean ir show`` lists the value object under this aggregate. ``domain.init()`` raises ``ConfigurationError`` when a name matches no aggregate. |
+    | ``suppress_checks`` | ``tuple`` of ``str`` | Diagnostic codes that ``protean check`` does not report for this value object. |
+
     Args:
         *args: Dicts of field values. Keyword arguments override their values.
         **kwargs: Field values.

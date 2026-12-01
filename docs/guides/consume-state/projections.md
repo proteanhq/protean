@@ -21,18 +21,11 @@ Projections are defined with the `Domain.projection` decorator.
 
 ### Configuration Options
 
-Projections accept several decorator options that control storage, querying,
-and schema behavior:
-
-| Option | Default | Description |
-|--------|---------|-------------|
-| `database` | `"default"` | Database provider name |
-| `cache` | `None` | Cache provider, takes precedence over `database` when set |
-| `schema_name` | `snake_case(cls)` | Table or collection name in the backing store |
-| `order_by` | `()` | Default field ordering for queries (e.g. `("-placed_at",)`) |
-| `limit` | `100` | Default maximum number of results returned by queries |
-| `abstract` | `False` | When `True`, the projection cannot be instantiated, use as a base class |
-| `externally_populated` | `False` | When `True`, declares that a subscriber or event handler populates this projection (the anti-corruption-layer / cross-domain pattern) rather than a co-located `@projector`. Suppresses the `PROJECTION_WITHOUT_PROJECTOR` check warning |
+The [`BaseProjection`][protean.core.projection.BaseProjection] reference lists
+each option the decorator accepts.
+[Storage Options](#storage-options) covers `database` and `cache`.
+[Indexes on projections](../domain-definition/indexes.md#indexes-on-projections)
+covers `indexes`.
 
 !!! warning "Default `limit=100` caps query results"
     All projection queries are capped at `limit` results by default. If your
@@ -63,9 +56,7 @@ class ProductInventory:
 ```
 
 When both `cache` and `database` are specified, the `cache` parameter takes
-precedence. See
-[element decorators](../../reference/domain-elements/element-decorators.md)
-for the full list of configuration options.
+precedence.
 
 ### Supported Field Types
 

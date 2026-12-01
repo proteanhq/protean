@@ -80,12 +80,15 @@ class BaseProjection(Element, BaseModel, OptionsMixin):
 
     | Option | Type | Description |
     |--------|------|-------------|
-    | ``database`` | ``str`` | The ``[databases.*]`` entry that persists it (default: ``"default"``). |
-    | ``cache`` | ``str`` | Cache adapter name. When set, overrides ``database``. |
-    | ``schema_name`` | ``str`` | The storage table/collection name. |
-    | ``order_by`` | ``tuple`` | Default ordering for queries. |
-    | ``limit`` | ``int`` | Default query result limit (default: ``100``). |
-    | ``externally_populated`` | ``bool`` | A subscriber or event handler fills the projection, instead of a ``@projector`` in this domain. Turns off the ``PROJECTION_WITHOUT_PROJECTOR`` check (default: ``False``). |
+    | ``abstract`` | ``bool`` | The class is a base for other projections. It needs no identifier and cannot be instantiated. |
+    | ``cache`` | ``str`` | The cache that stores the projection, by its name in the cache config. When set, it replaces ``database``. |
+    | ``externally_populated`` | ``bool`` | A subscriber or event handler fills the projection, instead of a ``@projector`` in this domain. Turns off the ``PROJECTION_WITHOUT_PROJECTOR`` check. |
+    | ``indexes`` | ``tuple`` | ``Index`` declarations for the persistence layer. |
+    | ``order_by`` | ``tuple`` | Field names for ordering, recorded in the intermediate representation (IR). Queries do not apply them. |
+    | ``database`` | ``str`` | The ``[databases.*]`` entry that persists the projection. |
+    | ``schema_name`` | ``str`` | The storage table or collection name. |
+    | ``limit`` | ``int`` | The most results a query returns when it sets no limit of its own. |
+    | ``suppress_checks`` | ``tuple`` of ``str`` | Diagnostic codes that ``protean check`` does not report for this projection. |
 
     Args:
         *args: Template dicts of field values. A keyword argument overrides a

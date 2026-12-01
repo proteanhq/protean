@@ -118,12 +118,16 @@ class BaseProcessManager(Element, BaseModel, HandlerMixin, OptionsMixin):
 
     | Option | Type | Description |
     |--------|------|-------------|
-    | ``stream_categories`` | ``list`` | Stream categories to subscribe to. |
-    | ``aggregates`` | ``list`` | Aggregate classes to listen to (categories derived automatically). |
-    | ``subscription_type`` | ``str`` | The subscription type to use. |
-    | ``subscription_profile`` | ``str`` | A predefined configuration profile. |
-    | ``subscription_config`` | ``dict`` | Dictionary of custom configuration overrides. |
-    | ``sequential_by`` | ``bool`` | Opt in to per-instance sequential processing (ADR-0028). With ``True``, Protean partitions each subscribed category by the field that its ``correlate`` spec maps to the correlation value. ``None`` or ``False`` turns partitioning off. |
+    | ``abstract`` | ``bool`` | The class is a base for other process managers and cannot be instantiated. |
+    | ``auto_add_id_field`` | ``bool`` | Adds an ``id`` identifier field when the class declares none. |
+    | ``stream_category`` | ``str`` | The stream category that holds the process manager's transition events. Protean adds the domain prefix. |
+    | ``stream_categories`` | ``list`` | Stream categories to subscribe to. A value without ``::`` gets the domain prefix. Without it or ``aggregates``, Protean uses the categories of the aggregates whose events the handlers take. |
+    | ``aggregates`` | ``list`` | Aggregate classes whose events the process manager handles. Protean derives ``stream_categories`` from them. |
+    | ``sequential_by`` | ``bool`` | With ``True``, Protean partitions each subscribed category by the field that each handler's ``correlate`` names. Events for one process manager instance are then processed one at a time, in order. Default ``None``, no partitioning. |
+    | ``subscription_type`` | ``SubscriptionType`` or ``str`` | The subscription type (STREAM or EVENT_STORE), as the enum member or its name. Default ``None``, which uses ``server.default_subscription_type``. |
+    | ``subscription_profile`` | ``SubscriptionProfile`` or ``str`` | A built-in profile (PRODUCTION, FAST, BATCH, DEBUG, PROJECTION) as the enum member or its name, or a custom profile name from ``[server.profiles]``. |
+    | ``subscription_config`` | ``dict`` | Custom configuration overrides that take precedence over profile defaults. |
+    | ``suppress_checks`` | ``tuple`` of ``str`` | Diagnostic codes that ``protean check`` does not report for this process manager. |
 
     Args:
         *args: Template dicts of field values. A keyword argument overrides a

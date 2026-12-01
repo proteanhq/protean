@@ -31,7 +31,8 @@ class BaseDomainService(Element, OptionsMixin):
 
     | Option | Type | Description |
     |--------|------|-------------|
-    | ``part_of`` | ``list`` | List of two or more aggregate classes this service operates on. Required. |
+    | ``part_of`` | ``list`` | The two or more aggregate classes this service operates on. Required. |
+    | ``suppress_checks`` | ``tuple`` of ``str`` | Diagnostic codes that ``protean check`` does not report for this service. |
 
     Args:
         *aggregates: One or more aggregates to operate on.

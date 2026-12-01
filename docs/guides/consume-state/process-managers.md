@@ -237,6 +237,12 @@ are silently skipped. No new transition is persisted and no handler runs.
 
 ## Configuration Options
 
+The [`BaseProcessManager`][protean.core.process_manager.BaseProcessManager]
+reference lists each option the decorator accepts.
+[Stream Sources](#stream-sources) covers `stream_categories` and `aggregates`.
+`subscription_type`, `subscription_profile` and `subscription_config` work as
+they do on [event handlers](./event-handlers.md#subscription-options).
+
 ### Stream Sources
 
 - **`stream_categories`**: List of stream categories the PM subscribes to.
@@ -262,19 +268,6 @@ are silently skipped. No new transition is persisted and no handler runs.
     class OrderFulfillmentPM:
         ...
     ```
-
-### Subscription Options
-
-Process managers support the same subscription configuration as
-[event handlers](./event-handlers.md#subscription-options):
-
-- **`subscription_type`**: `"stream"` or `"event_store"`
-- **`subscription_profile`**: `"production"`, `"fast"`, `"batch"`, `"debug"`,
-  `"projection"`, or the name of a
-  [custom profile](../../reference/server/configuration.md#custom-profiles)
-- **`subscription_config`**: Dictionary of specific configuration options
-
-See [Server → Configuration](../../reference/server/configuration.md) for details.
 
 ## Handling Events from Other Domains
 

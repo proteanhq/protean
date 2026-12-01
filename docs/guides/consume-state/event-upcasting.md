@@ -73,11 +73,10 @@ method: `upcast(self, data: dict) -> dict`.
 
 ### Decorator Options
 
-| Option | Type | Description |
-|--------|------|-------------|
-| `event_type` | Event class or `str` | The event this upcaster targets (always the *current* class). A string is resolved by name, so a forward reference works. |
-| `from_version` | `int` | The source version this upcaster transforms from (e.g. `1`). |
-| `to_version` | `int` | The target version this upcaster transforms to (e.g. `2`). |
+The [`BaseUpcaster`][protean.core.upcaster.BaseUpcaster] reference lists each
+option the decorator accepts.
+[Validation at Startup](#validation-at-startup) covers the errors a set of
+upcasters raises when its versions do not form one chain.
 
 ### The `upcast` Method
 

@@ -21,7 +21,8 @@ class BaseQueryHandler(Element, HandlerMixin, OptionsMixin):
 
     | Option | Type | Description |
     |--------|------|-------------|
-    | ``part_of`` | ``type`` | The projection this handler is associated with. Required. |
+    | ``part_of`` | ``type`` or ``str`` | The projection whose queries this handler answers, as the class or its name. Required. |
+    | ``suppress_checks`` | ``tuple`` of ``str`` | Diagnostic codes that ``protean check`` does not report for this handler. |
 
     Example::
 

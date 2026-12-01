@@ -34,7 +34,8 @@ class BaseApplicationService(Element, OptionsMixin):
 
     | Option | Type | Description |
     |--------|------|-------------|
-    | ``part_of`` | ``type`` | The aggregate class this service orchestrates. Required. |
+    | ``part_of`` | ``type`` or ``str`` | The aggregate whose use cases this service runs, as the class or its name. Required. |
+    | ``suppress_checks`` | ``tuple`` of ``str`` | Diagnostic codes that ``protean check`` does not report for this service. |
 
     Example::
 

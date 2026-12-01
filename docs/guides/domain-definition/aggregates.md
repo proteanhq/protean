@@ -130,10 +130,10 @@ class:
 
 ## Configuration
 
-An aggregate's behavior can be customized by passing options to its decorator.
-Here are the most commonly used options, see [element
-decorators](../../reference/domain-elements/element-decorators.md) for the
-complete reference.
+The [`BaseAggregate`][protean.core.aggregate.BaseAggregate] reference lists
+each option the decorator accepts.
+[Removing a field from an event-sourced aggregate](../../reference/migration/v0-18.md#removing-a-field-from-an-event-sourced-aggregate-needs-reserved)
+covers `reserved`.
 
 ### `abstract`
 
@@ -212,12 +212,6 @@ full workflow and
 [Index Aggregates for Query Paths](../../patterns/index-aggregates-for-query-paths.md)
 for choosing what to index.
 
-### `aggregate_cluster`
-
-Groups an aggregate with other aggregates into a named cluster. This is
-primarily used internally by Protean to organize aggregate-related elements
-and resolve cross-references.
-
 ### `event_sourced`
 
 When `True`, the aggregate's state is derived entirely from its event
@@ -225,10 +219,6 @@ stream rather than loaded from a database. Business methods must use
 `raise_()` and `@apply` handlers instead of direct mutation. See the
 [Event Sourcing pathway](../pathways/event-sourcing.md) for a complete
 walkthrough. (The old `is_event_sourced` spelling is a deprecated alias.)
-
-For details on `auto_add_id_field`, `schema_name`, and
-other options, see
-[element decorators](../../reference/domain-elements/element-decorators.md).
 
 ## The `defaults()` Hook
 

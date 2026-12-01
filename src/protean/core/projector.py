@@ -23,18 +23,18 @@ class BaseProjector(Element, HandlerMixin, OptionsMixin):
 
     | Option | Type | Description |
     |--------|------|-------------|
-    | ``projector_for`` | ``type`` | The projection class this projector maintains. Required. |
-    | ``aggregates`` | ``list`` | Aggregate classes whose events this projector listens to. |
-    | ``stream_categories`` | ``list`` | Explicit stream categories to subscribe to. Overrides ``aggregates``. A value without ``::`` gets the domain prefix. ``$all`` stays as written. |
-    | ``retries`` | ``int`` | Max retry attempts on transient exceptions. Overrides ``server.transient_retry``. ``None`` defers to it. |
-    | ``backoff`` | ``str`` | Retry delay strategy: ``"exponential"``, ``"linear"``, or ``"fixed"``. |
-    | ``retry_exceptions`` | ``list`` | Exception types (classes or dotted paths) treated as transient for retry. |
-    | ``sequential_by`` | ``str`` | A direct attribute on every handled event. Protean partitions each handled stream category by it, for per-key sequential processing (ADR-0028). ``None`` turns partitioning off. |
-    | ``subscription_type`` | ``str`` | ``"stream"`` or ``"event_store"``. ``None`` uses the domain default. |
-    | ``subscription_profile`` | ``str`` | Named subscription profile, such as ``"projection"``. |
-    | ``subscription_config`` | ``dict`` | Custom subscription settings that override the profile. |
-    | ``idempotent`` | ``bool`` | Each handler method records a ``(message_id, handler)`` marker in the same unit of work as its writes, so a redelivered event is applied once on a transactional database (ADR-0017). |
-    | ``suppress_checks`` | ``tuple`` | Diagnostic codes ``protean check`` should not report for this projector. |
+    | ``projector_for`` | ``type`` or ``str`` | The projection this projector maintains, as the class or its name. Required. |
+    | ``aggregates`` | ``list`` | Aggregate classes whose events the projector handles. Protean derives ``stream_categories`` from them. |
+    | ``stream_categories`` | ``list`` | Stream categories to subscribe to. A value given here replaces the ones derived from ``aggregates``. A value without ``::`` gets the domain prefix, and ``$all`` stays as written. The projector needs ``aggregates`` or ``stream_categories``. |
+    | ``retries`` | ``int`` | Maximum retry attempts on a transient exception. Overrides the domain-level ``server.transient_retry`` config. Default ``None``, which uses that config. |
+    | ``backoff`` | ``str`` | Delay strategy between retries: ``"exponential"``, ``"linear"`` or ``"fixed"``. Default ``None``, which uses the ``server.transient_retry`` config. |
+    | ``retry_exceptions`` | ``type``, ``str`` or an iterable of them | Exception classes or dotted paths treated as transient. They replace the configured set. Default ``None``, which uses the ``server.transient_retry`` config. |
+    | ``sequential_by`` | ``str`` | Name of a direct attribute on every handled event. Protean partitions each handled stream category by its value. Events with the same value are then processed one at a time, in order. Default ``None``, no partitioning. |
+    | ``subscription_type`` | ``SubscriptionType`` or ``str`` | The subscription type (STREAM or EVENT_STORE), as the enum member or its name. Default ``None``, which uses ``server.default_subscription_type``. |
+    | ``subscription_profile`` | ``SubscriptionProfile`` or ``str`` | A built-in profile (PRODUCTION, FAST, BATCH, DEBUG, PROJECTION) as the enum member or its name, or a custom profile name from ``[server.profiles]``. |
+    | ``subscription_config`` | ``dict`` | Custom configuration overrides that take precedence over profile defaults. |
+    | ``idempotent`` | ``bool`` | Each handler method records a ``(message_id, handler)`` marker in the same unit of work as its writes. A redelivered event is then applied once on a transactional database. It has no effect on a cache-backed projection. |
+    | ``suppress_checks`` | ``tuple`` of ``str`` | Diagnostic codes that ``protean check`` does not report for this projector. |
 
     Example::
 
