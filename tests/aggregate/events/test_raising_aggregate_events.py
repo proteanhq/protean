@@ -88,6 +88,15 @@ class LedgerOpened(BaseEvent):
     name: String()
 
 
+class Coupon(BaseAggregate):
+    code: Identifier(identifier=True, default=None)
+    name: String()
+
+
+class CouponIssued(BaseEvent):
+    name: String()
+
+
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(User)
@@ -101,6 +110,8 @@ def register_elements(test_domain):
     test_domain.register(Ticket, fact_events=True)
     test_domain.register(Ledger, event_sourced=True)
     test_domain.register(LedgerOpened, part_of=Ledger)
+    test_domain.register(Coupon)
+    test_domain.register(CouponIssued, part_of=Coupon)
     test_domain.init(traverse=False)
 
 
@@ -204,6 +215,14 @@ class TestAggregateWithDatabaseAssignedIdentifier:
             " a UUID) instead."
         )
         assert ledger._events == []
+
+    def test_an_unset_identifier_without_increment_is_not_rejected(self):
+        coupon = Coupon(name="spring")
+        assert coupon.code is None
+
+        coupon.raise_(CouponIssued(name="spring"))
+
+        assert len(coupon._events) == 1
 
     def test_an_explicitly_supplied_identifier_can_raise_events(self):
         order = Order(id=42, customer="ann")
