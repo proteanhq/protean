@@ -155,8 +155,10 @@ class BaseEventSourcedRepository(Element, OptionsMixin):
                 before ``as_of`` apply.
 
         Raises:
-            ObjectNotFoundError: When no stream with ``identifier`` exists, or
-                the requested version or time has no events.
+            ObjectNotFoundError: When no stream with ``identifier`` exists,
+                when the requested version or time has no events, or when a
+                position the load replays is missing because
+                ``protean eventstore prune`` deleted it.
             IncorrectUsageError: When the domain has no event store configured.
         """
         tracer = self._domain.tracer
@@ -190,8 +192,8 @@ class BaseEventSourcedRepository(Element, OptionsMixin):
 
         It takes the same arguments as ``get()``. It follows the rules of
         ``get()`` for the Unit of Work and for temporal queries. It returns
-        None when no stream with ``identifier`` exists, or the requested
-        version or time has no events. Every other error propagates.
+        None whenever ``get()`` raises ``ObjectNotFoundError``. Every other
+        error propagates.
         """
         tracer = self._domain.tracer
 
