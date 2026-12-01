@@ -501,8 +501,8 @@ aggregate schema, so the load path rebuilds the aggregate from its event stream.
 Rebuild the snapshots that this warning names with `protean snapshot create`.
 On a stream that
 [`protean eventstore prune`](cli/data/eventstore.md#protean-eventstore-prune)
-has trimmed, the load and `protean snapshot create` raise
-`ObjectNotFoundError` instead.
+has trimmed, the load raises `ObjectNotFoundError` instead, and
+`protean snapshot create` keeps the existing snapshot.
 
 | Field | Type | Notes |
 |-------|------|-------|

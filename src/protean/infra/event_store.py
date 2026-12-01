@@ -118,8 +118,8 @@ def _log_snapshot_discarded(
     """Log a warning that a stored snapshot no longer fits the aggregate's schema.
 
     The load then replays every event of the aggregate. ``protean snapshot
-    create`` rebuilds the snapshot. On a pruned stream both raise
-    ``ObjectNotFoundError``.
+    create`` rebuilds the snapshot. On a pruned stream the load raises
+    ``ObjectNotFoundError`` and ``protean snapshot create`` keeps the snapshot.
     """
     log_snapshot_event(
         SNAPSHOT_EVENT_DISCARDED,
