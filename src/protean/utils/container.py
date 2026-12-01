@@ -3,6 +3,8 @@ import logging
 from collections.abc import Callable, Mapping
 from typing import Any, ClassVar
 
+from typing_extensions import override
+
 logger = logging.getLogger(__name__)
 
 
@@ -61,9 +63,11 @@ class Options(dict[str, Any]):
                 f"'Options' object has no attribute '{name}'"
             ) from None
 
+    @override
     def __setattr__(self, name: str, value: Any) -> None:
         self[name] = value
 
+    @override
     def __delattr__(self, name: str) -> None:
         try:
             del self[name]
@@ -81,6 +85,7 @@ class Options(dict[str, Any]):
 class OptionsMixin:
     meta_: ClassVar["Options"]
 
+    @override
     def __init_subclass__(cls) -> None:
         """Setup Options metadata on elements
 

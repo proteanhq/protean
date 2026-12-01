@@ -6,6 +6,8 @@ import socket
 import time
 from typing import TYPE_CHECKING, Any
 
+from typing_extensions import override
+
 from protean.core.subscriber import BaseSubscriber
 from protean.infra.broker import Broker
 from protean.utils import fqn
@@ -135,6 +137,7 @@ class BrokerSubscription(BaseSubscription):
         # In-memory retry tracking (message identifier -> count)
         self.retry_counts: dict[str, int] = {}
 
+    @override
     async def initialize(self) -> None:
         """Claim the group's idle pending entries into this broker's consumer.
 
@@ -166,6 +169,7 @@ class BrokerSubscription(BaseSubscription):
                 f"{self.subscriber_name} on '{self.stream_name}'"
             )
 
+    @override
     async def get_next_batch_of_messages(self) -> list[Any]:
         """
         Get the next batch of messages to process.
@@ -184,6 +188,7 @@ class BrokerSubscription(BaseSubscription):
 
         return messages
 
+    @override
     async def process_batch(self, messages: list[tuple[str, dict[str, Any]]]) -> int:
         """
         Process a batch of messages.

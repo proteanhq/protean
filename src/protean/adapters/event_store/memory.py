@@ -5,6 +5,8 @@ from itertools import islice
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
+from typing_extensions import override
+
 from protean.exceptions import ExpectedVersionError, NotSupportedError
 from protean.infra.registry import event_stores
 from protean.port.event_store import (
@@ -65,6 +67,7 @@ class MemoryEventStore(EventStorePort):
         self._lock = threading.Lock()
 
     @property
+    @override
     def capabilities(self) -> EventStoreCapabilities:
         # The lock covers the version check and the append, and a write is
         # visible to the next version check at once, so EXPECTED_VERSION and
@@ -72,6 +75,7 @@ class MemoryEventStore(EventStorePort):
         # process memory and are lost on exit, so the store is not DURABLE.
         return EventStoreCapabilities.CONSISTENT
 
+    @override
     def write_message(
         self,
         stream_name: str,
@@ -107,6 +111,7 @@ class MemoryEventStore(EventStorePort):
             self._messages.append(row)
             return position
 
+    @override
     def get_stream_messages(
         self, stream_name: str, position: int = 0, limit: int = 1000
     ) -> list[RawMessage]:
@@ -115,6 +120,7 @@ class MemoryEventStore(EventStorePort):
             start = max(position, 0)
             return _copies(self._messages[i] for i in index[start : start + limit])
 
+    @override
     def get_category_messages(
         self,
         category: str,
@@ -136,6 +142,7 @@ class MemoryEventStore(EventStorePort):
             )
             return _copies(islice(rows, limit))
 
+    @override
     def get_all_messages(
         self, position: int = 0, limit: int = 1000
     ) -> list[RawMessage]:
@@ -145,11 +152,13 @@ class MemoryEventStore(EventStorePort):
     # A tail read takes the newest row however long the stream is. The
     # append-only recovery-checkpoint stream grows past one read page over
     # many restarts.
+    @override
     def get_last_stream_message(self, stream_name: str) -> RawMessage | None:
         with self._lock:
             index = self._streams.get(stream_name)
             return _copy(self._messages[index[-1]]) if index else None
 
+    @override
     def get_last_category_message(self, category: str) -> RawMessage | None:
         with self._lock:
             for row in reversed(self._messages):
@@ -157,10 +166,12 @@ class MemoryEventStore(EventStorePort):
                     return _copy(row)
             return None
 
+    @override
     def get_last_message(self) -> RawMessage | None:
         with self._lock:
             return _copy(self._messages[-1]) if self._messages else None
 
+    @override
     def stream_ids(self, category: str) -> list[str]:
         with self._lock:
             names = [
@@ -175,12 +186,15 @@ class MemoryEventStore(EventStorePort):
                 identifiers.add(ident)
         return sorted(identifiers)
 
+    @override
     def ping(self) -> bool:
         return True
 
+    @override
     def health(self) -> EventStoreHealth:
         return EventStoreHealth(reachable=True, pool=None)
 
+    @override
     def get_connection(self) -> list[RawMessage]:
         """Return the live list of stored rows, in global-position order.
 
@@ -189,6 +203,7 @@ class MemoryEventStore(EventStorePort):
         """
         return self._messages
 
+    @override
     def clear(self) -> None:
         """Delete every message. Test-harness use only."""
         with self._lock:

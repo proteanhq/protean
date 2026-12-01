@@ -8,6 +8,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, NamedTuple
 
+from typing_extensions import override
+
 from protean.core.command_handler import BaseCommandHandler
 from protean.core.event_handler import BaseEventHandler
 from protean.exceptions import ConfigurationError
@@ -244,6 +246,7 @@ class StreamSubscription(BaseSubscription):
         random_hex = secrets.token_hex(3)  # 3 bytes = 6 hex digits
         return f"{self.subscriber_class_name}-{hostname}-{pid}-{random_hex}"
 
+    @override
     async def initialize(self) -> None:
         """
         Perform stream-specific initialization.
@@ -384,6 +387,7 @@ class StreamSubscription(BaseSubscription):
                 f"{self.subscriber_name} on '{stream}'"
             )
 
+    @override
     async def poll(self) -> None:
         """Read and process messages until the subscription stops or drains.
 
@@ -656,6 +660,7 @@ class StreamSubscription(BaseSubscription):
             result.get(self.backfill_stream) or [],
         )
 
+    @override
     async def get_next_batch_of_messages(self) -> list[BrokerMessage]:
         """
         Get the next batch of messages using blocking read.
@@ -688,6 +693,7 @@ class StreamSubscription(BaseSubscription):
             self._read_failed = True
             return []
 
+    @override
     async def process_batch(
         self,
         messages: Sequence[tuple[str, dict[str, Any]]],
@@ -1038,6 +1044,7 @@ class StreamSubscription(BaseSubscription):
             },
         }
 
+    @override
     async def cleanup(self) -> None:
         """Log the end of the subscription during shutdown.
 

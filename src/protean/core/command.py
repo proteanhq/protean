@@ -1,6 +1,7 @@
 from typing import Any, ClassVar, Self, TypeVar, cast
 
 from pydantic import ValidationError as PydanticValidationError
+from typing_extensions import override
 
 from protean._deprecation import external_stacklevel, warn_from_registry
 from protean.exceptions import (
@@ -72,6 +73,7 @@ class BaseCommand(BaseMessageType):
         if name not in _DEPRECATED_COMMAND_OPTIONS
     ]
 
+    @override
     def __new__(cls, *args: Any, **kwargs: Any) -> Self:
         if cls is BaseCommand:
             raise NotSupportedError("BaseCommand cannot be instantiated")
@@ -132,6 +134,7 @@ class BaseCommand(BaseMessageType):
 
         object.__setattr__(self, "_initialized", True)
 
+    @override
     def model_post_init(self, context: Any, /) -> None:
         if not hasattr(self.__class__, "__type__"):
             raise ConfigurationError(

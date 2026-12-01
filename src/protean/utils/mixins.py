@@ -8,6 +8,8 @@ from collections.abc import Callable, Collection
 from datetime import timedelta
 from typing import Any, ClassVar, TypeVar, cast
 
+from typing_extensions import override
+
 from protean.core.command import BaseCommand
 from protean.core.event import BaseEvent
 from protean.core.query import BaseQuery
@@ -734,6 +736,7 @@ class HandlerMixin:
     element_type: ClassVar[DomainObjects]
     _handlers: defaultdict[Any, set[Callable[..., Any]]]
 
+    @override
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
 

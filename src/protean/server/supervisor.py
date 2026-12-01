@@ -40,6 +40,8 @@ from multiprocessing.process import BaseProcess
 from types import FrameType
 from typing import Any, Optional
 
+from typing_extensions import override
+
 from protean._deprecation import warn_from_registry
 from protean.exceptions import NoDomainException
 from protean.integrations.logging import ProteanRedactionFilter, _keep_record_context
@@ -608,6 +610,7 @@ class _WorkerRecordListener(logging.handlers.QueueListener):
     then dispatches through each handler's ``handle()`` as usual.
     """
 
+    @override
     def handle(self, record: logging.LogRecord) -> None:
         token = _keep_record_context.set(True)
         try:

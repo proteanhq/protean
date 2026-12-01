@@ -445,6 +445,7 @@ exclude = [".venv", "src/protean/template", "src/protean/dx/pack", "docs_src"]
 warn_unused_configs = true
 warn_unused_ignores = true
 strict = true
+enable_error_code = ["explicit-override"]
 
 # Third-party libraries without type stubs / py.typed. Their imports and calls
 # are treated as untyped rather than erroring under --strict.

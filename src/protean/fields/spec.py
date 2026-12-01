@@ -20,6 +20,7 @@ from uuid import uuid4
 from pydantic import AfterValidator, BeforeValidator
 from pydantic import Field as PydanticField
 from pydantic_core import PydanticCustomError
+from typing_extensions import override
 
 from protean.exceptions import ConfigurationError
 from protean.exceptions import ValidationError as ProteanValidationError
@@ -49,11 +50,13 @@ class _UNSET_TYPE:
 
     _instance: "_UNSET_TYPE | None" = None
 
+    @override
     def __new__(cls) -> "_UNSET_TYPE":
         if cls._instance is None:
             cls._instance = super().__new__(cls)
         return cls._instance
 
+    @override
     def __repr__(self) -> str:
         return "UNSET"
 
@@ -332,6 +335,7 @@ class FieldSpec:
             ]
         return normalized
 
+    @override
     def __repr__(self) -> str:
         factory_name = _factory_name(self)
         parts = _repr_declared_parts(self) + _repr_factory_parts(self, factory_name)

@@ -63,6 +63,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from typing_extensions import override
+
 from protean.ir.analysis.dataflow import DataflowAnalyzer
 from protean.ir.analysis.element_index import ElementIndex
 from protean.ir.analysis.facts import FactCatalog, ReceiverRole, SourceLocation
@@ -101,6 +103,7 @@ class FilterCallSite:
     field_names: tuple[str, ...]
     location: SourceLocation
 
+    @override
     def __repr__(self) -> str:
         return f"<FilterCallSite {self.method_name} line {self.location.line}>"
 

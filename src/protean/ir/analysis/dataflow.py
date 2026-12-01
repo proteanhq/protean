@@ -89,6 +89,8 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
+from typing_extensions import override
+
 from protean.ir.analysis.source_provider import SourceProvider
 from protean.ir.analysis.symbols import SymbolResolver
 
@@ -165,6 +167,7 @@ class Definition:
     #: which is bound before the body's first statement.
     order: int
 
+    @override
     def __repr__(self) -> str:
         return f"<Definition {self.name} {self.kind} order {self.order}>"
 
@@ -182,6 +185,7 @@ class WithContext:
     #: cached tree; do not mutate.
     node: ast.expr
 
+    @override
     def __repr__(self) -> str:
         return f"<WithContext {self.fqn}>"
 

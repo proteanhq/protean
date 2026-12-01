@@ -12,6 +12,8 @@ from threading import RLock
 from typing import TYPE_CHECKING, cast
 from uuid import UUID
 
+from typing_extensions import override
+
 from protean.core.database_model import BaseDatabaseModel
 from protean.core.index import Index
 from protean.core.queryset import ResultSet
@@ -69,11 +71,13 @@ class _ReverseCompare:
             return bool(self.value >= other.value)
         return bool(self.value >= other)
 
+    @override
     def __eq__(self, other: object) -> bool:
         if isinstance(other, _ReverseCompare):
             return bool(self.value == other.value)
         return bool(self.value == other)
 
+    @override
     def __ne__(self, other: object) -> bool:
         return not self.__eq__(other)
 
@@ -87,6 +91,7 @@ class _ReverseCompare:
             return bool(self.value <= other.value)
         return bool(self.value <= other)
 
+    @override
     def __repr__(self) -> str:
         return f"_ReverseCompare({self.value!r})"
 
@@ -95,10 +100,12 @@ class MemoryModel(BaseDatabaseModel, DatabaseModelPort):
     """A model for the dictionary repository"""
 
     @classmethod
+    @override
     def _get_value(cls, item: dict[str, typing.Any], key: str) -> typing.Any:
         return item[key]
 
     @classmethod
+    @override
     def from_entity(cls, entity: typing.Any) -> dict[str, typing.Any]:
         """Convert the entity to a dictionary record"""
         return cls._entity_to_dict(entity)
@@ -422,6 +429,7 @@ class MemoryDatabase(BaseDatabase, RawQueryDatabasePort):
     database_type = "memory"
 
     @property
+    @override
     def capabilities(self) -> DatabaseCapabilities:
         """Basic storage, simulated transactions, real optimistic locking, bounded
         deletes, and writes that skip a row whose unique key is taken.
@@ -458,6 +466,7 @@ class MemoryDatabase(BaseDatabase, RawQueryDatabasePort):
         # A temporary cache of already constructed model classes
         self._database_model_classes: dict[str, type[typing.Any]] = {}
 
+    @override
     def get_session(self) -> MemorySession:
         """Return a session object
 
@@ -467,15 +476,18 @@ class MemoryDatabase(BaseDatabase, RawQueryDatabasePort):
         """
         return MemorySession(self)
 
+    @override
     def get_connection(self, session_cls: typing.Any = None) -> MemorySession:
         """Return the dictionary database object"""
         return MemorySession(self, new_connection=True)
 
+    @override
     def new_session(self) -> MemorySession:
         """Return a session over a new copy of the store, for one standalone
         operation."""
         return MemorySession(self, new_connection=True)
 
+    @override
     def commit(self, session: SessionProtocol) -> None:
         """Merge ``session``'s changes into the store.
 
@@ -485,10 +497,12 @@ class MemoryDatabase(BaseDatabase, RawQueryDatabasePort):
         """
         session.commit()
 
+    @override
     def rollback(self, session: SessionProtocol) -> None:
         """Discard ``session``'s changes."""
         session.rollback()
 
+    @override
     def flush(self, session: SessionProtocol) -> None:
         """Check ``session``'s recorded versions and hold the provider lock
         until the session commits, rolls back or closes.
@@ -498,14 +512,17 @@ class MemoryDatabase(BaseDatabase, RawQueryDatabasePort):
         """
         typing.cast(MemorySession, session).flush()
 
+    @override
     def ping(self) -> bool:
         """Always `True`: the store lives in this process."""
         return True
 
+    @override
     def health(self) -> DatabaseHealth:
         """A health record without a pool: the memory store keeps none."""
         return DatabaseHealth(pool=None)
 
+    @override
     def clear(self) -> None:
         """Remove every record and roll back the active Unit of Work, if any."""
         self._databases = defaultdict(dict)
@@ -516,6 +533,7 @@ class MemoryDatabase(BaseDatabase, RawQueryDatabasePort):
         if current_uow and current_uow.in_progress:
             current_uow.rollback()
 
+    @override
     def model_for(
         self,
         entity_cls: "type[BaseEntity | BaseProjection]",
@@ -594,6 +612,7 @@ class MemoryDatabase(BaseDatabase, RawQueryDatabasePort):
         # Set Entity Class as a class level attribute for the Model, to be able to reference later.
         return database_model_cls
 
+    @override
     def dao_for(
         self, entity_cls: type[typing.Any], model_cls: type[typing.Any]
     ) -> "DictDAO":
@@ -642,6 +661,7 @@ class MemoryDatabase(BaseDatabase, RawQueryDatabasePort):
 
         return results
 
+    @override
     def raw(self, query: typing.Any, data: typing.Any = None) -> list[typing.Any]:
         """Run raw queries on the memory database.
 
@@ -736,6 +756,7 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
         self.database_model_cls = database_model_cls
         self.schema_name = entity_cls.meta_.schema_name
 
+    @override
     def __repr__(self) -> str:
         return f"DictDAO <{self.entity_cls.__name__}>"
 
@@ -898,6 +919,7 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
             self.schema_name, self._identifier(model_obj), staged_key_taken
         )
 
+    @override
     def insert_if_absent(self, session: SessionProtocol, model: typing.Any) -> bool:
         """Write ``model`` as a new row unless another row holds one of its
         unique keys.
@@ -919,6 +941,7 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
             self._drop_at_commit_if_key_taken(memory_session, model)
         return True
 
+    @override
     def update_if_absent(
         self,
         session: SessionProtocol,
@@ -936,6 +959,7 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
             self._drop_at_commit_if_key_taken(memory_session, model)
         return True
 
+    @override
     def insert(self, session: SessionProtocol, model: typing.Any) -> typing.Any:
         """Write a record to the dict repository"""
         memory_session = cast(MemorySession, session)
@@ -998,6 +1022,7 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
             return self._filter_items(child, db, negated)
         return self.provider._evaluate_lookup(child[0], child[1], negated, db)
 
+    @override
     def filter(
         self,
         session: SessionProtocol,
@@ -1043,6 +1068,7 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
 
         return result
 
+    @override
     def update(
         self,
         session: SessionProtocol,
@@ -1096,6 +1122,7 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
 
         return model_obj
 
+    @override
     def update_all(
         self, session: SessionProtocol, criteria: Q, values: Mapping[str, typing.Any]
     ) -> int:
@@ -1114,6 +1141,7 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
 
         return update_count
 
+    @override
     def claim_lock(self) -> RLock:
         """The provider's lock, held by the portable claim, the bounded delete
         and ``update_all``.
@@ -1135,6 +1163,7 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
         """
         return self.provider._locks[self.provider.name]
 
+    @override
     def delete(self, session: SessionProtocol, model: typing.Any) -> typing.Any:
         """Delete the entity record in the dictionary"""
         conn = cast(MemorySession, session)
@@ -1152,6 +1181,7 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
 
         return model_obj
 
+    @override
     def count(self, session: SessionProtocol, criteria: Q) -> int:
         """Count items matching ``criteria`` without materializing entities."""
         conn = cast(MemorySession, session)
@@ -1161,6 +1191,7 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
             return len(self._filter_items(criteria, records))
         return len(records)
 
+    @override
     def delete_top(
         self,
         session: SessionProtocol,
@@ -1198,6 +1229,7 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
 
         return len(to_delete)
 
+    @override
     def delete_all(self, session: SessionProtocol, criteria: Q | None = None) -> int:
         """Delete the dictionary object by its criteria"""
         conn = cast(MemorySession, session)
@@ -1222,6 +1254,7 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
 
         return len(items)
 
+    @override
     def raw(
         self, session: SessionProtocol, query: typing.Any, data: typing.Any = None
     ) -> ResultSet:
@@ -1236,6 +1269,7 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
         items = self.provider.raw(query, data)
         return ResultSet(offset=1, limit=len(items), total=len(items), items=items)
 
+    @override
     def has_table(self) -> bool:
         """Always returns True for MemoryDatabase as it is always available"""
         return True
@@ -1296,6 +1330,7 @@ class Exact(MemoryLookup):
 
     lookup_name = "exact"
 
+    @override
     def evaluate(self) -> bool:
         return self._matches(self.source, self.target)
 
@@ -1306,6 +1341,7 @@ class IExact(MemoryLookup):
 
     lookup_name = "iexact"
 
+    @override
     def evaluate(self) -> bool:
         return str(self.source).lower() == str(self.target).lower()
 
@@ -1316,6 +1352,7 @@ class Contains(MemoryLookup):
 
     lookup_name = "contains"
 
+    @override
     def evaluate(self) -> bool:
         return self._coerce(self.target) in self._coerce(self.source)
 
@@ -1326,6 +1363,7 @@ class IContains(MemoryLookup):
 
     lookup_name = "icontains"
 
+    @override
     def evaluate(self) -> bool:
         return str(self.target).lower() in str(self.source).lower()
 
@@ -1336,6 +1374,7 @@ class Startswith(MemoryLookup):
 
     lookup_name = "startswith"
 
+    @override
     def evaluate(self) -> bool:
         return str(self._coerce(self.source)).startswith(str(self._coerce(self.target)))
 
@@ -1346,6 +1385,7 @@ class Endswith(MemoryLookup):
 
     lookup_name = "endswith"
 
+    @override
     def evaluate(self) -> bool:
         return str(self._coerce(self.source)).endswith(str(self._coerce(self.target)))
 
@@ -1356,6 +1396,7 @@ class GreaterThan(MemoryLookup):
 
     lookup_name = "gt"
 
+    @override
     def evaluate(self) -> bool:
         source, target = self._coerce_pair(self.source, self.target)
         return bool(source > target)
@@ -1367,6 +1408,7 @@ class GreaterThanOrEqual(MemoryLookup):
 
     lookup_name = "gte"
 
+    @override
     def evaluate(self) -> bool:
         source, target = self._coerce_pair(self.source, self.target)
         return bool(source >= target)
@@ -1378,6 +1420,7 @@ class LessThan(MemoryLookup):
 
     lookup_name = "lt"
 
+    @override
     def evaluate(self) -> bool:
         source, target = self._coerce_pair(self.source, self.target)
         return bool(source < target)
@@ -1389,6 +1432,7 @@ class LessThanOrEqual(MemoryLookup):
 
     lookup_name = "lte"
 
+    @override
     def evaluate(self) -> bool:
         source, target = self._coerce_pair(self.source, self.target)
         return bool(source <= target)
@@ -1400,6 +1444,7 @@ class In(MemoryLookup):
 
     lookup_name = "in"
 
+    @override
     def evaluate(self) -> bool:
         target = (
             self.target if isinstance(self.target, (list, tuple)) else [self.target]
@@ -1413,6 +1458,7 @@ class Any(MemoryLookup):
 
     lookup_name = "any"
 
+    @override
     def evaluate(self) -> bool:
         source = (
             self.source if isinstance(self.source, (list, tuple)) else [self.source]
@@ -1452,6 +1498,7 @@ class IsNull(MemoryLookup):
     lookup_name = "isnull"
     null_safe = True
 
+    @override
     def evaluate(self) -> bool:
         return self.source is None if self.target else self.source is not None
 

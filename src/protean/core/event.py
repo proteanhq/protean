@@ -2,6 +2,7 @@ import logging
 from typing import Any, ClassVar, Self, TypeVar, cast
 
 from pydantic import ValidationError as PydanticValidationError
+from typing_extensions import override
 
 from protean.exceptions import (
     ConfigurationError,
@@ -55,6 +56,7 @@ class BaseEvent(BaseMessageType):
 
     element_type: ClassVar[str] = DomainObjects.EVENT
 
+    @override
     def __new__(cls, *args: Any, **kwargs: Any) -> Self:
         if cls is BaseEvent:
             raise NotSupportedError("BaseEvent cannot be instantiated")
@@ -128,6 +130,7 @@ class BaseEvent(BaseMessageType):
 
         object.__setattr__(self, "_initialized", True)
 
+    @override
     def model_post_init(self, context: Any, /) -> None:
         if not hasattr(self.__class__, "__type__"):
             raise ConfigurationError(

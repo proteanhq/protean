@@ -20,6 +20,7 @@ from pydantic import Field as PydanticField
 from pydantic import ValidationError as PydanticValidationError
 from pydantic.fields import FieldInfo
 from pydantic_core import PydanticUndefined
+from typing_extensions import override
 
 from protean.exceptions import (
     IncorrectUsageError,
@@ -284,6 +285,7 @@ class BaseValueObject(Element, BaseModel, OptionsMixin):
         ),
     )
 
+    @override
     def __new__(cls, *args: Any, **kwargs: Any) -> Self:
         if cls is BaseValueObject:
             raise NotSupportedError("BaseValueObject cannot be instantiated")
@@ -295,6 +297,7 @@ class BaseValueObject(Element, BaseModel, OptionsMixin):
         ("suppress_checks", ()),
     ]
 
+    @override
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
 
@@ -334,6 +337,7 @@ class BaseValueObject(Element, BaseModel, OptionsMixin):
         resolve_fieldspecs(cls)
 
     @classmethod
+    @override
     def __pydantic_init_subclass__(cls, **kwargs: Any) -> None:
         """Called by Pydantic AFTER model_fields are fully populated."""
         super().__pydantic_init_subclass__(**kwargs)
@@ -359,6 +363,7 @@ class BaseValueObject(Element, BaseModel, OptionsMixin):
         except PydanticValidationError as e:
             raise validation_error_from_pydantic(e) from e
 
+    @override
     def model_post_init(self, context: Any, /) -> None:
         if self.meta_.abstract is True:
             raise NotSupportedError(
@@ -389,6 +394,7 @@ class BaseValueObject(Element, BaseModel, OptionsMixin):
                 if callable(attr) and hasattr(attr, "_invariant"):
                     self._invariants[attr._invariant][name] = attr
 
+    @override
     def __setattr__(self, name: str, value: Any) -> None:
         if not getattr(self, "_initialized", False):
             super().__setattr__(name, value)
@@ -468,6 +474,7 @@ class BaseValueObject(Element, BaseModel, OptionsMixin):
             result[fname] = shim.as_dict(getattr(self, fname, None))
         return result
 
+    @override
     def __eq__(self, other: object) -> bool:
         if type(other) is not type(self):
             return False
@@ -475,6 +482,7 @@ class BaseValueObject(Element, BaseModel, OptionsMixin):
         # ``BaseValueObject`` subclass, which static checkers narrow for us.
         return self._field_values() == other._field_values()
 
+    @override
     def __hash__(self) -> int:
         # Fields of other types (lists, dicts, custom types) add a constant:
         # their equal values can be unhashable, or hash differently from each
@@ -503,9 +511,11 @@ class BaseValueObject(Element, BaseModel, OptionsMixin):
         # Decimal's scale, so ``9.99`` and ``9.9900`` would differ as strings.
         return tuple(getattr(self, fname, None) for fname in getattr(self, _FIELDS, {}))
 
+    @override
     def __repr__(self) -> str:
         return f"<{self.__class__.__name__}: {self}>"
 
+    @override
     def __str__(self) -> str:
         return "{} object ({})".format(
             self.__class__.__name__,

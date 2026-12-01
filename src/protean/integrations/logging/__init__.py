@@ -50,6 +50,8 @@ from collections.abc import Callable, Iterable
 from contextvars import ContextVar
 from typing import Any
 
+from typing_extensions import override
+
 # True while the multi-worker supervisor's listener thread hands a worker's
 # record to its handlers. The worker ran the context filters where its domain
 # context and span were active. The listener thread has neither, so the
@@ -185,6 +187,7 @@ class ProteanCorrelationFilter(logging.Filter):
             handler.addFilter(ProteanCorrelationFilter())
     """
 
+    @override
     def filter(self, record: logging.LogRecord) -> bool:
         if _keep_record_context.get() and hasattr(record, "correlation_id"):
             return True
@@ -218,6 +221,7 @@ class OTelTraceContextFilter(logging.Filter):
             handler.addFilter(OTelTraceContextFilter())
     """
 
+    @override
     def filter(self, record: logging.LogRecord) -> bool:
         if _keep_record_context.get() and hasattr(record, "trace_id"):
             return True
@@ -424,6 +428,7 @@ class ProteanRedactionFilter(logging.Filter):
         super().__init__()
         self._keys = _build_key_set(redact)
 
+    @override
     def filter(self, record: logging.LogRecord) -> bool:
         for attr_name in list(vars(record).keys()):
             if attr_name in LOG_RECORD_RESERVED_ATTRS:

@@ -3,6 +3,8 @@
 from functools import lru_cache
 from typing import TYPE_CHECKING, Any
 
+from typing_extensions import override
+
 from protean.exceptions import IncorrectUsageError
 from protean.fields import Field
 from protean.utils.reflection import declared_fields
@@ -33,15 +35,18 @@ class _ShadowField(Field):
         self.field_name = field_name
         self.field_obj = field_obj
 
+    @override
     def __set__(self, instance: Any, value: Any) -> None:
         """Override `__set__` to update owner field and silently fail to update values.
         When the value object's value is set, the embedded fields will be automatically filled.
         """
 
+    @override
     def __delete__(self, instance: Any) -> None:
         """Nullify values and linkages"""
         self._reset_values(instance)
 
+    @override
     def _cast_to_type(self, value: Any) -> Any:
         """Pass through without validation.
 
@@ -52,6 +57,7 @@ class _ShadowField(Field):
         """
         return value
 
+    @override
     def as_dict(self, value: Any) -> Any:
         """Return JSON-compatible value of self"""
         raise NotImplementedError
@@ -169,6 +175,7 @@ class ValueObject(Field):
                     # VO is being used standalone
                     embedded_field.attribute_name = embedded_field.field_name
 
+    @override
     def __set_name__(self, entity_cls: type, name: str) -> None:
         super().__set_name__(entity_cls, name)
 
@@ -179,6 +186,7 @@ class ValueObject(Field):
             (field.attribute_name, field) for field in self.embedded_fields.values()
         ]
 
+    @override
     def _cast_to_type(self, value: Any) -> Any:
         # The string forward-ref has been resolved to a concrete class by the
         # time values are cast (see ``_resolve_to_cls``).
@@ -192,6 +200,7 @@ class ValueObject(Field):
             self.fail("invalid", value=value)
         return value
 
+    @override
     def as_dict(self, value: Any) -> Any:
         """Return JSON-compatible value of self"""
         return (
@@ -208,6 +217,7 @@ class ValueObject(Field):
             else None
         )
 
+    @override
     def __set__(self, instance: Any, value: Any) -> None:
         """Override `__set__` to coordinate between value object and its embedded fields"""
         value = self._load(value)
@@ -243,6 +253,7 @@ class ValueObject(Field):
                 attribute_name = self.embedded_fields[field_name].attribute_name
                 instance.__dict__[attribute_name] = getattr(value, field_name)
 
+    @override
     def __delete__(self, instance: Any) -> None:
         self._reset_values(instance)
 

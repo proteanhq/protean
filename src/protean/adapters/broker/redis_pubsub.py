@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
 import redis
+from typing_extensions import override
 
 from protean.infra.registry import brokers
 from protean.port.broker import (
@@ -46,10 +47,12 @@ class RedisPubSubBroker(BrokerPort):
         self._consumer_groups: dict[str, dict[str, Any]] = {}
 
     @property
+    @override
     def capabilities(self) -> BrokerCapabilities:
         """Redis PubSub provides simple queuing with manual consumer groups."""
         return BrokerCapabilities.SIMPLE_QUEUING
 
+    @override
     def publish(self, stream: str, message: dict[str, Any]) -> str:
         """Publish a message to Redis list"""
         # Always generate a new identifier
@@ -73,6 +76,7 @@ class RedisPubSubBroker(BrokerPort):
 
         return None
 
+    @override
     def read(
         self,
         stream: str,
@@ -98,6 +102,7 @@ class RedisPubSubBroker(BrokerPort):
 
         return messages
 
+    @override
     def ack(self, stream: str, message_id: str, consumer_group: str) -> bool:
         """Acknowledge - not supported in simple queuing"""
         logger.warning(
@@ -105,6 +110,7 @@ class RedisPubSubBroker(BrokerPort):
         )
         return False
 
+    @override
     def nack(self, stream: str, message_id: str, consumer_group: str) -> bool:
         """Negative acknowledge - not supported in simple queuing"""
         logger.warning(
@@ -112,6 +118,7 @@ class RedisPubSubBroker(BrokerPort):
         )
         return False
 
+    @override
     def create_group(self, stream: str, consumer_group: str) -> None:
         """Create ``consumer_group`` on ``stream`` if it does not exist."""
         group_key = f"{stream}{CONSUMER_GROUP_SEPARATOR}{consumer_group}"
@@ -121,6 +128,7 @@ class RedisPubSubBroker(BrokerPort):
                 "created_at": time.time(),
             }
 
+    @override
     def consumer_groups(self) -> dict[str, ConsumerGroupInfo]:
         """Return each consumer group by name, across all streams.
 
@@ -145,6 +153,7 @@ class RedisPubSubBroker(BrokerPort):
 
         return consumer_groups_info
 
+    @override
     def ping(self) -> bool:
         """Test basic connectivity to Redis broker"""
         try:
@@ -154,6 +163,7 @@ class RedisPubSubBroker(BrokerPort):
             logger.debug(f"Redis PubSub ping failed: {e}")
             return False
 
+    @override
     def health(self) -> BrokerHealth:
         """Return message counts, consumer groups and Redis server statistics.
 
@@ -248,6 +258,7 @@ class RedisPubSubBroker(BrokerPort):
             logger.debug(f"Error calculating message counts: {e}")
             return {"total_messages": 0}
 
+    @override
     def reconnect(self) -> bool:
         """Check the connection to Redis and reconnect if it is broken."""
         max_attempts = 3
@@ -280,10 +291,12 @@ class RedisPubSubBroker(BrokerPort):
         logger.error(f"Failed to ensure Redis connection after {max_attempts} attempts")
         return False
 
+    @override
     def get_connection(self) -> "redis.Redis[Any]":
         """Return the Redis client."""
         return self.redis_instance
 
+    @override
     def clear(self) -> None:
         """Clear the broker's configured Redis database for testing"""
         try:

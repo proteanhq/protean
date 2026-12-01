@@ -27,6 +27,8 @@ from typing import TYPE_CHECKING, Any, NamedTuple, cast
 from uuid import uuid4
 from weakref import WeakKeyDictionary
 
+from typing_extensions import override
+
 try:
     from sqlalchemy import (
         Connection,
@@ -569,6 +571,7 @@ class SqlEventStore(EventStorePort):
         return engine
 
     @property
+    @override
     def capabilities(self) -> EventStoreCapabilities:
         # No CONSUMER_GROUPS: a category read with a consumer-group argument
         # raises NotSupportedError (ADR-0048, decision 12).
@@ -689,6 +692,7 @@ class SqlEventStore(EventStorePort):
     # Writes
     # ------------------------------------------------------------------
 
+    @override
     def write_message(
         self,
         stream_name: str,
@@ -853,6 +857,7 @@ class SqlEventStore(EventStorePort):
     # Reads
     # ------------------------------------------------------------------
 
+    @override
     def get_stream_messages(
         self, stream_name: str, position: int = 0, limit: int = 1000
     ) -> list[RawMessage]:
@@ -871,6 +876,7 @@ class SqlEventStore(EventStorePort):
             .limit(limit)
         )
 
+    @override
     def get_category_messages(
         self,
         category: str,
@@ -897,6 +903,7 @@ class SqlEventStore(EventStorePort):
             .limit(limit)
         )
 
+    @override
     def get_all_messages(
         self, position: int = 0, limit: int = 1000
     ) -> list[RawMessage]:
@@ -909,6 +916,7 @@ class SqlEventStore(EventStorePort):
             .limit(limit)
         )
 
+    @override
     def get_last_stream_message(self, stream_name: str) -> RawMessage | None:
         if _SNAPSHOT_MARKER in stream_name:
             return self._snapshot(stream_name)
@@ -919,6 +927,7 @@ class SqlEventStore(EventStorePort):
             .order_by(messages.c.position.desc())
         )
 
+    @override
     def get_last_category_message(self, category: str) -> RawMessage | None:
         messages = self._messages
         return self._first(
@@ -927,11 +936,13 @@ class SqlEventStore(EventStorePort):
             .order_by(messages.c.global_position.desc())
         )
 
+    @override
     def get_last_message(self) -> RawMessage | None:
         return self._first(
             self._select_messages().order_by(self._messages.c.global_position.desc())
         )
 
+    @override
     def stream_ids(self, category: str) -> list[str]:
         messages = self._messages
         with self._reading() as conn:
@@ -980,6 +991,7 @@ class SqlEventStore(EventStorePort):
     # Lifecycle
     # ------------------------------------------------------------------
 
+    @override
     def ping(self) -> bool:
         """Run ``SELECT 1``. Never raises."""
         try:
@@ -992,24 +1004,29 @@ class SqlEventStore(EventStorePort):
             return False
         return True
 
+    @override
     def health(self) -> EventStoreHealth:
         return EventStoreHealth(
             reachable=self.ping(), pool=queue_pool_stats(self._engine)
         )
 
+    @override
     def get_connection(self) -> Engine:
         """Return the store's SQLAlchemy engine, the ``default`` provider's
         when the store shares it."""
         return self._engine
 
+    @override
     def create_schema(self) -> None:
         """Create the ``messages`` and ``snapshots`` tables that do not exist."""
         self._metadata.create_all(self._engine, checkfirst=True)
 
+    @override
     def drop_schema(self) -> None:
         """Drop the ``messages`` and ``snapshots`` tables that exist."""
         self._metadata.drop_all(self._engine, checkfirst=True)
 
+    @override
     def clear(self) -> None:
         """Delete every row and restart the global position at 1. Test use only."""
         with self._write_engine.begin() as conn:
@@ -1024,6 +1041,7 @@ class SqlEventStore(EventStorePort):
             conn.execute(self._snapshots.delete())
             conn.execute(text("DELETE FROM sqlite_sequence WHERE name = 'messages'"))
 
+    @override
     def close(self) -> None:
         """Dispose of the engine's pooled connections.
 

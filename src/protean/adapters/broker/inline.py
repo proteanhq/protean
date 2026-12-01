@@ -7,6 +7,8 @@ from datetime import datetime
 from enum import Enum
 from typing import TYPE_CHECKING, Any
 
+from typing_extensions import override
+
 from protean.infra.registry import brokers
 from protean.port.broker import (
     DLQ_SUFFIX,
@@ -130,12 +132,14 @@ class InlineBroker(DeadLetterQueuePort):
         self._subscription_owned_groups: set[str] = set()
 
     @property
+    @override
     def capabilities(self) -> BrokerCapabilities:
         """InlineBroker provides full manual broker capabilities for testing."""
         return (
             BrokerCapabilities.RELIABLE_MESSAGING | BrokerCapabilities.DEAD_LETTER_QUEUE
         )
 
+    @override
     def publish(self, stream: str, message: dict[str, Any]) -> str:
         """Publish a message dict to the stream"""
         # We always generate a new identifier for inline broker, since
@@ -147,6 +151,7 @@ class InlineBroker(DeadLetterQueuePort):
 
         return identifier
 
+    @override
     def read(
         self,
         stream: str,
@@ -224,6 +229,7 @@ class InlineBroker(DeadLetterQueuePort):
 
         return BrokerMessage(identifier, message)
 
+    @override
     def ack(self, stream: str, message_id: str, consumer_group: str) -> bool:
         """Template method for message acknowledgment with common logic"""
         try:
@@ -320,6 +326,7 @@ class InlineBroker(DeadLetterQueuePort):
             self._clear_operation_state(consumer_group, message_id)
             return False
 
+    @override
     def nack(self, stream: str, message_id: str, consumer_group: str) -> bool:
         """Template method for negative acknowledgment with common logic"""
         try:
@@ -803,6 +810,7 @@ class InlineBroker(DeadLetterQueuePort):
     # DLQ Management
     # ------------------------------------------------------------------
 
+    @override
     def dlq_list(self, dlq_streams: list[str], limit: int = 100) -> list[DLQEntry]:
         """Return up to ``limit`` entries from ``dlq_streams``, newest failure first."""
         entries = [
@@ -812,6 +820,7 @@ class InlineBroker(DeadLetterQueuePort):
         ]
         return newest_failure_first(entries)[:limit]
 
+    @override
     def dlq_get(self, dlq_stream: str, dlq_id: str) -> DLQEntry | None:
         """Return the entry ``dlq_id`` in ``dlq_stream``, or ``None`` if there is none."""
         for identifier, message in self._messages.get(dlq_stream, []):
@@ -819,6 +828,7 @@ class InlineBroker(DeadLetterQueuePort):
                 return parse_dlq_entry(dlq_stream, identifier, message)
         return None
 
+    @override
     def dlq_replay(self, dlq_stream: str, dlq_id: str, target_stream: str) -> bool:
         """Publish the entry ``dlq_id`` to ``target_stream`` without its
         ``_dlq_metadata``, and remove it."""
@@ -834,6 +844,7 @@ class InlineBroker(DeadLetterQueuePort):
                 return True
         return False
 
+    @override
     def dlq_replay_all(self, dlq_stream: str, target_stream: str) -> int:
         """Publish every entry in ``dlq_stream`` to ``target_stream`` without its
         ``_dlq_metadata``, and remove it.
@@ -854,11 +865,13 @@ class InlineBroker(DeadLetterQueuePort):
             self._remove_dlq_entries(dlq_stream, published)
         return len(published)
 
+    @override
     def dlq_purge(self, dlq_stream: str) -> int:
         """Remove every entry in ``dlq_stream``."""
         entries = self._messages.get(dlq_stream, [])
         return self._remove_dlq_entries(dlq_stream, set(range(len(entries))))
 
+    @override
     def dlq_trim(self, dlq_stream: str, older_than: datetime) -> int:
         """Remove the entries in ``dlq_stream`` that failed before ``older_than``.
 
@@ -880,6 +893,7 @@ class InlineBroker(DeadLetterQueuePort):
         }
         return self._remove_dlq_entries(dlq_stream, expired)
 
+    @override
     def dlq_depth(self, dlq_stream: str) -> int:
         """Return the number of entries in ``dlq_stream``."""
         return len(self._messages.get(dlq_stream, []))
@@ -933,6 +947,7 @@ class InlineBroker(DeadLetterQueuePort):
         self._cleanup_message_ownership(identifier, consumer_group)
         self._clear_operation_state(consumer_group, identifier)
 
+    @override
     def create_group(self, stream: str, consumer_group: str) -> None:
         """Create ``consumer_group`` on ``stream`` if it does not exist."""
         group_key = f"{stream}{CONSUMER_GROUP_SEPARATOR}{consumer_group}"
@@ -946,6 +961,7 @@ class InlineBroker(DeadLetterQueuePort):
                 "created_at": time.time(),
             }
 
+    @override
     def mark_subscription_owned(self, stream: str, consumer_group: str) -> None:
         """Record that a subscription owns retry/DLQ for this group.
 
@@ -957,6 +973,7 @@ class InlineBroker(DeadLetterQueuePort):
         group_key = f"{stream}{CONSUMER_GROUP_SEPARATOR}{consumer_group}"
         self._subscription_owned_groups.add(group_key)
 
+    @override
     def consumer_groups(self) -> dict[str, ConsumerGroupInfo]:
         """Return each consumer group by name, across all streams.
 
@@ -986,6 +1003,7 @@ class InlineBroker(DeadLetterQueuePort):
 
         return consumer_groups_info
 
+    @override
     def clear(self) -> None:
         """Flush all data in broker instance.
 
@@ -1004,6 +1022,7 @@ class InlineBroker(DeadLetterQueuePort):
         self._message_ownership.clear()
         self._operation_states.clear()
 
+    @override
     def ping(self) -> bool:
         """Test connectivity to the inline broker.
 
@@ -1014,6 +1033,7 @@ class InlineBroker(DeadLetterQueuePort):
         """
         return True
 
+    @override
     def health(self) -> BrokerHealth:
         """Return message counts, consumer groups and configuration.
 
@@ -1076,10 +1096,12 @@ class InlineBroker(DeadLetterQueuePort):
             },
         )
 
+    @override
     def get_connection(self) -> object:
         """Return ``None``: the inline broker holds no client."""
         return None
 
+    @override
     def reconnect(self) -> bool:
         """Ensure connection to the inline broker.
 

@@ -85,6 +85,7 @@ from mypy.types import (
     UnionType,
 )
 from mypy.types import Type as MypyType
+from typing_extensions import override
 
 # ---------------------------------------------------------------------------
 # Field factory → Python type mapping
@@ -322,6 +323,7 @@ def _extract_decorator_name_from_expr(decorator: object) -> str | None:
 class ProteanPlugin(Plugin):
     """Mypy plugin for Protean field factories and decorator base injection."""
 
+    @override
     def get_function_hook(
         self, fullname: str
     ) -> Callable[[FunctionContext], Type] | None:
@@ -371,6 +373,7 @@ class ProteanPlugin(Plugin):
 
         return None
 
+    @override
     def get_type_analyze_hook(
         self, fullname: str
     ) -> Callable[[AnalyzeTypeContext], Type] | None:
@@ -398,6 +401,7 @@ class ProteanPlugin(Plugin):
 
         return None
 
+    @override
     def get_class_decorator_hook(
         self, fullname: str
     ) -> Callable[[ClassDefContext], None] | None:
@@ -419,6 +423,7 @@ class ProteanPlugin(Plugin):
 
         return callback
 
+    @override
     def get_customize_class_mro_hook(
         self, fullname: str
     ) -> Callable[[ClassDefContext], None] | None:

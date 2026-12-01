@@ -6,6 +6,8 @@ import math
 from collections.abc import Callable, Iterator, KeysView
 from typing import TYPE_CHECKING, Any, Self
 
+from typing_extensions import override
+
 from protean._deprecation import warn_from_registry
 from protean.exceptions import NotSupportedError
 from protean.fields.resolved import serialize_custom_value
@@ -512,6 +514,7 @@ class QuerySet:
         """Return True if query results have items"""
         return bool(self._data)
 
+    @override
     def __repr__(self) -> str:
         """Support friendly print of query criteria"""
         return f"<{self.__class__.__name__}: entity: {self._entity_cls}, criteria: {self._criteria.deconstruct()}, offset: {self._offset}, limit: {self._limit}, order_by: {self._order_by}>"
@@ -583,12 +586,14 @@ class ReadOnlyQuerySet(QuerySet):
     ``NotSupportedError``.
     """
 
+    @override
     def update(self, *data: Any, **kwargs: Any) -> int:
         raise NotSupportedError(
             "Updates are not allowed on a read-only query. "
             "Use domain.repository_for() if you need to mutate projections."
         )
 
+    @override
     def delete(self) -> int:
         raise NotSupportedError(
             "Deletes are not allowed on a read-only query. "
@@ -684,6 +689,7 @@ class ResultSet:
         """Returns number of items in the resultset."""
         return len(self.items)
 
+    @override
     def __repr__(self) -> str:
         return f"<ResultSet: {len(self.items)} items>"
 
@@ -748,6 +754,7 @@ class Record:
                 f"Add it to .only(...) to fetch it."
             ) from None
 
+    @override
     def __setattr__(self, name: str, value: Any) -> None:
         raise NotSupportedError("`Record` objects are read-only.")
 
@@ -767,6 +774,7 @@ class Record:
 
     # Explicit pickle/copy hooks so that read-only ``__setattr__`` does not
     # break ``copy.deepcopy`` (used when a QuerySet hands out cached results).
+    @override
     def __getstate__(self) -> dict[str, Any]:
         return {"_entity_name": self._entity_name, "_data": self._data}
 
@@ -774,6 +782,7 @@ class Record:
         object.__setattr__(self, "_entity_name", state["_entity_name"])
         object.__setattr__(self, "_data", state["_data"])
 
+    @override
     def __eq__(self, other: object) -> bool:
         return (
             isinstance(other, Record)
@@ -781,6 +790,7 @@ class Record:
             and self._data == other._data
         )
 
+    @override
     def __repr__(self) -> str:
         inner = ", ".join(f"{k}={v!r}" for k, v in self._data.items())
         return f"<Record {self._entity_name}({inner})>"

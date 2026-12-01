@@ -7,6 +7,8 @@ from __future__ import annotations
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
+from typing_extensions import override
+
 # Re-exported here as the public, stable category users filter on to promote
 # Protean deprecations to errors in CI (see ADR-0004). The emission machinery
 # and per-version subclasses live in ``protean._deprecation``.
@@ -159,6 +161,7 @@ class ProteanException(Exception):
         except (ValueError, KeyError):
             return None
 
+    @override
     def __reduce__(self) -> tuple[Any, tuple[Any, ...], dict[str, Any]]:
         # Carry ONLY the diagnostic attributes as state. Serializing the whole
         # ``__dict__`` would drag subclass payloads across the wire — e.g.
@@ -184,11 +187,13 @@ class ProteanExceptionWithMessage(ProteanException):
 
         super().__init__(**kwargs)
 
+    @override
     def __str__(self) -> str:
         if isinstance(self.messages, dict):
             return f"{dict(self.messages)}"
         return f"{self.messages}"
 
+    @override
     def __reduce__(self) -> tuple[Any, tuple[Any, ...], dict[str, Any]]:
         # ``messages`` reconstructs the payload; state restores the diagnostic
         # attributes. Reconstruct as ``self.__class__`` so a coded
@@ -359,5 +364,6 @@ class DeserializationError(ProteanException):
             f"Failed to deserialize message {message_id}: {error}", **kwargs
         )
 
+    @override
     def __repr__(self) -> str:
         return f"DeserializationError(message_id='{self.message_id}', error='{self.error}', context={self.context})"

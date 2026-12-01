@@ -12,6 +12,7 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, PrivateAttr
 from pydantic import Field as PydanticField
+from typing_extensions import override
 
 from protean.core.value_object import BaseValueObject
 from protean.exceptions import (
@@ -435,6 +436,7 @@ class BaseMessageType(Element, BaseModel, OptionsMixin):
         ("lenient", None),
     ]
 
+    @override
     def __new__(cls, *args: Any, **kwargs: Any) -> Self:
         # Refusing here, not in ``__init__``, also covers ``model_construct``,
         # which skips ``__init__``. Registration reads ``abstract`` by
@@ -446,6 +448,7 @@ class BaseMessageType(Element, BaseModel, OptionsMixin):
             )
         return super().__new__(cls)
 
+    @override
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
 
@@ -551,6 +554,7 @@ class BaseMessageType(Element, BaseModel, OptionsMixin):
                 )
 
     @classmethod
+    @override
     def __pydantic_init_subclass__(cls, **kwargs: Any) -> None:
         """Called by Pydantic AFTER model_fields are fully populated."""
         super().__pydantic_init_subclass__(**kwargs)
@@ -565,6 +569,7 @@ class BaseMessageType(Element, BaseModel, OptionsMixin):
         if not cls.meta_.abstract:
             cls.__track_id_field()
 
+    @override
     def __setattr__(self, name: str, value: Any) -> None:
         if not getattr(self, "_initialized", False):
             super().__setattr__(name, value)
@@ -598,6 +603,7 @@ class BaseMessageType(Element, BaseModel, OptionsMixin):
             for fname, shim in getattr(self, _FIELDS, {}).items()
         }
 
+    @override
     def __eq__(self, other: object) -> bool:
         """Equivalence check based only on identifier."""
         if type(other) is not type(self):
@@ -614,6 +620,7 @@ class BaseMessageType(Element, BaseModel, OptionsMixin):
         )
         return self_id == other_id
 
+    @override
     def __hash__(self) -> int:
         """Hash based on data."""
         return hash(json.dumps(self.payload, sort_keys=True))
@@ -688,17 +695,21 @@ class Message(Element, BaseModel, OptionsMixin):
             result["metadata"] = None
         return result
 
+    @override
     def __eq__(self, other: object) -> bool:
         if type(other) is not type(self):
             return False
         return self.to_dict() == other.to_dict()
 
+    @override
     def __hash__(self) -> int:
         return hash(json.dumps(self.to_dict(), sort_keys=True))
 
+    @override
     def __repr__(self) -> str:
         return f"<{self.__class__.__name__}: {self}>"
 
+    @override
     def __str__(self) -> str:
         return "{} object ({})".format(
             self.__class__.__name__,

@@ -46,6 +46,7 @@ from pathlib import Path
 from typing import Any, TypeVar, cast
 
 import structlog
+from typing_extensions import override
 
 from protean.domain.context import has_domain_context
 from protean.integrations.logging import (
@@ -725,6 +726,7 @@ class TailSamplingFilter(logging.Filter):
         self.always_keep_slow = bool(always_keep_slow)
         self.critical_streams: tuple[str, ...] = tuple(critical_streams or ())
 
+    @override
     def filter(self, record: logging.LogRecord) -> bool:
         name = record.name
         if name != _ACCESS_LOGGER_NAME and not name.startswith(_ACCESS_LOGGER_PREFIX):

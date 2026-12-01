@@ -36,6 +36,7 @@ from fastapi import Request
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.responses import PlainTextResponse, Response
 from starlette.types import ASGIApp
+from typing_extensions import override
 
 from protean.domain import Domain
 from protean.integrations.logging import LOG_RECORD_RESERVED_ATTRS
@@ -248,6 +249,7 @@ class DomainContextMiddleware(BaseHTTPMiddleware):
             ),
         }
 
+    @override
     async def dispatch(
         self, request: Request, call_next: RequestResponseEndpoint
     ) -> Response:

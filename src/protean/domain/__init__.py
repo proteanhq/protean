@@ -70,6 +70,8 @@ from typing import (
     overload,
 )
 
+from typing_extensions import override
+
 if TYPE_CHECKING:
     from types import FrameType
 
@@ -1069,6 +1071,7 @@ class Domain:
         for func in reversed(self.teardown_domain_context_functions):
             func(exc)
 
+    @override
     def __str__(self) -> str:
         return f"Domain: {self.name}"
 

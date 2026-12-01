@@ -110,6 +110,8 @@ from enum import StrEnum
 from functools import partial
 from typing import TYPE_CHECKING
 
+from typing_extensions import override
+
 from protean.ir.analysis.element_index import ElementIndex, FunctionNode
 from protean.ir.analysis.source_provider import SourceProvider
 from protean.ir.analysis.symbols import NESTED_SCOPES, MethodScope, SymbolResolver
@@ -192,6 +194,7 @@ class CallFact:
     dynamic_kwargs: bool
     location: SourceLocation
 
+    @override
     def __repr__(self) -> str:
         return f"<CallFact {self.method} line {self.location.line}>"
 
@@ -213,6 +216,7 @@ class AttributeFact:
     is_delete: bool
     location: SourceLocation
 
+    @override
     def __repr__(self) -> str:
         if self.is_delete:
             kind = "delete"
@@ -239,6 +243,7 @@ class ConstructionFact:
     positional_template: bool
     location: SourceLocation
 
+    @override
     def __repr__(self) -> str:
         return f"<ConstructionFact {self.fqn} line {self.location.line}>"
 

@@ -2,6 +2,8 @@ import logging
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, ClassVar, Self, TypeVar, cast
 
+from typing_extensions import override
+
 from protean.core.aggregate import BaseAggregate
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import (
@@ -42,6 +44,7 @@ class BaseEventSourcedRepository(Element, OptionsMixin):
         ("suppress_checks", ()),
     ]
 
+    @override
     def __new__(cls, *args: Any, **kwargs: Any) -> Self:
         # Prevent instantiation of `BaseEventSourcedRepository itself`
         if cls is BaseEventSourcedRepository:

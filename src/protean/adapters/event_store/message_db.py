@@ -8,6 +8,7 @@ from urllib.parse import parse_qsl, urlparse
 import psycopg2
 from message_db.client import MessageDB
 from message_db.connection import ConnectionPool
+from typing_extensions import override
 
 from protean.exceptions import ConfigurationError, ExpectedVersionError
 from protean.port.event_store import (
@@ -85,6 +86,7 @@ class MessageDBStore(EventStorePort):
         }
 
     @property
+    @override
     def capabilities(self) -> EventStoreCapabilities:
         # CONSUMER_GROUPS: ``get_category_messages`` passes the group member and
         # size to Message DB's ``get_category_messages`` function. No
@@ -93,6 +95,7 @@ class MessageDBStore(EventStorePort):
             EventStoreCapabilities.PRODUCTION | EventStoreCapabilities.CONSUMER_GROUPS
         )
 
+    @override
     def get_connection(self) -> MessageDB:
         """Return the MessageDB client, creating it on first use.
 
@@ -111,6 +114,7 @@ class MessageDBStore(EventStorePort):
 
         return self._client
 
+    @override
     def write_message(
         self,
         stream_name: str,
@@ -141,11 +145,13 @@ class MessageDBStore(EventStorePort):
             raise
         return position
 
+    @override
     def get_stream_messages(
         self, stream_name: str, position: int = 0, limit: int = 1000
     ) -> list[RawMessage]:
         return _raw(self.get_connection().read_stream(stream_name, position, limit))
 
+    @override
     def get_category_messages(
         self,
         category: str,
@@ -171,6 +177,7 @@ class MessageDBStore(EventStorePort):
             )
         )
 
+    @override
     def get_all_messages(
         self, position: int = 0, limit: int = 1000
     ) -> list[RawMessage]:
@@ -179,16 +186,20 @@ class MessageDBStore(EventStorePort):
         # a query that does.
         return _raw(self.get_connection().read("$all", _ALL_SQL, position, limit))
 
+    @override
     def get_last_stream_message(self, stream_name: str) -> RawMessage | None:
         message = self.get_connection().read_last_message(stream_name)
         return cast(RawMessage, message) if message is not None else None
 
+    @override
     def get_last_category_message(self, category: str) -> RawMessage | None:
         return _first(self.get_connection().read(category, _LAST_IN_CATEGORY_SQL, 0, 1))
 
+    @override
     def get_last_message(self) -> RawMessage | None:
         return _first(self.get_connection().read("$all", _LAST_SQL, 0, 1))
 
+    @override
     def stream_ids(self, category: str) -> list[str]:
         """Return unique aggregate identifiers for a stream category.
 
@@ -198,6 +209,7 @@ class MessageDBStore(EventStorePort):
         identifiers: list[str] = self.get_connection().stream_identifiers(category)
         return identifiers
 
+    @override
     def ping(self) -> bool:
         """Run ``SELECT 1`` on a pooled connection. Never raises.
 
@@ -213,6 +225,7 @@ class MessageDBStore(EventStorePort):
             logger.debug("Message DB ping failed", exc_info=True)
             return False
 
+    @override
     def health(self) -> EventStoreHealth:
         return EventStoreHealth(reachable=self.ping(), pool=self._pool_stats())
 
@@ -231,12 +244,14 @@ class MessageDBStore(EventStorePort):
             checked_in=len(pool._pool),
         )
 
+    @override
     def close(self) -> None:
         """Close the event store and release all pooled connections."""
         if self._client is not None:
             self._client.connection_pool.closeall()
             self._client = None
 
+    @override
     def clear(self) -> None:
         """Empty the store's messages. Test-harness use only.
 

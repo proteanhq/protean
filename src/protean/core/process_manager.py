@@ -40,6 +40,7 @@ from typing import (
 
 from pydantic import BaseModel, ConfigDict, PrivateAttr, ValidationError
 from pydantic_core import PydanticUndefined, to_jsonable_python
+from typing_extensions import override
 
 from protean.core.event import BaseEvent
 from protean.core.unit_of_work import UnitOfWork
@@ -171,6 +172,7 @@ class BaseProcessManager(Element, BaseModel, HandlerMixin, OptionsMixin):
     # ClassVar set during _setup_process_managers — the auto-generated transition event
     _transition_event_cls: ClassVar[type[BaseEvent] | None] = None
 
+    @override
     def __new__(cls, *args: Any, **kwargs: Any) -> Self:
         if cls is BaseProcessManager:
             raise NotSupportedError("BaseProcessManager cannot be instantiated")
@@ -213,6 +215,7 @@ class BaseProcessManager(Element, BaseModel, HandlerMixin, OptionsMixin):
         ("suppress_checks", ()),
     ]
 
+    @override
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
         # Set empty __container_fields__ placeholder
@@ -226,6 +229,7 @@ class BaseProcessManager(Element, BaseModel, HandlerMixin, OptionsMixin):
         resolve_fieldspecs(cls)
 
     @classmethod
+    @override
     def __pydantic_init_subclass__(cls, **kwargs: Any) -> None:
         """Called by Pydantic AFTER model_fields are fully populated."""
         super().__pydantic_init_subclass__(**kwargs)
@@ -297,6 +301,7 @@ class BaseProcessManager(Element, BaseModel, HandlerMixin, OptionsMixin):
     # ------------------------------------------------------------------
     # Identity-based equality
     # ------------------------------------------------------------------
+    @override
     def __eq__(self, other: object) -> bool:
         if type(other) is not type(self):
             return False
@@ -305,15 +310,18 @@ class BaseProcessManager(Element, BaseModel, HandlerMixin, OptionsMixin):
             return False
         return bool(getattr(self, id_field_name) == getattr(other, id_field_name))
 
+    @override
     def __hash__(self) -> int:
         id_field_name = getattr(self.__class__, _ID_FIELD_NAME, None)
         if id_field_name is None:
             return id(self)
         return hash(getattr(self, id_field_name))
 
+    @override
     def __repr__(self) -> str:
         return f"<{self.__class__.__name__}: {self}>"
 
+    @override
     def __str__(self) -> str:
         return "{} object ({})".format(
             self.__class__.__name__,
@@ -324,6 +332,7 @@ class BaseProcessManager(Element, BaseModel, HandlerMixin, OptionsMixin):
     # Handler dispatch (overrides HandlerMixin._handle)
     # ------------------------------------------------------------------
     @classmethod
+    @override
     def _handle(
         cls, item: Union[Message, "BaseCommand", BaseEvent, "BaseQuery[Any]"]
     ) -> Any:

@@ -40,6 +40,7 @@ from elasticsearch.dsl import (
     Nested as ESNested,
 )
 from elasticsearch.exceptions import ConflictError, NotFoundError
+from typing_extensions import override
 
 from protean.core.database_model import BaseDatabaseModel
 from protean.core.queryset import Record, ResultSet
@@ -195,6 +196,7 @@ class ElasticsearchModel(Document, BaseDatabaseModel):
     _keyword_fields: typing.ClassVar[set[str]]
 
     @classmethod
+    @override
     def from_entity(cls, entity: _Any) -> "ElasticsearchModel":
         """Convert the entity to a Elasticsearch record"""
         item_dict = cls._entity_to_dict(entity)
@@ -218,6 +220,7 @@ class ElasticsearchModel(Document, BaseDatabaseModel):
         return model_obj
 
     @classmethod
+    @override
     def to_entity(cls, item: "ElasticsearchModel") -> _Any:
         """Convert the elasticsearch document to an entity"""
         item_dict: dict[str, _Any] = {}
@@ -261,6 +264,7 @@ class ElasticsearchModel(Document, BaseDatabaseModel):
         return meta_id
 
     @classmethod
+    @override
     def to_records(cls, items: list[_Any], fields: list[str]) -> list[Record]:
         """Build read-only ``Record`` objects from Elasticsearch documents.
 
@@ -493,6 +497,7 @@ class ElasticsearchDAO(DAOPort, BoundedDeletePort):
         self.database_model_cls = database_model_cls
         self.schema_name = entity_cls.meta_.schema_name
 
+    @override
     def __repr__(self) -> str:
         return f"ElasticsearchDAO <{self.entity_cls.__name__}>"
 
@@ -517,6 +522,7 @@ class ElasticsearchDAO(DAOPort, BoundedDeletePort):
         nested = self._build_filters(child)
         return ~nested if negated else nested
 
+    @override
     def filter(
         self,
         session: SessionProtocol,
@@ -582,6 +588,7 @@ class ElasticsearchDAO(DAOPort, BoundedDeletePort):
 
         return result
 
+    @override
     def insert(self, session: SessionProtocol, model: _Any) -> _Any:
         """Create a new database model object from the entity"""
         conn = self.provider.get_connection()
@@ -601,6 +608,7 @@ class ElasticsearchDAO(DAOPort, BoundedDeletePort):
 
         return model
 
+    @override
     def update(
         self,
         session: SessionProtocol,
@@ -679,6 +687,7 @@ class ElasticsearchDAO(DAOPort, BoundedDeletePort):
 
         return model
 
+    @override
     def update_all(
         self, session: SessionProtocol, criteria: Q, values: TypingMapping[str, _Any]
     ) -> int:
@@ -723,6 +732,7 @@ class ElasticsearchDAO(DAOPort, BoundedDeletePort):
                 f"Database error during update_all: {exc!s}", original_exception=exc
             ) from exc
 
+    @override
     def delete(self, session: SessionProtocol, model: _Any) -> _Any:
         """Delete a Record from the Repository"""
         conn = self.provider.get_connection()
@@ -751,6 +761,7 @@ class ElasticsearchDAO(DAOPort, BoundedDeletePort):
 
         return model
 
+    @override
     def count(self, session: SessionProtocol, criteria: Q) -> int:
         """Count documents matching ``criteria`` via the ``_count`` API.
 
@@ -767,6 +778,7 @@ class ElasticsearchDAO(DAOPort, BoundedDeletePort):
         count: int = s.count()
         return count
 
+    @override
     def delete_top(
         self,
         session: SessionProtocol,
@@ -803,6 +815,7 @@ class ElasticsearchDAO(DAOPort, BoundedDeletePort):
         deleted: int = response.deleted
         return deleted
 
+    @override
     def delete_all(self, session: SessionProtocol, criteria: Q | None = None) -> int:
         """Delete all records matching criteria from the Repository"""
         conn = self.provider.get_connection()
@@ -830,6 +843,7 @@ class ElasticsearchDAO(DAOPort, BoundedDeletePort):
         deleted: int = response.deleted
         return deleted
 
+    @override
     def has_table(self) -> bool:
         """Check if the index exists in Elasticsearch.
 
@@ -885,6 +899,7 @@ class ESDatabase(BaseDatabase, DatabasePort):
     database_type = "elasticsearch"
 
     @property
+    @override
     def capabilities(self) -> DatabaseCapabilities:
         """Elasticsearch supports document storage, schema management and bounded deletes, but no transactions."""
         return DatabaseCapabilities.DOCUMENT_STORE | DatabaseCapabilities.BOUNDED_DELETE
@@ -972,6 +987,7 @@ class ESDatabase(BaseDatabase, DatabasePort):
 
         return keyword_fields
 
+    @override
     def get_session(self) -> "ESSession":
         """Establish a new session with the database.
 
@@ -988,32 +1004,40 @@ class ESDatabase(BaseDatabase, DatabasePort):
         """
         return ESSession(self)
 
+    @override
     def new_session(self) -> "ESSession":
         """A new pass-through session. Elasticsearch has no transactions."""
         return ESSession(self)
 
+    @override
     def commit(self, session: SessionProtocol) -> None:
         """Do nothing: every Elasticsearch write is final when it returns."""
 
+    @override
     def rollback(self, session: SessionProtocol) -> None:
         """Do nothing: Elasticsearch cannot undo a write."""
 
+    @override
     def get_connection(self) -> Elasticsearch:
         """Get the connection object for the repository"""
         return self._client
 
+    @override
     def ping(self) -> bool:
         """Whether the Elasticsearch cluster answers a ping."""
         return bool(self._client.ping())
 
+    @override
     def health(self) -> DatabaseHealth:
         """A health record without a pool: the client reports no pool counters."""
         return DatabaseHealth(pool=None)
 
+    @override
     def dao_for(self, entity_cls: _Any, model_cls: _Any) -> "ElasticsearchDAO":
         """Return a DAO object configured with a live connection"""
         return ElasticsearchDAO(self, entity_cls, model_cls)
 
+    @override
     def model_for(
         self,
         entity_cls: "type[BaseEntity | BaseProjection]",
@@ -1151,6 +1175,7 @@ class ESDatabase(BaseDatabase, DatabasePort):
         # Set Entity Class as a class level attribute for the Model, to be able to reference later.
         return database_model_cls
 
+    @override
     def clear(self) -> None:
         """Delete every document from the provider's indices, keeping the indices."""
         conn = self.get_connection()
@@ -1185,6 +1210,7 @@ class ESDatabase(BaseDatabase, DatabasePort):
         if current_uow and current_uow.in_progress:
             current_uow.rollback()
 
+    @override
     def close(self) -> None:
         """Close the provider and clean up resources.
 
@@ -1194,6 +1220,7 @@ class ESDatabase(BaseDatabase, DatabasePort):
         if hasattr(self, "_client") and self._client:
             self._client.close()
 
+    @override
     def create_schema(self) -> None:
         """Create each missing index, with its mapping."""
         conn = self.get_connection()
@@ -1222,6 +1249,7 @@ class ESDatabase(BaseDatabase, DatabasePort):
                 # We use database_model_cls here to ensure the index is created along with mappings
                 database_model_cls.init(using=conn)
 
+    @override
     def drop_schema(self) -> None:
         """Delete the index of every element this provider owns."""
         conn = self.get_connection()
@@ -1310,6 +1338,7 @@ class Exact(DefaultLookup):
 
     lookup_name = "exact"
 
+    @override
     def as_expression(self) -> _Any:
         # For exact matching on text fields, we need to use the .keyword subfield
         # which is automatically created by Elasticsearch for text fields
@@ -1330,6 +1359,7 @@ class IExact(DefaultLookup):
 
     lookup_name = "iexact"
 
+    @override
     def as_expression(self) -> _Any:
         field_name = self.process_source()
         target_value = self.process_target()
@@ -1345,11 +1375,13 @@ class IExact(DefaultLookup):
 class In(DefaultLookup):
     lookup_name = "in"
 
+    @override
     def process_target(self) -> _Any:
         """Ensure target is a list or tuple"""
         assert isinstance(self.target, (list, tuple))
         return super().process_target()
 
+    @override
     def as_expression(self) -> _Any:
         # For exact matching in lists, we need to use the .keyword subfield
         field_name = self.process_source()
@@ -1375,6 +1407,7 @@ class Any(In):
 
     lookup_name = "any"
 
+    @override
     def process_target(self) -> _Any:
         if not isinstance(self.target, (list, tuple)):
             # Apply the base lookup's per-value handling to the scalar (reject
@@ -1405,6 +1438,7 @@ class Overlap(Any):
 class GreaterThan(DefaultLookup):
     lookup_name = "gt"
 
+    @override
     def as_expression(self) -> _Any:
         return query.Q(
             "range", **{self.process_source(): {"gt": self.process_target()}}
@@ -1415,6 +1449,7 @@ class GreaterThan(DefaultLookup):
 class GreaterThanOrEqual(DefaultLookup):
     lookup_name = "gte"
 
+    @override
     def as_expression(self) -> _Any:
         return query.Q(
             "range", **{self.process_source(): {"gte": self.process_target()}}
@@ -1425,6 +1460,7 @@ class GreaterThanOrEqual(DefaultLookup):
 class LessThan(DefaultLookup):
     lookup_name = "lt"
 
+    @override
     def as_expression(self) -> _Any:
         return query.Q(
             "range", **{self.process_source(): {"lt": self.process_target()}}
@@ -1435,6 +1471,7 @@ class LessThan(DefaultLookup):
 class LessThanOrEqual(DefaultLookup):
     lookup_name = "lte"
 
+    @override
     def as_expression(self) -> _Any:
         return query.Q(
             "range", **{self.process_source(): {"lte": self.process_target()}}
@@ -1447,6 +1484,7 @@ class Contains(DefaultLookup):
 
     lookup_name = "contains"
 
+    @override
     def as_expression(self) -> _Any:
         # Wildcard queries work on keyword fields for exact case-sensitive matching
         field_name = self.process_source()
@@ -1469,6 +1507,7 @@ class IContains(DefaultLookup):
 
     lookup_name = "icontains"
 
+    @override
     def as_expression(self) -> _Any:
         return query.Q(
             "wildcard",
@@ -1485,6 +1524,7 @@ class IContains(DefaultLookup):
 class Startswith(DefaultLookup):
     lookup_name = "startswith"
 
+    @override
     def as_expression(self) -> _Any:
         # Wildcard queries work on keyword fields
         field_name = self.process_source()
@@ -1505,6 +1545,7 @@ class Startswith(DefaultLookup):
 class Endswith(DefaultLookup):
     lookup_name = "endswith"
 
+    @override
     def as_expression(self) -> _Any:
         # Wildcard queries work on keyword fields
         field_name = self.process_source()
@@ -1532,6 +1573,7 @@ class IsNull(DefaultLookup):
 
     lookup_name = "isnull"
 
+    @override
     def as_expression(self) -> _Any:
         exists = query.Q("exists", field=self.process_source())
         return ~exists if self.target else exists

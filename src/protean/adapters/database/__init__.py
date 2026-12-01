@@ -8,6 +8,8 @@ from collections.abc import Iterable, Iterator
 from importlib import metadata
 from typing import TYPE_CHECKING, Any
 
+from typing_extensions import override
+
 from protean.core.repository import BaseRepository, repository_factory
 from protean.exceptions import ConfigurationError
 from protean.infra.registry import databases as database_registry
@@ -108,23 +110,28 @@ class Databases(collections.abc.MutableMapping[str, BaseDatabase]):
             dict
         )
 
+    @override
     def __getitem__(self, key: str) -> BaseDatabase:
         if not self._databases:
             raise KeyError(key)
         return self._databases[key]
 
+    @override
     def __iter__(self) -> Iterator[str]:
         return iter(self._databases) if self._databases else iter({})
 
+    @override
     def __len__(self) -> int:
         return len(self._databases) if self._databases else 0
 
+    @override
     def __setitem__(self, key: str, value: BaseDatabase) -> None:
         if self._databases is None:
             self._databases = {}
 
         self._databases[key] = value
 
+    @override
     def __delitem__(self, key: str) -> None:
         if not self._databases:
             raise KeyError(key)

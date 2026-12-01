@@ -6,6 +6,8 @@ from collections.abc import Iterator
 from types import TracebackType
 from typing import TYPE_CHECKING, Any, Protocol, Self, cast
 
+from typing_extensions import override
+
 from protean.utils.globals import _domain_context_stack
 
 if TYPE_CHECKING:
@@ -82,6 +84,7 @@ class _DomainContextGlobals:
     def __iter__(self) -> Iterator[str]:
         return iter(self.__dict__)
 
+    @override
     def __repr__(self) -> str:
         top = _domain_ctx_stack.top
         if top is not None:
@@ -118,6 +121,7 @@ class DomainContext:
         # Use a basic "refcount" to track number of domain contexts
         self._ref_count = 0
 
+    @override
     def __repr__(self) -> str:
         return f"Domain Context (id={id(self)}, domain={self.domain.name})"
 

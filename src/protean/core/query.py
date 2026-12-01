@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Generic, cast
 
 from pydantic import BaseModel, ConfigDict
 from pydantic import ValidationError as PydanticValidationError
-from typing_extensions import TypeVar
+from typing_extensions import TypeVar, override
 
 from protean.exceptions import (
     IncorrectUsageError,
@@ -101,6 +101,7 @@ class BaseQuery(Element, BaseModel, OptionsMixin, Generic[TResult]):
         ("suppress_checks", ()),
     ]
 
+    @override
     def __new__(cls, *args: Any, **kwargs: Any) -> "BaseQuery[Any]":
         # ``BaseQuery[Result]`` is a distinct class that pydantic builds for the
         # parametrized base, so ``cls is BaseQuery`` alone would let it through.
@@ -110,6 +111,7 @@ class BaseQuery(Element, BaseModel, OptionsMixin, Generic[TResult]):
             raise NotSupportedError("BaseQuery cannot be instantiated")
         return super().__new__(cls)
 
+    @override
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
 
@@ -179,6 +181,7 @@ class BaseQuery(Element, BaseModel, OptionsMixin, Generic[TResult]):
                 )
 
     @classmethod
+    @override
     def __pydantic_init_subclass__(cls, **kwargs: Any) -> None:
         """Called by Pydantic AFTER model_fields are fully populated."""
         super().__pydantic_init_subclass__(**kwargs)
@@ -228,6 +231,7 @@ class BaseQuery(Element, BaseModel, OptionsMixin, Generic[TResult]):
 
         object.__setattr__(self, "_initialized", True)
 
+    @override
     def __setattr__(self, name: str, value: Any) -> None:
         if not getattr(self, "_initialized", False):
             super().__setattr__(name, value)
@@ -244,11 +248,13 @@ class BaseQuery(Element, BaseModel, OptionsMixin, Generic[TResult]):
             for fname, shim in getattr(self, _FIELDS, {}).items()
         }
 
+    @override
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, BaseQuery) or type(other) is not type(self):
             return False
         return self.payload == other.payload
 
+    @override
     def __hash__(self) -> int:
         return hash(json.dumps(self.payload, sort_keys=True))
 
