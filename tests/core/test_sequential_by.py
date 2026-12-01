@@ -287,9 +287,9 @@ class TestFieldExistenceValidation:
         assert "has no usable `correlate` field" in str(exc.value)
         assert "ListCorrelatePM" in str(exc.value)
 
-    def test_retried_init_adds_no_key_for_a_pm_handler_on_a_command(self, test_domain):
-        # The first init wires the event handler, then rejects the command
-        # handler. A retry finds the handler map filled and skips the wiring.
+    def test_retried_init_rejects_a_pm_handler_on_a_command_again(self, test_domain):
+        # A failed init leaves the event handler wired. The retry must still
+        # reject the command handler.
         class CreateWidget(BaseCommand):
             widget_id: Identifier()
 
@@ -310,11 +310,11 @@ class TestFieldExistenceValidation:
         test_domain.register(CreateWidget, part_of=Widget)
         test_domain.register(MixedPM, sequential_by=True)
 
-        with pytest.raises(IncorrectUsageError, match="not associated with an event"):
-            test_domain.init(traverse=False)
-        test_domain.init(traverse=False)
-
-        assert test_domain._partition_keys == {"test::order": "order_id"}
+        for _ in range(2):
+            with pytest.raises(
+                IncorrectUsageError, match="not associated with an event"
+            ):
+                test_domain.init(traverse=False)
 
     def test_pm_partitions_by_correlate_field(self, test_domain):
         class OrderPM(BaseProcessManager):
