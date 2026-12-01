@@ -164,6 +164,7 @@ def _aggregate_from_snapshot(
             start_position=aggregate._version + 1,
             max_rows=remaining,
         )
+        _check_not_pruned(part_of, stream, event_stream, aggregate._version + 1)
         for event_message in event_stream:
             event = Message.deserialize(event_message).to_domain_object()
             aggregate._apply(event)
@@ -191,22 +192,27 @@ def _aggregate_from_events(
 
 
 def _check_not_pruned(
-    part_of: type[BaseAggregate], stream: str, event_stream: deque[RawMessage]
+    part_of: type[BaseAggregate],
+    stream: str,
+    event_stream: deque[RawMessage],
+    start_position: int = 0,
 ) -> None:
-    """Raise when ``event_stream``, read from position 0, does not start at 0.
+    """Raise when ``event_stream``, read from ``start_position``, starts past it.
 
-    ``protean eventstore prune`` deletes the events a snapshot covers, so a
-    replay from the first row left would rebuild the wrong state.
+    ``protean eventstore prune`` deletes the events a snapshot covers, and
+    with ``--stream`` the events after the snapshot too, so a replay of the
+    rows left would rebuild the wrong state.
 
     Raises:
-        ObjectNotFoundError: The stream's first event is past position 0.
+        ObjectNotFoundError: The stream's first event read is past
+            ``start_position``.
     """
-    first_position = event_stream[0]["position"]
-    if first_position != 0:
+    first_position = event_stream[0]["position"] if event_stream else start_position
+    if first_position != start_position:
         raise ObjectNotFoundError(
-            f"`{part_of.__name__}` stream {stream} starts at position "
-            f"{first_position}: its earlier events were pruned, so the aggregate "
-            "cannot be rebuilt from its events."
+            f"`{part_of.__name__}` stream {stream} has no event at position "
+            f"{start_position}: its events up to position {first_position - 1} "
+            "were pruned, so the aggregate cannot be rebuilt from its events."
         )
 
 
@@ -688,10 +694,11 @@ class EventStore:
                 snapshot_message = None
             else:
                 position_in_snapshot = aggregate._version
+                stream = f"{part_of.meta_.stream_category}-{identifier}"
                 event_stream = self._read_stream_fully(
-                    f"{part_of.meta_.stream_category}-{identifier}",
-                    start_position=aggregate._version + 1,
+                    stream, start_position=aggregate._version + 1
                 )
+                _check_not_pruned(part_of, stream, event_stream, aggregate._version + 1)
                 for event_message in event_stream:
                     event = Message.deserialize(event_message).to_domain_object()
                     aggregate._apply(event)
@@ -825,7 +832,8 @@ class EventStore:
 
         Raises:
             IncorrectUsageError: If the aggregate is not event-sourced.
-            ObjectNotFoundError: If no events exist for the given identifier.
+            ObjectNotFoundError: If no events exist for the given identifier,
+                or ``protean eventstore prune`` has trimmed its stream.
         """
         adapter = self._require_adapter()
         if not part_of.meta_.is_event_sourced:
@@ -834,9 +842,8 @@ class EventStore:
             )
 
         # The rebuild reads only events and ignores any existing snapshot.
-        event_stream = self._read_stream_fully(
-            f"{part_of.meta_.stream_category}-{identifier}"
-        )
+        stream = f"{part_of.meta_.stream_category}-{identifier}"
+        event_stream = self._read_stream_fully(stream)
 
         if not event_stream:
             raise ObjectNotFoundError(
@@ -844,6 +851,9 @@ class EventStore:
                 f"does not exist."
             )
 
+        # A rebuild of a pruned stream would overwrite the snapshot, the only
+        # record of the pruned events, with the wrong state.
+        _check_not_pruned(part_of, stream, event_stream)
         events = [Message.deserialize(msg).to_domain_object() for msg in event_stream]
         aggregate = part_of.from_events(events)
 
@@ -859,7 +869,9 @@ class EventStore:
         """Create snapshots for all instances of an event-sourced aggregate.
 
         Discovers all unique aggregate identifiers in the stream category,
-        then creates a snapshot for each.
+        then creates a snapshot for each. A stream that ``protean eventstore
+        prune`` has trimmed keeps its snapshot, is logged as a warning, and is
+        left out of the count.
 
         Args:
             part_of: The EventSourced Aggregate class
@@ -892,7 +904,11 @@ class EventStore:
 
         count = 0
         for identifier in identifiers:
-            self.create_snapshot(part_of, identifier)
+            try:
+                self.create_snapshot(part_of, identifier)
+            except ObjectNotFoundError as exc:
+                logger.warning("Snapshot not rebuilt: %s", exc.args[0])
+                continue
             count += 1
 
         return count

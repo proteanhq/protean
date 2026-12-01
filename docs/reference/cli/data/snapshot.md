@@ -39,6 +39,12 @@ Creates a snapshot for one specific aggregate instance. The snapshot is
 reconstructed from the full event stream regardless of whether a snapshot
 already exists (forced refresh).
 
+A stream that
+[`protean eventstore prune`](eventstore.md#protean-eventstore-prune) has
+trimmed no longer holds its early events, so the command cannot rebuild its
+snapshot. For such a stream the command prints an error, keeps the existing
+snapshot and exits with an error.
+
 ### All instances of one aggregate
 
 ```bash
@@ -46,7 +52,8 @@ protean snapshot create --domain=my_domain --aggregate=User
 ```
 
 Discovers all instances of the specified aggregate and creates a snapshot
-for each.
+for each. The command skips each pruned stream, keeps its snapshot, logs a
+warning and leaves it out of the count.
 
 ### All event-sourced aggregates
 

@@ -341,6 +341,65 @@ class TestLoadsAfterAPrune:
         with pytest.raises(ObjectNotFoundError, match="were pruned"):
             domain.event_store.load_aggregate(User, "1")
 
+    def test_a_load_from_a_snapshot_whose_next_events_were_pruned_is_not_found(
+        self, domain
+    ):
+        write_user(domain, renames=9)
+        prune_user_stream(domain, snapshot_version=5)
+        store = domain.event_store._require_adapter()
+        # A named stream loses the events after its snapshot too.
+        prune_events(
+            store,
+            read_positions={},
+            failed_positions=frozenset(),
+            category=None,
+            stream=user_stream(),
+            dry_run=False,
+        )
+        assert stream_positions(store, user_stream()) == [9]
+
+        with pytest.raises(ObjectNotFoundError, match="no event at position 6"):
+            domain.event_store.load_aggregate(User, "1")
+        with pytest.raises(ObjectNotFoundError, match="no event at position 6"):
+            domain.event_store.load_aggregate(User, "1", at_version=9)
+
+
+@pytest.mark.no_test_domain
+class TestSnapshotsAfterAPrune:
+    def test_a_snapshot_of_a_pruned_stream_is_not_rebuilt(self, domain):
+        write_user(domain, renames=9)
+        prune_user_stream(domain, snapshot_version=5)
+        store = domain.event_store._require_adapter()
+
+        with pytest.raises(ObjectNotFoundError, match="were pruned"):
+            domain.event_store.create_snapshot(User, "1")
+
+        kept = store.get_last_stream_message(user_stream(":snapshot"))
+        assert (kept["data"]["name"], kept["data"]["_version"]) == ("name-5", 5)
+        user = domain.event_store.load_aggregate(User, "1")
+        assert (user.name, user._version) == ("name-9", 9)
+
+    def test_a_bulk_rebuild_skips_a_pruned_stream(self, domain, caplog):
+        write_user(domain, renames=9)
+        prune_user_stream(domain, snapshot_version=5)
+        with UnitOfWork():
+            user = User(id="2")
+            user.raise_(Registered(user_id="2", name="other"))
+            domain.repository_for(User).add(user)
+        store = domain.event_store._require_adapter()
+
+        assert domain.event_store.create_snapshots(User) == 1
+
+        kept = store.get_last_stream_message(user_stream(":snapshot"))
+        assert kept["data"]["_version"] == 5
+        assert (
+            store.get_last_stream_message(f"{User.meta_.stream_category}:snapshot-2")[
+                "data"
+            ]["name"]
+            == "other"
+        )
+        assert any("were pruned" in r.getMessage() for r in caplog.records)
+
 
 @pytest.mark.no_test_domain
 class TestAsOfLoadsAfterAPrune:

@@ -227,7 +227,9 @@ transaction.
 
 After a prune, the store keeps the snapshot and the events after it. A load of
 the current state reads the snapshot and those events, so it returns the same
-aggregate as before. A load with `at_version` below the snapshot's version
+aggregate as before. With `--stream`, the command also deletes the events after
+the snapshot that rules 2 to 4 allow. When it deletes the event right after the
+snapshot, a later load of that stream raises `ObjectNotFoundError`. A load with `at_version` below the snapshot's version
 raises `ObjectNotFoundError`. A load with `as_of` loads the version of the
 last kept event written by that time, as `at_version` does. It raises
 `ObjectNotFoundError` when no kept event was written by then, or when that
