@@ -55,25 +55,8 @@ ValidationError: {'address': ['Invalid email address']}
 
 ## Configuration
 
-A value object's behavior can be customized by passing options to the
-`@domain.value_object` decorator.
-
-### `abstract`
-
-Marks a value object as abstract if `True`. Abstract value objects cannot be
-instantiated and are meant to be subclassed. Useful for defining shared
-fields across multiple concrete value object types.
-
-### `part_of`
-
-Associates the value object with a specific aggregate. While optional,
-setting `part_of` registers the value object within the aggregate's cluster
-and ensures it participates in the aggregate's validation lifecycle.
-
-`part_of` takes the aggregate class or its name as a string. A string is
-resolved to the class at `domain.init()`, and it must name an aggregate. A name
-that matches no aggregate, such as a typo or an entity's name, makes
-`domain.init()` raise `ConfigurationError`.
+The [`BaseValueObject`][protean.core.value_object.BaseValueObject] reference
+lists each option the `@domain.value_object` decorator accepts.
 
 ## Embedding Value Objects
 

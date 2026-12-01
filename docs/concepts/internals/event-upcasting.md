@@ -80,19 +80,9 @@ Defined in `src/protean/core/upcaster.py`. Extends `Element` and
 `OptionsMixin` (the same base classes used by all Protean elements) for
 consistent meta-option handling.
 
-**Meta options** (set via `@domain.upcaster(...)` kwargs):
-
-| Option | Type | Description |
-|--------|------|-------------|
-| `event_type` | Event class or `str` | The **current** event class this upcaster targets. A string is resolved by name when the chain is built |
-| `from_version` | `int` | Source version (e.g. `1`) |
-| `to_version` | `int` | Target version (e.g. `2`) |
-
-**Validation** (in `upcaster_factory()`):
-
-- `event_type` must be a `BaseEvent` subclass or a string
-- `from_version` and `to_version` must both be positive integers
-- `from_version` must differ from `to_version`
+The [`BaseUpcaster`][protean.core.upcaster.BaseUpcaster] reference lists each
+option `@domain.upcaster` accepts and the values it allows.
+`upcaster_factory()` checks those values when the upcaster registers.
 
 **Abstract method:**
 

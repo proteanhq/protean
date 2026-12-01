@@ -116,14 +116,18 @@ class BaseProcessManager(Element, BaseModel, HandlerMixin, OptionsMixin):
 
     **Meta Options**
 
-    | Option | Type | Description |
-    |--------|------|-------------|
-    | ``stream_categories`` | ``list`` | Stream categories to subscribe to. |
-    | ``aggregates`` | ``list`` | Aggregate classes to listen to (categories derived automatically). |
-    | ``subscription_type`` | ``str`` | The subscription type to use. |
-    | ``subscription_profile`` | ``str`` | A predefined configuration profile. |
-    | ``subscription_config`` | ``dict`` | Dictionary of custom configuration overrides. |
-    | ``sequential_by`` | ``bool`` | Opt in to per-instance sequential processing (ADR-0028). With ``True``, Protean partitions each subscribed category by the field that its ``correlate`` spec maps to the correlation value. ``None`` or ``False`` turns partitioning off. |
+    | Option | Type | Default | Description |
+    |--------|------|---------|-------------|
+    | ``abstract`` | ``bool`` | ``False`` | The class is a base for other process managers and cannot be instantiated. |
+    | ``auto_add_id_field`` | ``bool`` | ``True`` | Adds an ``id`` identifier field when the class declares none. |
+    | ``stream_category`` | ``str`` | Class name in snake case | The stream category that holds the process manager's transition events. Protean adds the domain prefix. |
+    | ``stream_categories`` | ``list`` | From ``aggregates`` | Stream categories to subscribe to. A value without ``::`` gets the domain prefix. Without it or ``aggregates``, Protean uses the categories of the aggregates whose events the handlers take. |
+    | ``aggregates`` | ``list`` | ``[]`` | Aggregate classes whose events the process manager handles. Protean derives ``stream_categories`` from them. |
+    | ``sequential_by`` | ``bool`` | ``None`` | With ``True``, Protean partitions each subscribed category by the field that each handler's ``correlate`` names. Two events for one process manager instance then never run at the same time. Events within one category and priority lane run in order. Events from different categories have no fixed order. Partitioning applies only to a stream subscription on a broker that can partition streams. ``None`` declares no key. A stream subscription on a category that another handler partitions still consumes it partition by partition. |
+    | ``subscription_type`` | ``SubscriptionType`` or ``str`` | ``None`` | The subscription type (STREAM or EVENT_STORE), as the enum member or its name. ``None`` uses ``server.default_subscription_type``. |
+    | ``subscription_profile`` | ``SubscriptionProfile`` or ``str`` | ``None`` | A built-in profile (PRODUCTION, FAST, BATCH, DEBUG, PROJECTION) as the enum member or its name, or a custom profile name from ``[server.profiles]``. |
+    | ``subscription_config`` | ``dict`` | ``{}`` | Custom configuration overrides that take precedence over profile defaults. |
+    | ``suppress_checks`` | ``tuple`` of ``str`` | ``()`` | Diagnostic codes that ``protean check`` does not report for this process manager. |
 
     Args:
         *args: Template dicts of field values. A keyword argument overrides a

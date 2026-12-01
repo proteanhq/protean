@@ -21,19 +21,13 @@ Command Handlers are defined with the `Domain.command_handler` decorator:
 
 ### Decorator options
 
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `part_of` | class or string | *required* | The aggregate this handler processes commands for. |
-| `stream_category` | `str` | derived from `part_of` | Read-only. Always derived from the aggregate's stream category. Cannot be overridden. |
-| `timeout` | `int`/`float` seconds or `timedelta` | `None` | Default validity window for commands routed to this handler. Overrides the domain-level `command_default_timeout`; overridden by an explicit `deadline`/`timeout` on `domain.process()`. See [Deadlines and Timeouts](commands.md#deadlines-and-timeouts). |
-| `retries` | `int` | `None` | Max auto-retry attempts on transient exceptions. Overrides the domain-level `server.transient_retry`; `None` defers to it. See [Retrying transient failures](#retrying-transient-failures). |
-| `backoff` | `str` | `None` | Backoff strategy between retries: `"exponential"`, `"linear"`, or `"fixed"`. `None` defers to config. |
-| `retry_exceptions` | exception types or dotted-path strings | `None` | Which exceptions count as transient. `None` uses the configured default (`ConnectionError`, `TimeoutError`, `SendError`). |
-| `sequential_by` | `str` | `None` | Name of an attribute on every command this handler handles. Registration checks that every handled command has the attribute. Commands do not go through the outbox yet, so they are not split by this value. See [Sequential processing](../../reference/server/sequential-by.md) for what the option does on a command handler today. |
-| `subscription_type` | `SubscriptionType` or `str` | `None` | Subscription type for the server's subscription, as the enum member or its name, such as `"stream"`. `None` uses the default. |
-| `subscription_profile` | `SubscriptionProfile` or `str` | `None` | Subscription profile preset, as the enum member or a profile name. A name can be a built-in profile or a [custom profile](../../reference/server/configuration.md#custom-profiles). `None` uses the default. |
-| `subscription_config` | `dict` | `{}` | Custom subscription settings that override the type and profile defaults. |
-| `suppress_checks` | tuple of `str` | `()` | Diagnostic codes `protean check` should not report for this handler. |
+The [`BaseCommandHandler`][protean.core.command_handler.BaseCommandHandler]
+reference lists each option the decorator accepts.
+[Deadlines and Timeouts](commands.md#deadlines-and-timeouts) covers `timeout`,
+[Retrying transient failures](#retrying-transient-failures) covers `retries`,
+`backoff` and `retry_exceptions`, and
+[Sequential processing](../../reference/server/sequential-by.md) covers
+`sequential_by`.
 
 ### The `@handle` decorator
 

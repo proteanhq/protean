@@ -32,9 +32,10 @@ class BaseApplicationService(Element, OptionsMixin):
 
     **Meta Options**
 
-    | Option | Type | Description |
-    |--------|------|-------------|
-    | ``part_of`` | ``type`` | The aggregate class this service orchestrates. Required. |
+    | Option | Type | Default | Description |
+    |--------|------|---------|-------------|
+    | ``part_of`` | ``type`` or ``str`` | Required | The aggregate whose use cases this service runs, as the class or its name. |
+    | ``suppress_checks`` | ``tuple`` of ``str`` | ``()`` | Diagnostic codes that ``protean check`` does not report for this service. |
 
     Example::
 

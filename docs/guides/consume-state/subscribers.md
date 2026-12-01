@@ -84,6 +84,9 @@ sequenceDiagram
 
 ## Configuration Options
 
+The [`BaseSubscriber`][protean.core.subscriber.BaseSubscriber] reference lists
+each option the decorator accepts.
+
 ### `stream` (required)
 
 The name of the broker stream this subscriber listens to. This must be

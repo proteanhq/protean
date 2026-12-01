@@ -19,9 +19,10 @@ class BaseQueryHandler(Element, HandlerMixin, OptionsMixin):
 
     **Meta Options**
 
-    | Option | Type | Description |
-    |--------|------|-------------|
-    | ``part_of`` | ``type`` | The projection this handler is associated with. Required. |
+    | Option | Type | Default | Description |
+    |--------|------|---------|-------------|
+    | ``part_of`` | ``type`` or ``str`` | Required | The projection whose queries this handler answers, as the class or its name. |
+    | ``suppress_checks`` | ``tuple`` of ``str`` | ``()`` | Diagnostic codes that ``protean check`` does not report for this handler. |
 
     Example::
 

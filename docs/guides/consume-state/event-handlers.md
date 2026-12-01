@@ -233,67 +233,48 @@ idempotent subscriber's `database` (see
 
 ## Configuration Options
 
-### Handler Options
+The [`BaseEventHandler`][protean.core.event_handler.BaseEventHandler]
+reference lists each option the decorator accepts.
+[Transient-failure retries](#transient-failure-retries) covers `retries`,
+`backoff` and `retry_exceptions`,
+[Subscription Options](#subscription-options) covers `subscription_type`,
+`subscription_profile` and `subscription_config`,
+and [Sequential processing](../../reference/server/sequential-by.md) covers
+`sequential_by`.
 
-- **`part_of`**: The aggregate to which the event handler is connected.
-- **`stream_category`**: The event handler listens to events on this [stream
-category](../../concepts/async-processing/stream-categories.md). The stream category defaults to the category of the aggregate associated with the handler.
-A value you set gets the domain prefix, so `stream_category="all_orders"` in
-the `ecommerce` domain reads `ecommerce::all_orders`. `$all` and a value that
-already contains `::` stay as written.
+### Stream category
 
-    When the handler reacts to its own aggregate's events, keep the default. To
-    change another aggregate, do not point `stream_category` at the other
-    aggregate's stream: `check` reports that handler as
-    `EVENT_HANDLER_FOREIGN_EVENT`. Put the handler in the aggregate that owns
-    the event and issue a command, as in the example above. Learn more in the
-    [Stream Categories](../../concepts/async-processing/stream-categories.md) guide.
+An event handler needs `part_of` or `stream_category`, or registration
+fails. Set `part_of` to the aggregate that raises the events the handler
+reacts to. The handler then listens on that aggregate's
+[stream category](../../concepts/async-processing/stream-categories.md).
 
-- **`source_stream`**: When specified, the event handler only consumes events
-whose `origin_stream` is in this category. This option filters events by what
-originally triggered them. A value without `::` gets the domain prefix, like
-`stream_category`. Use it when the same event type can be raised from
-different contexts and you only want to react to a specific trigger.
+When the handler reacts to its own aggregate's events, keep the default. To
+change another aggregate, do not point `stream_category` at the other
+aggregate's stream: `check` reports that handler as
+`EVENT_HANDLER_FOREIGN_EVENT`. Put the handler in the aggregate that owns
+the event and issue a command, as in the example above. Learn more in the
+[Stream Categories](../../concepts/async-processing/stream-categories.md) guide.
 
-    ```python
-    --8<-- "guides/consume-state/event-handlers/002.py:source-stream"
-    ```
+### Filtering by origin stream
 
-- **`retries`**, **`backoff`**, **`retry_exceptions`**: Opt-in auto-retry on
-transient infrastructure exceptions, applied inside the handler before any
-subscription-level retry. See [Transient-failure retries](#transient-failure-retries).
+`source_stream` limits the handler to events whose `origin_stream` is in that
+category, when the handler reads from the event store. This option filters
+events by what originally triggered them. Use it when the same event type can
+be raised from different contexts and you only want to react to a specific
+trigger.
 
-!!! note "Set `part_of`"
-    An event handler needs `part_of` or `stream_category`, or registration
-    fails. Set `part_of` to the aggregate that raises the events the handler
-    reacts to. This association determines the default stream category.
+```python
+--8<-- "guides/consume-state/event-handlers/002.py:source-stream"
+```
 
 ### Subscription Options
 
-You can set subscription options on an event handler. These options control how
-the [Protean server](../../concepts/async-processing/index.md)
-consumes messages:
-
-- **`subscription_type`**: Type of subscription to use:
-    - `"stream"`: Uses Redis Streams with consumer groups (recommended for
-      production)
-    - `"event_store"`: Reads directly from event store (for projections/replay)
-
-- **`subscription_profile`**: Pre-configured profile for common scenarios:
-    - `"production"`: High throughput with reliability guarantees
-    - `"fast"`: Low-latency processing
-    - `"batch"`: High-volume batch processing
-    - `"debug"`: Development and debugging
-    - `"projection"`: Building read models (uses event_store type)
-    - The name of a [custom profile](../../reference/server/configuration.md#custom-profiles)
-      defined under `[server.profiles]`
-
-- **`subscription_config`**: Dictionary of specific configuration options:
-    - `messages_per_tick`: Messages to process per batch
-    - `blocking_timeout_ms`: Timeout for blocking reads (stream only)
-    - `max_retries`: Retry attempts before DLQ (stream only)
-    - `enable_dlq`: Enable dead letter queue (stream only)
-    - `position_update_interval`: Position update frequency (event_store only)
+The subscription options control how the
+[Protean server](../../concepts/async-processing/index.md) consumes
+messages.
+[Subscription Configuration](../../reference/server/configuration.md) lists
+the profiles and the keys `subscription_config` accepts.
 
 #### Example with Subscription Configuration
 

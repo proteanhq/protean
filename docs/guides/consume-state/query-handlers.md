@@ -39,10 +39,8 @@ Name queries with the intent they represent, typically starting with `Get`,
 
 ### Decorator Options
 
-| Option | Default | Description |
-|--------|---------|-------------|
-| **`part_of`** | — | **Required.** The projection class this query targets |
-| `abstract` | `False` | When `True`, the query cannot be instantiated, use as a base class |
+The [`BaseQuery`][protean.core.query.BaseQuery] reference lists each option
+the decorator accepts.
 
 ## Defining a Query Handler
 

@@ -24,12 +24,13 @@ class BaseSubscriber(Element, OptionsMixin):
 
     **Meta Options**
 
-    | Option | Type | Description |
-    |--------|------|-------------|
-    | ``broker`` | ``str`` | The broker adapter name to consume from (default: ``"default"``). |
-    | ``stream`` | ``str`` | The external stream/topic name to subscribe to. Required. |
-    | ``idempotent`` | ``bool`` | Record a delivery marker per message so a redelivered message is applied once. The payload must carry ``metadata.headers.id`` (default: ``False``). |
-    | ``database`` | ``str`` | The ``[databases.*]`` entry that stores the delivery marker when ``idempotent`` is set (default: ``"default"``). |
+    | Option | Type | Default | Description |
+    |--------|------|---------|-------------|
+    | ``broker`` | ``str`` | ``"default"`` | The broker to consume from, by its name in the broker config. |
+    | ``stream`` | ``str`` | Required | The external stream or topic to subscribe to. |
+    | ``suppress_checks`` | ``tuple`` of ``str`` | ``()`` | Diagnostic codes that ``protean check`` does not report for this subscriber. |
+    | ``idempotent`` | ``bool`` | ``False`` | Records a delivery marker per message, so a redelivered message is applied once. The payload must carry ``metadata.headers.id``. |
+    | ``database`` | ``str`` | ``"default"`` | The ``[databases.*]`` entry that stores the delivery markers. Protean ignores it when ``idempotent`` is ``False``. |
     """
 
     element_type = DomainObjects.SUBSCRIBER

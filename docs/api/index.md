@@ -20,7 +20,7 @@ For hand-written reference tables, see [Reference](../reference/index.md).
 
     ---
 
-    Aggregates, Entities, Value Objects, Commands, and Events.
+    Aggregates, Entities, Value Objects, Commands, Events and Queries.
 
     [:material-arrow-right-box: Aggregate](aggregate.md)
     [:material-arrow-right-box: Entity](entity.md)

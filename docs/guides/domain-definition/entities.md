@@ -48,38 +48,9 @@ relationships, as described in the [Associations](#associations) section below.
 
 ## Configuration
 
-Similar to an aggregate, an entity's behavior can be customized by passing
-options to its decorator. Protean does not read an inner `class Meta:` on an
+The [`BaseEntity`][protean.core.entity.BaseEntity] reference lists each option
+the decorator accepts. Protean does not read an inner `class Meta:` on an
 entity, so options placed there are ignored.
-
-Available options are:
-
-### `auto_add_id_field`
-
-If `True` (the default), Protean automatically adds an identifier field
-(acting as primary key) to the entity. Set to `False` to suppress automatic
-identity generation, useful when the entity defines its own explicit identifier
-field.
-
-### `schema_name`
-
-The name to store and retrieve the entity from the persistence store. By
-default, `schema_name` is the snake case version of the Entity's name.
-
-### `database`
-
-Inherited from the parent aggregate. Entities are always persisted in the same
-persistence store as their aggregate. You cannot configure a separate provider
-for an entity.
-
-### `limit`
-
-The maximum number of entity instances returned by default queries
-(default: `100`). Set to `None` or a negative value to remove the limit.
-
-!!!note
-    An Entity is always persisted in the same persistence store as
-    its Aggregate.
 
 ### `indexes`
 

@@ -22,19 +22,19 @@ class BaseEventHandler(Element, HandlerMixin, OptionsMixin):
 
     **Meta Options**
 
-    | Option | Type | Description |
-    |--------|------|-------------|
-    | ``part_of`` | ``type`` | The aggregate this handler is associated with. |
-    | ``source_stream`` | ``str`` | Optional filter on the category of the stream that triggered an event. A value without ``::`` gets the domain prefix. |
-    | ``stream_category`` | ``str`` | The stream category to subscribe to. Defaults to aggregate's category. A value without ``::`` gets the domain prefix (``all_orders`` becomes ``<domain>::all_orders``). ``$all`` stays as written. |
-    | ``sequential_by`` | ``str`` | A direct attribute on every handled event. The publisher routes each event to a partition stream for its value of that attribute. Two events with the same value never run concurrently (ADR-0028). Registration checks that the field exists, that each category has one key, and that the broker supports partitions. ``None`` turns partitioning off. |
-    | ``subscription_type`` | ``SubscriptionType`` or ``str`` | The subscription type (STREAM or EVENT_STORE), as the enum member or its name. |
-    | ``subscription_profile`` | ``SubscriptionProfile`` or ``str`` | A built-in profile (PRODUCTION, FAST, BATCH, DEBUG, PROJECTION) as the enum member or its name, or a custom profile name from ``[server.profiles]``. |
-    | ``subscription_config`` | ``dict`` | Custom configuration overrides that take precedence over profile defaults. |
-    | ``retries`` | ``int`` | Maximum retries when the handler fails with a transient exception. Overrides the domain's ``server.transient_retry`` setting. ``None`` uses that setting. |
-    | ``backoff`` | ``str`` | Delay strategy between transient retries: ``"exponential"``, ``"linear"`` or ``"fixed"``. ``None`` uses the domain setting. |
-    | ``retry_exceptions`` | ``tuple`` | Exception types treated as transient, as classes or dotted paths. ``None`` uses the domain setting. |
-    | ``suppress_checks`` | ``tuple`` | Diagnostic codes ``protean check`` should not report for this handler. |
+    | Option | Type | Default | Description |
+    |--------|------|---------|-------------|
+    | ``part_of`` | ``type`` or ``str`` | ``None`` | The aggregate whose events this handler processes, as the class or its name. Registration fails unless ``part_of`` or ``stream_category`` is set. |
+    | ``source_stream`` | ``str`` | ``None`` | Only events whose origin stream is in this category reach the handler. A value without ``::`` gets the domain prefix. Only an event store subscription applies this filter. |
+    | ``stream_category`` | ``str`` | From ``part_of`` | The stream category to subscribe to. A value without ``::`` gets the domain prefix (``all_orders`` becomes ``<domain>::all_orders``). ``$all`` stays as written. |
+    | ``retries`` | ``int`` | ``None`` | Maximum retry attempts on a transient exception. It overrides the domain-level ``server.transient_retry`` config. ``None`` uses that config. |
+    | ``backoff`` | ``str`` | ``None`` | Delay strategy between retries: ``"exponential"``, ``"linear"`` or ``"fixed"``. ``None`` uses the ``server.transient_retry`` config. |
+    | ``retry_exceptions`` | ``type``, ``str`` or an iterable of them | ``None`` | Exception classes or dotted paths treated as transient. They replace the configured set. ``None`` uses the ``server.transient_retry`` config. That config's default set is ``ConnectionError``, ``TimeoutError`` and ``SendError``. |
+    | ``sequential_by`` | ``str`` | ``None`` | Name of a direct attribute on every event the handler handles. The publisher routes each event to a partition stream for its value of that attribute. The handler never runs two events with the same value at the same time. ``domain.init()`` raises when a handled event lacks the attribute. It also raises when two handlers set different keys on one stream category. It raises as well when the broker cannot partition streams, except for the inline broker. Partitioning applies only to a stream subscription. An event-store subscription ignores it, and the inline broker treats it as a no-op. ``None`` declares no key. A stream subscription on a category that another handler partitions still consumes it partition by partition. |
+    | ``subscription_type`` | ``SubscriptionType`` or ``str`` | ``None`` | The subscription type (STREAM or EVENT_STORE), as the enum member or its name. ``None`` uses ``server.default_subscription_type``. |
+    | ``subscription_profile`` | ``SubscriptionProfile`` or ``str`` | ``None`` | A built-in profile (PRODUCTION, FAST, BATCH, DEBUG, PROJECTION) as the enum member or its name, or a custom profile name from ``[server.profiles]``. |
+    | ``subscription_config`` | ``dict`` | ``{}`` | Custom configuration overrides that take precedence over profile defaults. |
+    | ``suppress_checks`` | ``tuple`` of ``str`` | ``()`` | Diagnostic codes that ``protean check`` does not report for this handler. |
 
     The subscription options combine with server-level settings in a fixed
     priority order. See the server configuration reference for that order,

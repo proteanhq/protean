@@ -161,19 +161,20 @@ class BaseAggregate(BaseEntity):
 
     **Meta Options**
 
-    | Option | Type | Description |
-    |--------|------|-------------|
-    | ``event_sourced`` | ``bool`` | Enable event-sourcing mode (default: ``False``). |
-    | ``fact_events`` | ``bool`` | Auto-generate fact events on persistence (default: ``False``). |
-    | ``stream_category`` | ``str`` | Override the event stream category name. |
-    | ``database`` | ``str`` | The ``[databases.*]`` entry that persists it (default: ``"default"``). |
-    | ``schema_name`` | ``str`` | The storage table/collection name. |
-    | ``abstract`` | ``bool`` | The class cannot be instantiated when ``True`` (default: ``False``). |
-    | ``auto_add_id_field`` | ``bool`` | Whether to auto-inject an ``id`` field (default: ``True``). |
-    | ``indexes`` | ``tuple`` | ``Index`` declarations for the persistence layer (default: ``()``). |
-    | ``limit`` | ``int`` | Default query result limit (default: ``100``). |
-    | ``suppress_checks`` | ``tuple`` | Diagnostic codes ``protean check`` should not report for this aggregate. |
-    | ``reserved`` | ``tuple[str, ...]`` | Field names that once existed and must never be reused. Removing a field from an event-sourced aggregate is safe only when its name is reserved. During replay, an assignment to a reserved name is dropped, and so is a call to its ``add_<name>``/``remove_<name>`` helper. Replay also drops the child entities those calls would have added. |
+    | Option | Type | Default | Description |
+    |--------|------|---------|-------------|
+    | ``abstract`` | ``bool`` | ``False`` | When ``True``, the class is a base for other aggregates, and creating an instance raises ``NotSupportedError``. |
+    | ``auto_add_id_field`` | ``bool`` | ``True`` | Whether Protean adds an ``id`` identity field when no field sets ``identifier=True``. |
+    | ``fact_events`` | ``bool`` | ``False`` | When ``True``, saving a new aggregate, or one whose fields or child entities changed, raises a fact event that carries its full state. A save with only pending events raises none. |
+    | ``indexes`` | ``tuple`` of ``Index`` | ``()`` | Indexes the persistence layer creates for the aggregate's table. |
+    | ``event_sourced`` | ``bool`` | ``False`` | When ``True``, Protean stores the aggregate as its events and rebuilds its state by replaying them. |
+    | ``is_event_sourced`` | ``bool`` | ``False`` | Deprecated alias for ``event_sourced``. It raises a deprecation warning. When both are given, ``event_sourced`` wins. |
+    | ``database`` | ``str`` | ``"default"`` | The ``[databases.*]`` entry that persists the aggregate. |
+    | ``schema_name`` | ``str`` | Class name in snake case | The table or collection name in the database. |
+    | ``stream_category`` | ``str`` | Class name in snake case | The stream category of the aggregate's events and commands. Registration adds the ``<domain name>::`` prefix. |
+    | ``limit`` | ``int`` | ``100`` | The number of records a query returns when it sets no limit. ``None`` or a negative value removes the limit. |
+    | ``suppress_checks`` | ``tuple`` of ``str`` | ``()`` | Diagnostic codes that ``protean check`` does not report for this aggregate. |
+    | ``reserved`` | ``tuple`` of ``str`` | ``()`` | Names of removed fields that no field may use again. Registration raises ``IncorrectUsageError`` when a declared field uses one. On an event-sourced aggregate, ``protean ir diff`` rates the removal of a reserved field as safe. Replay drops an assignment to a reserved name and a call to its ``add_<name>`` or ``remove_<name>`` helper, with the child entities that call would add. |
 
     Args:
         *args: Dicts of field values. Keyword arguments override their values.
