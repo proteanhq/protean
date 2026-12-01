@@ -282,9 +282,9 @@ class TestConfirmation:
         assert result.exit_code == 0, result.output
         assert output(result) == (
             f"Events to delete: {category}: 6 Total: 6 "
-            "Once these events are deleted, a load of a pruned stream raises "
-            "ObjectNotFoundError for an at_version below its snapshot, or an "
-            "as_of before its first kept event. "
+            "Once these events are deleted, a load that needs one of them raises "
+            "ObjectNotFoundError, such as an at_version or as_of before the "
+            "stream's snapshot. "
             f"Deleted events: {category}: 6 Total: 6"
         )
         assert stream_positions(domain, user_stream()) == [6, 7, 8, 9]

@@ -91,16 +91,17 @@ state:
 - **`at_version`** uses existing snapshots when the snapshot version is
   at or before the requested version. If the snapshot is newer than the
   requested version, it is skipped and events are replayed from the beginning.
-  On a pruned stream that replay raises `ObjectNotFoundError`.
+  When a prune deleted an event in that range, the replay raises
+  `ObjectNotFoundError`.
 - **`as_of`** skips snapshots and replays from the first event on a stream
-  that starts at position 0, because a snapshot's creation time does not
+  that holds every position from 0, because a snapshot's creation time does not
   correspond to any particular aggregate state timestamp. On a pruned stream,
   it loads the version of the last kept event written by the given time, as
   `at_version` does.
 
 A pruned stream is one that
 [`protean eventstore prune`](../../reference/cli/data/eventstore.md#protean-eventstore-prune)
-has trimmed, so it no longer starts at position 0.
+has trimmed, so positions are missing from it.
 
 ## Identity map bypass
 
@@ -120,6 +121,7 @@ historical state is accurate:
 | Aggregate does not exist | `ObjectNotFoundError` |
 | `at_version` higher than latest version | `ObjectNotFoundError` (message includes the latest available version) |
 | `as_of` before the first event | `ObjectNotFoundError` |
+| A load that needs an event `protean eventstore prune` deleted | `ObjectNotFoundError` |
 | Both `at_version` and `as_of` provided | `IncorrectUsageError` |
 | `raise_()` on a temporal aggregate | `IncorrectUsageError` |
 

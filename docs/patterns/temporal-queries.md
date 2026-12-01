@@ -85,7 +85,7 @@ Key behaviors:
 
 2. **Snapshot awareness**: `at_version` uses existing snapshots when
    the snapshot version is at or below the requested version. On a stream
-   that starts at position 0, `as_of` skips snapshots and replays from
+   that holds every position from 0, `as_of` skips snapshots and replays from
    position 0. On a stream that
    [`protean eventstore prune`](../reference/cli/data/eventstore.md#protean-eventstore-prune)
    has trimmed, `as_of` loads the version of the last kept event written by
@@ -280,7 +280,7 @@ as an explicit domain operation on the **current** aggregate:
 | Time-based reconstruction | `repo.get(id, as_of=datetime)` | State as of a specific timestamp |
 | Read-only guarantee | `_is_temporal=True` | `raise_()` raises `IncorrectUsageError` |
 | Identity map bypass | Automatic | Temporal queries never return cached objects |
-| Snapshot awareness | `at_version` only | Uses snapshots when version <= requested |
+| Snapshot awareness | `at_version`, and `as_of` on a pruned stream | Uses snapshots when version <= requested |
 | Mutual exclusivity | Enforced | Cannot combine `at_version` and `as_of` |
 
 | Use case | Recommended parameter | Example |

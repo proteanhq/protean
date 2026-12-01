@@ -268,9 +268,9 @@ def prune(
         return
 
     typer.echo(
-        "Once these events are deleted, a load of a pruned stream raises "
-        "ObjectNotFoundError for an at_version below its snapshot, or an as_of "
-        "before its first kept event."
+        "Once these events are deleted, a load that needs one of them raises "
+        "ObjectNotFoundError, such as an at_version or as_of before the "
+        "stream's snapshot."
     )
     if not yes:
         typer.confirm("Delete these events?", abort=True)

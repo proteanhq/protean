@@ -250,7 +250,9 @@ events that occurred after the snapshot.
 ### Manual Snapshots
 
 Manual snapshot creation bypasses the threshold and always produces a fresh
-snapshot by replaying the entire event stream:
+snapshot by replaying the entire event stream. On a stream that
+[`protean eventstore prune`](../../reference/cli/data/eventstore.md#protean-eventstore-prune)
+has trimmed, it raises `ObjectNotFoundError` and keeps the existing snapshot:
 
 ??? example "The domain this example uses"
 
@@ -283,10 +285,10 @@ accepts two optional keyword arguments for this purpose:
 
 - **`at_version=N`**: Replay events up to version `N` (0-indexed). Snapshots
   are used when the snapshot version is at or before the requested version.
-  Otherwise events are replayed from the beginning, and on a pruned stream the
-  load raises `ObjectNotFoundError`.
+  Otherwise events are replayed from the beginning. When a prune deleted an
+  event in that range, the load raises `ObjectNotFoundError`.
 - **`as_of=datetime`**: Replay only events whose write timestamp is on or
-  before the given datetime. On a stream that starts at position 0, snapshots
+  before the given datetime. On a stream that holds every position from 0, snapshots
   are skipped, because a snapshot's creation time does not correspond to a
   specific aggregate state timestamp. On a pruned stream, the load finds the
   last kept event written by the given time and loads its version as
@@ -294,7 +296,7 @@ accepts two optional keyword arguments for this purpose:
 
 A pruned stream is one that
 [`protean eventstore prune`](../../reference/cli/data/eventstore.md#protean-eventstore-prune)
-has trimmed, so it no longer starts at position 0.
+has trimmed, so positions are missing from it.
 
 Temporal aggregates are marked as read-only: they have `_is_temporal = True`
 and `raise_()` will refuse to accept new events with an `IncorrectUsageError`.

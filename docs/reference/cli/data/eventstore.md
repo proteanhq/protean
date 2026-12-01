@@ -215,7 +215,7 @@ $ protean eventstore prune --domain=shop.py
 Events to delete:
   shop::order: 33
 Total: 33
-Once these events are deleted, a load of a pruned stream raises ObjectNotFoundError for an at_version below its snapshot, or an as_of before its first kept event.
+Once these events are deleted, a load that needs one of them raises ObjectNotFoundError, such as an at_version or as_of before the stream's snapshot.
 Delete these events? [y/N]: y
 Deleted events:
   shop::order: 33
@@ -229,14 +229,22 @@ After a prune, the store keeps the snapshot and the events after it. A load of
 the current state reads the snapshot and those events, so it returns the same
 aggregate as before. With `--stream`, the command also deletes the events after
 the snapshot that rules 2 to 4 allow. When it deletes the event right after the
-snapshot, a later load of that stream raises `ObjectNotFoundError`. A load with `at_version` below the snapshot's version
-raises `ObjectNotFoundError`. A load with `as_of` loads the version of the
-last kept event written by that time, as `at_version` does. It raises
-`ObjectNotFoundError` when no kept event was written by then, or when that
-event's version is below the snapshot's. A later `protean projection rebuild`
+snapshot, a later load of that stream raises `ObjectNotFoundError`.
+
+A load with `at_version` raises `ObjectNotFoundError` when the command deleted
+an event at or below that version. A load with `as_of` loads the version of the last kept
+event written by that time, as `at_version` does. It raises
+`ObjectNotFoundError` in three cases:
+
+- No kept event was written by that time.
+- The event after that kept event was deleted, so the version at that time is
+  unknown.
+- That kept event's version is below the snapshot's.
+
+A later `protean projection rebuild`
 replays only the events the store keeps. `protean eventstore verify` reports a
-`position_gap` for each pruned stream, because the stream no longer starts at
-position 0.
+`position_gap` for each pruned stream, because positions are missing from the
+stream.
 
 **Options**
 

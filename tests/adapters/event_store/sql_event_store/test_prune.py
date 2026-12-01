@@ -341,6 +341,30 @@ class TestLoadsAfterAPrune:
         with pytest.raises(ObjectNotFoundError, match="were pruned"):
             domain.event_store.load_aggregate(User, "1")
 
+    def test_a_replay_past_a_kept_first_event_is_not_found(self, domain):
+        write_user(domain, renames=9)
+        event_store = domain.event_store
+        store = event_store._require_adapter()
+        aggregate = event_store.load_aggregate(User, "1", at_version=5)
+        store.write_message(user_stream(":snapshot"), "SNAPSHOT", aggregate.to_dict())
+        # A Failed record keeps position 0, so the stream still starts at 0.
+        prune_events(
+            store,
+            read_positions={},
+            failed_positions=frozenset(global_positions(store, user_stream())[:1]),
+            category=None,
+            stream=None,
+            dry_run=False,
+        )
+        assert stream_positions(store, user_stream()) == [0, 6, 7, 8, 9]
+
+        with pytest.raises(ObjectNotFoundError, match="no event at position 1"):
+            event_store.load_aggregate(User, "1", at_version=3)
+        with pytest.raises(ObjectNotFoundError, match="no event at position 1"):
+            event_store.create_snapshot(User, "1")
+        user = event_store.load_aggregate(User, "1")
+        assert (user.name, user._version) == ("name-9", 9)
+
     def test_a_load_from_a_snapshot_whose_next_events_were_pruned_is_not_found(
         self, domain
     ):
@@ -441,6 +465,35 @@ class TestAsOfLoadsAfterAPrune:
             domain.event_store.load_aggregate(
                 User, "1", as_of=start + timedelta(hours=5, minutes=30)
             )
+
+    def test_a_time_before_an_event_pruned_after_a_kept_one_is_not_found(
+        self, domain, clock
+    ):
+        start = clock.now()
+        self.write_user_hourly(domain, clock)
+        event_store = domain.event_store
+        store = event_store._require_adapter()
+        aggregate = event_store.load_aggregate(User, "1", at_version=5)
+        store.write_message(user_stream(":snapshot"), "SNAPSHOT", aggregate.to_dict())
+        # A Failed record keeps position 0, so the stream still starts at 0.
+        prune_events(
+            store,
+            read_positions={},
+            failed_positions=frozenset(global_positions(store, user_stream())[:1]),
+            category=None,
+            stream=None,
+            dry_run=False,
+        )
+        assert stream_positions(store, user_stream()) == [0, 6, 7, 8, 9]
+
+        with pytest.raises(ObjectNotFoundError, match="no event at position 1"):
+            event_store.load_aggregate(
+                User, "1", as_of=start + timedelta(hours=2, minutes=30)
+            )
+        user = event_store.load_aggregate(
+            User, "1", as_of=start + timedelta(hours=7, minutes=30)
+        )
+        assert (user.name, user._version) == ("name-7", 7)
 
     def test_a_time_after_the_snapshot_loads_from_it(self, domain, clock):
         start = clock.now()

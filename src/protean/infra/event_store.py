@@ -191,28 +191,42 @@ def _aggregate_from_events(
     return part_of.from_events(events)
 
 
+def _first_missing_position(
+    event_stream: deque[RawMessage], start_position: int = 0
+) -> int | None:
+    """Return the first position missing from ``event_stream``, read from ``start_position``.
+
+    Returns ``None`` when the rows run on from ``start_position`` without a gap.
+    """
+    for expected, row in enumerate(event_stream, start=start_position):
+        if row["position"] != expected:
+            return expected
+    return None
+
+
 def _check_not_pruned(
     part_of: type[BaseAggregate],
     stream: str,
     event_stream: deque[RawMessage],
     start_position: int = 0,
 ) -> None:
-    """Raise when ``event_stream``, read from ``start_position``, starts past it.
+    """Raise when ``event_stream``, read from ``start_position``, has a gap.
 
     ``protean eventstore prune`` deletes the events a snapshot covers, and
-    with ``--stream`` the events after the snapshot too, so a replay of the
-    rows left would rebuild the wrong state.
+    with ``--stream`` the events after the snapshot too. It keeps an event at
+    a Failed position, so a gap can follow a kept row. A replay of the rows
+    left would rebuild the wrong state.
 
     Raises:
-        ObjectNotFoundError: The stream's first event read is past
-            ``start_position``.
+        ObjectNotFoundError: A position from ``start_position`` to the last
+            row read is missing.
     """
-    first_position = event_stream[0]["position"] if event_stream else start_position
-    if first_position != start_position:
+    missing = _first_missing_position(event_stream, start_position)
+    if missing is not None:
         raise ObjectNotFoundError(
             f"`{part_of.__name__}` stream {stream} has no event at position "
-            f"{start_position}: its events up to position {first_position - 1} "
-            "were pruned, so the aggregate cannot be rebuilt from its events."
+            f"{missing}: its events were pruned, so the aggregate cannot be "
+            "rebuilt from its events."
         )
 
 
@@ -785,8 +799,9 @@ class EventStore:
         last event written at or before ``as_of``.
 
         Raises:
-            ObjectNotFoundError: No event was written on or before ``as_of``,
-                or the stream is pruned and no snapshot covers that version.
+            ObjectNotFoundError: No event was written on or before ``as_of``.
+                On a pruned stream, also when the event after that one was
+                pruned, or no snapshot covers that version.
         """
         stream = f"{part_of.meta_.stream_category}-{identifier}"
         event_stream = self._read_stream_fully(stream)
@@ -796,11 +811,20 @@ class EventStore:
 
         filtered_messages = _written_by(event_stream, as_of)
 
-        if event_stream[0]["position"] != 0:
+        if _first_missing_position(event_stream) is not None:
             if not filtered_messages:
                 _check_not_pruned(part_of, stream, event_stream)
+            last = filtered_messages[-1]
+            # An event pruned right after ``last`` may predate ``as_of``, so the
+            # version at ``as_of`` is known only when the next event was kept.
+            following = [
+                row for row in event_stream if row["position"] > last["position"]
+            ]
+            _check_not_pruned(
+                part_of, stream, deque([last, *following[:1]]), last["position"]
+            )
             return self._load_aggregate_at_version(
-                part_of, identifier, filtered_messages[-1]["position"]
+                part_of, identifier, last["position"]
             )
 
         if not filtered_messages:

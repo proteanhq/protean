@@ -48,7 +48,7 @@ without writing a fresh one. The first is an `at_version` query whose requested
 version is at or above the snapshot version. The second is an aggregate holding
 fewer events than the threshold. Rebuild with `protean snapshot create` or
 `domain.create_snapshots(YourAggregate)` to stop the repeat. On a stream that
-starts at position 0, an `as_of` query never reads snapshots, so it neither
+holds every position from 0, an `as_of` query never reads snapshots, so it neither
 uses nor discards them.
 
 Each discard is logged as a WARNING on the
@@ -106,7 +106,7 @@ protean snapshot create --domain=myapp
 - **`at_version=N`**: Uses the snapshot if the snapshot version is
   <= N, then applies remaining events up to version N.
 - **`as_of=datetime`**: Filters events by timestamp. On a stream that
-  starts at position 0, it ignores snapshots, since snapshots don't carry
+  holds every position from 0, it ignores snapshots, since snapshots don't carry
   per-event timestamps. On a stream that
   [`protean eventstore prune`](../../reference/cli/data/eventstore.md#protean-eventstore-prune)
   has trimmed, it loads the version of the last kept event written by that
