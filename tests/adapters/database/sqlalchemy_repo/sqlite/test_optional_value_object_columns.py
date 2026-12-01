@@ -1,6 +1,6 @@
 """Column nullability for the fields of a value object on SQLite.
 
-An optional value object leaves all its columns empty when it is unset, so
+An optional value object leaves all its columns NULL when it is unset, so
 each of its columns is nullable, even for a required inner field.
 """
 
@@ -23,7 +23,7 @@ from tests.shared import provider_adapter
 
 class Money(BaseValueObject):
     amount = Float(required=True)
-    currency = String(max_length=3)
+    currency = String(max_length=3, default="USD")
 
 
 class Price(BaseValueObject):
@@ -126,6 +126,23 @@ class TestSavingWithoutAnOptionalValueObject:
         assert loaded.total == Money(amount=10.0)
         assert len(loaded.lines) == 1
         assert loaded.lines[0].rebate is None
+
+    def test_unset_value_object_stores_null_in_every_column(self, order_domain):
+        order = Order(
+            total=Money(amount=10.0),
+            list_price=Price(money=Money(amount=12.0)),
+            reference="A-2",
+        )
+        order_domain.repository_for(Order).add(order)
+
+        table = _columns(order_domain, Order)[0].table
+        engine = provider_adapter(order_domain, "default")._engine
+        with engine.connect() as connection:
+            row = connection.execute(table.select().where(table.c.id == order.id)).one()
+
+        assert row.discount_amount is None
+        assert row.discount_currency is None
+        assert row.total_currency == "USD"
 
     def test_projection_saves_and_loads_without_the_value_object(self, order_domain):
         summary = OrderSummary(order_id="S-1")

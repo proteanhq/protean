@@ -1733,8 +1733,9 @@ def _build_column(
     ``field_obj`` is the field itself, already unwrapped from any
     ``_ShadowField``, and ``attribute_name`` is the persisted attribute name.
     ``owner_required`` is the ``required`` flag of the value object field
-    that holds ``field_obj``. The column is NOT NULL only when the owner and
-    ``field_obj`` are both required.
+    that holds ``field_obj``, and ``True`` for a field outside a value
+    object. The column is NOT NULL only when the owner and ``field_obj`` are
+    both required.
 
     Raises:
         IncorrectUsageError: The dialect cannot store the field as a key
@@ -1812,7 +1813,7 @@ def _map_entity_columns(model_cls: typing.Any) -> None:
         assert attribute_name is not None
 
         if attribute_name not in model_cls.__dict__:
-            # An optional value object leaves all its columns empty when it is
+            # An optional value object leaves all its columns NULL when it is
             # unset, so its required inner fields still need nullable columns.
             owner_required = True
             if isinstance(field_obj, _ShadowField):
