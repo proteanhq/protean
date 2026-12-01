@@ -52,7 +52,7 @@ class ProductStatus(Enum):
 
 @domain.aggregate
 class Inventory:
-    """The stock and price of one product."""
+    """The stock held for one product."""
 
     product_id: String(required=True, max_length=20, identifier=True)
     product_name: String(required=True, max_length=200)

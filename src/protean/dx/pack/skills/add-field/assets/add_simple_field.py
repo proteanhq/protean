@@ -59,7 +59,7 @@ class Product:
 
 @domain.aggregate
 class Order:
-    """A customer order and its line items."""
+    """A customer's order."""
 
     order_number: String(required=True, max_length=50, identifier=True)
     customer_id: Identifier(required=True)
@@ -74,7 +74,7 @@ class Order:
 
 @domain.entity(part_of="Order")
 class LineItem:
-    """One product on an order, with its quantity and price."""
+    """One product on an order."""
 
     product_id: Identifier(required=True)
     # The order shows the name without loading the Product.
@@ -99,7 +99,7 @@ class LineItem:
 
 @domain.value_object
 class ContactInfo:
-    """The email, phone and website where a customer can be reached."""
+    """The ways to reach a customer."""
 
     email: String(required=True, max_length=254)
     phone: String(max_length=20)
@@ -108,7 +108,7 @@ class ContactInfo:
 
 @domain.aggregate
 class Customer:
-    """A customer and their contact details."""
+    """A person or business that buys from the store."""
 
     customer_id: String(required=True, max_length=50, identifier=True)
     name: String(required=True, max_length=100)

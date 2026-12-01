@@ -39,7 +39,7 @@ class User:
 
 @domain.aggregate
 class Reservation:
-    """A booking that can be cancelled."""
+    """A booking a customer makes."""
 
     reservation_id: Identifier(required=True)
     status: String(default="pending")

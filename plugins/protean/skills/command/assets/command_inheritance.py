@@ -32,7 +32,7 @@ class Customer:
 
 @domain.command(abstract=True)
 class AbstractEntityCommand:
-    """A request about one entity, with an optional reason."""
+    """A request about one entity."""
 
     entity_id: Identifier(required=True)
     reason: String(max_length=500)

@@ -1,4 +1,4 @@
-"""The ``protean dlq`` commands, which list, inspect, replay and purge DLQ messages."""
+"""The ``protean dlq`` commands for the messages in the broker's dead-letter queues."""
 
 from __future__ import annotations
 

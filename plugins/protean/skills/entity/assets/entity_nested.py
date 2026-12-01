@@ -21,7 +21,7 @@ domain = Domain()
 
 @domain.aggregate
 class Order:
-    """A customer order with line items."""
+    """A customer's order."""
 
     order_number: String(required=True, max_length=50, unique=True)
     customer_id: Identifier(required=True)
@@ -50,7 +50,7 @@ class Order:
 
 @domain.entity(part_of="Order")
 class LineItem:
-    """A product line in an order, with its notes and customizations."""
+    """One product line in an order."""
 
     product_id: Identifier(required=True)
     product_name: String(required=True, max_length=200)
@@ -114,7 +114,7 @@ class LineItemNote:
 
 @domain.entity(part_of=LineItem)
 class LineItemCustomization:
-    """A line item option such as engraving, color or size, with an optional fee."""
+    """An option on a line item, such as engraving, color or size."""
 
     customization_type: String(required=True, max_length=50)
     details: Text(required=True)

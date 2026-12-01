@@ -19,7 +19,7 @@ domain = Domain()
 
 @domain.aggregate
 class Product:
-    """A product in the catalog, from draft to active to discontinued."""
+    """A product in the catalog."""
 
     name: String(required=True)
     sku: String(required=True)
@@ -38,7 +38,7 @@ class Product:
 
 @domain.application_service(part_of=Product)
 class ProductApplicationServices:
-    """Use cases that create, change and load products."""
+    """Use cases for the product catalog."""
 
     @use_case
     def create_product(self, name: str, sku: str, price: D) -> Identifier:

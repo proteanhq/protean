@@ -80,7 +80,7 @@ class Money:
 
 @domain.aggregate
 class Booking:
-    """A booking for a period, at a price and a place."""
+    """A customer's reservation of a place for a period."""
 
     booking_id: String(required=True, max_length=20, identifier=True)
     dates = ValueObject(DateRange, required=True)

@@ -26,8 +26,7 @@ _ProjectionT = TypeVar("_ProjectionT", bound="BaseProjection", default=Any)
 class ReadView(Generic[_ProjectionT]):
     """A read-only view of one projection, from ``domain.view_for(ProjectionClass)``.
 
-    The view offers ``get()``, ``query``, ``find_by()``, ``count()`` and
-    ``exists()``. It has no ``add()``, ``update()``, ``delete()`` or ``_dao``.
+    The view has no ``add()``, ``update()``, ``delete()`` or ``_dao``.
 
     On a database-backed projection every method works. On a cache-backed
     projection, ``query`` and ``find_by()`` raise ``NotSupportedError``. A cache

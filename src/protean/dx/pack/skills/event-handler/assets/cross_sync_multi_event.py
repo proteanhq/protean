@@ -119,7 +119,7 @@ class Task:
 
 @domain.aggregate
 class TeamMember:
-    """A team member's task counts, with the ids of the Task events already applied."""
+    """A person on a team who works on tasks."""
 
     member_id: Identifier(identifier=True)
     name: String(required=True, max_length=100)

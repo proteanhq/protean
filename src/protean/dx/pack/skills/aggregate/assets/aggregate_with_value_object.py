@@ -50,7 +50,7 @@ class Address:
 
 @domain.entity(part_of="Order")
 class OrderLine:
-    """A product, quantity and unit price on an order."""
+    """One product on an order."""
 
     product_name: String(required=True, max_length=200)
     quantity: Integer(required=True, min_value=1)
@@ -63,7 +63,7 @@ class OrderLine:
 
 @domain.aggregate
 class Order:
-    """A customer's order, with shipping and billing addresses."""
+    """A customer's order."""
 
     customer_id: Identifier(required=True)
     shipping_address = ValueObject(Address)

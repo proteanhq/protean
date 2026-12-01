@@ -69,7 +69,7 @@ class Account:
 
 @domain.aggregate
 class Warehouse:
-    """A warehouse that receives, reserves and ships stock up to its capacity."""
+    """A building that holds stock up to its capacity."""
 
     name: String(required=True, max_length=100)
     current_stock: Float(default=0.0, min_value=0.0)

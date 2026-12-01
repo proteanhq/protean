@@ -24,7 +24,7 @@ domain = Domain()
 
 @domain.aggregate
 class Order:
-    """A customer's order, with its line items and shipping details."""
+    """A customer's order."""
 
     customer_id: Identifier(required=True)
     status: String(max_length=20, default="draft")
@@ -43,7 +43,7 @@ class Order:
 
 @domain.entity(part_of="Order")
 class LineItem:
-    """A product and quantity on an order."""
+    """One product on an order."""
 
     product_id: String(required=True, max_length=50)
     quantity: Integer(required=True, min_value=1)

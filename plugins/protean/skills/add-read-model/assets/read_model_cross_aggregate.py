@@ -88,7 +88,7 @@ class Order:
 
 @domain.projection
 class CustomerOrderSummary:
-    """A customer's name, order count and total spend."""
+    """A summary of one customer's orders."""
 
     customer_id: Identifier(identifier=True, required=True)
     customer_name: String(max_length=100, required=True)

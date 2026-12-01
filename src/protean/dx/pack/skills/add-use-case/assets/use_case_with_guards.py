@@ -40,7 +40,7 @@ ALLOWED_APPROVERS = {"manager", "finance", "admin"}
 
 @domain.aggregate
 class Expense:
-    """An expense report and its review status."""
+    """A claim an employee submits for money spent on company business."""
 
     submitter: String(required=True, max_length=100)
     amount: Decimal(precision=19, scale=4, required=True)

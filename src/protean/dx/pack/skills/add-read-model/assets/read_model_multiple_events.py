@@ -108,7 +108,7 @@ class Warehouse:
 
 @domain.projection
 class InventoryStatus:
-    """An item's stock on hand, reserved and available quantities, and unit cost."""
+    """The stock position of one item in one warehouse."""
 
     warehouse_id: Identifier(identifier=True, required=True)
     sku: String(max_length=50, required=True)

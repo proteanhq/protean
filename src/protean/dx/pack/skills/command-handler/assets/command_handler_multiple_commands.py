@@ -20,7 +20,7 @@ domain = Domain()
 
 @domain.aggregate
 class Account:
-    """A user account that moves from pending to active to suspended."""
+    """An account a user signs in with."""
 
     account_id: Identifier(identifier=True)
     email: String(required=True)

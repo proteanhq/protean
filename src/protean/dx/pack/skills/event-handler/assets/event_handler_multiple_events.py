@@ -77,7 +77,7 @@ class AccountReactivated:
 
 @domain.aggregate
 class Account:
-    """A user account that is registered, suspended and reactivated."""
+    """An account a user signs in with."""
 
     account_id: Identifier(identifier=True)
     email: String(required=True)

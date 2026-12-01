@@ -18,7 +18,7 @@ domain = Domain()
 
 @domain.aggregate
 class Account:
-    """A user account that can be activated and suspended."""
+    """An account a user signs in with."""
 
     email: String(required=True)
     name: String(required=True)

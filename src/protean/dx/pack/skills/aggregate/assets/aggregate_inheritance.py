@@ -47,12 +47,10 @@ class User(TimeStamped):
         self.updated_at = utc_now()
 
 
+# TimeStamped sets auto_add_id_field=False, and Article declares no identifier field.
 @domain.aggregate(auto_add_id_field=True)
 class Article(Auditable):
-    """Article aggregate inheriting from Auditable (and TimeStamped).
-
-    Uses auto_add_id_field=True to override parent's setting and get an auto-generated id.
-    """
+    """A piece of writing by one author."""
 
     title: String(required=True, max_length=500)
     content: Text(required=True)
@@ -74,7 +72,7 @@ class CustomKeyed:
 
 @domain.aggregate
 class Product(CustomKeyed):
-    """A product for sale, identified by its SKU."""
+    """A product for sale."""
 
     sku: String(required=True, max_length=50, identifier=True)
     name: String(required=True, max_length=200)

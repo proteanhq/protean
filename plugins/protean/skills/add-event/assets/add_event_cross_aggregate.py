@@ -40,7 +40,7 @@ class ReduceStock:
 
 @domain.aggregate
 class Order:
-    """An order that ships one quantity of one product."""
+    """A customer's order for one product."""
 
     order_id: Identifier(identifier=True)
     product_id: Identifier(required=True)

@@ -20,7 +20,7 @@ domain = Domain()
 
 @domain.aggregate
 class Order:
-    """A customer order with its line items."""
+    """A customer's order."""
 
     order_number: String(required=True, max_length=50, unique=True)
     customer_id: Identifier(required=True)

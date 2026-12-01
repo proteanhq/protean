@@ -22,8 +22,8 @@ Usage::
     # Run all three stages under the ``memory`` environment
     protean verify --env memory
 
-All three stages run under one environment, named by ``--env`` (default
-``test``). ``verify`` sets ``PROTEAN_ENV`` to it before the domain is imported,
+All three stages run under one environment, named by ``--env``.
+``verify`` sets ``PROTEAN_ENV`` to it before the domain is imported,
 so init and check load that config overlay. The pytest child gets the same
 value. A ``PROTEAN_ENV`` exported in the shell does not change the config any
 stage loads. ``run_verify`` restores the caller's value when it returns.

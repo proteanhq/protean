@@ -82,7 +82,7 @@ class Payment:
 
 @domain.aggregate
 class Subscription:
-    """A customer's plan, with the ids of the payments already applied to it."""
+    """A customer's subscription to a plan."""
 
     customer_id: Identifier(required=True)
     plan_name: String(required=True)

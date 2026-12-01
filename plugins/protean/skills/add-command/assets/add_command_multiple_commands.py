@@ -31,7 +31,7 @@ domain = Domain()
 
 @domain.aggregate
 class Order:
-    """An order that a customer places, pays for or cancels."""
+    """A customer's purchase."""
 
     order_id: Identifier(identifier=True)
     customer_id: String(required=True)

@@ -307,7 +307,7 @@ ManagedFile = ManagedBlock | ManagedJsonKeys | ManagedWholeFile
 
 @dataclass(frozen=True)
 class FileStateEntry:
-    """The version stamp and two hashes the state file records for one target.
+    """The state file's record of the last write to one target.
 
     ``file_hash`` hashes the whole file the writer last wrote. ``slice_hash``
     hashes the managed slice it last wrote. The diff compares slices to decide the

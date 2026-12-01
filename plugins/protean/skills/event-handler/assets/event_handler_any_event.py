@@ -59,7 +59,7 @@ class Task:
 
 @domain.aggregate
 class AuditLog:
-    """One entry per audited event, keyed by the event's id."""
+    """The audit entry for one event."""
 
     entry_id: Identifier(identifier=True)
     event_type: String(required=True)

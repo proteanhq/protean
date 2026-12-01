@@ -15,7 +15,7 @@ domain = Domain()
 
 @domain.aggregate
 class Post:
-    """A blog post with its comments."""
+    """An article published on a blog."""
 
     title: String(required=True, max_length=200)
     content: Text()

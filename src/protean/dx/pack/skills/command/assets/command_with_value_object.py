@@ -63,7 +63,7 @@ class Payment:
 
 @domain.command(part_of="Order")
 class PlaceOrder:
-    """A request to place an order with its total and addresses."""
+    """A request to place an order."""
 
     order_id: Identifier(required=True)
     customer_id: String(required=True)

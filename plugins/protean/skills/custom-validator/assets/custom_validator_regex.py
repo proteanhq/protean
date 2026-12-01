@@ -46,7 +46,7 @@ class PostalCode:
 
 @domain.aggregate
 class Product:
-    """A product identified by its SKU, with a color and a warehouse postal code."""
+    """A product for sale."""
 
     sku: String(
         required=True,

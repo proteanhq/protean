@@ -83,7 +83,7 @@ any_card_validator = LuhnValidator()
 
 @domain.aggregate
 class Organization:
-    """A company with corporate, support and partner contact email addresses."""
+    """A company that the business buys from or sells to."""
 
     name: String(required=True, max_length=100)
     corporate_email: String(
@@ -104,7 +104,7 @@ class Organization:
 
 @domain.aggregate
 class Payment:
-    """A card payment with an amount and an optional description."""
+    """A payment made by card."""
 
     card_number: String(
         required=True,

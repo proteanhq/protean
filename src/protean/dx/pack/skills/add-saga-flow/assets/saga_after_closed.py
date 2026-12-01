@@ -137,7 +137,7 @@ class Order:
 
 @domain.aggregate
 class Inventory:
-    """The one stock reservation for an order, identified by the order id."""
+    """The one stock reservation for an order."""
 
     order_id: Identifier(identifier=True)
     status: String(default="reserved")
@@ -157,7 +157,7 @@ class Inventory:
 
 @domain.aggregate
 class Payment:
-    """The one payment for an order, identified by the order id."""
+    """The one payment for an order."""
 
     order_id: Identifier(identifier=True)
     amount: Decimal(precision=19, scale=4, required=True)
@@ -183,7 +183,7 @@ class Payment:
 
 @domain.aggregate
 class Shipping:
-    """The one shipment for an order, identified by the order id."""
+    """The one shipment for an order."""
 
     order_id: Identifier(identifier=True)
     status: String(default="dispatched")
@@ -202,7 +202,7 @@ class Shipping:
 
 @domain.command_handler(part_of=Order)
 class OrderCommandHandler:
-    """Handles the commands that place and cancel an Order."""
+    """Handles the commands that change an Order."""
 
     @handle(PlaceOrder)
     def place_order(self, command: PlaceOrder) -> None:

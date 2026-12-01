@@ -1615,8 +1615,7 @@ def test_adapter(
     needs a Protean source checkout, because the installed package leaves out
     the conformance suites.
 
-    ``--port`` picks the port: ``database`` (the default), ``broker``,
-    ``cache`` or ``event_store``. ``--provider`` names the adapter registered
+    ``--port`` picks the port, and ``--provider`` names the adapter registered
     for that port. The suite runs once for the tests that need no flag (the
     ``unmarked`` row), then once per capability flag. For ``database`` it runs
     once per capability marker instead. A flag or marker the adapter does not

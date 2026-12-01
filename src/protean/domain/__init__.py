@@ -2239,10 +2239,6 @@ class Domain:
     def view_for(self, projection_cls: type) -> ReadView[Any]:
         """Return a read-only `ReadView` for querying a projection.
 
-        The returned ``ReadView`` exposes ``get()``, ``query``
-        (``ReadOnlyQuerySet``), ``find_by()``, ``count()``, and
-        ``exists()``, but no mutation methods.
-
         Works with both database-backed and cache-backed projections.
 
         Args:

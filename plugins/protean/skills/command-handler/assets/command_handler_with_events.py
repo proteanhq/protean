@@ -43,7 +43,7 @@ class ArticleArchived:
 
 @domain.aggregate
 class Article:
-    """An article that moves from draft to published to archived."""
+    """A piece of writing for publication."""
 
     article_id: Identifier(identifier=True)
     title: String(required=True)

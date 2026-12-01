@@ -79,7 +79,7 @@ coupon_prefix = PrefixValidator(prefixes=["SAVE", "DISC", "FREE"], case_sensitiv
 
 @domain.aggregate
 class UserAccount:
-    """A user account identified by its username."""
+    """An account a user signs in with."""
 
     username: String(
         required=True,
@@ -97,7 +97,7 @@ class UserAccount:
 
 @domain.aggregate
 class Coupon:
-    """A discount coupon identified by its code."""
+    """A discount a customer can redeem."""
 
     code: String(
         required=True,

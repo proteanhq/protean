@@ -83,7 +83,7 @@ class DateRange:
 
 @domain.aggregate
 class Order:
-    """A customer order with its totals and addresses."""
+    """A customer's order."""
 
     order_number: String(required=True, max_length=50, identifier=True)
     customer_id: Identifier(required=True)
@@ -101,7 +101,7 @@ class Order:
 
 @domain.aggregate
 class Product:
-    """A product with its price and warehouse location."""
+    """A product for sale."""
 
     sku: String(required=True, max_length=50, identifier=True)
     name: String(required=True, max_length=200)
@@ -118,7 +118,7 @@ class Product:
 
 @domain.aggregate
 class Event:
-    """A scheduled event with its venue and dates."""
+    """A scheduled event that people attend."""
 
     event_id: String(required=True, max_length=50, identifier=True)
     name: String(required=True, max_length=200)
@@ -130,7 +130,7 @@ class Event:
 
 @domain.entity(part_of="Order")
 class LineItem:
-    """One product on an order, with its quantity and unit price."""
+    """One product on an order."""
 
     product_id: Identifier(required=True)
     product_name: String(required=True, max_length=200)

@@ -35,7 +35,7 @@ class ShipmentDelivered:
 
 @domain.aggregate
 class Shipment:
-    """A package that moves from created to dispatched to delivered."""
+    """A package on its way to the customer."""
 
     shipment_id: Identifier(identifier=True)
     order_id: Identifier(required=True)

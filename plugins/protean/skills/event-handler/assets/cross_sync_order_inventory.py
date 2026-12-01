@@ -54,7 +54,7 @@ class OrderShipped:
 
 @domain.aggregate
 class Order:
-    """An order for a quantity of one product."""
+    """A customer's order for one product."""
 
     product_id: Identifier(required=True)
     quantity: Integer(required=True)
@@ -73,7 +73,7 @@ class Order:
 
 @domain.aggregate
 class Inventory:
-    """The stock of one product, with the ids of the orders already applied to it."""
+    """The stock of one product."""
 
     product_id: Identifier(required=True)
     stock_level: Integer(required=True)

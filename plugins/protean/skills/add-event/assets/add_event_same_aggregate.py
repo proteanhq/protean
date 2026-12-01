@@ -25,7 +25,7 @@ class OrderPlaced:
 
 @domain.aggregate
 class Order:
-    """An order that moves from draft to placed."""
+    """A customer's order."""
 
     order_id: Identifier(identifier=True)
     customer_id: String(required=True)

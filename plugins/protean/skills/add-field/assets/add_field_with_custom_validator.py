@@ -136,7 +136,7 @@ class Employee:
 
 @domain.aggregate
 class BlogPost:
-    """A blog post with a URL slug and an optional author website."""
+    """An article published on a blog."""
 
     title: String(required=True, max_length=200)
     slug: String(

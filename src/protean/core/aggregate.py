@@ -154,9 +154,9 @@ class BaseAggregate(BaseEntity):
     """Base class for aggregate roots, which own a cluster of domain objects.
 
     An aggregate enforces the consistency rules of its cluster and marks a
-    transaction boundary. It has everything an entity has (fields, identity, invariants).
-    It adds a version for optimistic concurrency, ``raise_()`` for domain
-    events, and ``from_events()`` to rebuild an event-sourced aggregate. The
+    transaction boundary. It is an entity that also carries a version for
+    optimistic concurrency and raises the domain events of its cluster. An
+    event-sourced aggregate rebuilds its state from those events. The
     Aggregates guide covers usage.
 
     **Meta Options**
@@ -330,11 +330,10 @@ class BaseAggregate(BaseEntity):
             raise
 
     def _require_assigned_identity(self, id_field_name: str) -> None:
-        """Raise ``InvalidOperationError`` when the identifier field is
-        database-assigned (``increment=True``).
+        """Raise ``InvalidOperationError`` for a database-assigned identifier (``increment=True``).
 
-        The caller invokes this only while the identifier is ``None``, because
-        the event's stream name needs the identifier.
+        The caller calls this method only while the identifier is ``None``. The
+        event's stream name needs the identifier.
         """
         if not getattr(fields(self).get(id_field_name), "increment", False):
             return

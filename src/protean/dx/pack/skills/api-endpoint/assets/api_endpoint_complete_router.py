@@ -41,7 +41,7 @@ domain = Domain()
 
 @domain.aggregate
 class Shipment:
-    """A shipment from creation through delivery or cancellation."""
+    """A package on its way to the customer."""
 
     shipment_id: Identifier(identifier=True)
     origin: String(required=True, max_length=50)

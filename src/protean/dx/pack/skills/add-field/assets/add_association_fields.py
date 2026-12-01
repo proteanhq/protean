@@ -17,7 +17,7 @@ domain = Domain()
 
 @domain.aggregate
 class Order:
-    """A customer order with one shipping address."""
+    """A customer's order."""
 
     order_number: String(required=True, max_length=50, identifier=True)
     customer_id: Identifier(required=True)
@@ -45,7 +45,7 @@ class ShippingInfo:
 
 @domain.aggregate
 class ShoppingCart:
-    """A customer's shopping cart and the items in it."""
+    """The products a customer has chosen to buy."""
 
     cart_id: String(required=True, max_length=50, identifier=True)
     customer_id: Identifier(required=True)
@@ -63,7 +63,7 @@ class ShoppingCart:
 
 @domain.entity(part_of="ShoppingCart")
 class CartItem:
-    """One product in a cart, with its quantity and price."""
+    """One product in a shopping cart."""
 
     product_id: String(required=True, max_length=50)
     product_name: String(required=True, max_length=200)
@@ -79,7 +79,7 @@ class CartItem:
 
 @domain.aggregate
 class BlogPost:
-    """A blog post with its comments, attachments and tags."""
+    """An article published on a blog."""
 
     title: String(required=True, max_length=200)
     content: String(required=True, max_length=10000)
@@ -121,7 +121,7 @@ class Attachment:
 
 @domain.aggregate
 class Invoice:
-    """A bill to a customer, made of line items."""
+    """A bill sent to a customer."""
 
     invoice_number: String(required=True, max_length=50, identifier=True)
     customer_id: Identifier(required=True)

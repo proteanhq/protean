@@ -32,7 +32,7 @@ class UserActivated:
 
 @domain.aggregate
 class User:
-    """A registered user, inactive until activated."""
+    """A registered user."""
 
     email: String(required=True)
     name: String(required=True)
@@ -57,7 +57,7 @@ class User:
 
 @domain.application_service(part_of=User)
 class UserApplicationServices:
-    """Use cases that register and activate users."""
+    """Use cases for user accounts."""
 
     @use_case
     def register_user(self, email: str, name: str) -> Identifier:

@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 
 @domain.aggregate
 class Order:
-    """A customer order and its payment status."""
+    """A customer's order."""
 
     customer_email: String(required=True, max_length=200)
     total_amount: Decimal(precision=19, scale=4, required=True)

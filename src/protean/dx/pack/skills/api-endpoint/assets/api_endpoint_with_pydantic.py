@@ -27,7 +27,7 @@ domain = Domain()
 
 @domain.aggregate
 class Account:
-    """A user account that starts pending and is then activated."""
+    """An account a user signs in with."""
 
     account_id: Identifier(identifier=True)
     email: String(required=True)

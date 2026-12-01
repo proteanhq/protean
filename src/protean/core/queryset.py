@@ -28,11 +28,10 @@ logger = logging.getLogger(__name__)
 class QuerySet:
     """A chainable, lazy query over one aggregate's or entity's data store.
 
-    ``filter()``, ``exclude()``, ``order_by()``, ``limit()``, ``offset()`` and
-    ``only()`` each return a new QuerySet and fetch nothing. The query runs
-    when you call ``all()``, which returns a ``ResultSet``. It also runs when
-    you call ``len()``, ``bool()`` or ``list()`` on the QuerySet, iterate over
-    it, or slice it.
+    A filter, sort, limit, offset or field-selection method returns a new QuerySet
+    and runs no query. The query runs when you call ``all()``, which returns a
+    ``ResultSet``. It also runs when you call ``len()``, ``bool()`` or
+    ``list()`` on the QuerySet, iterate over it, or slice it.
 
     The QuerySet keeps a non-empty result of its last run, and iterating or
     slicing again reuses it. An empty result is not kept, so the query runs
@@ -539,9 +538,8 @@ class ReadOnlyQuerySet(QuerySet):
     """A QuerySet that refuses every mutation.
 
     ``domain.view_for().query`` returns one, so a projection stays read-only on
-    the query side. The read operations (``filter``, ``exclude``,
-    ``order_by``, ``limit``, ``offset``, ``all`` and ``raw``) work unchanged.
-    ``update()`` and ``delete()`` raise ``NotSupportedError``.
+    the query side. Read operations work as on ``QuerySet``. A mutation
+    raises ``NotSupportedError``.
     """
 
     @override

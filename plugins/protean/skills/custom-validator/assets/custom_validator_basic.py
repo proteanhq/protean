@@ -61,7 +61,7 @@ class WebUrl:
 
 @domain.aggregate
 class Contact:
-    """A business contact with a phone number and an optional website."""
+    """A person or organization the business keeps contact details for."""
 
     name: String(required=True, max_length=100)
     phone = ValueObject(Phone, required=True)

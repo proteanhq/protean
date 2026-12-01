@@ -49,7 +49,7 @@ class Order:
 
 @domain.application_service(part_of=Order)
 class OrderApplicationServices:
-    """Use cases that place and cancel orders."""
+    """Use cases that change orders."""
 
     @use_case
     def place_order(self, customer_id: str, items: list[D]) -> Identifier:

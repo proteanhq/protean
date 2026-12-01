@@ -53,7 +53,7 @@ class TicketClosed:
 
 @domain.aggregate
 class Ticket:
-    """A reported issue that is assigned and then closed."""
+    """An issue that a user reports."""
 
     title: String(required=True, max_length=200)
     description: Text()
@@ -113,7 +113,7 @@ class Ticket:
 
 @domain.aggregate
 class NotificationLog:
-    """One notification entry per created ticket, keyed by the ticket id."""
+    """The notification entry for one created ticket."""
 
     ticket_id: Identifier(identifier=True)
     message: String(required=True, max_length=500)

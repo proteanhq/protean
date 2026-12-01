@@ -41,11 +41,10 @@ logger = logging.getLogger(__name__)
 class BaseRepository(Element, OptionsMixin):
     """Base class for repositories, which load and persist aggregates.
 
-    ``add()``, ``get()`` and ``get_or_none()`` persist and load an aggregate
-    together with its child entities. They take part in the active Unit of
-    Work. A custom repository adds domain-named query methods built on
-    ``query``, ``find()``, ``find_by()`` and ``exists()``. A method that
-    overrides ``add()`` or ``get()`` should call the parent method first.
+    A repository persists and loads a whole aggregate, with its child
+    entities, inside the active Unit of Work. A custom repository adds query
+    methods named in the language of the domain. A method that overrides
+    ``add()`` or ``get()`` should call the parent method first.
 
     A user-defined repository can only be ``part_of`` an aggregate.
     Repositories have no delete or remove method.

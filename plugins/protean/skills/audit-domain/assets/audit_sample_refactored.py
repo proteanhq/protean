@@ -82,7 +82,7 @@ class Order:
 
 @domain.aggregate
 class Inventory:
-    """Stock for one product, and the orders that have reserved some of it."""
+    """The stock of one product."""
 
     product_id = String(required=True, identifier=True)
     quantity_available = Integer(default=0)
