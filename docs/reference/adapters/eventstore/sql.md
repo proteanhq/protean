@@ -240,6 +240,9 @@ snapshots out, and a snapshot write takes no global position.
 in its name, other than snapshot streams, so it checks the snapshots this store
 keeps apart from its events.
 
+[`protean eventstore prune`](../../cli/data/eventstore.md#protean-eventstore-prune)
+deletes the events a snapshot covers once every subscription has read them.
+
 ## Limitations
 
 - **No consumer groups.** Use Message DB when a category read must be split

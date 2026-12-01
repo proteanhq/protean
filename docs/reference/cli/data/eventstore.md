@@ -1,8 +1,9 @@
 # `protean eventstore`
 
 The `protean eventstore` command group inspects and maintains the event store.
-`verify` runs a read-only integrity check, and `ddl` prints the SQL that
-creates the `sql` event store's tables.
+`verify` runs a read-only integrity check, `ddl` prints the SQL that
+creates the `sql` event store's tables, and `prune` deletes the events of the
+`sql` event store that no load or subscription needs.
 
 All commands accept a `--domain` option to specify the domain module path
 (defaults to the current directory).
@@ -13,6 +14,7 @@ All commands accept a `--domain` option to specify the domain module path
 |---------|-------------|
 | `protean eventstore verify` | Check the event store's internal consistency |
 | `protean eventstore ddl` | Print the SQL that creates the `sql` event store's tables |
+| `protean eventstore prune` | Delete the `sql` event store's events that snapshots cover and every subscription has read |
 
 ## `protean eventstore verify`
 
@@ -178,6 +180,73 @@ CREATE TABLE events.messages (
 The command exits 2 when the domain's event store is not the `sql` provider,
 and when `--schema` is given with the `sqlite` dialect, because SQLite has no
 schemas.
+
+## `protean eventstore prune`
+
+Deletes events from the [`sql` event store](../../adapters/eventstore/sql.md)
+to keep its `messages` table small. The command deletes an event only when all
+four rules allow it:
+
+1. The latest snapshot of the event's stream covers the event. The event's
+   `position` is at or below the snapshot's `_version`. A stream without a
+   snapshot keeps every event.
+2. Every event-store subscription on the event's category, and every
+   subscription on `$all`, has stored a read position at or past the event's
+   `global_position`. A subscription with no stored position blocks its whole
+   category.
+3. No subscription recorded the event's `global_position` as Failed or
+   Exhausted. The dead-letter queue commands still find the event.
+4. The event is not the newest event of its stream. The next write to the
+   stream keeps its expected version.
+
+The command reads the subscriptions the domain registers: event handlers,
+command handlers, projectors and process managers. An event handler whose
+category Protean cannot infer has no subscription status, so it limits nothing.
+The `position-*`, `recovery-*` and `failed-*` streams that record each
+subscription's progress have no snapshot, so the command keeps them whole.
+Trimming those streams is separate work
+([#2148](https://github.com/proteanhq/protean/issues/2148)).
+
+Before it deletes, the command prints the events it would delete per category
+and asks for confirmation:
+
+```console
+$ protean eventstore prune --domain=shop.py
+Events to delete:
+  shop::order: 33
+Total: 33
+Once these events are deleted, a load of a pruned stream raises ObjectNotFoundError for an at_version below its snapshot, or an as_of before its first kept event.
+Delete these events? [y/N]: y
+Deleted events:
+  shop::order: 33
+Total: 33
+```
+
+The command deletes in batches of 1000 events. Each batch commits in its own
+transaction.
+
+After a prune, the store keeps the snapshot and the events after it. A load of
+the current state reads the snapshot and those events, so it returns the same
+aggregate as before. A load with `at_version` below the snapshot's version
+raises `ObjectNotFoundError`. A load with `as_of` raises it too when the time
+falls before the first event the stream keeps. `protean eventstore verify` reports a
+`position_gap` for each pruned stream, because the stream no longer starts at
+position 0.
+
+**Options**
+
+| Option | Description | Default |
+|--------|-------------|---------|
+| `--domain` | Domain module path | `.` (current directory) |
+| `--category` | Prune only the streams of this category, such as `shop::order` | Every category |
+| `--stream` | Prune only this stream. Rule 1 then covers every event of the stream, with or without a snapshot | Every stream with a snapshot |
+| `--dry-run` | Print the counts and delete nothing | Off |
+| `--yes`, `-y` | Delete without the confirmation prompt | Off |
+
+The command exits 2 when the domain's event store is not the `sql` provider,
+and when `--stream` names a `position-*`, `recovery-*` or `failed-*` stream.
+When it cannot read a subscription's position or failed records, it exits 1
+and deletes nothing.
 
 ## Backup and restore
 

@@ -185,8 +185,41 @@ def _aggregate_from_events(
     if not event_stream:
         return None
 
+    _check_not_pruned(part_of, stream, event_stream)
     events = [Message.deserialize(msg).to_domain_object() for msg in event_stream]
     return part_of.from_events(events)
+
+
+def _check_not_pruned(
+    part_of: type[BaseAggregate], stream: str, event_stream: deque[RawMessage]
+) -> None:
+    """Raise when ``event_stream``, read from position 0, does not start at 0.
+
+    ``protean eventstore prune`` deletes the events a snapshot covers, so a
+    replay from the first row left would rebuild the wrong state.
+
+    Raises:
+        ObjectNotFoundError: The stream's first event is past position 0.
+    """
+    first_position = event_stream[0]["position"]
+    if first_position != 0:
+        raise ObjectNotFoundError(
+            f"`{part_of.__name__}` stream {stream} starts at position "
+            f"{first_position}: its earlier events were pruned, so the aggregate "
+            "cannot be rebuilt from its events."
+        )
+
+
+def _written_by(event_stream: deque[RawMessage], as_of: datetime) -> list[RawMessage]:
+    """Return the rows of ``event_stream`` written at or before ``as_of``."""
+    written = []
+    for msg in event_stream:
+        event_time = _parse_event_time(msg.get("time"))
+        if event_time is not None:
+            et, co = _make_comparable(event_time, as_of)
+            if et <= co:
+                written.append(msg)
+    return written
 
 
 class EventStore:
@@ -584,7 +617,9 @@ class EventStore:
 
         Raises:
             ObjectNotFoundError: If ``at_version`` is past the aggregate's latest
-                version, or no event was written on or before ``as_of``.
+                version, or no event was written on or before ``as_of``. Also
+                when the version asked for needs events that ``protean
+                eventstore prune`` deleted and no snapshot covers it.
         """
         if as_of is not None:
             return self._load_aggregate_as_of(part_of, identifier, as_of)
@@ -662,13 +697,13 @@ class EventStore:
                     aggregate._apply(event)
 
         if aggregate is None:
-            event_stream = self._read_stream_fully(
-                f"{part_of.meta_.stream_category}-{identifier}"
-            )
+            stream = f"{part_of.meta_.stream_category}-{identifier}"
+            event_stream = self._read_stream_fully(stream)
 
             if not event_stream:
                 return None
 
+            _check_not_pruned(part_of, stream, event_stream)
             events: list[BaseEvent | BaseCommand] = [
                 Message.deserialize(event_message).to_domain_object()
                 for event_message in event_stream
@@ -738,7 +773,13 @@ class EventStore:
     ) -> BaseAggregate | None:
         """Load the aggregate from the events written at or before ``as_of``.
 
-        The load ignores snapshots and reads the stream from position 0.
+        The load reads the stream from position 0 and ignores snapshots. On a
+        pruned stream it loads, as ``at_version`` does, the version of the
+        last event written at or before ``as_of``.
+
+        Raises:
+            ObjectNotFoundError: No event was written on or before ``as_of``,
+                or the stream is pruned and no snapshot covers that version.
         """
         stream = f"{part_of.meta_.stream_category}-{identifier}"
         event_stream = self._read_stream_fully(stream)
@@ -746,13 +787,14 @@ class EventStore:
         if not event_stream:
             return None
 
-        filtered_messages = []
-        for msg in event_stream:
-            event_time = _parse_event_time(msg.get("time"))
-            if event_time is not None:
-                et, co = _make_comparable(event_time, as_of)
-                if et <= co:
-                    filtered_messages.append(msg)
+        filtered_messages = _written_by(event_stream, as_of)
+
+        if event_stream[0]["position"] != 0:
+            if not filtered_messages:
+                _check_not_pruned(part_of, stream, event_stream)
+            return self._load_aggregate_at_version(
+                part_of, identifier, filtered_messages[-1]["position"]
+            )
 
         if not filtered_messages:
             raise ObjectNotFoundError(
