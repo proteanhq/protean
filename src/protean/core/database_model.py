@@ -20,6 +20,7 @@ from protean.utils.reflection import attributes, declared_fields, id_field
 
 if TYPE_CHECKING:
     from protean.core.entity import BaseEntity
+    from protean.core.projection import BaseProjection
 
 
 class BaseDatabaseModel(Element, OptionsMixin):
@@ -87,7 +88,7 @@ class BaseDatabaseModel(Element, OptionsMixin):
     @classmethod
     @abstractmethod
     def from_entity(cls, entity: Any) -> Any:
-        """Convert an entity or aggregate into a database model instance."""
+        """Convert an entity, aggregate or projection into a database model instance."""
 
     @classmethod
     def _get_value(cls, item: Any, key: str) -> Any:
@@ -101,7 +102,7 @@ class BaseDatabaseModel(Element, OptionsMixin):
         return getattr(item, key)
 
     @classmethod
-    def to_entity(cls, item: Any) -> "BaseEntity":
+    def to_entity(cls, item: Any) -> "BaseEntity | BaseProjection":
         """Convert a storage record into an instance of the ``part_of`` element.
 
         An adapter that needs storage-specific handling, such as reading the
@@ -118,7 +119,7 @@ class BaseDatabaseModel(Element, OptionsMixin):
                 item_dict[field_name] = cls._get_value(item, referenced_as)
             else:
                 item_dict[attr_name] = cls._get_value(item, attr_name)
-        return cast("BaseEntity", cls.meta_.part_of(**item_dict))
+        return cast("BaseEntity | BaseProjection", cls.meta_.part_of(**item_dict))
 
     @classmethod
     def to_records(cls, items: list[Any], fields: list[str]) -> list[Record]:

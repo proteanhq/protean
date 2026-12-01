@@ -2576,7 +2576,9 @@ class SADAO(
             logger.exception("repository.sqlalchemy.claim_atomically_failed")
             raise
 
-        return claimed
+        # The port's return type names entities only. A DAO over a
+        # projection returns projections here.
+        return typing.cast("list[BaseEntity]", claimed)
 
     @override
     def delete(self, session: SessionProtocol, model: typing.Any) -> typing.Any:

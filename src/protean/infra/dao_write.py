@@ -62,6 +62,7 @@ from protean.utils.reflection import declared_fields, fields, id_field, unique_f
 
 if TYPE_CHECKING:
     from protean.core.entity import BaseEntity
+    from protean.core.projection import BaseProjection
     from protean.fields.base import Field
     from protean.infra.dao import DAO
 
@@ -135,7 +136,7 @@ def _pre_persist_hook(
         yield
 
 
-def _unique_key_indexes(entity_cls: type[BaseEntity]) -> list[Index]:
+def _unique_key_indexes(entity_cls: type[BaseEntity | BaseProjection]) -> list[Index]:
     """``entity_cls``'s ``Index`` declarations with ``unique=True`` and no
     ``where`` predicate. Their fields make up the entity's unique keys."""
     return [
@@ -162,7 +163,7 @@ def _stored_value(
 
 
 def _key_values(
-    entity_cls: type[BaseEntity],
+    entity_cls: type[BaseEntity | BaseProjection],
     database_model_cls: type[DatabaseModelPort],
     model_obj: Any,
     index: Index,
@@ -183,7 +184,7 @@ def _key_values(
 
 
 def _unique_key_criteria(
-    entity_cls: type[BaseEntity],
+    entity_cls: type[BaseEntity | BaseProjection],
     database_model_cls: type[DatabaseModelPort],
     model_obj: Any,
 ) -> Q | None:
@@ -300,7 +301,9 @@ def create(dao: DAO, /, *args: Any, **kwargs: Any) -> BaseEntity:
         if current_uow and entity_obj.element_type == DomainObjects.AGGREGATE:
             current_uow._add_to_identity_map(entity_obj, saved=True)
 
-        return entity_obj
+        # The public return type names entities only. A DAO over a projection
+        # returns a projection here.
+        return cast("BaseEntity", entity_obj)
     except ValidationError as exc:
         logger.error(f"Failed creating entity because of {exc}")
         raise

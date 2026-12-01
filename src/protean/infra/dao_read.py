@@ -13,6 +13,7 @@ import logging
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any, cast
 
+from protean.core.projection import BaseProjection
 from protean.exceptions import (
     NotSupportedError,
     ObjectNotFoundError,
@@ -31,14 +32,18 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-def _to_entities(dao: DAO, items: list[Any]) -> list[BaseEntity]:
-    """Convert model rows to entities, marked retrieved, with each aggregate
-    swapped for the instance the Unit of Work already tracks, if any."""
-    entities = []
+def _to_entities(dao: DAO, items: list[Any]) -> list[BaseEntity | BaseProjection]:
+    """Convert model rows to entities or projections, marked retrieved, with
+    each aggregate swapped for the instance the Unit of Work already tracks,
+    if any."""
+    entities: list[BaseEntity | BaseProjection] = []
     for item in items:
         entity = dao.database_model_cls.to_entity(item)
         entity.state_.mark_retrieved()
-        entities.append(dao.track(entity))
+        if isinstance(entity, BaseProjection):
+            entities.append(entity)
+        else:
+            entities.append(dao.track(entity))
     return entities
 
 
