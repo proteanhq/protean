@@ -2415,7 +2415,9 @@ class Domain:
         Call it after ``domain.init()`` and inside ``domain.domain_context()``.
 
         Returns:
-            Number of snapshots created, keyed by aggregate class name.
+            Number of snapshots created, keyed by aggregate class name. A
+            stream that ``protean eventstore prune`` has trimmed keeps its
+            snapshot and is not counted.
         """
         results: dict[str, int] = {}
         for record in self.registry._elements[DomainObjects.AGGREGATE.value].values():

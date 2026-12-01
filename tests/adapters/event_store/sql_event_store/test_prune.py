@@ -89,6 +89,25 @@ class TestSnapshotCoverage:
         assert stream_positions(store, "user-1") == [0, 1, 2, 3]
         assert stream_positions(store, "user-2") == [0, 1, 2, 3]
 
+    def test_a_snapshot_with_a_boolean_version_covers_nothing(self, store):
+        write_events(store, "user-1", 4)
+        store.write_message("user:snapshot-1", "SNAPSHOT", {"_version": True})
+
+        assert prune(store) == {}
+
+        assert stream_positions(store, "user-1") == [0, 1, 2, 3]
+
+    def test_a_snapshot_ahead_of_its_stream_covers_nothing(self, store):
+        write_events(store, "user-1", 10)
+        snapshot(store, "user-1", 50)
+        write_events(store, "user-2", 4)
+        snapshot(store, "user-2", 3)
+
+        assert prune(store) == {"user": 3}
+
+        assert stream_positions(store, "user-1") == list(range(10))
+        assert stream_positions(store, "user-2") == [3]
+
     def test_bookkeeping_streams_stay_whole(self, store):
         write_events(store, "position-handler-user", 5)
         write_events(store, "failed-handler-user", 3)
@@ -174,6 +193,15 @@ class TestNamedStream:
         # Rule 4 alone keeps 5, rule 2 alone keeps 5, rule 3 keeps 1.
         assert stream_positions(store, "order-1") == [1, 5]
         assert stream_positions(store, "order-2") == [0, 1, 2]
+
+    def test_a_named_stream_keeps_the_events_a_subscription_has_not_read(self, store):
+        positions = write_events(store, "order-1", 6)
+
+        assert prune(
+            store, read_positions={"order": positions[2]}, stream="order-1"
+        ) == {"order": 3}
+
+        assert stream_positions(store, "order-1") == [3, 4, 5]
 
     def test_a_named_stream_ignores_the_snapshots_of_other_streams(self, store):
         write_events(store, "user-1", 10)
@@ -317,7 +345,9 @@ class TestLoadsAfterAPrune:
         write_user(domain, renames=9)
         prune_user_stream(domain, snapshot_version=5)
 
-        with pytest.raises(ObjectNotFoundError, match="were pruned"):
+        with pytest.raises(
+            ObjectNotFoundError, match="cannot be rebuilt from its events"
+        ):
             domain.event_store.load_aggregate(User, "1", at_version=2)
 
     def test_a_version_at_or_after_the_snapshot_still_loads(self, domain):
@@ -338,7 +368,9 @@ class TestLoadsAfterAPrune:
             user_stream(":snapshot"), "SNAPSHOT", {"_version": 5, "obsolete_field": "x"}
         )
 
-        with pytest.raises(ObjectNotFoundError, match="were pruned"):
+        with pytest.raises(
+            ObjectNotFoundError, match="cannot be rebuilt from its events"
+        ):
             domain.event_store.load_aggregate(User, "1")
 
     def test_a_replay_past_a_kept_first_event_is_not_found(self, domain):
@@ -395,7 +427,9 @@ class TestSnapshotsAfterAPrune:
         prune_user_stream(domain, snapshot_version=5)
         store = domain.event_store._require_adapter()
 
-        with pytest.raises(ObjectNotFoundError, match="were pruned"):
+        with pytest.raises(
+            ObjectNotFoundError, match="cannot be rebuilt from its events"
+        ):
             domain.event_store.create_snapshot(User, "1")
 
         kept = store.get_last_stream_message(user_stream(":snapshot"))
@@ -422,7 +456,10 @@ class TestSnapshotsAfterAPrune:
             ]["name"]
             == "other"
         )
-        assert any("were pruned" in r.getMessage() for r in caplog.records)
+        assert any(
+            "cannot be rebuilt from its events" in r.getMessage()
+            for r in caplog.records
+        )
 
 
 @pytest.mark.no_test_domain
@@ -451,7 +488,9 @@ class TestAsOfLoadsAfterAPrune:
         self.write_user_hourly(domain, clock)
         prune_user_stream(domain, snapshot_version=5)
 
-        with pytest.raises(ObjectNotFoundError, match="were pruned"):
+        with pytest.raises(
+            ObjectNotFoundError, match="cannot be rebuilt from its events"
+        ):
             domain.event_store.load_aggregate(
                 User, "1", as_of=start + timedelta(hours=2, minutes=30)
             )
@@ -461,7 +500,9 @@ class TestAsOfLoadsAfterAPrune:
         self.write_user_hourly(domain, clock)
         prune_user_stream(domain, snapshot_version=5)
 
-        with pytest.raises(ObjectNotFoundError, match="were pruned"):
+        with pytest.raises(
+            ObjectNotFoundError, match="cannot be rebuilt from its events"
+        ):
             domain.event_store.load_aggregate(
                 User, "1", as_of=start + timedelta(hours=5, minutes=30)
             )

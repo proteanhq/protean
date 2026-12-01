@@ -1,4 +1,4 @@
-"""Delete the events of a SQL event store that no snapshot load or subscription needs."""
+"""Delete the events of a SQL event store that snapshots cover and every subscription read."""
 
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ def prune_events(
     stream: str | None,
     dry_run: bool,
 ) -> dict[str, int]:
-    """Delete the events no snapshot load or subscription needs, and count them.
+    """Delete the events that snapshots cover and every subscription read, and count them.
 
     An event is deleted when every rule below allows it:
 
@@ -69,14 +69,21 @@ def prune_events(
 def _covered_versions(
     conn: Connection, store: SqlEventStore, stream: str | None
 ) -> dict[str, int | None]:
-    """Map each event stream rule 1 opens to the last position it covers.
+    """Map each event stream that rule 1 covers to the last position it covers.
 
     ``None`` covers every position: the stream the operator named.
     """
     if stream is not None:
         return {stream: None}
     _, snapshots = store._tables()
-    rows = conn.execute(select(snapshots.c.stream_name, snapshots.c.data["_version"]))
+    statement = select(snapshots.c.stream_name, snapshots.c.data["_version"])
+    if conn.dialect.name == "sqlite":
+        # SQLite's JSON_EXTRACT returns 1 for ``true``, so the type check below
+        # cannot tell a boolean ``_version`` from an integer one.
+        statement = statement.where(
+            func.json_type(snapshots.c.data, "$._version") == "integer"
+        )
+    rows = conn.execute(statement)
     covered: dict[str, int | None] = {}
     for snapshot_stream, version in rows:
         # A snapshot without an integer ``_version`` covers nothing.
@@ -99,14 +106,9 @@ def _candidates(
         event_category = _category(event_stream)
         if category is not None and event_category != category:
             continue
-        newest = conn.execute(
-            select(func.max(messages.c.position)).where(
-                messages.c.stream_name == event_stream
-            )
-        ).scalar_one()
-        if newest is None:
+        last = _last_position(conn, store, event_stream, version)
+        if last is None:
             continue
-        last = newest - 1 if version is None else min(version, newest - 1)
         statement = select(messages.c.global_position).where(
             messages.c.stream_name == event_stream, messages.c.position <= last
         )
@@ -116,6 +118,27 @@ def _candidates(
         for global_position in conn.execute(statement).scalars():
             if global_position not in failed_positions:
                 yield int(global_position), event_category
+
+
+def _last_position(
+    conn: Connection, store: SqlEventStore, event_stream: str, version: int | None
+) -> int | None:
+    """Return the last position of ``event_stream`` that rules 1 and 4 allow.
+
+    ``None`` when the stream has no events, or ``version`` is past its newest
+    position.
+    """
+    messages, _ = store._tables()
+    newest: int | None = conn.execute(
+        select(func.max(messages.c.position)).where(
+            messages.c.stream_name == event_stream
+        )
+    ).scalar_one()
+    if newest is None or (version is not None and version > newest):
+        # A snapshot ahead of its stream does not match the events it claims
+        # to cover, so it covers none of them.
+        return None
+    return newest - 1 if version is None else min(version, newest - 1)
 
 
 def _read_limit(read_positions: Mapping[str, int], category: str) -> int | None:

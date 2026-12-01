@@ -226,8 +226,8 @@ def _check_not_pruned(
     if missing is not None:
         raise ObjectNotFoundError(
             f"`{part_of.__name__}` stream {stream} has no event at position "
-            f"{missing}: its events were pruned, so the aggregate cannot be "
-            "rebuilt from its events."
+            f"{missing}, so the aggregate cannot be rebuilt from its events. "
+            "`protean eventstore prune` deletes events this way."
         )
 
 
