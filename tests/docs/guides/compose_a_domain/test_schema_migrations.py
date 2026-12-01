@@ -14,6 +14,7 @@ import configparser
 import re
 import shlex
 import tomllib
+from pathlib import Path
 
 import click
 import pytest
@@ -485,19 +486,13 @@ def test_page_links_to_the_guide(page):
     assert re.search(r"\]\(([^)\s]*/)?schema-migrations\.md[)#]", text)
 
 
-PRODUCT_WITH_REQUIRED_PRICE = """
-@domain.aggregate
-class Product:
-    name = String(max_length=50)
-    price = Integer(required=True)
-"""
-
-PRODUCT_WITH_DEFAULT_PRICE = """
-@domain.aggregate
-class Product:
-    name = String(max_length=50)
-    price = Integer(default=0)
-"""
+NEW_FIELD_MODELS = Path(__file__).parent / "new_field_models"
+PRODUCT_WITH_REQUIRED_PRICE = (NEW_FIELD_MODELS / "required_price.py").read_text(
+    encoding="utf-8"
+)
+PRODUCT_WITH_DEFAULT_PRICE = (NEW_FIELD_MODELS / "default_price.py").read_text(
+    encoding="utf-8"
+)
 
 
 def migrate_new_field_over_a_row(project, model: str):
