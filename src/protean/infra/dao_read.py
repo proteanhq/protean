@@ -13,7 +13,7 @@ import logging
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any, cast
 
-from protean.core.projection import BaseProjection
+from protean.core.entity import BaseEntity
 from protean.exceptions import (
     NotSupportedError,
     ObjectNotFoundError,
@@ -25,7 +25,7 @@ from protean.utils.query import Q
 from protean.utils.reflection import id_field
 
 if TYPE_CHECKING:
-    from protean.core.entity import BaseEntity
+    from protean.core.projection import BaseProjection
     from protean.core.queryset import ResultSet
     from protean.infra.dao import DAO
 
@@ -40,10 +40,10 @@ def _to_entities(dao: DAO, items: list[Any]) -> list[BaseEntity | BaseProjection
     for item in items:
         entity = dao.database_model_cls.to_entity(item)
         entity.state_.mark_retrieved()
-        if isinstance(entity, BaseProjection):
-            entities.append(entity)
-        else:
+        if isinstance(entity, BaseEntity):
             entities.append(dao.track(entity))
+        else:
+            entities.append(entity)
     return entities
 
 
