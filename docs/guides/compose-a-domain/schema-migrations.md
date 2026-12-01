@@ -217,8 +217,9 @@ During a rolling deploy, instances of the old release keep serving requests
 after the migration has run. The hazard is the same on all three paths. Old
 instances break when a migration makes one of these changes:
 
-- It renames or drops a column or table. Protean selects every column a model
-  maps, so a missing column fails every query on that table.
+- It renames or drops a column or table. Old instances still map the old name,
+  so their queries on that table fail. A query narrowed with `.only(...)` fails
+  only when it names the missing column.
 - It adds a `NOT NULL` column with no database default. Old instances leave the
   column out of their inserts, so the database rejects each insert.
 - It narrows a column type or adds a unique constraint. Rows that the old code
@@ -233,7 +234,8 @@ change into compatible steps, one deploy for each. To replace a column with a
 new one:
 
 1. Add the new column as an additive change. Declare the new field without
-   `required=True`, or give it a `default=`. Either field maps to a nullable
+   `required=True`, or give it a `default=`. A field with a `default=` is not
+   required, even with `required=True`, so either field maps to a nullable
    column. A field's `default=` applies in Python only, so the column gets no
    database default.
 2. Deploy code that writes both the old and the new column and still reads the

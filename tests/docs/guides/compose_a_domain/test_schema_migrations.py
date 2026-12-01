@@ -493,6 +493,9 @@ PRODUCT_WITH_REQUIRED_PRICE = (NEW_FIELD_MODELS / "required_price.py").read_text
 PRODUCT_WITH_DEFAULT_PRICE = (NEW_FIELD_MODELS / "default_price.py").read_text(
     encoding="utf-8"
 )
+PRODUCT_WITH_REQUIRED_DEFAULT_PRICE = (
+    NEW_FIELD_MODELS / "required_default_price.py"
+).read_text(encoding="utf-8")
 
 
 def migrate_new_field_over_a_row(project, model: str):
@@ -521,11 +524,18 @@ def test_a_required_new_field_fails_the_upgrade_over_existing_rows(
 
 
 @pytest.mark.sqlite
-@pytest.mark.parametrize("model", [PRODUCT_WITH_PRICE, PRODUCT_WITH_DEFAULT_PRICE])
+@pytest.mark.parametrize(
+    "model",
+    [
+        PRODUCT_WITH_PRICE,
+        PRODUCT_WITH_DEFAULT_PRICE,
+        PRODUCT_WITH_REQUIRED_DEFAULT_PRICE,
+    ],
+)
 def test_an_optional_or_defaulted_new_field_keeps_old_release_inserts_working(
     tmp_path, monkeypatch, model
 ):
-    assert "Either field maps to a nullable\n   column." in TEXT
+    assert "so either field maps to a nullable column." in " ".join(TEXT.split())
     project = make_project(tmp_path, monkeypatch, {"default": sqlite_db("shop.db")})
     migrate_new_field_over_a_row(project, model)
     project.run_ok("upgrade")
