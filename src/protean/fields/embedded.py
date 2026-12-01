@@ -35,6 +35,17 @@ class _ShadowField(Field):
         self.field_name = field_name
         self.field_obj = field_obj
 
+    @property
+    def stored_required(self) -> bool:
+        """Whether the stored value must be present.
+
+        True only when the owning value object field and the inner field are
+        both required, because an unset optional value object leaves every
+        shadow field empty. ``required`` stays the inner field's flag, which
+        validation reads.
+        """
+        return bool(self.owner.required and self.field_obj.required)
+
     @override
     def __set__(self, instance: Any, value: Any) -> None:
         """Override `__set__` to update owner field and silently fail to update values.

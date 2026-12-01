@@ -435,3 +435,30 @@ class TestReferenceFieldValidatorErrors:
             post.owner = owner_cls(name="a")
 
         assert exc.value.messages == {"owner": ["rejected"]}
+
+
+@pytest.mark.parametrize(
+    "owner_required, inner_required, stored_required",
+    [
+        (True, True, True),
+        (True, False, False),
+        (False, True, False),
+        (False, False, False),
+    ],
+)
+def test_shadow_field_stored_required_needs_owner_and_inner_required(
+    owner_required, inner_required, stored_required
+):
+    class Money(BaseValueObject):
+        amount = String(required=inner_required)
+
+    owner = ValueObject(Money, required=owner_required)
+    shadow_field = _ShadowField(
+        owner=owner,
+        field_name="money_amount",
+        field_obj=String(required=inner_required),
+        required=inner_required,
+    )
+
+    assert shadow_field.stored_required is stored_required
+    assert shadow_field.required is inner_required
