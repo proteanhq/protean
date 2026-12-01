@@ -4,6 +4,7 @@ from enum import Enum
 from typing import TYPE_CHECKING, Any, ClassVar, Protocol, cast
 
 import inflection
+from typing_extensions import override
 
 from protean.exceptions import NotSupportedError
 from protean.utils import DomainObjects, _fully_qualified_name
@@ -70,6 +71,7 @@ class DomainRecord:
     internal: bool = False
     auto_generated: bool = False
 
+    @override
     def __repr__(self) -> str:
         return f"<class {self.name}: {self.qualname} ({self.class_type})>"
 
@@ -247,6 +249,7 @@ class _DomainRegistry:
             if not record.internal
         }
 
+    @override
     def __repr__(self) -> str:
         return f"<DomainRegistry: {self.elements}>"
 

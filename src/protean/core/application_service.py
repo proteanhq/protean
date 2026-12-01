@@ -5,6 +5,8 @@ import logging
 from collections.abc import Callable
 from typing import Any, ClassVar, Self, TypeVar
 
+from typing_extensions import override
+
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import (
     ConfigurationError,
@@ -49,6 +51,7 @@ class BaseApplicationService(Element, OptionsMixin):
 
     element_type = DomainObjects.APPLICATION_SERVICE
 
+    @override
     def __new__(cls, *args: Any, **kwargs: Any) -> Self:
         if cls is BaseApplicationService:
             raise NotSupportedError("BaseApplicationService cannot be instantiated")

@@ -2,6 +2,8 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING, Any, cast
 
+from typing_extensions import override
+
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ExpectedVersionError
 from protean.infra.broker import Broker
@@ -210,6 +212,7 @@ class OutboxProcessor(BaseSubscription):
         self.broker: Broker | None = None
         self.outbox_repo: OutboxRepository | None = None
 
+    @override
     async def initialize(self) -> None:
         """
         Perform initialization specific to outbox processing.
@@ -261,6 +264,7 @@ class OutboxProcessor(BaseSubscription):
             },
         )
 
+    @override
     async def get_next_batch_of_messages(self) -> list[Outbox]:
         """
         Atomically claim the next batch of outbox messages for processing.
@@ -294,6 +298,7 @@ class OutboxProcessor(BaseSubscription):
 
         return messages
 
+    @override
     async def process_batch(self, messages: list[Outbox]) -> int:
         """Publish a batch of claimed outbox messages, each in its own transaction.
 
@@ -388,6 +393,7 @@ class OutboxProcessor(BaseSubscription):
             return False
         return True
 
+    @override
     async def tick(self) -> bool:
         """
         Override base tick method to add periodic cleanup and adaptive backoff.
@@ -656,6 +662,7 @@ class OutboxProcessor(BaseSubscription):
             )
             return False, exc
 
+    @override
     async def cleanup(self) -> None:
         """
         Perform cleanup tasks during shutdown.

@@ -31,6 +31,8 @@ Example:
 
 from typing import Any, ClassVar, Self, TypeVar
 
+from typing_extensions import override
+
 from protean.exceptions import IncorrectUsageError, NotSupportedError
 from protean.utils import DomainObjects, _check_part_of_kind, _derive_element_class
 from protean.utils.container import Element, OptionsMixin
@@ -76,6 +78,7 @@ class BaseQueryHandler(Element, HandlerMixin, OptionsMixin):
         ("suppress_checks", ()),
     ]
 
+    @override
     def __new__(cls, *args: Any, **kwargs: Any) -> Self:
         if cls is BaseQueryHandler:
             raise NotSupportedError("BaseQueryHandler cannot be instantiated")

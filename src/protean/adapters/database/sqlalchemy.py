@@ -54,6 +54,7 @@ from sqlalchemy.orm.exc import StaleDataError
 from sqlalchemy.pool import QueuePool
 from sqlalchemy.schema import CreateIndex
 from sqlalchemy.types import CHAR, TypeDecorator
+from typing_extensions import override
 
 from protean.core.database_model import BaseDatabaseModel
 from protean.core.index import RENDERED_INDEX_DIALECTS, RawIndex
@@ -257,6 +258,7 @@ class GUID(TypeDecorator[uuid.UUID]):
     impl = CHAR
     cache_ok = True
 
+    @override
     def load_dialect_impl(self, dialect: typing.Any) -> typing.Any:
         if dialect.name == "postgresql":
             return dialect.type_descriptor(psql.UUID())
@@ -265,6 +267,7 @@ class GUID(TypeDecorator[uuid.UUID]):
         else:
             return dialect.type_descriptor(CHAR(32))
 
+    @override
     def process_bind_param(self, value: typing.Any, dialect: typing.Any) -> typing.Any:
         if value is None:
             return value
@@ -279,6 +282,7 @@ class GUID(TypeDecorator[uuid.UUID]):
                 # hexstring
                 return f"{value.int:032x}"
 
+    @override
     def process_result_value(
         self, value: typing.Any, dialect: typing.Any
     ) -> typing.Any:
@@ -308,6 +312,7 @@ class UTCDateTime(TypeDecorator[_datetime]):
         super().__init__()
         self.impl = impl if impl is not None else sa_types.DateTime()
 
+    @override
     def __repr__(self) -> str:
         # The default repr lists the wrapped type's arguments, such as
         # ``UTCDateTime(fsp=6)``, which ``__init__`` does not accept. Schema
@@ -321,6 +326,7 @@ class UTCDateTime(TypeDecorator[_datetime]):
             prefix = "sa."
         return f"{type(self).__name__}({prefix}{self.impl!r})"
 
+    @override
     def coerce_compared_value(self, op: typing.Any, value: typing.Any) -> typing.Any:
         # A TypeDecorator binds every operand with itself by default, so a
         # string in ``startswith`` would reach the datetime bind processor,
@@ -331,11 +337,13 @@ class UTCDateTime(TypeDecorator[_datetime]):
             return self
         return self.impl_instance.coerce_compared_value(op, value)
 
+    @override
     def process_bind_param(self, value: typing.Any, dialect: typing.Any) -> typing.Any:
         if isinstance(value, _datetime):
             return ensure_utc_aware(value).astimezone(UTC).replace(tzinfo=None)
         return value
 
+    @override
     def process_result_value(
         self, value: typing.Any, dialect: typing.Any
     ) -> typing.Any:
@@ -377,6 +385,7 @@ class _IntegerIdentity(TypeDecorator[int]):
     impl = sa_types.Integer
     cache_ok = True
 
+    @override
     def process_bind_param(self, value: typing.Any, dialect: typing.Any) -> typing.Any:
         if isinstance(value, str):
             return int(value)
@@ -393,12 +402,14 @@ class MSSQLJSON(TypeDecorator[typing.Any]):
         # Use NVARCHAR(MAX) by default for JSON storage
         super().__init__(length=length)
 
+    @override
     def process_bind_param(self, value: typing.Any, dialect: typing.Any) -> typing.Any:
         """Serialize Python objects to JSON string when binding to database."""
         if value is None:
             return value
         return _custom_json_dumps(value)
 
+    @override
     def process_result_value(
         self, value: typing.Any, dialect: typing.Any
     ) -> typing.Any:
@@ -1896,6 +1907,7 @@ class SqlalchemyModel(orm.DeclarativeBase, BaseDatabaseModel):
     metaclass and the Protocol metaclass are unrelated.
     """
 
+    @override
     def __init_subclass__(cls, **kwargs: typing.Any) -> None:
         # Update the class attrs with the entity attributes
         if "meta_" in cls.__dict__:
@@ -1954,10 +1966,12 @@ class SqlalchemyModel(orm.DeclarativeBase, BaseDatabaseModel):
             _raw_indexes_by_table[typing.cast("Table", cls.__table__)] = matching
 
     @orm.declared_attr.directive
+    @override
     def __tablename__(cls) -> str:
         return cls.derive_schema_name()
 
     @classmethod
+    @override
     def from_entity(cls, entity: typing.Any) -> "SqlalchemyModel":
         """Convert the entity to a model object"""
         item_dict = cls._entity_to_dict(entity)
@@ -2035,6 +2049,7 @@ class SADAO(
         self.database_model_cls = database_model_cls
         self.schema_name = entity_cls.meta_.schema_name
 
+    @override
     def __repr__(self) -> str:
         return f"SQLAlchemyDAO <{self.entity_cls.__name__}>"
 
@@ -2072,6 +2087,7 @@ class SADAO(
             return true()
         return func(*params)
 
+    @override
     def filter(
         self,
         session: SessionProtocol,
@@ -2159,6 +2175,7 @@ class SADAO(
 
         return result
 
+    @override
     def insert(self, session: SessionProtocol, model: typing.Any) -> typing.Any:
         """Add a new record to the sqlalchemy database"""
         conn = typing.cast(Session, session)
@@ -2185,6 +2202,7 @@ class SADAO(
             for schema_name, model in session.info.get(_OCC_TRACE_CREATED, ())
         )
 
+    @override
     def insert_if_absent(self, session: SessionProtocol, model: typing.Any) -> bool:
         """Add ``model`` as a new row unless another row holds one of its
         unique keys.
@@ -2211,6 +2229,7 @@ class SADAO(
             model,
         )
 
+    @override
     def update_if_absent(
         self,
         session: SessionProtocol,
@@ -2281,6 +2300,7 @@ class SADAO(
         ):
             dbapi_connection.execute("BEGIN")
 
+    @override
     def update(
         self,
         session: SessionProtocol,
@@ -2381,6 +2401,7 @@ class SADAO(
             # The first base seen for a row is the one the commit advances.
             traced_rows.setdefault(stream, expected_version)
 
+    @override
     def update_all(
         self, session: SessionProtocol, criteria: Q, values: Mapping[str, typing.Any]
     ) -> int:
@@ -2550,6 +2571,7 @@ class SADAO(
             .exists()
         )
 
+    @override
     def claim_candidates(
         self,
         session: SessionProtocol,
@@ -2582,6 +2604,7 @@ class SADAO(
             candidates.append(entity)
         return candidates
 
+    @override
     def claim(
         self,
         session: SessionProtocol,
@@ -2666,6 +2689,7 @@ class SADAO(
 
         return claimed
 
+    @override
     def delete(self, session: SessionProtocol, model: typing.Any) -> typing.Any:
         """Delete the entity record in the database"""
         conn = typing.cast(Session, session)
@@ -2688,6 +2712,7 @@ class SADAO(
 
         return model
 
+    @override
     def count(self, session: SessionProtocol, criteria: Q) -> int:
         """Count rows matching ``criteria`` via ``SELECT COUNT(*)``.
 
@@ -2705,6 +2730,7 @@ class SADAO(
             # race, so report it as the optimistic-concurrency error.
             raise ExpectedVersionError(str(exc)) from None
 
+    @override
     def delete_all(self, session: SessionProtocol, criteria: Q | None = None) -> int:
         """Delete the records matching ``criteria``, or every record when
         ``criteria`` is ``None``."""
@@ -2726,6 +2752,7 @@ class SADAO(
 
         return del_count
 
+    @override
     def delete_top(
         self,
         session: SessionProtocol,
@@ -2756,6 +2783,7 @@ class SADAO(
             logger.exception("repository.sqlalchemy.delete_top_failed")
             raise
 
+    @override
     def raw(
         self, session: SessionProtocol, query: typing.Any, data: typing.Any = None
     ) -> ResultSet:
@@ -2783,6 +2811,7 @@ class SADAO(
 
         return result
 
+    @override
     def has_table(self) -> bool:
         """Check if the table exists in the database.
 
@@ -2825,10 +2854,12 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
     _database_model_classes: dict[str, type]
 
     @property
+    @override
     def capabilities(self) -> DatabaseCapabilities:
         """SQLAlchemy providers support relational capabilities and migrations."""
         return DatabaseCapabilities.RELATIONAL | DatabaseCapabilities.SCHEMA_MIGRATIONS
 
+    @override
     def _schema_migrator(self, directory: pathlib.Path) -> SchemaMigrator:
         """The Alembic-backed migrator, or the extra to install when Alembic is missing.
 
@@ -3015,6 +3046,7 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
         Return: a dictionary with additional arguments and values.
         """
 
+    @override
     def get_session(self) -> typing.Any:
         """Return this provider's scoped session registry, with a transaction
         open on the calling thread's session.
@@ -3048,6 +3080,7 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
         Return: None
         """
 
+    @override
     def get_connection(self, session_cls: typing.Any = None) -> typing.Any:
         """Create the connection to the Database instance"""
         # If this connection has to be created within an existing session,
@@ -3062,6 +3095,7 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
 
         return conn
 
+    @override
     def new_session(self) -> Session:
         """A new session with an open transaction.
 
@@ -3077,6 +3111,7 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
             session.begin()
         return session
 
+    @override
     def commit(self, session: SessionProtocol) -> None:
         """Commit ``session``.
 
@@ -3100,6 +3135,7 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
                 stream=stream, base=base, outcome="committed", version_after=base + 1
             )
 
+    @override
     def rollback(self, session: SessionProtocol) -> None:
         """Roll back ``session``."""
         conn = typing.cast(Session, session)
@@ -3107,6 +3143,7 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
         conn.info.pop(_OCC_TRACE_CREATED, None)
         conn.rollback()
 
+    @override
     def flush(self, session: SessionProtocol) -> None:
         """Run the pending writes inside the current transaction, without
         committing.
@@ -3134,6 +3171,7 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
             _record_stale_conflict(conn.info.get(_OCC_TRACE_ROWS, {}))
             raise ExpectedVersionError(str(exc)) from None
 
+    @override
     def ping(self) -> bool:
         """Whether a ``SELECT 1`` on the session from `get_connection()` succeeds."""
         conn = None
@@ -3160,6 +3198,7 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
             if conn is not None and not current_uow:
                 conn.close()
 
+    @override
     def clear(self) -> None:
         """Delete every row from the provider's tables."""
         # Discard any active Unit of Work FIRST. A leaked in-progress UoW can hold
@@ -3186,6 +3225,7 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
         finally:
             conn.close()
 
+    @override
     def health(self) -> DatabaseHealth:
         """The health record, with the engine's ``QueuePool`` counters.
 
@@ -3200,6 +3240,7 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
             return None
         return queue_pool_stats(self._engine)
 
+    @override
     def close(self) -> None:
         """Close the provider and clean up all connections.
 
@@ -3212,6 +3253,7 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
         if hasattr(self, "_engine") and self._engine:
             self._engine.dispose()
 
+    @override
     def create_schema(self) -> None:
         """Create every table in the provider's metadata that does not exist."""
         metadata = self.metadata
@@ -3225,6 +3267,7 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
         finally:
             conn.close()
 
+    @override
     def drop_schema(self) -> None:
         """Drop every table in the provider's metadata and forget them."""
         # Drop all tables in a single transaction
@@ -3238,6 +3281,7 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
 
         self._metadata.clear()
 
+    @override
     def model_for(
         self,
         entity_cls: "type[BaseEntity | BaseProjection]",
@@ -3362,10 +3406,12 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
         # Set Entity Class as a class level attribute for the Model, to be able to reference later.
         return database_model_cls
 
+    @override
     def dao_for(self, entity_cls: typing.Any, model_cls: typing.Any) -> "SADAO":
         """Return the adapter DAO for ``entity_cls`` and its model class."""
         return SADAO(self, entity_cls, model_cls)
 
+    @override
     def raw(self, query: typing.Any, data: typing.Any = None) -> typing.Any:
         """Run raw query on Provider"""
         if data is None:
@@ -3485,10 +3531,12 @@ class PostgresqlDatabase(SADatabase):
 
     database_type = "postgresql"
 
+    @override
     def _engine_url(self) -> URL:
         return resolve_postgresql_url(super()._engine_url(), self.name)
 
     @property
+    @override
     def capabilities(self) -> DatabaseCapabilities:
         """PostgreSQL supports relational capabilities and migrations, plus native JSON and arrays.
 
@@ -3507,6 +3555,7 @@ class PostgresqlDatabase(SADatabase):
             | DatabaseCapabilities.INSERT_IF_ABSENT
         )
 
+    @override
     def _get_database_specific_engine_args(self) -> dict[str, typing.Any]:
         """Supplies additional database-specific arguments to SQLAlchemy Engine.
 
@@ -3514,6 +3563,7 @@ class PostgresqlDatabase(SADatabase):
         """
         return dict(POSTGRESQL_ENGINE_DEFAULTS)
 
+    @override
     def _get_database_specific_session_args(self) -> dict[str, typing.Any]:
         """Set Database specific session parameters.
 
@@ -3528,6 +3578,7 @@ class PostgresqlDatabase(SADatabase):
         # transaction and rolled back with it.
         return {"autoflush": True}
 
+    @override
     def _execute_database_specific_connection_statements(
         self, conn: typing.Any
     ) -> typing.Any:
@@ -3545,6 +3596,7 @@ class SqliteDatabase(SADatabase):
     database_type = "sqlite"
 
     @property
+    @override
     def capabilities(self) -> DatabaseCapabilities:
         """SQLite supports relational capabilities and migrations.
 
@@ -3560,6 +3612,7 @@ class SqliteDatabase(SADatabase):
             | DatabaseCapabilities.INSERT_IF_ABSENT
         )
 
+    @override
     def _get_database_specific_engine_args(self) -> dict[str, typing.Any]:
         """Supplies additional database-specific arguments to SQLAlchemy Engine.
 
@@ -3567,6 +3620,7 @@ class SqliteDatabase(SADatabase):
         """
         return {}
 
+    @override
     def _get_database_specific_session_args(self) -> dict[str, typing.Any]:
         """Set Database specific session parameters.
 
@@ -3577,6 +3631,7 @@ class SqliteDatabase(SADatabase):
         """
         return {}
 
+    @override
     def _execute_database_specific_connection_statements(
         self, conn: typing.Any
     ) -> typing.Any:
@@ -3677,6 +3732,7 @@ class MssqlDatabase(SADatabase):
 
     database_type = "mssql"
 
+    @override
     def _engine_url(self) -> URL:
         url = super()._engine_url()
         if self.config.get("module") is None:
@@ -3686,6 +3742,7 @@ class MssqlDatabase(SADatabase):
         return url
 
     @property
+    @override
     def capabilities(self) -> DatabaseCapabilities:
         """MSSQL supports relational capabilities and migrations, plus native JSON and arrays.
 
@@ -3703,6 +3760,7 @@ class MssqlDatabase(SADatabase):
             | DatabaseCapabilities.INSERT_IF_ABSENT
         )
 
+    @override
     def _get_database_specific_engine_args(self) -> dict[str, typing.Any]:
         """Supplies additional database-specific arguments to SQLAlchemy Engine.
 
@@ -3715,6 +3773,7 @@ class MssqlDatabase(SADatabase):
             "pool_recycle": 1800,
         }
 
+    @override
     def _get_database_specific_session_args(self) -> dict[str, typing.Any]:
         """Set Database specific session parameters.
 
@@ -3729,6 +3788,7 @@ class MssqlDatabase(SADatabase):
         # transaction and rolled back with it.
         return {"autoflush": True}
 
+    @override
     def _execute_database_specific_connection_statements(
         self, conn: typing.Any
     ) -> typing.Any:
@@ -3772,6 +3832,7 @@ class MysqlDatabase(SADatabase):
     )
 
     @property
+    @override
     def capabilities(self) -> DatabaseCapabilities:
         """MySQL supports relational capabilities and migrations, plus native JSON.
 
@@ -3809,6 +3870,7 @@ class MysqlDatabase(SADatabase):
         self._validate_connect_args(name, config)
         super().__init__(name, domain, config)
 
+    @override
     def _engine_url(self) -> URL:
         url = super()._engine_url()
         if self.config.get("module") is None:
@@ -3896,9 +3958,11 @@ class MysqlDatabase(SADatabase):
             return _MARIADB_DEFAULT_COLLATION
         return _MYSQL_DEFAULT_COLLATION
 
+    @override
     def _model_type_options(self) -> dict[str, typing.Any]:
         return {"collation": self.collation}
 
+    @override
     def _get_database_specific_engine_args(self) -> dict[str, typing.Any]:
         """Supplies additional database-specific arguments to SQLAlchemy Engine.
 
@@ -3922,6 +3986,7 @@ class MysqlDatabase(SADatabase):
             "connect_args": {"charset": self.charset},
         }
 
+    @override
     def _additional_engine_args(self) -> dict[str, typing.Any]:
         """Merge the caller's ``connect_args`` instead of letting them replace.
 
@@ -3938,6 +4003,7 @@ class MysqlDatabase(SADatabase):
         extra_args["connect_args"] = connect_args
         return extra_args
 
+    @override
     def _get_database_specific_session_args(self) -> dict[str, typing.Any]:
         """Set Database specific session parameters.
 
@@ -3952,6 +4018,7 @@ class MysqlDatabase(SADatabase):
         # rolled back with it.
         return {"autoflush": True}
 
+    @override
     def _execute_database_specific_connection_statements(
         self, conn: typing.Any
     ) -> typing.Any:
@@ -4049,6 +4116,7 @@ class IContains(DefaultLookup):
 
     lookup_name = "icontains"
 
+    @override
     def process_target(self) -> typing.Any:
         """Return target in lowercase"""
         assert isinstance(self.target, str)
@@ -4103,6 +4171,7 @@ class In(DefaultLookup):
 
     lookup_name = "in"
 
+    @override
     def process_target(self) -> typing.Any:
         """Ensure target is a list or tuple"""
         assert isinstance(self.target, (list, tuple))
@@ -4133,6 +4202,7 @@ class IsNull(DefaultLookup):
 
     lookup_name = "isnull"
 
+    @override
     def as_expression(self) -> typing.Any:
         source_col = self.process_source()
         return source_col.is_(None) if self.target else source_col.isnot(None)
@@ -4193,6 +4263,7 @@ class MSSQLExact(MSSQLStringLookupMixin, DefaultLookup):
 
     lookup_name = "exact"
 
+    @override
     def as_expression(self) -> typing.Any:
         """Build the expression with case-sensitive collation for string fields only"""
         return self.process_source() == self.process_target()
@@ -4204,6 +4275,7 @@ class MSSQLContains(MSSQLStringLookupMixin, DefaultLookup):
 
     lookup_name = "contains"
 
+    @override
     def as_expression(self) -> typing.Any:
         """Build the contains expression with case-sensitive collation for string fields only"""
         return self.process_source().contains(self.process_target())
@@ -4215,6 +4287,7 @@ class MSSQLStartswith(MSSQLStringLookupMixin, DefaultLookup):
 
     lookup_name = "startswith"
 
+    @override
     def as_expression(self) -> typing.Any:
         """Build the startswith expression with case-sensitive collation for string fields only"""
         return self.process_source().startswith(self.process_target())
@@ -4226,6 +4299,7 @@ class MSSQLEndswith(MSSQLStringLookupMixin, DefaultLookup):
 
     lookup_name = "endswith"
 
+    @override
     def as_expression(self) -> typing.Any:
         """Build the endswith expression with case-sensitive collation for string fields only"""
         return self.process_source().endswith(self.process_target())

@@ -12,6 +12,7 @@ from typing import (
 )
 
 import redis
+from typing_extensions import override
 
 from protean.infra.broker import is_connection_error
 from protean.infra.registry import brokers
@@ -356,6 +357,7 @@ class RedisBroker(
         return self.redis_instance
 
     @property
+    @override
     def capabilities(self) -> BrokerCapabilities:
         """Redis Streams provide ordered messaging with native consumer groups,
         blocking reads, dead-letter queues, partition-per-key streams
@@ -373,6 +375,7 @@ class RedisBroker(
         """Property to access created groups (allows for test monkeypatching)"""
         return self._created_groups_set
 
+    @override
     def publish(self, stream: str, message: dict[str, Any]) -> str:
         """Publish a message to Redis Stream using XADD"""
         serialized_message = {DATA_FIELD: json.dumps(message or {})}
@@ -479,6 +482,7 @@ class RedisBroker(
             return value.decode()
         return str(value)
 
+    @override
     def read(
         self,
         stream: str,
@@ -574,6 +578,7 @@ class RedisBroker(
                     if len(messages) >= limit:
                         break
 
+    @override
     def read_blocking(
         self,
         stream: str,
@@ -658,6 +663,7 @@ class RedisBroker(
             logger.exception("broker.redis.read_blocking_failed")
             return []
 
+    @override
     def read_blocking_streams(
         self,
         streams: Sequence[str],
@@ -761,6 +767,7 @@ class RedisBroker(
                     )
         return result
 
+    @override
     def ack(self, stream: str, message_id: str, consumer_group: str) -> bool:
         """Acknowledge message using Redis Streams XACK
 
@@ -784,6 +791,7 @@ class RedisBroker(
             logger.exception("broker.redis.ack_failed")
             return False
 
+    @override
     def nack(self, stream: str, message_id: str, consumer_group: str) -> bool:
         """Negative acknowledge - message remains in pending list for reprocessing
 
@@ -843,6 +851,7 @@ class RedisBroker(
     # DLQ Management
     # ------------------------------------------------------------------
 
+    @override
     def dlq_list(self, dlq_streams: list[str], limit: int = 100) -> list[DLQEntry]:
         """Return up to ``limit`` entries from ``dlq_streams``, newest failure first."""
         entries: list[DLQEntry] = []
@@ -857,6 +866,7 @@ class RedisBroker(
 
         return newest_failure_first(entries)[:limit]
 
+    @override
     def dlq_get(self, dlq_stream: str, dlq_id: str) -> DLQEntry | None:
         """Return the entry ``dlq_id`` in ``dlq_stream``, or ``None`` if there is none."""
         if not _is_stream_id(dlq_id):
@@ -871,6 +881,7 @@ class RedisBroker(
         redis_id, fields = raw_messages[0]
         return self._parse_dlq_entry(dlq_stream, redis_id, fields)
 
+    @override
     def dlq_replay(self, dlq_stream: str, dlq_id: str, target_stream: str) -> bool:
         """Publish the entry ``dlq_id`` to ``target_stream`` without its
         ``_dlq_metadata``, and delete it."""
@@ -892,6 +903,7 @@ class RedisBroker(
         logger.info(f"Replayed DLQ message '{dlq_id}' to stream '{target_stream}'")
         return True
 
+    @override
     def dlq_replay_all(self, dlq_stream: str, target_stream: str) -> int:
         """Publish every entry in ``dlq_stream`` to ``target_stream`` without its
         ``_dlq_metadata``, and delete it."""
@@ -907,6 +919,7 @@ class RedisBroker(
             replayed += 1
         return replayed
 
+    @override
     def dlq_purge(self, dlq_stream: str) -> int:
         """Delete the stream ``dlq_stream`` and return how many entries it held."""
         # XLEN returns 0 for a stream that does not exist
@@ -925,6 +938,7 @@ class RedisBroker(
 
         return parse_dlq_entry(dlq_stream, self._decode_if_bytes(redis_id), message)
 
+    @override
     def dlq_trim(self, dlq_stream: str, older_than: datetime) -> int:
         """Remove the entries in ``dlq_stream`` added before ``older_than``.
 
@@ -959,6 +973,7 @@ class RedisBroker(
             logger.warning(f"Failed to trim DLQ stream {dlq_stream}: {e}")
             return 0
 
+    @override
     def dlq_depth(self, dlq_stream: str) -> int:
         """Return the number of messages in a DLQ stream."""
         # XLEN returns 0 for a stream that does not exist
@@ -968,6 +983,7 @@ class RedisBroker(
     # Stream Retention
     # ------------------------------------------------------------------
 
+    @override
     def trim(self, stream: str) -> int:
         """Trim ``stream`` to what every consumer group has acknowledged.
 
@@ -1003,6 +1019,7 @@ class RedisBroker(
             )
         return trimmed
 
+    @override
     def create_group(self, stream: str, consumer_group: str) -> None:
         """Create ``consumer_group`` on ``stream`` if it does not exist.
 
@@ -1039,6 +1056,7 @@ class RedisBroker(
                 extra={"group": consumer_group, "stream": stream},
             )
 
+    @override
     def remove_stale_consumers(
         self, stream: str, consumer_group: str, current_consumer: str
     ) -> int:
@@ -1080,6 +1098,7 @@ class RedisBroker(
 
         return removed
 
+    @override
     def reclaim_idle_pending(
         self,
         stream: str,
@@ -1165,6 +1184,7 @@ class RedisBroker(
             },
         )
 
+    @override
     def consumer_groups(self) -> dict[str, ConsumerGroupInfo]:
         """Return each consumer group by name, across the streams it reads.
 
@@ -1283,6 +1303,7 @@ class RedisBroker(
 
         return consumers
 
+    @override
     def ping(self) -> bool:
         """Test basic connectivity to Redis broker"""
         try:
@@ -1359,6 +1380,7 @@ class RedisBroker(
 
         return {"count": len(consumer_groups), "names": sorted(consumer_groups)}
 
+    @override
     def health(self) -> BrokerHealth:
         """Return message counts, consumer groups and Redis server statistics.
 
@@ -1467,6 +1489,7 @@ class RedisBroker(
                 },
             )
 
+    @override
     def reconnect(self) -> bool:
         """Check the connection to Redis and reconnect if it is broken.
 
@@ -1505,6 +1528,7 @@ class RedisBroker(
         )
         return False
 
+    @override
     def get_connection(self) -> "redis.Redis[Any] | None":
         """Return the Redis client, or ``None`` after ``close()``.
 
@@ -1513,6 +1537,7 @@ class RedisBroker(
         """
         return self.redis_instance
 
+    @override
     def close(self) -> None:
         """Close the Redis connection and release resources."""
         try:
@@ -1531,15 +1556,18 @@ class RedisBroker(
         """Return the Redis Set key holding *category*'s live partition keys."""
         return f"{category}{CONSUMER_GROUP_SEPARATOR}{PARTITIONS_INDEX_SUFFIX}"
 
+    @override
     def record_partition(self, category: str, key: str) -> None:
         """Record *key* in ``{category}:__partitions__`` (idempotent SADD)."""
         self._client.sadd(self._partition_index_key(category), key)
 
+    @override
     def partition_keys(self, category: str) -> set[str]:
         """Return the live partition keys recorded for *category*."""
         members = self._client.smembers(self._partition_index_key(category))
         return {self._decode_if_bytes(m) for m in members}
 
+    @override
     def reap_partition(
         self, category: str, key: str, min_idle_ms: int, backfill_suffix: str | None
     ) -> bool:
@@ -1576,6 +1604,7 @@ class RedisBroker(
         }
         self._created_groups_set -= stale
 
+    @override
     def acquire_partition_lease(
         self, lease_key: str, generation_key: str, owner_id: str, ttl_ms: int
     ) -> int | None:
@@ -1587,6 +1616,7 @@ class RedisBroker(
         )
         return int(result) if result is not None else None
 
+    @override
     def renew_partition_lease(
         self, lease_key: str, fence_token: str, ttl_ms: int
     ) -> bool:
@@ -1596,6 +1626,7 @@ class RedisBroker(
         )
         return bool(result)
 
+    @override
     def release_partition_lease(self, lease_key: str, fence_token: str) -> bool:
         """Release a held lease; ``False`` if we no longer hold it."""
         result = self._lua_release_lease(
@@ -1603,6 +1634,7 @@ class RedisBroker(
         )
         return bool(result)
 
+    @override
     def read_partition_fenced(
         self,
         stream: str,
@@ -1645,6 +1677,7 @@ class RedisBroker(
             raise
         return self._parse_fenced_read(result)
 
+    @override
     def ack_partition_fenced(
         self,
         stream: str,
@@ -1664,6 +1697,7 @@ class RedisBroker(
             raise LeaseLostError(f"Lease {lease_key} lost while acking {stream}")
         return acked > 0
 
+    @override
     def reclaim_partition_pending(
         self,
         stream: str,
@@ -1743,6 +1777,7 @@ class RedisBroker(
                 messages.append(BrokerMessage(redis_id_str, message))
         return messages
 
+    @override
     def clear(self) -> None:
         """Clear the broker's configured Redis database for testing"""
         try:

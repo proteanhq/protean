@@ -1,6 +1,8 @@
 from abc import abstractmethod
 from typing import TYPE_CHECKING, Any
 
+from typing_extensions import override
+
 from protean import exceptions
 from protean.exceptions import ValidationError
 from protean.utils.globals import current_domain
@@ -34,6 +36,7 @@ class _ReferenceField(Field):
         self.reference = reference
         super().__init__(**kwargs)
 
+    @override
     def __set__(self, instance: Any, value: Any) -> None:
         """Override `__set__` to update relation field and keep it in sync with the shadow
         attribute's value
@@ -50,6 +53,7 @@ class _ReferenceField(Field):
             # Important to handle None assignment, and interpret it to mean resetting values
             self._reset_values(instance)
 
+    @override
     def __delete__(self, instance: Any) -> None:
         """Nullify values and linkages
 
@@ -58,6 +62,7 @@ class _ReferenceField(Field):
         """
         self._reset_values(instance)
 
+    @override
     def _cast_to_type(self, value: Any) -> Any:
         """Pass through without validation.
 
@@ -66,6 +71,7 @@ class _ReferenceField(Field):
         """
         return value
 
+    @override
     def as_dict(self, value: Any) -> Any:
         """Return JSON-compatible value of self
 
@@ -114,6 +120,7 @@ class Reference(FieldCacheMixin, Field):
     def to_cls(self) -> "str | type":
         return self._to_cls
 
+    @override
     def get_attribute_name(self) -> str:
         """Return formatted attribute name for the shadow field"""
         return self.referenced_as or f"{self.field_name}_{self.linked_attribute}"
@@ -123,6 +130,7 @@ class Reference(FieldCacheMixin, Field):
         Primarily used during Entity initialization to register shadow field"""
         return (self.attribute_name, self.relation)
 
+    @override
     def get_cache_name(self) -> "str | None":
         return self.field_name
 
@@ -171,6 +179,7 @@ class Reference(FieldCacheMixin, Field):
         # Update domain records because we enriched the class structure
         domain._replace_element_by_class(owner_cls)
 
+    @override
     def __get__(self, instance: Any, owner: Any) -> Any:
         """Retrieve associated objects"""
         reference_obj = None
@@ -199,6 +208,7 @@ class Reference(FieldCacheMixin, Field):
         """Fetch referenced aggregate through its repository's public API"""
         return current_domain.repository_for(self.to_cls).find_by(**{key: value})
 
+    @override
     def __set__(self, instance: Any, value: Any) -> None:
         """Override `__set__` to coordinate between relation field and its shadow attribute"""
         value = self._load(value)
@@ -238,6 +248,7 @@ class Reference(FieldCacheMixin, Field):
         else:
             instance.__dict__[self.attribute_name] = value
 
+    @override
     def __delete__(self, instance: Any) -> None:
         self._reset_values(instance)
 
@@ -246,6 +257,7 @@ class Reference(FieldCacheMixin, Field):
         self._set_own_value(instance, None)
         self._set_relation_value(instance, None)
 
+    @override
     def _cast_to_type(self, value: Any) -> Any:
         """Pass through without validation.
 
@@ -254,6 +266,7 @@ class Reference(FieldCacheMixin, Field):
         """
         return value
 
+    @override
     def as_dict(self, value: Any) -> Any:
         """Return JSON-compatible value of self"""
         raise NotImplementedError
@@ -332,6 +345,7 @@ class Association(FieldBase, FieldDescriptorMixin, FieldCacheMixin):
     def _linked_reference(self, owner: type) -> str:
         return underscore(owner.__name__)
 
+    @override
     def __get__(self, instance: Any, owner: Any) -> Any:
         """Retrieve associated objects"""
 
@@ -384,6 +398,7 @@ class Association(FieldBase, FieldDescriptorMixin, FieldCacheMixin):
     def as_dict(self, value: Any) -> Any:
         """Return JSON-compatible value of field"""
 
+    @override
     def __set__(self, instance: Any, value: Any) -> None:
         """Set the value of the association field"""
         # Preserve heirarchy of entities.
@@ -395,6 +410,7 @@ class Association(FieldBase, FieldDescriptorMixin, FieldCacheMixin):
             for item in items:
                 item._set_root_and_owner(instance._root, instance)
 
+    @override
     def __delete__(self, instance: Any) -> None:
         """Cannot pop values for an association"""
         raise exceptions.NotSupportedError(
@@ -402,6 +418,7 @@ class Association(FieldBase, FieldDescriptorMixin, FieldCacheMixin):
             self.field_name,
         )
 
+    @override
     def get_cache_name(self) -> "str | None":
         return self.field_name
 
@@ -426,6 +443,7 @@ class HasOne(Association):
     with at most one instance of a child entity.
     """
 
+    @override
     def __set__(self, instance: Any, value: Any) -> None:
         """Assign the child entity, or remove it by assigning `None`.
 
@@ -471,6 +489,7 @@ class HasOne(Association):
 
         _postcheck_root(instance)
 
+    @override
     def _fetch_objects(self, instance: Any, key: str, value: Any) -> Any:
         """Fetch single linked object"""
         try:
@@ -486,6 +505,7 @@ class HasOne(Association):
         except exceptions.ObjectNotFoundError:
             return None
 
+    @override
     def as_dict(self, value: Any) -> Any:
         """Return JSON-compatible value of self"""
         if value is not None:
@@ -502,6 +522,7 @@ class HasMany(Association):
         **kwargs (Any): Additional keyword arguments to be passed to the base field class.
     """
 
+    @override
     def __set__(self, instance: Any, value: Any) -> None:
         """This supports direct assignment of values to HasMany fields, like:
         `order.items = [item1, item2, item3]`
@@ -659,6 +680,7 @@ class HasMany(Association):
 
         _postcheck_root(instance)
 
+    @override
     def _fetch_objects(self, instance: Any, key: str, value: Any) -> list[Any]:
         """
         Fetch linked entities.
@@ -716,6 +738,7 @@ class HasMany(Association):
 
         return data
 
+    @override
     def as_dict(self, value: Any) -> list[Any]:
         """
         Return JSON-compatible value of self.

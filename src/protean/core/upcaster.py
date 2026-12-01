@@ -16,6 +16,8 @@ import logging
 from abc import abstractmethod
 from typing import Any, ClassVar, Self, TypeVar
 
+from typing_extensions import override
+
 from protean.core.event import BaseEvent
 from protean.exceptions import IncorrectUsageError, NotSupportedError
 from protean.utils import DomainObjects, _derive_element_class
@@ -42,6 +44,7 @@ class BaseUpcaster(Element, OptionsMixin):
 
     element_type: ClassVar[str] = DomainObjects.UPCASTER
 
+    @override
     def __new__(cls, *args: Any, **kwargs: Any) -> Self:
         if cls is BaseUpcaster:
             raise NotSupportedError("BaseUpcaster cannot be instantiated")

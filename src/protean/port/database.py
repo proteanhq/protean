@@ -13,6 +13,8 @@ from dataclasses import dataclass
 from enum import Flag, auto
 from typing import TYPE_CHECKING, Any, ClassVar, Protocol, runtime_checkable
 
+from typing_extensions import override
+
 from protean.exceptions import ConfigurationError, NotSupportedError
 from protean.port.health import PoolStats
 from protean.utils.query import RegisterLookupMixin
@@ -363,6 +365,7 @@ class BaseDatabase(RegisterLookupMixin, DatabasePort):
     DAO, the database model, lookups, registration, and the call flow.
     """
 
+    @override
     def __init_subclass__(cls, **kwargs: Any) -> None:
         """Raise `TypeError` when a subclass names `RawQueryDatabasePort` but
         defines no `raw` of its own."""

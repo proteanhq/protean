@@ -8,7 +8,7 @@
 import logging
 from typing import TYPE_CHECKING, Any, Generic, cast
 
-from typing_extensions import TypeVar
+from typing_extensions import TypeVar, override
 
 from protean.core.queryset import ReadOnlyQuerySet
 from protean.exceptions import NotSupportedError, ObjectNotFoundError
@@ -51,6 +51,7 @@ class ReadView(Generic[_ProjectionT]):
         self._projection_cls = projection_cls
         self._is_cache_backed: bool = bool(projection_cls.meta_.cache)
 
+    @override
     def __repr__(self) -> str:
         backend = "cache" if self._is_cache_backed else "database"
         return f"<ReadView for {self._projection_cls.__name__} ({backend})>"

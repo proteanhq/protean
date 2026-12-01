@@ -39,6 +39,8 @@ import logging
 import time
 from typing import TYPE_CHECKING, Any
 
+from typing_extensions import override
+
 from protean.core.command_handler import BaseCommandHandler
 from protean.core.event_handler import BaseEventHandler
 from protean.port.broker import LeaseLostError
@@ -204,6 +206,7 @@ class PartitionedStreamSubscription(StreamSubscription):
     # Lifecycle
     # ------------------------------------------------------------------
 
+    @override
     async def initialize(self) -> None:
         """Bind the broker; partition groups are created lazily per partition.
 
@@ -228,6 +231,7 @@ class PartitionedStreamSubscription(StreamSubscription):
             },
         )
 
+    @override
     async def poll(self) -> None:
         """Discovery + heartbeat loop.
 
@@ -266,6 +270,7 @@ class PartitionedStreamSubscription(StreamSubscription):
                 backoff = min(2 ** (consecutive_errors - 1), 30)
                 await asyncio.sleep(backoff)
 
+    @override
     async def cleanup(self) -> None:
         """Cancel worker tasks and release held leases on shutdown."""
         for owned in list(self._owned.values()):

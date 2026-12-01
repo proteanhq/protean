@@ -11,6 +11,8 @@ from enum import Enum, StrEnum
 from typing import TYPE_CHECKING, Any, NamedTuple
 from uuid import uuid4
 
+from typing_extensions import override
+
 from protean.core.command_handler import BaseCommandHandler
 from protean.core.event_handler import BaseEventHandler
 from protean.exceptions import ConfigurationError
@@ -625,6 +627,7 @@ class EventStoreSubscription(BaseSubscription):
             tick_interval=config.tick_interval,
         )
 
+    @override
     async def initialize(self) -> None:
         """
         Perform event store specific initialization.
@@ -781,6 +784,7 @@ class EventStoreSubscription(BaseSubscription):
         logger.debug(f"Filtered {len(filtered_messages)} out of {len(messages)}")
         return filtered_messages
 
+    @override
     async def tick(self) -> bool:
         """Process one batch, then step the cursor over any abandoned ``$all`` gaps.
 
@@ -887,10 +891,12 @@ class EventStoreSubscription(BaseSubscription):
             self._backoff = self._build_backoff(warn=False)
         return self._backoff
 
+    @override
     def _next_tick_wait(self) -> float:
         """Wait the idle backoff's current value before the next tick."""
         return self._synced_backoff().current
 
+    @override
     async def get_next_batch_of_messages(self) -> list[Message]:
         """
         Get the next batch of messages to process.
@@ -1005,6 +1011,7 @@ class EventStoreSubscription(BaseSubscription):
 
         return [message for position, message in positioned if position <= safe]
 
+    @override
     async def process_batch(self, messages: list[Message]) -> int:
         """Process a batch of messages in order, advancing the read position past each.
 
@@ -1399,6 +1406,7 @@ class EventStoreSubscription(BaseSubscription):
         self._last_recovery_time = now
         return await self.run_recovery_pass()
 
+    @override
     async def poll(self) -> None:
         """
         Polling loop for processing messages.
@@ -1453,6 +1461,7 @@ class EventStoreSubscription(BaseSubscription):
                 backoff = min(2 ** (consecutive_errors - 1), 30)
                 await asyncio.sleep(backoff)
 
+    @override
     async def cleanup(self) -> None:
         """
         Perform cleanup tasks during shutdown.

@@ -84,6 +84,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 from uuid import UUID
 
+from typing_extensions import override
+
 from protean._deprecation import warn_from_registry
 from protean.core.process_manager import (
     BaseProcessManager,
@@ -268,6 +270,7 @@ class EventLog:
     def __iter__(self) -> Iterator[Any]:
         return iter(self._events)
 
+    @override
     def __repr__(self) -> str:
         type_names = [type(e).__name__ for e in self._events]
         return f"EventLog({type_names})"
@@ -459,6 +462,7 @@ class AggregateResult:
             f"Did you call .process() first?"
         )
 
+    @override
     def __repr__(self) -> str:
         status = (
             "accepted" if self.accepted else "rejected" if self.rejected else "pending"
@@ -626,6 +630,7 @@ class ProcessResult:
         """
         return not self.succeeded
 
+    @override
     def __repr__(self) -> str:
         status = "failed" if self.failed else "succeeded"
         return f"<ProcessResult {status} events={len(self._events)}>"
@@ -869,6 +874,7 @@ class EventSequence:
             correlation_value=identifier_value,
         )
 
+    @override
     def __repr__(self) -> str:
         type_names = [type(e).__name__ for e in self._events]
         return f"EventSequence({type_names})"
@@ -1010,6 +1016,7 @@ class ProcessManagerResult:
             f"Process manager not found. Did any start event match?"
         )
 
+    @override
     def __repr__(self) -> str:
         pm_name = self._pm_cls.__name__
         if self.not_started:
@@ -1096,6 +1103,7 @@ class ProjectionResult:
             f"Projection not found."
         )
 
+    @override
     def __repr__(self) -> str:
         status = "found" if self.found else "not_found"
         proj_name = self._projection_cls.__name__

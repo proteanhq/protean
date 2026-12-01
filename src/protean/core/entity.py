@@ -28,6 +28,7 @@ from pydantic import BaseModel, BeforeValidator, ConfigDict, PrivateAttr
 from pydantic import Field as PydanticField
 from pydantic import ValidationError as PydanticValidationError
 from pydantic.fields import FieldInfo
+from typing_extensions import override
 
 from protean.exceptions import (
     ConfigurationError,
@@ -381,6 +382,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin):
     # reserved name into no-ops.
     _replaying: bool = PrivateAttr(default=False)
 
+    @override
     def __new__(cls, *args: Any, **kwargs: Any) -> Self:
         if cls is BaseEntity:
             raise NotSupportedError("BaseEntity cannot be instantiated")
@@ -402,6 +404,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin):
 
     _renamed_options: ClassVar[Mapping[str, str]] = {"provider": "database"}
 
+    @override
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
 
@@ -481,6 +484,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin):
             _inject_auto_id(cls, own_annots)
 
     @classmethod
+    @override
     def __pydantic_init_subclass__(cls, **kwargs: Any) -> None:
         """Called by Pydantic AFTER model_fields are fully populated."""
         super().__pydantic_init_subclass__(**kwargs)
@@ -620,6 +624,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin):
         if collected_errors:
             raise ValidationError(collected_errors, codes=collected_codes)
 
+    @override
     def model_post_init(self, context: Any, /) -> None:
         if self.meta_.abstract is True:
             raise NotSupportedError(
@@ -961,6 +966,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin):
         with _undo_on_failure(snapshots):
             operation(self, items)
 
+    @override
     def __setattr__(self, name: str, value: Any) -> None:
         # During event replay only, drop an assignment to a reserved (removed)
         # field name. A retained ``@apply`` handler for a retired event can
@@ -1045,6 +1051,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin):
     # ------------------------------------------------------------------
     # Identity-based equality
     # ------------------------------------------------------------------
+    @override
     def __eq__(self, other: object) -> bool:
         if type(other) is not type(self):
             return False
@@ -1055,6 +1062,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin):
 
         return bool(getattr(self, id_field_name) == getattr(other, id_field_name))
 
+    @override
     def __hash__(self) -> int:
         id_field_name = getattr(self.__class__, _ID_FIELD_NAME, None)
         if id_field_name is None:
@@ -1128,6 +1136,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin):
     def state_(self, value: _EntityState) -> None:
         self._state = value
 
+    @override
     def __deepcopy__(self, memo: dict[int, Any] | None = None) -> "BaseEntity":
         """Deep copy that handles circular _root/_owner references.
 
@@ -1173,9 +1182,11 @@ class BaseEntity(Element, BaseModel, OptionsMixin):
 
         return new_obj
 
+    @override
     def __repr__(self) -> str:
         return f"<{self.__class__.__name__}: {self}>"
 
+    @override
     def __str__(self) -> str:
         id_field_name = getattr(self.__class__, _ID_FIELD_NAME, None)
         if id_field_name:

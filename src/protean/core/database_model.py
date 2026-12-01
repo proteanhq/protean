@@ -2,6 +2,8 @@ from abc import abstractmethod
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, ClassVar, Self, TypeVar, cast
 
+from typing_extensions import override
+
 from protean.core.queryset import Record
 from protean.exceptions import IncorrectUsageError, NotSupportedError
 from protean.fields.resolved import serialize_custom_value
@@ -45,6 +47,7 @@ class BaseDatabaseModel(Element, OptionsMixin):
 
     element_type = DomainObjects.DATABASE_MODEL
 
+    @override
     def __new__(cls, *args: Any, **kwargs: Any) -> Self:
         if cls is BaseDatabaseModel:
             raise NotSupportedError("BaseDatabaseModel cannot be instantiated")

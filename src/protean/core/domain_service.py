@@ -5,6 +5,8 @@ from collections.abc import Callable
 from functools import wraps
 from typing import TYPE_CHECKING, Any, ClassVar, Self, TypeVar, cast
 
+from typing_extensions import override
+
 from protean.core.aggregate import BaseAggregate
 from protean.core.entity import _invariant_code
 from protean.exceptions import IncorrectUsageError, NotSupportedError, ValidationError
@@ -55,6 +57,7 @@ class BaseDomainService(Element, OptionsMixin):
         # ("pre"/"post") → {method_name: method}.
         _invariants: ClassVar[defaultdict[str, dict[str, Callable[..., Any]]]]
 
+    @override
     def __new__(cls, *args: Any, **kwargs: Any) -> Self:
         if cls is BaseDomainService:
             raise NotSupportedError("BaseDomainService cannot be instantiated")
@@ -65,6 +68,7 @@ class BaseDomainService(Element, OptionsMixin):
         ("suppress_checks", ()),
     ]
 
+    @override
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
 

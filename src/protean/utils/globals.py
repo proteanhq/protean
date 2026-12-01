@@ -9,6 +9,8 @@ from datetime import UTC, datetime
 from functools import partial
 from typing import TYPE_CHECKING, Any, Generic, TypeVar, cast
 
+from typing_extensions import override
+
 if TYPE_CHECKING:
     from protean import Domain, UnitOfWork
     from protean.domain.context import DomainContext
@@ -44,6 +46,7 @@ class _NoDomainContextError(AttributeError):
             name=name,
         )
 
+    @override
     def __reduce__(self) -> tuple[type["_NoDomainContextError"], tuple[str]]:
         # The default rebuilds the error from ``args``, which holds the
         # finished message, so a pickle or copy would wrap it twice.
@@ -133,6 +136,7 @@ class _ContextLocalProxy(Generic[_T]):
         return obj
 
     @property  # type: ignore[misc]
+    @override
     def __class__(self) -> type:  # pyright: ignore[reportIncompatibleMethodOverride]
         # ``object.__class__`` is a read/write property; overriding it read-only
         # is deliberate (the proxy reports the wrapped type for ``isinstance``),
@@ -156,9 +160,11 @@ class _ContextLocalProxy(Generic[_T]):
             return getattr(obj, name)
         return getattr(self._get_object_or_raise(name), name)
 
+    @override
     def __setattr__(self, name: str, value: Any) -> None:
         setattr(self._get_object_or_raise(name), name, value)
 
+    @override
     def __delattr__(self, name: str) -> None:
         delattr(self._get_object_or_raise(name), name)
 
@@ -166,30 +172,35 @@ class _ContextLocalProxy(Generic[_T]):
         obj = self._get_current_object()
         return bool(obj) if obj is not None else False
 
+    @override
     def __repr__(self) -> str:
         obj = self._get_current_object()
         if obj is None:
             return repr(None)
         return repr(obj)
 
+    @override
     def __str__(self) -> str:
         obj = self._get_current_object()
         if obj is None:
             return "None"
         return str(obj)
 
+    @override
     def __eq__(self, other: object) -> bool:
         obj = self._get_current_object()
         if obj is None:
             return other is None
         return bool(obj == other)
 
+    @override
     def __hash__(self) -> int:
         obj = self._get_current_object()
         if obj is None:
             return hash(None)
         return hash(obj)
 
+    @override
     def __dir__(self) -> list[str]:
         obj = self._get_current_object()
         return list(dir(obj))

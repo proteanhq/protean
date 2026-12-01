@@ -3,6 +3,8 @@ from collections.abc import Iterator, Mapping
 from functools import lru_cache
 from typing import TYPE_CHECKING, Any, ClassVar, Self, TypeVar, cast
 
+from typing_extensions import override
+
 from protean.core.aggregate import BaseAggregate
 from protean.core.unit_of_work import UnitOfWork
 from protean.domain.context import has_domain_context
@@ -58,6 +60,7 @@ class BaseRepository(Element, OptionsMixin):
 
     _renamed_options: ClassVar[Mapping[str, str]] = {"database": "database_type"}
 
+    @override
     def __new__(cls, *args: Any, **kwargs: Any) -> Self:
         # Prevent instantiation of `BaseRepository itself`
         if cls is BaseRepository:

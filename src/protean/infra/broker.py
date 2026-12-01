@@ -9,6 +9,8 @@ from collections.abc import Callable, Iterator, Sequence
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, TypeVar, cast
 
+from typing_extensions import override
+
 from protean.core.subscriber import BaseSubscriber
 from protean.exceptions import ConfigurationError, NotSupportedError, ValidationError
 from protean.infra.registry import brokers as broker_registry
@@ -624,18 +626,23 @@ class Brokers(collections.abc.MutableMapping[str, Broker]):
         self.domain = domain
         self._brokers: dict[str, Broker] = {}
 
+    @override
     def __getitem__(self, key: str) -> Broker:
         return self._brokers[key]
 
+    @override
     def __iter__(self) -> Iterator[str]:
         return iter(self._brokers)
 
+    @override
     def __len__(self) -> int:
         return len(self._brokers)
 
+    @override
     def __setitem__(self, key: str, value: Broker) -> None:
         self._brokers[key] = value
 
+    @override
     def __delitem__(self, key: str) -> None:
         del self._brokers[key]
 

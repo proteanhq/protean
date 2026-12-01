@@ -3,6 +3,8 @@ from abc import abstractmethod
 from collections.abc import Mapping
 from typing import Any, ClassVar, Self, TypeVar
 
+from typing_extensions import override
+
 from protean.exceptions import IncorrectUsageError, NotSupportedError
 from protean.utils import DomainObjects, _derive_element_class
 from protean.utils.container import Element, OptionsMixin
@@ -30,6 +32,7 @@ class BaseSubscriber(Element, OptionsMixin):
 
     element_type = DomainObjects.SUBSCRIBER
 
+    @override
     def __new__(cls, *args: Any, **kwargs: Any) -> Self:
         if cls is BaseSubscriber:
             raise NotSupportedError("BaseSubscriber cannot be instantiated")

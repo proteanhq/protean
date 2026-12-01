@@ -11,6 +11,8 @@ import math
 from collections.abc import Iterator, MutableMapping
 from typing import TYPE_CHECKING, Any, cast
 
+from typing_extensions import override
+
 from protean.exceptions import ConfigurationError, NotSupportedError
 from protean.infra.registry import caches as cache_registry
 from protean.port.cache import (
@@ -438,23 +440,28 @@ class Caches(MutableMapping[str, Cache]):
         self.domain = domain
         self._caches: dict[str, Cache] | None = None
 
+    @override
     def __getitem__(self, key: str) -> Cache:
         if not self._caches:
             raise KeyError(key)
         return self._caches[key]
 
+    @override
     def __iter__(self) -> Iterator[str]:
         return iter(self._caches) if self._caches else iter({})
 
+    @override
     def __len__(self) -> int:
         return len(self._caches) if self._caches else 0
 
+    @override
     def __setitem__(self, key: str, value: Cache) -> None:
         if self._caches is None:
             self._caches = {}
 
         self._caches[key] = value
 
+    @override
     def __delitem__(self, key: str) -> None:
         if not self._caches:
             raise KeyError(key)

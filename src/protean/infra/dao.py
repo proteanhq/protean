@@ -25,6 +25,8 @@ from contextlib import contextmanager
 from functools import partial
 from typing import TYPE_CHECKING, Any, cast
 
+from typing_extensions import override
+
 from protean._deprecation import deprecated_from_registry
 from protean.core.aggregate import BaseAggregate
 from protean.core.entity import BaseEntity
@@ -413,6 +415,7 @@ class DAO:
         #: active Unit of Work.
         self._outside_uow = False
 
+    @override
     def __repr__(self) -> str:
         return f"DAO <{self.entity_cls.__name__}> over {self._adapter!r}"
 

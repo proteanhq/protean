@@ -7,6 +7,8 @@ from fnmatch import fnmatchcase
 from threading import RLock
 from typing import TYPE_CHECKING, Any
 
+from typing_extensions import override
+
 from protean.infra.registry import caches
 from protean.port.cache import (
     CacheCapabilities,
@@ -28,6 +30,7 @@ class TTLDict(collections.abc.MutableMapping[str, Any]):
         self._lock = RLock()
         self.update(*args, **kwargs)
 
+    @override
     def __repr__(self) -> str:
         return (
             f"<TTLDict@{id(self):#08x}; ttl={self._default_ttl!r}, v={self._values!r};>"
@@ -102,18 +105,21 @@ class TTLDict(collections.abc.MutableMapping[str, Any]):
                 self.__delitem__(key)
             return expired
 
+    @override
     def __len__(self) -> int:
         with self._lock:
             for key in list(self._values.keys()):
                 self.is_expired(key, remove=True)
             return len(self._values)
 
+    @override
     def __iter__(self) -> Iterator[str]:
         with self._lock:
             for key in self._values:
                 if not self.is_expired(key):
                     yield key
 
+    @override
     def __setitem__(self, key: str, value: Any) -> None:
         with self._lock:
             expire: float | None
@@ -123,10 +129,12 @@ class TTLDict(collections.abc.MutableMapping[str, Any]):
                 expire = time.time() + self._default_ttl
             self._values[key] = (expire, value)
 
+    @override
     def __delitem__(self, key: str) -> None:
         with self._lock:
             del self._values[key]
 
+    @override
     def __getitem__(self, key: str) -> Any:
         with self._lock:
             self.is_expired(key, remove=True)
@@ -143,26 +151,32 @@ class MemoryCache(CacheTTLPort, CachePatternPort):
         self._db = TTLDict(None)
 
     @property
+    @override
     def capabilities(self) -> CacheCapabilities:
         """Entries live in a `TTLDict` inside this adapter instance, so a
         second adapter sees none of them and a new adapter starts empty."""
         return CacheCapabilities.LOCAL
 
+    @override
     def ping(self) -> bool:
         """Always returns True for memory cache"""
         return True
 
+    @override
     def health(self) -> CacheHealth:
         """The memory cache has no connection pool."""
         return CacheHealth(pool=None)
 
+    @override
     def get_connection(self) -> object:
         """The dict that backs this cache."""
         return self._db._values
 
+    @override
     def clear(self) -> None:
         self._db.clear()
 
+    @override
     def get(self, key: str) -> CacheEntry | None:
         # Copy on the way in and out, so a caller that changes a dict it
         # passed to `put` or got from `get` does not change the stored entry.
@@ -170,15 +184,19 @@ class MemoryCache(CacheTTLPort, CachePatternPort):
         value: CacheEntry | None = self._db.get(key)
         return None if value is None else copy.deepcopy(value)
 
+    @override
     def put(self, key: str, value: CacheEntry, ttl: float | None) -> None:
         self._db.put(key, copy.deepcopy(value), ttl)
 
+    @override
     def delete(self, key: str) -> None:
         self._db.pop(key, None)
 
+    @override
     def set_ttl(self, key: str, ttl: float) -> None:
         self._db.set_ttl(key, ttl)
 
+    @override
     def get_ttl(self, key: str) -> float | None:
         # A never-added key and an expired-but-not-yet-evicted key both answer
         # `None`, matching how `get` already treats them. The check and the read
@@ -194,12 +212,15 @@ class MemoryCache(CacheTTLPort, CachePatternPort):
         key_list = list(self._db.keys())
         return [key for key in key_list if fnmatchcase(key, pattern)]
 
+    @override
     def keys_matching(self, pattern: str) -> list[str]:
         return sorted(self._matching(pattern))
 
+    @override
     def count_matching(self, pattern: str) -> int:
         return len(self._matching(pattern))
 
+    @override
     def delete_matching(self, pattern: str) -> None:
         # A key can expire between the scan and this delete, so use `pop` with
         # a default.

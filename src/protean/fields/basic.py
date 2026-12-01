@@ -4,6 +4,8 @@ import datetime
 from collections.abc import Callable
 from typing import Any, ClassVar, cast
 
+from typing_extensions import override
+
 from protean._deprecation import warn_from_registry
 from protean.exceptions import ValidationError
 from protean.fields import Field
@@ -67,6 +69,7 @@ class ValueObjectList(Field):
 
         super().__init__(**kwargs)
 
+    @override
     def _cast_to_type(self, value: Any) -> Any:
         """Raise errors if the value is not a list, or
         the items in the list are not of the right data type.
@@ -93,6 +96,7 @@ class ValueObjectList(Field):
             self.fail("invalid_content", value=value)
         return new_value
 
+    @override
     def as_dict(self, value: Any) -> Any:
         """Return JSON-compatible value of self"""
         if isinstance(self.content_type, ValueObject):
@@ -113,10 +117,12 @@ class Method(Field):
         self.method_name = method_name
         super().__init__(**kwargs)
 
+    @override
     def _cast_to_type(self, value: Any) -> Any:
         """Perform no validation for Method fields. Return the value as is"""
         return value
 
+    @override
     def as_dict(self, value: Any) -> Any:
         """Return JSON-compatible value of self"""
         return value
@@ -131,14 +137,17 @@ class Nested(Field):
         self.many = many
         super().__init__(**kwargs)
 
+    @override
     def _cast_to_type(self, value: Any) -> Any:
         """Perform no validation for Nested fields. Return the value as is"""
         return value
 
+    @override
     def as_dict(self, value: Any) -> Any:
         """Return JSON-compatible value of self"""
         return value
 
+    @override
     def __repr__(self) -> str:
         values = []
         if self.schema_name:

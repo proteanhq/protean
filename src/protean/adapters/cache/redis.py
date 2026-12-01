@@ -5,6 +5,7 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
 import redis
+from typing_extensions import override
 
 from protean.port.cache import (
     CacheCapabilities,
@@ -74,6 +75,7 @@ class RedisCache(CacheTTLPort, CachePatternPort):
             raise RuntimeError(f"Redis cache {self.name} connection is closed")
         return self.r
 
+    @override
     def close(self) -> None:
         """Close the Redis connection and release resources."""
         try:
@@ -85,22 +87,27 @@ class RedisCache(CacheTTLPort, CachePatternPort):
             logger.exception("Error closing Redis cache %s", self.name)
 
     @property
+    @override
     def capabilities(self) -> CacheCapabilities:
         """Entries live in the Redis server, so every adapter built from the
         same `URI` sees them, and they outlast the adapter that wrote them."""
         return CacheCapabilities.DISTRIBUTED
 
+    @override
     def ping(self) -> bool:
         return bool(self._client.ping())
 
+    @override
     def get_connection(self) -> "redis.Redis[Any]":
         return self._client
 
+    @override
     def health(self) -> CacheHealth:
         """redis-py exposes no public counters for its connection pool, so the
         record carries no pool."""
         return CacheHealth(pool=None)
 
+    @override
     def get(self, key: str) -> CacheEntry | None:
         value = self._client.get(key)
         if value is None:
@@ -108,6 +115,7 @@ class RedisCache(CacheTTLPort, CachePatternPort):
         entry: CacheEntry = json.loads(value)
         return entry
 
+    @override
     def put(self, key: str, value: CacheEntry, ttl: float | None) -> None:
         payload = json.dumps(value)
         if ttl is None:
@@ -119,9 +127,11 @@ class RedisCache(CacheTTLPort, CachePatternPort):
             key, _milliseconds(ttl), payload
         )
 
+    @override
     def delete(self, key: str) -> None:
         self._client.delete(key)
 
+    @override
     def keys_matching(self, pattern: str) -> list[str]:
         # `SCAN` can return the same key more than once during a full iteration
         # (rehashing, concurrent writes), so dedupe before sorting.
@@ -138,11 +148,13 @@ class RedisCache(CacheTTLPort, CachePatternPort):
             key.decode("utf-8") if isinstance(key, bytes) else key for key in raw_keys
         ]
 
+    @override
     def count_matching(self, pattern: str) -> int:
         # `SCAN` can return the same key more than once, so dedupe before
         # counting, or `count_matching` would disagree with `keys_matching`.
         return len(set(self._client.scan_iter(match=pattern)))
 
+    @override
     def delete_matching(self, pattern: str) -> None:
         # `scan_iter` yields `bytes`, or `str` when the `URI` sets
         # `decode_responses`. `delete()` takes either directly.
@@ -157,6 +169,7 @@ class RedisCache(CacheTTLPort, CachePatternPort):
         if batch:
             self._client.delete(*batch)
 
+    @override
     def clear(self) -> None:
         """Remove every key in the configured Redis database with `FLUSHDB`.
 
@@ -165,9 +178,11 @@ class RedisCache(CacheTTLPort, CachePatternPort):
         """
         self._client.flushdb()
 
+    @override
     def set_ttl(self, key: str, ttl: float) -> None:
         self._client.pexpire(key, _milliseconds(ttl))
 
+    @override
     def get_ttl(self, key: str) -> float | None:
         # `PTTL` answers milliseconds. Every other TTL on this port is seconds
         # (`put`, `set_ttl`), and the memory cache returns seconds here too, so

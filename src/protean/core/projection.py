@@ -8,6 +8,7 @@ from typing import Any, ClassVar, Self, TypeVar, cast
 
 from pydantic import BaseModel, ConfigDict, PrivateAttr
 from pydantic import ValidationError as PydanticValidationError
+from typing_extensions import override
 
 from protean.core.entity import (
     _add_missing_required_errors,
@@ -127,6 +128,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin):
     _initialized: bool = PrivateAttr(default=False)
     _state: _EntityState = PrivateAttr(default_factory=_EntityState)
 
+    @override
     def __new__(cls, *args: Any, **kwargs: Any) -> Self:
         if cls is BaseProjection:
             raise NotSupportedError("BaseProjection cannot be instantiated")
@@ -152,6 +154,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin):
 
     _renamed_options: ClassVar[Mapping[str, str]] = {"provider": "database"}
 
+    @override
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
         # Set empty __container_fields__ as placeholder
@@ -208,6 +211,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin):
                 )
 
     @classmethod
+    @override
     def __pydantic_init_subclass__(cls, **kwargs: Any) -> None:
         """Called by Pydantic AFTER model_fields are fully populated."""
         super().__pydantic_init_subclass__(**kwargs)
@@ -312,6 +316,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin):
         if collected_errors:
             raise ValidationError(collected_errors, codes=collected_codes)
 
+    @override
     def model_post_init(self, context: Any, /) -> None:
         # Pop init context from the thread-local stack (pushed by __init__)
         ctx = _pop_init_context(_projection_init_context)
@@ -339,6 +344,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin):
     # ------------------------------------------------------------------
     # Mutation with Pydantic error conversion + state tracking
     # ------------------------------------------------------------------
+    @override
     def __setattr__(self, name: str, value: Any) -> None:
         if name in self.__class__.model_fields and getattr(self, "_initialized", False):
             # Prevent mutation of identifier fields once set
@@ -370,6 +376,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin):
     # ------------------------------------------------------------------
     # Identity-based equality
     # ------------------------------------------------------------------
+    @override
     def __eq__(self, other: object) -> bool:
         if type(other) is not type(self):
             return False
@@ -380,6 +387,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin):
 
         return bool(getattr(self, id_field_name) == getattr(other, id_field_name))
 
+    @override
     def __hash__(self) -> int:
         id_field_name = getattr(self.__class__, _ID_FIELD_NAME, None)
         if id_field_name is None:
@@ -410,9 +418,11 @@ class BaseProjection(Element, BaseModel, OptionsMixin):
     def state_(self, value: _EntityState) -> None:
         self._state = value
 
+    @override
     def __repr__(self) -> str:
         return f"<{self.__class__.__name__}: {self}>"
 
+    @override
     def __str__(self) -> str:
         return "{} object ({})".format(
             self.__class__.__name__,

@@ -5,6 +5,8 @@ from abc import ABCMeta, abstractmethod
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any, ClassVar
 
+from typing_extensions import override
+
 from protean import exceptions
 from protean.fields.mixins import FieldDescriptorMixin
 from protean.utils import _normalize_deprecated
@@ -172,6 +174,7 @@ class Field(FieldBase, FieldDescriptorMixin, metaclass=ABCMeta):
                     values.append(f"default={self.default}")
         return values
 
+    @override
     def __repr__(self) -> str:
         return (
             f"{self.__class__.__name__}("
@@ -179,10 +182,12 @@ class Field(FieldBase, FieldDescriptorMixin, metaclass=ABCMeta):
             + ")"
         )
 
+    @override
     def __get__(self, instance: Any, owner: Any) -> Any:
         if hasattr(instance, "__dict__"):
             return instance.__dict__.get(self.field_name)
 
+    @override
     def __set__(self, instance: Any, value: Any) -> None:
         value = self._load(value)
 
@@ -208,6 +213,7 @@ class Field(FieldBase, FieldDescriptorMixin, metaclass=ABCMeta):
         if hasattr(instance, "state_"):
             instance.state_.mark_changed()
 
+    @override
     def __delete__(self, instance: Any) -> None:
         instance.__dict__.pop(self.field_name, None)
 

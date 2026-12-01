@@ -7,6 +7,8 @@ import logging
 from collections.abc import Iterator
 from typing import TYPE_CHECKING, Any, ClassVar, TypeVar, cast
 
+from typing_extensions import override
+
 if TYPE_CHECKING:
     from protean.port.dao import LookupPort
 
@@ -156,12 +158,15 @@ class F:
     def __init__(self, name: str) -> None:
         self.name = name
 
+    @override
     def __repr__(self) -> str:
         return f"F({self.name!r})"
 
+    @override
     def __eq__(self, other: object) -> bool:
         return isinstance(other, F) and self.name == other.name
 
+    @override
     def __hash__(self) -> int:
         return hash(("F", self.name))
 
@@ -211,10 +216,12 @@ class Node:
         obj.__class__ = cls
         return obj
 
+    @override
     def __str__(self) -> str:
         template = "(NOT (%s: %s))" if self.negated else "(%s: %s)"
         return template % (self.connector, ", ".join(str(c) for c in self.children))
 
+    @override
     def __repr__(self) -> str:
         return f"<{self.__class__.__name__}: {self}>"
 
@@ -236,6 +243,7 @@ class Node:
         """Return True if 'other' is a direct child of this instance."""
         return other in self.children
 
+    @override
     def __eq__(self, other: object) -> bool:
         # Return NotImplemented (not AttributeError) for unrelated objects so
         # ``==`` falls back to identity and defensive equality checks stay safe.

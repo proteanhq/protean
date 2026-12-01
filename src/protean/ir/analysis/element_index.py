@@ -108,6 +108,8 @@ from enum import StrEnum
 from types import CodeType
 from typing import TYPE_CHECKING, Any
 
+from typing_extensions import override
+
 from protean.ir.analysis.source_provider import SourceProvider
 from protean.utils import DomainObjects
 
@@ -152,6 +154,7 @@ class MethodEntry:
     #: Decorators that do not reduce to a plain name are absent.
     decorators: tuple[str, ...]
 
+    @override
     def __repr__(self) -> str:
         return f"<MethodEntry {self.name} line {self.node.lineno}>"
 
@@ -179,6 +182,7 @@ class ClassEntry:
         """The method called ``name``, or ``None``."""
         return self._methods.get(name)
 
+    @override
     def __repr__(self) -> str:
         return f"<ClassEntry {self.module}:{self.qualname}>"
 

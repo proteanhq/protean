@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, TypeVar, cast
 
 from pydantic import Field as PydanticField
 from pydantic import PrivateAttr
+from typing_extensions import override
 
 from protean._deprecation import (
     external_stacklevel,
@@ -204,6 +205,7 @@ class BaseAggregate(BaseEntity):
         # checkers see the attribute.
         _fact_event_cls: ClassVar[type[BaseEvent]]
 
+    @override
     def __new__(cls, *args: Any, **kwargs: Any) -> typing.Self:
         if cls is BaseAggregate:
             raise NotSupportedError("BaseAggregate cannot be instantiated")
@@ -232,6 +234,7 @@ class BaseAggregate(BaseEntity):
 
     _renamed_options: ClassVar[Mapping[str, str]] = {"provider": "database"}
 
+    @override
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
 
@@ -240,6 +243,7 @@ class BaseAggregate(BaseEntity):
         cls._events_cls_map = {}
 
     @classmethod
+    @override
     def __pydantic_init_subclass__(cls, **kwargs: Any) -> None:
         """Called by Pydantic AFTER model_fields are fully populated.
 
@@ -277,6 +281,7 @@ class BaseAggregate(BaseEntity):
         # Increment version and set next version
         self._next_version = self._version + 1
 
+    @override
     def raise_(self, event: Any) -> None:
         """Raise a domain event on this aggregate.
 
@@ -1097,6 +1102,7 @@ class _pre_persist_change(atomic_change):
         self._writes_only = writes_only
         self._defer_checks = defer_checks
 
+    @override
     def _take_snapshots(self) -> list[_EntitySnapshot]:
         if self._writes_only is None:
             return super()._take_snapshots()
@@ -1105,6 +1111,7 @@ class _pre_persist_change(atomic_change):
             snapshots.append(_snapshot_entity(self._writes_only))
         return snapshots
 
+    @override
     def __exit__(
         self,
         exc_type: type[BaseException] | None,

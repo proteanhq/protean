@@ -32,6 +32,7 @@ from pydantic import AfterValidator, BaseModel, BeforeValidator
 from pydantic import Field as PydanticField
 from pydantic.fields import FieldInfo
 from pydantic_core import TzInfo
+from typing_extensions import override
 
 from protean._deprecation import warn_from_registry
 from protean.exceptions import ConfigurationError, IncorrectUsageError
@@ -118,6 +119,7 @@ class _TypeMatcher:
     def __init__(self, expected_type: type[Any]) -> None:
         self.expected_type = expected_type
 
+    @override
     def __eq__(self, other: object) -> bool:
         return isinstance(other, self.expected_type)
 
