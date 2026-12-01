@@ -393,8 +393,8 @@ Because of this sort, the rebuild processes a `Registered` event from the
 ### Error handling during replay
 
 - **Unhandled event types**: Events whose type has no `@on` handler in the
-  projector are silently skipped (the `_handlers` defaultdict returns an empty
-  set).
+  projector are skipped without an error. The projector's handler map has no
+  entry for the event's type, so no method runs.
 - **Unresolvable event types**: Events that cannot be converted to a domain
   object (deprecated types without upcaster chains) raise `ConfigurationError`,
   which is caught, logged as a warning, and counted as `events_skipped`.

@@ -53,14 +53,10 @@ def test_that_multiple_handlers_can_be_recorded_against_command_handler(test_dom
     test_domain.register(UserCommandHandlers, part_of=User)
     test_domain.init(traverse=False)
 
-    assert len(UserCommandHandlers._handlers) == 2
-    assert all(
-        handle_name in UserCommandHandlers._handlers
-        for handle_name in [
-            Register.__type__,
-            ChangeAddress.__type__,
-        ]
-    )
+    assert set(UserCommandHandlers._handlers) == {
+        Register.__type__,
+        ChangeAddress.__type__,
+    }
 
     assert len(UserCommandHandlers._handlers[Register.__type__]) == 1
     assert len(UserCommandHandlers._handlers[ChangeAddress.__type__]) == 1

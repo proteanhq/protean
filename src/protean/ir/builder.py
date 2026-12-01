@@ -1437,8 +1437,7 @@ class IRBuilder:
         handlers = getattr(cls, "_handlers", {})
         result: dict[str, list[str]] = {}
         for type_key, methods in sorted(handlers.items()):
-            if methods:
-                result[type_key] = sorted(m.__name__ for m in methods)
+            result[type_key] = sorted(m.__name__ for m in methods)
         return result
 
     def _extract_subscription(self, cls: type[_ElementCls]) -> dict[str, Any]:
@@ -1881,18 +1880,17 @@ class IRBuilder:
         handlers = getattr(cls, "_handlers", {})
         pm_handlers: dict[str, Any] = {}
         for type_key, methods in sorted(handlers.items()):
-            if methods:
-                method_entry: dict[str, Any] = {}
-                first_method = next(iter(methods))
-                correlate = getattr(first_method, "_correlate", None)
-                if isinstance(correlate, dict):
-                    method_entry["correlate"] = correlate
-                elif correlate:
-                    method_entry["correlate"] = str(correlate)
-                method_entry["end"] = getattr(first_method, "_end", False)
-                method_entry["methods"] = sorted(m.__name__ for m in methods)
-                method_entry["start"] = getattr(first_method, "_start", False)
-                pm_handlers[type_key] = method_entry
+            method_entry: dict[str, Any] = {}
+            first_method = next(iter(methods))
+            correlate = getattr(first_method, "_correlate", None)
+            if isinstance(correlate, dict):
+                method_entry["correlate"] = correlate
+            elif correlate:
+                method_entry["correlate"] = str(correlate)
+            method_entry["end"] = getattr(first_method, "_end", False)
+            method_entry["methods"] = sorted(m.__name__ for m in methods)
+            method_entry["start"] = getattr(first_method, "_start", False)
+            pm_handlers[type_key] = method_entry
         entry["handlers"] = pm_handlers
 
         entry["identity_field"] = getattr(cls, _ID_FIELD_NAME, "id")

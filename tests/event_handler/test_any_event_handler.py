@@ -23,7 +23,7 @@ def test_any_handler(test_domain):
     test_domain.register(AllEventHandler, stream_category="$all")
     test_domain.init(traverse=False)
 
-    assert len(AllEventHandler._handlers) == 1
+    assert set(AllEventHandler._handlers) == {"$any"}
     assert AllEventHandler._handlers["$any"] == {AllEventHandler.universal_handler}
 
 

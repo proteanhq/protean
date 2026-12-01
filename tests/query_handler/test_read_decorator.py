@@ -68,11 +68,11 @@ class TestReadDecoratorRouting:
         """After domain.init(), the _handlers map should have entries."""
         assert len(OrderSummaryQueryHandler._handlers) > 0
 
-    def test_handler_map_contains_query_types(self):
-        """The _handlers map should contain the query __type__ keys."""
-        handler_keys = set(OrderSummaryQueryHandler._handlers.keys())
-        assert GetOrdersByCustomer.__type__ in handler_keys
-        assert GetOrderById.__type__ in handler_keys
+    def test_handler_map_keys_are_the_read_query_types(self):
+        assert set(OrderSummaryQueryHandler._handlers) == {
+            GetOrdersByCustomer.__type__,
+            GetOrderById.__type__,
+        }
 
     def test_handler_method_is_callable(self):
         """Handler methods in the map should be callable."""

@@ -50,14 +50,10 @@ def test_that_multiple_handlers_can_be_recorded_against_event_handler(test_domai
     test_domain.register(UserEventHandlers, part_of=User)
     test_domain.init(traverse=False)
 
-    assert len(UserEventHandlers._handlers) == 2
-    assert all(
-        handle_name in UserEventHandlers._handlers
-        for handle_name in [
-            Registered.__type__,
-            AddressChanged.__type__,
-        ]
-    )
+    assert set(UserEventHandlers._handlers) == {
+        Registered.__type__,
+        AddressChanged.__type__,
+    }
 
     assert len(UserEventHandlers._handlers[Registered.__type__]) == 1
     assert len(UserEventHandlers._handlers[AddressChanged.__type__]) == 1

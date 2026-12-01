@@ -128,12 +128,10 @@ def test_duplicate_command_handlers_reported_by_check(test_domain):
     assert Register.__type__ in collisions[0]["message"]
 
 
-def test_lookup_for_an_unhandled_command_is_not_a_duplicate(test_domain):
-    """A handler lookup for a command the class does not handle adds no handler.
-
-    ``_handlers`` is a ``defaultdict``, so the lookup leaves an empty set
-    under the command type; the check must not count that as a second handler.
-    """
+def test_dispatching_an_unhandled_command_leaves_the_handler_map_unchanged(
+    test_domain,
+):
+    """Dispatching an unhandled command adds no key to the handler map (#2448)."""
 
     class AddressCommandHandlers(BaseCommandHandler):
         @handle(ChangeAddress)
@@ -147,8 +145,13 @@ def test_lookup_for_an_unhandled_command_is_not_a_duplicate(test_domain):
     test_domain.register(AddressCommandHandlers, part_of=User)
     test_domain.init(traverse=False)
 
-    # A missing key reads as an empty set and leaves it behind.
-    assert not AddressCommandHandlers._handlers[Register.__type__]
-    assert Register.__type__ in AddressCommandHandlers._handlers
+    # TODO(#2453): expect IncorrectUsageError once _handle raises it here.
+    with pytest.raises(StopIteration):
+        AddressCommandHandlers._handle(Register(user_id="1", email="a@b.com"))
 
+    assert set(AddressCommandHandlers._handlers) == {ChangeAddress.__type__}
+    assert (
+        test_domain.command_handler_for(Register(user_id="1", email="a@b.com"))
+        is UserCommandHandlers
+    )
     assert test_domain.check(traverse=False)["errors"] == []

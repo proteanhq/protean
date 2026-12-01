@@ -178,44 +178,10 @@ class TestMultipleHandlersDisallowed:
 
         assert test_domain.check(traverse=False)["errors"] == []
 
-    def test_lookup_for_an_unread_query_is_not_a_duplicate(self, test_domain):
-        """A handler lookup for a query the class does not read adds no handler.
-
-        ``_handlers`` is a ``defaultdict``, so the lookup leaves an empty set
-        under the query type; the check must not count that as a second handler.
-        """
-
-        class GetOrderById(BaseQuery):
-            order_id = Identifier(required=True)
-
-        test_domain.register(OrderSummary)
-        test_domain.register(GetOrdersByCustomer, part_of=OrderSummary)
-        test_domain.register(GetOrderById, part_of=OrderSummary)
-
-        class CustomerHandler(BaseQueryHandler):
-            @read(GetOrdersByCustomer)
-            def by_customer(self, query):
-                return []
-
-        class OrderHandler(BaseQueryHandler):
-            @read(GetOrderById)
-            def by_id(self, query):
-                return None
-
-        test_domain.register(CustomerHandler, part_of=OrderSummary)
-        test_domain.register(OrderHandler, part_of=OrderSummary)
-        test_domain.init(traverse=False)
-
-        # A missing key reads as an empty set and leaves it behind.
-        assert not OrderHandler._handlers[GetOrdersByCustomer.__type__]
-        assert GetOrdersByCustomer.__type__ in OrderHandler._handlers
-
-        assert test_domain.check(traverse=False)["errors"] == []
-
-    def test_dispatch_skips_a_handler_with_an_empty_entry_for_the_query(
+    def test_dispatching_an_unread_query_leaves_the_handler_map_unchanged(
         self, test_domain
     ):
-        """A handler registered first with an empty entry for the query does not win dispatch."""
+        """Dispatching an unread query adds no key to the handler map (#2448)."""
 
         class GetOrderById(BaseQuery):
             order_id = Identifier(required=True)
@@ -238,9 +204,12 @@ class TestMultipleHandlersDisallowed:
         test_domain.register(CustomerHandler, part_of=OrderSummary)
         test_domain.init(traverse=False)
 
-        # A missing key reads as an empty set and leaves it behind.
-        assert not OrderHandler._handlers[GetOrdersByCustomer.__type__]
-
         query = GetOrdersByCustomer(customer_id="c1")
+        # TODO(#2453): expect IncorrectUsageError once _handle raises it here.
+        with pytest.raises(StopIteration):
+            OrderHandler._handle(query)
+
+        assert set(OrderHandler._handlers) == {GetOrderById.__type__}
         assert test_domain._query_processor.handler_for(query) is CustomerHandler
         assert test_domain.dispatch(query) == ["customer-orders"]
+        assert test_domain.check(traverse=False)["errors"] == []

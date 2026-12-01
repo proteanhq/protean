@@ -100,6 +100,19 @@ def test_retrieving_handler_by_event(test_domain):
     assert test_domain.handlers_for(Sent()) == {EmailEventHandler}
 
 
+def test_dispatching_an_unhandled_event_leaves_the_handler_map_unchanged(test_domain):
+    """Dispatching an unhandled event adds no key to the handler map (#2448)."""
+    test_domain.init(traverse=False)
+    renamed = Renamed()
+    assert test_domain.handlers_for(renamed) == set()
+
+    UserMetrics._handle(renamed)
+
+    assert set(UserMetrics._handlers) == {Registered.__type__}
+    assert test_domain.handlers_for(renamed) == set()
+    assert test_domain.handlers_for(Activated()) == {UserEventHandler}
+
+
 def test_that_all_streams_handler_is_returned(test_domain):
     test_domain.register(AllEventsHandler, stream_category="$all")
     test_domain.init(traverse=False)

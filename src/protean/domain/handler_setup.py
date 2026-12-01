@@ -115,15 +115,12 @@ class HandlerConfigurator:
                     else target_cls
                 )
 
-                if (
-                    command_type in element.cls._handlers
-                    and len(element.cls._handlers[command_type]) != 0
-                ):
+                if command_type in element.cls._handlers:
                     raise NotSupportedError(
                         f"Command {target_cls.__name__} cannot be handled by multiple handlers"
                     )
 
-                element.cls._handlers[command_type].add(method)
+                element.cls._handlers[command_type] = {method}
 
     @staticmethod
     def _validate_command_handler_method(
@@ -171,7 +168,7 @@ class HandlerConfigurator:
                         and issubclass(method._target_cls, BaseEvent)
                         else method._target_cls
                     )
-                    element.cls._handlers[event_type].add(method)
+                    element.cls._handlers.setdefault(event_type, set()).add(method)
 
     def setup_projectors(self) -> None:
         """Rebuild each projector's map from its ``@handle`` methods.
@@ -197,7 +194,7 @@ class HandlerConfigurator:
                     else method._target_cls
                 )
 
-                element.cls._handlers[event_type].add(method)
+                element.cls._handlers.setdefault(event_type, set()).add(method)
 
     def setup_process_managers(self) -> None:
         """Rebuild each process manager's handler map.
@@ -243,7 +240,7 @@ class HandlerConfigurator:
                 else method._target_cls
             )
 
-            pm_cls._handlers[event_type].add(method)
+            pm_cls._handlers.setdefault(event_type, set()).add(method)
 
         if not has_start:
             raise IncorrectUsageError(
@@ -315,16 +312,13 @@ class HandlerConfigurator:
 
                 query_type = target_cls.__type__
 
-                if (
-                    query_type in element.cls._handlers
-                    and len(element.cls._handlers[query_type]) != 0
-                ):
+                if query_type in element.cls._handlers:
                     raise NotSupportedError(
                         f"Query {target_cls.__name__} cannot be handled "
                         f"by multiple handlers"
                     )
 
-                element.cls._handlers[query_type].add(method)
+                element.cls._handlers[query_type] = {method}
 
     def validate_sequential_by(self) -> None:
         """Validate ``sequential_by`` handlers and build the partition-key map.
