@@ -299,6 +299,23 @@ class StringIdInIntegerDomain(BaseAggregate):
     ref: Auto(identifier=True, identity_type="string")
 
 
+class Money(BaseValueObject):
+    amount = Float(required=True)
+    currency = String(max_length=3)
+
+
+class Price(BaseValueObject):
+    money = ValueObject(Money, required=True)
+    label = String(max_length=20)
+
+
+class Invoice(BaseAggregate):
+    discount = ValueObject(Money)
+    total = ValueObject(Money, required=True)
+    price = ValueObject(Price)
+    list_price = ValueObject(Price, required=True)
+
+
 UUID_DOMAIN = {"identity_type": "uuid"}
 STRING_DOMAIN = {"identity_type": "string"}
 
@@ -387,6 +404,7 @@ CASES = [
         ],
         {},
     ),
+    ("value_object_nullability", UUID_DOMAIN, [(Invoice, {})], {}),
     (
         "postgresql_elements",
         UUID_DOMAIN,
@@ -446,6 +464,7 @@ CASES = [
             (test_filtering.Contact, {}),
             (test_filtering.RetryTask, {}),
             (test_value_objects.Customer, {}),
+            (test_value_objects.Subscriber, {}),
         ],
         {},
     ),

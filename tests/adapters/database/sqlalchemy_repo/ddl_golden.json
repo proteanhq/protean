@@ -156,6 +156,13 @@
       "version_id_col": "_version"
     }
   },
+  "mariadb/generic_query_elements/Subscriber": {
+    "model": {
+      "indexes": [],
+      "table": "CREATE TABLE subscriber (\n\tname VARCHAR(100) NOT NULL, \n\tid CHAR(32), \n\tphone_number VARCHAR(20), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "version_id_col": "_version"
+    }
+  },
   "mariadb/index_widths/JsonKey": {
     "model": {
       "error": "IncorrectUsageError",
@@ -440,6 +447,13 @@
       "CREATE INDEX ix_sized_keys_address_city ON sized_keys (address_city)"
     ]
   },
+  "mariadb/value_object_nullability/Invoice": {
+    "model": {
+      "indexes": [],
+      "table": "CREATE TABLE invoice (\n\tid CHAR(32), \n\tdiscount_amount FLOAT, \n\tdiscount_currency VARCHAR(3), \n\ttotal_amount FLOAT NOT NULL, \n\ttotal_currency VARCHAR(3), \n\tprice_money BLOB, \n\tprice_label VARCHAR(20), \n\tlist_price_money BLOB NOT NULL, \n\tlist_price_label VARCHAR(20), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "version_id_col": "_version"
+    }
+  },
   "mssql/associations/Book": {
     "model": {
       "indexes": [
@@ -595,6 +609,13 @@
     "model": {
       "indexes": [],
       "table": "CREATE TABLE dbo.retry_task (\n\tretry_count INTEGER NULL, \n\tmax_retries INTEGER NULL, \n\tid UNIQUEIDENTIFIER NOT NULL, \n\t_version INTEGER NULL, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "version_id_col": "_version"
+    }
+  },
+  "mssql/generic_query_elements/Subscriber": {
+    "model": {
+      "indexes": [],
+      "table": "CREATE TABLE dbo.subscriber (\n\tname VARCHAR(100) NOT NULL, \n\tid UNIQUEIDENTIFIER NOT NULL, \n\tphone_number VARCHAR(20) NULL, \n\t_version INTEGER NULL, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
@@ -897,6 +918,13 @@
       "CREATE INDEX ix_sized_keys_address_city ON sized_keys (address_city)"
     ]
   },
+  "mssql/value_object_nullability/Invoice": {
+    "model": {
+      "indexes": [],
+      "table": "CREATE TABLE dbo.invoice (\n\tid UNIQUEIDENTIFIER NOT NULL, \n\tdiscount_amount FLOAT NULL, \n\tdiscount_currency VARCHAR(3) NULL, \n\ttotal_amount FLOAT NOT NULL, \n\ttotal_currency VARCHAR(3) NULL, \n\tprice_money IMAGE NULL, \n\tprice_label VARCHAR(20) NULL, \n\tlist_price_money IMAGE NOT NULL, \n\tlist_price_label VARCHAR(20) NULL, \n\t_version INTEGER NULL, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "version_id_col": "_version"
+    }
+  },
   "mysql/associations/Book": {
     "model": {
       "indexes": [
@@ -1051,6 +1079,13 @@
     "model": {
       "indexes": [],
       "table": "CREATE TABLE retry_task (\n\tretry_count INTEGER, \n\tmax_retries INTEGER, \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "version_id_col": "_version"
+    }
+  },
+  "mysql/generic_query_elements/Subscriber": {
+    "model": {
+      "indexes": [],
+      "table": "CREATE TABLE subscriber (\n\tname VARCHAR(100) NOT NULL, \n\tid CHAR(32), \n\tphone_number VARCHAR(20), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
@@ -1340,6 +1375,13 @@
       "CREATE INDEX ix_sized_keys_address_city ON sized_keys (address_city)"
     ]
   },
+  "mysql/value_object_nullability/Invoice": {
+    "model": {
+      "indexes": [],
+      "table": "CREATE TABLE invoice (\n\tid CHAR(32), \n\tdiscount_amount FLOAT, \n\tdiscount_currency VARCHAR(3), \n\ttotal_amount FLOAT NOT NULL, \n\ttotal_currency VARCHAR(3), \n\tprice_money BLOB, \n\tprice_label VARCHAR(20), \n\tlist_price_money BLOB NOT NULL, \n\tlist_price_label VARCHAR(20), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "version_id_col": "_version"
+    }
+  },
   "postgresql/associations/Book": {
     "model": {
       "indexes": [
@@ -1495,6 +1537,13 @@
     "model": {
       "indexes": [],
       "table": "CREATE TABLE public.retry_task (\n\tretry_count INTEGER, \n\tmax_retries INTEGER, \n\tid UUID, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "version_id_col": "_version"
+    }
+  },
+  "postgresql/generic_query_elements/Subscriber": {
+    "model": {
+      "indexes": [],
+      "table": "CREATE TABLE public.subscriber (\n\tname VARCHAR(100) NOT NULL, \n\tid UUID, \n\tphone_number VARCHAR(20), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
@@ -1798,6 +1847,13 @@
       "CREATE INDEX ix_sized_keys_address_city ON sized_keys (address_city)"
     ]
   },
+  "postgresql/value_object_nullability/Invoice": {
+    "model": {
+      "indexes": [],
+      "table": "CREATE TABLE public.invoice (\n\tid UUID, \n\tdiscount_amount FLOAT, \n\tdiscount_currency VARCHAR(3), \n\ttotal_amount FLOAT NOT NULL, \n\ttotal_currency VARCHAR(3), \n\tprice_money BYTEA, \n\tprice_label VARCHAR(20), \n\tlist_price_money BYTEA NOT NULL, \n\tlist_price_label VARCHAR(20), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "version_id_col": "_version"
+    }
+  },
   "sqlite/associations/Book": {
     "model": {
       "indexes": [
@@ -1952,6 +2008,13 @@
     "model": {
       "indexes": [],
       "table": "CREATE TABLE retry_task (\n\tretry_count INTEGER, \n\tmax_retries INTEGER, \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "version_id_col": "_version"
+    }
+  },
+  "sqlite/generic_query_elements/Subscriber": {
+    "model": {
+      "indexes": [],
+      "table": "CREATE TABLE subscriber (\n\tname VARCHAR(100) NOT NULL, \n\tid CHAR(32), \n\tphone_number VARCHAR(20), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
@@ -2254,5 +2317,12 @@
       "CREATE INDEX ix_sized_keys_id_code ON sized_keys (id, code)",
       "CREATE INDEX ix_sized_keys_address_city ON sized_keys (address_city)"
     ]
+  },
+  "sqlite/value_object_nullability/Invoice": {
+    "model": {
+      "indexes": [],
+      "table": "CREATE TABLE invoice (\n\tid CHAR(32), \n\tdiscount_amount FLOAT, \n\tdiscount_currency VARCHAR(3), \n\ttotal_amount FLOAT NOT NULL, \n\ttotal_currency VARCHAR(3), \n\tprice_money BLOB, \n\tprice_label VARCHAR(20), \n\tlist_price_money BLOB NOT NULL, \n\tlist_price_label VARCHAR(20), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "version_id_col": "_version"
+    }
   }
 }

@@ -1726,11 +1726,13 @@ def _build_column(
     attribute_name: str,
     entity_cls: typing.Any,
     dialect_name: str,
+    required: bool,
 ) -> Column[typing.Any]:
     """Build the ``Column`` that stores ``field_obj`` on ``dialect_name``.
 
     ``field_obj`` is the field itself, already unwrapped from any
     ``_ShadowField``, and ``attribute_name`` is the persisted attribute name.
+    The column is NOT NULL when ``required`` is true.
 
     Raises:
         IncorrectUsageError: The dialect cannot store the field as a key
@@ -1747,7 +1749,7 @@ def _build_column(
 
     col_args: dict[str, typing.Any] = {
         "primary_key": field_obj.identifier,
-        "nullable": not field_obj.required,
+        "nullable": not required,
         "unique": field_obj.unique,
     }
 
@@ -1808,11 +1810,19 @@ def _map_entity_columns(model_cls: typing.Any) -> None:
         assert attribute_name is not None
 
         if attribute_name not in model_cls.__dict__:
+            required = field_obj.required
             if isinstance(field_obj, _ShadowField):
+                required = field_obj.stored_required
                 field_obj = field_obj.field_obj
 
             dialect_name = model_cls.__dict__["engine"].dialect.name
-            column = _build_column(field_obj, attribute_name, entity_cls, dialect_name)
+            column = _build_column(
+                field_obj,
+                attribute_name,
+                entity_cls,
+                dialect_name,
+                required,
+            )
             setattr(model_cls, attribute_name, column)
 
 
