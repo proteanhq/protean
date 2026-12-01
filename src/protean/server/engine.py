@@ -1,3 +1,5 @@
+"""Run the async engine that passes messages from subscriptions to their handlers."""
+
 import asyncio
 import contextlib
 import logging
@@ -61,17 +63,20 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# How often test mode (``Engine(test_mode=True).run()``) checks whether every
-# subscription has run out of work.
 TEST_MODE_IDLE_CHECK_INTERVAL = 0.01
 
 
 class CommandDispatcher:
-    """Routes commands from a single stream to the correct command handler.
+    """Route each command on one stream category to its command handler.
 
-    Instead of creating N separate subscriptions (one per command handler) on the
-    same stream category, the engine creates ONE subscription with a CommandDispatcher
-    that routes each command to its designated handler.
+    The engine runs one subscription with a dispatcher per stream category, in place
+    of one subscription per command handler on that category.
+
+    Args:
+        stream_category: The stream category the dispatcher reads.
+        handler_map: Command ``__type__`` to handler class.
+        source_handler_cls: Any one of the handlers in *handler_map*. Its ``meta_``
+            gives the subscription its configuration.
     """
 
     def __init__(
@@ -80,33 +85,26 @@ class CommandDispatcher:
         handler_map: dict[str, type[BaseCommandHandler]],
         source_handler_cls: type[BaseCommandHandler],
     ) -> None:
-        """
-        Args:
-            stream_category: The stream category this dispatcher covers.
-            handler_map: Dict mapping command __type__ string to handler class.
-            source_handler_cls: One of the handler classes, used to inherit
-                subscription configuration (meta_) for the factory.
-        """
         self._stream_category = stream_category
         self._handler_map = handler_map
         self._last_resolved_handler: type[BaseCommandHandler] | None = None
         self._last_resolved_item: BaseCommand | BaseEvent | None = None
 
-        # Identity attributes for fqn() and logging. Sourced from dlq so the
-        # failed-positions stream this subscription writes to and the one the
-        # ``eventstore dlq`` CLI derives stay the same string.
+        # ``fqn()`` and logging read these. The ``eventstore dlq`` CLI derives its
+        # failed-positions stream name from the same ``protean.utils.dlq`` helpers,
+        # so it matches the stream this subscription writes to.
         self.__name__ = command_dispatcher_name(stream_category)
         self.__qualname__ = self.__name__
         self.__module__ = COMMAND_DISPATCHER_MODULE
 
-        # Copy meta_ from the source handler so ConfigResolver can resolve
-        # subscription settings (type, profile, tick interval, etc.)
+        # ``ConfigResolver`` reads the subscription settings, such as type, profile
+        # and tick interval, from ``meta_``.
         self.meta_ = source_handler_cls.meta_
 
     def _to_domain_object(
         self, message: "Message | BaseCommand | BaseEvent"
     ) -> "BaseCommand | BaseEvent | None":
-        """Convert a message to its domain object, using cached result if available."""
+        """Pop the item ``resolve_handler`` cached, or convert *message*."""
         if self._last_resolved_item is not None:
             item = self._last_resolved_item
             self._last_resolved_item = None
@@ -116,13 +114,14 @@ class CommandDispatcher:
     def resolve_handler(
         self, message: "Message | BaseCommand | BaseEvent"
     ) -> type[BaseCommandHandler] | None:
-        """Look up the specific handler class for a message.
+        """Return the handler class registered for the message's command type.
 
-        Caches the deserialized domain object so that _handle() can reuse it
-        without deserializing the message twice.
+        The method caches the converted domain object, so ``_handle`` does not
+        convert the message twice.
 
         Returns:
-            The handler class, or None if no handler is registered for this command type.
+            The handler class, or None if no handler is registered for this command
+            type.
         """
         item = message.to_domain_object() if isinstance(message, Message) else message
         if item is None:
@@ -135,7 +134,7 @@ class CommandDispatcher:
         return self._handler_map.get(command_type)
 
     def _handle(self, message: "Message | BaseCommand | BaseEvent") -> object | None:
-        """Route the message to the correct command handler."""
+        """Pass the message to the command handler registered for its type."""
         item = self._to_domain_object(message)
         if item is None:
             logger.warning(
@@ -157,21 +156,20 @@ class CommandDispatcher:
         return result
 
     def handle_error(self, exc: Exception, message: Message) -> None:
-        """Delegate error handling to the resolved handler."""
+        """Pass the error to ``handle_error`` on the handler ``_handle`` ran last."""
         handler_cls = self._last_resolved_handler
         if handler_cls and hasattr(handler_cls, "handle_error"):
             handler_cls.handle_error(exc, message)
 
 
 def _extract_correlation_id(message: dict[str, Any]) -> str:
-    """Extract correlation_id from an incoming broker message dict.
+    """Return the correlation id of an incoming broker message.
 
-    Checks the Protean external message format paths, in order:
-    ``metadata.domain.correlation_id``, ``metadata.correlation_id``,
-    and top-level ``correlation_id``.  Returns a fresh UUID when the
-    incoming message carries no usable correlation context (the subscriber
-    acts as an ACL and legitimately starts a new causal chain).
-    Empty or whitespace-only values are treated as missing.
+    The function checks ``metadata.domain.correlation_id``, then
+    ``metadata.correlation_id``, then the top-level ``correlation_id``. An empty or
+    whitespace-only value counts as missing. When no path holds a value, the function
+    returns a new UUID. The subscriber acts as an anti-corruption layer and starts a
+    new causal chain.
     """
 
     def _normalize(value: object) -> str | None:
@@ -190,7 +188,6 @@ def _extract_correlation_id(message: dict[str, Any]) -> str:
             for key in path:
                 current = current[key]  # type: ignore[index]
         except (KeyError, TypeError):
-            # The message has no value at this path
             current = None
 
         normalized = _normalize(current)
@@ -215,16 +212,16 @@ def _positive_server_setting(domain: "Domain", key: str, default: float) -> floa
     try:
         raw = domain.config.get("server", {}).get(key, default)
         if isinstance(raw, bool):
-            # bool is a subclass of int, so float(True) is 1.0: a TOML
-            # `drain_timeout = true` would silently become one second instead
-            # of an invalid value. Reject it like any other non-numeric value.
+            # ``bool`` subclasses ``int``, so ``float(True)`` is 1.0. A TOML
+            # ``drain_timeout = true`` would otherwise become one second with no
+            # warning.
             raise TypeError(f"{key} must be a number, not a boolean")
         value = float(raw)
         if not math.isfinite(value):
-            # nan and inf survive float() and slip past the range check below,
-            # since every comparison against nan is False. A nan drain window
-            # makes asyncio.wait return on the next loop step and force-cancel
-            # in-flight handlers with no grace; an inf one never ends.
+            # nan and inf pass ``float()`` and the range check below, because every
+            # comparison against nan is False. A nan drain window makes
+            # ``asyncio.wait`` return on the next loop step and cancel in-flight
+            # handlers with no grace period. An inf window never ends.
             raise ValueError(f"{key} must be a finite number")
     except (AttributeError, TypeError, ValueError, OverflowError):
         logger.warning(
@@ -232,10 +229,9 @@ def _positive_server_setting(domain: "Domain", key: str, default: float) -> floa
             extra={key: raw, "default": default},
         )
         return float(default)
-    # Zero or a negative value gives no window at all: a zero drain window
-    # cancels every unfinished task at once, and a zero reclaim threshold
-    # claims the entries of consumers that are still running. Neither is
-    # intended, so restore the default.
+    # Zero or a negative value gives no window. A zero drain window cancels every
+    # unfinished task at once. A zero reclaim threshold claims the entries of
+    # consumers that are still running.
     if value <= 0:
         logger.warning(
             f"engine.{key}_not_positive_using_default",
@@ -246,75 +242,62 @@ def _positive_server_setting(domain: "Domain", key: str, default: float) -> floa
 
 
 class Engine:
-    """
-    The Engine class represents the Protean Engine that handles message processing and subscription management.
+    """Run a domain's subscriptions, broker subscriptions and outbox processors.
+
+    Args:
+        domain: The domain whose handlers the engine runs.
+        test_mode: Exit after all tasks are completed, in place of running until a
+            shutdown signal.
+        debug: Log at debug level.
     """
 
     def __init__(
         self, domain: "Domain", test_mode: bool = False, debug: bool = False
     ) -> None:
-        """
-        Initialize the Engine.
-
-        Modes:
-        - Test Mode: If set to True, the engine will run in test mode and will exit after all tasks are completed.
-        - Debug Mode: If set to True, the engine will run in debug mode and will log additional information.
-
-        Args:
-            domain (Domain): The domain object associated with the engine.
-            test_mode (bool, optional): Flag to indicate if the engine is running in test mode. Defaults to False.
-            debug (bool, optional): Flag to indicate if debug mode is enabled. Defaults to False.
-        """
         self.domain = domain
-        self.test_mode = (
-            test_mode  # Flag to indicate if the engine is running in test mode
-        )
-        self.debug = debug  # Flag to indicate if debug mode is enabled
+        self.test_mode = test_mode
+        self.debug = debug
         self.exit_code = 0
-        self.shutting_down = False  # Flag to indicate the engine is shutting down
-        # Advisory drain flag, flipped by POST /drainz. Distinct from
-        # shutting_down: draining means "stop fetching new work, let in-flight
-        # work finish, stay alive" so an orchestrator can quiesce the process
-        # before sending SIGTERM. shutting_down means "tear everything down".
+        self.shutting_down = False
+        # POST /drainz sets this flag. Draining stops the fetch of new work and lets
+        # in-flight work finish while the process stays alive. An orchestrator can
+        # then quiesce the process before it sends SIGTERM. ``shutting_down`` tears
+        # everything down.
         #
-        # Neither flag gates handle_message / handle_broker_message: both only
-        # stop the subscription poll loops from reading new batches. A message
-        # already read into an in-flight batch runs to completion, since a False
-        # return from those methods travels the failure path (NACK/retry/DLQ)
-        # and would strand the message. On shutdown the batch gets the
-        # drain_timeout window; a batch still running then is cancelled, which
-        # leaves its unhandled messages pending for a later consumer to claim.
+        # Neither flag gates ``handle_message`` or ``handle_broker_message``. Both
+        # stop only the subscription poll loops from reading new batches. A message
+        # already read into an in-flight batch runs to completion. A False return
+        # from those methods takes the failure path (NACK, retry or DLQ) and would
+        # strand the message. On shutdown the batch gets the ``drain_timeout``
+        # window. Shutdown cancels a batch still running after that window. Its
+        # unhandled messages stay pending for a later consumer to claim.
         self.draining = False
 
-        # Graceful drain window (seconds): how long shutdown() waits for
-        # in-flight handlers to finish before force-cancelling. Read from
-        # [server].drain_timeout, defaulting to 10 to preserve the previous
-        # hardcoded behaviour.
+        # Seconds that ``shutdown()`` waits for in-flight handlers before it cancels
+        # them.
         self.drain_timeout = _positive_server_setting(domain, "drain_timeout", 10)
 
-        # How long (seconds) an entry must sit unacknowledged under another consumer of
-        # a stream or broker subscription's group before the subscription claims
-        # it on startup. Read from [server].reclaim_idle_seconds.
+        # A stream or broker subscription claims an entry on startup once the entry
+        # has stayed unacknowledged this many seconds under another consumer of its
+        # group.
         self.reclaim_idle_seconds = _positive_server_setting(
             domain, "reclaim_idle_seconds", DEFAULT_RECLAIM_IDLE_SECONDS
         )
 
-        # Message batches read or being processed right now, across every
-        # subscription that pauses on drain. POST /drainz reports the engine
-        # drained once this is back to zero.
+        # Message batches read or in processing, across every subscription that
+        # pauses on drain. POST /drainz reports the engine drained once the count is
+        # back to zero.
         self._batches_in_flight = 0
 
-        # Keep a strong reference to the shutdown task so it isn't garbage
-        # collected mid-flight (see RUF006).
+        # A strong reference keeps the running shutdown task from garbage
+        # collection (RUF006).
         self._shutdown_task: asyncio.Task[Any] | None = None
 
-        # Store original signal handlers for cleanup
         self._original_signal_handlers: dict[signal.Signals, Any] = {}
 
         if self.debug:
             logger.setLevel(logging.DEBUG)
 
-        # Initialize trace emitter for real-time message tracing
         try:
             observatory_config = domain.config.get("observatory", {})
             trace_retention_days = int(
@@ -324,15 +307,13 @@ class Engine:
             trace_retention_days = 7
         self.emitter = TraceEmitter(domain, trace_retention_days=trace_retention_days)
 
-        # Create a new event loop instead of getting the current one
-        # This avoids fragility when the caller already has a running loop
+        # The engine creates its own loop, because the caller can already be
+        # running one.
         self.loop = asyncio.new_event_loop()
 
-        # ``__init__`` can still raise below, while wiring subscriptions, outbox
-        # processors or the DLQ task. The caller never gets a reference to the
-        # half-built engine (the name it assigns to is bound only after
-        # ``__init__`` returns), so nobody else can close the loop opened just
-        # above. Close it here and re-raise.
+        # When ``_wire_components`` raises, no other code can close the loop opened
+        # above. The caller binds its name to the engine only after ``__init__``
+        # returns, so it never gets the half-built engine.
         try:
             self._wire_components()
         except BaseException:
@@ -340,43 +321,28 @@ class Engine:
             raise
 
     def _wire_components(self) -> None:
-        """Wire the health server, subscriptions, outbox processors and DLQ task.
-
-        This is the tail of ``__init__``, split out so a failure in it can be
-        caught and the engine's event loop closed before the exception leaves the
-        constructor.
-        """
-        # Health check HTTP server for Kubernetes probes
+        """Wire the health server, subscriptions, outbox processors and DLQ task."""
         self._health_server = HealthServer(self)
 
-        # Engine start time for uptime gauge
         self._start_time = time.monotonic()
 
-        # Register engine-level observable gauges
         self._register_engine_gauges()
 
-        # Initialize subscription factory for creating subscriptions
         self._subscription_factory = SubscriptionFactory(self)
 
-        # Gather all handler subscriptions
         self._subscriptions: dict[str, BaseSubscription] = {}
         self._register_handler_subscriptions()
 
-        # Gather broker subscriptions
         self._broker_subscriptions: dict[str, BrokerSubscription] = {}
         _wire_broker_subscriptions(self)
 
-        # Gather outbox processors - one per broker for each provider an aggregate is stored in
         self._outbox_processors: dict[str, OutboxProcessor] = {}
 
-        # Only if outbox is enabled in the domain
         if self.domain.has_outbox:
             _wire_outbox_processors(self)
         else:
             logger.debug("engine.outbox_disabled")
 
-        # DLQ maintenance task — trims old entries and alerts on depth.
-        # Only activated when explicitly enabled in [server.dlq].
         self._dlq_maintenance: DLQMaintenanceTask | None = None
         try:
             dlq_enabled = (
@@ -386,12 +352,12 @@ class Engine:
             )
             if dlq_enabled and self._has_dlq_capable_broker():
                 self._dlq_maintenance = DLQMaintenanceTask(self)
-        # DLQ upkeep is optional; the engine starts without it; logged.
+        # DLQ maintenance is optional, so the engine logs the error and starts
+        # without it.
         except Exception:
             logger.debug("engine.dlq_maintenance_init_skipped", exc_info=True)
 
     def _has_dlq_capable_broker(self) -> bool:
-        """Return True if any configured broker supports DLQ."""
         for broker in self.domain.brokers.values():
             if BrokerCapabilities.DEAD_LETTER_QUEUE in broker.capabilities:
                 return True
@@ -399,30 +365,23 @@ class Engine:
 
     @property
     def subscription_factory(self) -> SubscriptionFactory:
-        """Get the subscription factory used to create subscriptions."""
+        """Return the factory that builds this engine's subscriptions."""
         return self._subscription_factory
 
     @property
     def subscriptions(self) -> "Mapping[str, BaseSubscription]":
-        """The event-store subscriptions this engine manages, keyed by subscription key.
+        """Return the event-store subscriptions, keyed by subscription key.
 
-        Read-only view for tooling that needs the already-wired handlers (a
-        ``CommandDispatcher`` for a command stream, the handler class otherwise)
-        without running the engine, such as ``protean eventstore dlq replay``.
-        Broker subscriptions live separately and are not included. The returned
-        ``MappingProxyType`` reflects the live dict but rejects writes, so a
-        caller cannot corrupt the engine's registry through it.
+        Tooling such as ``protean eventstore dlq replay`` reads the wired handlers
+        here without running the engine. A command stream's handler is a
+        ``CommandDispatcher``, and any other stream's is the handler class. Broker
+        subscriptions are not included. The view follows the live dict and rejects
+        writes.
         """
         return MappingProxyType(self._subscriptions)
 
     def _register_handler_subscriptions(self) -> None:
-        """Register subscriptions for all event handlers, command handlers, and projectors.
-
-        This method iterates through all registered handlers and creates appropriate
-        subscriptions using the SubscriptionFactory. The factory handles configuration
-        resolution and subscription type selection.
-        """
-        # Register event handler subscriptions
+        """Register a subscription for every registered handler."""
         for handler_name, handler_record in self.domain.registry.event_handlers.items():
             handler_cls = handler_record.cls
             stream_category = self._infer_stream_category(handler_cls)
@@ -440,11 +399,9 @@ class Engine:
 
         _register_command_subscriptions(self)
 
-        # Register projector subscriptions (one per stream category)
         for handler_name, handler_record in self.domain.registry.projectors.items():
             handler_cls = handler_record.cls
 
-            # Projectors may subscribe to multiple stream categories
             for stream_category in handler_cls.meta_.stream_categories:
                 subscription_key = f"{handler_name}-{stream_category}"
 
@@ -462,12 +419,13 @@ class Engine:
         _register_process_manager_subscriptions(self)
 
     def _is_partitioned_process_manager(self, pm_cls: type[BaseProcessManager]) -> bool:
-        """Whether a PM opts into partitioning and the broker actually partitions.
+        """Return True when a process manager runs on one partitioned subscription.
 
-        Mirrors the factory's category check: a ``sequential_by`` PM only routes
-        to partition streams when the default broker advertises
-        ``STREAM_PARTITIONING``; under the inline broker it is a no-op and the PM
-        keeps its regular per-category subscriptions (ADR-0028 decision 8).
+        The subscription factory makes the same check. A process manager with
+        ``sequential_by`` reads partition streams only when the default broker
+        advertises ``STREAM_PARTITIONING``. The inline broker ignores the option, and
+        the process manager keeps one subscription per category (ADR-0028,
+        decision 8).
         """
         if not getattr(pm_cls.meta_, "sequential_by", None):
             return False
@@ -494,12 +452,10 @@ class Engine:
                 f"Cannot infer stream category."
             )
 
-        # Priority 1: Explicit stream_category on handler
         stream_category: str | None = getattr(meta, "stream_category", None)
         if stream_category:
             return stream_category
 
-        # Priority 2: Infer from part_of aggregate
         part_of = getattr(meta, "part_of", None)
         if part_of:
             aggregate_meta = getattr(part_of, "meta_", None)
@@ -510,7 +466,6 @@ class Engine:
                 if aggregate_stream:
                     return aggregate_stream
 
-        # Cannot infer - raise error
         raise ValueError(
             f"Cannot infer stream category for handler '{handler_cls.__name__}'. "
             f"Either set 'stream_category' on the handler or associate it with an "
@@ -520,11 +475,11 @@ class Engine:
     _ENGINE_GAUGES_KEY = "_otel_engine_gauges_registered"
 
     def _register_engine_gauges(self) -> None:
-        """Register engine-level observable gauges for OTEL metrics.
+        """Register the engine's OTEL gauges once per meter provider.
 
-        Uses a domain-level sentinel to ensure gauges are registered only
-        once per meter provider, avoiding duplicate-instrument warnings
-        when multiple engines share the same domain (tests, reloads).
+        A second engine on the same domain, in tests or after a reload, finds a flag
+        on the domain and skips the registration. The meter then raises no
+        duplicate-instrument warnings.
         """
         if getattr(self.domain, self._ENGINE_GAUGES_KEY, False):
             return
@@ -598,38 +553,31 @@ class Engine:
         stream: str | None = None,
         worker_id: str | None = None,
     ) -> bool:
-        """
-        Handle a message received from the broker.
+        """Pass a message received from the broker to its subscriber.
 
         Args:
-            subscriber_cls (Type[BaseSubscriber]): The subscriber class to handle the message
-            message (dict): The message to be handled
-            message_id (str | None): The broker-assigned message identifier
-            stream (str | None): The broker stream from which the message was consumed
+            subscriber_cls: The subscriber class registered for the broker stream.
+            message: The message as the broker delivered it, decoded to a dict.
+            message_id: The broker-assigned message id.
+            stream: The broker stream the message came from.
+            worker_id: The id of the worker that read the message. The method does
+                not read it.
 
         Returns:
-            bool: True if the message was processed successfully, False otherwise
+            True if the subscriber processed the message, False if it raised.
         """
-
         with self.domain.domain_context():
-            # Set message context so subscribers (and any commands they
-            # dispatch) participate in the same tracing infrastructure
-            # as internal handlers.  Commands processed by the subscriber
-            # will inherit causation_id = message_id automatically.
+            # Subscribers, and the commands they dispatch, read this message context,
+            # so they join the same tracing as internal handlers. Each command the
+            # subscriber dispatches inherits ``causation_id = message_id``.
             if message_id is not None and stream is not None:
-                # Extract correlation_id from the incoming broker message.
-                # Protean's external message format nests it under
-                # metadata.domain.correlation_id.  If not present,
-                # generate a fresh ID (subscriber as ACL starts a new chain).
                 correlation_id = _extract_correlation_id(message)
 
-                # Prefer the source event's message_id from the payload
-                # over the broker delivery ID.  The delivery ID (e.g. a
-                # Redis Stream timestamp like "1734567890-0") is broker-
-                # specific and doesn't match any event store record.
-                # Using the source message_id ensures downstream commands
-                # get the correct causation_id for cross-domain causation
-                # trees.
+                # The engine prefers the source event's message id in the payload to
+                # the broker delivery id. A delivery id, such as the Redis Stream
+                # timestamp ``1734567890-0``, is broker-specific and matches no event
+                # store record. With the source id, downstream commands carry the
+                # right ``causation_id`` across domains.
                 source_id = extract_payload_message_id(message) or message_id
 
                 g.message_in_context = Message(
@@ -651,7 +599,8 @@ class Engine:
                     extra={"subscriber": subscriber_cls.__name__},
                 )
                 return True
-            # One failing subscriber must not stop the engine; logged.
+            # A failing subscriber must not stop the engine. The engine logs the error
+            # and returns False.
             except Exception as exc:
                 logger.exception(
                     "broker.message_failed",
@@ -659,10 +608,10 @@ class Engine:
                 )
                 try:
                     subscriber_cls.handle_error(exc, message)
-                # A broken error handler must not stop the engine; logged.
+                # A failing error handler must not stop the engine, so the error is
+                # logged.
                 except Exception:
                     logger.exception("broker.error_handler_failed")
-                # Continue processing instead of shutting down
                 return False
             finally:
                 g.pop("message_in_context", None)
@@ -673,30 +622,32 @@ class Engine:
         message: Message,
         worker_id: str | None = None,
     ) -> bool:
-        """
-        Handle a message by invoking the appropriate handler class.
+        """Run *handler_cls* on *message* inside the message's domain context.
 
         Args:
-            handler_cls (Type[Union[BaseCommandHandler, BaseEventHandler]]): The handler class
-            message (Message): The message to be handled.
+            handler_cls: The handler class, or a ``CommandDispatcher`` for a command
+                stream.
+            message: The message the subscription read.
+            worker_id: The id of the worker, recorded in traces and spans.
 
         Returns:
-            bool: True if the message was processed successfully, False otherwise
+            True if the message was processed successfully or skipped as an expired
+            command, False if any step of handling the message raised an
+            ``Exception``.
         """
-        # Propagate metadata extensions into g so that handlers see the
-        # same context (tenant_id, user_id, etc.) that enrichers injected
-        # when the event/command was originally raised.
+        # Enrichers added context values, such as ``tenant_id`` and ``user_id``, when
+        # the message was raised. Handlers see the same values.
         extensions = {}
         if message.metadata and message.metadata.extensions:
             extensions = message.metadata.extensions
 
         with self.domain.domain_context(**extensions):
-            # Set context from current message, so that further processes
-            #   carry the metadata forward.
+            # Later processes read the metadata from this context and carry it
+            # forward.
             g.message_in_context = message
 
-            # Initialize variables used in the except block to avoid
-            # UnboundLocalError if an exception occurs before assignment.
+            # The except block reads these, so they need values before anything can
+            # raise.
             labels = _MessageLabels()
             handler_name = "unknown"
             start_time = time.monotonic()
@@ -712,7 +663,7 @@ class Engine:
                 ):
                     return True
 
-                # Emit handler.started trace (includes payload for lifecycle view)
+                # The trace carries the payload for the lifecycle view.
                 self.emitter.emit(
                     event="handler.started",
                     stream=labels.stream,
@@ -736,7 +687,7 @@ class Engine:
                     self, handler_cls, labels, handler_name, worker_id, duration_ms
                 )
                 return True
-            except Exception as exc:  # Includes handling `ConfigurationError`
+            except Exception as exc:
                 duration_ms = (time.monotonic() - start_time) * 1000
                 logger.exception(
                     "engine.message_failed",
@@ -757,22 +708,19 @@ class Engine:
                     worker_id,
                     duration_ms,
                 )
-                # Continue processing instead of shutting down
                 return False
             finally:
                 g.pop("message_in_context", None)
 
     def _setup_signal_handlers(self) -> None:
-        """
-        Set up signal handlers using the appropriate method based on the platform.
+        """Install the shutdown signal handlers for the platform.
 
-        On Unix-like systems, use asyncio.add_signal_handler for better integration with the event loop.
-        On Windows, fall back to signal.signal as add_signal_handler is not available.
+        On Unix-like systems the engine uses the loop's ``add_signal_handler``, which
+        integrates with the event loop. Windows has no ``add_signal_handler``, so the
+        engine uses ``signal.signal`` there.
         """
-
         signals = (signal.SIGHUP, signal.SIGTERM, signal.SIGINT)
 
-        # Check if we're on Windows or if add_signal_handler is not available
         if platform.system() == "Windows" or not hasattr(
             self.loop, "add_signal_handler"
         ):
@@ -781,22 +729,15 @@ class Engine:
             _install_loop_signal_handlers(self, signals)
 
     def _cleanup_signal_handlers(self) -> None:
-        """
-        Clean up signal handlers when shutting down.
-        """
         if platform.system() == "Windows" or not hasattr(
             self.loop, "add_signal_handler"
         ):
-            # Restore original signal handlers
             for sig, original_handler in self._original_signal_handlers.items():
-                # Ignore errors during cleanup
                 with contextlib.suppress(OSError, ValueError):
                     signal.signal(sig, original_handler)
         else:
-            # Remove signal handlers from the event loop
             signals = (signal.SIGHUP, signal.SIGTERM, signal.SIGINT)
             for s in signals:
-                # Ignore errors during cleanup
                 with contextlib.suppress(OSError, ValueError):
                     self.loop.remove_signal_handler(s)
 
@@ -810,7 +751,7 @@ class Engine:
             logger.warning("Health check server task failed: %s", exc)
 
     async def _wait_for_test_mode_idle(self, timeout: float) -> bool:
-        """Wait up to ``timeout`` seconds for the engine to go idle (test mode)."""
+        """Return whether the engine goes idle within *timeout* seconds in test mode."""
         deadline = self.loop.time() + timeout
         while True:
             await asyncio.sleep(TEST_MODE_IDLE_CHECK_INTERVAL)
@@ -820,13 +761,12 @@ class Engine:
                 return False
 
     def _test_mode_idle(self) -> bool:
-        """Whether every subscription has run out of work, for test mode.
+        """Return whether every subscription has run out of work (test mode).
 
-        Idle means each poll loop has started a tick that found nothing after
-        the last tick anywhere that did find work finished. A handler that
-        raises a new message does so inside a tick that found work, so the
-        loop that consumes the new message has to tick once more before the
-        engine counts as idle.
+        The engine is idle when every poll loop has started an empty tick after the
+        end of the last tick that found work, in any loop. A handler raises a new
+        message inside a tick that found work. The loop that consumes that message
+        must then tick once more before the engine is idle.
         """
         if self.shutting_down:
             return False
@@ -855,21 +795,22 @@ class Engine:
     async def shutdown(
         self, signal: "signal.Signals | int | None" = None, exit_code: int = 0
     ) -> None:
-        """
-        Cleanup tasks tied to the service's shutdown.
+        """Stop the engine and close the domain's infrastructure.
 
-        Shutdown ordering:
-        1. Signal all subscriptions to stop accepting new messages
-        2. Wait for in-flight tasks to complete (bounded timeout), then cancel
-           stragglers, then write event-store subscriptions' read positions
-        3. Close domain infrastructure (event store, brokers, caches, providers)
-        4. Clean up signal handlers and stop the event loop
+        The steps run in this order:
+
+        1. Stop the health server, so probes fail at once.
+        2. Tell every subscription to stop accepting new messages.
+        3. Wait up to ``drain_timeout`` for in-flight tasks, then cancel the rest.
+        4. Write each event-store subscription's read position.
+        5. Close the event store, brokers, caches and providers.
+        6. Remove the signal handlers and stop the event loop.
 
         Args:
-            signal (Optional[signal]): The exit signal received. Defaults to None.
-            exit_code (int): The exit code to be stored. Defaults to 0.
+            signal: The signal that started the shutdown, if any.
+            exit_code: The exit code the engine reports.
         """
-        self.shutting_down = True  # Set shutdown flag
+        self.shutting_down = True
 
         try:
             logger.info(
@@ -877,42 +818,38 @@ class Engine:
                 extra={"signal": _signal_name(signal)},
             )
 
-            # Store the exit code
             self.exit_code = exit_code
 
-            # Step 0: Stop health check server so probes fail immediately
             await self._health_server.stop()
 
-            # Step 1: Signal all subscriptions to stop (sets keep_going=False
-            # and runs backend-specific cleanup like persisting positions)
+            # Each subscription sets ``keep_going=False`` and runs its backend's
+            # cleanup, such as writing its read position.
             await _stop_components(self)
             logger.info("engine.subscriptions_stopped")
 
-            # Step 2: Wait for in-flight tasks to finish with a bounded timeout.
-            # This gives handlers processing messages a chance to complete
-            # gracefully before we force-cancel them.
             await _drain_tasks(self)
 
-            # Step 2b: Write each event-store subscription's read position
-            # again. Step 1 wrote it before the in-flight batch finished, and a
-            # handler that completed since then moved the position in memory
-            # only. Without this write, a restart handles those messages again.
+            # ``_stop_components`` wrote each read position before the in-flight
+            # batch finished. A handler that completed since then moved the position
+            # in memory only. Without this second write, a restart handles those
+            # messages again.
             await self._write_store_positions()
 
-            # Step 3: Close domain infrastructure connections
             try:
                 self.domain.close()
-            except Exception:  # shutdown must finish even if closing fails; logged
+            # Shutdown must finish even when closing fails, so the error is logged.
+            except Exception:
                 logger.exception("engine.cleanup_failed")
 
-            # Step 4: Clean up signal handlers
             self._cleanup_signal_handlers()
         finally:
             self.loop.stop()
 
     async def _write_store_positions(self) -> None:
-        """Write each event-store subscription's read position, logging each
-        write that fails instead of raising."""
+        """Write each event-store subscription's read position.
+
+        A failed write is logged and does not raise.
+        """
         store_subscriptions = [
             subscription
             for subscription in self._subscriptions.values()
@@ -934,20 +871,23 @@ class Engine:
                 )
 
     def _reconcile_outbox_on_startup(self) -> int:
-        """Recover the ADR-0015 crash window on startup: create outbox rows for
-        event-sourced aggregates' events that are durable in the event store but
-        whose relational outbox commit did not land. Returns the number of rows
-        repaired.
+        """Create the outbox rows that a crash left missing (ADR-0015).
 
-        State-based aggregates' events are not repaired. Reads nothing
-        when no event-sourced aggregate is on the provider. Otherwise reads the
-        ``limit`` window and repairs every event in it that is missing its
-        row. A failure here must never block the engine from starting. With ``server --workers N``
-        it runs once per worker. The sweep can run beside another sweep, and
-        beside a live unit of work that has appended its events and not yet
-        saved their outbox rows. :func:`~protean.utils.outbox.reconcile_outbox`
-        states what holds on each provider. A single-flight guard is a possible
-        future refinement.
+        The sweep covers events of event-sourced aggregates whose relational outbox
+        commit failed. Those events are durable in the event store. The sweep
+        repairs no events of state-based aggregates. It reads nothing when no
+        event-sourced aggregate is on the provider. Otherwise it reads the ``limit``
+        window and repairs every event in it that is missing its row. A failure here
+        must never block the engine from starting.
+
+        With ``server --workers N`` the sweep runs once per worker. It can run beside
+        another sweep, and beside a live unit of work that has appended its events
+        and not yet saved their outbox rows.
+        :func:`~protean.utils.outbox.reconcile_outbox` states what holds on each
+        provider.
+
+        Returns:
+            The number of rows repaired.
         """
         if not self.domain.has_outbox:
             return 0
@@ -978,20 +918,14 @@ class Engine:
         An unhandled exception in a subscription is logged and shuts the engine
         down with exit code 1. It is not raised to the caller.
         """
-
-        # Set the loop we created as the current event loop
-        # This ensures we use our own loop instead of any existing one
         asyncio.set_event_loop(self.loop)
 
         logger.debug("engine.starting")
 
-        # Set up signal handlers using platform-appropriate method
         self._setup_signal_handlers()
 
-        # Handle Exceptions
         self.loop.set_exception_handler(_loop_exception_handler(self))
 
-        # One-time outbox reconciliation sweep on startup (ADR-0015).
         self._reconcile_outbox_on_startup()
 
         if (
@@ -1002,21 +936,16 @@ class Engine:
             logger.warning("engine.no_subscriptions")
             return
 
-        # Start health check server as a task (skip in test mode — no HTTP needed)
         if not self.test_mode:
             health_task = self.loop.create_task(self._health_server.start())
             health_task.set_name("health-server")
             health_task.add_done_callback(self._on_health_server_done)
 
-        # Create all tasks with names for better debugging
         all_tasks = _start_component_tasks(self)
 
         try:
             if self.test_mode:
-                # In test mode, run the loop multiple times to ensure all messages are processed
-                # This is necessary for multi-step flows where handlers generate new messages
                 self.loop.run_until_complete(_run_test_cycles(self, all_tasks))
-                # Then immediately call and await the shutdown directly
                 self.loop.run_until_complete(self.shutdown())
             else:
                 logger.info(
@@ -1029,7 +958,7 @@ class Engine:
                 )
                 self.loop.run_forever()
         finally:
-            # Clean up signal handlers before closing the loop
+            # The signal handlers go before the loop closes.
             self._cleanup_signal_handlers()
 
             if not self.loop.is_running():
@@ -1059,11 +988,10 @@ def _wire_outbox_processors(engine: Engine) -> None:
     """Create the outbox processors and check every outbox repository.
 
     Raises:
-        ValueError: when the outbox broker or an external broker is not configured.
-        ConfigurationError: when a provider reports no outbox table.
+        ValueError: The outbox broker or an external broker is not configured.
+        ConfigurationError: A provider reports no outbox table.
     """
     logger.debug("engine.outbox_initializing")
-    # Get the broker provider name from the config with validation
     outbox_config = engine.domain.config.get("outbox", {})
     broker_provider_name = outbox_config.get("broker", "default")
 
@@ -1086,7 +1014,6 @@ def _wire_outbox_processors(engine: Engine) -> None:
         },
     )
 
-    # Create an outbox processor for each provider an aggregate is stored in
     outbox_providers = _outbox_provider_names(engine.domain)
     for database_provider_name in outbox_providers:
         processor_name = (
@@ -1103,14 +1030,12 @@ def _wire_outbox_processors(engine: Engine) -> None:
             **tick_settings,
         )
 
-    # Create external outbox processors for published event dispatch
     external_brokers: list[str] = outbox_config.get("external_brokers", [])
     for ext_broker_name in external_brokers:
         _wire_external_outbox_processors(
             engine, ext_broker_name, outbox_providers, tick_settings
         )
 
-    # Stop when a provider has no outbox table
     for provider_name, outbox_repo in engine.domain._outbox_repos.items():
         _check_outbox_repo(provider_name, outbox_repo, outbox_providers)
 
@@ -1150,9 +1075,11 @@ def _check_outbox_repo(
 ) -> None:
     """Check a provider's outbox table, and warn about rows no processor publishes.
 
-    Raises `ConfigurationError` naming the provider when the store reports no
-    outbox table. Any other error from building the DAO or from asking the
-    store reaches the caller unchanged.
+    Any error from building the DAO or from querying the store reaches the caller
+    unchanged.
+
+    Raises:
+        ConfigurationError: The store reports no outbox table for the provider.
     """
     if not outbox_repo._dao.has_table():
         raise ConfigurationError(
@@ -1161,8 +1088,8 @@ def _check_outbox_repo(
         )
     if provider_name in outbox_providers:
         return
-    # Rows left by an earlier deploy, before the last aggregate on
-    # this provider moved away. No processor runs here any more.
+    # An earlier deploy can leave rows here, from before the last aggregate on this
+    # provider moved away. No processor publishes them now.
     try:
         unpublished = outbox_repo._dao.query.filter(
             status__in=[
@@ -1172,8 +1099,8 @@ def _check_outbox_repo(
                 OutboxStatus.ABANDONED.value,
             ]
         ).count()
-    # The probe is diagnostic only: a provider no aggregate uses
-    # must not stop the engine from starting; logged.
+    # The probe is diagnostic only. A provider that no aggregate uses must not stop
+    # the engine from starting.
     except Exception:
         logger.warning(
             "engine.outbox_leftover_probe_failed",
@@ -1193,10 +1120,8 @@ def _check_outbox_repo(
 
 def _register_command_subscriptions(engine: Engine) -> None:
     """Register one command dispatcher subscription per command stream category."""
-    # Register command handler subscriptions — one per stream category
-    # Group all command handlers by their stream category, then create a single
-    # CommandDispatcher subscription per group. This ensures each command message
-    # is read by exactly one subscription and routed to the correct handler.
+    # With one subscription per stream category, exactly one subscription reads each
+    # command message.
     handlers_by_stream = defaultdict(list)
     for handler_record in engine.domain.registry.command_handlers.values():
         handler_cls = handler_record.cls
@@ -1204,7 +1129,6 @@ def _register_command_subscriptions(engine: Engine) -> None:
         handlers_by_stream[stream_category].append(handler_cls)
 
     for stream_category, handler_classes in handlers_by_stream.items():
-        # Build command_type -> handler_cls mapping
         handler_map = {}
         handler_names = []
         for handler_cls in handler_classes:
@@ -1230,13 +1154,12 @@ def _register_command_subscriptions(engine: Engine) -> None:
 
 def _register_process_manager_subscriptions(engine: Engine) -> None:
     """Register the subscriptions of every process manager."""
-    # Register process manager subscriptions (one per stream category).
-    # A ``sequential_by`` process manager is the exception: it leases by
-    # correlation value spanning every category it subscribes to (ADR-0028
-    # decision 2), so it gets a single partitioned subscription across all
-    # its categories instead of one per category — otherwise two instances
-    # could each own a different category's partition for the same
-    # correlation value and process that instance's events concurrently.
+    # A process manager gets one subscription per stream category, except a
+    # ``sequential_by`` one. That one leases by a correlation value that spans every
+    # category it subscribes to (ADR-0028, decision 2). It therefore gets one
+    # partitioned subscription across its categories. With one subscription per
+    # category, two instances could each own a different category's partition for the
+    # same correlation value, and process that instance's events concurrently.
     for pm_name, pm_record in engine.domain.registry.process_managers.items():
         pm_cls = pm_record.cls
 
@@ -1278,7 +1201,6 @@ class _MessageLabels(NamedTuple):
 
 
 def _message_labels(metadata: Metadata) -> _MessageLabels:
-    """Read a message's id, type, stream category, correlation and causation ids."""
     return _MessageLabels(
         message_id=metadata.headers.id or "unknown",
         message_type=metadata.headers.type or "unknown",
@@ -1293,7 +1215,7 @@ def _resolved_handler_name(
     handler_cls: type[BaseCommandHandler | BaseEventHandler], message: Message
 ) -> str:
     """Return the name of the handler that will handle ``message``."""
-    # Resolve actual handler name (for CommandDispatcher, look up the specific handler)
+    # A ``CommandDispatcher`` resolves the handler registered for the command.
     if hasattr(handler_cls, "resolve_handler"):
         resolved = handler_cls.resolve_handler(message)
         return resolved.__name__ if resolved else handler_cls.__name__
@@ -1308,17 +1230,15 @@ def _skip_expired_command(
     worker_id: str | None,
 ) -> bool:
     """Report a command whose deadline passed and return whether it was skipped."""
-    # Skip stale commands whose deadline elapsed while queued. The
-    # read position still advances (the message is acknowledged), so
-    # it is never retried — a retry would only expire again. This is
-    # expected operational behavior, not a handler failure, so it
-    # bypasses handle_error and the error/recovery path. Events carry
-    # no deadline, so this is a no-op for them.
+    # A command can reach its deadline while it waits in the queue. The engine then
+    # skips it. The message is acknowledged and the read position advances, so the
+    # command is never retried. A retry would only expire again. Expiry is expected
+    # operational behaviour and no handler failure, so it bypasses ``handle_error``
+    # and the recovery path. Events carry no deadline, so they are never skipped.
     if not headers or not headers.is_expired():
         return False
-    # is_expired() is only True when a deadline is set, so
-    # deadline is always present here; the guard narrows the
-    # Optional for the type checkers.
+    # ``is_expired()`` is True only when a deadline is set. The guard only narrows
+    # the Optional for the type checkers.
     deadline_iso = headers.deadline.isoformat() if headers.deadline else None
     get_domain_metrics(engine.domain).command_expired.add(
         1, {"command_type": labels.message_type}
@@ -1365,8 +1285,8 @@ def _handle_in_span(
     assert message.metadata is not None, "Message metadata cannot be None"
     tracer = get_tracer(engine.domain)
 
-    # Extract incoming traceparent as parent OTEL context so the
-    # processing span becomes a child of the distributed trace.
+    # The incoming traceparent becomes the parent context, so the processing span
+    # joins the distributed trace.
     parent_ctx = None
     if message.metadata and message.metadata.headers:
         parent_ctx = extract_context_from_traceparent(
@@ -1391,16 +1311,15 @@ def _handle_in_span(
             span.set_attribute("protean.subscription_type", subscription_type)
 
         try:
-            # Reconstruct the processing priority context from the
-            # message metadata so that UoW.commit() tags outbox records
-            # with the correct priority (important for async commands
-            # where the original processing_priority() context is gone).
+            # ``UoW.commit()`` tags outbox records with the priority in this context.
+            # An async command has lost its original ``processing_priority()``
+            # context, so the engine rebuilds it from the message metadata.
             msg_priority = 0
             if message.metadata.domain:
                 msg_priority = getattr(message.metadata.domain, "priority", 0)
             with processing_priority(msg_priority):
                 handler_cls._handle(message)
-        except Exception as exc:  # marks the span as failed, then re-raises
+        except Exception as exc:
             set_span_error(span, exc)
             raise
 
@@ -1408,8 +1327,7 @@ def _handle_in_span(
 def _subscription_type(
     handler_cls: type[BaseCommandHandler | BaseEventHandler],
 ) -> str | None:
-    """Name the kind of subscription a handler runs under, for the span."""
-    # Determine subscription type from handler
+    """Return the kind of subscription a handler runs under, for the span."""
     if hasattr(handler_cls, "resolve_handler"):
         return "command_dispatcher"
     if issubclass(handler_cls, BaseProcessManager):
@@ -1440,7 +1358,6 @@ def _report_handler_completed(
         },
     )
 
-    # Emit handler.completed trace
     engine.emitter.emit(
         event="handler.completed",
         stream=labels.stream,
@@ -1453,11 +1370,9 @@ def _report_handler_completed(
         causation_id=labels.causation_id,
     )
 
-    # Emit pm.transition trace for process managers. A command
-    # stream's handler is a CommandDispatcher *instance*, so guard
-    # the issubclass check: issubclass() on an instance raises
-    # TypeError, which the outer except would swallow and turn a
-    # succeeded command into a False return.
+    # A command stream's handler is a ``CommandDispatcher`` instance, and
+    # ``issubclass()`` on an instance raises ``TypeError``. The outer except would
+    # catch it and turn a succeeded command into a False return.
     if isinstance(handler_cls, type) and issubclass(handler_cls, BaseProcessManager):
         engine.emitter.emit(
             event="pm.transition",
@@ -1489,7 +1404,6 @@ def _report_handler_failure(
     duration_ms: float,
 ) -> None:
     """Emit a failed message's trace and call the handler's error hook."""
-    # Emit handler.failed trace
     engine.emitter.emit(
         event="handler.failed",
         stream=labels.stream,
@@ -1505,9 +1419,8 @@ def _report_handler_failure(
     )
 
     try:
-        # Call the error handler if it exists
         handler_cls.handle_error(exc, message)
-    # A broken error handler must not stop the engine; logged.
+    # A failing error handler must not stop the engine, so the error is logged.
     except Exception:
         logger.exception("engine.error_handler_failed")
 
@@ -1521,7 +1434,6 @@ def _install_process_signal_handlers(
     """
 
     def _signal_handler(sig: int, frame: Any = None) -> None:
-        """Signal handler for non-asyncio signal handling (Windows)"""
         if not engine.shutting_down and engine.loop.is_running():
             asyncio.run_coroutine_threadsafe(engine.shutdown(signal=sig), engine.loop)
 
@@ -1530,10 +1442,9 @@ def _install_process_signal_handlers(
     )
     for s in signals:
         try:
-            # Store original handler for cleanup
             engine._original_signal_handlers[s] = signal.signal(s, _signal_handler)
         except (OSError, ValueError) as e:
-            # Some signals may not be available on all platforms
+            # Not every platform has every signal.
             logger.debug(f"Signal {s} not available on this platform: {e}")
 
 
@@ -1544,18 +1455,18 @@ def _install_loop_signal_handlers(
     logger.debug("Using asyncio.add_signal_handler() for signal handling (Unix-like)")
     for s in signals:
         try:
-            # Create a proper signal handler that ensures task creation works
-            # even when called from a signal context
+            # ``call_soon_threadsafe`` creates the shutdown task in the loop's
+            # context, so the task starts even when a signal context calls the
+            # handler.
             def _handle_signal(sig: signal.Signals = s) -> None:
                 if not engine.shutting_down:
-                    # Ensure we create the task in the proper context
                     engine.loop.call_soon_threadsafe(
                         lambda: asyncio.create_task(engine.shutdown(signal=sig))
                     )
 
             engine.loop.add_signal_handler(s, _handle_signal)
         except (OSError, ValueError) as e:
-            # Some signals may not be available on all platforms
+            # Not every platform has every signal.
             logger.debug(f"Signal {s} not available on this platform: {e}")
 
 
@@ -1590,8 +1501,8 @@ async def _drain_tasks(engine: Engine) -> None:
     logger.debug("engine.draining_tasks", extra={"count": len(tasks)})
     done, pending = await asyncio.wait(tasks, timeout=engine.drain_timeout)
 
-    # Retrieve exceptions from completed tasks so Python doesn't
-    # emit "Task exception was never retrieved" warnings.
+    # Python warns "Task exception was never retrieved" for a task whose exception
+    # nobody reads, so the loop reads each one.
     for task in done:
         if task.done() and not task.cancelled() and task.exception():
             logger.debug(
@@ -1627,13 +1538,14 @@ def _loop_exception_handler(
             )
             logger.info("engine.shutting_down")
             if loop.is_running() and not engine.shutting_down:
-                engine.shutting_down = (
-                    True  # Set flag immediately to prevent multiple shutdown calls
-                )
+                # The handler sets the flag before the shutdown task starts. A second
+                # exception then starts no second shutdown.
+                engine.shutting_down = True
                 engine._shutdown_task = asyncio.create_task(
                     engine.shutdown(exit_code=1)
                 )
-            # Don't re-raise the exception - let the loop drain gracefully
+            # The handler does not re-raise, so the shutdown task can let in-flight
+            # tasks finish.
         else:
             logger.error(
                 "engine.unhandled_exception",
@@ -1644,10 +1556,7 @@ def _loop_exception_handler(
 
 
 def _start_component_tasks(engine: Engine) -> list[asyncio.Task[Any]]:
-    """Start a named task for every subscription, outbox processor and the DLQ task.
-
-    Returns the started tasks.
-    """
+    """Start a named task for every subscription, outbox processor and the DLQ task."""
     tasks = []
     for name, subscription in engine._subscriptions.items():
         task = engine.loop.create_task(subscription.start())
@@ -1667,7 +1576,6 @@ def _start_component_tasks(engine: Engine) -> list[asyncio.Task[Any]]:
         tasks.append(task)
         logger.info("engine.outbox_processor_started", extra={"processor": name})
 
-    # Start DLQ maintenance task if a DLQ-capable broker is present
     if engine._dlq_maintenance is not None:
         task = engine.loop.create_task(engine._dlq_maintenance.start())
         task.set_name("dlq-maintenance")
@@ -1679,16 +1587,14 @@ def _start_component_tasks(engine: Engine) -> list[asyncio.Task[Any]]:
 
 async def _run_test_cycles(engine: Engine, all_tasks: list[asyncio.Task[Any]]) -> None:
     """Let the started tasks run until the engine is idle, then cancel them."""
-    # Run cycles until every poll loop has run out of work, so
-    # multi-step flows (a handler raising a message another
-    # handler consumes) settle before shutdown. A cycle ends
-    # early as soon as the engine is idle.
+    # The cycles repeat until every poll loop has run out of work. A multi-step flow,
+    # where a handler raises a message that another handler consumes, then settles
+    # before shutdown. A cycle ends early once the engine is idle.
     #
-    # When some subscription cannot report idleness, or keeps
-    # finding work, stop after `min_cycles` once the start()
-    # tasks are done. Wait up to `max_cycles` for a start()
-    # that is still running.
-    # 50 cycles × 100ms = 5s max.
+    # A subscription may be unable to report idleness, or keep finding work. The
+    # cycles then stop after ``min_cycles`` once the ``start()`` tasks are done. They
+    # wait up to ``max_cycles`` for a ``start()`` that is still running, which is 50
+    # cycles of 100 ms or 5 seconds.
     min_cycles = 10
     max_cycles = 50
     for cycle in range(max_cycles):
@@ -1699,10 +1605,8 @@ async def _run_test_cycles(engine: Engine, all_tasks: list[asyncio.Task[Any]]) -
             logger.debug("All tasks completed")
             break
 
-    # Cancel remaining tasks
     for task in all_tasks:
         if not task.done():
             task.cancel()
 
-    # Wait for cancellation to complete
     await asyncio.gather(*all_tasks, return_exceptions=True)

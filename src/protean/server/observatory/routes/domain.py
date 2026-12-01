@@ -1,11 +1,4 @@
-"""Domain visualization API for the Protean Observatory.
-
-Transforms the domain's IR into a D3-ready graph structure with
-aggregate nodes, cross-aggregate edges, and cluster data for drill-down.
-
-Endpoints:
-    GET /api/domain/ir  -- D3-ready graph derived from the domain IR
-"""
+"""Observatory API that converts the domain IR into graph data for the D3 views."""
 
 from __future__ import annotations
 
@@ -28,8 +21,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# Explicit mapping from IR element type keys to stat names (avoids
-# naive pluralization — e.g. ENTITY → "entities", not "entitys").
+# Spelled out because adding "s" would turn ENTITY into "entitys".
 _STAT_KEY_MAP: dict[str, str] = {
     "COMMAND": "commands",
     "COMMAND_HANDLER": "command_handlers",
@@ -43,17 +35,8 @@ _STAT_KEY_MAP: dict[str, str] = {
 }
 
 
-# ---------------------------------------------------------------------------
-# IR → D3 graph transformation
-# ---------------------------------------------------------------------------
-
-
 def _build_event_to_agg_index(clusters: dict[str, Any]) -> dict[str, str]:
-    """Build a mapping from event ``__type__`` to source aggregate FQN.
-
-    Used by both link detection and PM graph building to determine which
-    aggregate originally raised each event.
-    """
+    """Map each event ``__type__`` to the FQN of the aggregate that raises it."""
     event_to_agg: dict[str, str] = {}
     for agg_fqn, cluster in clusters.items():
         for evt in cluster.get("events", {}).values():
@@ -64,20 +47,7 @@ def _build_event_to_agg_index(clusters: dict[str, Any]) -> dict[str, str]:
 
 
 def _build_graph(ir: dict[str, Any]) -> dict[str, Any]:
-    """Transform a raw IR dict into a D3-ready graph structure.
-
-    Returns:
-        {
-            "nodes": [...],      # One per aggregate
-            "links": [...],      # Cross-aggregate edges
-            "clusters": {...},   # Full cluster data for drill-down
-            "flows": {...},      # Process managers, domain services, subscribers
-            "projections": {...},# Projections with source aggregates
-            "stats": {...},      # Element counts
-            "flow_graph": {...}, # DAG for event flows
-            "pm_graphs": [...],  # State machine graphs per process manager
-        }
-    """
+    """Transform a raw IR dict into the graph that the D3 views draw."""
     clusters = ir.get("clusters", {})
     flows = ir.get("flows", {})
     projections = ir.get("projections", {})
@@ -109,7 +79,6 @@ def _build_nodes(clusters: dict[str, Any]) -> list[dict[str, Any]]:
         agg = cluster.get("aggregate", {})
         options = agg.get("options", {})
 
-        # Count elements in this cluster
         counts: dict[str, int] = {}
         for section in (
             "commands",
@@ -158,8 +127,7 @@ def _add_event_handler_links(
     links: list[dict[str, Any]],
     seen: set[tuple[str, str, str]],
 ) -> None:
-    # Cross-aggregate event handlers: handler belongs to agg B but
-    # listens to events from agg A (via source_stream or handler map)
+    """Add an edge from each aggregate that raises an event to another aggregate whose event handler handles it."""
     for agg_fqn, cluster in clusters.items():
         for eh in cluster.get("event_handlers", {}).values():
             for type_key in eh.get("handlers", {}):
@@ -184,9 +152,11 @@ def _add_process_manager_links(
     links: list[dict[str, Any]],
     seen: set[tuple[str, str, str]],
 ) -> None:
-    # Process managers span multiple aggregates — create undirected edges
-    # between all aggregate pairs the PM touches (sorted alphabetically,
-    # since PM event flow is non-directional from the IR's perspective).
+    """Add an undirected edge between each pair of aggregates whose events one process manager handles.
+
+    The IR gives a process manager's events no direction, so each pair is
+    sorted by name.
+    """
     for pm_fqn, pm in flows.get("process_managers", {}).items():
         pm_aggs: set[str] = set()
         for type_key in pm.get("handlers", {}):
@@ -214,10 +184,10 @@ def _build_links(
     flows: dict[str, Any],
     event_to_agg: dict[str, str],
 ) -> list[dict[str, Any]]:
-    """Detect cross-aggregate edges from event handlers and process managers.
+    """Return the cross-aggregate edges from event handlers and process managers.
 
-    Only emits links between aggregate nodes (not projections) so every
-    link source/target exists in the ``nodes`` list.
+    Links join aggregate nodes only, so every link's source and target is in
+    the node list.
     """
     links: list[dict[str, Any]] = []
     seen: set[tuple[str, str, str]] = set()
@@ -434,14 +404,10 @@ def _add_projector_edges(
 
 
 def _build_flow_graph(ir: dict[str, Any]) -> dict[str, Any]:
-    """Build a detailed DAG for the event flow view.
+    """Return the directed graph of message flow between elements for the event flow view.
 
-    Returns a graph with individual nodes for commands, command handlers,
-    aggregates, events, event handlers, process managers, and projectors,
-    plus directed edges showing the message flow between them.
-
-    Uses two passes: first collects all nodes, then creates edges
-    (ensuring all referenced nodes exist regardless of iteration order).
+    The function collects every node before it adds any edge. An edge then
+    refers only to existing nodes, whatever the iteration order.
     """
     clusters = ir.get("clusters", {})
     flows = ir.get("flows", {})
@@ -454,13 +420,9 @@ def _build_flow_graph(ir: dict[str, Any]) -> dict[str, Any]:
     edges: list[dict[str, Any]] = []
     node_ids: set[str] = set()
 
-    # --- Pass 1: Collect all nodes + build event→cluster index ---
-
     evt_fqn_to_cluster = _collect_flow_nodes(
         clusters, flows, projections, nodes, node_ids
     )
-
-    # --- Pass 2: Create edges ---
 
     for agg_fqn, cluster_data in clusters.items():
         _add_command_handler_edges(
@@ -577,18 +539,16 @@ def _build_pm_graph(
     transitions: list[dict[str, Any]] = []
     state_ids: set[str] = set()
 
-    # Classify handlers by lifecycle
     start_events, end_events, mid_events, agg_set = _classify_pm_handlers(
         handlers, event_to_agg
     )
 
     _add_pm_state(states, state_ids, "initial", "Initial", "start")
 
-    # Build transitions from start events
     _add_pm_start_transitions(start_events, states, state_ids, transitions)
 
-    # Build transitions for mid events — chains from the last
-    # start state(s) through each mid-event sequentially.
+    # Handlers that neither start nor end the process form one chain of
+    # states after the start states, sorted by event type.
     prev_states = [f"after:{tk}" for tk, hi in start_events if not hi.get("end", False)]
     if not prev_states:
         prev_states = ["initial"]
@@ -608,7 +568,6 @@ def _build_pm_graph(
         )
         prev_states = [target_id]
 
-    # Build transitions for end events
     if end_events:
         _add_pm_state(states, state_ids, "completed", "Completed", "end")
         for type_key, handler_info in end_events:
@@ -631,19 +590,11 @@ def _build_pm_graphs(
     flows: dict[str, Any],
     event_to_agg: dict[str, str],
 ) -> list[dict[str, Any]]:
-    """Build state machine graphs for each process manager.
+    """Return a state machine graph for each process manager, sorted by FQN.
 
-    Derives states from handler lifecycle metadata (start/end flags)
-    and the events that trigger transitions. Each PM produces a graph
-    with state nodes and event-labeled transition edges.
-
-    The states are inferred as follows:
-    - A start handler event creates a transition from the "initial" state
-    - An end handler event creates a transition to a "completed" state
-    - Other handler events create transitions between intermediate states
-    - Intermediate states are named after the triggering event
-
-    Returns a list of PM graph dicts, one per process manager.
+    A start event leads from the "initial" state. An end event leads to the
+    "completed" state. Every other event leads to an intermediate state
+    named after it.
     """
     pms = flows.get("process_managers", {})
     if not pms:
@@ -716,22 +667,14 @@ def _build_stats(ir: dict[str, Any]) -> dict[str, int]:
     return stats
 
 
-# ---------------------------------------------------------------------------
-# Router factory
-# ---------------------------------------------------------------------------
-
-
 def create_domain_router(domains: list[Domain]) -> APIRouter:
-    """Create the /domain API router.
+    """Return the router for the ``/domain`` API.
 
-    The domain IR is computed once at startup and cached — domain
-    topology is immutable at runtime and cannot change without a
-    server restart.
+    The router builds the first domain's graph once, because the domain's
+    elements cannot change while the server runs.
     """
     router = APIRouter()
 
-    # Pre-compute the D3 graph at startup (topology is static).
-    # Gracefully degrade if IR building fails (e.g. mock domains in tests).
     _cached_graph: dict[str, Any] | None = None
     if domains:
         try:
@@ -739,13 +682,14 @@ def create_domain_router(domains: list[Domain]) -> APIRouter:
             with domain.domain_context():
                 ir = IRBuilder(domain).build()
             _cached_graph = _build_graph(ir)
-        # the IR endpoint answers unavailable instead of crashing; logged
+        # The endpoint answers 503 when the IR fails to build, as it does for
+        # mock domains in tests.
         except Exception:
             logger.warning("Failed to build domain IR graph", exc_info=True)
 
     @router.get("/domain/ir")
     async def domain_ir() -> JSONResponse:
-        """Domain IR transformed into a D3-ready graph structure."""
+        """Return the domain IR as a graph for the D3 views."""
         if _cached_graph is None:
             return JSONResponse(
                 content={"error": "Domain IR unavailable"},

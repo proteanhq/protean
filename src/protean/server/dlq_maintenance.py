@@ -1,18 +1,4 @@
-"""DLQ maintenance task for periodic trimming and alerting.
-
-Runs as an async task inside the Engine, following the same lifecycle
-pattern as OutboxProcessor.  It periodically:
-
-1. Trims DLQ messages older than the configured retention period using
-   ``Broker.dlq_trim()``.
-2. Checks DLQ depth against a threshold and logs a WARNING / calls an
-   optional user-supplied callback when the depth meets or exceeds the
-   threshold.
-
-Configuration lives in ``[server.dlq]`` within domain.toml, with
-optional per-subscription overrides via ``dlq_retention_hours`` and
-``dlq_alert_threshold`` on ``SubscriptionConfig``.
-"""
+"""Engine task that trims dead-letter queues and alerts on their depth."""
 
 from __future__ import annotations
 
@@ -37,7 +23,11 @@ logger = logging.getLogger(__name__)
 
 
 def _resolve_callback(dotted_path: str | None) -> Callable[..., Any] | None:
-    """Import a callable from a dotted path like ``myapp.alerts.notify``."""
+    """Import the callable at a dotted path such as ``myapp.alerts.notify``.
+
+    Logs a warning and returns ``None`` when the path does not resolve to a
+    callable. Returns ``None`` for an empty path.
+    """
     if not dotted_path:
         return None
     module_path, _, attr_name = dotted_path.rpartition(".")
@@ -77,14 +67,17 @@ def _retention_cutoff(hours: float) -> datetime:
 
 
 class DLQMaintenanceTask:
-    """Periodic DLQ trimming and alerting task.
+    """Async engine task that maintains every dead-letter queue (DLQ) of the domain.
 
-    Attributes:
-        engine: The Protean Engine instance.
-        retention_hours: Global default retention in hours.
-        alert_threshold: Global default DLQ depth alert threshold.
-        alert_callback: Optional user callback invoked on threshold breach.
-        check_interval: Seconds between maintenance cycles.
+    Each cycle deletes the entries older than the retention period through the
+    broker's ``dlq_trim()``. When a DLQ holds at least the alert threshold, the
+    cycle logs a warning and calls the alert callback. The ``[server.dlq]``
+    config section sets the defaults. A subscription's ``dlq_retention_hours``
+    and ``dlq_alert_threshold`` override the defaults for its ``dlq_stream``.
+    Its backfill DLQ uses the defaults.
+
+    Args:
+        engine: The engine that runs the task and holds the subscriptions.
     """
 
     def __init__(self, engine: Engine) -> None:
@@ -98,21 +91,20 @@ class DLQMaintenanceTask:
         self.alert_callback = _resolve_callback(dlq_config.get("alert_callback"))
         self.check_interval: int = int(dlq_config.get("check_interval_seconds", 60))
 
-        # Build a deduplicated list of DLQ streams — multiple handlers can
-        # share a stream_category, but we only need to trim/check each once.
+        # Several handlers can share a stream category. Each DLQ stream is
+        # listed once, so a cycle trims and checks it once.
         self._dlq_streams_unique: list[str] = self._collect_unique_dlq_streams()
 
-        # Build per-subscription overrides from the engine's resolved configs
         self._per_sub_retention: dict[str, int] = {}
         self._per_sub_threshold: dict[str, int] = {}
         self._build_per_subscription_overrides()
 
     @property
     def subscriber_name(self) -> str:
+        """Name that identifies the task."""
         return "dlq-maintenance"
 
     def _collect_unique_dlq_streams(self) -> list[str]:
-        """Deduplicate DLQ streams from discovered subscriptions."""
         seen: dict[str, None] = {}
         for sub_info in discover_subscriptions(self.domain):
             for stream in self._dlq_streams(sub_info):
@@ -120,13 +112,7 @@ class DLQMaintenanceTask:
         return list(seen)
 
     def _build_per_subscription_overrides(self) -> None:
-        """Cache per-subscription DLQ overrides for O(1) lookup during cycles.
-
-        Subscriptions can override global ``[server.dlq]`` defaults via
-        ``dlq_retention_hours`` / ``dlq_alert_threshold`` on their
-        ``SubscriptionConfig``.  We index by DLQ stream name at init
-        time rather than re-walking the engine on every cycle.
-        """
+        """Index each subscription's DLQ overrides by DLQ stream name, once at init."""
         for subscription in self.engine._subscriptions.values():
             config = getattr(subscription, "config", None)
             if config is None:
@@ -140,13 +126,12 @@ class DLQMaintenanceTask:
                 self._per_sub_threshold[dlq_stream] = config.dlq_alert_threshold
 
     async def start(self) -> None:
-        """Start the maintenance loop."""
+        """Start the maintenance loop as a task on the engine's event loop."""
         logger.info("dlq_maintenance.started")
         loop_task = self.engine.loop.create_task(self._run())
         loop_task.set_name("dlq-maintenance-loop")
 
     async def _run(self) -> None:
-        """Main loop: sleep, then run one maintenance cycle."""
         while self.keep_going and not self.engine.shutting_down:
             try:
                 await asyncio.sleep(self.check_interval)
@@ -156,11 +141,10 @@ class DLQMaintenanceTask:
                     await self._maintenance_cycle()
             except asyncio.CancelledError:
                 break
-            except Exception:  # one failed cycle must not stop the loop; logged
+            except Exception:  # One failed cycle must not stop the loop.
                 logger.exception("dlq_maintenance.cycle_failed")
 
     async def _maintenance_cycle(self) -> None:
-        """Run one trim + alert pass across all DLQ streams."""
         broker = self._get_broker()
         if broker is None:
             return
@@ -176,7 +160,7 @@ class DLQMaintenanceTask:
                     dlq_stream, self.alert_threshold
                 )
 
-                # Trim + depth in a single thread call to minimize overhead
+                # The trim and the depth query share one worker thread call to cut overhead.
                 older_than = _retention_cutoff(retention)
                 trimmed, depth = await asyncio.to_thread(
                     self._trim_and_depth, broker, dlq_stream, older_than
@@ -195,7 +179,7 @@ class DLQMaintenanceTask:
                     )
                     metrics.dlq_alerts.add(1, {"dlq_stream": dlq_stream})
                     self._invoke_callback(dlq_stream, depth, threshold)
-            except Exception:  # one bad DLQ stream must not skip the rest; logged
+            except Exception:  # One failing DLQ stream must not skip the rest.
                 logger.exception(
                     "dlq_maintenance.stream_maintenance_failed",
                     extra={"dlq_stream": dlq_stream},
@@ -205,13 +189,11 @@ class DLQMaintenanceTask:
     def _trim_and_depth(
         broker: Broker, dlq_stream: str, older_than: datetime
     ) -> tuple[int, int]:
-        """Run trim + depth in a single thread call."""
         trimmed = broker.dlq_trim(dlq_stream, older_than)
         depth = broker.dlq_depth(dlq_stream)
         return trimmed, depth
 
     def _get_broker(self) -> Broker | None:
-        """Return the first broker that supports DLQ, or None."""
         for broker in self.domain.brokers.values():
             if BrokerCapabilities.DEAD_LETTER_QUEUE in broker.capabilities:
                 return broker
@@ -219,25 +201,23 @@ class DLQMaintenanceTask:
 
     @staticmethod
     def _dlq_streams(sub_info: SubscriptionInfo) -> list[str]:
-        """Return all DLQ stream names for a subscription."""
         streams = [sub_info.dlq_stream]
         if sub_info.backfill_dlq_stream:
             streams.append(sub_info.backfill_dlq_stream)
         return streams
 
     def _invoke_callback(self, dlq_stream: str, depth: int, threshold: int) -> None:
-        """Call the user-supplied alert callback, if configured."""
         if self.alert_callback is None:
             return
         try:
             self.alert_callback(dlq_stream=dlq_stream, depth=depth, threshold=threshold)
-        except Exception:  # a user callback error must not stop maintenance; logged
+        except Exception:  # A failing user callback must not stop maintenance.
             logger.exception(
                 "dlq_maintenance.callback_failed",
                 extra={"dlq_stream": dlq_stream},
             )
 
     async def shutdown(self) -> None:
-        """Signal the task to stop."""
+        """Make the loop stop before its next cycle."""
         self.keep_going = False
         logger.info("dlq_maintenance.shutdown")

@@ -1,18 +1,6 @@
-"""Protean scaffold — the change/add machinery.
+"""Create a Protean project, and plan, preview and apply changes to it.
 
-Homes the shape a command like ``add`` or an upgrade uses to describe a proposed
-change: a :class:`ChangePlan` of ordered operations (create a file, edit a file,
-patch config), serializable to JSON, previewable without touching the
-filesystem. A plan is inert; :func:`~protean.scaffold.apply.apply_plan` executes
-one atomically (create-only for now).
-
-The schema is versioned as a structural contract. ``SCHEMA_VERSION``,
-``SCHEMA_PATH``, and :func:`load_schema` expose the JSON Schema the serialized
-plan validates against, the same way ``protean.ir`` does.
-
-This package also holds the tooling that reasons about a generated project's
-shape on disk, starting with the derived project manifest
-(:mod:`protean.scaffold.manifest`). It is side-effect free on import.
+Importing the package has no side effects.
 """
 
 from __future__ import annotations
@@ -85,8 +73,7 @@ __all__ = [
     "render_preview",
 ]
 
-# The JSON Schema version tracks the serialized plan shape and stays in
-# lock-step with ``PLAN_VERSION``.
+# The JSON Schema describes the serialized plan, so it shares the plan's version.
 SCHEMA_VERSION = PLAN_VERSION
 
 _SCAFFOLD_DIR = Path(__file__).parent
@@ -94,8 +81,8 @@ SCHEMA_PATH = _SCAFFOLD_DIR / "schema" / f"v{SCHEMA_VERSION}" / "schema.json"
 
 
 def load_schema() -> dict[str, Any]:
-    """Load and return the ChangePlan JSON Schema as a Python dict."""
-    # json.loads is untyped (returns Any); annotate the local to hold the
+    """Return the JSON Schema that a serialized ``ChangePlan`` validates against."""
+    # ``json.loads`` returns ``Any``, so the annotated local gives mypy the
     # declared return type.
     schema: dict[str, Any] = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
     return schema

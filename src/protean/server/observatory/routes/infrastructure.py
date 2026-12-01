@@ -1,11 +1,4 @@
-"""Infrastructure monitoring API for the Protean Observatory.
-
-Provides connection health status for all infrastructure adapters
-(database, broker, event store, cache) and server information.
-
-Endpoints:
-    GET /infrastructure/status  — Full infrastructure status
-"""
+"""Observatory API that reports server information and adapter connection health."""
 
 from __future__ import annotations
 
@@ -24,27 +17,21 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# Pattern to detect URIs with credentials
 _URI_PATTERN = re.compile(
     r"((?:redis|postgresql|postgres|mysql|sqlite|mongodb|amqp|http|https)"
-    r"://)"  # scheme
-    r"([^@]+@)?"  # optional user:pass@
-    r"(.+)",  # host + path
+    r"://)"
+    r"([^@]+@)?"
+    r"(.+)",
     re.IGNORECASE,
 )
 
 
-# ---------------------------------------------------------------------------
-# Internal helpers
-# ---------------------------------------------------------------------------
-
-
 def sanitize_config(config: Any) -> Any:
-    """Strip sensitive values (URIs, passwords) from config for display.
+    """Return config with secrets masked for display.
 
-    - URIs have credentials masked (``user:pass@host`` → ``***@host``)
-    - Keys containing 'password', 'secret', 'token' or 'api_key' are replaced
-      with '***'
+    The function replaces the credentials in a URI with ``***``, as in
+    ``***@host``. It replaces the value of a key that contains ``password``,
+    ``secret``, ``token`` or ``api_key`` with ``***``.
     """
     if isinstance(config, dict):
         # The recursion stays in this function so that each nested level
@@ -62,13 +49,11 @@ def sanitize_config(config: Any) -> Any:
 
 
 def _is_sensitive_key(key: Any) -> bool:
-    """Return whether *key* names a value that must be masked for display."""
     lower_key = str(key).lower()
     return any(s in lower_key for s in ("password", "secret", "token", "api_key"))
 
 
 def _mask_uri_credentials(value: str) -> str:
-    """Replace the credentials of a URI with ``***``, or return *value* unchanged."""
     match = _URI_PATTERN.match(value)
     if match:
         scheme, _creds, host_path = match.groups()
@@ -77,12 +62,10 @@ def _mask_uri_credentials(value: str) -> str:
 
 
 def _server_info(domains: list[Domain]) -> dict[str, Any]:
-    """Collect server information: Python version, Protean version, domains."""
     domain_info = []
     for domain in domains:
         domain_config: dict[str, Any] = {}
 
-        # Extract key config sections
         for section in (
             "databases",
             "brokers",
@@ -96,7 +79,6 @@ def _server_info(domains: list[Domain]) -> dict[str, Any]:
                     dict(value) if hasattr(value, "items") else value
                 )
 
-        # Extract boolean flags
         domain_config["has_outbox"] = getattr(domain, "has_outbox", False)
 
         domain_info.append(
@@ -115,14 +97,12 @@ def _server_info(domains: list[Domain]) -> dict[str, Any]:
 
 
 def _database_status(domain: Domain) -> dict[str, Any]:
-    """Check database provider health."""
     result: dict[str, Any] = {
         "status": "unknown",
         "provider": "none",
         "details": {},
     }
 
-    # Get provider name from config
     db_config = domain.config.get("databases", {})
     if hasattr(db_config, "get"):
         default_config = db_config.get("default", {})
@@ -136,7 +116,7 @@ def _database_status(domain: Domain) -> dict[str, Any]:
                 result["status"] = "healthy"
             else:
                 result["status"] = "not_configured"
-    except Exception:  # a provider fault shows as unhealthy, not a 500; logged
+    except Exception:  # A fault shows as unhealthy, and the endpoint still returns 200.
         logger.debug("Failed to check database status", exc_info=True)
         result["status"] = "unhealthy"
 
@@ -144,14 +124,12 @@ def _database_status(domain: Domain) -> dict[str, Any]:
 
 
 def _broker_status(domain: Domain) -> dict[str, Any]:
-    """Check broker health using health()."""
     result: dict[str, Any] = {
         "status": "unknown",
         "provider": "none",
         "details": {},
     }
 
-    # Get provider name from config
     broker_config = domain.config.get("brokers", {})
     if hasattr(broker_config, "get"):
         default_config = broker_config.get("default", {})
@@ -188,7 +166,7 @@ def _broker_status(domain: Domain) -> dict[str, Any]:
                     else None
                 ),
             }
-    except Exception:  # a broker fault shows as unhealthy, not a 500; logged
+    except Exception:  # A fault shows as unhealthy, and the endpoint still returns 200.
         logger.debug("Failed to check broker status", exc_info=True)
         result["status"] = "unhealthy"
 
@@ -196,14 +174,12 @@ def _broker_status(domain: Domain) -> dict[str, Any]:
 
 
 def _event_store_status(domain: Domain) -> dict[str, Any]:
-    """Check event store health."""
     result: dict[str, Any] = {
         "status": "unknown",
         "provider": "none",
         "details": {},
     }
 
-    # Get provider name from config
     es_config = domain.config.get("event_store", {})
     if hasattr(es_config, "get"):
         result["provider"] = es_config.get("provider", "none")
@@ -215,7 +191,7 @@ def _event_store_status(domain: Domain) -> dict[str, Any]:
                 result["status"] = "healthy"
             else:
                 result["status"] = "not_configured"
-    except Exception:  # an event store fault shows as unhealthy, not a 500; logged
+    except Exception:  # A fault shows as unhealthy, and the endpoint still returns 200.
         logger.debug("Failed to check event store status", exc_info=True)
         result["status"] = "unhealthy"
 
@@ -223,14 +199,12 @@ def _event_store_status(domain: Domain) -> dict[str, Any]:
 
 
 def _cache_status(domain: Domain) -> dict[str, Any]:
-    """Check cache health."""
     result: dict[str, Any] = {
         "status": "unknown",
         "provider": "none",
         "details": {},
     }
 
-    # Get provider name from config
     cache_config = domain.config.get("caches", {})
     if hasattr(cache_config, "get"):
         default_config = cache_config.get("default", {})
@@ -249,7 +223,6 @@ def _cache_status(domain: Domain) -> dict[str, Any]:
                 result["status"] = "not_configured"
                 return result
 
-            # Try ping if available
             if hasattr(cache, "ping"):
                 try:
                     cache.ping()
@@ -259,26 +232,21 @@ def _cache_status(domain: Domain) -> dict[str, Any]:
                     result["status"] = "unhealthy"
             else:
                 result["status"] = "healthy"
-    except Exception:  # a cache fault shows as unhealthy, not a 500; logged
+    except Exception:  # A fault shows as unhealthy, and the endpoint still returns 200.
         logger.debug("Failed to check cache status", exc_info=True)
         result["status"] = "unhealthy"
 
     return result
 
 
-# ---------------------------------------------------------------------------
-# Router factory
-# ---------------------------------------------------------------------------
-
-
 def create_infrastructure_router(domains: list[Domain]) -> APIRouter:
-    """Create the /infrastructure API router."""
+    """Return the router for the infrastructure status API."""
     router = APIRouter()
 
     @router.get("/infrastructure/status")
     async def infrastructure_status() -> JSONResponse:
-        """Full infrastructure status."""
-        # Use first domain for connection checks (shared infra)
+        """Return server information and the connection status of each adapter."""
+        # The checks assume that every domain shares the first domain's infrastructure.
         domain = domains[0]
 
         server = _server_info(domains)

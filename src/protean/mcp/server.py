@@ -1,18 +1,4 @@
-"""The Protean MCP server: framework capabilities exposed as MCP tools.
-
-[`build_server`][protean.mcp.server.build_server] assembles an
-:class:`~mcp.server.MCPServer` with five tools, each backed by a plain function
-in :mod:`protean.mcp.tools` that answers from the installed framework:
-
-- ``validate`` and ``check`` run the domain's validation and diagnostics.
-- ``introspect`` returns the domain's Intermediate Representation.
-- ``explain`` explains a diagnostic code.
-- ``scaffold`` previews a new element slice, and writes it only on consent.
-
-This module imports the ``mcp`` SDK at import time, so importing it requires the
-``mcp`` extra. Nothing in ``import protean`` reaches it; the ``protean mcp``
-command imports it lazily and turns a missing extra into an install hint.
-"""
+"""The MCP SDK server over the framework operations in :mod:`protean.mcp.tools`."""
 
 from __future__ import annotations
 
@@ -20,6 +6,9 @@ import functools
 from collections.abc import Callable
 from typing import TypeVar, cast
 
+# Importing this module needs the ``mcp`` extra. ``import protean`` never
+# reaches it. ``protean mcp`` imports it lazily and turns a missing extra into
+# an install hint.
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
@@ -40,16 +29,15 @@ _INSTRUCTIONS = (
 
 
 def _as_tool(fn: _F) -> _F:
-    """Adapt a :mod:`protean.mcp.tools` function into an MCP tool body.
+    """Wrap a :mod:`protean.mcp.tools` function so that its ``McpToolError`` becomes a ``ToolError``.
 
-    A tool signals a caller-facing failure by raising
-    [`McpToolError`][protean.mcp.tools.McpToolError]. The SDK shows a
-    deliberately-raised ``ToolError`` to the model as an error result but treats
-    any other exception as a server crash whose message is hidden, so this
-    translates one into the other. ``functools.wraps`` sets ``__wrapped__`` on the
-    wrapper, and ``inspect.signature`` (which the SDK uses to build the input
-    schema) follows it, so the wrapped function's real signature and docstring
-    reach the SDK even though ``wrapper`` itself takes ``*args``/``**kwargs``.
+    The SDK shows a ``ToolError`` to the model as an error result. It treats
+    any other exception as a server crash and hides the message.
+
+    ``functools.wraps`` sets ``__wrapped__``. ``inspect.signature`` follows
+    ``__wrapped__`` when the SDK builds the input schema. The SDK therefore
+    gets the wrapped function's signature and docstring, though ``wrapper``
+    takes ``*args`` and ``**kwargs``.
     """
 
     @functools.wraps(fn)
@@ -59,16 +47,16 @@ def _as_tool(fn: _F) -> _F:
         except tools.McpToolError as exc:
             raise ToolError(str(exc)) from exc
 
-    # ``wrapper`` is statically typed as ``(*args, **kwargs) -> object``; cast it
-    # back to the wrapped function's own type so callers keep its real signature.
+    # The cast gives callers the wrapped function's signature in place of
+    # ``(*args, **kwargs) -> object``.
     return cast(_F, wrapper)
 
 
 def build_server() -> MCPServer:
-    """Build the Protean MCP server with its five tools registered.
+    """Return the Protean MCP server with the tools of :mod:`protean.mcp.tools` registered.
 
-    The server is version-stamped with the installed framework version, so a
-    client sees exactly which Protean it is talking to.
+    The server carries the installed framework version. A client therefore
+    sees which Protean answers it.
     """
     server: MCPServer = MCPServer(
         name="protean",

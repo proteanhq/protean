@@ -1,23 +1,4 @@
-"""Projection staleness monitoring for Protean applications.
-
-Projections (read models) are the unit operators reason about — "is my
-``OrderSummary`` up to date?" — but a single projection can be fed by several
-projectors, each subscribing to one or more stream categories. This module
-aggregates those per-projector subscription positions into one projection-centric
-view: how far behind the read model is in *time* (staleness) and in *events* (lag),
-plus its current row count.
-
-It reuses the same position data as :mod:`protean.server.subscription_status`
-(the single source of truth for position/lag), grouped by the projection each
-projector writes to.
-
-Usage::
-
-    from protean.server.projection_status import collect_projection_statuses
-
-    for p in collect_projection_statuses(domain):
-        print(f"{p.projection_name}: stale={p.staleness_seconds}s, lag={p.lag}")
-"""
+"""Report how far each projection trails the events its projectors read."""
 
 from __future__ import annotations
 
@@ -29,9 +10,8 @@ from typing import TYPE_CHECKING, Any
 from protean.server.subscription.config_resolver import ConfigResolver
 from protean.server.subscription.profiles import SubscriptionType
 
-# Internal reuse: these helpers read the position stream / consumer group for a
-# single subscription and already populate ``lag`` and ``last_updated``. The
-# projection view groups their results by target projection.
+# This module reuses private helpers from ``subscription_status``. Each helper
+# reads one subscription's position and fills ``lag`` and ``last_updated``.
 from protean.server.subscription_status import (
     SubscriptionStatus,
     _classify_status,
@@ -46,60 +26,53 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-# ---------------------------------------------------------------------------
-# Data model
-# ---------------------------------------------------------------------------
-
-
 @dataclass
 class ProjectionStatus:
-    """Staleness snapshot for a single projection (read model)."""
+    """Staleness, event lag and row count of one projection at one moment."""
 
     projection_name: str
-    """The projection class name (e.g. ``"OrderSummary"``)."""
+    """Class name of the projection, such as ``"OrderSummary"``."""
 
     projectors: list[str]
-    """Names of the projectors that feed this projection."""
+    """Names of the projectors that write to the projection."""
 
     last_updated: str | None
-    """ISO timestamp the projection last advanced (most recent feeder), or ``None``."""
+    """ISO timestamp of the latest position update across the projectors, or ``None``."""
 
     staleness_seconds: float | None
-    """Seconds behind: ``0`` when caught up, time-since-last-update when lagging,
-    ``None`` when unknown or never updated."""
+    """Seconds behind, for the projector furthest behind.
+
+    The value is ``0`` when caught up and the seconds since the last update when
+    lagging. It is ``None`` when unknown or never updated.
+    """
 
     lag: int | None
-    """Events behind head — the worst (max) across feeders. ``None`` when unavailable."""
+    """Events behind the stream head, for the projector furthest behind, or ``None``."""
 
     row_count: int | None
-    """Rows currently in the projection store, or ``None`` when uncountable."""
+    """Rows in the projection's store, or ``None`` when the store cannot count them."""
 
     status: str
-    """``"ok"`` | ``"lagging"`` | ``"unknown"``."""
+    """One of ``"ok"``, ``"lagging"`` or ``"unknown"``."""
 
     def to_dict(self) -> dict[str, Any]:
+        """Return the snapshot as a plain dict."""
         return asdict(self)
-
-
-# ---------------------------------------------------------------------------
-# Public collection function
-# ---------------------------------------------------------------------------
 
 
 def collect_projection_statuses(
     domain: Domain, *, include_row_count: bool = True
 ) -> list[ProjectionStatus]:
-    """Collect a staleness snapshot for every projection in a domain.
+    """Return a staleness snapshot of every projection in the domain.
 
-    Walks the registry to map projectors to the projection each writes to, reads
-    each projector subscription's position, and aggregates per projection. Does
-    **not** require the Engine to be running.
+    Reads the position of each projector subscription and groups the results by
+    the projection the projector writes to. The engine does not need to run.
 
     Args:
-        domain: An initialised Protean domain.
-        include_row_count: When ``False``, skip the per-projection row ``COUNT``
-            query. The metrics scrape path passes ``False`` since it only reads
-            staleness; the CLI leaves it ``True`` to show row counts.
+        domain: An initialised domain.
+        include_row_count: Run a row ``COUNT`` query per projection. The metrics
+            scrape passes ``False`` because it reads only staleness. The CLI
+            keeps ``True`` to show row counts.
 
     Returns:
         One :class:`ProjectionStatus` per registered projection.
@@ -118,17 +91,15 @@ def collect_projection_statuses(
     return statuses
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-
 def _feeder_statuses(
     domain: Domain,
     projection_cls: type,
     config_resolver: ConfigResolver,
 ) -> list[SubscriptionStatus]:
-    """Collect the subscription status of every projector feeding a projection."""
+    """Return the status of each projector subscription that feeds the projection.
+
+    A projector has one subscription per stream category.
+    """
     feeders: list[SubscriptionStatus] = []
 
     for projector_name, record in domain.registry.projectors.items():
@@ -164,19 +135,14 @@ def _aggregate(
     now: datetime,
     row_count: int | None,
 ) -> ProjectionStatus:
-    """Fold per-feeder statuses into one projection-centric snapshot (pure)."""
+    """Combine the projector statuses into one snapshot of the projection."""
     lags = [f.lag for f in feeders if f.lag is not None]
     lag = max(lags) if lags else None
 
-    # Parse each feeder's last-updated once; reuse for both the display
-    # timestamp and the staleness computation.
     parsed = [(f, _parse_time(f.last_updated)) for f in feeders]
     times = [t for _, t in parsed if t is not None]
     last_updated = max(times) if times else None
 
-    # Per-feeder staleness: caught-up feeders contribute 0; lagging feeders
-    # contribute time-since-their-last-update; unknown/never-updated contribute
-    # nothing. The projection is as stale as its worst feeder.
     stale_values: list[float] = []
     for feeder, feeder_time in parsed:
         if feeder.lag is None:
@@ -185,7 +151,7 @@ def _aggregate(
             stale_values.append(0.0)
             continue
         if feeder_time is not None:
-            # Clamp clock skew (position timestamp slightly ahead of now) to 0.
+            # Clock skew can put a position timestamp ahead of ``now``.
             stale_values.append(max(0.0, (now - feeder_time).total_seconds()))
     staleness_seconds = max(stale_values) if stale_values else None
 
@@ -203,7 +169,10 @@ def _aggregate(
 
 
 def _row_count(domain: Domain, projection_cls: type) -> int | None:
-    """Count rows in a projection's store, or ``None`` if uncountable (e.g. cache)."""
+    """Return the row count of the projection's store, or ``None`` when it fails.
+
+    A store that cannot count, such as a cache, gives ``None``.
+    """
     try:
         with domain.domain_context():
             return domain.repository_for(projection_cls).query.count()

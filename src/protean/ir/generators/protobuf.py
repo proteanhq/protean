@@ -1,60 +1,4 @@
-"""Protocol Buffers (proto3) schema generator from IR field metadata.
-
-Converts IR element dicts into ``.proto`` (proto3) source text.
-
-Usage::
-
-    from protean.ir.generators.protobuf import generate_proto_schema
-
-    proto_text = generate_proto_schema(
-        element_ir, all_elements=flat_index, import_path=paths.get
-    )
-
-To write every element's file, call
-``write_schemas(ir, output_dir, fmt="protobuf")`` from
-:mod:`protean.ir.generators.schema_writer`.
-
-Conventions:
-
-- Each element's file holds its own proto3 ``message``. When the caller
-  passes ``import_path`` (the schema writer does), a file that references a
-  value object or entity imports that element's file and names the type by its
-  full name, ``.<package>.<Name>``. The leading dot makes ``protoc`` resolve
-  the name from the root, so a package such as ``a.a.a`` cannot shadow it.
-- With ``import_path``, a target the lookup has no file for is defined as a
-  nested message inside the file's main message. Its full name then includes
-  the main message's name, so two files in one package never define it twice.
-- A target defined in the same file, as a nested message or as a sibling
-  message, is declared under its short name. A nested target named like the
-  hidden entry message of one of the main message's map fields gets trailing
-  underscores instead. Two same-file targets that would be declared under one
-  name, or a target other than the element itself with the main message's
-  name, raise ``ValueError`` naming both FQNs. A field that refers to the
-  element itself names the main message. An imported target keeps its full
-  name, so it never collides.
-- Without ``import_path``, the referenced value objects and entities become
-  sibling messages in the same file, so a single file still compiles on its
-  own. This standalone mode is deprecated and removed in 0.20.0:
-  ``generate_proto_schemas()``, and ``generate_proto_schema()`` called without
-  ``import_path``, emit ``RemovedInProtean020Warning``. Use
-  ``write_schemas(..., fmt="protobuf")`` instead.
-- Optional fields use the proto3 ``optional`` label (explicit presence);
-  list / has-many / value-object-list fields use ``repeated``.
-- Date/DateTime map to the well-known ``google.protobuf.Timestamp``, written
-  ``.google.protobuf.Timestamp`` so a package with a ``google`` part cannot
-  shadow it.
-- **Field numbers are assigned 1..N in sorted field-name order** (see
-  :func:`field_numbers`). Re-generating the same schema always yields the same
-  numbers. Adding or removing a field can move the numbers of the fields that
-  sort after it. Renaming a field can move its own number and the numbers of
-  the fields between its old and new name. Within one ``__version__``,
-  ``protean ir diff`` reports a change that moves an event's own field number
-  as breaking (``field_number_changed``). It does not check events the
-  framework generates, such as fact events, the nested messages of value
-  objects an event holds, or other elements, so their numbers can move when
-  their fields change.
-- Output is deterministic and sorted.
-"""
+"""Protocol Buffers (proto3) schema generation from IR elements."""
 
 from __future__ import annotations
 
@@ -67,12 +11,10 @@ from protean.ir.generators.schema import _build_flat_elements, iter_data_element
 
 _TIMESTAMP = ".google.protobuf.Timestamp"
 
-# IR scalar type → proto3 scalar type. Integers use int64 and floats double to
-# avoid silently narrowing unbounded Python numbers. Both Date and DateTime map
-# to the well-known ``google.protobuf.Timestamp``; a calendar-only Date is
-# slightly lossy (Timestamp carries a time component), but the accurate
-# ``google.type.Date`` lives in googleapis, not the well-known types, and is not
-# worth that dependency for schema emission.
+# Integers map to int64 and floats to double, so an unbounded Python number is
+# never narrowed. Date maps to Timestamp, though a Date has no time component.
+# The exact type, ``google.type.Date``, is in googleapis and outside the
+# well-known types. The generator avoids that dependency.
 _TYPE_MAP: dict[str, str] = {
     "String": "string",
     "Text": "string",
@@ -105,11 +47,10 @@ def _field_proto_type(
     resolve: _Resolver,
     referenced: set[str],
 ) -> tuple[str, bool]:
-    """Return ``(proto_type, is_repeated)`` for an IR field.
+    """Return the proto type of an IR field and whether the field is repeated.
 
-    Value-object and entity targets go through ``resolve``, which either names
-    an imported type or adds the target to ``referenced`` so its message
-    definition gets emitted in the same file.
+    ``resolve`` names a value object or entity target. It returns an imported
+    type, or adds the target to ``referenced`` and returns a local name.
     """
     kind = field.get("kind", "standard")
 
@@ -123,7 +64,6 @@ def _field_proto_type(
         content = field.get("content_type")
         return (_TYPE_MAP.get(content, "string") if content else "string"), True
     if kind == "dict":
-        # proto3 map<...> is not "repeated"; represented specially.
         target = field.get("target")
         if target:
             return f"map<string, {resolve(target, referenced)}>", False
@@ -134,8 +74,18 @@ def _field_proto_type(
 def field_numbers(fields: dict[str, dict[str, Any]]) -> dict[str, int]:
     """Return the proto3 field number of each field, keyed by field name.
 
-    Numbers run 1..N in sorted field-name order. The generator writes these
-    numbers, and the compatibility check compares them across two snapshots.
+    Numbers run from 1 to N in sorted field-name order, so the same fields
+    always get the same numbers. Adding or removing a field can move the
+    numbers of the fields that sort after it. Renaming a field can move its own
+    number and the numbers of the fields between its old and new name.
+
+    Within one ``__version__``, ``protean ir diff`` reports a moved field
+    number on an event as breaking (``field_number_changed``). It skips the
+    following, so their numbers can move when their fields change:
+
+    - fact events and the other events the framework generates
+    - the nested messages of the value objects an event holds
+    - every other element
     """
     return {name: number for number, name in enumerate(sorted(fields), start=1)}
 
@@ -146,7 +96,6 @@ def _message_body(
     resolve: _Resolver,
     referenced: set[str],
 ) -> list[str]:
-    """Render a single proto3 ``message`` block as a list of lines."""
     lines = [f"message {name} {{"]
     numbers = field_numbers(fields)
     for fname, fspec in sorted(fields.items()):
@@ -154,8 +103,8 @@ def _message_body(
         proto_type, repeated = _field_proto_type(fspec, resolve, referenced)
         is_required = fspec.get("required") or fspec.get("identifier")
 
-        # `map` fields cannot carry a label; a repeated field never uses
-        # `optional` (repeated already models absence as an empty list).
+        # A map field cannot carry a label. A repeated field never takes
+        # ``optional``, because an empty list already models absence.
         if proto_type.startswith("map<"):
             label = ""
         elif repeated:
@@ -176,7 +125,7 @@ def _local_type_name(
     """Return how a field names a message defined in the same file.
 
     ``main_name`` is the file's main message. With ``nested``, the other local
-    messages are defined inside it; otherwise they are its siblings in the
+    messages are defined inside it. Otherwise they are its siblings in the
     ``namespace`` package.
     """
     # protoc defines a hidden ``<Field>Entry`` message for each map field and
@@ -222,10 +171,10 @@ def _referenced_blocks(
     flat: dict[str, dict[str, Any]],
     types: _TypeNames,
 ) -> list[list[str]]:
-    """Render the messages of referenced value objects and entities.
+    """Return the message blocks of the referenced value objects and entities.
 
-    ``main`` is the main message's ``(name, fqn)``. Walks the references
-    transitively in a deterministic order, and renders each message once.
+    ``main`` is the main message's ``(name, fqn)``. The blocks cover the
+    references transitively, in a fixed order, with each message once.
 
     Raises:
         ValueError: When two targets with different FQNs would be declared
@@ -284,23 +233,45 @@ def generate_proto_schema(
     all_elements: dict[str, dict[str, Any]] | None = None,
     import_path: Callable[[str], str | None] | None = None,
 ) -> str:
-    """Generate proto3 ``.proto`` source text for a single IR element.
+    """Return the proto3 ``.proto`` text for one IR element.
 
-    Calling it without ``import_path`` is deprecated and emits
-    ``RemovedInProtean020Warning``. Use ``write_schemas(..., fmt="protobuf")``
-    instead.
+    The element becomes the file's main message. A field that refers to the
+    element itself names the main message.
+
+    ``import_path`` decides where each referenced value object or entity is
+    defined. When the lookup returns a path, the file imports that path and
+    names the type by its full name, ``.<package>.<Name>``. The leading dot
+    makes ``protoc`` resolve the name from the root, so a package such as
+    ``a.a.a`` cannot shadow it. An imported type never collides with a local
+    name.
+
+    When the lookup returns ``None`` or ``""``, the file defines the target as
+    a message nested inside the main message. The nested message's full name
+    includes the main message's name, so two files in one package never define
+    it twice.
+
+    When no lookup is given, the file defines every target as a sibling
+    message and compiles on its own. This mode is deprecated, is removed in
+    0.20.0, and emits ``RemovedInProtean020Warning``. Use
+    ``write_schemas(..., fmt="protobuf")`` instead.
+
+    A target defined in the file is declared under its short name. ``protoc``
+    defines a hidden entry message for each map field of the main message. A
+    nested target with the same name as one of those gets trailing underscores.
+
+    An optional field takes the proto3 ``optional`` label, which gives it
+    explicit presence. List, has-many and value-object-list fields take
+    ``repeated``. Date and DateTime fields map to
+    ``.google.protobuf.Timestamp``. The leading dot stops a package with a
+    ``google`` part from shadowing it. The field numbers come from
+    :func:`field_numbers`. The output is deterministic and sorted.
 
     Args:
-        element: The IR element dict to emit as the file's main message.
-        all_elements: Flat FQN → element index used to look up the fields of
-            referenced value objects and entities.
-        import_path: Optional lookup from a target FQN to the path of the
-            ``.proto`` file that defines it, relative to the ``schemas/`` root.
-            When it returns a path, the file imports it and names the type
-            ``.<package>.<Name>`` instead of emitting a copy of the message.
-            When it returns ``None`` or an empty string, the target is defined
-            as a nested message inside this file's main message. When no
-            lookup is given, every target is emitted as a sibling message.
+        element: The IR element to emit as the file's main message.
+        all_elements: An index from FQN to IR element, used to look up the
+            fields of referenced value objects and entities.
+        import_path: A lookup from a target FQN to the path of the ``.proto``
+            file that defines it, relative to the ``schemas/`` root.
 
     Raises:
         ValueError: When two targets defined in this file would be declared
@@ -355,7 +326,6 @@ def _generate_proto_schema(
 
 
 def _map_entry_names(element: dict[str, Any]) -> set[str]:
-    """The map-entry message names the element's ``dict`` fields declare."""
     return {
         _map_entry_name(fname)
         for fname, fspec in element.get("fields", {}).items()
@@ -387,21 +357,22 @@ class _TypeNames:
         self.imports: set[str] = set()
 
     def _is_self(self, target_fqn: str) -> bool:
-        """Whether ``target_fqn`` names this file's main message."""
+        """Return whether ``target_fqn`` names this file's main message."""
         # An element without an fqn can only be matched by its name.
         if self._own_fqn:
             return target_fqn == self._own_fqn
         return short_name(target_fqn) == self._name
 
     def _local_name(self, ref_name: str) -> str:
-        """The name a target defined in this file is declared under."""
+        """Return the name a target defined in this file is declared under."""
         return _declared_name(ref_name, self._name, self._entry_names, self._taken)
 
     def _resolve(self, target_fqn: str, referenced: set[str]) -> str:
-        """The proto type that names ``target_fqn`` in this file.
+        """Return the proto type that names ``target_fqn`` in this file.
 
-        A target defined in this file is added to ``referenced``; a target
-        imported from another file adds that file's path to ``imports``.
+        A target defined in this file is added to ``referenced``. For a target
+        imported from another file, the method adds that file's path to
+        ``imports``.
         """
         ref_name = short_name(target_fqn)
         if not ref_name:
@@ -442,20 +413,18 @@ def _render_proto_file(
 
 
 def generate_proto_schemas(ir: dict[str, Any]) -> dict[str, str]:
-    """Generate ``.proto`` text for every data-carrying element in the IR.
+    """Return the ``.proto`` text of every data-carrying element in the IR, keyed by FQN.
 
     Deprecated: each call emits ``RemovedInProtean020Warning`` once. Use
-    ``write_schemas(..., fmt="protobuf")`` instead.
+    ``write_schemas(..., fmt="protobuf")`` instead. It writes files that import
+    each other.
 
-    The result maps FQNs to text and carries no file paths, so each text is
-    self-contained: referenced value objects and entities are emitted as
-    sibling messages, with no imports between files. The schema writer is the
-    path that writes importing files.
+    The result carries no file paths, so each text compiles on its own. The
+    referenced value objects and entities become sibling messages. No text
+    imports another.
 
     Raises:
-        ValueError: When one element's file would declare two targets under
-            one name, or a target other than the element itself has the
-            element's name, as :func:`generate_proto_schema` does.
+        ValueError: On the same name clashes as :func:`generate_proto_schema`.
     """
     warn_from_registry("generate_proto_schemas", "generate_proto_schemas()")
     flat = _build_flat_elements(ir)

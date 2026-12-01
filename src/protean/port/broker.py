@@ -1,3 +1,5 @@
+"""The broker port, and the types and helpers that broker adapters share."""
+
 from abc import abstractmethod
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
@@ -21,12 +23,13 @@ if TYPE_CHECKING:
 class LeaseLostError(ProteanException):
     """Raised when a fenced partition operation runs without holding the lease.
 
-    Partition ownership is enforced with a lease and a fencing token (ADR-0028
-    decision 5): every fenced read and ack checks, atomically, that the caller
-    still holds the lease at its generation. A stalled-then-resumed owner whose
-    lease has expired fails that check and gets this error instead of advancing
-    or acking the partition. The partitioned consumer catches it and gives up
-    the partition rather than treating it as a transient broker error.
+    A lease and a fencing token enforce partition ownership (ADR-0028 decision
+    5). Every fenced read and ack checks, atomically, that the caller still
+    holds the lease at its generation. An owner that stalls, resumes and finds
+    its lease expired fails that check. It gets this error and does not
+    advance or ack the partition. The partitioned consumer catches it and
+    gives up the partition. It does not treat the error as a transient broker
+    error.
     """
 
 
@@ -62,25 +65,30 @@ class DLQEntry:
 
 
 class BrokerCapabilities(Flag):
-    # Tier 1: Universal Foundation (Every broker has these)
-    PUBLISH = auto()  # Send messages
-    SUBSCRIBE = auto()  # Receive messages
+    """The features that a broker adapter declares.
 
-    # Tier 2: Storage & Consumer Management (Independent capabilities)
-    CONSUMER_GROUPS = auto()  # Multiple consumers, load balancing
+    Every broker has ``PUBLISH`` and ``SUBSCRIBE``. ``CONSUMER_GROUPS``
+    depends on no other flag. ``ACK_NACK``, ``DELIVERY_GUARANTEES``, ``MESSAGE_ORDERING`` and
+    ``BLOCKING_READ`` depend on ``CONSUMER_GROUPS``, though
+    ``MESSAGE_ORDERING`` can be independent. ``DELIVERY_GUARANTEES`` and
+    ``DEAD_LETTER_QUEUE`` depend on ``ACK_NACK``. The combined flags, such as
+    ``RELIABLE_MESSAGING``, name common sets.
+    """
 
-    # Tier 3: Message Lifecycle (Depends on CONSUMER_GROUPS)
-    ACK_NACK = auto()  # Acknowledge successful/failed processing
-    DELIVERY_GUARANTEES = auto()  # At-least-once delivery (depends on ACK_NACK)
-    MESSAGE_ORDERING = auto()  # Preserve message order (can be independent)
-    BLOCKING_READ = auto()  # Efficient blocking/waiting for new messages
+    PUBLISH = auto()
+    SUBSCRIBE = auto()
 
-    # Tier 4: Advanced Features (Various dependencies)
-    DEAD_LETTER_QUEUE = auto()  # Handle failed messages (depends on ACK_NACK)
-    STREAM_PARTITIONING = auto()  # Partition streams for scalability
-    STREAM_RETENTION = auto()  # Trim stream entries every consumer group acknowledged
+    CONSUMER_GROUPS = auto()  # Several consumers share the load of one stream.
 
-    # Convenience Capability Sets
+    ACK_NACK = auto()  # Acknowledges both successful and failed processing.
+    DELIVERY_GUARANTEES = auto()  # At-least-once delivery.
+    MESSAGE_ORDERING = auto()
+    BLOCKING_READ = auto()  # A read waits for new messages.
+
+    DEAD_LETTER_QUEUE = auto()
+    STREAM_PARTITIONING = auto()
+    STREAM_RETENTION = auto()  # Trims the entries every consumer group acknowledged.
+
     BASIC_PUBSUB = PUBLISH | SUBSCRIBE
 
     SIMPLE_QUEUING = BASIC_PUBSUB | CONSUMER_GROUPS
@@ -99,10 +107,7 @@ class BrokerCapabilities(Flag):
 
 
 class BrokerMessage(NamedTuple):
-    """One message a broker returns from a read.
-
-    Unpacks as ``(id, payload)``, like the tuples brokers returned before.
-    """
+    """One message from a broker read."""
 
     id: str
     payload: dict[str, Any]
@@ -310,13 +315,11 @@ class BrokerPort(Protocol):
         """Move entries other consumers left pending to ``consumer_name``.
 
         Runs when a subscription starts. A broker that keeps a pending list per
-        consumer takes over every entry of the group that has gone unread for
-        at least ``min_idle_ms`` milliseconds. The claim does not deliver the
+        consumer claims the group's idle entries. An entry is idle after
+        ``min_idle_ms`` milliseconds unread. The claim does not deliver the
         entries: the subscription's next read of its own pending entries does.
-
-        Args:
-            consumer_name: The consumer to claim into. ``None`` means the
-                consumer the broker's own ``read`` uses.
+        A ``consumer_name`` of ``None`` means the consumer the broker's own
+        ``read`` uses.
 
         Returns:
             The delivery count of each claimed entry, keyed by entry ID: how
@@ -405,18 +408,24 @@ class PartitioningPort(BrokerPort, Protocol):
     ) -> bool:
         """Remove a drained, idle partition from the index and delete its streams.
 
-        The check and the delete happen in one atomic step. A stream that
-        holds entries passes the check only when it has at least one consumer
-        group, every group on it has read and acknowledged every entry, and
-        its newest entry is at least ``min_idle_ms`` old. An empty stream
-        always passes. The partition is reaped only when each of its streams
-        passes. When priority lanes are enabled, ``backfill_suffix`` names the
-        backfill lane ``{category}:{key}:{backfill_suffix}``, which is checked
-        and deleted with the main stream, so a backfill lane with unread
-        entries keeps an empty main stream from being reaped. The partition's generation counter is
-        kept, so a partition created again under the same key keeps a rising
-        generation. The partition's current owner calls it once it has
-        drained the partition. See ADR-0028 decision 7.
+        The broker checks and deletes in one atomic step. A stream with
+        entries passes the check only when all of these hold:
+
+        - it has at least one consumer group
+        - every group on it has read and acknowledged every entry
+        - its newest entry is at least ``min_idle_ms`` old
+
+        An empty stream always passes. The partition is reaped only when each
+        of its streams passes. When priority lanes are enabled,
+        ``backfill_suffix`` names the backfill lane
+        ``{category}:{key}:{backfill_suffix}``. The broker checks and deletes
+        that lane with the main stream. A backfill lane with unread entries
+        therefore keeps an empty main stream from being reaped.
+
+        The broker keeps the partition's generation counter. A partition
+        created again under the same key therefore gets a higher generation.
+        The partitioned consumer that owns the partition calls this method once
+        it has drained the partition. See ADR-0028 decision 7.
 
         Returns:
             ``True`` when the partition was reaped.
@@ -471,9 +480,10 @@ class PartitioningPort(BrokerPort, Protocol):
 
         The lease check and the read are one atomic step (ADR-0028 decision
         5). A caller that no longer holds the lease at ``fence_token`` gets
-        ``LeaseLostError`` and reads no message. ``new_messages=True`` reads undelivered entries, and
-        ``new_messages=False`` reads the entries already delivered to this
-        consumer and not acknowledged. Does not wait for messages.
+        ``LeaseLostError`` and reads no message. ``new_messages=True`` reads
+        undelivered entries, and ``new_messages=False`` reads the entries
+        already delivered to this consumer and not acknowledged. Does not wait
+        for messages.
 
         Raises:
             LeaseLostError: The caller does not hold the lease at
@@ -559,7 +569,7 @@ def require_aware_cutoff(older_than: datetime) -> None:
 
     Raises:
         TypeError: ``older_than`` is not a ``datetime``, such as a stream ID
-            string passed where ``dlq_trim`` once took ``min_id``.
+            string.
         ValueError: ``older_than`` has no time zone.
     """
     if not isinstance(older_than, datetime):
@@ -716,14 +726,12 @@ class DeadLetterQueuePort(BrokerPort, Protocol):
         """
 
 
+# Strict mypy rejects a Protocol with abstract members as a ``type[BrokerPort]``.
+# The values are therefore typed ``type[object]``.
 CAPABILITY_PORTS: dict[BrokerCapabilities, type[object]] = {
     BrokerCapabilities.BLOCKING_READ: BlockingReadPort,
     BrokerCapabilities.DEAD_LETTER_QUEUE: DeadLetterQueuePort,
     BrokerCapabilities.STREAM_PARTITIONING: PartitioningPort,
     BrokerCapabilities.STREAM_RETENTION: StreamRetentionPort,
 }
-"""The sub-protocol an adapter subclasses when it declares each flag listed.
-
-Typed `type[object]` because mypy in strict mode rejects a Protocol with
-abstract members where `type[BrokerPort]` is expected.
-"""
+"""The sub-protocol an adapter subclasses when it declares each flag listed."""

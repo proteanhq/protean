@@ -1,3 +1,5 @@
+"""The port an event store adapter implements."""
+
 from __future__ import annotations
 
 from abc import abstractmethod
@@ -11,12 +13,11 @@ if TYPE_CHECKING:
     from protean.domain import Domain
     from protean.port.health import PoolStats
 
-# Snapshot rows are written with ``message_type="SNAPSHOT"`` and no metadata
-# (see ``EventStore._load_aggregate_current`` and ``EventStore.create_snapshot``
-# in ``protean.infra.event_store``). They hold an
-# aggregate's serialized state, not an event or command, so the read layer
-# skips them: ``Message.deserialize`` would raise on their ``None`` metadata,
-# and callers of ``read``/``read_all`` expect events and commands only.
+# ``EventStore.create_snapshot`` and ``EventStore._load_aggregate_current`` in
+# ``protean.infra.event_store`` write snapshot rows with this message type and
+# no metadata. A snapshot row holds an aggregate's serialized state, so the read
+# layer skips it. ``Message.deserialize`` would raise on its ``None`` metadata.
+# Callers of ``read`` and ``read_all`` expect events and commands only.
 SNAPSHOT_TYPE = "SNAPSHOT"
 
 
@@ -27,17 +28,35 @@ class EventStoreCapabilities(Flag):
     with ``EventStoreCapabilities.DURABLE in store.capabilities``.
     """
 
-    WRITE = auto()  # Append a message, return its stream position or None if held
-    READ_STREAM = auto()  # Read one stream by stream position
-    READ_CATEGORY = auto()  # Read a category by global position, inclusive
-    READ_ALL = auto()  # Read the whole store by global position, inclusive
-    EXPECTED_VERSION = auto()  # A stale expected version raises and writes nothing
-    CATEGORY_COMMIT_ORDER = auto()  # Category writes become visible in position order
-    CONSUMER_GROUPS = auto()  # A category read can be split across group members
-    DURABLE = auto()  # Messages survive a process restart
-    SCHEMA_MANAGEMENT = auto()  # The store creates and drops its own tables
+    WRITE = auto()
+    """Appends of a message, which return its stream position, or ``None`` when
+    the store holds the message."""
 
-    # Convenience Capability Sets
+    READ_STREAM = auto()
+    """Reads of one stream by stream position."""
+
+    READ_CATEGORY = auto()
+    """Reads of a category by global position, including the start position."""
+
+    READ_ALL = auto()
+    """Reads of the whole store by global position, including the start
+    position."""
+
+    EXPECTED_VERSION = auto()
+    """A write with a stale expected version raises and writes nothing."""
+
+    CATEGORY_COMMIT_ORDER = auto()
+    """Writes to a category become visible in position order."""
+
+    CONSUMER_GROUPS = auto()
+    """A category read can be split across the members of a group."""
+
+    DURABLE = auto()
+    """Messages survive a process restart."""
+
+    SCHEMA_MANAGEMENT = auto()
+    """The store creates and drops its own tables."""
+
     BASIC = WRITE | READ_STREAM | READ_CATEGORY | READ_ALL
 
     CONSISTENT = BASIC | EXPECTED_VERSION | CATEGORY_COMMIT_ORDER
@@ -112,14 +131,14 @@ class EventStorePort(Protocol):
     ) -> int | None:
         """Append a message to ``stream_name`` and return its stream position.
 
-        Returns ``None`` when the store holds the message to write when the
-        active Unit of Work commits, and the position is assigned then. The
-        memory and Message DB stores always return the position.
+        A store can hold the message until the active Unit of Work commits. It
+        then returns ``None``, and the commit assigns the position. The memory
+        and Message DB stores always return the position.
 
         Raises:
-            ExpectedVersionError: When ``expected_version`` is given and is not
-                the stream's current version. Nothing is written. A store that
-                holds the message raises it from the Unit of Work's commit.
+            ExpectedVersionError: ``expected_version`` is given and is not the
+                stream's current version. Nothing is written. When the store
+                holds the message, the Unit of Work's commit raises it.
         """
 
     @abstractmethod
@@ -144,10 +163,10 @@ class EventStorePort(Protocol):
         the streams that belong to that member of the group.
 
         Raises:
-            NotSupportedError: When a consumer-group argument is given and the
+            NotSupportedError: A consumer-group argument is given and the
                 adapter does not declare ``CONSUMER_GROUPS``.
-            ValueError: When an adapter that declares ``CONSUMER_GROUPS``
-                gets only one of the two consumer-group arguments.
+            ValueError: The adapter declares ``CONSUMER_GROUPS``, and the call
+                passes only one of the two consumer-group arguments.
         """
 
     @abstractmethod
@@ -203,14 +222,14 @@ class EventStorePort(Protocol):
         return
 
     def create_schema(self) -> None:
-        """Create the store's tables, behind ``SCHEMA_MANAGEMENT``.
+        """Create the store's tables, for a store that declares ``SCHEMA_MANAGEMENT``.
 
         The default does nothing.
         """
         return
 
     def drop_schema(self) -> None:
-        """Drop the store's tables, behind ``SCHEMA_MANAGEMENT``.
+        """Drop the store's tables, for a store that declares ``SCHEMA_MANAGEMENT``.
 
         The default does nothing.
         """

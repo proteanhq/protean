@@ -1,9 +1,4 @@
-"""Server-Sent Events (SSE) endpoint for real-time message trace streaming.
-
-Subscribes to Redis Pub/Sub channel 'protean:trace' and streams MessageTrace
-events to connected clients. Supports server-side filtering by domain, stream,
-event type, and message type.
-"""
+"""Server-Sent Events (SSE) endpoint that streams message traces from Redis Pub/Sub."""
 
 import asyncio
 import json
@@ -26,10 +21,10 @@ logger = logging.getLogger(__name__)
 def create_sse_endpoint(
     domains: list[Domain],
 ) -> Callable[..., Awaitable[StreamingResponse]]:
-    """Create the SSE streaming endpoint function.
+    """Return the SSE route function.
 
     Args:
-        domains: List of Protean domains to monitor.
+        domains: Domains to search, in order, for a Redis broker that carries the traces.
     """
 
     async def stream_events(
@@ -43,7 +38,7 @@ def create_sse_endpoint(
             None, description="Filter by message type (supports glob)"
         ),
     ) -> StreamingResponse:
-        """Stream real-time MessageTrace events via Server-Sent Events."""
+        """Stream message traces that pass the filters as SSE events."""
         return StreamingResponse(
             _trace_event_stream(
                 request,
@@ -85,18 +80,15 @@ async def _trace_event_stream(
         yield _format_sse({"error": "Redis not available"}, event_type="error")
         return
 
-    # Create a dedicated pub/sub subscriber
     pubsub = redis_conn.pubsub()
     try:
         pubsub.subscribe(TRACE_CHANNEL)
 
         while True:
-            # Check if client disconnected
             if await request.is_disconnected():
                 break
 
-            # Offload synchronous Redis pubsub to thread pool
-            # to avoid blocking the async event loop
+            # The Redis call blocks, so it runs in a worker thread off the event loop.
             message = await asyncio.to_thread(
                 pubsub.get_message,
                 ignore_subscribe_messages=True,
@@ -110,7 +102,7 @@ async def _trace_event_stream(
                 continue
             yield chunk
 
-            # Yield control to event loop
+            # Let other tasks on the event loop run between chunks.
             await asyncio.sleep(0.01)
 
     finally:
@@ -127,7 +119,7 @@ def _first_redis_connection(domains: list[Domain]) -> Any:
                 client = redis_client(broker)
                 if client is not None:
                     return client
-        except Exception:  # one broken domain must not stop the stream; logged
+        except Exception:  # One broken domain must not stop the stream.
             logger.debug(
                 "Could not get the Redis broker of domain %s",
                 d.name,
@@ -157,7 +149,7 @@ def _sse_chunk(
             return None
         return _format_sse(data)
 
-    # No message, yield a keepalive comment to prevent timeouts
+    # A reverse proxy such as nginx closes a connection that sends nothing for too long.
     return ": keepalive\n\n"
 
 
@@ -179,11 +171,9 @@ def _passes_filters(
 
 
 def _matches(value: object, pattern: str) -> bool:
-    """Match a trace value against a glob pattern. A non-str value never matches."""
     return isinstance(value, str) and fnmatch(value, pattern)
 
 
 def _format_sse(data: dict[str, Any], event_type: str = "trace") -> str:
-    """Format a dict as an SSE event string."""
     json_str = json.dumps(data, default=str)
     return f"event: {event_type}\ndata: {json_str}\n\n"

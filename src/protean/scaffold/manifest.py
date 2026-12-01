@@ -1,24 +1,4 @@
-"""Derived project manifest — ``.protean/project.json``.
-
-The manifest is a small, derived record of a generated project's shape: the
-package that holds the composition root, the domain's name, and the ADR-0030
-layout invariants. Its contract is **derived, verifiable, never authoritative**.
-Every field is recomputed from its own source on disk, and the stored file is
-never consulted to override the code. A drift check recomputes the manifest and
-reports where the stored file disagrees, changing nothing. A hand-edited
-manifest that disagrees with the code therefore reads as drift and is not
-honoured.
-
-Usage::
-
-    from pathlib import Path
-    from protean.scaffold.manifest import check_manifest_drift, ManifestDriftStatus
-
-    result = check_manifest_drift(Path("my_project"))
-    if result.status == ManifestDriftStatus.DRIFTED:
-        for div in result.divergences:
-            print(f"{div.field}: stored {div.stored!r} != disk {div.recomputed!r}")
-"""
+"""Project manifest that records a generated project's shape, derived from its code."""
 
 from __future__ import annotations
 
@@ -43,7 +23,7 @@ __all__ = [
 ]
 
 MANIFEST_VERSION = "1.0"
-"""Schema version of the persisted manifest. Bumped when the JSON shape changes."""
+"""Schema version of the stored manifest, raised when its JSON shape changes."""
 
 _MANIFEST_FILENAME = "project.json"
 _DEFAULT_PROTEAN_DIR = ".protean"
@@ -52,12 +32,10 @@ _CONFIG_FILENAME = "domain.toml"
 
 
 def _require_str(data: dict[str, Any], key: str, context: str) -> str:
-    """Return ``data[key]`` as a string, or raise a clear :exc:`ValueError`.
+    """Return ``data[key]``, or raise ``ValueError`` when it is missing or not a string.
 
-    Checks both presence and type, so a malformed manifest fails loud instead of
-    being coerced into a valid-looking string. A missing key or a non-string
-    value (``null``, a number, a nested object) is rejected here rather than
-    silently passed through ``str()``.
+    A ``null``, a number or a nested object raises, so a malformed manifest never
+    passes through ``str()`` as a valid-looking string.
     """
     if key not in data:
         raise ValueError(f"{context} is missing required field {key!r}")
@@ -71,23 +49,23 @@ def _require_str(data: dict[str, Any], key: str, context: str) -> str:
 
 @dataclass(frozen=True)
 class ProjectLayout:
-    """The ADR-0030 layout invariants, as project-root-relative POSIX paths.
+    """Paths of the canonical project layout (ADR-0030), relative to the project root.
 
-    Each path is stored relative to the project root and POSIX-normalised so the
-    persisted JSON is stable across operating systems.
+    The paths use POSIX form, so the stored JSON is the same on every operating
+    system.
     """
 
     composition_root: str
-    """``src/<package>/domain.py`` — the module that constructs the ``Domain``."""
+    """``src/<package>/domain.py``, the module that builds the ``Domain``."""
 
     config_file: str
-    """``src/<package>/domain.toml`` — domain config, beside the composition root."""
+    """``src/<package>/domain.toml``, the domain config beside the composition root."""
 
     tests_dir: str
-    """``tests`` — the test tree, a sibling of ``src/``."""
+    """``tests``, the test tree beside ``src/``."""
 
     def to_dict(self) -> dict[str, str]:
-        """Return the layout as a plain, JSON-serialisable dict."""
+        """Return the layout as a JSON-serialisable dict."""
         return {
             "composition_root": self.composition_root,
             "config_file": self.config_file,
@@ -96,11 +74,11 @@ class ProjectLayout:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> ProjectLayout:
-        """Rebuild a :class:`ProjectLayout` from its :meth:`to_dict` form.
+        """Build a layout from its :meth:`to_dict` form.
 
-        Validates the shape and field types, so a malformed layout (a non-object,
-        a missing field, or a non-string value) fails loud rather than being
-        coerced into a valid-looking layout.
+        Raises:
+            ValueError: ``data`` is not a dict, or a field is missing or not a
+                string.
         """
         if not isinstance(data, dict):
             raise ValueError(f"'layout' must be an object, got {type(data).__name__}")
@@ -113,10 +91,10 @@ class ProjectLayout:
 
 @dataclass(frozen=True)
 class ProjectManifest:
-    """The derived record persisted to ``.protean/project.json``.
+    """Record of a generated project's shape, stored in ``.protean/project.json``.
 
-    ``domain_name`` is ``None`` when it cannot be derived from a string literal
-    in the composition root (for example a computed or aliased name).
+    ``domain_name`` is ``None`` when the composition root gives no string-literal
+    name. A computed or aliased name gives ``None``.
     """
 
     manifest_version: str
@@ -125,7 +103,7 @@ class ProjectManifest:
     layout: ProjectLayout
 
     def to_dict(self) -> dict[str, Any]:
-        """Return the manifest as a plain, JSON-serialisable dict."""
+        """Return the manifest as a JSON-serialisable dict."""
         return {
             "manifest_version": self.manifest_version,
             "package_name": self.package_name,
@@ -135,12 +113,11 @@ class ProjectManifest:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> ProjectManifest:
-        """Rebuild a :class:`ProjectManifest` from its :meth:`to_dict` form.
+        """Build a manifest from its :meth:`to_dict` form.
 
-        Validates the JSON shape and field types, so a malformed manifest (a
-        non-object, a missing field, or a wrong-typed value) fails loud rather
-        than being coerced into a valid-looking manifest that a later drift check
-        would compare against.
+        Raises:
+            ValueError: ``data`` is not a mapping, a field is missing, or a field
+                has the wrong type.
         """
         if not isinstance(data, dict):
             raise ValueError(
@@ -183,35 +160,35 @@ class ManifestFieldDivergence:
     """One field where the stored manifest disagrees with disk."""
 
     field: str
-    """Dotted field name, e.g. ``package_name`` or ``layout.composition_root``."""
+    """Dotted field name, such as ``package_name`` or ``layout.composition_root``."""
 
     stored: str | None
-    """The value read from the stored manifest."""
+    """Value in the stored manifest."""
 
     recomputed: str | None
-    """The value recomputed from disk. This is what is authoritative."""
+    """Value recomputed from disk, which takes precedence over the stored value."""
 
 
 @dataclass(frozen=True)
 class ManifestDriftResult:
-    """Result returned by :func:`check_manifest_drift`. Mutates nothing."""
+    """Outcome of :func:`check_manifest_drift`."""
 
     status: ManifestDriftStatus
     """Overall outcome of the drift check."""
 
     divergences: tuple[ManifestFieldDivergence, ...]
-    """Per-field divergences; empty unless ``status`` is ``DRIFTED``."""
+    """Fields that differ, empty unless ``status`` is ``DRIFTED``."""
 
     manifest_file: Path | None
     """Absolute path to the stored manifest, or ``None`` when absent."""
 
 
 def _resolve_package_name(project_root: Path) -> str:
-    """Return the single ``src/*/`` package that holds ``domain.py``.
+    """Return the one ``src/*/`` package that holds ``domain.py``.
 
-    ADR-0030 fixes exactly one composition root per project, so exactly one
-    ``src/<package>/domain.py`` is expected. Raise :exc:`ValueError` on zero or
-    more than one, since the manifest cannot name an ambiguous root.
+    A project has exactly one composition root under the canonical project layout
+    (ADR-0030). Raises ``ValueError`` when no package or more than one package
+    holds ``domain.py``.
     """
     src_dir = project_root / "src"
     candidates = sorted(
@@ -234,20 +211,15 @@ def _resolve_package_name(project_root: Path) -> str:
 
 
 def _derive_domain_name(domain_file: Path) -> str | None:
-    """Parse the ``name=`` of the module-level ``Domain(...)`` call in *domain_file*.
+    """Return the string-literal ``name=`` of a module-level ``Domain(...)`` assignment.
 
-    Only module-level assignments are considered, because ADR-0030 puts the
-    composition root at module level: ``<domain> = Domain(name="...")``. A
-    ``Domain(...)`` call nested inside a function or class body is not the
-    composition root, so it is never read as the domain name.
-
-    Returns the string-literal ``name`` of the first such assignment that
-    carries one, walking ``tree.body`` so "first" means first in source order.
-    Returns ``None`` when the file has no module-level
-    ``Domain(...)`` assignment, when the ``name`` is not a string literal
-    (computed or aliased), or when the file cannot be parsed. It never raises,
-    so an unusual composition root degrades to "underivable" rather than
-    crashing the reconcile.
+    The function reads module-level assignments in source order and returns the
+    first literal name. In the canonical project layout (ADR-0030), the
+    composition root is at module level. The function skips a ``Domain(...)``
+    call inside a function or class body. Returns ``None`` when no assignment
+    carries a literal name, or when the file cannot be read or parsed. It never
+    raises, so an unusual composition root leaves the name unknown and the
+    reconcile still completes.
     """
     try:
         source = domain_file.read_text(encoding="utf-8")
@@ -266,11 +238,7 @@ def _derive_domain_name(domain_file: Path) -> str | None:
 
 
 def _domain_call_name(statement: ast.stmt) -> str | None:
-    """Return the string-literal ``name`` of a ``x = Domain(...)`` assignment.
-
-    Returns ``None`` when *statement* is not an assignment of a ``Domain(...)``
-    call or when the call carries no string-literal ``name``.
-    """
+    """Return the string-literal ``name`` of an ``x = Domain(...)`` assignment, or ``None``."""
     if not isinstance(statement, (ast.Assign, ast.AnnAssign)):
         return None
     node = statement.value
@@ -295,14 +263,15 @@ def _called_name(func: ast.expr) -> str | None:
 
 
 def reconcile_manifest(project_root: Path | str) -> ProjectManifest:
-    """Recompute the manifest from *project_root* on disk.
+    """Recompute the manifest from the project on disk.
 
-    Each field is derived from its own source: ``package_name`` from the single
-    ``src/*/`` package holding ``domain.py``, ``domain_name`` from the
-    ``Domain(name=...)`` literal in that ``domain.py``, and ``layout`` from the
-    ADR-0030 invariants relative to the resolved package.
+    ``package_name`` comes from the one ``src/*/`` package that holds
+    ``domain.py``. ``domain_name`` comes from the ``Domain(name=...)`` literal in
+    that file. ``layout`` holds the paths of the canonical project layout
+    (ADR-0030) under that package.
 
-    Raises :exc:`ValueError` when zero or more than one composition root exists.
+    Raises:
+        ValueError: No composition root or more than one exists.
     """
     root = Path(project_root)
     package_name = _resolve_package_name(root)
@@ -322,12 +291,14 @@ def reconcile_manifest(project_root: Path | str) -> ProjectManifest:
 
 
 def write_manifest(project_root: Path | str) -> Path:
-    """Reconcile from disk and write ``.protean/project.json``.
+    """Recompute the manifest and write it to ``.protean/project.json``.
 
-    Creates ``.protean/`` if it does not exist — the manifest writer is the
-    first thing to create it — and writes the manifest with sorted keys and a
-    trailing newline. Does not touch a pre-existing ``config.toml`` or
-    ``ir.json`` sibling. Returns the absolute path of the written file.
+    Creates ``.protean/`` when it is missing. The JSON has sorted keys and a
+    trailing newline. An existing ``config.toml`` or ``ir.json`` in ``.protean/``
+    stays unchanged.
+
+    Returns:
+        Absolute path of the written file.
     """
     root = Path(project_root)
     manifest = reconcile_manifest(root)
@@ -344,11 +315,14 @@ def write_manifest(project_root: Path | str) -> Path:
 def load_stored_manifest(
     protean_dir: Path | str,
 ) -> tuple[ProjectManifest, Path] | None:
-    """Load the stored manifest from *protean_dir*/project.json.
+    """Load ``project.json`` from *protean_dir*.
 
-    Returns ``(manifest, path)`` if found and valid, or ``None`` if the file
-    does not exist. Raises :exc:`ValueError` if the file exists but cannot be
-    read, is not valid JSON, or does not carry the manifest shape.
+    Returns:
+        The manifest and the file path, or ``None`` when the file does not exist.
+
+    Raises:
+        ValueError: The file cannot be read, holds invalid JSON, or lacks the
+            manifest shape.
     """
     manifest_path = Path(protean_dir) / _MANIFEST_FILENAME
     if not manifest_path.exists():
@@ -371,18 +345,16 @@ def check_manifest_drift(
     project_root: Path | str,
     protean_dir: str = _DEFAULT_PROTEAN_DIR,
 ) -> ManifestDriftResult:
-    """Compare the stored manifest against what is recomputed from disk.
+    """Compare ``<project_root>/<protean_dir>/project.json`` with the manifest on disk.
 
-    Loads ``<project_root>/<protean_dir>/project.json``, recomputes the manifest
-    from disk, and compares field by field, ``manifest_version`` included, so a
-    manifest written under an older schema reads as drift. Disk is always
-    authoritative: the stored file is never trusted to override the code, so a
-    hand-edited manifest that disagrees with disk is reported as drift. Mutates
-    nothing.
+    The check recomputes the manifest and compares every field, including
+    ``manifest_version``, so a manifest from an older schema reads as drift. The
+    recomputed values take precedence. A hand-edited manifest that disagrees with
+    disk reads as drift too. The check changes no files.
 
-    Returns a :class:`ManifestDriftResult` with status ``NO_MANIFEST`` when no
-    stored file exists, ``MATCH`` when every field agrees, or ``DRIFTED`` with a
-    per-field list of divergences otherwise.
+    Returns:
+        Status ``NO_MANIFEST`` when no stored file exists and ``MATCH`` when every
+        field agrees. Otherwise status ``DRIFTED`` with the differing fields.
     """
     root = Path(project_root)
     stored = load_stored_manifest(root / protean_dir)

@@ -1,19 +1,7 @@
-"""Protean Observatory — Framework-level message observability server.
+"""FastAPI server that monitors the message pipeline of one or more Protean domains.
 
-A dedicated FastAPI server for real-time monitoring of the Protean event pipeline.
-Runs on its own port (default 9000), separate from the application API server.
-
-Usage:
-    # Single domain
-    observatory = Observatory(domains=[domain])
-    observatory.run(port=9000)
-
-    # Multi-domain (e.g., ShopStream)
-    observatory = Observatory(domains=[identity, catalogue])
-    observatory.run(port=9000)
-
-    # Factory for uvicorn
-    app = create_observatory_app(domains=[identity, catalogue])
+The Observatory runs on its own port, 9000 by default, apart from the application's
+API server.
 """
 
 import asyncio
@@ -42,12 +30,10 @@ _STATIC_DIR = Path(__file__).parent / "static"
 
 
 class _GracefulShutdownMiddleware:
-    """ASGI middleware that absorbs CancelledError during server shutdown.
+    """Absorb the CancelledError that uvicorn raises in open SSE connections at shutdown.
 
-    When uvicorn force-cancels tasks on shutdown, long-lived SSE connections
-    get a CancelledError that Starlette propagates as an unhandled exception,
-    producing an ugly traceback. This middleware catches it at the ASGI layer
-    so the shutdown is clean.
+    Starlette would otherwise log the error as an unhandled exception with a
+    traceback.
     """
 
     def __init__(self, app: ASGIApp) -> None:
@@ -69,10 +55,8 @@ class _GracefulShutdownMiddleware:
         try:
             await self.app(scope, receive, send_wrapper)
         except asyncio.CancelledError:
-            # Expected during shutdown for SSE connections.
-            # If the response was already streaming (headers sent), send
-            # the final empty body so uvicorn doesn't log that the ASGI
-            # callable returned without completing the response.
+            # After the response has started, this handler sends an empty
+            # final body. Uvicorn then logs no incomplete response.
             if response_started:
                 try:
                     await send(
@@ -83,18 +67,14 @@ class _GracefulShutdownMiddleware:
 
 
 class Observatory:
-    """Dedicated observability server for Protean applications.
+    """Serve dashboards, a REST API, an SSE stream and Prometheus metrics for domains.
 
-    Provides:
-    - GET /                    — Overview dashboard (Jinja2-rendered)
-    - GET /handlers            — Handler monitoring view
-    - GET /processes           — Process manager monitoring
-    - GET /eventstore          — Event store health
-    - GET /infrastructure      — Infrastructure status
-    - GET /stream              — SSE real-time trace events
-    - GET /api/*               — REST API endpoints
-    - GET /metrics             — Prometheus text exposition
-    - GET /static/*            — Vendored CSS/JS assets
+    Args:
+        domains: The domains to observe.
+        title: The title of the FastAPI app.
+        enable_cors: Whether to add CORS middleware.
+        cors_origins: The allowed CORS origins. The Observatory allows every
+            origin when the value is ``None`` or an empty list.
     """
 
     def __init__(
@@ -109,10 +89,8 @@ class Observatory:
         self.enable_cors = enable_cors
         self.cors_origins = cors_origins or ["*"]
 
-        # Jinja2 templates
         self.templates = Jinja2Templates(directory=str(_TEMPLATES_DIR))
 
-        # Create FastAPI app
         self.app = FastAPI(
             title=self.title,
             description="Real-time message flow observability for Protean applications",
@@ -133,43 +111,38 @@ class Observatory:
                 allow_headers=["*"],
             )
 
-        # Must be the outermost middleware (added last = runs first)
-        # so it wraps everything including Starlette's StreamingResponse
+        # Starlette calls the middleware added last first. This middleware
+        # must catch errors from every other layer, including Starlette's
+        # StreamingResponse.
         self.app.add_middleware(_GracefulShutdownMiddleware)
 
     def _setup_routes(self) -> None:
-        # Static files (vendored CSS/JS assets)
         self.app.mount(
             "/static",
             StaticFiles(directory=str(_STATIC_DIR)),
             name="static",
         )
 
-        # Page routes (Jinja2-rendered views)
         page_router, new_api_router = create_all_routes(self.domains, self.templates)
         self.app.include_router(page_router)
 
-        # REST API endpoints (existing + new)
         api_router = create_api_router(self.domains)
         self.app.include_router(api_router, prefix="/api")
         self.app.include_router(new_api_router, prefix="/api")
 
-        # SSE streaming endpoint
         sse_endpoint = create_sse_endpoint(self.domains)
         self.app.add_api_route("/stream", sse_endpoint, methods=["GET"])
 
-        # Prometheus metrics endpoint
         metrics_endpoint = create_metrics_endpoint(self.domains)
         self.app.add_api_route("/metrics", metrics_endpoint, methods=["GET"])
 
     @staticmethod
     def _is_loopback_host(host: str) -> bool:
-        """Whether ``host`` keeps the server reachable only from this machine.
+        """Return whether ``host`` is reachable only from this machine.
 
-        Uses a semantic check so every loopback form is recognized (the whole
-        ``127.0.0.0/8`` range, ``::1`` in any spelling), plus the literal
-        ``localhost``. Anything that cannot be proven loopback (other hostnames,
-        ``0.0.0.0``, ``::``) is treated as exposed.
+        The check accepts every loopback address, in the whole ``127.0.0.0/8``
+        range and any spelling of ``::1``, and the literal ``localhost``. Any
+        other host, including ``0.0.0.0`` and ``::``, counts as exposed.
         """
         if host == "localhost":
             return True
@@ -179,11 +152,11 @@ class Observatory:
             return False
 
     def run(self, host: str = "127.0.0.1", port: int = 9000) -> None:
-        """Run the observatory server.
+        """Run the Observatory server with uvicorn.
 
-        Defaults to binding loopback only. The Observatory is unauthenticated
-        and exposes domain internals and DLQ management endpoints, so binding it
-        to a non-loopback address emits a warning.
+        The Observatory has no authentication and exposes domain internals and
+        DLQ management endpoints. Binding it to a non-loopback address logs a
+        warning.
         """
         if not self._is_loopback_host(host):
             logger.warning(
@@ -201,6 +174,6 @@ def create_observatory_app(
     domains: list[Domain],
     title: str = "Protean Observatory",
 ) -> FastAPI:
-    """Factory function to create an Observatory FastAPI app for uvicorn."""
+    """Return the FastAPI app of a new Observatory, for uvicorn to serve."""
     observatory = Observatory(domains=domains, title=title)
     return observatory.app

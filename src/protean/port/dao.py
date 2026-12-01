@@ -1,18 +1,4 @@
-"""The DAO Ports: what a database adapter's DAO implements.
-
-A DAO reads and writes one entity class's rows in one database. An adapter's
-DAO class subclasses `DAOPort` explicitly and works on database model objects
-in the session it is given. It never picks a session and never commits one.
-An adapter for a store with no transactions, such as Elasticsearch, ignores the
-session and writes at once.
-The `DAO` service in `protean.infra.dao` wraps the adapter, supplies the
-session, ends a standalone transaction, and builds the entity-level operations
-on top.
-
-A provider that declares one of the flags in `_FLAG_PORTS` unlocks an extra
-operation. Its DAO class subclasses the Port that goes with the flag, and the
-`DAO` service checks that it does when the service is built.
-"""
+"""The ports a database adapter's DAO implements."""
 
 from abc import abstractmethod
 from collections.abc import Callable, Mapping, Sequence
@@ -33,14 +19,14 @@ from protean.utils.query import Q
 
 @dataclass(frozen=True)
 class HoldBack:
-    """How :meth:`protean.infra.dao.DAO.claim` holds back a row behind earlier
-    rows of its group.
+    """The rule by which :meth:`protean.infra.dao.DAO.claim` holds rows back.
 
-    Two rows share a group when both match ``applies``, their ``group_by``
-    columns are equal, and both match the same ``lanes`` entry. A grouped row is
-    claimable only when every earlier row of its group that matches ``holds``
-    is claimed by the same call. Rows that do not match ``applies`` are never
-    held and never hold another row.
+    The claim holds back a row behind earlier rows of its group. Two rows share
+    a group when both match ``applies``, their ``group_by`` columns are equal,
+    and both match the same ``lanes`` entry. A grouped row is claimable only
+    when the same call also claims all earlier rows of its group that match
+    ``holds``. Rows that do not match ``applies`` are never held and never hold
+    another row.
 
     Attributes:
         group_by: Column names that must be equal for two rows to share a
@@ -50,9 +36,9 @@ class HoldBack:
             in a ``group_by`` column can share a group on a SQL adapter.
         holds: Rows that still hold their group (for example, every status
             except "published"). It must match every row the claim's criteria
-            match, and every row once ``claim_fields`` are applied to it: a row
-            that can still be claimed, or is claimed and not finished, holds
-            the rows behind it.
+            match. It must also match every row after ``claim_fields`` are
+            applied to it. A row that can still be claimed, or is claimed and
+            not finished, holds the rows behind it.
         order: Column names, all ascending, that define "earlier" within a
             group. NULL sorts last. The last key must be unique so that the
             order is total.
@@ -75,13 +61,20 @@ class HoldBack:
 class DAOPort(Protocol):
     """The storage operations every database adapter's DAO implements.
 
-    Each operation that touches stored rows takes the session to run in as its
-    first argument. The adapter runs the operation in that session and leaves
-    it open and uncommitted: the caller owns the transaction.
+    A DAO reads and writes the rows of one entity class in one database, as
+    database model objects. An adapter's DAO class subclasses this protocol
+    explicitly.
 
-    The adapter DAO class sets the four attributes in its own constructor,
-    which takes `(provider, entity_cls, database_model_cls)`. The Protocol
-    supplies no constructor body.
+    Each operation that touches stored rows takes its session as the first
+    argument. The DAO runs the operation in that session and leaves the
+    session open and uncommitted. It never picks a session of its own. The DAO
+    of a store with no transactions, such as Elasticsearch, ignores the session
+    and writes each change immediately. The `DAO` service in
+    `protean.infra.dao` supplies the session, ends a standalone transaction and
+    builds the entity-level operations from the DAO's operations.
+
+    The adapter DAO class sets the four attributes in its own constructor. The
+    protocol supplies no constructor body.
     """
 
     provider: DatabasePort
@@ -132,8 +125,7 @@ class DAOPort(Protocol):
 
     @abstractmethod
     def count(self, session: SessionProtocol, criteria: Q) -> int:
-        """The number of rows that match ``criteria``, read without fetching
-        the rows."""
+        """Count the rows that match ``criteria`` without fetching them."""
 
     @abstractmethod
     def insert(self, session: SessionProtocol, model: Any) -> Any:
@@ -180,8 +172,7 @@ class DAOPort(Protocol):
 
     @abstractmethod
     def delete(self, session: SessionProtocol, model: Any) -> Any:
-        """Delete the row stored under ``model``'s identifier and return the
-        model object.
+        """Delete the row under ``model``'s identifier and return the model object.
 
         Raises:
             ObjectNotFoundError: No row is stored under the identifier.
@@ -202,14 +193,14 @@ class DAOPort(Protocol):
 
     @abstractmethod
     def has_table(self) -> bool:
-        """Whether the table, index or collection exists in the store."""
+        """Return whether the table, index or collection exists in the store."""
 
     def claim_lock(self) -> AbstractContextManager[object]:
-        """A lock that the portable claim, the portable bounded delete and
-        ``DAO.update_all`` hold while they run.
+        """Return the lock the portable claim and bounded delete hold while they run.
 
-        This default returns ``contextlib.nullcontext()``, which locks
-        nothing. An adapter whose store has no row locks overrides it.
+        ``DAO.update_all`` holds it as well. The default returns
+        ``contextlib.nullcontext()``, which locks nothing. An adapter whose
+        store has no row locks overrides this method with a real lock.
         """
         return nullcontext()
 
@@ -255,12 +246,11 @@ class InsertIfAbsentPort(Protocol):
 
     @abstractmethod
     def insert_if_absent(self, session: SessionProtocol, model: Any) -> bool:
-        """Write ``model`` as a new row unless another row holds one of its
-        unique keys.
+        """Write ``model`` as a new row unless another row holds one of its unique keys.
 
         Returns:
             ``True`` when the row was written, ``False`` when another row holds
-            a key. Nothing is written in that case.
+            a key.
         """
 
     @abstractmethod
@@ -271,14 +261,13 @@ class InsertIfAbsentPort(Protocol):
         *,
         expected_version: int | None = None,
     ) -> bool:
-        """Write ``model`` over its stored row unless another row holds one of
-        its unique keys.
+        """Overwrite ``model``'s row unless another row holds one of its unique keys.
 
         Checks ``expected_version`` as :meth:`DAOPort.update` does.
 
         Returns:
             ``True`` when the row was written, ``False`` when another row holds
-            a key. Nothing is written in that case.
+            a key.
         """
 
 
@@ -301,10 +290,9 @@ class NativeClaimPort(Protocol):
         order_by: Sequence[str] = (),
         hold_back: HoldBack | None = None,
     ) -> list[Any]:
-        """Claim rows with the promises :meth:`protean.infra.dao.DAO.claim`
-        states, and return the claimed entities.
+        """Claim rows as :meth:`protean.infra.dao.DAO.claim` promises.
 
-        ``limit`` is at least 1.
+        Returns the claimed entities. ``limit`` is at least 1.
         """
 
 
@@ -354,14 +342,14 @@ class BoundedDeletePort(Protocol):
         limit: int,
         order_by: str | None = None,
     ) -> int:
-        """Delete rows with the promises :meth:`protean.infra.dao.DAO.delete_top`
-        states.
+        """Delete rows as :meth:`protean.infra.dao.DAO.delete_top` promises.
 
         ``limit`` is at least 1.
         """
 
 
-# The port a DAO class must subclass when its provider declares the flag.
+# A DAO class must subclass the port of each flag in this map that its provider
+# declares. The `DAO` service checks the subclass when it is built.
 _FLAG_PORTS: dict[DatabaseCapabilities, type[object]] = {
     DatabaseCapabilities.RAW_QUERIES: RawQueryDAOPort,
     DatabaseCapabilities.NATIVE_CLAIM: NativeClaimPort,

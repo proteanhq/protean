@@ -1,21 +1,4 @@
-"""Process Manager monitoring API for the Protean Observatory.
-
-Provides PM-level summary data by merging three sources:
-
-1. **Domain registry metadata** (always available) — PM names, types,
-   stream categories, handled messages.
-2. **Subscription status** (degrades gracefully) — lag, pending, DLQ depth
-   via ``collect_subscription_statuses()``.
-3. **Trace metrics** (requires Redis) — per-PM processed/failed counts,
-   error rate, avg latency from ``TRACE_STREAM``.
-
-Instance-level data is fetched from the event store by reading
-transition-event streams.
-
-Endpoints:
-    GET /processes                      — All PM types with summary data
-    GET /processes/{name}/instances     — Instances for a specific PM type
-"""
+"""Observatory API that reports process managers, their subscription status, trace metrics and instances."""
 
 from __future__ import annotations
 
@@ -37,7 +20,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# Window string → milliseconds mapping (same as handlers.py)
+# ``api.py`` and ``handlers.py`` define the same map. The copies must match.
 _WINDOW_MS = {
     "5m": 5 * 60 * 1000,
     "15m": 15 * 60 * 1000,
@@ -46,17 +29,10 @@ _WINDOW_MS = {
     "7d": 7 * 24 * 60 * 60 * 1000,
 }
 
-# Error event types
 _ERROR_EVENTS = {"handler.failed", "message.dlq"}
 
 
-# ---------------------------------------------------------------------------
-# Internal helpers
-# ---------------------------------------------------------------------------
-
-
 def _get_redis(domains: list[Domain]) -> Any:
-    """Get a Redis connection from the first domain's broker."""
     for d in domains:
         try:
             with d.domain_context():
@@ -64,7 +40,7 @@ def _get_redis(domains: list[Domain]) -> Any:
                 client = redis_client(broker)
                 if client is not None:
                     return client
-        except Exception:  # one broken domain must not hide the others; logged
+        except Exception:  # One broken domain must not stop the search for Redis.
             logger.debug(
                 "Could not get the Redis broker of domain %s", d.name, exc_info=True
             )
@@ -73,17 +49,13 @@ def _get_redis(domains: list[Domain]) -> Any:
 
 
 def _decode_stream_id(stream_id: bytes | str) -> str:
-    """Decode a Redis stream ID that may be bytes or str."""
     if isinstance(stream_id, bytes):
         return stream_id.decode("utf-8")
     return str(stream_id)
 
 
 def _extract_handled_messages(handler_cls: type) -> list[str]:
-    """Extract handled message type names from a PM class.
-
-    Reads ``_handlers`` dict, skips ``$any``, returns short class names.
-    """
+    """Return the short names of the message types in a process manager's ``_handlers`` map."""
     handlers_dict = getattr(handler_cls, "_handlers", None)
     if not handlers_dict:
         return []
@@ -101,12 +73,7 @@ def _extract_handled_messages(handler_cls: type) -> list[str]:
 
 
 def collect_pm_metadata(domains: list[Domain]) -> list[dict[str, Any]]:
-    """Walk domain registries, extract per-PM metadata (no Redis needed).
-
-    Returns a list of PM dicts with keys:
-        name, qualname, type, domain, stream_category, stream_categories,
-        handled_messages, subscription, metrics
-    """
+    """Return one metadata dict per process manager, read from the domain registries only."""
     pms: list[dict[str, Any]] = []
 
     for domain in domains:
@@ -130,7 +97,7 @@ def collect_pm_metadata(domains: list[Domain]) -> list[dict[str, Any]]:
                     "instance_count": None,
                     "subscription": None,
                     "metrics": None,
-                    # Keep cls reference for instance lookup (not serialized)
+                    # The instance lookup reads these two keys. The response drops them.
                     "_cls": pm_cls,
                     "_domain": domain,
                 }
@@ -143,10 +110,10 @@ def merge_pm_subscription_status(
     pms: list[dict[str, Any]],
     domains: list[Domain],
 ) -> None:
-    """Merge subscription status into PM dicts in-place.
+    """Set the ``subscription`` entry of each process manager dict in place.
 
-    Aggregates lag/pending/dlq across multiple stream subscriptions
-    per PM (same pattern as handlers.py for projectors).
+    The entry holds lag, pending and DLQ totals across the process manager's
+    stream subscriptions.
     """
     all_statuses = _collect_all_statuses(domains)
 
@@ -162,7 +129,6 @@ def merge_pm_subscription_status(
 
 
 def _collect_all_statuses(domains: list[Domain]) -> list[Any]:
-    """Collect all subscription statuses across domains."""
     all_statuses = []
     for domain in domains:
         try:
@@ -177,13 +143,13 @@ def _collect_all_statuses(domains: list[Domain]) -> list[Any]:
 
 
 def _aggregate_statuses(statuses: list[Any]) -> dict[str, Any]:
-    """Aggregate a non-empty list of stream subscription statuses into one."""
+    """Combine a non-empty list of one handler's subscription statuses into one dict."""
     total_lag = 0
     total_pending = 0
     total_dlq = 0
     total_consumers = 0
-    # Seconds-lag aggregates as the worst (max) staleness, not a sum: it
-    # is a wall-clock gap, so the oldest stream is what matters.
+    # ``lag_seconds`` is a wall-clock gap, so the result takes the largest value.
+    # A sum would overstate it.
     max_lag_seconds: float | None = None
     worst_status = "ok"
     sub_type = statuses[0].subscription_type
@@ -243,10 +209,10 @@ def collect_pm_trace_metrics(
     pm_names: set[str],
     window_ms: int,
 ) -> dict[str, dict[str, Any]]:
-    """Single XRANGE pass over trace stream, filter by PM handler names.
+    """Return trace metrics per process manager name for the last ``window_ms`` milliseconds.
 
-    Returns:
-        ``{pm_name: {processed, failed, error_rate, avg_latency_ms}}``
+    The result is empty when ``redis_conn`` is ``None``, ``pm_names`` is empty,
+    or the read fails.
     """
     if redis_conn is None or not pm_names:
         return {}
@@ -292,7 +258,6 @@ def collect_pm_trace_metrics(
 
 
 def _derive_pm_metrics(stats: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
-    """Compute error rate and average latency from accumulated PM stats."""
     result: dict[str, dict[str, Any]] = {}
     for pm_name, entry in stats.items():
         processed = entry["processed"]
@@ -316,9 +281,10 @@ def _derive_pm_metrics(stats: dict[str, dict[str, Any]]) -> dict[str, dict[str, 
 
 
 def get_pm_instance_count(domain: Domain, pm_cls: type) -> int | None:
-    """Get the number of PM instances from the event store.
+    """Return the number of instance streams of a process manager in the event store.
 
-    Returns ``None`` if the event store is unavailable.
+    Returns ``None`` when the class has no stream category, the event store has
+    no adapter, or the read fails.
     """
     meta = getattr(pm_cls, "meta_", None)
     if meta is None:
@@ -335,7 +301,7 @@ def get_pm_instance_count(domain: Domain, pm_cls: type) -> int | None:
                 return None
             identifiers = store._stream_ids(stream_category)
             return len(identifiers)
-    except Exception:  # the count is optional on the dashboard; logged
+    except Exception:  # The dashboard still renders without the count.
         logger.debug(
             "Failed to get instance count for %s", pm_cls.__name__, exc_info=True
         )
@@ -345,10 +311,11 @@ def get_pm_instance_count(domain: Domain, pm_cls: type) -> int | None:
 def get_pm_instances(
     domain: Domain, pm_cls: type, limit: int = 50
 ) -> list[dict[str, Any]]:
-    """Enumerate PM instances from the event store.
+    """Return up to ``limit`` process manager instances, read from their event store streams.
 
-    For each instance (up to *limit*), reads transition events and extracts
-    current state, version, completion status, and timing info.
+    Each instance carries the state and completion flag of its last transition
+    event. The function skips an empty or unreadable stream. The result is
+    empty when the event store has no adapter or the read fails.
     """
     meta = getattr(pm_cls, "meta_", None)
     if meta is None:
@@ -364,7 +331,7 @@ def get_pm_instances(
             if store._adapter is None:
                 return []
             identifiers = store._stream_ids(stream_category)
-    except Exception:  # a failed store read lists no instances; logged
+    except Exception:  # The view still renders without instances.
         logger.debug(
             "Failed to enumerate instances for %s",
             pm_cls.__name__,
@@ -378,23 +345,20 @@ def get_pm_instances(
         try:
             with domain.domain_context():
                 messages = list(store.read_all(stream_name))
-        except Exception:  # skip one unreadable stream, list the rest; logged
+        except Exception:  # The readable streams still appear when one stream fails.
             logger.debug("Failed to read stream %s", stream_name, exc_info=True)
             continue
 
         if not messages:
             continue
 
-        # Extract state from the last transition event
         last_msg = messages[-1]
         first_msg = messages[0]
 
-        # Transition events store state in data
         last_data = getattr(last_msg, "data", {}) or {}
         state = last_data.get("state", {})
         is_complete = last_data.get("is_complete", False)
 
-        # Timing from message metadata
         first_time = _extract_time(first_msg)
         last_time = _extract_time(last_msg)
 
@@ -414,12 +378,9 @@ def get_pm_instances(
 
 
 def _extract_time(message: Any) -> str | None:
-    """Extract a timestamp string from a message object."""
-    # Try message.time first (set by event store)
     t = getattr(message, "time", None)
     if t is not None:
         return t.isoformat() if hasattr(t, "isoformat") else str(t)
-    # Fall back to metadata
     metadata = getattr(message, "metadata", None)
     if metadata and hasattr(metadata, "timestamp"):
         return (
@@ -431,7 +392,6 @@ def _extract_time(message: Any) -> str | None:
 
 
 def _build_summary(pms: list[dict[str, Any]]) -> dict[str, Any]:
-    """Build summary statistics from the PM list."""
     healthy = 0
     lagging = 0
     unknown = 0
@@ -473,12 +433,10 @@ def _build_summary(pms: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def _serialize_pm(pm: dict[str, Any]) -> dict[str, Any]:
-    """Return a JSON-safe copy of a PM dict (strips internal keys)."""
     return {k: v for k, v in pm.items() if not k.startswith("_")}
 
 
 def _list_processes_response(domains: list[Domain], window: str) -> JSONResponse:
-    """Build the response of ``GET /processes``."""
     window_ms = _WINDOW_MS.get(window)
     if window_ms is None:
         valid = ", ".join(_WINDOW_MS.keys())
@@ -487,24 +445,19 @@ def _list_processes_response(domains: list[Domain], window: str) -> JSONResponse
             status_code=400,
         )
 
-    # 1. Collect metadata from domain registry
     pms = collect_pm_metadata(domains)
 
-    # 2. Merge subscription status
     try:
         merge_pm_subscription_status(pms, domains)
-    except Exception:  # status is optional; the list still renders; logged
+    except Exception:  # The list still renders without subscription status.
         logger.debug("Failed to merge PM subscription status", exc_info=True)
 
-    # 3. Merge trace metrics
     redis_conn = _get_redis(domains)
     if redis_conn:
         _merge_pm_trace_metrics(pms, redis_conn, window_ms)
 
-    # 4. Get instance counts
     _merge_pm_instance_counts(pms)
 
-    # 5. Build summary
     summary = _build_summary(pms)
 
     return JSONResponse(
@@ -519,22 +472,20 @@ def _list_processes_response(domains: list[Domain], window: str) -> JSONResponse
 def _merge_pm_trace_metrics(
     pms: list[dict[str, Any]], redis_conn: Any, window_ms: int
 ) -> None:
-    """Set each PM dict's ``metrics`` from the trace stream, in place."""
     pm_names = {pm["name"] for pm in pms}
     try:
         trace_metrics = collect_pm_trace_metrics(redis_conn, pm_names, window_ms)
         for pm in pms:
             pm["metrics"] = trace_metrics.get(pm["name"])
-    except Exception:  # metrics are optional; the list still renders; logged
+    except Exception:  # The list still renders without trace metrics.
         logger.debug("Failed to collect PM trace metrics", exc_info=True)
 
 
 def _merge_pm_instance_counts(pms: list[dict[str, Any]]) -> None:
-    """Set each PM dict's ``instance_count`` from the event store, in place."""
     for pm in pms:
         try:
             pm["instance_count"] = get_pm_instance_count(pm["_domain"], pm["_cls"])
-        except Exception:  # one failed count must not break the list; logged
+        except Exception:  # One failed count must not break the list.
             logger.debug(
                 "Failed to get instance count for %s", pm["name"], exc_info=True
             )
@@ -543,8 +494,6 @@ def _merge_pm_instance_counts(pms: list[dict[str, Any]]) -> None:
 def _process_instances_response(
     domains: list[Domain], name: str, limit: int
 ) -> JSONResponse:
-    """Build the response of ``GET /processes/{name}/instances``."""
-    # Find the PM by name
     pms = collect_pm_metadata(domains)
     target = None
     for pm in pms:
@@ -558,14 +507,12 @@ def _process_instances_response(
             status_code=404,
         )
 
-    # Get instances from event store
     try:
         instances = get_pm_instances(target["_domain"], target["_cls"], limit=limit)
-    except Exception:  # the detail view still answers, with no instances; logged
+    except Exception:  # The view still renders without instances.
         logger.debug("Failed to get instances for %s", name, exc_info=True)
         instances = []
 
-    # Get total count
     total = get_pm_instance_count(target["_domain"], target["_cls"])
 
     return JSONResponse(
@@ -577,20 +524,15 @@ def _process_instances_response(
     )
 
 
-# ---------------------------------------------------------------------------
-# Router factory
-# ---------------------------------------------------------------------------
-
-
 def create_processes_router(domains: list[Domain]) -> APIRouter:
-    """Create the /processes API router."""
+    """Return the router for the process managers API."""
     router = APIRouter()
 
     @router.get("/processes")
     async def list_processes(
         window: str = Query("5m", description="Time window: 5m, 15m, 1h, 24h, or 7d"),
     ) -> JSONResponse:
-        """All PM types with summary data."""
+        """Return every process manager with its metrics, subscription status and instance count, and a summary."""
         return _list_processes_response(domains, window)
 
     @router.get("/processes/{name}/instances")
@@ -598,7 +540,7 @@ def create_processes_router(domains: list[Domain]) -> APIRouter:
         name: str = Path(description="Process Manager class name"),
         limit: int = Query(50, description="Maximum number of instances to return"),
     ) -> JSONResponse:
-        """Instances for a specific PM type."""
+        """Return the instances of one process manager."""
         return _process_instances_response(domains, name, limit)
 
     return router

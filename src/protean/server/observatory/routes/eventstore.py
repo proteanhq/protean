@@ -1,20 +1,4 @@
-"""Event Store monitoring API for the Protean Observatory.
-
-Provides aggregate-level stream statistics and outbox status.
-
-Data sources:
-
-1. **Domain registry metadata** (always available) — aggregate names,
-   stream categories, event-sourced flag.
-2. **Event store stats** (degrades gracefully) — instance counts and
-   head positions via ``stream_ids()`` and
-   ``category_head_position()``.
-3. **Outbox status** (degrades gracefully) — pending/processing counts
-   via ``count_by_status()``.
-
-Endpoints:
-    GET /eventstore/streams — All aggregate streams + outbox
-"""
+"""Observatory API that reports each aggregate's event stream and the outbox status."""
 
 from __future__ import annotations
 
@@ -30,19 +14,14 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-# ---------------------------------------------------------------------------
-# Internal helpers
-# ---------------------------------------------------------------------------
-
-
 def collect_aggregate_stream_metadata(
     domains: list[Domain],
 ) -> list[dict[str, Any]]:
-    """Walk domain registries for all aggregates, extract stream metadata.
+    """Return stream metadata for every aggregate registered in *domains*.
 
-    Returns a list of aggregate dicts with keys:
-        name, qualname, domain, stream_category, is_event_sourced,
-        instance_count, head_position, _domain (internal ref)
+    Each dict also carries its ``Domain`` under ``_domain``.
+    ``_serialize_aggregate`` strips that key. ``instance_count`` and ``head_position``
+    start as ``None``.
     """
     aggregates: list[dict[str, Any]] = []
 
@@ -66,7 +45,6 @@ def collect_aggregate_stream_metadata(
                     "is_event_sourced": is_event_sourced,
                     "instance_count": None,
                     "head_position": None,
-                    # Internal refs (stripped before serialization)
                     "_domain": domain,
                 }
             )
@@ -77,10 +55,9 @@ def collect_aggregate_stream_metadata(
 def enrich_with_event_store_stats(
     aggregates: list[dict[str, Any]],
 ) -> None:
-    """Query event store for instance_count and head_position per aggregate.
+    """Set ``instance_count`` and ``head_position`` on each aggregate dict from the event store, in place.
 
-    Modifies aggregate dicts in-place. Degrades gracefully if the event
-    store is unavailable.
+    A failed event store read leaves its value ``None``.
     """
     for agg in aggregates:
         stream_category = agg.get("stream_category")
@@ -93,7 +70,7 @@ def enrich_with_event_store_stats(
                 store = domain.event_store
                 identifiers = store._stream_ids(stream_category)
                 agg["instance_count"] = len(identifiers)
-        except Exception:  # a missing count must not fail the listing; logged
+        except Exception:  # A missing count must not fail the listing.
             logger.debug(
                 "Failed to get instance count for %s",
                 agg["name"],
@@ -105,7 +82,7 @@ def enrich_with_event_store_stats(
                 store = domain.event_store
                 head = store.category_head_position(stream_category)
                 agg["head_position"] = head if head >= 0 else None
-        except Exception:  # a missing head position must not fail the listing
+        except Exception:  # A missing head position must not fail the listing.
             logger.debug(
                 "Failed to get head position for %s",
                 agg["name"],
@@ -114,9 +91,9 @@ def enrich_with_event_store_stats(
 
 
 def collect_outbox_status(domains: list[Domain]) -> dict[str, dict[str, Any]]:
-    """Collect outbox counts per domain.
+    """Return the outbox counts of each domain, keyed by domain name.
 
-    Returns ``{domain_name: {"status": "ok", "counts": {...}}}``
+    An outbox query that raises gives its domain an error status.
     """
     result: dict[str, dict[str, Any]] = {}
     for domain in domains:
@@ -125,7 +102,7 @@ def collect_outbox_status(domains: list[Domain]) -> dict[str, dict[str, Any]]:
                 outbox_repo = domain._get_outbox_repo("default")
                 counts = outbox_repo.count_by_status()
                 result[domain.name] = {"status": "ok", "counts": counts}
-        except Exception:  # one domain's outbox error is reported, not raised
+        except Exception:
             logger.debug("Failed to query outbox for %s", domain.name, exc_info=True)
             result[domain.name] = {
                 "status": "error",
@@ -137,7 +114,6 @@ def collect_outbox_status(domains: list[Domain]) -> dict[str, dict[str, Any]]:
 def _build_eventstore_summary(
     aggregates: list[dict[str, Any]],
 ) -> dict[str, Any]:
-    """Build summary statistics from the aggregate list."""
     total_instances = 0
     total_event_sourced = 0
 
@@ -156,35 +132,25 @@ def _build_eventstore_summary(
 
 
 def _serialize_aggregate(agg: dict[str, Any]) -> dict[str, Any]:
-    """Return a JSON-safe copy of an aggregate dict (strips internal keys)."""
     return {k: v for k, v in agg.items() if not k.startswith("_")}
 
 
-# ---------------------------------------------------------------------------
-# Router factory
-# ---------------------------------------------------------------------------
-
-
 def create_eventstore_router(domains: list[Domain]) -> APIRouter:
-    """Create the /eventstore API router."""
+    """Return the router for the ``/eventstore`` API."""
     router = APIRouter()
 
     @router.get("/eventstore/streams")
     async def list_streams() -> JSONResponse:
-        """All aggregate streams with summary data and outbox status."""
-        # 1. Collect metadata from domain registry
+        """Return every aggregate stream with summary data and outbox status."""
         aggregates = collect_aggregate_stream_metadata(domains)
 
-        # 2. Enrich with event store stats
         try:
             enrich_with_event_store_stats(aggregates)
-        except Exception:  # stats are optional; list the streams without them
+        except Exception:  # Stats are optional, so the streams are listed without them.
             logger.debug("Failed to enrich event store stats", exc_info=True)
 
-        # 3. Build summary
         summary = _build_eventstore_summary(aggregates)
 
-        # 4. Collect outbox status
         outbox = collect_outbox_status(domains)
 
         return JSONResponse(

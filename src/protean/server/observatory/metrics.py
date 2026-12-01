@@ -1,57 +1,11 @@
-"""Prometheus metrics endpoint for the Protean Observatory.
+"""Prometheus metrics endpoint of the Observatory.
 
-Exposes metrics in Prometheus text exposition format, suitable for scraping
-by Prometheus or any compatible monitoring system.
+OTel instrument names use dot notation, such as ``protean.db.pool_size``. The
+Prometheus export turns the dots into underscores, as in ``protean_db_pool_size``.
+The hand-rolled fallback writes the underscore form directly.
 
-**Hybrid approach:**
-
-When OpenTelemetry is installed and telemetry is enabled, the endpoint serves
-OTel-generated Prometheus text (via ``PrometheusMetricReader``) combined with
-infrastructure gauges registered as ``ObservableGauge`` callbacks.
-
-When telemetry is disabled, or the ``opentelemetry-exporter-prometheus``
-package is not installed, the endpoint falls back to a hand-rolled text
-format. The fallback emits the outbox, broker, subscription, pool and
-projection gauges, plus the stream and per-consumer gauges that the OTel path
-does not register. It emits none of the OTel counters and histograms. When the
-domain has no default broker, or the broker's health check raises, the
-fallback leaves out the broker and stream gauges, and the OTel broker
-callbacks observe 0. The fallback reads the per-consumer gauges from the first
-domain with a Redis broker, so it leaves them out only when no domain has one
-or Redis cannot be read.
-
-**Naming convention:**
-
-OTEL instrument names use dot notation (``protean.db.pool_size``).  When
-exported to Prometheus, dots are automatically converted to underscores
-(``protean_db_pool_size``).  The hand-rolled fallback uses the underscore
-form directly.
-
-Infrastructure gauges (OTEL instrument name / Prometheus text name):
-
-- protean.outbox.pending_count — Pending outbox messages per domain
-- protean.subscription.consumer_lag — Messages behind stream head per subscription
-- protean.subscription.lag_seconds — Seconds since a subscription's last processed position
-- protean.subscription.pending_messages — Unacknowledged messages per subscription
-- protean_subscription_dlq_depth — Dead letter queue depth per subscription
-- protean_subscription_status — Subscription health (1=ok, 0=not ok)
-- protean.projection.staleness_seconds — Seconds a projection is behind its source events
-- protean.db.pool_size — Database connection pool size
-- protean.db.pool_checked_out — Checked out database connections
-- protean.db.pool_overflow — Overflow database connections
-- protean.db.pool_checked_in — Available database connections
-- protean.broker.pool_active_connections — Broker pool active connections
-- protean_broker_up — Broker health (1=up, 0=down)
-- protean_broker_memory_bytes — Broker memory usage
-- protean_broker_connected_clients — Broker connected clients
-- protean_broker_ops_per_sec — Broker operations per second
-
-Plus OTel counters and histograms when telemetry is active:
-
-- protean.command.processed, protean.handler.invocations, protean.uow.commits
-- protean.outbox.published, protean.outbox.failed
-- protean.command.duration, protean.handler.duration
-- protean.uow.events_per_commit, protean.outbox.latency
+The "Metrics catalog" section of ``docs/guides/server/opentelemetry.md`` lists the
+OTel counters and histograms.
 """
 
 import logging
@@ -84,22 +38,13 @@ _PoolStatKey = Literal["size", "checked_out", "overflow", "checked_in"]
 
 _T = TypeVar("_T")
 
-# ---------------------------------------------------------------------------
-# Per-scrape cache
-# ---------------------------------------------------------------------------
-
 
 class _ScrapeCache:
-    """Time-based cache that avoids redundant collection within a scrape cycle.
+    """Cache collection results for a short time so one scrape collects once.
 
-    OTEL observable gauge callbacks fire sequentially during a single
-    Prometheus scrape.  Without caching, each callback independently
-    runs the same collection. For example, each subscription gauge
-    callback would call ``collect_subscription_statuses()`` for every
-    domain again.
-
-    This cache stores the result for ``ttl_seconds`` (default 2 s) so
-    all callbacks in the same scrape share one collection.
+    OTel calls the observable gauge callbacks one after another during a
+    Prometheus scrape. Without the cache, each subscription gauge callback
+    would call ``collect_subscription_statuses()`` for every domain again.
     """
 
     def __init__(self, ttl_seconds: float = 2.0) -> None:
@@ -107,7 +52,6 @@ class _ScrapeCache:
         self._data: dict[str, tuple[float, Any]] = {}
 
     def get(self, key: str, collector: Callable[[], _T]) -> _T:
-        """Return cached value or call *collector* and cache it."""
         now = time.monotonic()
         entry = self._data.get(key)
         if entry is not None:
@@ -119,26 +63,16 @@ class _ScrapeCache:
         return value
 
     def clear(self) -> None:
-        """Discard all cached entries."""
         self._data.clear()
 
 
-# Module-level cache instance shared across gauge callbacks
 _scrape_cache = _ScrapeCache()
-
-# ---------------------------------------------------------------------------
-# Shared data collection helpers
-# ---------------------------------------------------------------------------
 
 
 def _collect_subscription_statuses(
     domains: list[Domain],
 ) -> list[tuple[Domain, "SubscriptionStatus"]]:
-    """Collect subscription statuses from all domains.
-
-    Results are cached for the duration of a single scrape cycle so
-    multiple gauge callbacks reuse the same data.
-    """
+    """Return a ``(domain, status)`` pair for every subscription, cached for one scrape."""
 
     def _do_collect() -> list[tuple[Domain, "SubscriptionStatus"]]:
         from protean.server.subscription_status import (  # noqa: PLC0415
@@ -164,11 +98,7 @@ def _collect_subscription_statuses(
 def _collect_projection_statuses(
     domains: list[Domain],
 ) -> list[tuple[Domain, "ProjectionStatus"]]:
-    """Collect projection statuses from all domains.
-
-    Cached per scrape cycle so the gauge callback and any other consumer reuse
-    the same data. Returns ``(domain, ProjectionStatus)`` tuples.
-    """
+    """Return a ``(domain, status)`` pair for every projection, cached for one scrape."""
 
     def _do_collect() -> list[tuple[Domain, "ProjectionStatus"]]:
         from protean.server.projection_status import (  # noqa: PLC0415
@@ -178,7 +108,8 @@ def _collect_projection_statuses(
         results: list[tuple[Domain, ProjectionStatus]] = []
         for domain in domains:
             try:
-                # Scrape path only reads staleness; skip the row COUNT queries.
+                # The scrape reads only staleness, so it skips the row COUNT
+                # queries.
                 results.extend(
                     (domain, s)
                     for s in collect_projection_statuses(
@@ -199,10 +130,7 @@ def _collect_projection_statuses(
 def _collect_pool_stats(
     domains: list[Domain],
 ) -> list[tuple[str, str, PoolStats]]:
-    """Collect connection pool statistics from all providers across domains.
-
-    Returns a list of ``(provider_name, database_type, pool)`` tuples.
-    """
+    """Return ``(provider_name, database_type, pool)`` for each provider with a pool, cached for one scrape."""
 
     def _do_collect() -> list[tuple[str, str, PoolStats]]:
         results: list[tuple[str, str, PoolStats]] = []
@@ -223,18 +151,15 @@ def _collect_pool_stats(
 def _append_provider_pool_stats(
     results: list[tuple[str, str, PoolStats]], domain: Domain
 ) -> None:
-    """Append a row for each provider of *domain* whose health reports a
-    non-empty pool.
+    """Append a row to *results* for each provider of *domain* that reports a non-empty pool.
 
-    Rows go into *results* one at a time, so a provider that raises leaves the
-    rows of the providers before it in place.
+    A provider that raises leaves the rows of the providers before it in place.
     """
     with domain.domain_context():
         providers = domain.databases
         if providers and providers._databases:
             for name, provider in providers._databases.items():
                 pool = provider.health().pool
-                # An empty dict carries no counters, so it gets no row either.
                 if pool:
                     db_type = getattr(provider, "database_type", "unknown")
                     results.append((name, db_type, pool))
@@ -243,10 +168,7 @@ def _append_provider_pool_stats(
 def _collect_broker_pool_stats(
     domains: list[Domain],
 ) -> list[tuple[str, int, int, int]]:
-    """Collect broker connection pool statistics.
-
-    Returns a list of ``(broker_name, active, available, max_conn)`` tuples.
-    """
+    """Return ``(broker_name, active, available, max_conn)`` for each broker with a Redis pool, cached for one scrape."""
 
     def _do_collect() -> list[tuple[str, int, int, int]]:
         results: list[tuple[str, int, int, int]] = []
@@ -267,10 +189,9 @@ def _collect_broker_pool_stats(
 def _append_broker_pool_stats(
     results: list[tuple[str, int, int, int]], domain: Domain
 ) -> None:
-    """Append a row for each broker of *domain* that has a Redis connection pool.
+    """Append a row to *results* for each broker of *domain* that has a Redis connection pool.
 
-    Rows go into *results* one at a time, so a broker that raises leaves the
-    rows of the brokers before it in place.
+    A broker that raises leaves the rows of the brokers before it in place.
     """
     with domain.domain_context():
         brokers = domain.brokers
@@ -299,20 +220,14 @@ def _broker_pool_row(name: str, broker: "Broker") -> tuple[str, int, int, int] |
     return (name, active, available, max_conn)
 
 
-# ---------------------------------------------------------------------------
-# ObservableGauge registration (for infrastructure metrics via OTel)
-# ---------------------------------------------------------------------------
-
 _GAUGES_REGISTERED_KEY = "_otel_infra_gauges_registered"
 
 
 def _register_infrastructure_gauges(domains: list[Domain]) -> None:
-    """Register ``ObservableGauge`` callbacks on the first domain with an active meter.
+    """Register the infrastructure ``ObservableGauge`` callbacks once, on the first domain with an active meter.
 
-    These callbacks are invoked on every Prometheus scrape and yield the
-    outbox, broker, subscription, pool, broker pool and projection gauges.
-    The stream and per-consumer gauges of the hand-rolled endpoint are not
-    registered.
+    Only the fallback text from ``_hand_rolled_metrics`` reports the stream and
+    per-consumer gauges.
     """
     if not domains:
         return
@@ -321,7 +236,6 @@ def _register_infrastructure_gauges(domains: list[Domain]) -> None:
     if target_domain is None:
         return
 
-    # Only register once per domain lifetime
     if getattr(target_domain, _GAUGES_REGISTERED_KEY, False):
         return
 
@@ -339,7 +253,7 @@ def _register_infrastructure_gauges(domains: list[Domain]) -> None:
 
 def _first_domain_with_meter(domains: list[Domain]) -> Domain | None:
     """Return the first domain that went through ``init_telemetry()`` and has a meter provider."""
-    # The init flag check prevents MagicMock/test doubles from matching.
+    # Checking the init flag keeps a MagicMock test double from matching.
     for d in domains:
         if (
             getattr(d, _TELEMETRY_INIT_KEY, False) is True
@@ -347,9 +261,6 @@ def _first_domain_with_meter(domains: list[Domain]) -> Domain | None:
         ):
             return d
     return None
-
-
-# --- Outbox gauges ---
 
 
 def _register_outbox_gauge(meter: Any, domains: list[Domain]) -> None:
@@ -379,9 +290,6 @@ def _outbox_observations(domains: list[Domain], _options: Any) -> list[Any]:
                 "Gauge callback: outbox query failed for %s: %s", domain.name, exc
             )
     return observations
-
-
-# --- Broker gauges ---
 
 
 def _register_broker_gauges(meter: Any, target_domain: Domain) -> None:
@@ -435,7 +343,7 @@ def _broker_observations(
     read_value: Callable[[dict[str, Any]], Any],
     _options: Any,
 ) -> list[Any]:
-    """Observe *read_value* of the default broker's health stats, or 0 when it cannot."""
+    """Observe *read_value* of the default broker's health, or 0 when the broker is missing or raises."""
     try:
         with target_domain.domain_context():
             broker = target_domain.brokers.get("default")
@@ -461,9 +369,6 @@ def _broker_connected_clients(health: dict[str, Any]) -> Any:
 
 def _broker_ops_per_sec(health: dict[str, Any]) -> Any:
     return health.get("details", {}).get("instantaneous_ops_per_sec", 0)
-
-
-# --- Subscription gauges (shared collection) ---
 
 
 def _register_subscription_gauges(meter: Any, domains: list[Domain]) -> None:
@@ -499,10 +404,8 @@ def _register_subscription_gauges(meter: Any, domains: list[Domain]) -> None:
             description=description,
         )
 
-    # Seconds-behind gets its own registration (not another row in the loop
-    # above) because that loop cannot set a unit, and this gauge carries `s`.
-    # The shared callback already skips None, so unavailable seconds are simply
-    # not reported.
+    # The loop above sets no unit, and this gauge carries `s`. The shared
+    # callback skips None, so an unknown lag in seconds is not reported.
     meter.create_observable_gauge(
         "protean.subscription.lag_seconds",
         callbacks=[partial(_subscription_observations, domains, "lag_seconds", None)],
@@ -537,9 +440,6 @@ def _subscription_observations(
     return observations
 
 
-# --- Database connection pool gauges ---
-
-
 def _register_pool_gauges(meter: Any, domains: list[Domain]) -> None:
     pool_gauges: list[tuple[_PoolStatKey, str, str]] = [
         ("size", "protean.db.pool_size", "Database connection pool size"),
@@ -570,9 +470,6 @@ def _pool_observations(
     return observations
 
 
-# --- Broker connection pool gauges ---
-
-
 def _register_broker_pool_gauge(meter: Any, domains: list[Domain]) -> None:
     meter.create_observable_gauge(
         "protean.broker.pool_active_connections",
@@ -587,9 +484,6 @@ def _broker_pool_active_observations(domains: list[Domain], _options: Any) -> li
     for name, active, _available, _max_conn in _collect_broker_pool_stats(domains):
         observations.append(create_observation(active, {"broker_name": name}))
     return observations
-
-
-# --- Projection staleness gauge (shared collection) ---
 
 
 def _register_projection_gauge(meter: Any, domains: list[Domain]) -> None:
@@ -617,16 +511,8 @@ def _projection_staleness_observations(
     return observations
 
 
-# ---------------------------------------------------------------------------
-# Hand-rolled fallback (used when OTel is not serving Prometheus text)
-# ---------------------------------------------------------------------------
-
-
 def _hand_rolled_metrics(domains: list[Domain]) -> str:
-    """Generate Prometheus text exposition using hand-rolled formatting.
-
-    Used when telemetry is disabled or the Prometheus exporter is not installed.
-    """
+    """Return the fallback Prometheus text, which the endpoint serves when no domain returns OTel text."""
     lines: list[str] = []
 
     _append_outbox_lines(lines, domains)
@@ -637,7 +523,7 @@ def _hand_rolled_metrics(domains: list[Domain]) -> str:
     _append_pool_lines(lines, domains)
     _append_broker_pool_lines(lines, domains)
 
-    lines.append("")  # Trailing newline
+    lines.append("")  # The text ends with a newline.
     return "\n".join(lines)
 
 
@@ -851,7 +737,7 @@ def _append_stream_consumer_lines(
             if not gname:
                 continue
             _append_group_consumer_lines(lines, redis_conn, stream_name, gname)
-    # one unreadable stream must not drop other metrics; logged
+    # One unreadable stream must not drop other metrics.
     except Exception:
         logger.debug(
             "Metrics: could not read groups of stream %s",
@@ -876,7 +762,7 @@ def _append_group_consumer_lines(
             labels = f'consumer="{cname}",group="{gname}",stream="{stream_name}"'
             lines.append(f"protean_consumer_pending{{{labels}}} {int(cpending)}")
             lines.append(f"protean_consumer_idle_ms{{{labels}}} {int(cidle)}")
-    # one unreadable group must not drop other metrics; logged
+    # One unreadable group must not drop other metrics.
     except Exception:
         logger.debug(
             "Metrics: could not read consumers of group %s on stream %s",
@@ -948,42 +834,38 @@ def _append_broker_pool_lines(lines: list[str], domains: list[Domain]) -> None:
         logger.debug(f"Metrics: broker pool stats failed: {e}")
 
 
-# ---------------------------------------------------------------------------
-# Public factory
-# ---------------------------------------------------------------------------
-
-
 def create_metrics_endpoint(
     domains: list[Domain],
 ) -> Callable[[], Any]:
-    """Create the Prometheus metrics endpoint function.
+    """Return the Prometheus metrics endpoint function for *domains*.
 
-    When OTel telemetry is enabled on at least one domain **and** the
-    ``opentelemetry-exporter-prometheus`` package is installed, the endpoint
-    serves OTel-generated Prometheus text.  Infrastructure metrics
-    (outbox, broker, subscriptions, database pools, broker pools and
-    projection staleness) are exposed as ``ObservableGauge`` callbacks so
-    they appear alongside the domain-operation counters and histograms.
+    The endpoint serves the OTel Prometheus text when a domain has telemetry
+    enabled. The ``opentelemetry-exporter-prometheus`` package must be
+    installed as well. The OTel text carries the OTel counters and histograms
+    and the infrastructure gauges.
 
-    Otherwise, the endpoint serves the hand-rolled Prometheus text.
+    Otherwise the endpoint serves hand-rolled text. That text carries the same
+    infrastructure gauges plus the stream and per-consumer gauges. The
+    hand-rolled text carries no OTel counters or histograms. When the domain has
+    no default broker, or its health check raises, the hand-rolled text leaves
+    out the broker and stream gauges. In the same case, the OTel broker gauges report 0. The
+    hand-rolled text reads the per-consumer gauges from the first domain with
+    a Redis broker. The text leaves out the per-consumer gauges only when no
+    domain has a Redis broker or Redis cannot be read.
 
-    Gauge registration is deferred to the first request so that the meter
-    provider has time to be fully initialized after domain activation.
+    The endpoint registers the gauges on its first request, because the meter
+    provider is set up after the domain activates.
     """
-
     gauges_attempted = False
 
     async def metrics() -> Response:
-        """Prometheus text exposition format metrics."""
+        """Return the metrics in Prometheus text exposition format."""
         nonlocal gauges_attempted
 
-        # Lazy gauge registration: attempt on first request, not at
-        # endpoint creation time, so the meter provider is available.
         if not gauges_attempted:
             _register_infrastructure_gauges(domains)
             gauges_attempted = True
 
-        # Try OTel-powered path first
         for domain in domains:
             otel_text = get_prometheus_text(domain)
             if otel_text is not None:
@@ -992,7 +874,6 @@ def create_metrics_endpoint(
                     media_type="text/plain; version=0.0.4; charset=utf-8",
                 )
 
-        # Fallback: hand-rolled implementation
         return Response(
             content=_hand_rolled_metrics(domains),
             media_type="text/plain; version=0.0.4; charset=utf-8",

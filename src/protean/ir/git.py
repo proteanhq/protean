@@ -1,13 +1,4 @@
-"""Git utilities for loading IR files from specific commits.
-
-Usage::
-
-    from protean.ir.git import load_ir_from_commit
-
-    ir_dict = load_ir_from_commit("HEAD", ".protean/ir.json")
-    ir_dict = load_ir_from_commit("main", ".protean/ir.json")
-    ir_dict = load_ir_from_commit("v0.15.0", ".protean/ir.json")
-"""
+"""A function that loads an IR file from a git commit."""
 
 from __future__ import annotations
 
@@ -27,25 +18,19 @@ def load_ir_from_commit(
     commit: str,
     path: str = ".protean/ir.json",
 ) -> dict[str, Any]:
-    """Load an IR JSON file from a specific git commit.
-
-    Reads the file with ``git show <commit>:<path>``, without checking out the
-    commit.
+    """Return the IR in a JSON file at a git commit, read with ``git show`` and no checkout.
 
     Args:
-        commit: A git commit reference: branch name, tag, SHA, ``HEAD``,
-            ``HEAD~1``, and so on.
-        path: Path to the IR file relative to the repository root.
-
-    Returns:
-        The parsed IR dict.
+        commit: A git commit reference, such as a branch name, a tag, a SHA,
+            ``HEAD`` or ``HEAD~1``.
+        path: The IR file's path relative to the repository root.
 
     Raises:
         GitError: If git is not on ``PATH``, the git command fails (unknown
             commit, file missing at that commit, not a git repository), or
             the file is not UTF-8 text, not valid JSON, or not a JSON object.
     """
-    # Normalize to forward slashes — git show always expects POSIX paths.
+    # ``git show`` expects a POSIX path on every platform.
     posix_path = PurePosixPath(path).as_posix()
     ref = f"{commit}:{posix_path}"
     try:
@@ -77,5 +62,5 @@ def load_ir_from_commit(
     if not isinstance(data, dict):
         raise GitError(f"'{posix_path}' at commit '{commit}' is not a JSON object")
 
-    # json.loads is typed to return Any; the check above pins it to a dict.
+    # ``json.loads`` returns ``Any``, and the check above narrows it to a dict.
     return cast("dict[str, Any]", data)

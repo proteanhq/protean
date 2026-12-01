@@ -1,41 +1,4 @@
-"""Create a new Protean project — the callable core behind ``protean new``.
-
-This is the file-producing half of ``protean new``, lifted out of the Typer
-command so the CLI, the MCP server, tests, or any programmatic caller can run it
-directly. The core owns exactly the scaffolding: the lazy ``copier`` import
-guard, project-name validation, target-directory resolution, the ``--force``
-clear, the copier render, the ``migrations/`` folder for a SQL database,
-writing the derived manifest (:mod:`protean.scaffold.manifest`), and writing
-the dx-managed baseline (``AGENTS.md``, the ``CLAUDE.md`` bridge, and
-``.protean/dx-state.json``) through the ``dx`` renderers. It leaves the post-generation setup (``uv sync``,
-``git init``, pre-commit, console tips) in the CLI, because that is console and
-subprocess work, not scaffolding.
-
-``protean new`` writes the same agent-facing files ``protean dx`` manages. It
-renders the managed-block ``AGENTS.md`` from the same renderer that
-``protean dx install`` uses, at the same pack version, so the two produce the
-same bytes and a scaffolded project is already dx-managed. ``protean new`` writes
-only the universal baseline; ``.mcp.json`` and the per-editor files stay
-``protean dx install`` choices.
-
-:func:`create_project` returns the sorted list of project-relative POSIX paths it
-created (apply) or would create (dry-run). Under ``dry_run`` it touches nothing
-at the target: it renders into a system temp directory, walks that to enumerate
-the exact files apply would produce, and lets the temp directory auto-remove. The
-returned dry-run list is byte-for-byte the same set apply produces from the same
-inputs.
-
-``copier`` is the optional ``[scaffold]`` extra, so it is imported inside the
-function (its first statement), never at module top: this keeps
-``import protean.scaffold`` side-effect free on a base install, and the guard
-fires before any directory is cleared. The ``protean.dx`` renderers and writer
-are imported function-local for a different reason: the writer imports
-:mod:`protean.scaffold.apply`, and importing that runs this package's
-``__init__``, which imports this module. So when ``protean.dx`` is imported
-first, a module-top ``from protean.dx import ...`` here would run while
-``protean.dx`` is still half-initialized and raise ``ImportError`` (the name is
-not bound yet).
-"""
+"""Callable core of ``protean new``, which the CLI, the MCP server and tests run."""
 
 from __future__ import annotations
 
@@ -51,28 +14,21 @@ from protean.scaffold.manifest import write_manifest
 
 __all__ = ["create_project"]
 
-# Characters a project name may not contain: the ones Windows rejects in a path
-# segment, plus whitespace (``\s``), which also rejects spaces, tabs, and
-# newlines. This is a character check only. Windows also reserves device names
-# (``CON``, ``NUL``) and rejects a trailing dot; those are left to the
-# filesystem to refuse.
+# Windows rejects these characters in a path segment. The ``\s`` class adds
+# spaces, tabs and newlines. Windows also reserves device names (``CON``, ``NUL``) and
+# rejects a trailing dot. The filesystem refuses those, so this pattern checks
+# characters only.
 _FORBIDDEN_NAME_CHARACTERS = re.compile(r'[<>:"/\\|?*\s]')
 
-# The ``database`` answers whose projects get a ``migrations/`` folder: the ones
-# a SQLAlchemy provider serves.
+# A SQLAlchemy provider serves these ``database`` answers, so their projects get
+# a ``migrations/`` folder.
 _MIGRATION_DATABASES = frozenset({"postgresql", "sqlite", "mssql"})
 
 
 def _is_valid_project_name(project_name: object) -> bool:
-    """Return whether *project_name* is usable as a single-segment directory name.
-
-    Rejects a non-string, the empty string, the ``.`` and ``..`` path segments,
-    and any name carrying a forbidden character (see
-    :data:`_FORBIDDEN_NAME_CHARACTERS`). An accepted name is always a single
-    directory segment.
-    """
-    # The MCP ``scaffold`` tool passes whatever JSON decoded to, so a non-string
-    # can reach here despite the ``str`` hint on ``create_project``.
+    """Return whether *project_name* is one directory segment with no forbidden character."""
+    # The MCP ``scaffold`` tool passes any decoded JSON value, so a non-string can
+    # arrive despite the ``str`` hint on ``create_project``.
     if not isinstance(project_name, str):
         return False
     # ``.`` or ``..`` would point the ``force`` clear at the output folder or its
@@ -83,9 +39,9 @@ def _is_valid_project_name(project_name: object) -> bool:
 
 
 def _clear_directory_contents(dir_path: str) -> None:
-    """Remove everything inside *dir_path* without removing the directory itself.
+    """Remove everything inside *dir_path* and keep the directory.
 
-    Files and symlinks are unlinked; subdirectories are removed recursively.
+    A symlink is unlinked, so the file or folder it points at stays.
     """
     for item in os.listdir(dir_path):
         item_path = os.path.join(dir_path, item)
@@ -96,12 +52,11 @@ def _clear_directory_contents(dir_path: str) -> None:
 
 
 def _relative_file_paths(root: str) -> list[str]:
-    """Return every file and empty folder under *root* as sorted relative paths.
+    """Return every file and empty folder under *root* as sorted relative POSIX paths.
 
-    Walks the whole tree, hidden files (``.protean/project.json``, ``.gitignore``)
-    included, and returns POSIX paths relative to *root* so the list is stable
-    across operating systems and independent of where *root* lives. An empty
-    folder (``migrations/versions``) is listed with a trailing ``/``.
+    Hidden files such as ``.gitignore`` are included. An empty folder, such as
+    ``migrations/versions``, ends in ``/``. Relative POSIX paths keep the list the
+    same on every operating system and for every location of *root*.
     """
     root_path = Path(root)
     return sorted(
@@ -112,11 +67,12 @@ def _relative_file_paths(root: str) -> list[str]:
 
 
 def _validated_target(project_name: str, output_folder: str) -> str:
-    """Return the project directory path after checking the name and folder.
+    """Return the project directory path after checking the name and the output folder.
 
-    Raises :exc:`ValueError` for an invalid name or a target that resolves
-    outside *output_folder*, and :exc:`FileNotFoundError` when *output_folder*
-    does not exist.
+    Raises:
+        ValueError: The name is invalid, or the target resolves outside
+            *output_folder*.
+        FileNotFoundError: *output_folder* does not exist.
     """
     if not _is_valid_project_name(project_name):
         raise ValueError("Invalid project name")
@@ -126,13 +82,12 @@ def _validated_target(project_name: str, output_folder: str) -> str:
 
     project_directory = os.path.join(output_folder, project_name)
 
-    # An accepted name is a single segment, so the target sits directly inside
-    # the output folder, unless something already at that path is a symlink.
-    # ``os.path``, ``shutil``, and copier all follow symlinks, so a symlink left
-    # there by an earlier run or by someone else would let the force clear
-    # delete, and the render write, wherever it points. Refuse a target whose
-    # resolved path is not directly inside the resolved output folder, before
-    # anything is cleared or written.
+    # A valid name is one segment, so only a symlink at the target can resolve
+    # it outside the output folder. ``os.path``, ``shutil`` and copier follow
+    # symlinks. An earlier run or another user can leave a symlink at the target.
+    # The force clear would then delete at the symlink's destination, and the
+    # render would write there. The check
+    # runs before anything is cleared or written.
     if Path(project_directory).resolve().parent != Path(output_folder).resolve():
         raise ValueError(
             f'Target "{project_directory}" resolves outside output folder '
@@ -145,18 +100,15 @@ def _validated_target(project_name: str, output_folder: str) -> str:
 def _make_room_at_target(
     project_directory: str, project_name: str, force: bool
 ) -> None:
-    """Clear what sits at the target with *force*, or refuse it without.
+    """Clear a non-empty directory or a non-directory at the target when *force* is true.
 
-    Raises :exc:`FileExistsError` when the target is a non-empty directory or a
-    non-directory and *force* is false.
+    Raises:
+        FileExistsError: Such a target exists and *force* is false.
     """
-    # Something already at the target that copier cannot render into is cleared
-    # with force, or refused without it. Two shapes count: a non-empty directory,
-    # and a non-directory left at the path (a file, a symlink to a file, or a
-    # broken symlink). copier renders into a directory, so a non-directory target
-    # would otherwise fail deep inside copier with a confusing NotADirectoryError
-    # instead of the documented FileExistsError, and force would crash instead of
-    # making room. os.path.lexists catches the broken symlink that os.path.exists
+    # Copier renders into a directory. A file, a symlink to a file or a broken
+    # symlink at the target would fail inside copier with ``NotADirectoryError``
+    # instead of ``FileExistsError``. The force clear would crash on it too.
+    # ``os.path.lexists`` finds a broken symlink, which ``os.path.exists``
     # misses.
     target_is_nonempty_dir = os.path.isdir(project_directory) and os.listdir(
         project_directory
@@ -176,8 +128,8 @@ def _make_room_at_target(
                 f'Target "{project_name}" already exists and is not a directory. '
                 "Use --force to overwrite."
             )
-        # Unlink the file or symlink itself. For a symlink this removes the
-        # link, never the file it points at.
+        # For a symlink, ``os.unlink`` removes the link and never the file it
+        # points at.
         os.unlink(project_directory)
 
 
@@ -192,120 +144,106 @@ def create_project(
 ) -> list[str]:
     """Scaffold a new Protean project and return the paths it created.
 
-    Renders the bundled project template into ``<output_folder>/<project_name>``,
-    then writes the derived manifest (``.protean/project.json``) and the
-    dx-managed baseline (``AGENTS.md``, the ``CLAUDE.md`` bridge, and
-    ``.protean/dx-state.json``). A project on ``postgresql``, ``sqlite`` or
-    ``mssql`` also gets the ``migrations/`` folder ``protean db init`` writes,
-    with no migration in it. Returns the sorted list of project-relative POSIX
-    paths that were created.
+    Renders the bundled project template into ``<output_folder>/<project_name>``.
+    Then writes the derived manifest (``.protean/project.json``) and the managed
+    agent files of ``protean dx install``: ``AGENTS.md``, the ``CLAUDE.md`` bridge
+    and ``.protean/dx-state.json``. The ``AGENTS.md`` bytes match a
+    ``protean dx install`` at the same pack version. ``.mcp.json`` and the
+    per-editor files are left to ``protean dx install``. A project on
+    ``postgresql``, ``sqlite`` or ``mssql`` also gets the ``migrations/`` folder
+    that ``protean db init`` writes, with no migration in it. The CLI runs the
+    setup after generation (``uv sync``, ``git init``, pre-commit) itself.
 
     Args:
-        project_name: The new project's name. Used as the target directory name
-            and injected into the template answers, so it must be a single
-            directory segment: a non-empty string, not ``.`` or ``..``, with no
-            ``<>:"/\\|?*`` or whitespace.
-        output_folder: Existing directory the project directory is created in.
-            Defaults to the current directory.
-        data: Template answers (for example ``author_name``, ``author_email``).
-            ``project_name`` is injected automatically, so it need not be passed.
-        dry_run: When true, touch nothing at the target, even a non-empty one,
-            and return the same list apply would produce.
-        force: When something already sits at the target path (a non-empty
-            directory, or a non-directory such as a file or symlink), clear it
-            first. Without this such a target raises :exc:`FileExistsError`. A
-            target that resolves outside *output_folder* is refused either way.
-        defaults: Pass copier's ``defaults`` through, so unanswered questions take
-            their template default instead of prompting.
+        project_name: Target directory name, also passed to the template as an
+            answer. It must be one directory segment: a non-empty string, never
+            ``.`` or ``..``, with no backslash, no whitespace and none of
+            ``<>:"/|?*``.
+        output_folder: Existing directory that receives the project directory.
+        data: Template answers, such as ``author_name`` and ``author_email``.
+            ``project_name`` is added to them.
+        dry_run: Render into a temporary directory that is removed afterwards,
+            and leave the target untouched, even a non-empty one. The returned
+            list is the same list apply would return for the same inputs.
+        force: Clear a non-empty directory or a non-directory, such as a file or
+            symlink, at the target path first. The function refuses a target
+            that resolves outside *output_folder* either way.
+        defaults: Passed to copier, so unanswered questions take their template
+            default and never prompt.
 
     Returns:
-        The sorted project-relative POSIX paths created (apply) or that would be
-        created (dry-run). An empty folder is listed with a trailing ``/``.
+        Sorted project-relative POSIX paths that were created, or would be
+        created under ``dry_run``. An empty folder ends in ``/``.
 
     Raises:
         ImportError: The optional ``copier`` dependency (the ``[scaffold]``
             extra) is not installed. Raised before any directory is cleared.
-        ValueError: *project_name* is not a string, is empty, is ``.`` or
-            ``..``, or carries a forbidden character; or the target path
-            resolves outside *output_folder*, which is what a symlink left at
-            the target does; or a required dx target has no renderer. All are
-            raised before any directory is cleared.
+        ValueError: *project_name* fails the name rules in Args, the target
+            resolves outside *output_folder* (as a symlink at the target does),
+            or a required dx target has no renderer. Raised before any
+            directory is cleared.
         FileNotFoundError: *output_folder* does not exist.
-        FileExistsError: Something already sits at the target path (a non-empty
-            directory, or a non-directory such as a file or symlink) and *force*
-            is false.
+        FileExistsError: The target path holds a non-empty directory or a
+            non-directory, and *force* is false.
         ConfigurationError: The ``migrations/`` folder cannot be written.
     """
-    # ``copier`` is the optional ``[scaffold]`` extra. Import it first, before
-    # any validation or clearing, so a lean install fails with the ImportError
-    # the CLI translates into an install hint rather than after the target
-    # directory has already been cleared.
+    # ``copier`` is the optional ``[scaffold]`` extra. Importing it inside the
+    # function lets ``import protean.scaffold`` succeed on a base install. The
+    # import runs first, before anything at the target is cleared. The CLI turns
+    # its ``ImportError`` into an install hint.
     from copier import run_copy  # noqa: PLC0415
 
-    # The dx substrate is imported function-local to break an import cycle: the
-    # writer (:mod:`protean.dx.managed_files`) imports
-    # :mod:`protean.scaffold.apply`, and importing that runs this package's
-    # ``__init__``, which imports this module. When ``protean.dx`` is imported
-    # first, a module-top ``from protean.dx import ...`` here would run while
-    # ``protean.dx`` is still half-initialized and raise ``ImportError``.
+    # These imports stay inside the function to break an import cycle.
+    # ``protean.dx.managed_files`` imports ``protean.scaffold.apply``, which runs
+    # this package's ``__init__`` and so imports this module. A module-level
+    # import here would run while ``protean.dx`` is half initialised, whenever
+    # ``protean.dx`` loads first. It would then raise ``ImportError``.
     from protean.dx import apply_managed_file  # noqa: PLC0415
     from protean.dx.pack import PACK_VERSION  # noqa: PLC0415
     from protean.dx.renderers import baseline_managed_files  # noqa: PLC0415
 
     project_directory = _validated_target(project_name, output_folder)
 
-    # The core injects the project name into the template answers, so callers
-    # that already carry answers do not have to remember to add it.
     data_dict = dict(data or {})
     data_dict["project_name"] = project_name
 
-    # Render the dx baseline up front, for the same reason copier is imported
-    # first: rendering reads the packaged pack and the diagnostics registry, so a
-    # stripped or unreadable pack fails here, while the target is still
-    # untouched. Rendering it inside ``render_into`` would fail after ``force``
-    # had cleared the target and copier had written into it, leaving a
-    # half-scaffolded project that is not dx-managed.
+    # Rendering the dx baseline reads the packaged pack and the diagnostics
+    # registry. Here, a stripped or unreadable pack fails while the target is
+    # untouched. Inside ``render_into``, it would fail after the force clear and
+    # the copier render, and leave a half-scaffolded project that is not
+    # dx-managed.
     baseline = baseline_managed_files(PACK_VERSION)
 
     def render_into(destination: str, quiet: bool = False) -> list[str]:
-        """Render the template, manifest, and dx baseline into *destination*.
+        """Render the template, the manifest and the dx baseline into *destination*.
 
-        *quiet* silences copier's own ``create <path>`` log. A dry run renders
-        into a temp directory the caller never sees, so that log would announce
-        writes at a path that means nothing to them; the returned list is the
-        answer instead.
+        *quiet* silences copier's ``create <path>`` log. A dry run sets it. The
+        caller never sees the temporary directory of a dry run.
         """
         worker = run_copy(
             f"{protean.__path__[0]}/template",
             destination or ".",
             data=data_dict,
-            unsafe=True,  # Trust our own template implicitly.
+            unsafe=True,  # The bundled template is trusted.
             defaults=defaults,
             pretend=False,
             quiet=quiet,
         )
-        # Read the answer copier resolved: with ``defaults`` the caller's data
-        # may hold no ``database`` key at all. The folder is the one
-        # ``protean db init`` writes from the project root with its default
-        # ``--domain`` and provider, so ``protean_root`` points at the project.
+        # With ``defaults``, the caller's data can lack a ``database`` key. The
+        # check reads the answer copier resolved instead. The arguments match a
+        # ``protean db init`` run from the project root with its default
+        # ``--domain`` and provider.
         if worker.answers.combined.get("database") in _MIGRATION_DATABASES:
             project_root = Path(destination or ".")
             write_migrations_folder(
                 project_root / "migrations", ".", "default", project_root=project_root
             )
-        # The manifest is the first thing to create ``.protean/``, and it is
-        # written before the dx files so the state file and CLAUDE.md are not
-        # captured as manifest entries. The dx baseline goes through the same
-        # renderers and writer ``protean dx install`` uses, at the same pack
-        # version, so the scaffold's AGENTS.md is byte-identical to a dx install
-        # and the project is already dx-managed. The set comes from
-        # ``baseline_managed_files``, the same ``REQUIRED_TARGETS`` baseline
-        # ``protean dx check`` requires, so a target added to that baseline is
-        # written here too and a fresh project never fails its own check.
-        # ``apply_managed_file`` writes the managed-block AGENTS.md, creates the
-        # CLAUDE.md bridge, and records both in ``.protean/dx-state.json``.
-        # ``.mcp.json`` and the per-editor files stay ``protean dx install``
-        # choices.
+        # The manifest is the first writer to create ``.protean/``. It is written
+        # before the dx files, so the state file and ``CLAUDE.md`` are not
+        # captured as manifest entries. ``baseline_managed_files`` returns the
+        # ``REQUIRED_TARGETS`` baseline that ``protean dx check`` requires. A
+        # target added to that baseline is written here too, so a fresh project
+        # passes its own check.
         write_manifest(destination or ".")
         dest = Path(destination or ".")
         for managed_file in baseline:
@@ -313,14 +251,10 @@ def create_project(
         return _relative_file_paths(destination or ".")
 
     if dry_run:
-        # Render into an auto-removed system temp dir so the target location is
-        # untouched, while the returned list stays byte-accurate to apply. The
-        # existing-target handling below is deliberately skipped: a preview must
-        # neither clear the target nor raise on a non-empty one.
+        # A preview never clears the target and never raises on a non-empty one,
+        # so it skips ``_make_room_at_target``.
         with tempfile.TemporaryDirectory() as temp_dir:
             return render_into(temp_dir, quiet=True)
 
-    # Apply only. This runs after the dry_run branch so a preview touches
-    # nothing.
     _make_room_at_target(project_directory, project_name, force)
     return render_into(project_directory)

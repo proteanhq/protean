@@ -1,50 +1,12 @@
-"""Lightweight health check HTTP server for the Protean Engine.
+"""HTTP server for the Engine's liveness, readiness and drain probes.
 
-Provides Kubernetes-compatible liveness and readiness probes that run
-alongside the Engine's event loop.  No external HTTP framework required —
-built on ``asyncio.start_server`` with minimal HTTP/1.1 parsing.
+``POST /drainz`` stops the engine from taking new work. The process keeps running
+until SIGTERM stops it. A caller posts to ``/drainz`` again until the ``drained``
+field reads true, then sends SIGTERM.
 
-Endpoints:
-    GET /healthz  — Liveness: engine running, event loop responsive → 200
-    GET /livez    — Alias for /healthz
-    GET /readyz   — Readiness: providers alive, broker connected, event store
-                    and caches reachable, not shutting down, not draining
-                    → 200 / 503
-    POST /drainz  — Advisory drain: flip the engine to ``draining`` so it stops
-                    taking new work while in-flight handlers finish. The process
-                    stays alive; readiness then reports not-ready so a load
-                    balancer stops routing. The ``drained`` field is true once
-                    no batch is in flight, so a caller can POST again until it
-                    reads true before sending SIGTERM. → 200
-
-Every endpoint here answers for the engine in *this* process, ``/drainz``
-included: it drains the worker whose health server took the request, not its
-peers.  Under ``protean server --workers N`` each worker runs its own health
-server and the workers share no IPC, so quiescing the whole group means POSTing
-to each worker's health port.  That needs ``port_auto_increment = true``: with
-the default ``false`` only the first worker binds and the rest run without
-probes.  One worker per pod (the usual Kubernetes shape) has no such gap.
-
-The readiness response also carries a ``subscriptions`` block reporting per-
-subscription lag, status, and circuit-breaker state.  Each row also carries a
-``lag_drain_rate``: the change in ``lag_seconds`` per second, negative while the
-backlog drains and positive while it grows.  It is ``null`` until two refreshes
-have landed and for any row whose ``lag_seconds`` is unknown.  That block is
-**informational and is not one of the gates above**: a lagging subscription or
-an open breaker never flips the probe to 503, because a backlog is not a reason
-for Kubernetes to pull the pod out of service — the engine is still healthy and
-still draining the stream.  Building the block can never fail the probe either;
-if collection breaks, the block says so and readiness answers normally.
-
-Configuration (``domain.toml``):
-
-.. code-block:: toml
-
-    [server.health]
-    enabled = true              # default
-    host = "127.0.0.1"          # default (loopback); set "0.0.0.0" to expose
-    port = 8080                 # default
-    port_auto_increment = false # default; try 8081, 8082, ... if 8080 is taken
+Under ``protean server --workers N``, each worker runs its own health server, and
+the probes need ``port_auto_increment = true``. With the default ``false``, only
+the first worker binds the port, and the other workers run without probes.
 """
 
 from __future__ import annotations
@@ -80,29 +42,24 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# When ``port_auto_increment`` is enabled, how many consecutive ports to try
-# starting from the configured one before giving up (8080..8179 by default).
 _MAX_PORT_ATTEMPTS = 100
 
-# How often the background task recollects subscription statuses.  Collection
-# queries infrastructure once per subscription (Redis XLEN/XINFO, event-store
-# reads, outbox counts), so this is a load knob on those backends, not a probe
-# latency knob — probes read whatever the last refresh produced.  Mirrors the
-# 2s scrape cache the OTEL gauges use in ``server/observatory/metrics.py``.
+# Each refresh queries the backend of every subscription: Redis XLEN and XINFO,
+# event-store reads and outbox counts. This interval sets the load on those
+# backends. Probes read the last refresh and never wait for one. The value
+# equals ``_ScrapeCache(ttl_seconds=2.0)`` in ``server/observatory/metrics.py``.
+# Keep the two values equal.
 _SUBSCRIPTION_REFRESH_SECONDS = 2.0
 
-# How many missed refreshes before the block is called stale.  One skipped tick
-# is normal jitter; several in a row means collection is wedged.
+# One missed refresh is normal timing jitter. Several in a row mean the
+# collection has hung.
 _STALE_AFTER_INTERVALS = 3
 
-# How many recent (clock, lag_seconds) samples to retain per subscription when
-# computing the lag-drain rate.  At the 2s refresh cadence this is about a 60s
-# window.  It is a ``deque`` maxlen, so it bounds the per-subscription state:
-# the window slides, it never grows with runtime.
+# Measured in samples, one per refresh.
 _LAG_SAMPLE_WINDOW = 30
 
-# SubscriptionStatus fields the readiness block drops: stream cursors and
-# bookkeeping that answer "where is it?" rather than "is it healthy?".
+# Stream cursors and bookkeeping fields. They say where a subscription is. The
+# readiness block reports only health.
 _POSITION_FIELDS = (
     "current_position",
     "head_position",
@@ -114,10 +71,6 @@ _POSITION_FIELDS = (
 )
 
 
-# ---------------------------------------------------------------------------
-# Minimal HTTP response builders
-# ---------------------------------------------------------------------------
-
 _REASONS = {
     200: "OK",
     404: "Not Found",
@@ -127,7 +80,6 @@ _REASONS = {
 
 
 def _json_response(status_code: int, body: dict[str, Any]) -> bytes:
-    """Build a minimal HTTP/1.1 response with JSON body."""
     payload = json.dumps(body).encode("utf-8")
     reason = _REASONS.get(status_code, "Unknown")
     header = (
@@ -141,7 +93,6 @@ def _json_response(status_code: int, body: dict[str, Any]) -> bytes:
 
 
 def _parse_request_line(data: bytes) -> tuple[str, str]:
-    """Extract HTTP method and path from the first line of the request."""
     first_line = data.split(b"\r\n", 1)[0].decode("utf-8", errors="replace")
     parts = first_line.split(" ")
     if len(parts) >= 2:
@@ -149,13 +100,8 @@ def _parse_request_line(data: bytes) -> tuple[str, str]:
     return "", ""
 
 
-# ---------------------------------------------------------------------------
-# Health check logic
-# ---------------------------------------------------------------------------
-
-
 def _check_liveness(engine: Engine) -> dict[str, Any]:
-    """Liveness probe: event loop is responsive (proven by this handler executing)."""
+    """Report the engine live, because this handler running proves the event loop responds."""
     return {
         "status": STATUS_OK,
         "checks": {
@@ -165,19 +111,13 @@ def _check_liveness(engine: Engine) -> dict[str, Any]:
 
 
 class _SubscriptionBlockRefresher:
-    """Keeps a current subscription block so the probe never touches I/O.
+    """Keep the subscription block current in a background task.
 
-    Collection talks to Redis, the event store, and the outbox: it can be slow
-    or hang outright.  None of that belongs on a readiness probe, where waiting
-    means blowing past the orchestrator's probe timeout (Kubernetes defaults to
-    one second) and losing the pod its place in the load balancer because a
-    *dashboard field* was slow.
-
-    So nothing collects on the probe path.  A background task refreshes the
-    block on an interval and the probe reads the last result out of memory,
-    which cannot block and cannot fail.  A hung backend just means the block
-    stops being updated, and the probe says so by reporting its age rather than
-    passing stale numbers off as current.
+    The readiness probe reads the block from memory and does no I/O.
+    Collection queries Redis, the event store and the outbox. Any of them can
+    be slow or hang. Kubernetes waits one second for a probe by default. A
+    slower probe fails, and the load balancer stops routing to the pod. When
+    a backend hangs, the block stops updating. The block then reports its age.
     """
 
     def __init__(
@@ -190,22 +130,23 @@ class _SubscriptionBlockRefresher:
             raise ValueError("interval must be positive")
         self._engine = engine
         self._interval = interval
-        # Injected so tests can drive the staleness boundary without patching
-        # the process-wide clock the event loop itself runs on.
+        # Tests inject a clock to reach the staleness limit without patching
+        # the clock the event loop runs on.
         self._clock = clock
         self._block: dict[str, Any] | None = None
         self._collected_at: float = 0.0
         self._task: asyncio.Task[None] | None = None
-        # Per-subscription sliding window of (clock_time, lag_seconds) samples,
-        # keyed by subscription name.  Each deque is bounded by
-        # ``_LAG_SAMPLE_WINDOW``, and a name is dropped when it leaves the block
-        # or when its lag becomes unreadable, so neither axis of this state
-        # grows with runtime.
+        # Each deque has a fixed maximum length. The refresher drops a name
+        # when it leaves the block or its lag becomes unknown. This state never
+        # grows with run time.
         self._samples: dict[str, deque[tuple[float, float]]] = {}
 
     @property
     def block(self) -> dict[str, Any]:
-        """The most recent block.  Pure memory read: no I/O, never raises."""
+        """Return the last collected block from memory, with no I/O.
+
+        The block is marked stale once refreshes stop. Reading it never raises.
+        """
         if self._block is None:
             return {
                 "total": _subscription_total(self._engine),
@@ -217,9 +158,8 @@ class _SubscriptionBlockRefresher:
         if age <= self._interval * _STALE_AFTER_INTERVALS:
             return self._block
 
-        # Refreshes have stopped landing — a wedged backend, most likely.
-        # "lag: 0, status: ok" is reassuring and worthless if it was collected
-        # hours ago, so say how old it is.
+        # Refreshes have stopped. A hung backend is the most likely cause. An
+        # old "lag: 0" would mislead, so the block reports its age.
         return {**self._block, "stale": True, "age_seconds": round(age, 3)}
 
     async def start(self) -> None:
@@ -228,7 +168,7 @@ class _SubscriptionBlockRefresher:
             self._task = asyncio.create_task(self._run())
 
     async def stop(self) -> None:
-        """Stop refreshing and wait for the loop to unwind."""
+        """Stop refreshing and wait for the background task to end."""
         task, self._task = self._task, None
         if task is None:
             return
@@ -237,14 +177,13 @@ class _SubscriptionBlockRefresher:
             await task
 
     async def _refresh_once(self) -> None:
-        """Collect once and adopt the result, keeping the old block on failure."""
         try:
             block = await _snapshot_and_collect(self._engine)
         except asyncio.CancelledError:
             raise
         except Exception:
-            # Keep serving the previous block and try again next tick.  A
-            # monitoring read must never take the refresher down.
+            # Keep serving the previous block and retry on the next tick. A
+            # failed monitoring read must never stop the refresher.
             logger.debug("Subscription block refresh failed", exc_info=True)
             return
 
@@ -255,18 +194,18 @@ class _SubscriptionBlockRefresher:
     def _annotate_lag_drain_rates(self, block: dict[str, Any]) -> None:
         """Set ``lag_drain_rate`` on each detail row of *block*, in place.
 
-        The rate is the change in ``lag_seconds`` per second, computed by
-        least-squares over this subscription's retained samples.  Negative means
-        the backlog is draining; positive means it is falling behind.  It is
-        ``None`` until two windows have landed, and ``None`` for any row whose
-        ``lag_seconds`` is unknown (an unreachable backend or an unmatched
-        breaker). A rate with no window is meaningless and must never read as 0.
-        An unknown lag also clears that subscription's window, so readings from
-        either side of the gap are never joined into one slope.
+        The rate is the change in ``lag_seconds`` per second, fitted by least
+        squares over the subscription's retained samples. It is negative while
+        the backlog drains and positive while it grows. It is ``None`` until
+        two samples exist. It is also ``None`` for a row with unknown
+        ``lag_seconds``, from an unreachable backend or an unmatched breaker.
+        An unknown lag also clears the subscription's samples, so one slope
+        never spans the gap.
 
-        Only the refresher holds a window, so the rate is computed here rather
-        than in the one-shot collector, and the readiness probe picks the field
-        up from the block it already reads.
+        This method computes the rate, because only the refresher keeps samples
+        across refreshes. The one-shot collector ``_collect_subscription_health`` never sets
+        ``lag_drain_rate``. The readiness probe reads the field from the block
+        it already reads.
         """
         details = block.get("details")
         if not isinstance(details, list):
@@ -276,15 +215,14 @@ class _SubscriptionBlockRefresher:
         present: set[str] = set()
         for detail in details:
             if not isinstance(detail, dict):
-                # Nothing to annotate on a row we cannot write to.  Skipping it
-                # keeps a malformed row from taking the refresher down: this
-                # runs outside the collector's own guard, so an exception here
-                # would end the loop and freeze the block for good.
+                # This runs outside the collector's exception guard. An
+                # exception on a malformed row would end the refresh loop and
+                # freeze the block.
                 continue
 
             name = detail.get("name")
             if not isinstance(name, str):
-                # No name to key a window by, so there is nothing to sample.
+                # Samples are keyed by name, so a row without one gets no rate.
                 detail["lag_drain_rate"] = None
                 continue
 
@@ -292,11 +230,9 @@ class _SubscriptionBlockRefresher:
 
             lag_seconds = detail.get("lag_seconds")
             if not isinstance(lag_seconds, (int, float)):
-                # Unknown lag: no sample, no rate.  A 0 sample here would later
-                # read as a real, drained rate.  The window starts over too, so
-                # the next readable lag is not compared against one from before
-                # the gap: the slope between them would be spread over however
-                # long the backend was unreadable and read as a trend that never
+                # A 0 sample here would later read as a real drained rate. The
+                # samples also start over. A slope across the gap would spread
+                # the change over the outage. It would show a trend that never
                 # happened.
                 self._samples.pop(name, None)
                 detail["lag_drain_rate"] = None
@@ -306,10 +242,8 @@ class _SubscriptionBlockRefresher:
             samples.append((now, float(lag_seconds)))
             detail["lag_drain_rate"] = _lag_drain_rate(samples)
 
-        # Prune windows for subscriptions no longer in the block, so the key set
-        # cannot grow unbounded as subscriptions churn.  A row that is present
-        # but has unknown lag is not a dropped subscription: its window was
-        # already reset above, and its name stays in ``present``.
+        # A row with unknown lag keeps its key in ``present``. Only
+        # subscriptions that left the block lose their key.
         for dropped_name in self._samples.keys() - present:
             del self._samples[dropped_name]
 
@@ -320,12 +254,10 @@ class _SubscriptionBlockRefresher:
 
 
 def _lag_drain_rate(samples: deque[tuple[float, float]]) -> float | None:
-    """Least-squares slope of ``lag_seconds`` over ``(time, lag_seconds)`` samples.
+    """Return the least-squares slope of ``lag_seconds`` over time, per second.
 
-    Returns the change in lag-seconds per second: negative while draining,
-    positive while falling behind.  Returns ``None`` with fewer than two samples
-    (no line to fit) or when the samples share one instant (a fixed or
-    non-advancing clock), which would otherwise divide by zero.
+    Returns ``None`` with fewer than two samples, or when every sample has the
+    same timestamp.
     """
     n = len(samples)
     if n < 2:
@@ -342,13 +274,12 @@ def _lag_drain_rate(samples: deque[tuple[float, float]]) -> float | None:
 
 
 def _circuit_states(engine: Engine) -> dict[str, str]:
-    """Map the engine's own subscription name → circuit-breaker state.
+    """Map each engine subscription name to its circuit-breaker state, with no I/O.
 
-    Read straight off the live subscription objects, so this costs no I/O.
-    Only stream subscriptions carry a breaker, so a subscription missing from
-    this map has none rather than an unknown one.  The ``isinstance`` check is
-    deliberate: anything else in ``circuit_state`` is ignored instead of being
-    coerced, so a malformed subscription cannot take the readiness probe down.
+    Only stream subscriptions carry a breaker, so a name missing from the map
+    has no breaker. The map skips a ``circuit_state`` that is not a
+    ``CircuitBreakerState``. A malformed subscription then cannot break the
+    readiness probe.
     """
     states: dict[str, str] = {}
     for name, subscription in engine._subscriptions.items():
@@ -363,7 +294,7 @@ def _collect_subscription_health(
     total: int,
     breakers: dict[str, str],
 ) -> dict[str, Any]:
-    """Build the readiness ``subscriptions`` block.
+    """Collect subscription statuses into the readiness ``subscriptions`` block.
 
     Returns ``{"total": total, "details": [...]}``. Each detail row is a
     subscription status from
@@ -378,9 +309,10 @@ def _collect_subscription_health(
     If building the block raises, returns
     ``{"total": total, "collection_error": True, "details": []}``.
 
-    The call blocks, so run it in a worker thread, not on the event loop.
+    The call blocks, so run it in a worker thread.
 
     Args:
+        domain: The domain whose subscription statuses are read.
         total: The engine's count of its live subscription objects.
         breakers: Circuit-breaker state by subscription name, read from the
             engine before the call.
@@ -391,10 +323,8 @@ def _collect_subscription_health(
         unmatched_breakers = dict(breakers)
         details: list[dict[str, Any]] = []
         for status in statuses:
-            # Keys mirror SubscriptionStatus, so a subscription reads the same
-            # here as it does from `protean subscriptions status` and the
-            # Observatory API.  Only the cursor/bookkeeping fields are dropped:
-            # a probe wants health, not stream positions.
+            # The keys match SubscriptionStatus, so a row reads the same here
+            # as in `protean subscriptions status` and the Observatory API.
             detail = status.to_dict()
             for field in _POSITION_FIELDS:
                 detail.pop(field, None)
@@ -404,13 +334,12 @@ def _collect_subscription_health(
                 detail["circuit_state"] = breaker_state
             details.append(detail)
 
-        # Any breaker left over belongs to a live subscription the status
-        # collector named differently — a ``sequential_by`` process manager is
-        # keyed ``{name}-partitioned`` by the engine but reported per stream
-        # category by the collector.  Report those rather than dropping them:
-        # an operator hunting a tripped breaker must not find a hole where it
-        # should be.  Every count is null rather than 0: nothing is known about
-        # this key, and a 0 would read as "no backlog" instead of "no data".
+        # A leftover breaker belongs to a live subscription that the status
+        # collector names differently. The engine keys a ``sequential_by``
+        # process manager as ``{name}-partitioned``, and the collector reports
+        # it per stream category. The row stays so an operator looking for a
+        # tripped breaker finds it. Each count is None because nothing is known
+        # about the key, and a 0 would read as "no backlog".
         for name, breaker_state in unmatched_breakers.items():
             details.append(
                 {
@@ -440,29 +369,27 @@ def _collect_subscription_health(
 
 
 def _subscription_total(engine: Engine) -> int:
-    """Count the engine's live subscription objects.  No I/O."""
     try:
         return (
             len(engine._subscriptions)
             + len(engine._broker_subscriptions)
             + len(engine._outbox_processors)
         )
-    except Exception:  # health reports zero instead of raising; logged
+    except Exception:  # A failed count must not fail the probe.
         logger.debug("Counting engine subscriptions failed", exc_info=True)
         return 0
 
 
 async def _snapshot_and_collect(engine: Engine) -> dict[str, Any]:
-    """Read engine state on this thread, then do the blocking reads off it.
+    """Read the engine's subscriptions on the event loop, then collect their status in a worker thread.
 
-    Engine dicts are read here, on the event loop, rather than inside the
-    worker: iterating them from another thread could race the loop mutating
-    them.
+    Another thread must not iterate the engine's dicts while the event loop
+    changes them.
     """
     total = _subscription_total(engine)
     try:
         breakers = _circuit_states(engine)
-    except Exception:  # health reports a collection error instead of raising
+    except Exception:
         logger.debug("Reading circuit-breaker state failed", exc_info=True)
         return {"total": total, "collection_error": True, "details": []}
 
@@ -475,17 +402,16 @@ async def _check_readiness(
     engine: Engine,
     subscriptions: dict[str, Any],
 ) -> dict[str, Any]:
-    """Readiness probe: is the engine ready to process messages?
+    """Report whether the engine is ready to process messages.
 
-    The verdict is decided by shutdown state, providers, brokers, event store,
-    and caches.  Per-subscription lag, status, and circuit-breaker state are
-    also *reported*, but do not affect it — see the module docstring for why
-    lag must not take a pod out of service.
+    Shutdown, drain, providers, brokers, the event store and caches decide the
+    verdict. The subscription block is reported and never changes it, because
+    a backlog is no reason for Kubernetes to take a healthy pod out of service.
 
     Args:
         engine: The running engine to probe.
-        subscriptions: The already-collected subscription block.  Passed in
-            rather than gathered here, so probing never waits on I/O.
+        subscriptions: The subscription block collected in the background, so
+            the probe never waits on I/O.
     """
     checks: dict[str, Any] = {}
     all_ok = True
@@ -497,10 +423,10 @@ async def _check_readiness(
         }
     checks["shutting_down"] = False
 
-    # A draining engine is healthy but should stop receiving new requests, so
-    # readiness reports not-ready and a load balancer pulls the pod out of
-    # rotation. Kept distinct from the shutting_down payload so an operator can
-    # tell a draining pod (finishing in-flight work) from one tearing down.
+    # A draining engine is healthy and should get no new requests, so readiness
+    # fails and the load balancer stops routing to the pod. The payload differs
+    # from the shutdown payload. An operator can then tell a draining pod from a
+    # stopping one.
     if engine.draining:
         return {
             "status": STATUS_UNAVAILABLE,
@@ -530,24 +456,18 @@ async def _check_readiness(
     if not caches_ok:
         all_ok = False
 
-    # Reported last and never folded into `all_ok`: this block informs, it does
-    # not gate.
     checks["subscriptions"] = subscriptions
 
     status = STATUS_OK if all_ok else STATUS_DEGRADED
     return {"status": status, "checks": checks}
 
 
-# ---------------------------------------------------------------------------
-# Server
-# ---------------------------------------------------------------------------
-
-
 class HealthServer:
-    """Async HTTP server for Engine health probes.
+    """Serve the Engine's health probes over HTTP on the Engine's event loop.
 
-    Runs as a task on the Engine's event loop.  Start with :meth:`start`
-    and stop with :meth:`stop`.
+    Args:
+        engine: The engine to probe. The domain's ``[server.health]`` config
+            sets whether and where the server listens.
     """
 
     def __init__(self, engine: Engine) -> None:
@@ -569,7 +489,6 @@ class HealthServer:
         reader: asyncio.StreamReader,
         writer: asyncio.StreamWriter,
     ) -> None:
-        """Handle a single HTTP connection."""
         try:
             data = await asyncio.wait_for(reader.read(4096), timeout=5.0)
             if not data:
@@ -578,18 +497,12 @@ class HealthServer:
             method, path = _parse_request_line(data)
 
             if method == "POST" and path == "/drainz":
-                # Advisory drain trigger: flip the engine to draining so it
-                # stops taking new work while in-flight handlers finish. The
-                # process stays alive; the orchestrator's later SIGTERM drives
-                # the actual shutdown. Matched before the generic 405 branch so
-                # every other non-GET request still gets 405.
-                #
-                # The flag lives on this process's Engine, so the drain covers
-                # this worker only. Workers have no IPC (see
+                # Checked before the 405 branch, which rejects every other
+                # non-GET request. The flag is an attribute of this process's
+                # Engine, so only this worker drains. Workers share no IPC (see
                 # protean.server.supervisor), so under `--workers N` an
-                # orchestrator must POST every worker's health port to quiesce
-                # the whole group. The response carries the pid so the caller
-                # can tell the workers apart.
+                # orchestrator must POST to every worker's health port. The pid
+                # in the response tells the workers apart.
                 self.engine.draining = True
                 pid = os.getpid()
                 logger.info("engine.drain_requested", extra={"pid": pid})
@@ -617,21 +530,18 @@ class HealthServer:
 
             await writer.drain()
         except (TimeoutError, ConnectionResetError, BrokenPipeError):
-            # The client went away before the response was written
             logger.debug("Health probe client disconnected", exc_info=True)
         except asyncio.CancelledError:
             raise
         except Exception:
-            # Answer, rather than closing the socket on an unwritten response.
-            # An empty reply is indistinguishable from a dead process to an
-            # orchestrator, so a bug in probe assembly would take the pod out
-            # of rotation. A 503 says "not ready", which is at least true and
-            # is what the caller can act on.
+            # An orchestrator cannot tell an empty reply from a dead process,
+            # so a bug in building the response would take the pod out of
+            # rotation. A 503 says "not ready". That is true, and the caller
+            # can act on it.
             logger.warning("Health server connection error", exc_info=True)
             try:
-                # `degraded`, not `unavailable`: the latter is reserved for
-                # the shutdown case and carries `shutting_down: true`, so
-                # reusing it here would read as "this pod is draining".
+                # The shutdown and drain responses use `unavailable`. Reusing
+                # it here would read as "this pod is draining".
                 writer.write(
                     _json_response(503, {"status": STATUS_DEGRADED, "checks": {}})
                 )
@@ -644,13 +554,13 @@ class HealthServer:
                 await writer.wait_closed()
 
     async def start(self) -> None:
-        """Start the health check HTTP server.
+        """Start the health server and the task that refreshes the subscription block.
 
-        Binds ``self.port`` directly unless ``port_auto_increment`` is enabled,
-        in which case it walks up to :data:`_MAX_PORT_ATTEMPTS` consecutive
-        ports until one is free, updating ``self.port`` to the bound port. This
-        lets several engines share a host without colliding on 8080. If no port
-        can be bound, the engine logs a warning and continues without probes.
+        Without ``port_auto_increment``, the server tries only ``self.port``.
+        With it, the server tries up to ``_MAX_PORT_ATTEMPTS`` consecutive ports
+        from ``self.port``, so several engines can share a host. The server sets
+        ``self.port`` to the port it binds. When no port binds, the server logs
+        a warning and the engine runs without probes.
         """
         if not self.enabled:
             logger.debug("Health check server disabled by configuration")
@@ -667,15 +577,13 @@ class HealthServer:
                     host=self.host,
                     port=candidate,
                 )
-            # OSError: port taken / permission; ValueError/OverflowError: the
-            # candidate walked past the valid 0-65535 range. Treat all as
-            # "cannot bind here" and keep the engine running without probes.
+            # OSError covers a taken port or a permission error. ValueError and
+            # OverflowError mean the candidate passed port 65535.
             except (OSError, ValueError, OverflowError) as e:
                 last_error = e
                 continue
 
-            # Reflect the port actually bound (candidate, or an OS-assigned one
-            # when the configured port is 0).
+            # The OS picks the port when the configured port is 0.
             self.port = self._server.sockets[0].getsockname()[1]
             await self._subscriptions.start()
             logger.info(
@@ -683,8 +591,6 @@ class HealthServer:
             )
             return
 
-        # For a single attempt this renders as "8080"; for an auto-increment
-        # scan, the full "8080-8179" span that was tried.
         attempted = (
             f"{start_port}-{start_port + max_attempts - 1}"
             if self.port_auto_increment
@@ -696,11 +602,11 @@ class HealthServer:
         )
 
     async def stop(self) -> None:
-        """Stop the health check HTTP server and its background refresher.
+        """Stop the health server and the task that refreshes the subscription block.
 
-        Cancels the refresh loop. A collection already handed to a worker
-        thread runs to completion, since ``asyncio.to_thread`` work cannot be
-        cancelled; its result is simply discarded.
+        A collection already running in a worker thread runs to the end.
+        ``asyncio.to_thread`` work cannot be cancelled. The refresher discards
+        the result.
         """
         if self._server is not None:
             self._server.close()

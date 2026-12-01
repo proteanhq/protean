@@ -1,42 +1,4 @@
-"""Schema file writer — materializes generated schemas to disk.
-
-Writes JSON Schema files produced by :mod:`protean.ir.generators.schema`
-to a ``.protean/schemas/`` directory tree, grouped by aggregate cluster.
-Avro and Protobuf files go into the same tree. A ``.proto`` file imports the
-files of the value objects and entities it references by their paths relative
-to ``schemas/``, so compile the tree with ``protoc -I <output_dir>/schemas``.
-
-Usage::
-
-    from protean.ir.generators.schema_writer import write_schemas, write_ir
-
-    written = write_schemas(ir, output_dir)   # list of written paths
-    write_ir(ir, output_dir)                  # writes ir.json
-
-Directory layout::
-
-    <output_dir>/
-    ├── ir.json
-    └── schemas/
-        ├── <aggregate_short_name>/
-        │   ├── aggregates/
-        │   │   └── Order.v1.json
-        │   ├── commands/
-        │   │   └── PlaceOrder.v1.json
-        │   ├── entities/
-        │   │   └── LineItem.v1.json
-        │   ├── events/
-        │   │   └── OrderPlaced.v2.json
-        │   └── value_objects/
-        │       └── Money.v1.json
-        ├── projections/
-        │   └── OrderDashboard.v1.json
-        └── value_objects/
-            └── ShippingAddress.v1.json
-
-A value object that no cluster places (one only projections hold, for
-example) goes under the top-level ``value_objects/`` directory.
-"""
+"""Functions that write the generated schema files and the IR baseline to disk."""
 
 from __future__ import annotations
 
@@ -57,28 +19,20 @@ from protean.ir.generators.schema import (
 
 
 def _serialize_json(schema: Any) -> str:
-    """Serialize a schema dict to deterministic JSON with a trailing newline."""
     return json.dumps(schema, indent=2, sort_keys=True) + "\n"
 
 
-# Per-format: (file extension, single-element generator, serializer). JSON and
-# Avro both serialize a dict as canonical JSON; Protobuf generates ``.proto``
-# text directly, so its serializer is the identity.
+# Format name -> (file extension, single-element generator, serializer).
 _FORMATS: dict[str, tuple[str, Callable[..., Any], Callable[[Any], str]]] = {
     "json": ("json", generate_element_schema, _serialize_json),
     "avro": ("avsc", generate_avro_schema, _serialize_json),
     "protobuf": ("proto", generate_proto_schema, str),
 }
 
-# The schema formats accepted by ``write_schemas`` (and the CLI ``--format``).
+# The schema formats that ``write_schemas`` and the CLI ``--format`` option accept.
 SUPPORTED_FORMATS: tuple[str, ...] = tuple(_FORMATS)
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-# Maps element_type values to the subdirectory name within a cluster.
 _ELEMENT_TYPE_TO_DIR: dict[str, str] = {
     "AGGREGATE": "aggregates",
     "ENTITY": "entities",
@@ -89,18 +43,12 @@ _ELEMENT_TYPE_TO_DIR: dict[str, str] = {
 
 
 def _cluster_for_fqn(fqn: str, ir: dict[str, Any]) -> str | None:
-    """Return the aggregate short name that owns *fqn*, or ``None``.
-
-    Walks the IR clusters and checks whether *fqn* appears as the
-    aggregate FQN or within any of the cluster sections.
-    """
+    """Return the short name of the aggregate that owns ``fqn``, or ``None``."""
     for cluster_fqn, cluster in ir.get("clusters", {}).items():
-        # Check aggregate
         agg = cluster.get("aggregate", {})
         if agg.get("fqn") == fqn:
             return short_name(cluster_fqn)
 
-        # Check entity, VO, command, event sections
         for section in ("entities", "value_objects", "commands", "events"):
             if fqn in cluster.get(section, {}):
                 return short_name(cluster_fqn)
@@ -114,12 +62,10 @@ def _relative_schema_path(
     ir: dict[str, Any],
     ext: str,
 ) -> PurePosixPath:
-    """Return where *element*'s schema file goes, relative to ``schemas/``.
+    """Return where the schema file of ``element`` goes, relative to ``schemas/``.
 
-    Projections go under ``projections/``, and value objects that no cluster
-    places go under ``value_objects/``. Every other element goes under its
-    owning cluster and element-type subdirectory. The writer places files with
-    this path and the protobuf generator imports files by it, so both agree.
+    The writer and the imports of the protobuf generator both use this path,
+    so they agree.
     """
     name = element.get("name", "") or short_name(fqn)
     version = int(element.get("__version__", 1))
@@ -137,12 +83,12 @@ def _relative_schema_path(
 
 
 def _check_unique_paths(paths: dict[str, PurePosixPath]) -> None:
-    """Raise if two elements would be written to the same schema file.
+    """Raise ``ValueError`` when two elements map to the same schema file.
 
-    Two elements with the same short name in one cluster (or two aggregates,
-    two projections or two unplaced value objects with the same short name in
-    different modules) map to one path, and the second file would silently
-    replace the first.
+    Two elements with the same short name in one cluster map to one path. So
+    do two aggregates, two projections or two unplaced value objects with the
+    same short name in different modules. Without the check, the second file
+    would replace the first with no warning.
     """
     by_path: dict[PurePosixPath, list[str]] = {}
     for fqn, path in paths.items():
@@ -160,7 +106,7 @@ def _check_unique_paths(paths: dict[str, PurePosixPath]) -> None:
 
 
 # A ``dict`` field refers to a target only when its values are a value
-# object; an untyped dict carries no ``target`` and the walk skips it.
+# object. An untyped dict carries no ``target``, and the walk skips it.
 _PROTO_REFERENCE_KINDS = frozenset(
     {"value_object", "value_object_list", "has_one", "has_many", "dict"}
 )
@@ -171,7 +117,7 @@ def _proto_references(
     flat: dict[str, dict[str, Any]],
     paths: dict[str, PurePosixPath],
 ) -> set[str]:
-    """Return the elements with a file that *fqn*'s ``.proto`` file refers to.
+    """Return the elements with a file that the ``.proto`` file of ``fqn`` refers to.
 
     A target without a file is defined inside the referencing file, so its own
     references count as the referencing file's.
@@ -196,7 +142,7 @@ def _proto_references(
 
 
 def _reachable(start: str, graph: dict[str, set[str]]) -> set[str]:
-    """Return every node reachable from *start* in one or more steps."""
+    """Return every node reachable from ``start`` in one or more steps."""
     found: set[str] = set()
     pending = list(graph.get(start, ()))
     while pending:
@@ -211,13 +157,13 @@ def _proto_import_lookups(
     flat: dict[str, dict[str, Any]],
     paths: dict[str, PurePosixPath],
 ) -> dict[str, Callable[[str], str | None]]:
-    """Build, per element, the lookup the protobuf generator imports through.
+    """Return the import lookup that the protobuf generator uses for each element, keyed by FQN.
 
-    ``protoc`` rejects files that import each other in a cycle, which entities
-    referring to each other through ``HasOne``/``HasMany`` would produce. So an
-    element never imports a file from its own cycle: the lookup returns
-    ``None`` for those targets and the generator defines them as nested
-    messages instead.
+    ``protoc`` rejects files that import each other in a cycle. Entities that
+    refer to each other through ``HasOne`` or ``HasMany`` produce one. An
+    element therefore never imports a file from its own cycle. The lookup
+    returns ``None`` for those targets, and the generator defines them as
+    nested messages.
     """
     import_paths = {fqn: path.as_posix() for fqn, path in paths.items()}
     graph = {fqn: _proto_references(fqn, flat, paths) for fqn in paths}
@@ -233,18 +179,11 @@ def _proto_import_lookups(
 
 
 def _reset_schemas_dir(output_dir: str | Path) -> Path:
-    """Return the ``schemas/`` directory under *output_dir*, cleared of any
-    previous run's files so a re-generation never leaves stale schemas behind.
-    """
+    """Delete ``<output_dir>/schemas/`` and return its path, so a new run leaves no stale schema."""
     schemas_dir = Path(output_dir) / "schemas"
     if schemas_dir.exists():
         shutil.rmtree(schemas_dir)
     return schemas_dir
-
-
-# ---------------------------------------------------------------------------
-# Public API
-# ---------------------------------------------------------------------------
 
 
 def write_schemas(
@@ -252,19 +191,45 @@ def write_schemas(
     output_dir: str | Path,
     fmt: str = "json",
 ) -> list[Path]:
-    """Generate schemas from *ir* and write per-version files to *output_dir*.
+    """Write one schema file per data-carrying element of ``ir``, named with its version.
 
-    The ``schemas/`` subdirectory is cleared before writing so that stale files
-    from a previous run are removed.
+    The call clears ``<output_dir>/schemas/`` first, so no file from an earlier
+    run stays. The files go in this layout::
+
+        <output_dir>/schemas/
+        ├── <aggregate_short_name>/
+        │   ├── aggregates/
+        │   │   └── Order.v1.json
+        │   ├── commands/
+        │   │   └── PlaceOrder.v1.json
+        │   ├── entities/
+        │   │   └── LineItem.v1.json
+        │   ├── events/
+        │   │   └── OrderPlaced.v2.json
+        │   └── value_objects/
+        │       └── Money.v1.json
+        ├── projections/
+        │   └── OrderDashboard.v1.json
+        └── value_objects/
+            └── ShippingAddress.v1.json
+
+    A value object that no cluster places goes under the top-level
+    ``value_objects/`` directory. A value object that only projections hold is
+    one such case. A ``.proto`` file imports each value object and entity file
+    it uses. The import path is relative to ``schemas/``, so compile the tree
+    with ``protoc -I <output_dir>/schemas``.
 
     Args:
-        ir: The full IR dict (from ``IRBuilder.build()``).
-        output_dir: Root output directory (e.g. ``.protean``).
-        fmt: Output format — ``"json"`` (default), ``"avro"`` (``.avsc``), or
-            ``"protobuf"`` (``.proto``).
+        ir: The IR that ``IRBuilder.build()`` returns.
+        output_dir: The root output directory, such as ``.protean``.
+        fmt: ``"json"``, ``"avro"`` (``.avsc``) or ``"protobuf"`` (``.proto``).
 
     Returns:
-        A sorted list of absolute ``Path`` objects for every file written.
+        The absolute paths of the written files, sorted.
+
+    Raises:
+        ValueError: *fmt* is not a supported format, or two elements map to
+            the same schema file.
     """
     if fmt not in _FORMATS:
         raise ValueError(
@@ -279,19 +244,21 @@ def write_all_schemas(
     ir: dict[str, Any],
     output_dir: str | Path,
 ) -> list[Path]:
-    """Write every supported format into one ``schemas/`` tree.
+    """Write the JSON, Avro and Protobuf files side by side in one ``schemas/`` tree.
 
-    Clears ``schemas/`` once, then writes JSON (``.json``), Avro (``.avsc``)
-    and Protobuf (``.proto``) files side by side in the same per-cluster
-    directories. Use this to get all formats: :func:`write_schemas` clears the
-    tree on every call, so calling it once per format keeps only the last one.
+    The call clears ``<output_dir>/schemas/`` once. Use it to get every
+    format. :func:`write_schemas` clears the tree on each call, so one call
+    per format keeps only the last format.
 
     Args:
-        ir: The full IR dict (from ``IRBuilder.build()``).
-        output_dir: Root output directory (e.g. ``.protean``).
+        ir: The IR that ``IRBuilder.build()`` returns.
+        output_dir: The root output directory, such as ``.protean``.
 
     Returns:
-        A sorted list of absolute ``Path`` objects for every file written.
+        The absolute paths of the written files, sorted.
+
+    Raises:
+        ValueError: When two elements map to the same schema file.
     """
     schemas_dir = _reset_schemas_dir(output_dir)
 
@@ -306,10 +273,9 @@ def _write_format(
     schemas_dir: Path,
     fmt: str,
 ) -> list[Path]:
-    """Write every data element's schema for a single *fmt* under *schemas_dir*.
+    """Write each data element's schema in ``fmt`` under ``schemas_dir``, and return the paths unsorted.
 
-    Does **not** clear ``schemas_dir`` — the caller owns clearing, so multiple
-    formats can share one tree. Returns the (unsorted) paths written.
+    The caller clears ``schemas_dir``, so several formats can share one tree.
     """
     ext, generate_one, serialize = _FORMATS[fmt]
 
@@ -347,20 +313,17 @@ def write_ir(
     ir: dict[str, Any],
     output_dir: str | Path,
 ) -> Path:
-    """Write the canonical IR baseline to ``ir.json`` inside *output_dir*.
+    """Write the canonical IR baseline to ``<output_dir>/ir.json`` and return its absolute path.
 
-    The written baseline omits the volatile ``generated_at`` timestamp (via
-    :func:`protean.ir.constants.canonical_ir_json`) so a committed
-    ``.protean/ir.json`` only churns when the domain contract changes. This is
-    the same canonical form ``protean ir show --canonical`` and the ``--fix``
-    staleness hook emit, keeping every baseline writer byte-identical.
+    The baseline leaves out the ``generated_at`` timestamp. A committed
+    ``.protean/ir.json`` therefore changes only when the domain contract
+    changes.
+    ``protean ir show --canonical`` and the ``--fix`` staleness hook write the
+    same canonical form, so every baseline writer produces identical bytes.
 
     Args:
-        ir: The full IR dict (from ``IRBuilder.build()``).
-        output_dir: Root output directory (e.g. ``.protean``).
-
-    Returns:
-        The absolute ``Path`` of the written file.
+        ir: The IR that ``IRBuilder.build()`` returns.
+        output_dir: The root output directory, such as ``.protean``.
     """
     from protean.ir.constants import canonical_ir_json  # noqa: PLC0415
 

@@ -1,36 +1,10 @@
-"""JSON Schema generator from IR field metadata.
-
-Converts IR element dicts into standard JSON Schema (Draft 2020-12) dicts
-with ``x-protean-*`` extension metadata.
-
-Usage::
-
-    from protean.ir.generators.schema import generate_element_schema, generate_schemas
-
-    # Single element
-    schema = generate_element_schema(element_ir)
-
-    # All data-carrying elements in the IR
-    schemas = generate_schemas(ir)
-
-The output follows JSON Schema Draft 2020-12 conventions:
-
-- ``$schema`` is set to ``https://json-schema.org/draft/2020-12/schema``
-- Optional fields use ``anyOf: [{...}, {"type": "null"}]``
-- Nested value objects and entities are placed in ``$defs`` with ``$ref``,
-  keyed by the referenced element's fully qualified name (FQN)
-- Deterministic output: all dict keys are sorted alphabetically
-"""
+"""JSON Schema (Draft 2020-12) generation from IR elements."""
 
 from __future__ import annotations
 
 from collections.abc import Iterator
 from typing import Any
 from urllib.parse import quote
-
-# ---------------------------------------------------------------------------
-# IR type → JSON Schema type mapping
-# ---------------------------------------------------------------------------
 
 # A Decimal value travels in a JSON payload as str(Decimal), which switches
 # to exponent notation (1E+2, 0E-8) for some values, so the pattern
@@ -52,11 +26,6 @@ _TYPE_MAP: dict[str, dict[str, Any]] = {
 }
 
 
-# ---------------------------------------------------------------------------
-# Field → JSON Schema property conversion
-# ---------------------------------------------------------------------------
-
-
 def _def_ref(target: str) -> str:
     """Return the ``$ref`` that points at ``target``'s ``$defs`` entry.
 
@@ -69,11 +38,6 @@ def _def_ref(target: str) -> str:
 
 
 def _dict_schema(field: dict[str, Any]) -> dict[str, Any]:
-    """Return the JSON Schema for a ``dict`` field.
-
-    A dict whose values are a value object refers to it from
-    ``additionalProperties``; any other dict is a plain object.
-    """
     target = field.get("target")
     if not target:
         return {"type": "object"}
@@ -84,13 +48,6 @@ def _dict_schema(field: dict[str, Any]) -> dict[str, Any]:
 
 
 def _field_to_schema(field: dict[str, Any]) -> dict[str, Any]:
-    """Convert a single IR field dict to a JSON Schema property dict.
-
-    This is the core mapping function.  It handles every IR field kind
-    (standard, text, identifier, status, auto, list, dict, value_object,
-    value_object_list, has_one, has_many, reference) and applies
-    constraints (maxLength, minLength, minimum, maximum, enum, etc.).
-    """
     kind = field.get("kind", "standard")
     ir_type = field.get("type", "")
 
@@ -106,27 +63,18 @@ def _field_to_schema(field: dict[str, Any]) -> dict[str, Any]:
     if kind == "dict":
         return _dict_schema(field)
 
-    # Auto fields: integer when increment is set, string otherwise
     if kind == "auto" or ir_type == "Auto":
         if field.get("increment"):
             return {"type": "integer"}
         return {"type": "string"}
 
-    # standard / text / identifier / status
     return _scalar_schema(field, ir_type)
 
 
-#: Field kinds whose schema is a ``$ref`` to the target's ``$defs`` entry,
-#: directly or as the items of an array.
 _REF_KINDS = ("value_object", "has_one", "has_many", "value_object_list")
 
 
 def _ref_schema(kind: str, field: dict[str, Any]) -> dict[str, Any]:
-    """Return the JSON Schema for a field that refers to a ``$defs`` entry.
-
-    A ``value_object`` or ``has_one`` field is the ``$ref`` itself; a
-    ``has_many`` or ``value_object_list`` field is an array of it.
-    """
     ref = {"$ref": _def_ref(field.get("target", ""))}
     if kind in ("value_object", "has_one"):
         return ref
@@ -134,7 +82,6 @@ def _ref_schema(kind: str, field: dict[str, Any]) -> dict[str, Any]:
 
 
 def _list_schema(field: dict[str, Any]) -> dict[str, Any]:
-    """Return the JSON Schema for a ``list`` field, typed by its content type."""
     schema: dict[str, Any] = {"type": "array"}
     content_type = field.get("content_type")
     if content_type and content_type in _TYPE_MAP:
@@ -143,10 +90,8 @@ def _list_schema(field: dict[str, Any]) -> dict[str, Any]:
 
 
 def _scalar_schema(field: dict[str, Any], ir_type: str) -> dict[str, Any]:
-    """Return the JSON Schema for a scalar field, with its constraints."""
     base = dict(_TYPE_MAP.get(ir_type, {"type": "string"}))
 
-    # Constraints
     if field.get("max_length") is not None:
         base["maxLength"] = field["max_length"]
     if field.get("min_length") is not None:
@@ -163,8 +108,8 @@ def _add_numeric_constraints(
 ) -> None:
     """Add a field's bounds, or a Decimal's precision and scale, to ``base``."""
     if ir_type == "Decimal":
-        # minimum/maximum only constrain numbers, and a Decimal is
-        # published as a string, so its bounds are left out.
+        # JSON Schema ``minimum`` and ``maximum`` apply only to numbers, and a
+        # Decimal is published as a string, so its bounds are left out.
         if field.get("precision") is not None:
             base["x-precision"] = field["precision"]
         if field.get("scale") is not None:
@@ -177,13 +122,7 @@ def _add_numeric_constraints(
 
 
 def _wrap_optional(schema: dict[str, Any]) -> dict[str, Any]:
-    """Wrap a schema in ``anyOf`` with ``null`` for optional fields."""
     return {"anyOf": [schema, {"type": "null"}]}
-
-
-# ---------------------------------------------------------------------------
-# Element → JSON Schema conversion
-# ---------------------------------------------------------------------------
 
 
 def _collect_defs(
@@ -191,23 +130,18 @@ def _collect_defs(
     all_elements: dict[str, dict[str, Any]],
     _visited: set[str] | None = None,
 ) -> dict[str, dict[str, Any]]:
-    """Recursively collect ``$defs`` for referenced value objects and entities.
+    """Return the ``$defs`` of the elements that ``fields`` refer to, keyed by FQN.
 
-    Walks the fields looking for ``value_object``, ``value_object_list``,
-    ``has_one``, and ``has_many`` kinds, and ``dict`` fields whose values are
-    a value object, then builds a schema for each referenced element and
-    includes it in ``$defs`` under the element's FQN.
-
-    A shared ``_visited`` set (keyed by target FQN) prevents infinite
-    recursion on cyclic references and avoids expanding the same
-    definition more than once.
+    The result follows references transitively. ``_visited`` holds the target
+    FQNs already expanded, so a cyclic reference ends and each definition is
+    expanded once. A target with no fields gets ``{"type": "object"}``.
     """
     if _visited is None:
         _visited = set()
 
     defs: dict[str, dict[str, Any]] = {}
-    # A dict field only carries a ``target`` when its values are a value
-    # object; an untyped dict has none and is skipped below.
+    # A dict field carries a ``target`` only when its values are a value
+    # object. An untyped dict has none and is skipped below.
     ref_kinds = ("value_object", "value_object_list", "has_one", "has_many", "dict")
 
     for field in fields.values():
@@ -221,7 +155,6 @@ def _collect_defs(
 
         _visited.add(target_fqn)
 
-        # Look up the referenced element in the flat index
         target_element = all_elements.get(target_fqn, {})
         target_fields = target_element.get("fields", {})
 
@@ -235,11 +168,9 @@ def _collect_defs(
                 nested_schema["required"] = nested_required
             defs[target_fqn] = dict(sorted(nested_schema.items()))
 
-            # Recurse into nested refs (shared visited set prevents cycles)
             nested_defs = _collect_defs(target_fields, all_elements, _visited)
             defs.update(nested_defs)
         else:
-            # No fields found — emit a minimal object schema
             defs[target_fqn] = {"type": "object"}
 
     return defs
@@ -248,11 +179,7 @@ def _collect_defs(
 def _build_properties(
     fields: dict[str, dict[str, Any]],
 ) -> tuple[dict[str, Any], list[str]]:
-    """Build JSON Schema ``properties`` and ``required`` from IR fields.
-
-    Returns:
-        A tuple of (properties dict, sorted required list).
-    """
+    """Return the JSON Schema ``properties`` and the sorted ``required`` list of IR fields."""
     properties: dict[str, Any] = {}
     required: list[str] = []
 
@@ -266,10 +193,9 @@ def _build_properties(
 
 
 def _property_schema(fspec: dict[str, Any], is_required: bool) -> dict[str, Any]:
-    """Build one field's property schema, with its description and default."""
+    """Return one field's property schema, with its description and default."""
     prop_schema = _field_to_schema(fspec)
     if not is_required:
-        # Wrap all optional fields with anyOf null, including $ref
         prop_schema = _wrap_optional(prop_schema)
 
     if fspec.get("description"):
@@ -290,7 +216,7 @@ def _property_schema(fspec: dict[str, Any], is_required: bool) -> dict[str, Any]
 def _build_extension_metadata(
     element: dict[str, Any],
 ) -> dict[str, Any]:
-    """Build ``x-protean-*`` extension metadata from an IR element dict."""
+    """Return the ``x-protean-*`` extension metadata of an IR element."""
     extensions: dict[str, Any] = {}
 
     element_type = element.get("element_type", "")
@@ -301,12 +227,10 @@ def _build_extension_metadata(
     if fqn:
         extensions["x-protean-fqn"] = fqn
 
-    # Aggregate linkage
     part_of = element.get("part_of")
     if part_of:
         extensions["x-protean-aggregate"] = part_of
 
-    # Event-specific metadata
     if element.get("__version__") is not None:
         extensions["x-protean-version"] = element["__version__"]
     if element.get("__type__"):
@@ -318,7 +242,6 @@ def _build_extension_metadata(
     if element.get("auto_generated"):
         extensions["x-protean-auto-generated"] = True
 
-    # Aggregate-specific metadata
     if element.get("identity_field"):
         extensions["x-protean-identity-field"] = element["identity_field"]
 
@@ -326,7 +249,6 @@ def _build_extension_metadata(
     if options.get("is_event_sourced"):
         extensions["x-protean-is-event-sourced"] = True
 
-    # Index declarations (aggregates/entities)
     indexes = element.get("indexes")
     if indexes:
         extensions["x-protean-indexes"] = indexes
@@ -334,53 +256,33 @@ def _build_extension_metadata(
     return dict(sorted(extensions.items()))
 
 
-# ---------------------------------------------------------------------------
-# Flat element index builder
-# ---------------------------------------------------------------------------
-
-
 def _build_flat_elements(ir: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    """Build a flat FQN → element dict from the IR for ``$defs`` resolution.
-
-    Scans clusters for aggregates, entities, value objects, commands, and
-    events, the top-level ``value_objects`` section, and projections, so that
-    ``_collect_defs`` can look up any referenced element.
-    """
+    """Return an index from FQN to element over the whole IR, for ``$defs`` lookup."""
     elements: dict[str, dict[str, Any]] = {}
 
     for cluster in ir.get("clusters", {}).values():
-        # Aggregate
         agg = cluster.get("aggregate", {})
         agg_fqn = agg.get("fqn", "")
         if agg_fqn:
             elements[agg_fqn] = agg
 
-        # Entities
         elements.update(cluster.get("entities", {}))
 
-        # Value objects
         elements.update(cluster.get("value_objects", {}))
 
-        # Commands
         elements.update(cluster.get("commands", {}))
 
-        # Events
         elements.update(cluster.get("events", {}))
 
     # Value objects that no cluster places
     elements.update(ir.get("value_objects", {}))
 
-    # Projections (nested under a "projection" key)
     for proj_fqn, proj_wrapper in ir.get("projections", {}).items():
         proj = proj_wrapper.get("projection", proj_wrapper)
         elements[proj_fqn] = proj
 
     return elements
 
-
-# ---------------------------------------------------------------------------
-# Data-carrying element types
-# ---------------------------------------------------------------------------
 
 _DATA_ELEMENT_TYPES = frozenset(
     {"AGGREGATE", "ENTITY", "VALUE_OBJECT", "COMMAND", "EVENT", "PROJECTION"}
@@ -390,11 +292,9 @@ _DATA_ELEMENT_TYPES = frozenset(
 def iter_data_elements(
     flat: dict[str, dict[str, Any]],
 ) -> Iterator[tuple[str, dict[str, Any]]]:
-    """Yield ``(fqn, element)`` for each data-carrying element with fields.
+    """Yield ``(fqn, element)`` for each data-carrying element that has a ``fields`` key.
 
-    Shared by every schema generator (JSON, Avro, Protobuf) and the schema
-    writer: walks a flat FQN → element index in sorted order, skipping
-    non-data element types and elements that carry no ``fields`` key.
+    The elements come from a flat index from FQN to element, in FQN order.
     """
     for fqn, element in sorted(flat.items()):
         if element.get("element_type", "").upper() not in _DATA_ELEMENT_TYPES:
@@ -404,29 +304,25 @@ def iter_data_elements(
         yield fqn, element
 
 
-# ---------------------------------------------------------------------------
-# Public API
-# ---------------------------------------------------------------------------
-
-
 def generate_element_schema(
     element: dict[str, Any],
     *,
     all_elements: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Generate a JSON Schema dict for a single IR element.
+    """Return the JSON Schema (Draft 2020-12) of one IR element, with ``x-protean-*`` extensions.
+
+    The schema of an optional field is wrapped in ``anyOf`` with
+    ``{"type": "null"}``. A referenced value object or entity goes in
+    ``$defs`` under its fully qualified name (FQN). The field that refers to
+    it holds a ``$ref`` to that entry. Every dict key in the output is sorted.
 
     Args:
-        element: An IR element dict (aggregate, entity, value object,
-            command, event, or projection) containing at minimum a
-            ``fields`` key.
-        all_elements: Optional flat FQN → element index used to resolve
-            ``$defs`` for nested value objects and entities.  When
-            ``None``, ``$defs`` for referenced elements will use a
-            minimal ``{"type": "object"}`` placeholder.
-
-    Returns:
-        A JSON Schema Draft 2020-12 dict with ``x-protean-*`` extensions.
+        element: The IR of an aggregate, entity, value object, command, event
+            or projection, with at least a ``fields`` key.
+        all_elements: An index from FQN to element, used to build the
+            ``$defs`` of referenced value objects and entities. Without it,
+            each referenced element gets the placeholder
+            ``{"type": "object"}``.
     """
     fields = element.get("fields", {})
     properties, required = _build_properties(fields)
@@ -440,23 +336,19 @@ def generate_element_schema(
     if required:
         schema["required"] = required
 
-    # Title from element name
     name = element.get("name", "")
     if name:
         schema["title"] = name
 
-    # Description from element description
     description = element.get("description")
     if description:
         schema["description"] = description
 
-    # $defs for nested references
     flat = all_elements or {}
     defs = _collect_defs(fields, flat)
     if defs:
         schema["$defs"] = dict(sorted(defs.items()))
 
-    # x-protean-* extensions
     extensions = _build_extension_metadata(element)
     schema.update(extensions)
 
@@ -464,16 +356,10 @@ def generate_element_schema(
 
 
 def generate_schemas(ir: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    """Generate JSON Schema dicts for all data-carrying elements in the IR.
-
-    Walks every cluster in the IR and generates a schema for each aggregate,
-    entity, value object, command, and event.  Also processes projections.
+    """Return the JSON Schema of each data-carrying IR element, keyed and sorted by FQN.
 
     Args:
-        ir: The full IR dict (from ``IRBuilder.build()``).
-
-    Returns:
-        A dict mapping FQN → JSON Schema dict, sorted by FQN.
+        ir: The full IR, as ``IRBuilder.build()`` returns it.
     """
     flat = _build_flat_elements(ir)
     schemas = {

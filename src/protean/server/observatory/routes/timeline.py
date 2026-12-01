@@ -1,22 +1,4 @@
-"""Event Store Timeline API for the Protean Observatory.
-
-Provides chronological browsing of domain events/commands from the event store
-with filtering and cursor-based pagination.
-
-Data sources:
-
-1. **Event store ``$all`` stream** — all messages in global order.
-2. **Domain registry metadata** — aggregate names and stream categories.
-
-Endpoints:
-    GET /timeline/events          — Paginated event list with filtering
-    GET /timeline/events/{message_id} — Single event detail
-    GET /timeline/stats           — Summary statistics
-    GET /timeline/correlation/{correlation_id} — Correlation chain + causation tree
-    GET /timeline/aggregate/{stream_category}/{aggregate_id} — Aggregate event history
-    GET /timeline/traces/recent   — Recent correlation chains with summaries
-    GET /timeline/traces/search   — Search correlation chains by criteria
-"""
+"""Observatory API for event store messages in time order and their correlation chains."""
 
 from __future__ import annotations
 
@@ -44,63 +26,46 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# Pagination defaults
 _DEFAULT_LIMIT = 50
 _MAX_LIMIT = 200
 
 
 def _unique_store_domains(domains: list[Domain]) -> list[Domain]:
-    """Return a deduplicated list of domains, one per unique event store instance.
+    """Return the first domain of each distinct event store.
 
-    When multiple domains share the same event store (common in multi-bounded-context
-    apps using a single database), reading ``$all`` from each would return duplicate
-    messages.  This helper keeps only the first domain for each distinct store,
-    comparing by connection URI rather than object identity (each domain creates
-    its own store instance even when they share the same database).
+    Domains that share one database would each return the same ``$all``
+    messages. Each domain builds its own store object, so the function compares
+    stores by database URI. An adapter with no URI is compared by identity, and
+    a domain whose store cannot be read counts as distinct.
     """
     seen_stores: set[str] = set()
     unique: list[Domain] = []
     for domain in domains:
         try:
             adapter = domain.event_store._adapter
-            # Use the database URI as the identity key — object identity
-            # doesn't work because each domain creates its own store instance.
             # ``config`` is not an ``EventStorePort`` member, so a custom
             # adapter may not have it.
             config = getattr(adapter, "config", None) or {}
             store_key = config.get("database_uri", "")
             if not store_key:
-                store_key = str(id(adapter))  # Fallback for stores without a URI
+                store_key = str(id(adapter))
         except Exception as exc:  # noqa: BLE001 - the store is set up from user config
             logger.debug(
                 "Cannot read the event store of domain %s: %r", domain.name, exc
             )
-            store_key = str(id(domain))  # Fallback: treat as unique
+            store_key = str(id(domain))
         if store_key not in seen_stores:
             seen_stores.add(store_key)
             unique.append(domain)
     return unique
 
 
-# ---------------------------------------------------------------------------
-# Internal helpers
-# ---------------------------------------------------------------------------
-
-
 def _domain_from_stream(stream: str | None) -> str | None:
-    """Extract the domain name from a Protean stream name.
+    """Return the part of a stream name before ``::``, or ``None`` without ``::``.
 
-    Protean stream names are domain-qualified and use ``::`` to separate the
-    domain from the remainder of the stream identifier. Common formats emitted
-    by Protean include:
-
-    - Aggregate/event streams: ``<domain>::<aggregate>-<id>``
-      (for example ``fulfillment::fulfillment-305d2c42``)
-    - Command streams: ``<domain>::<aggregate>:command-<id>``
-    - Fact streams: ``<domain>::<aggregate>-fact-<id>``
-
-    This helper returns the portion before ``::`` for any of these variants,
-    or ``None`` if the stream is empty or doesn't contain the separator.
+    Protean writes many stream names with the domain name before ``::``, such as
+    ``fulfillment::fulfillment-305d2c42``, ``<domain>::<aggregate>:command-<id>``
+    and ``<domain>::<aggregate>-fact-<id>``.
     """
     if not stream or "::" not in stream:
         return None
@@ -145,7 +110,6 @@ def _serialize_message(raw_msg: Mapping[str, Any], domain_name: str) -> dict[str
 def _serialize_message_detail(
     raw_msg: Mapping[str, Any], domain_name: str
 ) -> dict[str, Any]:
-    """Convert a raw event store message dict to a full detail response."""
     summary = _serialize_message(raw_msg, domain_name)
     summary["data"] = raw_msg.get("data", {})
     summary["metadata"] = raw_msg.get("metadata", {})
@@ -153,7 +117,6 @@ def _serialize_message_detail(
 
 
 def _extract_message_id(msg: Mapping[str, Any]) -> str | None:
-    """Extract the Protean message ID (headers.id) from a raw message dict."""
     metadata = msg.get("metadata")
     if not metadata or not isinstance(metadata, dict):
         return None
@@ -165,7 +128,6 @@ def _extract_message_id(msg: Mapping[str, Any]) -> str | None:
 
 
 def _extract_stream_category(msg: Mapping[str, Any]) -> str:
-    """Extract the stream category from a raw message."""
     metadata = msg.get("metadata", {})
     if isinstance(metadata, dict):
         domain_meta = metadata.get("domain", {})
@@ -182,7 +144,6 @@ def _extract_stream_category(msg: Mapping[str, Any]) -> str:
 
 
 def _extract_kind(msg: Mapping[str, Any]) -> str | None:
-    """Extract the kind (EVENT/COMMAND) from a raw message."""
     metadata = msg.get("metadata", {})
     if isinstance(metadata, dict):
         domain_meta = metadata.get("domain", {})
@@ -192,12 +153,10 @@ def _extract_kind(msg: Mapping[str, Any]) -> str | None:
 
 
 def _extract_event_type(msg: Mapping[str, Any]) -> str | None:
-    """Extract the event type from a raw message."""
     return msg.get("type")
 
 
 def _extract_aggregate_id(msg: Mapping[str, Any]) -> str | None:
-    """Extract the aggregate ID from the stream name (part after '-')."""
     stream: str = msg.get("stream_name", "")
     if not stream:
         metadata = msg.get("metadata", {})
@@ -223,15 +182,12 @@ def collect_all_events(
     aggregate_id: str | None = None,
     kind: str | None = None,
 ) -> tuple[list[dict[str, Any]], int | None]:
-    """Read events from all domains' event stores with filtering and pagination.
+    """Return one page of timeline entries from the distinct event stores, and the next cursor.
 
-    Returns:
-        Tuple of (events, next_cursor). next_cursor is None when there are
-        no more results.
+    A cursor is a global position. The next cursor is ``None`` on the last page.
     """
     all_events = _read_timeline_messages(domains)
 
-    # Sort by global_position (ascending)
     all_events.sort(key=lambda x: x[0].get("global_position", 0))
 
     all_events = _apply_cursor(all_events, cursor, order)
@@ -239,13 +195,11 @@ def collect_all_events(
     if order == "desc":
         all_events.reverse()
 
-    # Apply content filters
     filtered: list[dict[str, Any]] = []
     for msg, domain_name in all_events:
         if _matches_event_filters(msg, stream_category, event_type, aggregate_id, kind):
             filtered.append(_serialize_message(msg, domain_name))
 
-    # Apply pagination limit
     page = filtered[:limit]
 
     return page, _next_cursor(filtered, page, limit, order)
@@ -260,12 +214,11 @@ def _timeline_messages(
 ) -> Iterator[tuple[Mapping[str, Any], str]]:
     """Yield each non-snapshot message with the domain it belongs to."""
     for msg in raw_messages:
-        # Exclude snapshot messages from the timeline
         stream = msg.get("stream_name", "")
         if _is_snapshot(stream, msg):
             continue
-        # Derive domain from stream prefix so events from a
-        # shared MessageDB get the correct domain attribution
+        # The stream prefix names the right domain when several domains share
+        # one MessageDB.
         yield msg, _domain_from_stream(stream) or domain_name
 
 
@@ -283,7 +236,7 @@ def _read_timeline_messages(
                     continue
                 raw_messages = store._get_all_messages(limit=1_000_000)
                 all_events.extend(_timeline_messages(raw_messages, domain.name))
-        except Exception:  # one unreadable store must not empty the timeline; logged
+        except Exception:  # One unreadable store must not empty the timeline.
             logger.debug("Failed to read events from %s", domain.name, exc_info=True)
 
     return all_events
@@ -341,10 +294,7 @@ def _next_cursor(
 
 
 def find_event_by_id(domains: list[Domain], message_id: str) -> dict[str, Any] | None:
-    """Find a single event by its message ID across all domains.
-
-    Returns the full event detail dict, or None if not found.
-    """
+    """Return the full detail of the message with ``message_id``, or ``None`` when no store has it."""
     for domain in _unique_store_domains(domains):
         try:
             with domain.domain_context():
@@ -356,19 +306,14 @@ def find_event_by_id(domains: list[Domain], message_id: str) -> dict[str, Any] |
                 for msg in raw_messages:
                     if _extract_message_id(msg) == message_id:
                         return _serialize_message_detail(msg, domain.name)
-        except Exception:  # a failing store is skipped, the search goes on; logged
+        except Exception:  # One failing store must not stop the search.
             logger.debug("Failed to search events in %s", domain.name, exc_info=True)
 
     return None
 
 
 def collect_timeline_stats(domains: list[Domain]) -> dict[str, Any]:
-    """Collect summary statistics across all domains' event stores.
-
-    Returns:
-        Dict with total_events, last_event_time, active_streams,
-        events_per_minute.
-    """
+    """Return summary statistics across the distinct event stores."""
     stats = _TimelineStats()
 
     for domain in _unique_store_domains(domains):
@@ -381,7 +326,7 @@ def collect_timeline_stats(domains: list[Domain]) -> dict[str, Any]:
 
                 for msg in raw_messages:
                     _record_stats_message(stats, msg)
-        except Exception:  # stats skip a failing store instead of failing; logged
+        except Exception:  # The stats still cover the other stores.
             logger.debug("Failed to collect stats from %s", domain.name, exc_info=True)
 
     return {
@@ -429,7 +374,6 @@ def _message_time(msg: Mapping[str, Any], stream: str) -> tuple[datetime, str] |
 
 def _record_stats_message(stats: _TimelineStats, msg: Mapping[str, Any]) -> None:
     """Add one raw message to ``stats``, skipping snapshot messages."""
-    # Exclude snapshot messages from stats
     stream = msg.get("stream_name", "")
     if _is_snapshot(stream, msg):
         return
@@ -458,7 +402,7 @@ def _events_per_minute(stats: _TimelineStats) -> float | None:
     first_event_datetime = stats.first_event_datetime
     last_event_datetime = stats.last_event_datetime
     if first_event_datetime and last_event_datetime and stats.total_events > 1:
-        # Normalize both to comparable datetimes
+        # Subtracting an aware datetime from a naive one raises ``TypeError``.
         first = first_event_datetime.replace(tzinfo=None)
         last = last_event_datetime.replace(tzinfo=None)
         duration = (last - first).total_seconds()
@@ -467,13 +411,7 @@ def _events_per_minute(stats: _TimelineStats) -> float | None:
     return events_per_minute
 
 
-# ---------------------------------------------------------------------------
-# Correlation chain helpers
-# ---------------------------------------------------------------------------
-
-
 def _parse_time_ms(time_val: Any) -> float | None:
-    """Convert a time value to epoch milliseconds for delta computation."""
     if time_val is None:
         return None
     if isinstance(time_val, datetime):
@@ -494,8 +432,8 @@ def _decorate_tree(
 
     ``handler`` and ``duration_ms`` come from the node's entry in
     ``traces_by_message_id`` and stay ``None`` without one. ``delta_ms`` is the
-    milliseconds since the parent's ``time``; it stays ``None`` on the root
-    and when either time is missing or does not parse.
+    number of milliseconds since the parent's ``time``. It stays ``None`` on the root and
+    when either time is missing or does not parse.
     """
     _decorate_node(root, None, traces_by_message_id)
 
@@ -520,11 +458,10 @@ def _decorate_node(
 def _load_traces_for_correlation(
     domains: list[Domain], correlation_id: str
 ) -> dict[str, dict[str, Any]]:
-    """Load trace entries from the Redis trace stream for a correlation ID.
+    """Return the handler and duration of the latest handler trace per message ID in a chain.
 
-    Returns a dict keyed by ``message_id`` with values containing
-    ``handler`` and ``duration_ms`` from the most recent matching
-    ``handler.completed`` or ``handler.failed`` trace entry.
+    The function reads the last 24 hours of the Redis trace stream. The result
+    is empty when no domain has Redis or the read fails.
     """
     traces: dict[str, dict[str, Any]] = {}
 
@@ -536,7 +473,7 @@ def _load_traces_for_correlation(
                 redis_conn = redis_client(broker)
                 if redis_conn is not None:
                     break
-        except Exception:  # a broken domain is skipped while looking for Redis; logged
+        except Exception:  # One broken domain must not stop the search for Redis.
             logger.debug(
                 "Could not get the Redis broker of domain %s", d.name, exc_info=True
             )
@@ -544,13 +481,13 @@ def _load_traces_for_correlation(
     else:
         return traces
 
-    # Read the last 24 hours of traces to bound memory usage
+    # A read of the whole trace stream would use unbounded memory.
     now_ms = int(_time.time() * 1000)
-    min_id = str(now_ms - 86_400_000)  # 24-hour window
+    min_id = str(now_ms - 86_400_000)
 
     try:
         raw_entries = redis_conn.xrange(TRACE_STREAM, min=min_id)
-    except Exception:  # trace enrichment is optional; events show without it, logged
+    except Exception:  # The events still show without trace data.
         logger.debug("Failed to read trace stream for enrichment", exc_info=True)
         return traces
 
@@ -591,7 +528,6 @@ def _handler_traces_by_message(
 
 
 def _sum_tree_duration(node: CausationNode) -> float:
-    """Sum raw duration_ms values across all nodes in a causation tree."""
     total = node.duration_ms or 0.0
     for child in node.children:
         total += _sum_tree_duration(child)
@@ -601,17 +537,13 @@ def _sum_tree_duration(node: CausationNode) -> float:
 def build_correlation_response(
     domains: list[Domain], correlation_id: str
 ) -> dict[str, Any] | None:
-    """Build the correlation chain response for a given correlation ID.
+    """Return the correlation chain of ``correlation_id``, or ``None`` when no store has it.
 
     Uses the first domain's event store that holds messages with this
-    correlation ID. ``events`` lists them in global position order, and
-    ``tree`` is their causation tree. When trace data is available, each
-    tree node carries its handler, processing duration and latency, and
-    ``total_duration_ms`` is the sum of the handler durations in the tree.
-
-    Returns:
-        Dict with correlation_id, events, tree, total_duration_ms, and
-        event_count; or None if no events found.
+    correlation ID. ``events`` lists the messages in global position order.
+    ``tree`` is their causation tree. When trace data is available, each tree
+    node carries its handler, processing duration and latency. ``total_duration_ms``
+    is then the sum of the handler durations in the tree.
     """
     for domain in _unique_store_domains(domains):
         try:
@@ -626,7 +558,7 @@ def build_correlation_response(
                 return _correlation_response_from_group(
                     domains, correlation_id, group, domain.name
                 )
-        except Exception:  # try the next store instead of failing the endpoint; logged
+        except Exception:  # The next store may hold the chain.
             logger.debug(
                 "Failed to build correlation chain from %s",
                 domain.name,
@@ -642,15 +574,11 @@ def _correlation_response_from_group(
     group: Sequence[Mapping[str, Any]],
     domain_name: str,
 ) -> dict[str, Any]:
-    """Build the ``build_correlation_response`` body from a loaded group."""
-    # Serialize the flat event list
     events = [_serialize_message(msg, domain_name) for msg in group]
     events.sort(key=lambda e: e.get("global_position") or 0)
 
-    # Load trace data for enrichment (graceful fallback)
     traces = _load_traces_for_correlation(domains, correlation_id)
 
-    # Build the causation tree from the already-loaded group
     tree_root = build_tree_from_group(group)
     if tree_root is not None:
         _decorate_tree(tree_root, traces)
@@ -675,14 +603,10 @@ def collect_aggregate_history(
     stream_category: str,
     aggregate_id: str,
 ) -> dict[str, Any] | None:
-    """Collect the full event history for one aggregate instance.
+    """Return all events of one aggregate instance, or ``None`` if no store has it.
 
-    Reads the aggregate's stream and returns all events in position order
-    along with current version information.
-
-    Returns:
-        Dict with stream, aggregate_id, current_version, events, and
-        event_count; or None if no events found.
+    The events keep the position order in which the event store returns the
+    stream. ``current_version`` is the position of the last message in the stream.
     """
     stream_name = f"{stream_category}-{aggregate_id}"
 
@@ -698,7 +622,6 @@ def collect_aggregate_history(
 
                 events = [_serialize_message(msg, domain.name) for msg in raw_messages]
 
-                # Derive stream version from the last message's position
                 last_msg = raw_messages[-1]
                 current_version = last_msg.get("position")
 
@@ -710,7 +633,7 @@ def collect_aggregate_history(
                     "events": events,
                     "event_count": len(events),
                 }
-        except Exception:  # try the next store instead of failing the endpoint; logged
+        except Exception:  # The next store may hold the stream.
             logger.debug(
                 "Failed to read aggregate history from %s",
                 domain.name,
@@ -720,13 +643,7 @@ def collect_aggregate_history(
     return None
 
 
-# ---------------------------------------------------------------------------
-# Trace summary helpers
-# ---------------------------------------------------------------------------
-
-
 def _extract_correlation_id(msg: Mapping[str, Any]) -> str | None:
-    """Extract correlation_id from a raw message dict."""
     metadata = msg.get("metadata")
     if not metadata or not isinstance(metadata, dict):
         return None
@@ -740,11 +657,10 @@ def _extract_correlation_id(msg: Mapping[str, Any]) -> str | None:
 def _group_by_correlation(
     domains: list[Domain],
 ) -> dict[str, list[tuple[Mapping[str, Any], str]]]:
-    """Read all events from the event store and group by correlation_id.
+    """Return the messages of the distinct event stores grouped by correlation ID.
 
-    Returns a dict mapping each correlation_id to its list of
-    ``(raw_msg, domain_name)`` tuples, sorted by global_position within
-    each group.  Messages without a correlation_id are excluded.
+    Each group is in global position order. Snapshot messages and messages
+    without a correlation ID are left out.
     """
     groups: dict[str, list[tuple[Mapping[str, Any], str]]] = defaultdict(list)
 
@@ -760,14 +676,13 @@ def _group_by_correlation(
                     raw_messages, domain.name
                 ):
                     groups[cid].append((msg, msg_domain))
-        except Exception:  # one unreadable store must not break grouping; logged
+        except Exception:  # One unreadable store must not break the grouping.
             logger.debug(
                 "Failed to read events from %s for grouping",
                 domain.name,
                 exc_info=True,
             )
 
-    # Sort each group by global_position
     for group in groups.values():
         group.sort(key=lambda x: x[0].get("global_position", 0))
 
@@ -794,10 +709,9 @@ def _build_trace_summary(
     correlation_id: str,
     group: list[tuple[Mapping[str, Any], str]],
 ) -> dict[str, Any]:
-    """Build a trace summary dict from a correlation group.
+    """Return the summary of a correlation group whose first message is the root.
 
-    Returns a summary with correlation_id, root_type, event_count,
-    started_at, and unique streams.
+    The caller sorts by the ``_root_global_position`` key and then removes it.
     """
     root_msg = group[0][0]
     metadata = root_msg.get("metadata", {})
@@ -808,7 +722,6 @@ def _build_trace_summary(
         headers = {}
     root_type = root_msg.get("type", headers.get("type", "?"))
 
-    # Extract started_at from the earliest message, with headers fallback
     time_val = root_msg.get("time")
     started_at: str | None
     if time_val and hasattr(time_val, "isoformat"):
@@ -818,7 +731,6 @@ def _build_trace_summary(
     else:
         started_at = headers.get("time")
 
-    # Collect unique streams
     streams: list[str] = []
     seen_streams: set[str] = set()
     for msg, _ in group:
@@ -845,14 +757,12 @@ def collect_recent_traces(
     """Return the most recent correlation chains as trace summaries.
 
     Chains are sorted by the timestamp of their first (root) message,
-    most recent first.  Each summary contains correlation_id, root_type,
-    event_count, started_at, and streams.
+    most recent first.
     """
     groups = _group_by_correlation(domains)
 
     summaries = [_build_trace_summary(cid, grp) for cid, grp in groups.items() if grp]
 
-    # Sort by root global_position descending (most recent first)
     summaries.sort(key=lambda s: s.get("_root_global_position", 0), reverse=True)
 
     result = summaries[:limit]
@@ -870,25 +780,19 @@ def search_traces(
     stream_category: str | None = None,
     limit: int = _DEFAULT_LIMIT,
 ) -> list[dict[str, Any]]:
-    """Search correlation chains by criteria.
+    """Return the summaries of the matching correlation chains, newest root first.
 
     A chain matches when any one of its messages matches any one of the
     given filters.
 
     Args:
+        domains: Domains whose distinct event stores the function searches.
         aggregate_id: Match chains containing a message for this aggregate ID.
         event_type: Match chains containing a message of this type.
         command_type: Match chains containing a command of this type.
         stream_category: Match chains containing a message in this stream
             category.
         limit: Maximum number of results to return.
-
-    Returns:
-        List of trace summaries matching the criteria, sorted by
-        root global_position descending.
-
-    Raises:
-        ValueError: If no search parameter is provided.
     """
     if not any((aggregate_id, event_type, command_type, stream_category)):
         raise ValueError(
@@ -938,13 +842,8 @@ def _chain_matches(
     return False
 
 
-# ---------------------------------------------------------------------------
-# Router factory
-# ---------------------------------------------------------------------------
-
-
 def create_timeline_router(domains: list[Domain]) -> APIRouter:
-    """Create the /timeline API router."""
+    """Return the router for the timeline API."""
     router = APIRouter()
 
     @router.get("/timeline/events")
@@ -963,7 +862,7 @@ def create_timeline_router(domains: list[Domain]) -> APIRouter:
             None, pattern="^(EVENT|COMMAND)$", description="Filter by kind"
         ),
     ) -> JSONResponse:
-        """Paginated event list from the $all stream with filtering."""
+        """Return one page of the ``$all`` stream messages that pass the filters."""
         events, next_cursor = collect_all_events(
             domains,
             cursor=cursor,
@@ -985,7 +884,7 @@ def create_timeline_router(domains: list[Domain]) -> APIRouter:
 
     @router.get("/timeline/events/{message_id}")
     async def get_event(message_id: str) -> JSONResponse:
-        """Single event detail with full payload and metadata."""
+        """Return one message with its full payload and metadata."""
         event = find_event_by_id(domains, message_id)
         if event is None:
             raise HTTPException(status_code=404, detail="Event not found")
@@ -993,13 +892,13 @@ def create_timeline_router(domains: list[Domain]) -> APIRouter:
 
     @router.get("/timeline/stats")
     async def get_stats() -> JSONResponse:
-        """Summary statistics for the event store timeline."""
+        """Return summary statistics for the event store timeline."""
         stats = collect_timeline_stats(domains)
         return JSONResponse(content=stats)
 
     @router.get("/timeline/correlation/{correlation_id}")
     async def get_correlation_chain(correlation_id: str) -> JSONResponse:
-        """All events in a correlation chain with causation tree."""
+        """Return every message in a correlation chain, with its causation tree."""
         result = build_correlation_response(domains, correlation_id)
         if result is None:
             raise HTTPException(
@@ -1012,7 +911,7 @@ def create_timeline_router(domains: list[Domain]) -> APIRouter:
     async def get_aggregate_history(
         stream_category: str, aggregate_id: str
     ) -> JSONResponse:
-        """Full event history for one aggregate instance."""
+        """Return the full event history of one aggregate instance."""
         result = collect_aggregate_history(domains, stream_category, aggregate_id)
         if result is None:
             raise HTTPException(
@@ -1027,7 +926,7 @@ def create_timeline_router(domains: list[Domain]) -> APIRouter:
             _DEFAULT_LIMIT, ge=1, le=_MAX_LIMIT, description="Max traces to return"
         ),
     ) -> JSONResponse:
-        """Recent correlation chains with summary statistics."""
+        """Return the most recent correlation chains as summaries."""
         traces = collect_recent_traces(domains, limit=limit)
         return JSONResponse(content={"traces": traces, "count": len(traces)})
 
@@ -1043,7 +942,7 @@ def create_timeline_router(domains: list[Domain]) -> APIRouter:
             _DEFAULT_LIMIT, ge=1, le=_MAX_LIMIT, description="Max traces to return"
         ),
     ) -> JSONResponse:
-        """Search correlation chains by aggregate ID, event type, or stream."""
+        """Return the correlation chains that match an aggregate ID, event type, command type or stream category."""
         if not any([aggregate_id, event_type, command_type, stream_category]):
             raise HTTPException(
                 status_code=400,

@@ -1,8 +1,6 @@
-"""REST API endpoints for the Protean Observatory.
+"""REST endpoints that report the message pipeline as JSON for the Observatory dashboard.
 
-Provides JSON snapshot endpoints for infrastructure health, outbox status,
-stream information, aggregated statistics, and trace history. These power the
-dashboard and can be consumed by external monitoring tools.
+External monitoring tools can call the endpoints as well.
 """
 
 import json
@@ -27,10 +25,8 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# Internal streams that should be excluded from Observatory metrics
 _INTERNAL_STREAMS = {TRACE_STREAM}
 
-# Window string → milliseconds mapping
 _WINDOW_MS = {
     "5m": 5 * 60 * 1000,
     "15m": 15 * 60 * 1000,
@@ -39,63 +35,50 @@ _WINDOW_MS = {
     "7d": 7 * 24 * 60 * 60 * 1000,
 }
 
-# Error event types for error rate calculation
 _ERROR_EVENTS = {"handler.failed", "message.dlq"}
 
-# Success event types for timeline aggregation
 _SUCCESS_EVENTS = {"handler.completed", "message.handled"}
 
-# Window → bucket width in milliseconds for timeline aggregation
+# Bucket widths in milliseconds. Each width splits its window into 25 to 31
+# timeline buckets.
 _TIMELINE_BUCKET_MS = {
-    "5m": 10_000,  # 10s  → 31 buckets
-    "15m": 30_000,  # 30s  → 31 buckets
-    "1h": 120_000,  # 2min → 31 buckets
-    "24h": 3_600_000,  # 1hr  → 25 buckets
-    "7d": 21_600_000,  # 6hr  → 29 buckets
+    "5m": 10_000,
+    "15m": 30_000,
+    "1h": 120_000,
+    "24h": 3_600_000,
+    "7d": 21_600_000,
 }
 
-# Worker throughput settings
-_WORKER_THROUGHPUT_WINDOW_S = 300  # 5 minutes
-_WORKER_THROUGHPUT_BUCKET_S = 10  # 10-second buckets
+_WORKER_THROUGHPUT_WINDOW_S = 300
+_WORKER_THROUGHPUT_BUCKET_S = 10
 
-# Worker status thresholds (milliseconds)
-_WORKER_ACTIVE_THRESHOLD_MS = 5 * 60 * 1000  # 5 min
-_WORKER_IDLE_THRESHOLD_MS = 30 * 60 * 1000  # 30 min
+_WORKER_ACTIVE_THRESHOLD_MS = 5 * 60 * 1000
+_WORKER_IDLE_THRESHOLD_MS = 30 * 60 * 1000
 
 
 def _parse_worker_key(consumer_name: str) -> tuple[str, str]:
-    """Extract (hostname, pid) from a consumer name.
+    """Return the (hostname, pid) of the worker that owns a consumer.
 
-    Consumer names follow the pattern: {ClassName}-{hostname}-{pid}-{random_hex}
-    where:
-    - ClassName: subscriber class (no hyphens)
-    - hostname: Docker container ID or hostname (may contain hyphens)
-    - pid: numeric process ID
-    - random_hex: 6 hex characters
-
-    Strategy: split from the right — last segment is random_hex,
-    second-to-last is pid (numeric), remaining middle is hostname.
+    A consumer name reads ``{ClassName}-{hostname}-{pid}-{random_hex}``. The
+    class name has no hyphens, and a hostname or Docker container ID may have
+    some. A name that does not match returns ``(consumer_name, "0")``.
     """
     parts = consumer_name.rsplit("-", 2)
     if len(parts) >= 3:
-        prefix = parts[0]  # ClassName-hostname (possibly with hyphens)
+        prefix = parts[0]
         pid = parts[1]
 
-        # pid must be numeric; if not, fall back
         if pid.isdigit():
-            # prefix = "ClassName-hostname" — strip the class name
-            # Class name is the first segment before the first hyphen
             first_hyphen = prefix.find("-")
             if first_hyphen != -1:
                 hostname = prefix[first_hyphen + 1 :]
                 return (hostname, pid)
 
-    # Fallback: use entire consumer name as worker_id
     return (consumer_name, "0")
 
 
 def _get_redis(domains: list[Domain]) -> "redis.Redis[Any] | None":
-    """Get a Redis connection from the first domain's broker."""
+    """Return a Redis client from the first domain whose default broker has one, or None."""
     for d in domains:
         try:
             with d.domain_context():
@@ -103,7 +86,7 @@ def _get_redis(domains: list[Domain]) -> "redis.Redis[Any] | None":
                 client = redis_client(broker)
                 if client is not None:
                     return client
-        except Exception:  # try the next domain; logged at debug
+        except Exception:
             logger.debug(
                 "Could not get the Redis broker of domain %s", d.name, exc_info=True
             )
@@ -112,12 +95,11 @@ def _get_redis(domains: list[Domain]) -> "redis.Redis[Any] | None":
 
 
 def _discover_streams(redis_conn: "redis.Redis[Any] | None") -> list[str]:
-    """Discover all application streams in Redis.
+    """Return the sorted names of every application stream in Redis.
 
-    The Observatory process doesn't subscribe to streams itself, so the
-    broker's ``_get_streams_to_check()`` returns an empty set.  Instead we
-    scan Redis for keys of type ``stream`` and filter out internal ones
-    (e.g. the trace stream).
+    The Observatory process subscribes to no streams, so the broker's
+    ``_get_streams_to_check()`` returns an empty set. This function scans Redis
+    for keys of type ``stream`` instead, and leaves out the trace stream.
     """
     if redis_conn is None:
         return []
@@ -139,19 +121,17 @@ def _discover_streams(redis_conn: "redis.Redis[Any] | None") -> list[str]:
 
 
 def _outbox_status(domain: Domain) -> dict[str, Any]:
-    """Query outbox counts for a domain."""
     try:
         with domain.domain_context():
             outbox_repo = domain._get_outbox_repo("default")
             counts = outbox_repo.count_by_status()
             return {"status": "ok", "counts": counts}
-    except Exception:  # an outbox error becomes an error status; logged
+    except Exception:
         logger.exception(f"Error querying outbox for {domain.name}")
         return {"status": "error", "error": "Failed to query outbox"}
 
 
 def _broker_health(domain: Domain) -> dict[str, Any]:
-    """Query broker health stats for a domain using the public port API."""
     try:
         with domain.domain_context():
             broker = domain.brokers.get("default")
@@ -159,7 +139,7 @@ def _broker_health(domain: Domain) -> dict[str, Any]:
                 return {"status": "error", "error": "No default broker configured"}
             stats = broker.health()
             return {"status": "ok", **stats}
-    except Exception:  # any broker error becomes an error status; logged
+    except Exception:
         logger.exception(f"Error querying broker for {domain.name}")
         return {"status": "error", "error": "Failed to query broker health"}
 
@@ -172,29 +152,23 @@ def _broker_info(domain: Domain) -> dict[str, Any]:
             if broker is None:
                 return {"status": "error", "error": "No default broker configured"}
             return {"status": "ok", "consumer_groups": broker._consumer_groups()}
-    except Exception:  # any broker error becomes an error status; logged
+    except Exception:
         logger.exception(f"Error querying broker info for {domain.name}")
         return {"status": "error", "error": "Failed to query broker info"}
 
 
 def _decode_stream_id(stream_id: object) -> str:
-    """Decode a Redis stream ID that may be bytes or str."""
     if isinstance(stream_id, bytes):
         return stream_id.decode("utf-8")
     return str(stream_id)
 
 
-# redis-py 7.3.0 resolves ``xinfo_groups``/``xinfo_consumers`` (via its command
-# mixin MRO) to an untyped ``def (name: Any) -> Any`` overload, so mypy --strict
-# reports ``no-untyped-call`` at every call site even though the source is
-# annotated. These thin wrappers isolate that external typing defect behind a
-# single disclosed ``cast`` and give callers a concrete ``list[Any]`` result
-# (the ``XINFO`` commands return a list of field-value mappings).
+# redis-py 7.3.0 resolves ``xinfo_groups`` and ``xinfo_consumers`` to an untyped
+# overload. Mypy --strict then reports ``no-untyped-call`` at every call site.
+# These wrappers hold the one ``cast`` and return a concrete ``list[Any]``.
 def _xinfo_groups(redis_conn: "redis.Redis[Any]", name: str) -> list[Any]:
-    """Return ``XINFO GROUPS`` output for a stream as a list."""
-    # redis-py's MRO resolves ``xinfo_groups`` to an untyped overload; binding
-    # the method to an ``Any`` first sidesteps mypy's ``no-untyped-call`` for
-    # this external typing defect without a mode-dependent ``type: ignore``.
+    # A method bound to an ``Any`` variable skips the ``no-untyped-call`` check.
+    # A ``type: ignore`` would depend on the mypy mode.
     xinfo: Any = redis_conn.xinfo_groups
     return cast("list[Any]", xinfo(name))
 
@@ -202,18 +176,17 @@ def _xinfo_groups(redis_conn: "redis.Redis[Any]", name: str) -> list[Any]:
 def _xinfo_consumers(
     redis_conn: "redis.Redis[Any]", name: str, groupname: str
 ) -> list[Any]:
-    """Return ``XINFO CONSUMERS`` output for a (stream, group) as a list."""
-    # See ``_xinfo_groups`` — same external redis-py typing defect.
     xinfo: Any = redis_conn.xinfo_consumers
     return cast("list[Any]", xinfo(name, groupname))
 
 
-# Cache for the combined overview scan to avoid redundant XRANGE calls.
-# TTL is shorter than the 5s poller interval so data stays fresh but back-to-back
-# requests (e.g. window change triggering multiple pollers) are served instantly.
+# Shorter than the dashboard's 5-second poll interval, so each poll reads fresh
+# data. Requests that arrive together, such as several pollers after a window
+# change, share one XRANGE scan.
 _OVERVIEW_CACHE_TTL_S = 3.0
 
-# Window → cached (stored-at time, overview body); one per router.
+# Maps a window to its (stored-at time, overview body). Each router holds its
+# own cache.
 _OverviewCache = dict[str, tuple[float, dict[str, Any]]]
 
 
@@ -236,20 +209,14 @@ def _xinfo_count(entry: dict[Any, Any], key: str) -> int:
 
 
 def _redis_unavailable(content: dict[str, Any]) -> JSONResponse:
-    """Return the 503 response an endpoint sends when Redis is not reachable."""
     return JSONResponse(content=content, status_code=503)
 
 
-# ----------------------------------------------------------------------
-# /health, /outbox
-# ----------------------------------------------------------------------
-
-
 def _health(domains: list[Domain]) -> JSONResponse:
-    # Use first domain's broker for health (they typically share infrastructure)
+    # Domains usually share infrastructure, so the endpoint reports the first
+    # domain's broker.
     broker_stats = _broker_health(domains[0])
 
-    # Public health() returns {"status", "connected", "details": {...}}
     broker_details = broker_stats.get("details", {})
     is_connected = broker_stats.get("connected", False)
 
@@ -278,11 +245,6 @@ def _outbox(domains: list[Domain]) -> JSONResponse:
     return JSONResponse(content=result)
 
 
-# ----------------------------------------------------------------------
-# /streams, /stats
-# ----------------------------------------------------------------------
-
-
 def _count_stream(
     redis_conn: "redis.Redis[Any]",
     name: str,
@@ -297,9 +259,10 @@ def _count_stream(
         message_counts["total_messages"] += redis_conn.xlen(name)
         for g in _xinfo_groups(redis_conn, name):
             if isinstance(g, dict):
-                # When groups are recorded (/streams), read the name before
-                # counting: a name that fails to decode skips the rest of the
-                # stream without counting this group. /stats reads no names.
+                # For /streams, the code reads the group name before the
+                # pending count. When the name fails to decode, this group and
+                # the stream's remaining groups go uncounted. /stats reads no
+                # names.
                 gname = None if consumer_groups is None else str(_xinfo_name(g))
                 gpending = _xinfo_count(g, "pending")
                 message_counts["in_flight"] += gpending
@@ -309,7 +272,7 @@ def _count_stream(
                         "pending": gpending,
                         "lag": _xinfo_count(g, "lag"),
                     }
-    except Exception:  # one unreadable stream must not fail the endpoint
+    except Exception:  # One unreadable stream must not fail the endpoint.
         logger.debug("Could not read stream %s", name, exc_info=True)
 
 
@@ -362,11 +325,6 @@ def _stats(domains: list[Domain]) -> JSONResponse:
     )
 
 
-# ----------------------------------------------------------------------
-# /consumers, /workers
-# ----------------------------------------------------------------------
-
-
 def _consumer_row(
     consumer: dict[Any, Any], group: str, stream_name: str
 ) -> dict[str, Any]:
@@ -393,7 +351,7 @@ def _collect_group_consumers(
             for c in _xinfo_consumers(redis_conn, stream_name, group)
             if isinstance(c, dict)
         )
-    except Exception:  # one unreadable group must not drop the others
+    except Exception:  # One unreadable group must not drop the others.
         logger.debug(
             "Could not read consumers of group %s on stream %s",
             group,
@@ -413,7 +371,7 @@ def _collect_stream_consumers(
             gname = _xinfo_name(g)
             if gname:
                 _collect_group_consumers(redis_conn, stream_name, str(gname), rows)
-    except Exception:  # one unreadable stream must not fail the endpoint
+    except Exception:  # One unreadable stream must not fail the endpoint.
         logger.debug("Could not read groups of stream %s", stream_name, exc_info=True)
 
 
@@ -452,15 +410,14 @@ def _new_worker(worker_id: str, hostname: str, pid: str) -> dict[str, Any]:
 
 
 def _add_consumer_to_worker(w: dict[str, Any], consumer: dict[str, Any]) -> None:
-    """Add one consumer row's subscription, counts, domain and stream to a worker."""
     w["subscriptions"].append(consumer)
     w["subscription_count"] += 1
     w["total_pending"] += consumer["pending"]
     w["min_idle_ms"] = min(w["min_idle_ms"], consumer["idle_ms"])
 
-    # Extract engine domain from group (module path), e.g.
-    # "inventory.projections.inventory_level.InventoryLevelProjector" → "inventory"
-    # "protean.server.engine.Commands:..." → skip (command dispatcher)
+    # A group name is a module path that starts with the domain package, such
+    # as ``inventory.projections.inventory_level.InventoryLevelProjector``.
+    # Groups under ``protean.`` belong to the command dispatcher.
     group = consumer["group"]
     if not group.startswith("protean."):
         engine_domain = group.split(".")[0]
@@ -493,7 +450,6 @@ def _trace_worker_key(trace: dict[str, Any] | None) -> str | None:
     if not trace_worker_id or not isinstance(trace_worker_id, str):
         return None
 
-    # Map trace worker_id (subscription ID) to worker key
     t_hostname, t_pid = _parse_worker_key(trace_worker_id)
     return f"{t_hostname}-{t_pid}"
 
@@ -507,14 +463,13 @@ def _worker_throughput(
     bucket_count = _WORKER_THROUGHPUT_WINDOW_S // _WORKER_THROUGHPUT_BUCKET_S
     min_id = str(now_ms - window_ms)
 
-    # Initialize throughput buckets per worker
     throughput: dict[str, list[int]] = {}
     for wid in worker_ids:
         throughput[wid] = [0] * bucket_count
 
     try:
         raw_entries = redis_conn.xrange(TRACE_STREAM, min=min_id)
-    except Exception:  # scrape: show zero throughput without traces
+    except Exception:  # A failed trace read shows zero throughput.
         logger.debug("Could not read traces for worker throughput", exc_info=True)
         raw_entries = []
 
@@ -523,7 +478,7 @@ def _worker_throughput(
         if t_worker_id not in throughput:
             continue
 
-        # Determine bucket from stream ID timestamp
+        # A stream ID starts with its timestamp in milliseconds.
         sid = _decode_stream_id(stream_id)
         ts_ms = int(sid.split("-")[0])
         bucket_idx = (ts_ms - (now_ms - window_ms)) // bucket_ms
@@ -535,8 +490,8 @@ def _worker_throughput(
 
 def _worker_status(total: int, min_idle_ms: float) -> str:
     """Return ``active``, ``idle`` or ``offline`` for a worker."""
-    # Status: use throughput as primary signal (if processing, it's active),
-    # fall back to idle_ms from XINFO CONSUMERS
+    # A worker with recent throughput is active. Otherwise the idle time from
+    # XINFO CONSUMERS sets the status.
     if total > 0 or min_idle_ms < _WORKER_ACTIVE_THRESHOLD_MS:
         return "active"
     if min_idle_ms < _WORKER_IDLE_THRESHOLD_MS:
@@ -557,7 +512,6 @@ def _workers(domains: list[Domain]) -> JSONResponse:
     bucket_count = _WORKER_THROUGHPUT_WINDOW_S // _WORKER_THROUGHPUT_BUCKET_S
     throughput = _worker_throughput(redis_conn, list(worker_map), now_ms)
 
-    # Merge throughput into worker objects and compute status
     for wid, w in worker_map.items():
         counts = throughput.get(wid, [0] * bucket_count)
         total = sum(counts)
@@ -581,11 +535,6 @@ def _workers(domains: list[Domain]) -> JSONResponse:
             "timestamp": now_ms,
         }
     )
-
-
-# ----------------------------------------------------------------------
-# /queue-depth
-# ----------------------------------------------------------------------
 
 
 def _add_outbox_depth(domains: list[Domain], result: dict[str, Any]) -> None:
@@ -618,7 +567,7 @@ def _add_group_depths(
                 }
                 totals["consumer_pending"] += gpending
                 max_lag = max(max_lag, glag)
-    # keep the stream entry without group data; logged
+    # The stream entry stays, without group data.
     except Exception:
         logger.debug("Could not read groups of stream %s", stream_name, exc_info=True)
     return max_lag
@@ -638,7 +587,7 @@ def _add_stream_depth(
         )
         result["totals"]["stream_depth"] += max_lag
         result["streams"][stream_name] = stream_entry
-    except Exception:  # one unreadable stream must not fail the endpoint
+    except Exception:  # One unreadable stream must not fail the endpoint.
         logger.debug("Could not read stream %s", stream_name, exc_info=True)
 
 
@@ -654,24 +603,17 @@ def _queue_depth(domains: list[Domain]) -> JSONResponse:
         },
     }
 
-    # 1. Outbox counts per domain
     _add_outbox_depth(domains, result)
 
-    # 2. Per-stream depth + per-consumer-group lag
-    #    stream_depth  = max lag across all consumer groups per stream
-    #                    (the actual unconsumed backlog, NOT total XLEN)
-    #    consumer_pending = messages delivered but not yet ACK'd (in-flight)
+    # stream_depth sums each stream's largest group lag, which is the
+    # unconsumed backlog. XLEN would also count consumed messages.
+    # consumer_pending counts messages delivered and not yet acknowledged.
     redis_conn = _get_redis(domains)
     if redis_conn:
         for stream_name in _discover_streams(redis_conn):
             _add_stream_depth(redis_conn, stream_name, result)
 
     return JSONResponse(content=result)
-
-
-# ----------------------------------------------------------------------
-# /traces
-# ----------------------------------------------------------------------
 
 
 def _trace_matches(trace: dict[str, Any], filters: dict[str, str | None]) -> bool:
@@ -681,8 +623,9 @@ def _trace_matches(trace: dict[str, Any], filters: dict[str, str | None]) -> boo
 
 def _trace_fetch_count(count: int, message_id: str | None, has_filters: bool) -> int:
     """Return how many trace entries to read for a ``/traces`` request."""
-    # XREVRANGE returns newest-first; fetch extra to account for filtering
-    # message_id lookups scan wider since lifecycle events may be sparse
+    # Filtering drops entries, so a filtered read fetches three times the
+    # count. A message's lifecycle events may be far apart, so a message_id
+    # lookup reads the maximum.
     if message_id:
         fetch_count = 5000
     elif has_filters:
@@ -718,7 +661,7 @@ def _traces(
         raw_entries = redis_conn.xrevrange(
             TRACE_STREAM, count=_trace_fetch_count(count, message_id, has_filters)
         )
-    except Exception:  # any read error becomes a 500 response; logged
+    except Exception:
         logger.exception("Error reading trace stream")
         return JSONResponse(
             content={"traces": [], "count": 0, "error": "Failed to read traces"},
@@ -734,7 +677,6 @@ def _traces(
         trace["_stream_id"] = _decode_stream_id(stream_id)
         result.append(trace)
 
-        # message_id lookups return all matching events (no count limit)
         if not message_id and len(result) >= count:
             break
 
@@ -830,7 +772,6 @@ def _traces_overview(
     if window_ms is None:
         return _invalid_window(window)
 
-    # Check cache
     now = time.time()
     cached = cache.get(window)
     if cached and (now - cached[0]) < _OVERVIEW_CACHE_TTL_S:
@@ -846,7 +787,7 @@ def _traces_overview(
 
     try:
         raw_entries = redis_conn.xrange(TRACE_STREAM, min=min_id)
-    except Exception:  # any read error becomes a 500 response; logged
+    except Exception:
         logger.exception("Error reading trace stream")
         return JSONResponse(content={"error": "Failed to read traces"}, status_code=500)
 
@@ -855,14 +796,12 @@ def _traces_overview(
 
     result: dict[str, Any] = {
         "window": window,
-        # Stats
         **stats,
-        # Timeline
         "bucket_ms": bucket_ms,
         "buckets": sorted(buckets.values(), key=lambda b: b["time_ms"]),
     }
 
-    # Update cache (use current time, not the pre-scan `now`)
+    # Stamped after the scan, so a slow scan keeps the full cache lifetime.
     cache[window] = (time.time(), result)
 
     return JSONResponse(content=result)
@@ -901,7 +840,6 @@ def _failed_trace_range(
 ) -> tuple[str, str] | JSONResponse:
     """Return the (min, max) stream IDs to read, or a 400 response."""
     if start and end:
-        # Custom range: parse ISO 8601 timestamps
         try:
             start_dt = datetime.fromisoformat(start)
             end_dt = datetime.fromisoformat(end)
@@ -935,7 +873,6 @@ def _failed_traces(
         if not isinstance(event_type, str) or event_type not in _ERROR_EVENTS:
             continue
 
-        # Apply optional filters
         if not _trace_matches(trace, filters):
             continue
 
@@ -960,7 +897,6 @@ def _traces_failed(
             {"traces": [], "total_count": 0, "error": "Redis not available"}
         )
 
-    # Determine time range
     id_range = _failed_trace_range(window, start, end)
     if isinstance(id_range, JSONResponse):
         return id_range
@@ -968,7 +904,7 @@ def _traces_failed(
 
     try:
         raw_entries = redis_conn.xrange(TRACE_STREAM, min=min_id, max=max_id)
-    except Exception:  # any read error becomes a 500 response; logged
+    except Exception:
         logger.exception("Error reading trace stream for failed traces")
         return JSONResponse(
             content={
@@ -979,12 +915,10 @@ def _traces_failed(
             status_code=500,
         )
 
-    # Collect all matching entries (for total count + pagination)
     all_matches = _failed_traces(
         raw_entries, {"handler": handler, "message_type": message_type}
     )
 
-    # Sort newest first, then paginate
     all_matches.reverse()
     total_count = len(all_matches)
     page = all_matches[offset : offset + limit]
@@ -999,7 +933,7 @@ def _trace_detail(domains: list[Domain], stream_id: str) -> JSONResponse:
 
     try:
         entries = redis_conn.xrange(TRACE_STREAM, min=stream_id, max=stream_id)
-    except Exception:  # any read error becomes a 500 response; logged
+    except Exception:
         logger.exception(f"Error reading trace {stream_id}")
         return JSONResponse(content={"error": "Failed to read trace"}, status_code=500)
 
@@ -1024,16 +958,11 @@ def _delete_traces(domains: list[Domain]) -> JSONResponse:
     try:
         deleted = redis_conn.delete(TRACE_STREAM)
         return JSONResponse(content={"status": "ok", "deleted": bool(deleted)})
-    except Exception:  # a Redis delete error becomes a 500 response; logged
+    except Exception:
         logger.exception("Error deleting trace stream")
         return JSONResponse(
             content={"error": "Failed to delete traces"}, status_code=500
         )
-
-
-# ----------------------------------------------------------------------
-# /subscriptions
-# ----------------------------------------------------------------------
 
 
 def _subscription_summary(statuses: list[Any]) -> dict[str, Any]:
@@ -1062,7 +991,7 @@ def _domain_subscriptions(domain: Domain) -> dict[str, Any]:
             "subscriptions": [s.to_dict() for s in statuses],
             "summary": _subscription_summary(statuses),
         }
-    except Exception:  # one domain's error must not hide the others; logged
+    except Exception:  # One domain's error must not hide the others.
         logger.exception(f"Error collecting subscription status for {domain.name}")
         return {
             "status": "error",
@@ -1075,11 +1004,6 @@ def _subscriptions(domains: list[Domain]) -> JSONResponse:
     for domain in domains:
         result[domain.name] = _domain_subscriptions(domain)
     return JSONResponse(content=result)
-
-
-# ----------------------------------------------------------------------
-# /dlq
-# ----------------------------------------------------------------------
 
 
 def _subscription_dlq_streams(domain: Domain, subscription: str) -> list[str]:
@@ -1159,7 +1083,7 @@ def _dlq_list(
             if dlq_streams is None:
                 return _no_subscription(str(subscription))
 
-            # Fetch all entries (broker sorts newest first)
+            # The broker returns entries newest first.
             all_entries = broker.dlq_list(dlq_streams, limit=10000)
             total_count = len(all_entries)
             page = all_entries[offset : offset + limit]
@@ -1170,7 +1094,7 @@ def _dlq_list(
                     "total_count": total_count,
                 }
             )
-    except Exception:  # any DLQ error becomes a 500 response; logged
+    except Exception:
         logger.exception("Error listing DLQ")
         return JSONResponse(
             content={"error": "Failed to list DLQ messages"},
@@ -1204,7 +1128,6 @@ def _dlq_get(domains: list[Domain], dlq_id: str) -> JSONResponse:
             for dlq_stream in collect_dlq_streams(domain):
                 entry = broker.dlq_get(dlq_stream, dlq_id)
                 if entry:
-                    # Strip internal DLQ metadata from displayed payload
                     payload = {
                         k: v for k, v in entry.payload.items() if k != "_dlq_metadata"
                     }
@@ -1213,7 +1136,7 @@ def _dlq_get(domains: list[Domain], dlq_id: str) -> JSONResponse:
                     )
 
             return _dlq_not_found(dlq_id)
-    except Exception:  # any DLQ error becomes a 500 response; logged
+    except Exception:
         logger.exception("Error inspecting DLQ message")
         return JSONResponse(
             content={"error": "Failed to inspect DLQ message"},
@@ -1252,7 +1175,7 @@ def _dlq_replay(domains: list[Domain], dlq_id: str) -> JSONResponse:
                     return _replay_entry(broker, dlq_stream, dlq_id, entry.stream)
 
             return _dlq_not_found(dlq_id)
-    except Exception:  # any DLQ error becomes a 500 response; logged
+    except Exception:
         logger.exception("Error replaying DLQ message")
         return JSONResponse(
             content={"error": "Failed to replay DLQ message"},
@@ -1283,7 +1206,7 @@ def _dlq_replay_all(domains: list[Domain], subscription: str) -> JSONResponse:
                     "target_stream": subscription,
                 }
             )
-    except Exception:  # any DLQ error becomes a 500 response; logged
+    except Exception:
         logger.exception("Error replaying all DLQ messages")
         return JSONResponse(
             content={"error": "Failed to replay DLQ messages"},
@@ -1308,7 +1231,7 @@ def _dlq_purge(domains: list[Domain], subscription: str) -> JSONResponse:
                 total += broker.dlq_purge(dlq_stream)
 
             return JSONResponse(content={"status": "ok", "purged": total})
-    except Exception:  # any DLQ error becomes a 500 response; logged
+    except Exception:
         logger.exception("Error purging DLQ")
         return JSONResponse(
             content={"error": "Failed to purge DLQ"},
@@ -1316,21 +1239,15 @@ def _dlq_purge(domains: list[Domain], subscription: str) -> JSONResponse:
         )
 
 
-# ----------------------------------------------------------------------
-# Router
-# ----------------------------------------------------------------------
-
-
 def create_api_router(domains: list[Domain]) -> APIRouter:
-    """Create the REST API router for observatory endpoints."""
+    """Return the router that serves the Observatory REST API for ``domains``."""
     router = APIRouter()
-    # Each router keeps its own overview cache.
     overview_cache: _OverviewCache = {}
 
-    # Each route is a thin wrapper around a module-level function. FastAPI
-    # builds the operationId from the wrapper's name and the description from
-    # its docstring, and `domains` must stay out of the signature, or FastAPI
-    # would read it from the query string.
+    # Each route wraps a module-level function. FastAPI builds the operationId
+    # from the route function's name and the description from its docstring.
+    # `domains` stays out of the signature, or FastAPI would read it from the
+    # query string.
 
     @router.get("/health")
     async def health() -> JSONResponse:
@@ -1351,9 +1268,8 @@ def create_api_router(domains: list[Domain]) -> APIRouter:
     async def consumers() -> JSONResponse:
         """Per-consumer breakdown across all streams and consumer groups.
 
-        Calls ``XINFO CONSUMERS`` for each (stream, group) pair to show
-        per-worker pending counts and idle time — the key data needed to
-        verify that multiple worker instances are sharing the load.
+        The response gives each consumer's pending count and idle time. The
+        endpoint reads them with ``XINFO CONSUMERS`` for each stream and group.
         """
         return _consumers(domains)
 
@@ -1361,9 +1277,10 @@ def create_api_router(domains: list[Domain]) -> APIRouter:
     async def workers() -> JSONResponse:
         """Engine worker (pod) overview with per-worker throughput sparklines.
 
-        Groups Redis consumers by engine instance (hostname + pid) and computes
-        per-worker throughput from the trace stream. Each worker represents one
-        engine process (container/pod) that may run multiple subscriptions.
+        The endpoint groups the Redis consumers into workers by engine instance,
+        keyed by hostname and pid. One worker is one engine process, and it can
+        run several subscriptions. The throughput of each worker comes from the
+        trace stream.
         """
         return _workers(domains)
 
@@ -1371,9 +1288,8 @@ def create_api_router(domains: list[Domain]) -> APIRouter:
     async def queue_depth() -> JSONResponse:
         """Queue depth snapshot for backpressure visualization.
 
-        Returns outbox pending counts per domain, per-stream XLEN,
-        and per-consumer-group XPENDING in a single response optimized
-        for dashboard polling.
+        One response holds the outbox counts of each domain, the length of each
+        stream, and the pending count and lag of each consumer group.
         """
         return _queue_depth(domains)
 
@@ -1401,8 +1317,8 @@ def create_api_router(domains: list[Domain]) -> APIRouter:
     ) -> JSONResponse:
         """Aggregated trace statistics for a time window.
 
-        Delegates to the combined /traces/overview endpoint and returns
-        only the stats portion for backward compatibility.
+        The response holds the stats part of ``/traces/overview`` and shares its
+        cache. The endpoint stays for backward compatibility.
         """
         return _traces_stats(domains, overview_cache, window)
 
@@ -1412,8 +1328,8 @@ def create_api_router(domains: list[Domain]) -> APIRouter:
     ) -> JSONResponse:
         """Pre-aggregated activity timeline buckets for the full time window.
 
-        Delegates to the combined /traces/overview endpoint and returns
-        only the timeline portion for backward compatibility.
+        The response holds the timeline part of ``/traces/overview`` and shares
+        its cache. The endpoint stays for backward compatibility.
         """
         return _traces_timeline(domains, overview_cache, window)
 
@@ -1423,11 +1339,9 @@ def create_api_router(domains: list[Domain]) -> APIRouter:
     ) -> JSONResponse:
         """Combined stats + timeline in a single XRANGE scan.
 
-        Returns event counts, error rate, avg latency, AND pre-aggregated
-        timeline buckets.  The frontend calls this once instead of two
-        separate endpoints, halving Redis scan time for large windows.
-        Results are cached for 3 seconds to avoid redundant scans from
-        near-simultaneous requests.
+        The response holds event counts, error rate, average latency and
+        timeline buckets. The endpoint caches each window's result for 3
+        seconds. A response can then be up to 3 seconds old.
         """
         return _traces_overview(domains, overview_cache, window)
 
@@ -1443,9 +1357,8 @@ def create_api_router(domains: list[Domain]) -> APIRouter:
     ) -> JSONResponse:
         """Failed and DLQ traces filtered by time window.
 
-        Returns only handler.failed and message.dlq trace events,
-        with optional filtering by handler name and message type.
-        Supports offset-based pagination via offset/limit params.
+        The endpoint returns only ``handler.failed`` and ``message.dlq`` trace
+        events.
         """
         return _traces_failed(
             domains, window, handler, message_type, limit, offset, start, end
@@ -1460,14 +1373,10 @@ def create_api_router(domains: list[Domain]) -> APIRouter:
     async def subscriptions() -> JSONResponse:
         """Subscription lag status for all domains.
 
-        Returns per-subscription lag, pending count, DLQ depth, and
-        overall summary for each monitored domain.
+        The response gives the lag, pending count and DLQ depth of each
+        subscription, and a summary for each domain.
         """
         return _subscriptions(domains)
-
-    # ------------------------------------------------------------------
-    # DLQ Management Endpoints
-    # ------------------------------------------------------------------
 
     @router.get("/dlq")
     async def dlq_list(
@@ -1475,10 +1384,7 @@ def create_api_router(domains: list[Domain]) -> APIRouter:
         limit: int = Query(25, ge=1, le=200, description="Page size"),
         offset: int = Query(0, ge=0, description="Number of entries to skip"),
     ) -> JSONResponse:
-        """List DLQ messages across all subscriptions.
-
-        Supports offset-based pagination via offset/limit params.
-        """
+        """List DLQ messages across all subscriptions."""
         return _dlq_list(domains, subscription, limit, offset)
 
     @router.get("/dlq/{dlq_id}")

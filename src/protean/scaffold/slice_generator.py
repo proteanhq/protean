@@ -1,36 +1,4 @@
-"""Generate a vertical slice's :class:`ChangePlan` from a slice-shaped IR fragment.
-
-ADR-0041 defines the contract this module implements. A textual event model parses
-to a **slice-shaped IR fragment** that reuses the IR's own field model, and this
-**generator** promotes that fragment to the full vertical slice
-``protean add`` writes today: the aggregate (split by the generation-gap seam of
-ADR-0035), its create command, its created event, the command handler that drives
-it, and a projector plus read-model projection that consume the event so
-``protean verify`` on the applied slice is green.
-
-The fragment is the contract between the parser and the generator: the parser emits
-it as plain data, and :meth:`SliceFragment.from_mapping` reads that mapping into the
-types here. It carries only what the text model carries: the element names, their
-fields (each an IR field entry of ``kind``/``type``, the ``required`` flag, and the
-two constraints ``max_length`` and ``identifier``), and the read-side wiring
-(``for`` names the projection, ``consumes`` names the event). The read side is
-optional; when it is omitted, the generator derives a default projection that
-mirrors the event (the surfaced
-``<slug>_id`` becoming the ``Identifier`` key) and a projector that consumes the
-event. That derivation makes the read side match the event. The write side has to
-line up too, and the generator checks it: the command carries exactly the aggregate's
-fields, the event's non-id fields are aggregate fields, and a field two of them share
-is declared the same way on both. The generated code dereferences one element through
-another, so a mismatch renders an attribute read that fails the moment the slice runs,
-or one that copies a value into a field of another shape.
-
-``protean add`` routes through the generator too: it expresses its default
-name-only slice as a default fragment and calls :func:`generate_slice_plan`, so the
-two authoring surfaces share one promotion step and one set of renderers.
-
-Field order is not part of the contract (ADR-0041): the generator emits fields in a
-deterministic name order, with the surfaced ``<slug>_id`` first where it appears.
-"""
+"""Generate the files of a vertical slice from a slice-shaped IR fragment."""
 
 from __future__ import annotations
 
@@ -61,11 +29,11 @@ __all__ = [
     "split_words",
 ]
 
-# The grammar's primitive types, keyed by their IR field ``type`` (ADR-0041's
-# vocabulary table), mapped to the plain Python annotation the type resolves to. The
-# generated ``create`` factory uses this base annotation for its parameters, and a
-# field with no rendered constraint (a plain ``String`` reference such as the event's
-# ``<slug>_id``) declares itself with it directly.
+# The keys are the grammar's full primitive-type vocabulary (ADR-0041's vocabulary
+# table), and ``_validate_field_type`` uses this dict as the list of supported types.
+# The generated ``create`` factory annotates its parameters with the values. A field
+# with no rendered constraint, such as a plain ``String`` ``<slug>_id`` on the event,
+# declares itself with one directly.
 _BASE_ANNOTATION: dict[str, str] = {
     "String": "str",
     "Text": "str",
@@ -78,11 +46,10 @@ _BASE_ANNOTATION: dict[str, str] = {
 }
 
 
-# Each element renders as a subclass of one of these, so a field that takes the name
-# of a public member of its base shadows that member. Pydantic warns about exactly
-# this ("shadows an attribute in parent"), and the shadowed member is often one the
-# framework needs: an aggregate field named ``raise_`` leaves the generated create
-# factory unable to raise its event.
+# A field named like a public member of its element's base class shadows that
+# member. Pydantic then warns "shadows an attribute in parent". The framework often
+# needs the shadowed member: an aggregate field named ``raise_`` leaves the generated
+# create factory unable to raise its event.
 _BASE_CLASSES: dict[str, type] = {
     "aggregate": BaseAggregate,
     "command": BaseCommand,
@@ -90,35 +57,33 @@ _BASE_CLASSES: dict[str, type] = {
     "projection": BaseProjection,
 }
 
-# The nested options class the renderers emit, so no field may take its name.
+# The renderers emit a nested options class of this name, so no field may take it.
 _OPTIONS_CLASS = "Meta"
 
-# The symbols the generator writes into the aggregate's generated base: the create
-# factory and the classmethod's first parameter. A field named ``create`` replaces
-# the factory; one named ``cls`` gives the factory two parameters of that name.
+# The generated aggregate base binds the create factory and its first parameter. A
+# field named ``create`` replaces the factory. A field named ``cls`` gives the
+# factory two parameters of that name.
 _AGGREGATE_GENERATED_NAMES = frozenset({"create", "cls"})
 
-# The names each generated method binds, as parameters or by assignment. Assigning a
-# name anywhere in a Python function makes it local for the whole function, so a
-# module-level name the method reads cannot be one of these: the read resolves to the
-# local and raises ``UnboundLocalError``, or picks up the wrong object.
+# Each generated method binds these names, as parameters or by assignment. Python
+# treats a name as local in the whole function once the function assigns it. A
+# module-level name that the method reads cannot be one of these names. The read
+# would resolve to the local and raise ``UnboundLocalError``, or get the wrong object.
 _HANDLER_LOCALS = frozenset({"self", "command", "repo"})
 _PROJECTOR_LOCALS = frozenset({"self", "event", "summary", "repo"})
 _AGGREGATE_BASE_LOCALS = frozenset({"cls"})
 
-# The handler local the slug itself has to stay clear of: the handler holds its
-# repository in ``repo`` and adds the aggregate through it, so a slug of ``repo``
-# would make it add the repository to itself. The handler's other locals are
-# parameters that are already bound where the slug line reads them, so a slug may
-# take those names.
+# The handler holds its repository in ``repo`` and adds the aggregate through it. A
+# slug of ``repo`` would make the handler add the repository to itself. The handler's
+# other locals are parameters. They are bound before the slug line reads them, so a
+# slug may take those names.
 _HANDLER_LOCAL = "repo"
 
 
-# ADR-0041's vocabulary map pairs each IR field ``type`` with exactly one ``kind``.
-# The generator reads both when it renders a declaration, so a mismatched pair would
-# render something the fragment does not say: a ``standard``/``Identifier`` entry
-# renders as a plain ``str`` and an ``identifier``/``String`` entry as an
-# ``Identifier``, in both cases without a word.
+# Each IR field ``type`` pairs with exactly one ``kind`` (ADR-0041). The generator
+# reads both. It would render a mismatched pair without an error, as something the
+# fragment does not say. A ``standard``/``Identifier`` entry renders as a plain
+# ``str``, and an ``identifier``/``String`` entry as an ``Identifier``.
 _KIND_FOR_TYPE: dict[str, str] = {
     "String": "standard",
     "Text": "text",
@@ -130,54 +95,51 @@ _KIND_FOR_TYPE: dict[str, str] = {
     "Identifier": "identifier",
 }
 
-# ``max_length`` is a constraint on the string-based types only (ADR-0041). On any
-# other type the renderers drop it.
+# ``max_length`` applies to the string-based types only (ADR-0041). The renderers
+# drop it on any other type.
 _BOUNDED_TYPES = frozenset({"String", "Text"})
 
-# The shapes an authored ``id`` field on the aggregate may take. ``id`` names the
-# aggregate's own identity, and the registered subclass in ``aggregate.py`` takes that
-# field from the framework: the declaration on the generated base is replaced by an
-# identity field that holds a string, an integer or a UUID. A declaration of any other
-# type therefore renders a create factory whose ``id`` parameter the aggregate rejects
-# at runtime, so only these render what the fragment says.
+# An authored ``id`` on the aggregate may take only these ``(kind, type)`` pairs.
+# Only these pairs render the ``id`` the fragment declares. The registered subclass in ``aggregate.py``
+# replaces an authored ``id`` with the framework identity field, which holds a string,
+# an integer or a UUID. An ``id`` of any other type renders a create factory whose
+# ``id`` parameter the aggregate rejects at runtime.
 #
-# ``Integer`` is not one of them, even though the identity field holds an integer. The
-# create factory passes the id straight into the event's surfaced ``<slug>_id``, which
-# ADR-0041's v1 string-id profile makes a String or an Identifier, and both hold a
-# string (see ``_carries_aggregate_id``). An ``id: Integer`` renders a factory that
-# asks for an ``int``: a String reference rejects it outright, and an Identifier one
-# coerces it, leaving the event and the projection carrying ``"1"`` where the
-# aggregate's id is ``1``.
+# ``Integer`` is left out, although the identity field holds an integer. The create
+# factory passes the id into the event's surfaced ``<slug>_id``. The v1 string-id
+# profile makes that field a String or an Identifier (ADR-0041). Both hold a string
+# (see ``_carries_aggregate_id``). A String reference rejects an ``int`` outright. An
+# Identifier reference coerces the ``int``. The event and the projection then carry
+# ``"1"`` where the aggregate's id is ``1``.
 _IDENTITY_SHAPES = (
     ("standard", "String"),
     ("identifier", "Identifier"),
 )
 
-# The length of the id the create factory assigns to the event's surfaced reference.
-# The identity default ADR-0041's v1 targets is a UUID4 string, which is 36
-# characters, so a bounded String holds it only from that bound up.
+# The create factory assigns the event's surfaced reference a UUID4 string, the
+# identity default of ADR-0041's v1. A bounded String holds it only from this bound up.
 _IDENTITY_LENGTH = 36
 
 
 class SliceGeneratorError(Exception):
-    """A fragment the generator cannot promote to a slice: an unsupported field
-    type, an event missing the surfaced identity field, or a read side that is only
-    half present or wired to the wrong participant. The message names the problem so
-    a caller (the CLI, the MCP tool, or the model parser) can surface it to a human."""
+    """Signal a fragment that the generator cannot promote to a slice.
+
+    The message names the problem, so the CLI, the MCP tool or the model parser can
+    show it to a person.
+    """
 
 
 @dataclass(frozen=True)
 class IRField:
-    """One field's IR entry, from ADR-0041's field vocabulary.
+    """Hold one field's IR entry in ADR-0041's field vocabulary.
 
     Attributes:
-        kind: ``"standard"``, ``"text"``, or ``"identifier"``.
-        type: A primitive type name from ``_BASE_ANNOTATION`` (``"String"``,
-            ``"Integer"``, ...).
-        required: The IR entry's required flag. Every authored field sets it to
-            ``True``. The projection's identity key leaves it ``False``, because it
-            takes the framework identity default. :func:`generate_slice_plan` raises
-            on any other combination.
+        kind: ``"standard"``, ``"text"`` or ``"identifier"``.
+        type: A primitive type name from ``_BASE_ANNOTATION``, such as ``"String"``
+            or ``"Integer"``.
+        required: True on every authored field. False on the projection's identity
+            key, which takes the framework identity default.
+            :func:`generate_slice_plan` raises on any other combination.
         max_length: Set only on ``String`` and ``Text``.
         identifier: Marks the projection's identity key.
     """
@@ -191,7 +153,7 @@ class IRField:
 
 @dataclass(frozen=True)
 class SliceElement:
-    """A named element (aggregate, command, event, or projection) and its fields."""
+    """Hold one aggregate, command, event or projection of a slice."""
 
     name: str
     fields: Mapping[str, IRField]
@@ -199,8 +161,11 @@ class SliceElement:
 
 @dataclass(frozen=True)
 class SliceProjector:
-    """The read-side wiring: the projector's name and the grammar's ``for`` and
-    ``consumes`` terms, which name the projection and the event the projector reads."""
+    """Hold the read-side wiring of a slice.
+
+    The grammar's ``for`` term names the projection the projector writes, and
+    ``consumes`` names the event it reads.
+    """
 
     name: str
     for_: str
@@ -209,8 +174,13 @@ class SliceProjector:
 
 @dataclass(frozen=True)
 class SliceFragment:
-    """One slice: exactly one aggregate, command, and event, and an optional read
-    side (a projection and projector, together or not at all)."""
+    """Hold one slice: one aggregate, command and event, and an optional read side.
+
+    A fragment carries both the projection and the projector, or neither. When the
+    fragment omits them, the generator derives a projection that mirrors the event.
+    The surfaced ``<slug>_id`` becomes its ``Identifier`` key. The generator also
+    derives a projector that consumes the event.
+    """
 
     aggregate: SliceElement
     command: SliceElement
@@ -218,29 +188,30 @@ class SliceFragment:
     projection: SliceElement | None = None
     projector: SliceProjector | None = None
     slug: str | None = None
-    """The aggregate's snake_case slug, when the caller has already normalized the
-    name it came from. Normalization happens upstream (ADR-0041), and a name can
-    normalize to a class and a slug that do not round-trip through each other:
-    ``aB`` gives the class ``AB`` and the slug ``a_b``, while ``AB`` on its own is
-    one word and gives ``ab``. A caller that normalized passes the slug it computed
-    so the generator uses the same one; otherwise the generator derives it from the
-    aggregate name."""
+    """The aggregate's snake_case slug, when the caller normalized the name upstream.
+
+    Normalization happens upstream (ADR-0041). A name can normalize to a class and a
+    slug that do not round-trip: ``aB`` gives the class ``AB`` and the slug ``a_b``,
+    while ``AB`` is one word and gives ``ab``. A caller that normalized passes its
+    slug, so the generator uses the same one. Otherwise the generator derives the slug
+    from the aggregate name.
+    """
 
     @classmethod
     def from_mapping(cls, fragment: Mapping[str, Any]) -> SliceFragment:
-        """Read the nested mapping :func:`~protean.scaffold.parse_model` returns.
+        """Read the nested mapping that :func:`~protean.scaffold.parse_model` returns.
 
-        Each element is ``{"name": ..., "fields": {<name>: <IR field entry>}}`` and
-        the projector is ``{"name": ..., "for": ..., "consumes": ...}``. The mapping
-        carries no slug, so the generator derives it from the aggregate name.
+        Each element is ``{"name": ..., "fields": {<name>: <IR field entry>}}``.
+        The projector is ``{"name": ..., "for": ..., "consumes": ...}``. The mapping
+        carries no slug, so the generator derives the slug from the aggregate name.
 
-        This method checks the mapping's shape only. :func:`generate_slice_plan`
-        checks what the fragment says.
+        This method checks the shape of the mapping only. The generator checks the
+        content later, in :func:`generate_slice_plan`.
 
         Raises:
-            SliceGeneratorError: The mapping is not a fragment: an element is
-                missing or misshapen, a field entry is not an IR field entry, or
-                the mapping has a key a fragment does not have.
+            SliceGeneratorError: An element is missing or misshapen, a field entry
+                is not an IR field entry, or the mapping has a key a fragment does
+                not have.
         """
         if not isinstance(fragment, Mapping):
             raise SliceGeneratorError(
@@ -281,20 +252,16 @@ class SliceFragment:
         )
 
 
-# The keys a slice-shaped fragment carries (ADR-0041). The read-side pair is
-# optional; the write side is not.
 _FRAGMENT_KEYS = frozenset({"aggregate", "command", "event", "projection", "projector"})
 
 
-# The keys an element and the projector carry (ADR-0041). Anything else describes
-# something the generator does not render, and dropping it would promote a fragment
-# that says less than the mapping the caller passed in.
+# The generator has no renderer for any other key. Dropping such a key would promote
+# a fragment that says less than the caller's mapping.
 _ELEMENT_KEYS = frozenset({"name", "fields"})
 _PROJECTOR_KEYS = frozenset({"name", "for", "consumes"})
 
 
 def _element_from_mapping(role: str, data: object) -> SliceElement:
-    """One element of a fragment mapping, as the generator's :class:`SliceElement`."""
     if not isinstance(data, Mapping):
         raise SliceGeneratorError(
             f"The fragment's {role} is {type(data).__name__}, not an element. Each "
@@ -344,20 +311,17 @@ def _element_from_mapping(role: str, data: object) -> SliceElement:
 
 
 def _field_from_mapping(element: str, field_name: object, entry: object) -> IRField:
-    """One IR field entry of a fragment mapping, as the generator's :class:`IRField`.
+    """Build an :class:`IRField`, and reject any key the field does not have.
 
-    The entry's keys are the field's own: anything else means the fragment carries a
-    field shape the generator cannot render, and dropping it would render a field the
-    fragment does not describe.
+    Dropping an unknown key would render a field the fragment does not describe.
     """
     if not isinstance(entry, Mapping):
         raise SliceGeneratorError(
             f"The field {field_name!r} on {element!r} carries "
             f"{type(entry).__name__}, not an IR field entry."
         )
-    # Read the keys as written. Coercing them with ``str`` would let a key that is
-    # not a string, but prints as one, land the value on a field of that name, and
-    # overwrite the entry the mapping really carries under it.
+    # A non-string key can print as a field name. Coercing it with ``str`` would then
+    # overwrite the entry the mapping carries under that name.
     attributes: dict[str, Any] = {}
     for key, value in entry.items():
         if not isinstance(key, str):
@@ -379,10 +343,6 @@ def _field_from_mapping(element: str, field_name: object, entry: object) -> IRFi
 
 
 def _projector_from_mapping(data: object) -> SliceProjector:
-    """The read-side wiring of a fragment mapping, as the generator's
-    :class:`SliceProjector`. The grammar's word for the projection a projector reads
-    is ``for``, which is a Python keyword, so the mapping's key is ``for`` and the
-    field it fills is ``for_``."""
     if not isinstance(data, Mapping):
         raise SliceGeneratorError(
             f"The fragment's projector is {type(data).__name__}, not a projector. A "
@@ -419,55 +379,67 @@ def generate_slice_plan(
 ) -> ChangePlan:
     """Promote *fragment* to a create-only :class:`ChangePlan` for one slice.
 
-    The aggregate's snake_case ``<slug>`` names the slice directory and prefixes the
-    id field. Unless ``fragment.slug`` is set, it is derived from the aggregate name
-    the way ``protean add`` derives it.
+    The slice holds the aggregate, its create command, its created event, the command
+    handler, a projector and its read-model projection. The aggregate follows the
+    generation-gap pattern: a generated base class and a hand-owned subclass
+    (ADR-0035). ``protean verify`` passes on the applied slice. ``protean add`` also
+    builds a default fragment and calls this function. Both authoring tools therefore
+    share one set of renderers.
+
+    The slice directory takes the aggregate's snake_case ``<slug>`` as its name. The
+    id field takes the slug as its prefix. The generator derives the slug from the
+    aggregate name the way ``protean add`` does, unless ``fragment.slug`` is set. The
+    generator sorts fields by name and puts the surfaced ``<slug>_id`` first where it
+    appears. Field order is not part of the contract (ADR-0041).
 
     Args:
-        fragment: The slice to generate.
+        fragment: The slice-shaped IR fragment, from a parsed event model or from
+            ``protean add``.
         package: The project's import-root package.
         domain_var: The variable the composition root binds the ``Domain`` to.
 
     Returns:
-        A plan of :class:`CreateFileOperation`\\ s at the ADR-0030 paths under
-        ``src/<package>/<slug>/``. Touches no files.
+        A plan of :class:`CreateFileOperation` entries under
+        ``src/<package>/<slug>/``, at the paths the project layout sets (ADR-0030).
+        Building it writes no files.
 
     Raises:
-        SliceGeneratorError: When a name the generated code carries would not work:
+        SliceGeneratorError: A name in the generated code would not work:
 
-            - an element name, field name, slug, or package that is not a usable
+            - an element name, field name, slug or package is not a usable
               Python name;
-            - two of the slice's classes sharing a name, counting the read side
+            - two of the slice's classes share a name, counting the read side
               the generator derives;
-            - a name that collides, in a module that carries it, with a symbol
-              that module imports or with a local the generated methods read back;
-            - a field name reserved by the framework or by the generated code.
+            - a name collides with a symbol that its module imports, or with a
+              local that the generated methods read;
+            - a field takes a name that the framework or the generated code
+              reserves.
 
-            And when the fragment does not line up:
+            Or the fragment does not line up:
 
             - a field has an unsupported type;
-            - a field's required flag is not the one ADR-0041 gives it (every
-              authored field required, the projection's key not);
+            - a field's required flag differs from ADR-0041, which makes every
+              authored field required and the projection's key optional;
             - the aggregate declares an ``id`` field in a shape that cannot reach
               the event's surfaced reference;
-            - the event does not declare the surfaced ``<slug>_id`` field in a
-              shape that can hold the aggregate's id;
-            - the command's fields are not the aggregate's, the event carries a
-              non-id field the aggregate does not, or a shared field has one shape
-              on the aggregate and another on the command or the event;
-            - an explicit projection is not keyed on ``<slug>_id`` or carries a
-              field the event does not;
-            - the read side is only half present or wired to a participant the
-              slice does not define.
+            - the event lacks a surfaced ``<slug>_id`` field that can hold the
+              aggregate's id;
+            - the command's fields differ from the aggregate's;
+            - the event carries a non-id field that the aggregate lacks;
+            - a shared field has one shape on the aggregate and another on the
+              command or the event;
+            - an explicit projection is not keyed on ``<slug>_id``, or carries a
+              field that the event lacks;
+            - the read side is half present, or names a projection or an event
+              that the slice does not define.
     """
-    # The slug comes off the aggregate name before ``_validate`` runs, and
-    # ``_slug_for`` reads that name character by character. A caller can build a
-    # ``SliceElement`` directly, so the name is settled as a string here; otherwise a
-    # non-string one raises from the split rather than as the generator's own error.
+    # ``_slug_for`` reads the aggregate name character by character before
+    # ``_validate`` runs. A caller can build a ``SliceElement`` directly, and a
+    # non-string name would then raise from the split instead of as the generator's
+    # own error.
     name = _check_string(fragment.aggregate.name, "The aggregate name")
-    # ``None`` is the documented absence value, so an explicit override is used as
-    # given: an empty one is a bad slug, not a request to derive one, and the slug
-    # goes into paths, locals and field names.
+    # An empty override fails validation instead of asking for a derived slug,
+    # because the slug goes into paths, locals and field names.
     slug = _slug_for(name) if fragment.slug is None else fragment.slug
     _validate(fragment, slug, package, domain_var)
 
@@ -539,15 +511,14 @@ def generate_slice_plan(
 def split_words(name: str) -> list[str]:
     """Split an identifier into the words its generated names are built from.
 
-    Underscores separate words, and so does a case change, so ``order_item``,
-    ``orderItem`` and ``OrderItem`` all split into two words and render the same
-    class ``OrderItem`` and the same slug ``order_item``. A run of capitals stays
-    one word except for the last capital, which starts the next one (``XMLHttp``
-    gives ``["XML", "Http"]``). The rest of each word keeps its original casing,
-    which is what keeps ``HTTPServer`` from becoming ``HttpServer``.
+    Underscores and case changes separate words, so ``order_item``, ``orderItem`` and
+    ``OrderItem`` all render the class ``OrderItem`` and the slug ``order_item``. A
+    run of capitals stays one word except for its last capital, which starts the next
+    word: ``XMLHttp`` gives ``["XML", "Http"]``. The rest of each word keeps its
+    casing, so ``HTTPServer`` keeps its capitals and never becomes ``HttpServer``.
 
-    Public within the package: ``add`` splits the name it is given with this same
-    function, so its class name and slug match the ones the generator derives.
+    ``add`` splits its name with this function, so its class name and slug match the
+    ones the generator derives.
     """
     words: list[str] = []
     current = ""
@@ -570,18 +541,13 @@ def split_words(name: str) -> list[str]:
 
 
 def _slug_for(name: str) -> str:
-    """The snake_case slug for an aggregate name, e.g. ``OrderItem`` -> ``order_item``."""
     return "_".join(word.lower() for word in split_words(name))
 
 
+# The base classes are fixed at import, so the cached set for a role never changes.
+# ``_validate`` calls this function once per role per element.
 @cache
 def _reserved_field_names(role: str) -> frozenset[str]:
-    """The names a field on *role* may not take: the nested options class, every
-    public member of the element's framework base class, and, on the aggregate, the
-    symbols the generated create factory occupies.
-
-    Cached: the base classes are fixed at import, so the set for a role never
-    changes, and ``_validate`` asks for it once per role per element."""
     reserved = {_OPTIONS_CLASS} | {
         member for member in dir(_BASE_CLASSES[role]) if not member.startswith("_")
     }
@@ -591,12 +557,11 @@ def _reserved_field_names(role: str) -> frozenset[str]:
 
 
 def _check_string(value: object, what: str) -> str:
-    """Reject a name that is not a string, and hand it back as one.
+    """Return *value*, and raise :class:`SliceGeneratorError` when it is not a string.
 
-    Every name the generator handles is written into the generated code verbatim, and
-    a direct caller of the exported generator can pass anything. Checking the type
-    before calling a string method keeps a malformed name inside the generator's
-    error contract instead of leaking an ``AttributeError`` or a ``TypeError``."""
+    A direct caller of the exported generator can pass any object as a name. Without
+    this check, a string method would raise ``AttributeError`` or ``TypeError`` on it.
+    """
     if not isinstance(value, str):
         raise SliceGeneratorError(
             f"{what} {value!r} is not a string. The generator writes it into the "
@@ -609,8 +574,9 @@ def _check_string(value: object, what: str) -> str:
 def _check_python_name(value: object, what: str) -> str:
     """Reject a name the generator cannot write into the generated code verbatim.
 
-    Returns the name, so a caller that checks it further reads a value already
-    narrowed to a string."""
+    Returns:
+        The name, narrowed to a string for a caller that checks it further.
+    """
     name = _check_string(value, what)
     if not name.isidentifier() or keyword.iskeyword(name):
         raise SliceGeneratorError(
@@ -622,20 +588,23 @@ def _check_python_name(value: object, what: str) -> str:
 
 
 def _is_positive_int(value: object) -> bool:
-    """Whether a constraint value is a positive integer. :class:`IRField` is a plain
-    dataclass, so it does not enforce its annotations: a fragment can carry a float or
-    a string bound, and ``bool`` is an ``int`` that would render as ``max_length=True``.
-    Checking the value here keeps every bad bound inside the generator's error
-    contract."""
+    """Return whether a constraint value is a positive integer.
+
+    :class:`IRField` does not enforce its annotations, so a fragment can carry a float
+    or a string bound. ``bool`` is an ``int`` that would render as
+    ``max_length=True``.
+    """
     return isinstance(value, int) and not isinstance(value, bool) and value >= 1
 
 
 def _carries_aggregate_id(ir_field: IRField) -> bool:
-    """Whether a field can hold the aggregate's id. The generated create factory
-    assigns the aggregate's id, a UUID string under the identity default ADR-0041's
-    v1 targets, so the field has to be an ``Identifier`` or a ``String``. Any other
-    type rejects a string outright. ADR-0041 allows a ``max_length`` on any string
-    field, and a bound that fits the id is fine; one shorter than it is not."""
+    """Return whether *ir_field* can hold the aggregate's id.
+
+    The generated create factory assigns the aggregate's id, a UUID string under the
+    identity default of ADR-0041's v1. An ``Identifier`` holds it, and so does a
+    ``String`` with no ``max_length`` or a bound that fits the id. Any other type
+    rejects a string outright.
+    """
     if ir_field.kind == "identifier":
         return ir_field.type == "Identifier"
     if ir_field.type != "String":
@@ -650,9 +619,9 @@ def _validate(
     id_name = f"{slug}_id"
 
     _validate_package(package)
-    # The slug check below puts the domain variable in a set, and a non-string one
-    # can be unhashable, so its type is settled first. Whether the name itself works
-    # is ``_validate_domain_var``'s call, once the modules are known.
+    # The slug check puts the domain variable in a set, and a non-string one can be
+    # unhashable, so its type is checked first. ``_validate_domain_var`` checks the
+    # name itself once the modules are known.
     _check_string(domain_var, "This project's domain variable")
     _validate_slug(fragment, slug, domain_var)
 
@@ -679,7 +648,6 @@ def _validate(
 
 def _validate_slug(fragment: SliceFragment, slug: str, domain_var: str) -> None:
     """Reject a slug that is not a name or that collides with a handler binding."""
-    # A caller that normalized upstream supplies the slug, so say which one is bad.
     slug_label = (
         "The slug supplied for the aggregate"
         if fragment.slug is not None
@@ -705,7 +673,6 @@ def _validate_slug(fragment: SliceFragment, slug: str, domain_var: str) -> None:
 
 
 def _slice_elements(fragment: SliceFragment) -> list[tuple[str, SliceElement]]:
-    """Return the fragment's ``(role, element)`` pairs, the projection when given."""
     elements: list[tuple[str, SliceElement]] = [
         ("aggregate", fragment.aggregate),
         ("command", fragment.command),
@@ -719,11 +686,13 @@ def _slice_elements(fragment: SliceFragment) -> list[tuple[str, SliceElement]]:
 def _field_checks(
     fragment: SliceFragment, elements: list[tuple[str, SliceElement]]
 ) -> list[tuple[str, SliceElement, str]]:
-    """Return the ``(role, element, label)`` triples whose fields are checked."""
-    # (role, element, what the message calls it). The derived projection mirrors the
-    # event's fields, so when the fragment omits its read side those names have to
-    # clear the projection's reserved set as well as the event's: ``defaults`` is free
-    # on an event and a member of BaseProjection.
+    """Return ``(role, element, label)`` for each element whose fields are checked.
+
+    The label is what the error message calls the element. When the fragment omits
+    its read side, the derived projection mirrors the event's fields. The event's
+    field names then have to avoid the projection's reserved names as well.
+    ``defaults`` is free on an event and a member of ``BaseProjection``.
+    """
     checks = [(role, element, f"generated {role}") for role, element in elements]
     if fragment.projection is None:
         checks.append(
@@ -744,7 +713,7 @@ def _validate_element_fields(role: str, element: SliceElement, label: str) -> No
 def _validate_field_name(
     field_name: str, element: SliceElement, label: str, reserved: frozenset[str]
 ) -> None:
-    """Reject a field name that is not a name, is private, or is reserved."""
+    """Reject a field name that is not a Python name, is private or is reserved."""
     _check_python_name(field_name, f"Field name on {element.name!r}:")
     if field_name.startswith("_"):
         raise SliceGeneratorError(
@@ -764,11 +733,10 @@ def _validate_field_flags(
     field_name: str, ir_field: IRField, element: SliceElement, role: str
 ) -> None:
     """Reject ``required`` and ``identifier`` flags the generator cannot render."""
-    # The two flags drive the guards below and the declaration form
-    # ``_declare`` writes, and ``IRField`` is a plain dataclass, so a fragment
-    # can carry a non-boolean that reads truthy. Checking them first keeps
-    # ``required="false"`` from rendering a required field, and a truthy
-    # non-boolean ``identifier`` from becoming the projection's key.
+    # The guards below and ``_declare`` read both flags. ``IRField`` does not enforce
+    # its annotations, so a flag can have any type. The type check runs first, so
+    # ``required="false"`` never renders a required field and a truthy non-boolean
+    # ``identifier`` never becomes the projection's key.
     for flag_name, flag in (
         ("required", ir_field.required),
         ("identifier", ir_field.identifier),
@@ -809,10 +777,8 @@ def _validate_field_type(
     field_name: str, ir_field: IRField, element: SliceElement
 ) -> None:
     """Reject a field type, kind or ``max_length`` outside ADR-0041."""
-    # ``IRField`` is a plain dataclass, so a fragment can carry a type that
-    # is not even a string. Checking that first keeps the lookup from
-    # raising ``TypeError`` on an unhashable one instead of the generator's
-    # own error.
+    # ``IRField`` does not enforce its annotations, so the type can be unhashable.
+    # The string check runs first, so the lookup never raises ``TypeError``.
     if not isinstance(ir_field.type, str) or ir_field.type not in _BASE_ANNOTATION:
         supported = ", ".join(sorted(_BASE_ANNOTATION))
         raise SliceGeneratorError(
@@ -893,11 +859,10 @@ def _validate_event_id(fragment: SliceFragment, id_name: str) -> None:
             f"assigns to it. Declare {id_name!r} as an Identifier, or as a String "
             f"with no max_length or one of at least {_IDENTITY_LENGTH}."
         )
-    # The bound the check above allows is wide enough for the identity default, the
-    # UUID string ADR-0041's v1 targets. It is wide enough for nothing else: an
-    # aggregate that declares its own ``id`` renders a create factory that takes the
-    # id from its caller, and a value past the bound is built onto the aggregate and
-    # then rejected when the factory raises the event.
+    # The check above allows any bound that fits the identity default, a UUID string
+    # (ADR-0041, v1). When the aggregate declares its own ``id``, the create factory
+    # takes the id from its caller. The aggregate then accepts an id past the bound.
+    # The event rejects that id when the factory raises the event.
     if aggregate_id is not None and event_id_field.max_length is not None:
         raise SliceGeneratorError(
             f"The event {fragment.event.name!r} bounds {id_name!r} at "
@@ -913,11 +878,10 @@ def _validate_event_id(fragment: SliceFragment, id_name: str) -> None:
 
 def _validate_write_side(fragment: SliceFragment, id_name: str) -> None:
     """Reject a command, aggregate and event whose fields do not line up."""
-    # The write side has to line up field for field, because the generated code
-    # dereferences one element through another: the handler calls ``create()`` with
-    # every aggregate field read off the command, and the create factory raises the
-    # event with every event field read off the aggregate. A name on one side and not
-    # the other renders an attribute read that fails the moment the slice runs.
+    # The generated handler calls ``create()`` with every aggregate field read off the
+    # command. The create factory raises the event with every event field read off the
+    # aggregate. A field name on only one side renders an attribute read. That read
+    # fails when the slice runs.
     missing = sorted(set(fragment.aggregate.fields) - set(fragment.command.fields))
     if missing:
         raise SliceGeneratorError(
@@ -989,12 +953,16 @@ def _validate_read_side(fragment: SliceFragment, id_name: str) -> None:
 
 @dataclass(frozen=True)
 class _GeneratedModule:
-    """One module the generator writes, described by the names it binds at module
-    level: *imported* is what it reads from outside the slice (its imports, the
-    annotations it writes, whether on a field declaration or on a method, and the
-    builtins it reads by bare name), *classes* the slice's own classes it defines or
-    imports, each with the role the error messages call it, and *imports_domain*
-    whether it imports the project's domain variable."""
+    """Describe one generated module by the names it binds at module level.
+
+    Attributes:
+        imported: The names the module reads from outside the slice. These are its
+            imports, the annotations it writes on fields and methods, and the
+            builtins it reads by bare name.
+        classes: The slice's classes the module defines or imports, each as
+            ``(role, name)``. The role is what the error messages call the class.
+        imports_domain: Whether the module imports the project's domain variable.
+    """
 
     filename: str
     imported: frozenset[str]
@@ -1003,13 +971,12 @@ class _GeneratedModule:
 
 
 def _field_level_names(fields: Mapping[str, IRField]) -> frozenset[str]:
-    """The names a module binds or reads to declare *fields*: the field factories and
-    typing helpers it imports, and the annotations the declarations read.
+    """Return the names a module imports or reads to declare *fields*.
 
-    Each field contributes only the names its own form in :func:`_declare` writes. An
+    Each field adds only the names its own form in :func:`_declare` writes. An
     identifier field renders ``Identifier(...)`` and a text field ``Text(...)``, and
-    neither reads a plain annotation, so a module whose fields are all of those two
-    forms never mentions ``str`` and leaves that name free.
+    neither reads a plain annotation. A module whose fields all take those two forms
+    never mentions ``str`` and leaves that name free.
     """
     names: set[str] = set()
     for ir_field in fields.values():
@@ -1025,27 +992,29 @@ def _field_level_names(fields: Mapping[str, IRField]) -> frozenset[str]:
 
 
 def _create_parameter_names(fields: Mapping[str, IRField]) -> frozenset[str]:
-    """The annotations the generated ``create`` factory's parameters read. The factory
-    takes every field as a plain value, so it uses the field's base annotation whatever
-    form the field itself declares: an ``Identifier`` field declares
-    ``Identifier(...)`` but arrives as ``str``."""
+    """Return the annotations the generated ``create`` factory's parameters read.
+
+    The factory takes every field as a plain value with its base annotation. An
+    ``Identifier`` field, for example, declares ``Identifier(...)`` but arrives as
+    ``str``.
+    """
     return frozenset(_BASE_ANNOTATION[ir_field.type] for ir_field in fields.values())
 
 
 def _generated_modules(
     fragment: SliceFragment, slug: str
 ) -> tuple[_GeneratedModule, ...]:
-    """The slice's modules and the names each of them binds.
+    """Return the slice's modules and the names each one binds.
 
-    A name is only taken over where both bindings land in the same module, so the
-    collision check is per module and not across the fragment. ``BaseAggregate`` is
-    bound in ``aggregate_base.py``, which is the one generated module that never
-    imports the project's domain, so a project binding its domain to
-    ``BaseAggregate`` renders fine; an event of that name does not, because that
-    module imports the event as well.
+    A module-level binding replaces another binding of the same name only in its own
+    module, so the collision check runs per module. ``aggregate_base.py`` imports
+    ``BaseAggregate``. It is the one generated module that never imports the
+    project's domain. A project that binds its domain to ``BaseAggregate`` therefore
+    renders. An event of that name does not, because ``aggregate_base.py`` imports the
+    event as well.
 
-    The names are per fragment too: a slice with no date field imports no ``date``,
-    so a project that binds its domain to ``date`` renders fine and must keep
+    The names also depend on the fragment. A slice with no date field imports no
+    ``date``. A project that binds its domain to ``date`` then renders and must keep
     working.
     """
     name = fragment.aggregate.name
@@ -1068,11 +1037,10 @@ def _generated_modules(
     return (
         _GeneratedModule(
             "aggregate_base.py",
-            # ``classmethod`` is a builtin, not an import, but the module reads it by
-            # bare name to decorate the create factory, so a module-level binding of
-            # that name takes it over: ``from .events import classmethod`` leaves
-            # ``@classmethod`` calling the event class, and importing the generated
-            # base raises instead of defining the aggregate.
+            # The module reads the builtin ``classmethod`` by bare name to decorate
+            # the create factory. ``from .events import classmethod`` would rebind
+            # the name. ``@classmethod`` would then call the event class, and
+            # importing the generated base would raise.
             frozenset({"BaseAggregate", "Self", "classmethod"})
             | _field_level_names(fragment.aggregate.fields)
             | _create_parameter_names(fragment.aggregate.fields),
@@ -1099,8 +1067,8 @@ def _generated_modules(
         ),
         _GeneratedModule(
             "command_handlers.py",
-            # The handler method returns the new aggregate's id, so the module reads
-            # ``str`` as its return annotation even though it declares no fields.
+            # The handler method annotates its return, the new aggregate's id, as
+            # ``str``, though the module declares no fields.
             frozenset({"handle", "str"}),
             (handler_entry, aggregate_entry, command_entry),
             imports_domain=True,
@@ -1121,18 +1089,17 @@ def _generated_modules(
 
 
 def _check_public_name(value: object, what: str) -> None:
-    """A class name or the domain variable.
+    """Reject a class name or domain variable that the generated code cannot read.
 
-    ``str.isidentifier`` accepts a double-underscore name, and the generated code
-    reads these names inside a class body, where two rules bite. Python mangles a
-    ``__name`` reference to ``_Class__name``, so the read misses. And the compiler
-    binds ``__class__`` in any method that mentions it, so an event named
-    ``__class__`` has the create factory raise the enclosing aggregate class instead
-    of the event.
+    ``str.isidentifier`` accepts a double-underscore name. The generated code reads
+    these names inside a class body. There Python mangles a ``__name`` reference to
+    ``_Class__name``, and the read misses. The compiler also binds ``__class__`` in
+    any method that mentions it. An event named ``__class__`` therefore makes the
+    create factory raise the enclosing aggregate class instead of the event.
 
-    A single leading underscore is fine and stays allowed: ``_domain = Domain(...)``
-    is an ordinary private composition root, and ``from pkg.domain import _domain``
-    with ``@_domain.aggregate`` renders and runs.
+    A single leading underscore stays allowed. ``_domain = Domain(...)`` is an
+    ordinary private composition root. ``from pkg.domain import _domain`` with
+    ``@_domain.aggregate`` renders and runs.
     """
     name = _check_python_name(value, what)
     if name.startswith("__"):
@@ -1145,25 +1112,30 @@ def _check_public_name(value: object, what: str) -> None:
 
 
 def _validate_package(package: object) -> None:
-    """The project's import root. It is the ``src/<package>/`` the slice is written
-    under and the first segment of every ``from <package>.<module> import ...`` line
-    the generated modules carry, so it has to be one usable Python name. ``add`` reads
-    it off the single ``src/<package>/domain.py`` it finds, which always is one; a
-    direct caller of the exported generator can pass anything, and a value such as
-    ``../outside`` or ``a.b`` would plan files outside the package and write an import
-    that does not parse."""
+    """Reject a package that is not one usable Python name.
+
+    The generator writes the slice under ``src/<package>/``. Every
+    ``from <package>.<module> import ...`` line in the generated modules starts with
+    the package. ``add`` takes the package from the single ``src/<package>/domain.py``
+    file it finds, and that value is always one name. A direct caller can pass
+    anything. A value such as ``../outside`` or ``a.b`` would plan files outside the
+    package and write an import that does not parse.
+    """
     _check_python_name(package, "This project's package")
 
 
 def _validate_domain_var(
     domain_var: str, modules: tuple[_GeneratedModule, ...]
 ) -> None:
-    """Most of the generated modules import the project's domain variable, and the
-    handler and projector read it inside their methods. A domain variable that takes
-    one of those methods' local names, or a name imported by a module that imports
-    the domain, is read as the local or the other import instead: a project whose
-    composition root binds ``repo = Domain(...)`` renders
-    ``repo = repo.repository_for(...)``, which raises ``UnboundLocalError``."""
+    """Reject a domain variable that a generated module would read as another name.
+
+    Most generated modules import the domain variable. The handler and projector read
+    it inside their methods. The domain variable can share a name with a local of
+    those methods, or with a name imported by a module that imports the domain. The
+    read then resolves to the local or to the other import. For example, when the
+    composition root binds ``repo = Domain(...)``, the generator writes
+    ``repo = repo.repository_for(...)``. That line raises ``UnboundLocalError``.
+    """
     _check_public_name(domain_var, "This project's domain variable")
     if domain_var in _HANDLER_LOCALS | _PROJECTOR_LOCALS:
         raise SliceGeneratorError(
@@ -1190,13 +1162,14 @@ def _validate_names(
     modules: tuple[_GeneratedModule, ...],
     slug: str,
 ) -> None:
-    """Check the class names the slice defines.
+    """Reject a class name in the slice that the generated code cannot use.
 
-    Each has to be a usable Python name, has to stay clear of the names imported by
-    the modules that carry it, and has to be distinct from the others: they all land
-    in one package, and the command handler and projector import several of them into
-    one module. The read side counts even when the fragment omits it, because the
-    generator then derives a projection and projector that carry names of their own.
+    Each name must be a usable Python name, stay clear of the names imported by the
+    modules that carry it, and differ from the others. The generator writes all the
+    classes into one package. The command handler and projector import several of
+    them into one module. The check covers the read side even when the fragment omits
+    it. The generator then derives a projection and a projector with names of their
+    own.
     """
     for role, element in elements:
         _check_public_name(element.name, f"The {role} name")
@@ -1205,8 +1178,9 @@ def _validate_names(
 
     defined = _defined_class_names(fragment, elements)
 
-    # Every one of the slice's classes is defined or imported in a module that also
-    # imports the domain, so a class named for the domain variable always collides.
+    # Each of the slice's classes is defined or imported in a module that also
+    # imports the domain. A class named like the domain variable therefore always
+    # collides.
     for role, class_name in defined:
         if class_name == domain_var:
             raise SliceGeneratorError(
@@ -1250,9 +1224,6 @@ def _defined_class_names(
 
 def _validate_import_collisions(modules: tuple[_GeneratedModule, ...]) -> None:
     """Reject a slice class named like an import in the module that carries it."""
-    # A name is only taken over where both bindings land in the same module, so the
-    # check runs per module: a command named ``BaseAggregate`` is fine, because the
-    # module that imports the core ``BaseAggregate`` does not import the command.
     for module in modules:
         for role, class_name in module.classes:
             if class_name in module.imported:
@@ -1311,12 +1282,13 @@ def _validate_shared_shapes(
     field_names: Iterable[str],
     copies: str,
 ) -> None:
-    """Reject a field two elements of the write side share by name but declare in two
-    shapes. The generated code copies the value across without converting it, so a
-    field declared ``String`` on one and ``Integer`` on the other, or bounded
-    differently, renders an assignment the receiving element rejects when the slice
-    runs, or one that quietly coerces the value into something the fragment does not
-    describe."""
+    """Reject a field two write-side elements share by name but declare differently.
+
+    The generated code copies the value across without converting it. When the two
+    declarations differ in type or bound, the receiving element rejects the value at
+    run time. It can also coerce the value into a shape the fragment does not
+    describe.
+    """
     for field_name in sorted(field_names):
         if element.fields[field_name] != aggregate.fields[field_name]:
             raise SliceGeneratorError(
@@ -1329,10 +1301,12 @@ def _validate_shared_shapes(
 def _validate_projection_fields(
     projection: SliceElement, event: SliceElement, id_name: str
 ) -> None:
-    """A projection's non-key fields are drawn from the event by name and carry the
-    event field's type and constraints (ADR-0041). The generated projector copies each
-    one straight off the event, so a field the event does not carry, or one whose
-    shape differs, fails when the projector handles the event."""
+    """Reject a projection field that the event does not carry in the same shape.
+
+    A projection's non-key fields come from the event by name, with the event field's
+    type and constraints (ADR-0041). The generated projector copies each one off the
+    event, so a missing or different field fails when the projector handles the event.
+    """
     for field_name, ir_field in projection.fields.items():
         if field_name == id_name:
             continue
@@ -1353,9 +1327,11 @@ def _validate_projection_fields(
 
 
 def _validate_projection_key(projection: SliceElement, id_name: str) -> None:
-    """A projection's identity is exactly one key, the surfaced ``<slug>_id``
-    (ADR-0041). The framework rejects a projection with no identifier, and a key of
-    any other name leaves the projection keyed on the wrong field."""
+    """Reject a projection not keyed on exactly the surfaced ``<slug>_id`` (ADR-0041).
+
+    The framework rejects a projection with no identifier. A key of any other name
+    keys the projection on the wrong field.
+    """
     keys = sorted(
         field_name
         for field_name, ir_field in projection.fields.items()
@@ -1382,18 +1358,14 @@ def _validate_projection_key(projection: SliceElement, id_name: str) -> None:
 
 
 def _derived_projection_name(aggregate_name: str) -> str:
-    """The name the generator gives a read side the fragment omits."""
     return f"{aggregate_name}Summary"
 
 
 def _derived_projector_name(aggregate_name: str) -> str:
-    """The name the generator gives a projector the fragment omits."""
     return f"{aggregate_name}Projector"
 
 
 def _derive_projection(event: SliceElement, name: str, slug: str) -> SliceElement:
-    """The default projection for a write-side-only fragment: the event's fields with
-    the surfaced ``<slug>_id`` promoted to the projection's ``Identifier`` key."""
     id_name = f"{slug}_id"
     fields: dict[str, IRField] = {}
     for field_name, ir_field in event.fields.items():
@@ -1409,25 +1381,13 @@ def _derive_projection(event: SliceElement, name: str, slug: str) -> SliceElemen
 def _derive_projector(
     name: str, projection_name: str, event_name: str
 ) -> SliceProjector:
-    """The default projector for a write-side-only fragment: it reads the event into
-    the derived projection."""
     return SliceProjector(
         name=_derived_projector_name(name), for_=projection_name, consumes=event_name
     )
 
 
-# ---------------------------------------------------------------------------
-# Per-field declaration forms
-# ---------------------------------------------------------------------------
 def _declare(ir_field: IRField) -> str:
-    """The class-attribute annotation for one field (ADR-0041's per-field forms).
-
-    A ``String`` with a ``max_length`` becomes ``Annotated[str, Field(max_length=N)]``
-    and a plain ``String`` becomes ``str``; a projection's identity key becomes
-    ``Identifier(identifier=True)`` and any other identifier reference
-    ``Identifier(required=True)``; ``Text`` uses the ``Text`` field factory; and every
-    other primitive type declares itself with its plain Python annotation.
-    """
+    """Return the declaration of one field in its per-field form (ADR-0041)."""
     if ir_field.kind == "identifier":
         if ir_field.identifier:
             return "Identifier(identifier=True)"
@@ -1436,18 +1396,16 @@ def _declare(ir_field: IRField) -> str:
         if ir_field.max_length is not None:
             return f"Text(required=True, max_length={ir_field.max_length})"
         return "Text(required=True)"
-    # Neither annotation form carries the non-empty floor (``min_length=1``) that
-    # the ``String(...)`` field factory puts on a required ``String``, so generated
-    # ``String`` fields accept ``""``. This matches what ``protean add`` has always
-    # written; changing it means changing the bounded and unbounded forms together.
+    # Neither annotation form carries the ``min_length=1`` floor that the
+    # ``String(...)`` field factory puts on a required ``String``, so generated
+    # ``String`` fields accept ``""``. ``protean add`` has always written them this
+    # way. A change has to change the bounded and unbounded forms together.
     if ir_field.type == "String" and ir_field.max_length is not None:
         return f"Annotated[str, Field(max_length={ir_field.max_length})]"
     return _BASE_ANNOTATION[ir_field.type]
 
 
 def _ordered_names(fields: Mapping[str, IRField], slug: str) -> list[str]:
-    """Field names in a deterministic order: the surfaced ``<slug>_id`` first where it
-    appears, then the rest by name. Field order is non-normative (ADR-0041)."""
     id_name = f"{slug}_id"
     names = sorted(fields)
     if id_name in fields:
@@ -1457,7 +1415,6 @@ def _ordered_names(fields: Mapping[str, IRField], slug: str) -> list[str]:
 
 
 def _field_block(fields: Mapping[str, IRField], slug: str) -> str:
-    """The indented class body of field declarations, one per line."""
     return "\n".join(
         f"    {field_name}: {_declare(fields[field_name])}"
         for field_name in _ordered_names(fields, slug)
@@ -1465,25 +1422,16 @@ def _field_block(fields: Mapping[str, IRField], slug: str) -> str:
 
 
 def _event_value(field_name: str, slug: str) -> str:
-    """The expression the create factory assigns to one event field: the aggregate's
-    id for the surfaced ``<slug>_id``, else the aggregate attribute of the same name."""
     if field_name == f"{slug}_id":
         return f"{slug}.id"
     return f"{slug}.{field_name}"
 
 
-# ---------------------------------------------------------------------------
-# Import assembly
-# ---------------------------------------------------------------------------
 def _uses_annotated(fields: Mapping[str, IRField]) -> bool:
-    """Whether any field renders as ``Annotated[str, Field(...)]`` (a bounded String),
-    which is the only form that needs ``typing.Annotated`` and ``pydantic.Field``."""
     return any(f.type == "String" and f.max_length is not None for f in fields.values())
 
 
 def _datetime_names(fields: Mapping[str, IRField]) -> list[str]:
-    """The ``datetime`` names the fields need (``date`` for Date, ``datetime`` for
-    DateTime), in import order."""
     names: set[str] = set()
     for f in fields.values():
         if f.type == "Date":
@@ -1494,8 +1442,6 @@ def _datetime_names(fields: Mapping[str, IRField]) -> list[str]:
 
 
 def _protean_field_names(fields: Mapping[str, IRField]) -> list[str]:
-    """The ``protean.fields`` factory names the fields need (``Identifier`` for an
-    identifier field, ``Text`` for a text field), in import order."""
     names: set[str] = set()
     for f in fields.values():
         if f.kind == "identifier":
@@ -1506,17 +1452,13 @@ def _protean_field_names(fields: Mapping[str, IRField]) -> list[str]:
 
 
 def _join_groups(groups: list[list[str]]) -> str:
-    """Join non-empty import groups with a blank line between them."""
     return "\n\n".join("\n".join(group) for group in groups if group)
 
 
-# ---------------------------------------------------------------------------
-# Renderers
-# ---------------------------------------------------------------------------
 def _render_init(name: str) -> str:
-    # ADR-0030 rule 4: the package initializer is side-effect free (docstring
-    # only). A re-export here would run during traversal and risk the
-    # partially-initialized-module cycle that discovery hit before.
+    # The package initializer stays free of side effects (ADR-0030, rule 4). A
+    # re-export would run during traversal and risk the partially initialized module
+    # cycle that discovery hit before.
     return (
         f'"""The {name} slice.\n\n'
         "Modules are discovered independently by ``domain.init()``. Keep this\n"
@@ -1529,11 +1471,9 @@ def _render_init(name: str) -> str:
 def _render_aggregate_base(
     name: str, slug: str, aggregate: SliceElement, event: SliceElement
 ) -> str:
-    # The generated side of the seam. Carries structure (fields) and wiring (the
-    # ``create`` factory that raises the created event). A plain, undecorated
-    # ``BaseAggregate`` subclass: it registers nothing on its own, so importing it
-    # during discovery adds no element; only the decorated subclass in
-    # ``aggregate.py`` is registered. A re-run of ``add`` refreshes this file.
+    # The generated base class is an undecorated ``BaseAggregate`` subclass.
+    # Importing it during discovery registers no element. Only the decorated subclass
+    # in ``aggregate.py`` registers. A re-run of ``add`` refreshes this file.
     agg_fields = aggregate.fields
     ordered_agg = _ordered_names(agg_fields, slug)
 
@@ -1597,10 +1537,10 @@ class {name}Base(BaseAggregate):
 
 
 def _render_aggregate(name: str, package: str, domain_var: str) -> str:
-    # The hand-owned side of the seam. The decorated subclass: this is the
-    # registered aggregate, and where the developer's invariants and behavior
-    # live. A re-run of ``add`` leaves this file as it is, so those edits are safe.
-    # The class body is a docstring only; the developer fills it in.
+    # The hand-owned subclass is the registered aggregate. The developer writes
+    # invariants and behaviour there. A re-run of ``add`` leaves this file
+    # as it is, so those edits are safe. The class body is a docstring only, for the
+    # developer to fill in.
     return f'''"""The {name} aggregate.
 
 Your own logic lives here. ``protean add`` never overwrites this file, so add
@@ -1625,9 +1565,8 @@ def _render_commands(
 ) -> str:
     field_lines = _field_block(command.fields, slug)
     imports = _message_imports(command.fields, package, domain_var)
-    # The grammar allows any command name, so only the default ``Create<Name>``
-    # command can be described as creation. Anything else gets wording that stays
-    # true, the way the event renderer does.
+    # The grammar allows any command name. The renderer calls only the default
+    # ``Create<Name>`` command a creation command.
     command_doc = (
         f"Command to create a new {name}."
         if command.name == f"Create{name}"
@@ -1651,8 +1590,8 @@ def _render_events(
 ) -> str:
     field_lines = _field_block(event.fields, slug)
     imports = _message_imports(event.fields, package, domain_var)
-    # The grammar allows any event name, so only the default ``<Name>Created`` event
-    # can be described as creation. Anything else gets wording that stays true.
+    # The grammar allows any event name. The renderer calls only the default
+    # ``<Name>Created`` event a creation event.
     event_doc = (
         f"Event emitted when a {name} is created."
         if event.name == f"{name}Created"
@@ -1674,8 +1613,6 @@ class {event.name}:
 def _message_imports(
     fields: Mapping[str, IRField], package: str, domain_var: str
 ) -> str:
-    """The import block for a command or event: stdlib, pydantic, protean.fields, and
-    the project's ``domain`` module, each its own group."""
     stdlib: list[str] = []
     dt = _datetime_names(fields)
     if dt:
@@ -1715,12 +1652,11 @@ def _render_command_handlers(
         for field_name in _ordered_names(aggregate.fields, slug)
     )
 
-    # Name the handler after the command it handles, which is the framework's
-    # ``handle_<command_slug>`` convention (see ``protean.core.command_handler``).
-    # The default ``Create<Name>`` command keeps the ``handle_create_<slug>`` the
-    # renderer has always written, and takes the name from the slug rather than from
-    # the command: the two do not always agree, because an aggregate named ``aB`` has
-    # the slug ``a_b`` and the command ``CreateAB``, whose own slug is ``create_ab``.
+    # The handler method follows the ``handle_<command_slug>`` naming convention in
+    # ``protean.core.command_handler``. For the default ``Create<Name>`` command, the
+    # method keeps the name ``protean add`` has always written, built from the
+    # aggregate's slug. The two slugs can differ: an aggregate named ``aB`` has the
+    # slug ``a_b`` and the command ``CreateAB``, whose own slug is ``create_ab``.
     creates_by_default = command.name == f"Create{name}"
     handler = (
         f"handle_create_{slug}"
@@ -1786,9 +1722,12 @@ class {projection.name}:
 def _projection_imports(
     fields: Mapping[str, IRField], package: str, domain_var: str
 ) -> str:
-    """The import block for a projection. A projection always has an ``Identifier``
-    key, so ``protean.fields`` and ``pydantic`` sit in one group (``protean.fields``
-    first), matching the layout ``protean add`` has always emitted."""
+    """Return the import block for a projection.
+
+    A projection always has an ``Identifier`` key. ``protean.fields`` and
+    ``pydantic`` therefore share one import group, with ``protean.fields`` first.
+    ``protean add`` has always written this layout.
+    """
     stdlib: list[str] = []
     dt = _datetime_names(fields)
     if dt:
@@ -1822,13 +1761,11 @@ def _render_projectors(
         for field_name in _ordered_names(projection.fields, slug)
     )
 
-    # Name the handler after the event it consumes, the way the framework's own
-    # projector examples do. The old fixed suffix named the method for something that
-    # did not happen. The default ``<Name>Created`` event keeps the
-    # ``on_<slug>_created`` the renderer has always written, and takes the name from
-    # the slug rather than from the event: the two do not always agree, because an
-    # aggregate named ``aB`` has the slug ``a_b`` and the event ``ABCreated``, whose
-    # own slug is ``ab``.
+    # The handler method is named after the event it consumes, as in the framework's
+    # projector examples. For the default ``<Name>Created`` event, the method keeps
+    # the name ``protean add`` has always written, built from the aggregate's slug.
+    # The two slugs can differ: an aggregate named ``aB`` has the slug ``a_b`` and the
+    # event ``ABCreated``, whose own slug is ``ab``.
     created_by_default = event.name == f"{name}Created"
     handler = (
         f"on_{slug}_created" if created_by_default else f"on_{_slug_for(event.name)}"

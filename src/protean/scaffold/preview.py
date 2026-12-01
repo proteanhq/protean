@@ -1,12 +1,4 @@
-"""Read-only preview rendering for a :class:`~protean.scaffold.ChangePlan`.
-
-:func:`render_preview` turns a plan into a human-readable summary of what would
-change. It touches no files: every path is handled as a plain string, and the
-renderer never opens, stats, or creates anything. The rendering is a separate
-concern from an operation's representation — a create shows a header plus its
-content, an edit shows its unified diff, and a config op shows ``key.path =
-value  (set|merge)``.
-"""
+"""Text preview of a scaffold change plan, which reads and writes no files."""
 
 from __future__ import annotations
 
@@ -24,10 +16,9 @@ from protean.scaffold.change_plan import (
 
 __all__ = ["render_preview"]
 
-# How each ownership value reads in the preview. "generated" files a re-run of
-# ``add`` refreshes; "hand-owned" files it leaves alone (the seam, ADR-0035).
-# Both keys are present, so the lookup is direct: ``CreateFileOperation`` already
-# rejects any other value, so there is no unknown case to fall back on.
+# A re-run of ``add`` refreshes a generated file and leaves a hand-owned file
+# alone (ADR-0035). ``CreateFileOperation`` rejects any other ownership value,
+# so the lookup needs no fallback.
 _OWNERSHIP_LABELS = {
     OWNERSHIP_GENERATED: "generated",
     OWNERSHIP_HAND_OWNED: "hand-owned",
@@ -35,10 +26,13 @@ _OWNERSHIP_LABELS = {
 
 
 def render_preview(plan: ChangePlan) -> str:
-    """Render *plan* as a human-readable summary. Touches no files.
+    """Return the plan as a text summary with one block per operation, in plan order.
 
-    An empty plan renders a single "no operations" line. Otherwise each
-    operation is rendered as its own block, in plan order.
+    The function opens, stats and creates no files. An empty plan gives a single
+    ``(no operations)`` line.
+
+    A create block shows a header and the file content. An edit block shows the
+    unified diff. A config block shows ``key.path = value  (set|merge)``.
     """
     lines: list[str] = ["Change plan"]
     if plan.description is not None:
@@ -57,13 +51,12 @@ def render_preview(plan: ChangePlan) -> str:
 
 
 def _render_operation(index: int, operation: Operation) -> list[str]:
-    """Render a single operation as a labelled block of lines."""
     if isinstance(operation, CreateFileOperation):
         return _render_create(index, operation)
     if isinstance(operation, EditFileOperation):
         return _render_edit(index, operation)
-    # The union is closed; mypy narrows the remainder to ConfigOperation, so a new
-    # variant must add a branch above or the type check fails.
+    # Mypy narrows the rest of the closed union to ``ConfigOperation``. A new
+    # variant fails the type check until it gets its own branch.
     return _render_config(index, operation)
 
 
@@ -82,7 +75,7 @@ def _render_edit(index: int, operation: EditFileOperation) -> list[str]:
 
 def _render_config(index: int, operation: ConfigOperation) -> list[str]:
     key = ".".join(operation.key_path)
-    # sort_keys so a dict-valued config op renders the same way every time,
-    # whatever order the producer built it in. Previews get diffed.
+    # Users diff previews. Sorted keys give a dict value the same text whatever
+    # order its producer used.
     value = json.dumps(operation.value, sort_keys=True)
     return [f"{index}. config {key} = {value}  ({operation.operation})"]

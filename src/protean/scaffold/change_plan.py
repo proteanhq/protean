@@ -1,37 +1,7 @@
-"""The ``ChangePlan`` type — a serializable, previewable description of a change.
+"""The change plan: an ordered, serializable list of file and config operations.
 
-A :class:`ChangePlan` is an ordered list of operations that a command like
-``add`` or an upgrade would make to a project: create a file, edit a file, or
-patch config. A plan is inert data. Producing one makes no filesystem change; a
-separate applier (a later epic) executes it.
-
-The plan follows the IR serialization house style: frozen dataclasses serialized
-by an explicit ``to_dict``/``from_dict`` JSON dump, with a version marker
-(``plan_version``) carried on the serialized form. No pydantic here; pydantic is
-reserved for domain elements.
-
-Operations are a discriminated union tagged by a ``kind`` field:
-
-- ``"create"`` (:class:`CreateFileOperation`) — a new file, carrying its whole
-  ``content``.
-- ``"edit"`` (:class:`EditFileOperation`) — an edit to an existing file, carried
-  as a unified-diff string.
-- ``"config"`` (:class:`ConfigOperation`) — a structured key-path set/merge over
-  ``domain.toml``. Config is structured data, never a text diff.
-
-Usage::
-
-    from protean.scaffold import ChangePlan, CreateFileOperation
-
-    plan = ChangePlan(
-        operations=(
-            CreateFileOperation(path="app/domain.py", content="from protean ..."),
-        ),
-        description="Scaffold the domain module",
-    )
-    payload = plan.to_json()
-    restored = ChangePlan.from_json(payload)
-    assert restored == plan
+Plans are frozen dataclasses with explicit ``to_dict`` and ``from_dict``,
+because Protean keeps pydantic for domain elements.
 """
 
 from __future__ import annotations
@@ -51,33 +21,17 @@ __all__ = [
     "Operation",
 ]
 
-# The version marker carried on every serialized plan. Bumped when the
-# serialized shape changes incompatibly; a plan_version the code does not
-# understand is rejected loudly by ``from_dict``. Kept in lock-step with the
-# JSON Schema under ``schema/v<PLAN_VERSION>/schema.json``.
+# When the serialized shape changes incompatibly, raise the plan version. Add
+# the matching JSON Schema under ``schema/v<PLAN_VERSION>/`` in the same change.
+# ``from_dict`` rejects any other version.
 PLAN_VERSION = "0.1.0"
 
-# Discriminator tags for the operation union. A serialized operation carries its
-# tag under the ``kind`` key.
 _KIND_CREATE = "create"
 _KIND_EDIT = "edit"
 _KIND_CONFIG = "config"
 
-# Valid values for a config op's ``operation`` field.
 _CONFIG_OPERATIONS = frozenset({"set", "merge"})
 
-# The generation-gap seam, carried on a create op. It tells an applier who owns
-# the file, and so what a re-run of ``add`` may do to it:
-#
-# - ``"generated"``: the generator owns the file. A re-run refreshes it, so it
-#   may be overwritten in place. This is where structure and wiring live.
-# - ``"hand_owned"``: the developer owns the file. A re-run must never touch it,
-#   so it is written once and then left alone. This is where invariants and
-#   behavior live.
-#
-# See ADR-0035. The default is ``"hand_owned"``: the safe side, since the cost of
-# wrongly preserving a file is a stale generated file, while the cost of wrongly
-# overwriting one is a developer's lost work. An op opts into being overwritten.
 OWNERSHIP_GENERATED = "generated"
 OWNERSHIP_HAND_OWNED = "hand_owned"
 _OWNERSHIP_VALUES = frozenset({OWNERSHIP_GENERATED, OWNERSHIP_HAND_OWNED})
@@ -85,16 +39,18 @@ _OWNERSHIP_VALUES = frozenset({OWNERSHIP_GENERATED, OWNERSHIP_HAND_OWNED})
 
 @dataclass(frozen=True)
 class CreateFileOperation:
-    """Create a new file at *path*, carrying its whole *content*.
+    """An operation that creates a file at *path* with the whole *content*.
 
-    ``ownership`` is the generation-gap seam (ADR-0035): ``"generated"`` for a
-    file the generator owns and may refresh on a re-run, ``"hand_owned"`` for a
-    file the developer owns that a re-run must never overwrite. It defaults to
-    ``"hand_owned"``, the safe side.
+    *ownership* names the owner of the file, as ADR-0035 sets out. The
+    generator owns a ``"generated"`` file, and a re-run of ``add`` may
+    overwrite it. The developer owns a ``"hand_owned"`` file, and a re-run
+    never touches it.
     """
 
     path: str
     content: str
+    # The default keeps the file: a wrongly kept file goes stale, and a wrongly
+    # overwritten one loses a developer's work.
     ownership: str = OWNERSHIP_HAND_OWNED
     kind: str = field(default=_KIND_CREATE, init=False)
 
@@ -117,7 +73,7 @@ class CreateFileOperation:
 
 @dataclass(frozen=True)
 class EditFileOperation:
-    """Edit an existing file at *path*, carried as a unified-diff string."""
+    """An operation that edits the existing file at *path* with a unified *diff*."""
 
     path: str
     diff: str
@@ -130,12 +86,13 @@ class EditFileOperation:
 
 @dataclass(frozen=True)
 class ConfigOperation:
-    """Set or merge a value at a key path in ``domain.toml``.
+    """An operation that sets or merges a value at a key path in ``domain.toml``.
 
-    Config is structured, never a text diff. ``key_path`` is the ordered
-    sequence of key segments (e.g. ``("databases", "default", "provider")``),
-    ``value`` is the JSON value to set or merge, and ``operation`` is ``"set"``
-    or ``"merge"``.
+    Args:
+        key_path: The key segments in order, such as
+            ``("databases", "default", "provider")``.
+        value: The JSON value to set or merge.
+        operation: ``"set"`` or ``"merge"``.
     """
 
     key_path: tuple[str, ...]
@@ -153,8 +110,8 @@ class ConfigOperation:
     def to_dict(self) -> dict[str, Any]:
         """Serialize to a JSON-ready dict, tagged with ``kind``.
 
-        ``key_path`` is a tuple in Python but serializes to a JSON array; it is
-        restored to a tuple by :meth:`ChangePlan.from_dict`.
+        ``key_path`` becomes a JSON array, and :meth:`ChangePlan.from_dict` turns
+        it back into a tuple.
         """
         return {
             "kind": _KIND_CONFIG,
@@ -164,20 +121,18 @@ class ConfigOperation:
         }
 
 
-# The operation union. A plan holds an ordered tuple of these; an applier
-# executes them in sequence.
 Operation = CreateFileOperation | EditFileOperation | ConfigOperation
+"""One step of a plan, tagged by ``kind`` when serialized."""
 
 
 def _operation_from_dict(data: Any) -> Operation:
-    """Reconstruct one operation from its serialized dict, dispatching on ``kind``.
+    """Build one operation from its serialized dict, by its ``kind``.
 
-    *data* is typed ``Any`` because it arrives straight off ``json.loads``. An
-    entry that is not an object at all is rejected here with a clear
-    :exc:`ValueError` rather than blowing up as a :exc:`TypeError`.
+    *data* is typed ``Any`` because it comes straight from ``json.loads``.
 
-    Raises :exc:`ValueError` on a non-object entry, an unknown ``kind``, or a
-    missing required field.
+    Raises:
+        ValueError: The entry is not an object, its ``kind`` is unknown, or a
+            required field is missing.
     """
     if not isinstance(data, dict):
         raise ValueError(
@@ -188,10 +143,8 @@ def _operation_from_dict(data: Any) -> Operation:
     kind = data["kind"]
 
     if kind == _KIND_CREATE:
-        # ``ownership`` is optional on the wire: a plan written before the seam
-        # existed carries none, and defaults to the safe ``"hand_owned"`` side.
-        # When present it must be a string; ``CreateFileOperation`` then rejects
-        # any value outside the allowed set.
+        # A plan written before ``ownership`` existed carries none, so the field
+        # is optional.
         return CreateFileOperation(
             path=_require_str(data, "path", kind),
             content=_require_str(data, "content", kind),
@@ -212,8 +165,7 @@ def _operation_from_dict(data: Any) -> Operation:
             raise ValueError(
                 "config operation 'key_path' must be a list of string segments"
             )
-        # ``value`` is required but may legitimately be null/false/0, so check
-        # for presence rather than truthiness.
+        # ``value`` can be null, false or 0, so the check is for presence.
         if "value" not in data:
             raise ValueError("config operation is missing required field 'value'")
         return ConfigOperation(
@@ -226,12 +178,14 @@ def _operation_from_dict(data: Any) -> Operation:
 
 
 def _require_str(data: dict[str, Any], key: str, kind: str) -> str:
-    """Return ``data[key]`` as a string, or raise a clear :exc:`ValueError`.
+    """Return ``data[key]`` as a string.
 
-    Checks both presence and type, so ``from_dict`` is at least as strict as the
-    JSON Schema, which marks ``path``/``content``/``diff`` as ``type: string``. A
-    ``None`` or numeric value is rejected here rather than surfacing later as an
-    ``AttributeError`` in the preview renderer.
+    The JSON Schema requires ``path``, ``content`` and ``diff`` to be strings.
+    ``from_dict`` applies the same rule. A ``None`` or a number fails here and
+    never reaches the preview renderer.
+
+    Raises:
+        ValueError: The key is missing or its value is not a string.
     """
     if key not in data:
         raise ValueError(f"{kind!r} operation is missing required field {key!r}")
@@ -247,9 +201,8 @@ def _require_str(data: dict[str, Any], key: str, kind: str) -> str:
 def _optional_str(data: dict[str, Any], key: str, kind: str, default: str) -> str:
     """Return ``data[key]`` as a string, or *default* when the key is absent.
 
-    Present-but-not-a-string is still an error, caught here rather than later:
-    the whole point of the type check is that a JSON ``null`` or number does not
-    slip through as a plausible-looking value.
+    Raises:
+        ValueError: The key is present and its value is not a string.
     """
     if key not in data:
         return default
@@ -258,15 +211,14 @@ def _optional_str(data: dict[str, Any], key: str, kind: str, default: str) -> st
 
 @dataclass(frozen=True)
 class ChangePlan:
-    """An ordered, serializable description of a change.
+    """An ordered, serializable description of a change to a project.
 
-    Attributes
-    ----------
-    operations:
-        The operations to apply, in order. An applier executes them in
-        sequence, so position is semantic.
-    description:
-        An optional human-readable summary of the plan.
+    A plan is data only, and building one changes no file.
+    :func:`~protean.scaffold.apply.apply_plan` applies it.
+
+    Args:
+        operations: The operations, applied in this order.
+        description: A summary of the plan for a human reader.
     """
 
     operations: tuple[Operation, ...] = ()
@@ -283,23 +235,22 @@ class ChangePlan:
         return result
 
     def to_json(self, *, indent: int | None = None) -> str:
-        """Serialize to a JSON string with keys sorted.
+        """Serialize to a JSON string with sorted keys.
 
-        Plans are meant to be previewed and diffed, so the output has to be
-        stable: the same plan always serializes to the same bytes, whatever
-        order the producer happened to build its dicts in. This follows the IR
-        serializers, which all emit with ``sort_keys=True``.
+        The same plan always serializes to the same text, so a preview or a diff
+        of it is stable.
         """
         return json.dumps(self.to_dict(), indent=indent, sort_keys=True)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> ChangePlan:
-        """Reconstruct a :class:`ChangePlan` from its serialized dict.
+        """Build a :class:`ChangePlan` from its serialized dict.
 
-        Raises :exc:`ValueError` on a non-object payload, on a ``plan_version``
-        the code does not understand, on a missing ``operations`` list, on an
-        unknown operation ``kind``, or on a missing required field. A corrupt or
-        newer plan fails loud rather than parsing best-effort.
+        Raises:
+            ValueError: The payload is not a mapping, ``operations`` is not a
+                list, or ``description`` is not a string. It also raises on an
+                unknown operation ``kind``, on a missing required field, and on
+                a ``plan_version`` other than ``PLAN_VERSION``.
         """
         if not isinstance(data, dict):
             raise ValueError("A serialized ChangePlan must be a mapping")
@@ -325,9 +276,10 @@ class ChangePlan:
 
     @classmethod
     def from_json(cls, payload: str) -> ChangePlan:
-        """Reconstruct a :class:`ChangePlan` from a JSON string.
+        """Build a :class:`ChangePlan` from a JSON string.
 
-        Raises :exc:`ValueError` on invalid JSON or a malformed plan.
+        Raises:
+            ValueError: The JSON is invalid or the plan is malformed.
         """
         try:
             data = json.loads(payload)

@@ -1,10 +1,4 @@
-"""The cache Ports: what a cache adapter implements.
-
-A cache adapter stores JSON-ready dicts under string keys. It knows nothing
-about projections: the `Cache` service in `protean.infra.cache` builds the keys,
-serializes projections, rebuilds them, and resolves TTLs before it calls the
-adapter.
-"""
+"""The ports a cache adapter implements."""
 
 from abc import abstractmethod
 from collections.abc import Mapping
@@ -24,23 +18,22 @@ CacheEntry = dict[str, Any]
 class CacheCapabilities(Flag):
     """The behaviours a cache adapter supports.
 
-    Each adapter declares one value through `CachePort.capabilities`. A caller
-    or a conformance test reads the flag directly to learn whether the adapter
-    supports a behaviour. Most adapters declare a named tier, `LOCAL` or
-    `DISTRIBUTED`.
+    Each adapter declares one value through `CachePort.capabilities`, most
+    often the tier `LOCAL` or `DISTRIBUTED`. A caller tests the flag to learn
+    whether the adapter supports a behaviour.
     """
 
     KEY_VALUE = auto()
-    """Reads, writes and deletes by key, and clearing the cache: the
-    `CachePort` members `get`, `put`, `delete` and `clear`, which every cache
-    adapter implements."""
+    """Reads, writes and deletes by key, and clearing the cache.
+
+    Every cache adapter supports it.
+    """
 
     TTL = auto()
-    """Per-key expiry: the `CacheTTLPort` members `set_ttl` and `get_ttl`."""
+    """Per-key expiry, through `CacheTTLPort`."""
 
     PATTERN_MATCH = auto()
-    """Glob reads, counts and deletes: the `CachePatternPort` members
-    `keys_matching`, `count_matching` and `delete_matching`."""
+    """Glob reads, counts and deletes, through `CachePatternPort`."""
 
     SHARED = auto()
     """A second adapter built from the same config sees the first one's writes
@@ -51,12 +44,10 @@ class CacheCapabilities(Flag):
     same config."""
 
     LOCAL = KEY_VALUE | TTL | PATTERN_MATCH
-    """Key-value reads and writes, per-key expiry and glob patterns, inside
-    one adapter instance."""
+    """The tier for a cache that lives inside one adapter instance."""
 
     DISTRIBUTED = LOCAL | SHARED | DURABLE
-    """Everything in `LOCAL`, with entries shared across adapter instances and
-    kept after an adapter closes."""
+    """The tier for a shared cache that keeps entries after an adapter closes."""
 
 
 @dataclass(frozen=True)
@@ -68,10 +59,13 @@ class CacheHealth:
 
 
 class CachePort(Protocol):
-    """The key-value members every cache adapter implements.
+    """The members every cache adapter implements.
 
-    An adapter subclasses this, or a sub-protocol, explicitly. The members map
-    to `CacheCapabilities.KEY_VALUE`.
+    A cache adapter stores JSON-ready dicts under string keys and knows nothing
+    about projections. The `Cache` service in `protean.infra.cache` builds the
+    keys, serializes projections, rebuilds them and resolves TTLs before it
+    calls the adapter. An adapter subclasses this protocol, or a sub-protocol,
+    explicitly.
     """
 
     name: str
@@ -89,20 +83,20 @@ class CachePort(Protocol):
 
     @abstractmethod
     def ping(self) -> bool:
-        """Whether the cache is reachable."""
+        """Return whether the cache is reachable."""
 
     @abstractmethod
     def health(self) -> CacheHealth:
-        """The adapter's health record."""
+        """Return the adapter's health record."""
 
     @abstractmethod
     def get_connection(self) -> object:
-        """The native client, or the backing store for an adapter without one."""
+        """Return the native client, or the backing store if there is no client."""
 
     def close(self) -> None:
         """Release the adapter's connections. Does nothing by default."""
-        # mypy treats a Protocol member whose body is only a docstring as
-        # abstract, which would make every adapter implement `close`.
+        # Mypy treats a Protocol member with a docstring-only body as abstract.
+        # Without this return, every adapter would have to implement `close`.
         return None  # noqa: RET501
 
     @abstractmethod
@@ -111,8 +105,7 @@ class CachePort(Protocol):
 
     @abstractmethod
     def get(self, key: str) -> CacheEntry | None:
-        """The value stored under `key`, or `None` when the key is absent or
-        has expired."""
+        """Return the value under `key`, or `None` if the key is absent or expired."""
 
     @abstractmethod
     def put(self, key: str, value: CacheEntry, ttl: float | None) -> None:
@@ -130,7 +123,10 @@ class CachePort(Protocol):
 
 
 class CacheTTLPort(CachePort, Protocol):
-    """The per-key expiry members, unlocked by `CacheCapabilities.TTL`."""
+    """The per-key expiry members.
+
+    An adapter that declares `CacheCapabilities.TTL` implements them.
+    """
 
     @abstractmethod
     def set_ttl(self, key: str, ttl: float) -> None:
@@ -142,16 +138,15 @@ class CacheTTLPort(CachePort, Protocol):
 
     @abstractmethod
     def get_ttl(self, key: str) -> float | None:
-        """Seconds remaining before `key` expires.
+        """Return the seconds left before `key` expires.
 
-        - `None` when there is no such key.
-        - `math.inf` when the key exists and never expires.
-        - the seconds remaining otherwise.
+        Returns `None` when the key is absent, and `math.inf` when the key
+        never expires.
         """
 
 
 class CachePatternPort(CachePort, Protocol):
-    """The glob members, unlocked by `CacheCapabilities.PATTERN_MATCH`.
+    """The glob members of an adapter that declares `CacheCapabilities.PATTERN_MATCH`.
 
     A pattern is a glob. `*` matches any run of characters, `?` matches one,
     `[...]` is a character class, and other characters, including `.`, are
@@ -161,23 +156,21 @@ class CachePatternPort(CachePort, Protocol):
 
     @abstractmethod
     def keys_matching(self, pattern: str) -> list[str]:
-        """The distinct keys that match `pattern`, in ascending order."""
+        """Return the distinct keys that match `pattern`, in ascending order."""
 
     @abstractmethod
     def count_matching(self, pattern: str) -> int:
-        """The number of distinct keys that match `pattern`."""
+        """Count the distinct keys that match `pattern`."""
 
     @abstractmethod
     def delete_matching(self, pattern: str) -> None:
         """Remove every key that matches `pattern`. Does nothing if none match."""
 
 
+# Strict mypy rejects a Protocol with abstract members as a `type[CachePort]`
+# value. The values are typed `type[object]` for that reason.
 CAPABILITY_PORTS: dict[CacheCapabilities, type[object]] = {
     CacheCapabilities.TTL: CacheTTLPort,
     CacheCapabilities.PATTERN_MATCH: CachePatternPort,
 }
-"""The sub-protocol an adapter subclasses when it declares each flag.
-
-Typed `type[object]` because mypy in strict mode rejects a Protocol with
-abstract members where `type[CachePort]` is expected.
-"""
+"""The sub-protocol an adapter subclasses when it declares each flag."""

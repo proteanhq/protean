@@ -1,24 +1,7 @@
-"""The framework operations the MCP server exposes, as plain functions.
+"""Plain functions for the framework operations that the MCP server exposes.
 
-Each function answers from the installed framework: ``validate``/``check`` run
-[`Domain.check`][protean.domain.Domain.check], ``introspect`` runs
-[`Domain.to_ir`][protean.domain.Domain.to_ir], ``explain`` reads the diagnostics
-[`REGISTRY`][protean.ir.diagnostics.REGISTRY], and ``scaffold`` drives the
-scaffold core ([`plan_add_slice`][protean.scaffold.add_plan.plan_add_slice] then
-[`render_preview`][protean.scaffold.preview.render_preview] and optionally
-[`apply_plan`][protean.scaffold.apply.apply_plan]).
-
-The module imports no MCP SDK, so it is importable and unit-testable without the
-``mcp`` extra. It does import :mod:`protean.cli.result` for the stdout redirect
-around a domain load, which loads the ``protean.cli`` package.
-:mod:`protean.mcp.server` wraps these functions as MCP tools.
-
-Domain resolution mirrors the CLI: read tools auto-discover the domain from the
-process working directory (the ``"."`` default `protean check` uses) and accept
-an optional ``domain`` path to override it. A caller-facing failure (a domain
-that will not load, a bad input) raises :exc:`McpToolError` with a clear message;
-:mod:`protean.mcp.server` translates it into an MCP ``ToolError`` the caller sees
-as an error result.
+A read tool finds the domain from the process working directory, as the CLI
+does. An optional ``domain`` path overrides it.
 """
 
 from __future__ import annotations
@@ -26,6 +9,8 @@ from __future__ import annotations
 import difflib
 from typing import TYPE_CHECKING, Any, TypedDict
 
+# This import loads the ``protean.cli`` package. The module imports no MCP SDK,
+# so it imports and unit-tests without the ``mcp`` extra.
 from protean.cli.result import stdout_to_stderr
 from protean.exceptions import NoDomainException
 from protean.utils.domain_discovery import derive_domain
@@ -35,24 +20,22 @@ if TYPE_CHECKING:
 
 
 class McpToolError(Exception):
-    """A tool could not complete: the domain would not load, an input was
-    invalid, or an operation failed. The server surfaces the message to the
-    caller as an error tool result.
+    """A tool could not complete, and the server shows the message to the caller as an error result.
 
-    Deliberately a plain ``Exception`` rather than a ``ProteanException``: it is a
-    boundary-translation marker, and :mod:`protean.mcp.server` keys its
-    "safe to show the caller" translation off exactly this class, so it must not
-    be caught by any framework-wide ``ProteanException`` handler on the way out.
+    The domain would not load, an input was invalid, or an operation failed.
+    The server in :mod:`protean.mcp.server` shows the caller the message of
+    this class only. A framework-wide ``ProteanException`` handler would catch
+    a ``ProteanException`` subclass before the server sees it. So the class
+    subclasses ``Exception``.
     """
 
 
 def _resolve_path(value: str | None, kind: str) -> str:
-    """Resolve a location argument to the working directory only when it is unset.
+    """Return ``value``, or the ``"."`` default of ``protean check`` only when ``value`` is ``None``.
 
-    ``None`` means "not provided", so it falls back to the ``"."`` default
-    ``protean check`` uses. An explicit empty or blank string is a caller error,
-    not "use the working directory": treating it as the default would silently
-    discover (or write into) the wrong place, so it is rejected instead.
+    An empty or blank string raises ``McpToolError``. Treated as the default,
+    it would make the tool discover or write into the wrong place with no
+    warning.
     """
     if value is None:
         return "."
@@ -74,11 +57,14 @@ class ValidateResult(TypedDict):
 class ExplainResult(TypedDict):
     """The ``explain`` tool's result: one diagnostic code's registry metadata.
 
-    ``resolution`` is the wire form of the command that clears the diagnostic
-    (``command``/``args``/``display``), or ``None`` when no command clears it.
-    ``teaching_skills`` names the DX-pack skills that teach the code, always
-    present (unlike ``build_diagnostic``'s ``teaching_skills``, which omits the
-    key when empty); a code no skill teaches, or a stripped pack, yields ``[]``.
+    ``resolution`` holds the wire form of the command that clears the
+    diagnostic. Its keys are ``command``, ``args`` and ``display``. It is
+    ``None`` when no command clears the diagnostic.
+
+    ``teaching_skills`` names the DX-pack skills that teach the code. The key
+    is always present. Its value is ``[]`` for a code that no skill teaches
+    and for a stripped pack. ``build_diagnostic`` leaves out its own
+    ``teaching_skills`` key when the list is empty.
     """
 
     code: str
@@ -93,10 +79,10 @@ class ExplainResult(TypedDict):
 
 
 def _derive(domain: str | None) -> Domain:
-    """Discover a domain for the read-only checks that do not need ``init()``.
+    """Return the discovered domain, without ``init()``, for ``check`` and ``validate``.
 
-    [`Domain.check`][protean.domain.Domain.check] prepares the domain itself, so
-    ``check``/``validate`` skip ``init()`` the same way ``protean check`` does.
+    [`Domain.check`][protean.domain.Domain.check] prepares the domain itself,
+    so these tools skip ``init()`` the same way ``protean check`` does.
     """
     path = _resolve_path(domain, "domain")
     try:
@@ -105,26 +91,26 @@ def _derive(domain: str | None) -> Domain:
     except NoDomainException as exc:
         raise McpToolError(f"Error loading Protean domain: {exc.args[0]}") from exc
     except Exception as exc:
-        # ``derive_domain`` imports the user's domain module. A broken module
-        # raises something other than ``NoDomainException`` (a ``SyntaxError``, or
-        # any error at module top level); surface it so the caller sees the real
-        # reason instead of a hidden server crash.
+        # ``derive_domain`` imports the user's domain module, and a broken module
+        # raises a ``SyntaxError`` or any other error at module top level. The
+        # tool error shows the caller the real reason in place of a hidden
+        # server crash.
         raise McpToolError(f"Error loading Protean domain: {exc}") from exc
     assert derived is not None
     return derived
 
 
 def _load(domain: str | None) -> Domain:
-    """Discover and initialise a domain for ``introspect``.
+    """Return the discovered domain after ``init()``, for ``introspect``.
 
     [`Domain.to_ir`][protean.domain.Domain.to_ir] requires an initialised
-    domain, so this calls ``init()`` (mirroring the CLI's ``load_domain_ir``).
+    domain. The CLI's ``load_domain_ir`` calls ``init()`` the same way.
     """
     derived = _derive(domain)
     try:
         with stdout_to_stderr():
             derived.init()
-    except Exception as exc:  # any init error goes back to the client as McpToolError
+    except Exception as exc:
         raise McpToolError(f"Error initialising Protean domain: {exc}") from exc
     return derived
 
@@ -137,19 +123,20 @@ def check(domain: str | None = None) -> dict[str, Any]:
     """
     derived = _derive(domain)
     try:
-        # ``check`` prepares the domain, which imports the rest of its package;
-        # a broken sibling module raises here, so translate it like a load error.
+        # ``check`` prepares the domain and imports the rest of its package. A
+        # broken sibling module raises here, so the tool reports it like a load
+        # error.
         with stdout_to_stderr():
             return derived.check()
-    except Exception as exc:  # any check error goes back to the client as McpToolError
+    except Exception as exc:
         raise McpToolError(f"Error checking Protean domain: {exc}") from exc
 
 
 def validate(domain: str | None = None) -> ValidateResult:
     """Answer whether the domain loads and passes validation.
 
-    A pass/fail gate over the same [`Domain.check`][protean.domain.Domain.check]
-    run as ``check``, narrowed to the fields an agent needs to decide go/no-go:
+    The tool runs the same [`Domain.check`][protean.domain.Domain.check] as
+    ``check`` and keeps the fields an agent needs for a go / no-go decision.
     ``valid`` is ``True`` when there are no errors.
     """
     report = check(domain)
@@ -173,7 +160,7 @@ def introspect(domain: str | None = None) -> dict[str, Any]:
         # Building the IR imports and runs any ``[lint].rules`` callables.
         with stdout_to_stderr():
             return derived.to_ir()
-    except Exception as exc:  # any IR error goes back to the client as McpToolError
+    except Exception as exc:
         raise McpToolError(f"Error introspecting Protean domain: {exc}") from exc
 
 
@@ -186,8 +173,8 @@ def explain(code: str) -> ExplainResult:
     that teach it, ``[]`` when none do). An unknown code raises
     :exc:`McpToolError` naming the closest known codes.
     """
-    # Imported here so the diagnostics subsystem is pulled in only when a caller
-    # actually asks to explain a code, keeping tool import cheap.
+    # The local import keeps the tools module cheap to import: the diagnostics
+    # subsystem loads only when a caller explains a code.
     from protean.ir.diagnostics import (  # noqa: PLC0415
         REGISTRY,
         DiagnosticCode,
@@ -206,9 +193,8 @@ def explain(code: str) -> ExplainResult:
     meta = resolve(resolved_code)
 
     # Imported here for the same reason as the diagnostics import above.
-    # diagnostic_code_skills() is itself pack-tolerant (returns {} rather than
-    # raising when the pack is stripped or broken), so no extra guard is needed
-    # here.
+    # ``diagnostic_code_skills()`` returns ``{}`` in place of raising when the
+    # pack is stripped or broken. The call therefore needs no guard.
     from protean.dx import pack  # noqa: PLC0415
 
     teaching_skills = list(pack.diagnostic_code_skills().get(resolved_code.value, []))
@@ -234,19 +220,20 @@ def scaffold(
 ) -> dict[str, Any]:
     """Plan a new element slice, and write it only when ``apply`` is true.
 
-    Previews by default: it computes the create-only change plan through the
-    scaffold core and returns the rendered preview plus the structured plan,
-    touching nothing. The write happens only when called with ``apply=True``;
-    MCP clients typically surface a tool call's arguments for the human to
-    approve, so that flag is the caller's explicit consent to write.
+    By default the tool changes nothing. It returns the rendered preview and
+    the structured create-only change plan from the scaffold core. It writes
+    only when called with ``apply=True``. MCP clients usually show a tool
+    call's arguments to the human for approval, so that flag is the caller's
+    explicit consent to write.
 
-    ``element`` is the element type (``"aggregate"`` for now), ``name`` the
-    element name (e.g. ``"Order"``), and ``project`` the project root (the
-    directory that holds ``src/``), defaulting to the working directory.
+    ``element`` is the element type, and ``"aggregate"`` is the only type
+    supported. ``name`` is the element name, such as ``"Order"``. ``project``
+    is the project root, the directory that holds ``src/``, and defaults to the
+    working directory.
     """
-    # Imported from the scaffold package here (matching `protean add`); the
-    # package re-exports these and pulls in no `copier`, so the scaffold `[extra]`
-    # is not needed to preview or apply a slice.
+    # Imported from the scaffold package here, as in ``protean add``. The
+    # package re-exports these names and imports no ``copier``, so preview and
+    # apply work without the scaffold extra.
     from protean.scaffold import (  # noqa: PLC0415
         AddPlanError,
         ApplyError,
@@ -262,8 +249,9 @@ def scaffold(
     except AddPlanError as exc:
         raise McpToolError(str(exc)) from exc
 
-    # A slice is create-only, so every op carries a file path; a config op (which
-    # sets a domain.toml key, not a file) has none, so it is left out of `files`.
+    # A config operation sets a ``domain.toml`` key and has no file path, so
+    # ``files`` leaves it out. Every other operation of a create-only slice
+    # carries one.
     files = [op.path for op in plan.operations if not isinstance(op, ConfigOperation)]
     result: dict[str, Any] = {
         "applied": False,

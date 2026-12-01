@@ -1,29 +1,4 @@
-"""Apply a :class:`~protean.scaffold.ChangePlan` to a project, atomically.
-
-:func:`apply_plan` writes a plan's files to disk, all-or-nothing. It is
-create-only for now: an ``add`` plan holds only :class:`CreateFileOperation`\\ s,
-and applying edits and config patches is separate later work, so this applier
-rejects any other operation up front.
-
-The contract is that a failed apply leaves the tree exactly as it found it:
-
-- **Require an existing project.** A *project_path* that is not a directory is
-  refused, so a mistyped path never has a project tree created for it.
-- **Reject non-creates.** A plan with an edit or a config op is refused before
-  anything is written.
-- **Pre-flight conflicts.** Every target is checked first. If any target already
-  exists, the whole apply is refused, so a create never clobbers hand-written
-  code and a partial apply never happens because a later file was in the way.
-- **Roll back on failure.** If a write fails partway, the files written so far
-  are deleted and the directories this call created are removed (deepest-first,
-  only if empty), then an :class:`ApplyError` is raised. Rollback touches only
-  paths this call created, so a pre-existing ``src/<package>/`` is left alone.
-  Removal itself is best-effort, so anything rollback could not remove (a
-  permission error, say) is named in the error rather than glossed over.
-
-On success it returns the tuple of written paths (the plan's relative paths, in
-plan order) so the caller can report what it wrote.
-"""
+"""Apply a change plan to a project in one atomic step."""
 
 from __future__ import annotations
 
@@ -37,28 +12,21 @@ __all__ = ["ApplyError", "apply_plan"]
 
 
 def _exists(path: Path) -> bool:
-    """True if something is on disk at *path*, a broken symlink included.
+    """Return whether anything is on disk at *path*, a broken symlink included.
 
-    ``Path.exists()`` follows the link and returns ``False`` for a symlink whose
-    target is missing, so a dangling link reads as a free path. That would let
-    the pre-flight write through it and let rollback under-report one left
-    behind. ``is_symlink()`` is ``True`` for a broken link, so the two together
-    mean "a path is here", which is what the conflict pre-flight, the parent
-    walk, and rollback all need.
+    ``Path.exists()`` returns ``False`` for a symlink whose target is missing.
+    The pre-flight would then write through the link, and the rollback would
+    miss one left behind.
     """
     return path.exists() or path.is_symlink()
 
 
 def _fs_folds_case(root: Path) -> bool:
-    """Does the filesystem holding *root* fold path case?
+    """Return whether the filesystem that holds *root* folds path case.
 
-    True on a case-insensitive filesystem (default macOS APFS, Windows, a
-    case-insensitive mount), False on a case-sensitive one (typical Linux). It
-    asks the filesystem directly, without touching disk: whether a case-flipped
-    spelling of *root* reaches the same directory. ``samefile`` is true only when
-    both spellings resolve to one directory, which is what case folding means; on
-    a case-sensitive filesystem the flipped spelling does not exist and it raises.
-    An absolute project root always carries a cased character to flip.
+    On a case-sensitive filesystem the case-flipped spelling of *root* does not
+    exist, and ``samefile`` raises. An absolute project root always contains a
+    cased letter, so the flip changes the path.
     """
     swapped = str(root).swapcase()
     try:
@@ -68,36 +36,46 @@ def _fs_folds_case(root: Path) -> bool:
 
 
 class ApplyError(Exception):
-    """A user-facing apply failure: a project directory that does not exist, an
-    unsupported operation, a target that already exists, or an I/O error
-    mid-write. The CLI turns this into a clear message and a failure exit code,
-    so the message is written to be read by a human. When it wraps a mid-write
-    error, rollback has already run: the message says the project is unchanged
-    when rollback removed everything, and otherwise lists what is still on
-    disk."""
+    """An apply failure that the user can fix.
+
+    Examples are a missing project directory, an unsupported operation, a
+    target that already exists, or an I/O error during a write. The CLI prints
+    the message with a failure exit code. For an I/O error the rollback has
+    already run, and the message says the project is unchanged or lists what is
+    still on disk.
+    """
 
 
 def apply_plan(project_path: str, plan: ChangePlan) -> tuple[str, ...]:
-    """Apply *plan* under *project_path*, atomically and create-only.
+    """Write the files of *plan* under *project_path*, all or nothing.
 
-    *project_path* is the project root, an existing directory. The applier writes
-    into it, it does not create it, and it makes any missing directory on the way
-    to a target (a ``src/<package>/`` a create needs, say). Every operation's
-    ``path`` is relative to this root.
+    The applier supports create operations only. It never overwrites a path.
+    Every check runs before the first write. When a write fails partway, the
+    applier deletes the files and directories it created. The error names any
+    path the applier cannot remove. The applier never removes a directory that
+    existed before. It creates any missing directory on the way to a target,
+    such as the ``src/<package>/`` a create needs.
 
-    Returns the tuple of relative paths written, in plan order. An empty plan
-    writes nothing and returns an empty tuple.
+    Args:
+        project_path: The project root, an existing directory that the applier
+            never creates. Each operation's ``path`` is relative to it.
+        plan: A plan of create operations only.
 
-    Raises :class:`ApplyError` when *project_path* is not an existing directory,
-    when the plan contains a non-create operation, when any target file already
-    exists (checked before any write), or when a write fails partway (after
-    rolling the tree back to its pre-apply state, as far as removal succeeds).
+    Returns:
+        The relative paths written, in plan order. An empty plan returns an
+        empty tuple.
+
+    Raises:
+        ApplyError: *project_path* is not an existing directory, the plan holds
+            an operation other than a create, or a target already exists.
+            It also raises for a path or content that is not a string. It
+            raises for an absolute path and for a path outside the project
+            root. It raises when two operations write one path. When a write
+            fails partway, it raises after the rollback.
     """
     root = Path(project_path)
-    # The applier writes into a project that already exists; it never creates one.
-    # Parent creation below makes any missing directory on the way to a target, so
-    # without this check a mistyped path would have the whole tree conjured up
-    # somewhere the caller never meant to write.
+    # The parent walk creates missing directories, so without this check a
+    # mistyped path would get a whole new tree.
     if not root.is_dir():
         raise ApplyError(
             f"apply needs an existing project directory, but {project_path!r} is "
@@ -105,21 +83,16 @@ def apply_plan(project_path: str, plan: ChangePlan) -> tuple[str, ...]:
         )
     root_resolved = root.resolve()
 
-    # Whether two case-variant targets (``Thing.py`` / ``thing.py``) are one file
-    # depends on the filesystem, not the platform, so probe the actual one holding
-    # the project. On a case-insensitive filesystem the second create would
-    # truncate the first past a duplicate check that keyed on the raw string.
+    # The filesystem that holds the project decides whether ``Thing.py`` and
+    # ``thing.py`` are one file. On a
+    # case-insensitive filesystem, a duplicate check on the raw string would let
+    # the second create truncate the first.
     fold_case = _fs_folds_case(root_resolved)
 
-    # 1. Validate every operation up front, before any write. A create-only,
-    #    within-root, well-typed, duplicate-free plan is the precondition for the
-    #    atomic write below; anything else is refused here so nothing lands on
-    #    disk. Editing files and patching config are separate later work.
     creates = _validated_creates(plan, root, root_resolved, fold_case)
 
-    # 2. Pre-flight: refuse if any target already exists, before writing anything.
-    #    Checking every op before any write is what keeps a later conflict from
-    #    leaving an earlier file half-applied on disk.
+    # Every target is checked before the first write, so a later conflict never
+    # leaves an earlier file on disk.
     for op in creates:
         if _exists(root / op.path):
             raise ApplyError(
@@ -128,8 +101,6 @@ def apply_plan(project_path: str, plan: ChangePlan) -> tuple[str, ...]:
                 "the file or apply into a clean project."
             )
 
-    # 3. Write, tracking every file and directory this call creates so a failure
-    #    can be rolled back to exactly the pre-apply tree.
     _write_creates(root, creates)
 
     return tuple(op.path for op in creates)
@@ -138,11 +109,12 @@ def apply_plan(project_path: str, plan: ChangePlan) -> tuple[str, ...]:
 def _validated_creates(
     plan: ChangePlan, root: Path, root_resolved: Path, fold_case: bool
 ) -> list[CreateFileOperation]:
-    """Return the plan's create operations after checking every one.
+    """Return the plan's create operations after checking each one.
 
-    Raises :class:`ApplyError` on the first operation that is not a create, is
-    badly typed, has an absolute path, points outside the project root, or
-    repeats an earlier target.
+    Raises:
+        ApplyError: An operation is not a create, is badly typed, has an
+            absolute path, points outside the project root, or repeats an
+            earlier target.
     """
     creates: list[CreateFileOperation] = []
     seen_targets: set[str] = set()
@@ -154,12 +126,9 @@ def _validated_creates(
                 "not applied yet."
             )
         target = _checked_target(op, root, root_resolved)
-        # Two ops writing the same path would both clear pre-flight (neither is on
-        # disk yet) and the second would silently truncate the first. Refuse it.
-        # Key on the resolved target, so spellings of one file (``a.py``,
-        # ``./a.py``, ``dir/../a.py``) count as the duplicate they are; casefold
-        # the key where the filesystem folds case, so ``Thing.py`` and ``thing.py``
-        # do too there while staying distinct on a case-sensitive filesystem.
+        # Two creates of one path both pass the pre-flight, and the second would
+        # truncate the first. The key is the resolved target, so ``a.py``,
+        # ``./a.py`` and ``dir/../a.py`` match.
         resolved = str(target)
         key = resolved.casefold() if fold_case else resolved
         if key in seen_targets:
@@ -172,12 +141,13 @@ def _validated_creates(
 def _checked_target(op: CreateFileOperation, root: Path, root_resolved: Path) -> Path:
     """Return the resolved target of a create operation that passes every check.
 
-    Raises :class:`ApplyError` when *op* carries a non-string path or content,
-    has an absolute path, or resolves outside the project root.
+    Raises:
+        ApplyError: *op* carries a non-string path or content, has an absolute
+            path, or resolves outside the project root.
     """
-    # A hand-built or JSON-loaded op can carry a non-string path/content that
-    # would blow up as a raw TypeError mid-apply (outside the rollback). Reject
-    # it here with a clear message instead.
+    # A hand-built or JSON-loaded op can carry a non-string path or content,
+    # which would raise a raw ``TypeError`` during the write, outside the
+    # rollback.
     if not isinstance(op.path, str):
         raise ApplyError(f"apply needs a string path, got {type(op.path).__name__}.")
     if not isinstance(op.content, str):
@@ -185,20 +155,17 @@ def _checked_target(op: CreateFileOperation, root: Path, root_resolved: Path) ->
             f"apply needs string content for {op.path!r}, got "
             f"{type(op.content).__name__}."
         )
-    # Operation paths are relative to the project root, so an absolute path
-    # is refused here. ``root / "/abs"`` discards the root, so the containment
-    # check below cannot catch an absolute path that happens to point inside
-    # the project; only this check enforces the relative-path contract.
-    # ``drive`` also covers the Windows drive-relative form (``C:file.py``),
-    # which is not absolute but is not root-relative either.
+    # ``root / "/abs"`` discards the root, so the containment check below misses
+    # an absolute path that points inside the project. ``drive`` catches the
+    # Windows drive-relative form (``C:file.py``), which is neither absolute nor
+    # relative to the root.
     candidate = Path(op.path)
     if candidate.is_absolute() or candidate.drive:
         raise ApplyError(
             f"apply refuses an absolute path: {op.path!r}. Operation paths "
             "must be relative to the project root."
         )
-    # Keep every write inside the project root. A path that climbs out with
-    # ``..`` would otherwise write anywhere on the filesystem.
+    # A path with ``..`` segments can resolve outside the project.
     target = (root / op.path).resolve()
     if not target.is_relative_to(root_resolved):
         raise ApplyError(
@@ -209,10 +176,11 @@ def _checked_target(op: CreateFileOperation, root: Path, root_resolved: Path) ->
 
 
 def _write_creates(root: Path, creates: list[CreateFileOperation]) -> None:
-    """Write every create under *root*, rolling back all of them if one fails.
+    """Write each create under *root*, and roll back the written ones if a write fails.
 
-    Raises :class:`ApplyError` naming the cause, and naming any path rollback
-    could not remove.
+    Raises:
+        ApplyError: A write fails. The message names the cause and any path the
+            rollback could not remove.
     """
     written: list[Path] = []
     created_dirs: list[Path] = []
@@ -220,16 +188,12 @@ def _write_creates(root: Path, creates: list[CreateFileOperation]) -> None:
         for op in creates:
             target = root / op.path
             _ensure_parents(target.parent, created_dirs)
-            # Track the target *before* the write. ``write_text`` opens the file
-            # (creating it) before it encodes and writes the content, so a failure
-            # mid-write can leave an empty file behind. Recording it first is what
-            # lets rollback unlink that partial file. A recorded path that never
-            # got created is a no-op for rollback (the unlink is suppressed).
+            # ``write_text`` creates the file before it encodes and writes the
+            # content, so a failed write can leave an empty file. Recording the
+            # target first lets the rollback delete it.
             written.append(target)
             target.write_text(op.content, encoding="utf-8")
     except Exception as exc:
-        # Rollback is best-effort, so it reports what it could not remove and
-        # the error names those paths instead of claiming an unchanged project.
         leftover = _rollback(written, created_dirs)
         if leftover:
             paths = ", ".join(str(path) for path in leftover)
@@ -244,14 +208,11 @@ def _write_creates(root: Path, creates: list[CreateFileOperation]) -> None:
 
 
 def _ensure_parents(directory: Path, created_dirs: list[Path]) -> None:
-    """Create *directory* and any missing ancestors, recording each one made.
+    """Create *directory* and its missing ancestors, and record each in *created_dirs*.
 
-    Walks up from *directory* until it reaches an existing path, then creates the
-    missing directories shallowest-first, appending each to *created_dirs* as it
-    is made. Recording only the directories this call actually creates is what
-    lets rollback remove exactly them and never a pre-existing ancestor. A
-    ``mkdir`` under a path that is an existing file raises ``NotADirectoryError``,
-    which the caller turns into a rollback.
+    It records only the directories it creates. The rollback then never removes
+    an ancestor that existed before. A ``mkdir`` under an existing file raises
+    ``NotADirectoryError``, and the caller then rolls back.
     """
     missing: list[Path] = []
     current = directory
@@ -261,25 +222,19 @@ def _ensure_parents(directory: Path, created_dirs: list[Path]) -> None:
         missing.append(current)
         current = current.parent
 
-    # ``missing`` is deepest-first; create shallowest-first so each parent exists
-    # before its child.
+    # ``missing`` is deepest-first, and each parent must exist before its child.
     for dir_path in reversed(missing):
         dir_path.mkdir()
         created_dirs.append(dir_path)
 
 
 def _rollback(written: list[Path], created_dirs: list[Path]) -> tuple[Path, ...]:
-    """Undo a partial apply: delete the files written, then remove the directories
-    this call created. Returns the paths still on disk afterwards.
+    """Delete the files written, then the directories created, and return what is left.
 
-    Files go first (reverse order), then directories deepest-first and only if
-    empty, so a directory this call made is removed once its files are gone but a
-    directory that already held other content is left intact. Removal is
-    best-effort: a failure to remove one path (a permission error, say) never
-    masks the original error the caller is about to raise. Those paths come back
-    in the return value instead, so the caller can name them rather than claim a
-    clean tree. A recorded path that was never created is not leftover: removing
-    it raises ``FileNotFoundError`` and it is not on disk.
+    Directories go deepest-first and only when empty, so a directory that holds
+    other content stays. A failed removal never masks the caller's error. The
+    path comes back in the return value instead. A recorded path that was never
+    created does not count as left.
     """
     leftover: list[Path] = []
 
@@ -289,8 +244,8 @@ def _rollback(written: list[Path], created_dirs: list[Path]) -> tuple[Path, ...]
         if _exists(file_path):
             leftover.append(file_path)
 
-    # ``created_dirs`` was appended shallowest-first as directories were made;
-    # remove deepest-first so a child directory is gone before its parent.
+    # ``created_dirs`` is shallowest-first, and a child directory must go before
+    # its parent.
     for dir_path in reversed(created_dirs):
         with contextlib.suppress(OSError):
             dir_path.rmdir()
