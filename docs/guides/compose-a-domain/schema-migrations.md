@@ -78,7 +78,9 @@ nothing else. Every migration file needs a review, because:
   Replace the two operations with `op.alter_column(...,
   new_column_name=...)`. On SQLite, autogenerate writes column changes inside
   a `with op.batch_alter_table(...) as batch_op:` block; there, write
-  `batch_op.alter_column(..., new_column_name=...)`.
+  `batch_op.alter_column(..., new_column_name=...)`. A rename breaks the
+  instances that still run during a rolling deploy. See
+  [Keep the schema compatible with the running code](#keep-the-schema-compatible-with-the-running-code).
 - **A renamed aggregate shows as a new table.** Rename an aggregate, and the
   migration creates a new, empty table and leaves the old one in place.
   Replace `op.create_table(...)` with `op.rename_table(old_name, new_name)`.
@@ -150,7 +152,8 @@ fixtures have dropped their tables; see
 ## Apply migrations to production
 
 Pick one of three paths. The first two apply the committed migration files.
-The third hands the table definitions to another tool.
+The third hands the table definitions to another tool. On every path, keep the
+schema compatible with the code that is still running.
 
 ### Print the SQL and run it by hand
 
@@ -207,6 +210,54 @@ lists which tables it holds.
 
 The tool does not run the committed migration files. A data migration or a
 backfill written in one of them has to be written again in the tool.
+
+### Keep the schema compatible with the running code
+
+During a rolling deploy, instances of the old release keep serving requests
+after the migration has run. The hazard is the same on all three paths. Old
+instances break when a migration makes one of these changes:
+
+- It renames or drops a column or table. Old instances still map the old name,
+  so their queries on that table fail. A query narrowed with `.only(...)` fails
+  only when it names the missing column.
+- It adds a `NOT NULL` column with no database default. Old instances leave the
+  column out of their inserts, so the database rejects each insert.
+- It narrows a column type or adds a unique constraint. Rows that the old code
+  writes can break the new rule.
+
+To rename a field without a database rename, keep the column name with
+`referenced_as`. See
+[Mapping to a different storage name](../domain-definition/fields.md#mapping-to-a-different-storage-name).
+
+For any other incompatible change, use expand-and-contract. It splits one
+change into compatible steps, one deploy for each. To replace a column with a
+new one:
+
+1. Add the new column as an additive change. Declare the new field without
+   `required=True`, or give it a `default=`. A field with a `default=` is not
+   required, even with `required=True`, so either field maps to a nullable
+   column. A field's `default=` applies in Python only, so the column gets no
+   database default.
+2. Deploy code that writes both the old and the new column and still reads the
+   old one. In the same release, declare the old field with `required=False`,
+   so that a later release can stop writing it.
+3. Once no instance of the release before step 2 runs, backfill the new column
+   from the old one, for every row.
+4. Deploy code that reads the new column and still writes both columns.
+   Instances of the step 2 release still read the old column during this
+   rollout, so every write has to keep it current.
+5. Once no instance of the step 2 release runs, deploy code that reads and
+   writes only the new column and no longer declares the old field, with the
+   migration that drops the old column. Instances of the step 4 release still
+   select and write that column during the rollout. Before the rollout, run
+   `protean db upgrade <revision>` up to the migration before the drop. Run
+   `protean db upgrade` once the rollout completes.
+
+An environment that is several releases behind takes the steps one deploy at
+a time. Upgrade it to each step's revision in turn, never straight to `head`.
+
+The alternative is to stop every instance of the old release before you run a
+migration that the old release cannot read.
 
 ---
 
