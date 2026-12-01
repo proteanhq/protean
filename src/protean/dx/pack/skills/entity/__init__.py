@@ -1,1 +1,1 @@
-"""Entity element skill for Protean framework."""
+"""Skill for defining a Protean entity."""

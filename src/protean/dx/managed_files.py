@@ -1,82 +1,23 @@
-"""An idempotent managed-file writer for ``protean dx``.
+"""The managed-file writer that ``protean dx`` uses to install and update files.
 
-The writer generates a rendered artifact into a user's project and can re-write
-it later without clobbering the user's own edits. It is the update-and-merge path
-that :func:`~protean.scaffold.apply.apply_plan` defers: ``apply_plan`` is
-create-only, so this writer composes with it for the create case and adds the
-merge, diff, and conflict-detection the re-apply case needs.
+The writer puts a rendered file into a user's project. A later run writes the
+file again and keeps the user's own edits.
+:func:`~protean.scaffold.apply.apply_plan` only creates files. The writer calls
+it to create a file. For a re-apply, the writer adds merge, diff and conflict
+detection. An architecture decision record (ADR-0037) explains the state file and
+the merge modes.
 
-Three merge modes cover the file shapes ``protean dx`` ships:
+The state file ``.protean/dx-state.json`` holds one :class:`FileStateEntry` per
+target path. The writer serializes it in the IR style of
+:mod:`protean.scaffold.change_plan`. The entries are frozen dataclasses with
+explicit ``to_dict`` and ``from_dict`` methods. The JSON dump has sorted keys and
+a trailing newline. ``from_dict`` rejects a ``state_version`` marker it does not
+know.
 
-- **Managed block** (text). The framework block sits between two
-  sentinel-comment markers, ``PROTEAN:BEGIN <block-id>`` and
-  ``PROTEAN:END <block-id>``. A second apply replaces only the body between the
-  markers and leaves every byte outside untouched. The caller passes the comment
-  syntax (``<!-- -->`` for AGENTS.md, ``#`` for a config), so the writer stays
-  format-agnostic.
-- **Managed JSON keys**. The rendered dict's keys are the managed keys. A second
-  apply sets those keys and preserves every other key on disk. An optional
-  key-path scopes the merge to a nested object: with a path like
-  ``("mcpServers",)`` the managed keys are set under ``mcpServers`` and every
-  sibling there is preserved, so ``.mcp.json`` manages only its own
-  ``mcpServers.protean`` entry and leaves the user's other servers alone. With no
-  path the managed keys are the top-level ones.
-- **Whole file** (text). The framework owns the entire file, with no user-owned
-  region. The render is the whole content, so the managed slice is the whole file
-  and a hand edit anywhere in it reads as a conflict. This is for a file whose
-  format leaves no room for a marker line above its first byte, such as Cursor's
-  ``.mdc`` rule file, whose YAML frontmatter must start at line 1.
-
-A state file at ``.protean/dx-state.json`` records, per target path, the pack
-version stamp and two hashes: the hash of the whole file the writer last wrote
-and the hash of the managed slice it last wrote. The slice hash drives the diff
-decision below (does the user's on-disk block still match what the writer wrote).
-The whole-file hash is not consulted by that decision; it feeds only
-``outside_modified``, the signal that the file drifted around an untouched block.
-The diff decision:
-
-- ``CREATE``: the target is absent.
-- ``NO_CHANGE``: the on-disk slice equals the newly rendered slice and the
-  version stamp matches. The no-op case; the state file is left untouched.
-- ``UPDATE``: a safe write. Either the user left the block alone (on-disk slice
-  equals what the state file last recorded) or the on-disk slice already equals
-  the new content while the version stamp advanced.
-- ``CONFLICT``: the on-disk slice differs from both the state file's last-written
-  slice and the newly rendered slice, so the user edited inside the framework's
-  territory. The writer writes nothing and surfaces the conflict.
-
-Serialization follows the IR house style (see
-:mod:`protean.scaffold.change_plan`): frozen dataclasses, an explicit
-``to_dict``/``from_dict`` JSON dump with sorted keys and a trailing newline, and
-a ``state_version`` marker that ``from_dict`` rejects loudly when it does not
-understand it.
-
-Line endings: the writer reads a target in text mode, so whatever the file uses
-on disk arrives as ``\\n``, and every hash is taken over that utf-8-encoded,
-LF-normalized text. A CRLF checkout of the same content therefore hashes the same
-as an LF one and a benign platform newline difference never reads as a phantom
-conflict. Writes go back out in whatever line ending the file already uses, so an
-update never rewrites a file's line endings.
-
-See ADR-0037 for the decision record behind the state file and the merge modes.
-
-Design decisions for v1:
-
-- **One pair per block id.** A managed-block target carries exactly one
-  ``PROTEAN:BEGIN/END`` pair for the requested block id; other tools' blocks,
-  with different ids, may sit in the same file and are left untouched. A missing,
-  duplicated, or reversed marker for the requested id raises rather than silently
-  overwriting the whole file.
-- **Key-path JSON merge.** The managed keys are replaced whole at the merge path;
-  every other key, nested structure and sibling under the path included, is
-  preserved. With no path the merge is over the top-level keys; with a key-path it
-  is scoped to the nested object at that path, which is how ``.mcp.json`` manages
-  only ``mcpServers.protean`` and keeps the user's other servers.
-- **Whole-file dx ownership.** A whole-file target has no user-owned region, so its
-  managed slice is the whole file and ``slice_hash`` equals ``file_hash``. Any hand
-  edit makes the on-disk content differ from both the render and the state, so the
-  same slice-based decision reports it as a conflict. This is for a file whose format
-  forbids a marker line above its first byte, such as Cursor's ``.mdc`` rule.
+The writer reads a target in text mode, so every line ending arrives as LF. Every
+hash covers that LF text, encoded as utf-8. A CRLF checkout of the same content
+hashes the same as an LF one, so a platform newline difference never reads as a
+conflict. A write keeps the line ending the file already uses.
 
 Usage::
 
@@ -134,40 +75,37 @@ __all__ = [
     "load_state",
 ]
 
-# The version marker carried on every serialized state file. Bumped when the
-# serialized shape changes incompatibly; a ``state_version`` the code does not
-# understand is rejected loudly by :meth:`ManagedFileState.from_dict`.
+# Bump it on an incompatible change to the serialized shape.
+# ManagedFileState.from_dict raises ValueError for any other value.
 STATE_VERSION = "1.0"
 
 _STATE_DIR = ".protean"
 _STATE_FILENAME = "dx-state.json"
 
-# The fixed marker keywords. The caller wraps them in its own comment syntax.
 _MARKER_BEGIN = "PROTEAN:BEGIN"
 _MARKER_END = "PROTEAN:END"
 
-# How much of a file to read when sniffing which line ending it uses.
 _NEWLINE_SNIFF_BYTES = 8192
 
 
 class ManagedFileError(Exception):
-    """A managed-file failure the caller is meant to read and act on.
+    """Raised when a managed file cannot be diffed or applied.
 
-    Raised for a malformed managed-block target (a missing, duplicated, or
-    reversed marker), a target that is not the JSON object a JSON-keys merge
-    needs, or a corrupt state file. :class:`ManagedFileConflict` is the subclass
-    for the specific case of a user edit inside the framework's territory.
+    The causes include a managed-block target with a missing, duplicated or
+    reversed marker, a target that is not the JSON object a JSON-keys merge needs,
+    and a corrupt state file.
     """
 
 
 class ManagedFileConflict(ManagedFileError):
-    """The user edited the managed content, so a re-apply is refused.
+    """Raised when the user edited the managed content, so a re-apply is refused.
 
-    Carries the *target* path and a *managed* description (the block id for a
-    managed-block target, the managed key names for a managed-JSON-keys target)
-    so a ``check`` or ``diff`` verb can report exactly what conflicts. The
-    description names the managed content whichever merge mode raised, so it does
-    not call a JSON-keys target a block.
+    A ``check`` or ``diff`` verb reads both arguments to report what conflicts.
+
+    Args:
+        target: Path of the file, relative to the project root.
+        managed: The block id for a managed-block target, or the managed key
+            names for a JSON-keys target.
     """
 
     def __init__(self, target: str, managed: str) -> None:
@@ -198,13 +136,13 @@ class ApplyStatus(StrEnum):
     """Outcome of a diff or apply."""
 
     CREATE = "create"
-    """The target is absent; the writer would create it."""
+    """The target is absent, and an apply creates it."""
 
     NO_CHANGE = "no_change"
     """On-disk slice matches the new slice and the version stamp matches."""
 
     UPDATE = "update"
-    """A safe write: the block is untouched, or already equals the new content."""
+    """The block is untouched or already equals the new content, so a write is safe."""
 
     CONFLICT = "conflict"
     """The on-disk slice was edited to something neither the state file nor the
@@ -213,11 +151,20 @@ class ApplyStatus(StrEnum):
 
 @dataclass(frozen=True)
 class ManagedBlock:
-    """A managed-block (text) apply request.
+    """A request to manage one marked block in a text file.
 
-    ``comment_prefix`` and ``comment_suffix`` wrap the marker keyword: HTML passes
-    ``"<!-- "`` and ``" -->"``, a ``#``-comment config passes ``"# "`` and ``""``.
-    The begin marker line is therefore ``<prefix>PROTEAN:BEGIN <block_id><suffix>``.
+    The block sits between a begin-marker line,
+    ``<prefix>PROTEAN:BEGIN <block_id><suffix>``, and the matching end-marker
+    line. An apply replaces only the body between the markers and keeps every byte
+    outside them. The caller passes the comment syntax, so the writer can manage a
+    block in any text format. For an HTML-comment file such as AGENTS.md, the
+    caller passes ``"<!-- "`` and ``" -->"``. For a ``#``-comment config, it passes
+    ``"# "`` and ``""``.
+
+    The file holds one marker pair for this block id. Blocks of other tools, with
+    other ids, may sit in the same file and stay untouched. A missing, duplicated
+    or reversed marker for this id makes the apply raise
+    :class:`ManagedFileError`, so the writer never overwrites the whole file.
     """
 
     target: str
@@ -230,8 +177,7 @@ class ManagedBlock:
     def __post_init__(self) -> None:
         if not self.block_id:
             raise ValueError("block_id must be a non-empty string")
-        # The markers are single lines, so any part of them carrying a newline
-        # would split the marker across lines and break the parse.
+        # A marker is one line, so a newline in any part of it breaks the parse.
         for name, value in (
             ("block_id", self.block_id),
             ("comment_prefix", self.comment_prefix),
@@ -239,10 +185,8 @@ class ManagedBlock:
         ):
             if "\n" in value:
                 raise ValueError(f"{name} must not contain a newline")
-        # A body line identical to a marker line would frame a second, phantom
-        # block and poison every later re-apply (the parse would count two
-        # markers). Reject it at construction rather than write a self-poisoning
-        # file.
+        # A body line equal to a marker line would frame a second block. The parse
+        # would then count two markers, and every later re-apply would raise.
         marker_lines = {self.begin_marker, self.end_marker}
         for line in self.body.split("\n"):
             if line in marker_lines:
@@ -253,6 +197,7 @@ class ManagedBlock:
 
     @property
     def mode(self) -> MergeMode:
+        """The :class:`MergeMode` that names the kind of this request."""
         return MergeMode.BLOCK
 
     @property
@@ -274,16 +219,18 @@ class ManagedBlock:
 class ManagedJsonKeys:
     """A request to manage some keys of a JSON file.
 
-    ``data`` holds the managed keys and their values. Applying the request sets
-    those keys and keeps every other key on disk. ``path`` names a nested object
-    to merge into, such as ``("mcpServers",)``: the path is created when it is
-    absent, and the object's other keys are kept. An empty ``path`` merges at
-    the top level.
+    ``data`` holds the managed keys and their values. An apply replaces each
+    managed key whole and keeps every other key on disk, nested values included.
+    ``path`` names a nested object to merge into, such as ``("mcpServers",)``. With
+    that path, the writer manages only ``mcpServers.protean`` in ``.mcp.json`` and
+    keeps the user's other servers. An apply creates an absent path and keeps the
+    other keys of the object at the path. An empty ``path`` merges at the top
+    level.
 
     Raises:
-        ValueError: ``data`` is empty, is not JSON-serializable, or has a key
-            at any depth that is not a ``str``; or a ``path`` segment is not a
-            non-empty ``str``, or contains a newline.
+        ValueError: ``data`` is empty, is not JSON-serializable, or has a key at
+            any depth that is not a ``str``. A ``path`` segment is not a non-empty
+            ``str``, or contains a newline.
     """
 
     target: str
@@ -294,18 +241,16 @@ class ManagedJsonKeys:
     def __post_init__(self) -> None:
         if not self.data:
             raise ValueError("data must name at least one managed key")
-        # A path segment is a JSON object key, so it must be a non-empty string.
-        # A newline in a segment cannot name a real key and only muddies the error
-        # messages that quote the path, so reject it at construction.
+        # A newline in a segment names no real key and garbles the error messages
+        # that quote the path.
         for segment in self.path:
             if not isinstance(segment, str) or not segment:
                 raise ValueError("each path segment must be a non-empty string")
             if "\n" in segment:
                 raise ValueError("a path segment must not contain a newline")
-        # The managed values are hashed and written as JSON, so they must be
-        # JSON-serializable with string keys. Catch a non-serializable value
-        # (a ``set``, ``bytes``) or a bad key here rather than raise a raw
-        # ``TypeError`` deep in the diff path.
+        # The diff hashes and writes the managed values as JSON. This check raises
+        # ValueError for a ``set``, ``bytes`` or a key that is not a string. Without
+        # it, the diff path would raise a bare TypeError later.
         _reject_non_string_keys(dict(self.data), "data")
         try:
             _canonical_json(dict(self.data))
@@ -316,6 +261,7 @@ class ManagedJsonKeys:
 
     @property
     def mode(self) -> MergeMode:
+        """The :class:`MergeMode` that names the kind of this request."""
         return MergeMode.JSON_KEYS
 
     @property
@@ -326,20 +272,19 @@ class ManagedJsonKeys:
 
 @dataclass(frozen=True)
 class ManagedWholeFile:
-    """A whole-file (text) apply request: ``dx`` owns the entire file.
+    """A request to manage a whole text file.
 
-    Unlike a managed block, there is no user-owned region: the rendered ``body``
-    is the whole file content. A hand edit anywhere in the file makes the on-disk
-    content differ from both the render and the recorded state, which the diff
-    reads as a conflict. This suits a file whose format has no place for a marker
-    line above its first byte, such as Cursor's ``.mdc`` rule file, whose YAML
-    frontmatter must start at line 1.
+    The rendered ``body`` is the whole file, and the user owns no region of it.
+    The managed slice is the whole file too, so ``slice_hash`` equals
+    ``file_hash``. After a hand edit anywhere, the file on disk differs from the
+    render and from the recorded state. The diff reports that as a conflict.
+    Cursor's ``.mdc`` rule file needs this mode. Its YAML frontmatter must start
+    on the first line, so the file has no place for a marker line above it.
 
-    The version stamp lives inside ``body`` (``render_agents_body`` leads with a
-    version-stamped H1, and the Cursor renderer adds an explicit stamp line too),
-    so the file on disk names the pack version that rendered it. Staleness does
-    not depend on that: the state row carries the stamp as well, so a version bump
-    reports ``UPDATE`` even when the rendered body is byte-identical.
+    ``render_agents_body`` leads ``body`` with a version-stamped H1. The Cursor
+    renderer adds a stamp line too. The file on disk then names the pack version that
+    rendered it. The writer also records the version in the state row, so a
+    version bump gives ``UPDATE`` even for a byte-identical body.
     """
 
     target: str
@@ -347,30 +292,34 @@ class ManagedWholeFile:
     body: str
 
     def __post_init__(self) -> None:
-        # An empty body would create an empty file and manage nothing; a real
-        # whole-file render always carries content.
+        # An empty body would create an empty file that manages nothing.
         if not self.body:
             raise ValueError("body must be a non-empty string")
 
     @property
     def mode(self) -> MergeMode:
+        """The :class:`MergeMode` that names the kind of this request."""
         return MergeMode.WHOLE_FILE
 
 
-# The managed-file union. The writer dispatches on the concrete type.
 ManagedFile = ManagedBlock | ManagedJsonKeys | ManagedWholeFile
 
 
 @dataclass(frozen=True)
 class FileStateEntry:
-    """One target's row in the state file: the version stamp and the two hashes."""
+    """The version stamp and two hashes the state file records for one target.
+
+    ``file_hash`` hashes the whole file the writer last wrote. ``slice_hash``
+    hashes the managed slice it last wrote. The diff compares slices to decide the
+    status. ``file_hash`` feeds only ``ApplyResult.outside_modified``.
+    """
 
     version: str
     file_hash: str
     slice_hash: str
 
     def to_dict(self) -> dict[str, str]:
-        """Serialize to a JSON-ready dict."""
+        """Return the entry as a JSON-ready dict."""
         return {
             "version": self.version,
             "file_hash": self.file_hash,
@@ -379,10 +328,11 @@ class FileStateEntry:
 
     @classmethod
     def from_dict(cls, data: Any, target: str) -> FileStateEntry:
-        """Rebuild an entry, validating the shape and field types.
+        """Rebuild an entry from its serialized dict.
 
-        A malformed entry (a non-object, a missing field, or a non-string value)
-        fails loud rather than being coerced into a valid-looking entry.
+        Raises:
+            ValueError: ``data`` is not an object, or a field is missing or is not
+                a string.
         """
         if not isinstance(data, dict):
             raise ValueError(
@@ -397,7 +347,7 @@ class FileStateEntry:
 
 @dataclass(frozen=True)
 class ManagedFileState:
-    """The state file: a map from target path to its :class:`FileStateEntry`."""
+    """The state file, which maps each target path to its :class:`FileStateEntry`."""
 
     entries: dict[str, FileStateEntry] = field(default_factory=dict)
 
@@ -408,9 +358,9 @@ class ManagedFileState:
         return ManagedFileState(entries=new_entries)
 
     def to_dict(self) -> dict[str, Any]:
-        """Serialize to a JSON-ready dict, carrying the ``state_version`` marker.
+        """Return the state as a JSON-ready dict with its ``state_version`` marker.
 
-        Entries are emitted in sorted-key order so the persisted file is stable.
+        Entries are sorted by target path, so the file on disk is stable.
         """
         return {
             "state_version": STATE_VERSION,
@@ -423,9 +373,9 @@ class ManagedFileState:
     def from_dict(cls, data: Any) -> ManagedFileState:
         """Rebuild a state from its serialized dict.
 
-        Raises :exc:`ValueError` on a non-object payload, on a ``state_version``
-        the code does not understand, on a non-object ``entries`` map, or on a
-        malformed entry. A corrupt or newer state file fails loud.
+        Raises:
+            ValueError: ``data`` or its ``entries`` map is not an object, the
+                ``state_version`` is unknown, or an entry is malformed.
         """
         if not isinstance(data, dict):
             raise ValueError("A serialized ManagedFileState must be a mapping")
@@ -447,17 +397,17 @@ class ManagedFileState:
 
 @dataclass(frozen=True)
 class ApplyResult:
-    """The outcome of a diff or apply. Mutates nothing on its own.
+    """The outcome of a diff or apply.
 
-    ``content`` is the full file text the writer would write (``CREATE``) or did
-    write (``UPDATE``); it is ``None`` for ``NO_CHANGE`` and ``CONFLICT``.
-    ``file_hash`` is the hash of that content, ``None`` when ``content`` is.
-    ``slice_hash`` is the hash of the newly rendered managed slice.
-    ``outside_modified`` is ``True`` when the file drifted from the state file's
-    recorded file hash while the managed slice stayed the same, so the drift is
-    entirely outside the managed block. It is informational (a ``check`` or
-    ``diff`` verb can report a user edit around the block) and does not by itself
-    trigger a write.
+    Args:
+        slice_hash: The hash of the newly rendered managed slice.
+        content: The full file text the writer would write for ``CREATE`` or wrote
+            for ``UPDATE``. ``None`` for ``NO_CHANGE`` and ``CONFLICT``.
+        file_hash: The hash of ``content``, or ``None`` when ``content`` is.
+        outside_modified: ``True`` when the file differs from the recorded file
+            hash and the managed slice does not. The user then edited only outside
+            the managed block. A ``check`` or ``diff`` verb
+            can report it. It never triggers a write by itself.
     """
 
     target: str
@@ -470,11 +420,6 @@ class ApplyResult:
 
 
 def _require_str(data: dict[str, Any], key: str, context: str) -> str:
-    """Return ``data[key]`` as a string, or raise a clear :exc:`ValueError`.
-
-    Checks both presence and type, so a malformed state file fails loud instead
-    of being coerced into a valid-looking string.
-    """
     if key not in data:
         raise ValueError(f"{context} is missing required field {key!r}")
     value = data[key]
@@ -486,33 +431,21 @@ def _require_str(data: dict[str, Any], key: str, context: str) -> str:
 
 
 def _hash_text(text: str) -> str:
-    """Hash *text* over its utf-8 bytes.
-
-    *text* always comes from a text-mode read or the writer's own rendering, so
-    its line endings are already LF whatever the file holds on disk. Fixed utf-8
-    over that, so the hash is stable across platforms and a benign newline
-    difference never reads as a phantom conflict.
-    """
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def _canonical_json(obj: Any) -> str:
-    """Serialize *obj* to a canonical JSON string for hashing.
-
-    Sorted keys and the tightest separators, so two equal structures always
-    serialize to the same bytes whatever order the producer built them in.
-    """
+    """Serialize *obj* so that equal structures give the same string in any order."""
     return json.dumps(obj, sort_keys=True, separators=(",", ":"))
 
 
 def _reject_non_string_keys(obj: Any, path: str) -> None:
-    """Raise :exc:`ValueError` when *obj* holds a dict key that is not a ``str``.
+    """Raise ``ValueError`` for any dict key in *obj* that is not a ``str``.
 
-    ``json.dumps`` accepts an ``int``, ``float``, ``bool``, or ``None`` key and
-    silently coerces it to its string form, so it cannot enforce this on its own.
-    A coerced managed key is worse than a lost type: the key on disk (``"1"``)
-    never matches the key the caller passed (``1``), so the diff sees the managed
-    value as missing and the target reads as conflicted on every re-apply.
+    ``json.dumps`` turns an ``int``, ``float``, ``bool`` or ``None`` key into a
+    string without an error. The key on disk (``"1"``) would then never match the
+    key the caller passed (``1``). The diff would then find the managed value
+    missing and return ``CONFLICT`` on every re-apply.
     """
     if isinstance(obj, dict):
         for key, value in obj.items():
@@ -528,12 +461,10 @@ def _reject_non_string_keys(obj: Any, path: str) -> None:
 
 
 def _marker_line_positions(text: str, marker: str) -> list[int]:
-    """Return the start offsets where *marker* occupies a whole line of *text*.
+    """Return the start offsets where *marker* fills a whole line of *text*.
 
-    The match is line-anchored: *marker* must start at the beginning of the file
-    or just after a newline, and end at the end of the file or just before a
-    newline. A plain substring (a marker keyword mentioned mid-line, or a shorter
-    block id that is a prefix of a longer one) is not counted.
+    A marker keyword in the middle of a line does not count. A block id that is a
+    prefix of a longer one does not count either.
     """
     positions: list[int] = []
     start = 0
@@ -551,14 +482,10 @@ def _marker_line_positions(text: str, marker: str) -> list[int]:
 
 
 def _find_unique_marker(text: str, marker: str, target: str) -> int:
-    """Return the start index of the single whole-line occurrence of *marker*.
+    """Return the start offset of the one whole-line occurrence of *marker*.
 
-    Raises :exc:`ManagedFileError` when the marker is absent or appears more than
-    once, so a malformed managed-block target is refused rather than silently
-    overwritten. Matching is line-anchored (see :func:`_marker_line_positions`),
-    so a shorter block id that is a prefix of a longer one does not mismatch.
-    The marker carries the requested block id, so another tool's block with a
-    different id in the same file does not count as a second occurrence.
+    Raises:
+        ManagedFileError: The marker is absent or appears more than once.
     """
     positions = _marker_line_positions(text, marker)
     if len(positions) == 0:
@@ -576,13 +503,14 @@ def _find_unique_marker(text: str, marker: str, target: str) -> int:
 
 
 def _block_bounds(text: str, block: ManagedBlock) -> tuple[int, int]:
-    """Return ``(after_begin, end_start)`` string indices of the managed body.
+    """Return ``(after_begin, end_start)``, the text offsets that bound the body.
 
-    ``after_begin`` is the index just past the begin-marker line; ``end_start``
-    is the index where the end-marker line starts. Both index the decoded text,
-    not its utf-8 bytes. Raises
-    :exc:`ManagedFileError` when either marker is malformed or the end marker
-    precedes the begin marker.
+    ``after_begin`` is just past the begin-marker line, and ``end_start`` is where
+    the end-marker line starts. Both index the decoded text, not its utf-8 bytes.
+
+    Raises:
+        ManagedFileError: A marker is malformed, or the end marker comes before
+            the begin marker.
     """
     begin_pos = _find_unique_marker(text, block.begin_marker, block.target)
     end_pos = _find_unique_marker(text, block.end_marker, block.target)
@@ -595,12 +523,10 @@ def _block_bounds(text: str, block: ManagedBlock) -> tuple[int, int]:
 
 
 def _extract_block_body(text: str, block: ManagedBlock) -> str:
-    """Return the current body between the markers, minus the framing newlines.
+    """Return the body between the markers without its framing newlines.
 
-    The writer writes a block as ``<begin>\\n<body>\\n<end>``, so the raw text
-    between the markers carries one leading and one trailing newline. Stripping at
-    most one of each recovers the body the writer wrote, and reconstructing it the
-    same way round-trips.
+    The writer puts one newline after the begin marker and one before the end
+    marker. Removing at most one of each recovers the body it wrote.
     """
     after_begin, end_start = _block_bounds(text, block)
     raw = text[after_begin:end_start]
@@ -610,11 +536,6 @@ def _extract_block_body(text: str, block: ManagedBlock) -> str:
 
 
 def _merge_block(text: str, block: ManagedBlock) -> str:
-    """Replace the managed body in *text* with the block's new body.
-
-    Everything outside the markers, the marker lines included, is preserved
-    byte-for-byte.
-    """
     after_begin, end_start = _block_bounds(text, block)
     before = text[:after_begin]
     after = text[end_start:]
@@ -622,16 +543,10 @@ def _merge_block(text: str, block: ManagedBlock) -> str:
 
 
 def _create_block(block: ManagedBlock) -> str:
-    """Render a fresh managed-block file: just the block, plus a trailing newline."""
     return f"{block.begin_marker}\n{block.body}\n{block.end_marker}\n"
 
 
 def _parse_json_object(text: str, target: str) -> dict[str, Any]:
-    """Parse *text* as a JSON object, or raise :exc:`ManagedFileError`.
-
-    A JSON-keys merge needs a top-level object; a non-object or invalid JSON
-    target fails loud rather than being silently overwritten.
-    """
     try:
         data = json.loads(text)
     except json.JSONDecodeError as exc:
@@ -647,13 +562,13 @@ def _parse_json_object(text: str, target: str) -> dict[str, Any]:
 
 
 def _json_slice_input(source: Mapping[str, Any], keys: tuple[str, ...]) -> str:
-    """Canonical hash-input for the managed *keys* of *source*, presence included.
+    """Return the hash input for the managed *keys* of *source*, absent keys included.
 
-    Each key contributes ``[key, present, value]``. Carrying ``present`` keeps a
-    key that is absent distinct from one set to ``null``: ``dict.get`` answers
-    ``None`` for both, so hashing the values alone would read "add a key whose
-    value is ``null``" as a no-op and miss a user deleting a managed key. Keys are
-    sorted so the disk and new slices compare regardless of their order.
+    Each key gives ``[key, present, value]``. ``dict.get`` returns ``None`` both for
+    an absent key and for a key set to ``null``. Without ``present``, adding a key
+    whose value is ``null`` would read as no change, and the diff would miss a user
+    deleting a managed key. The keys are sorted, so the disk and new slices compare
+    whatever their order.
     """
     return _canonical_json(
         [[key, key in source, source.get(key)] for key in sorted(keys)]
@@ -663,13 +578,12 @@ def _json_slice_input(source: Mapping[str, Any], keys: tuple[str, ...]) -> str:
 def _walk_to_object(
     disk: dict[str, Any], path: tuple[str, ...], target: str
 ) -> dict[str, Any] | None:
-    """Return the object at *path* in *disk*, or ``None`` when the path is absent.
+    """Return the object at *path* in *disk*, or ``None`` when a segment is absent.
 
-    Walks *path* segment by segment. A segment that is not present returns
-    ``None`` (the managed key-path has no footprint on disk yet). A segment that
-    is present but is not a JSON object raises :exc:`ManagedFileError`, so a merge
-    never clobbers a user's non-object value (``mcpServers`` set to a string, an
-    array, or ``null``) at the path.
+    Raises:
+        ManagedFileError: A segment is present but is not a JSON object, such as
+            ``mcpServers`` set to a string, an array or ``null``. A merge never
+            overwrites that value.
     """
     node: dict[str, Any] = disk
     for depth, segment in enumerate(path):
@@ -688,11 +602,9 @@ def _walk_to_object(
 
 
 def _json_disk_slice(disk: dict[str, Any], managed: ManagedJsonKeys) -> str:
-    """Canonical hash-input for the managed keys' current on-disk values at the path.
+    """Return the hash input for the managed keys on disk at ``managed.path``.
 
-    Walks ``managed.path`` first, then hashes the managed keys of the object
-    found there. An absent path contributes an empty object, so every managed key
-    reads as absent.
+    An absent path counts as an empty object, so every managed key reads as absent.
     """
     sub = _walk_to_object(disk, managed.path, managed.target)
     source: Mapping[str, Any] = sub if sub is not None else {}
@@ -702,9 +614,9 @@ def _json_disk_slice(disk: dict[str, Any], managed: ManagedJsonKeys) -> str:
 def _json_disk_keys_absent(disk: dict[str, Any], managed: ManagedJsonKeys) -> bool:
     """Return ``True`` when every managed key is absent at ``managed.path``.
 
-    The framework then has no footprint at the key-path, so a first install is a
-    safe add rather than a conflict. A present-but-hand-edited managed key makes
-    this ``False``, keeping that case a conflict.
+    A first install onto such a file is then a safe add. When a managed key is
+    present but edited by hand, the result is ``False``, and the diff reports a
+    conflict.
     """
     sub = _walk_to_object(disk, managed.path, managed.target)
     source: Mapping[str, Any] = sub if sub is not None else {}
@@ -712,19 +624,18 @@ def _json_disk_keys_absent(disk: dict[str, Any], managed: ManagedJsonKeys) -> bo
 
 
 def _json_new_slice(managed: ManagedJsonKeys) -> str:
-    """Canonical hash-input for the newly rendered managed values."""
     return _json_slice_input(managed.data, managed.managed_keys)
 
 
 def _merge_json(disk: dict[str, Any], managed: ManagedJsonKeys) -> str:
-    """Merge the managed keys into *disk* at ``managed.path`` and render the file.
+    """Set the managed keys in a copy of *disk* at ``managed.path`` and render it.
 
-    Deep-copies *disk* so the parsed disk dict is left unmutated, walks down
-    ``managed.path`` (creating an empty object for a missing segment), sets the
-    managed keys there, and preserves every sibling and every other key. With an
-    empty path this is the shallow top-level merge. A path segment that exists but
-    is not a JSON object raises :exc:`ManagedFileError`. Rendered with two-space
-    indent, sorted keys, and a trailing newline.
+    A missing segment becomes an empty object. Every other key and sibling stays.
+    An empty path merges at the top level. The output has a two-space
+    indent, sorted keys and a trailing newline.
+
+    Raises:
+        ManagedFileError: A path segment exists but is not a JSON object.
     """
     merged = copy.deepcopy(disk)
     node = merged
@@ -744,11 +655,7 @@ def _merge_json(disk: dict[str, Any], managed: ManagedJsonKeys) -> str:
 
 
 def _create_json(managed: ManagedJsonKeys) -> str:
-    """Render a fresh managed-JSON-keys file: the managed keys wrapped in the path.
-
-    With an empty path this is the managed keys alone; with a path the keys are
-    nested under it (``{"mcpServers": {"protean": ...}}``).
-    """
+    """Render a new file that holds only the managed keys, nested under the path."""
     obj: dict[str, Any] = dict(managed.data)
     for segment in reversed(managed.path):
         obj = {segment: obj}
@@ -765,17 +672,18 @@ def _decide(
 ) -> ApplyStatus:
     """Classify a re-apply over an existing target from its slice hashes.
 
-    Returns ``NO_CHANGE`` when the disk slice equals the new slice and the
-    version matches. Returns ``UPDATE`` when the disk slice is unchanged since
-    the last apply (it equals ``state_slice_hash``), or already equals the new
-    slice. Otherwise returns ``CONFLICT``: the user edited the slice to
-    something the render does not want. A ``state_slice_hash`` of ``None``
-    means there is no state entry.
+    The result is ``NO_CHANGE`` when the disk slice equals the new slice and the
+    version matches. The result is ``UPDATE`` when the disk slice equals
+    ``state_slice_hash``. That slice is unchanged since the last apply.
+    The result is also ``UPDATE`` when the disk slice already equals the new
+    slice. Otherwise the user edited the slice to content the
+    render does not produce, and the result is ``CONFLICT``. A
+    ``state_slice_hash`` of ``None`` means the target has no state entry.
 
-    ``disk_keys_absent`` marks a managed-JSON-keys target whose managed keys
-    are all absent on disk. With no state entry, that is a first install onto
-    an existing file, so the result is ``UPDATE``. With a state entry, the user
-    deleted the keys, so the result is ``CONFLICT``.
+    ``disk_keys_absent`` marks a JSON-keys target whose managed keys are all
+    absent on disk. With no state entry, that is a first install onto an existing
+    file, and the result is ``UPDATE``. With a state entry, the user deleted the
+    keys, and the result is ``CONFLICT``.
     """
     if disk_slice_hash == new_slice_hash and version_match:
         return ApplyStatus.NO_CHANGE
@@ -789,24 +697,25 @@ def _decide(
 
 
 def _resolve_target(root: Path, target: str) -> Path:
-    """Return the path *target* names under *root*, refusing anything outside it.
+    """Return ``root / target``, refusing a target that leaves *root*.
 
-    A target must be a non-empty relative path that stays under the project root
-    once resolved. ``root / "/etc/passwd"`` discards the root, and a ``..``
-    segment or a symlinked parent directory climbs out of it, so without this
-    check an update would read and write anywhere on the filesystem.
-    :func:`~protean.scaffold.apply.apply_plan` runs the same checks on the CREATE
-    path; this one covers UPDATE too, and it runs before anything is read.
+    A target must be a non-empty relative path that stays under *root* once
+    resolved. The ``/`` operator drops *root* when *target* is absolute, such as
+    ``/etc/passwd``. A
+    ``..`` segment or a symlinked parent directory resolves to a path outside the
+    root. Without the check, an update
+    could read and write anywhere on the filesystem.
+    :func:`~protean.scaffold.apply.apply_plan` runs the same checks for a create.
+    This check runs for an update too, before anything is read.
 
-    The returned path is the unresolved ``root / target``, so the symlink check in
-    :func:`diff_managed_file` still sees a final-component symlink as the symlink
-    it is.
+    The returned path is unresolved, so the symlink check in
+    :func:`diff_managed_file` still sees a symlink in the last component.
     """
     if not target:
         raise ManagedFileError("Managed-file target must be a non-empty path.")
     candidate = Path(target)
-    # ``drive`` also covers the Windows drive-relative form (``C:file.json``),
-    # which is not absolute but is not root-relative either.
+    # A Windows drive-relative path (``C:file.json``) is not absolute, and
+    # ``drive`` catches it.
     if candidate.is_absolute() or candidate.drive:
         raise ManagedFileError(
             f"Managed file refuses an absolute target: {target!r}. A target must be "
@@ -823,25 +732,23 @@ def _resolve_target(root: Path, target: str) -> Path:
 def diff_managed_file(
     project_root: Path | str, managed_file: ManagedFile
 ) -> ApplyResult:
-    """Compute what applying *managed_file* would do, without touching disk.
+    """Return what applying *managed_file* would do, without touching disk.
 
-    Recomputes the on-disk state, compares it against the state file and the newly
-    rendered artifact, and returns an :class:`ApplyResult` carrying the status
-    and, for a write, the merged content and its hashes. Mirrors
-    :func:`~protean.scaffold.manifest.check_manifest_drift`: derive and compare,
-    mutate nothing.
+    The diff compares the file on disk with the state file and the new render. For
+    a write, the result carries the merged content and its hashes. It changes
+    nothing, as :func:`~protean.scaffold.manifest.check_manifest_drift` does.
 
-    Raises :exc:`ManagedFileError` when the target escapes the project root, when
-    it is a symlink, when the state directory or state file is a symlink, when the
-    target cannot be read, when a managed-block target has a malformed marker,
-    when a managed-JSON-keys target is not a JSON object or a key-path segment on
-    disk is not a JSON object, or when the state file is corrupt.
+    Raises:
+        ManagedFileError: The target leaves the project root, or the target, the
+            state directory or the state file is a symlink. The target cannot be
+            read, or a managed-block target has a malformed marker. A JSON-keys
+            target, or a key-path segment on disk, is not a JSON object. The state
+            file is corrupt.
     """
     root = Path(project_root)
     target_path = _resolve_target(root, managed_file.target)
-    # ``load_state`` keeps its own ``ValueError`` contract for direct callers; the
-    # managed-file APIs document a corrupt state file as ``ManagedFileError``, so
-    # translate at this boundary.
+    # ``load_state`` raises ValueError for its direct callers. The managed-file API
+    # documents a corrupt state file as ManagedFileError.
     try:
         state = load_state(root)
     except ValueError as exc:
@@ -875,8 +782,8 @@ def diff_managed_file(
     disk_slice_hash = _hash_text(disk_slice)
     version_match = entry is not None and entry.version == managed_file.version
     state_slice_hash = entry.slice_hash if entry is not None else None
-    # The file drifted from what the writer wrote, but the managed slice is
-    # untouched, so the drift is entirely outside the managed block.
+    # When the file hash changed and the slice hash did not, the user edited only
+    # outside the managed block.
     outside_modified = (
         entry is not None
         and entry.file_hash != _hash_text(disk_content)
@@ -903,22 +810,15 @@ def diff_managed_file(
 
 
 def _render(managed_file: ManagedFile) -> tuple[str, str]:
-    """Return the managed slice *managed_file* renders, and the file it creates."""
+    """Return the rendered managed slice and the content of a new file."""
     if isinstance(managed_file, ManagedBlock):
         return managed_file.body, _create_block(managed_file)
     if isinstance(managed_file, ManagedWholeFile):
-        # The whole file is the managed slice, so the slice hash equals the file
-        # hash and any hand edit anywhere reads as a changed slice.
         return managed_file.body, managed_file.body
     return _json_new_slice(managed_file), _create_json(managed_file)
 
 
 def _read_target(target_path: Path, target: str) -> str:
-    """Return the text of *target_path*.
-
-    Raises :exc:`ManagedFileError` when the file is not valid utf-8 or cannot
-    be read.
-    """
     try:
         return target_path.read_text(encoding="utf-8")
     except UnicodeDecodeError as exc:
@@ -926,8 +826,6 @@ def _read_target(target_path: Path, target: str) -> str:
             f"Target {target!r} is not valid utf-8: {exc}. Refusing to overwrite it."
         ) from exc
     except OSError as exc:
-        # A directory at the target, a permission error, or any other read
-        # failure. Surface the module's error type, not a raw OSError.
         raise ManagedFileError(
             f"Could not read target {target!r}: {exc}. Refusing to overwrite it."
         ) from exc
@@ -936,7 +834,7 @@ def _read_target(target_path: Path, target: str) -> str:
 def _merge_with_disk(
     disk_content: str, managed_file: ManagedFile
 ) -> tuple[str, str, bool]:
-    """Return the slice on disk, the merged file, and whether managed keys are absent.
+    """Return the disk slice, the merged file and whether every managed key is absent.
 
     The third value is ``True`` only for a managed-JSON-keys target with every
     managed key absent on disk.
@@ -948,7 +846,6 @@ def _merge_with_disk(
             False,
         )
     if isinstance(managed_file, ManagedWholeFile):
-        # The whole disk content is the slice; the merge is the render, verbatim.
         return disk_content, managed_file.body, False
     disk = _parse_json_object(disk_content, managed_file.target)
     return (
@@ -963,10 +860,10 @@ def apply_managed_file(
 ) -> ApplyResult:
     """Apply *managed_file* under *project_root*, idempotently.
 
-    Runs :func:`diff_managed_file`, then acts on its status. ``CONFLICT`` writes
-    nothing and raises. ``NO_CHANGE`` writes nothing, not even the state file.
-    ``CREATE`` and ``UPDATE`` write the file, then record its state entry, so a
-    failed write leaves the state entry on its previous version.
+    The apply runs :func:`diff_managed_file` and acts on its status. ``CONFLICT``
+    writes nothing and raises. ``NO_CHANGE`` writes nothing, not even the state
+    file. ``CREATE`` and ``UPDATE`` write the file and then record its state entry,
+    so a failed write leaves the state entry on its previous version.
 
     Returns:
         The :class:`ApplyResult` from the diff.
@@ -991,15 +888,13 @@ def apply_managed_file(
     if result.status is ApplyStatus.NO_CHANGE:
         return result
 
-    # CREATE and UPDATE both carry the content to write; narrow for the type
-    # checker (CONFLICT and NO_CHANGE, the None-content cases, already returned).
+    # Narrows the type for mypy. CONFLICT and NO_CHANGE, the statuses without
+    # content, have already returned.
     assert result.content is not None and result.file_hash is not None
 
-    # The create path raises ``ApplyError`` and every write path can raise
-    # ``OSError``; surface them as the module's own error type so a caller of the
-    # public API handles one exception family. A ``ManagedFileError`` already
-    # raised inside (a symlinked target or state path) is not an ``OSError``, so
-    # it passes through unwrapped.
+    # A caller of the public API handles one exception family, so ApplyError and
+    # OSError become ManagedFileError. A ManagedFileError raised inside, such as for
+    # a symlinked target or state path, is not an OSError and passes through.
     try:
         if result.status is ApplyStatus.CREATE:
             plan = ChangePlan(
@@ -1012,7 +907,7 @@ def apply_managed_file(
                 )
             )
             apply_plan(str(root), plan)
-        else:  # UPDATE
+        else:
             _atomic_write(_resolve_target(root, managed_file.target), result.content)
 
         _record_state(
@@ -1032,11 +927,11 @@ def apply_managed_file(
 
 
 def _detect_newline(path: Path) -> str:
-    """Return the newline sequence *path* already uses, ``"\\n"`` when it has none.
+    """Return the newline sequence *path* already uses, or LF when it has none.
 
-    Only the first line ending is inspected, which is enough for the consistent
-    files the writer manages. A missing or unreadable file answers ``"\\n"``:
-    the writer's own rendering is LF.
+    The function reads only the first line ending. The files the writer manages use
+    one line ending throughout. A missing or unreadable file gives LF, because the
+    writer's own rendering is LF.
     """
     try:
         with path.open("rb") as handle:
@@ -1050,11 +945,9 @@ def _detect_newline(path: Path) -> str:
 
 
 def _umask_mode(base: int) -> int:
-    """Return *base* masked by the process umask: the mode a normal write would get.
+    """Return *base* masked by the process umask, the mode a normal write gets.
 
-    :func:`tempfile.mkstemp` always creates at 0600, narrower than the rest of the
-    scaffold, which writes through umask-respecting ``write_text``. Reading the
-    umask means setting it and putting it straight back; this runs on the
+    Reading the umask means setting it and restoring it at once. This runs on the
     single-threaded CLI scaffold path, so the brief window is safe.
     """
     current = os.umask(0)
@@ -1063,18 +956,16 @@ def _umask_mode(base: int) -> int:
 
 
 def _atomic_write(path: Path, content: str) -> None:
-    """Write *content* to *path* atomically: a sibling temp file, then a rename.
+    """Write *content* to *path* through a sibling temp file and a rename.
 
     ``os.replace`` is atomic within a filesystem, so a failed write leaves the
-    prior file intact rather than a half-written one. The temp sibling is created
-    by :func:`tempfile.mkstemp`, so it gets a unique name and is created
-    exclusively. A fixed name would overwrite, then delete, any file a user or
-    another tool happened to leave at that path.
+    prior file intact. :func:`tempfile.mkstemp` gives the temp sibling a unique
+    name and creates it exclusively. A fixed name would overwrite and then delete
+    any file a user or another tool left at that path.
 
-    *content* carries LF line endings; they are written back in whatever style the
-    file already uses, so an update never rewrites a file's line endings. A default
-    text write would translate them to the platform's own ending instead, which on
-    Windows flips every line in the file, the ones outside the managed block too.
+    *content* has LF line endings, and the write keeps the line ending the file
+    already uses. A default text write would use the platform's line ending. On
+    Windows, that changes every line in the file, outside the managed block too.
     """
     newline = _detect_newline(path)
     mode = path.stat().st_mode if path.exists() else None
@@ -1085,25 +976,23 @@ def _atomic_write(path: Path, content: str) -> None:
     try:
         with os.fdopen(handle_fd, "w", encoding="utf-8", newline=newline) as handle:
             handle.write(content)
-        # ``mkstemp`` creates at 0600. Carry the target's own permissions over an
-        # update; for a new file, match a umask-respecting write so a managed-file
-        # write neither silently narrows an existing file nor forces a new state
-        # file wider than the user's umask would allow.
+        # ``mkstemp`` creates the file at 0600, narrower than the umask-respecting
+        # ``write_text`` the rest of the scaffold uses. An update keeps the target's
+        # permissions. A new file gets the mode the user's umask allows.
         os.chmod(tmp, stat.S_IMODE(mode) if mode is not None else _umask_mode(0o666))
         os.replace(tmp, path)
     finally:
-        # A failed write (or a failed replace) must not leave a stale temp
-        # sibling behind. The successful replace already consumed ``tmp``.
+        # A failed write or replace must not leave the temp file behind. After a
+        # successful replace, ``tmp`` no longer exists.
         tmp.unlink(missing_ok=True)
 
 
 def _resolve_state_path(project_root: Path) -> Path:
-    """Return the state file path, refusing a symlinked state dir or state file.
+    """Return the state file path, refusing a symlinked state directory or file.
 
-    A ``.protean`` directory or a ``dx-state.json`` file that is a symlink would
-    let a read or write follow the link outside the project tree, the same escape
-    the target path is already guarded against. Refuse it before the path is
-    treated as absent, read, or written.
+    A symlink there would let a read or write follow the link outside the project
+    tree, as a symlinked target would. The check runs before the path is read,
+    written or treated as absent.
     """
     state_dir = project_root / _STATE_DIR
     if _is_symlink(state_dir):
@@ -1121,14 +1010,14 @@ def _resolve_state_path(project_root: Path) -> Path:
 
 
 def _is_symlink(path: Path) -> bool:
-    """Return whether *path* is a symlink, treating an unreadable parent as not one.
+    """Return whether *path* is a symlink, answering ``False`` for an unreadable parent.
 
-    ``Path.is_symlink()`` needs search permission on the parent directory. When the
-    parent is unreadable it raises ``PermissionError`` on Python 3.11 through 3.13,
-    while Python 3.14 swallows it and answers ``False``. Answer ``False`` on every
-    version so the caller keeps going and the later read or write fails with the
-    real environment error (an unreadable ``.protean`` surfaces as the ``ValueError``
-    :func:`load_state` raises, not a raw ``OSError`` that leaks past it).
+    ``Path.is_symlink()`` needs search permission on the parent directory. On an
+    unreadable parent it raises ``PermissionError`` on Python 3.11 through 3.13,
+    and Python 3.14 returns ``False``. Answering ``False`` on every version lets
+    the later read or write fail with the real environment error. An unreadable
+    ``.protean`` then makes :func:`load_state` raise ``ValueError``, which wraps
+    the ``OSError``.
     """
     try:
         return path.is_symlink()
@@ -1139,21 +1028,20 @@ def _is_symlink(path: Path) -> bool:
 def load_state(project_root: Path | str) -> ManagedFileState:
     """Load the state file from ``<project_root>/.protean/dx-state.json``.
 
-    Returns an empty :class:`ManagedFileState` when the file is absent, which is
-    how a first apply reads. Raises :exc:`ValueError` when the file exists but
-    cannot be read (an unreadable file or directory included), is not valid JSON,
-    or does not carry the state shape (an unknown ``state_version`` included),
-    and :exc:`ManagedFileError` when the state directory or state file is a
-    symlink.
+    Returns:
+        The state, or an empty :class:`ManagedFileState` when the file is absent,
+        as on a first apply.
+
+    Raises:
+        ValueError: The file exists but cannot be read (an unreadable file or
+            directory included), is not valid JSON, or does not have the state
+            shape (an unknown ``state_version`` included).
+        ManagedFileError: The state directory or state file is a symlink.
     """
     state_path = _resolve_state_path(Path(project_root))
-    # Read first and let a missing file say so, rather than probing with
-    # ``exists()``. ``Path.exists()`` swallows the ``OSError`` an unreadable
-    # ``.protean`` directory raises and answers ``False``, so an unreadable state
-    # file would read as an absent one: every recorded target would silently
-    # count as never installed. Only ``FileNotFoundError`` means absent; a
-    # permission error and every other read failure surface as the environment
-    # error they are.
+    # ``Path.exists()`` returns False for an unreadable ``.protean`` directory, so
+    # an unreadable state file would read as absent, and every recorded target
+    # would count as never installed. Only FileNotFoundError means absent.
     try:
         content = state_path.read_text(encoding="utf-8")
     except FileNotFoundError:
@@ -1173,18 +1061,18 @@ def load_state(project_root: Path | str) -> ManagedFileState:
 
 
 def _record_state(project_root: Path, target: str, entry: FileStateEntry) -> None:
-    """Set *target*'s entry in the state file and write it back.
+    """Set *target*'s entry in the state file and write the file.
 
-    Creates ``.protean/`` if it does not exist and writes the state file with
-    sorted keys and a trailing newline, the same house style as the manifest.
+    The file has sorted keys and a trailing newline, the same style as the
+    manifest.
     """
     state = load_state(project_root).with_entry(target, entry)
-    # Re-check the state path is not a symlink before creating the dir or writing,
-    # so the write cannot follow a link outside the project tree either.
+    # Check for a symlink again before the write, so the write cannot follow a link
+    # out of the project tree.
     state_path = _resolve_state_path(project_root)
     state_path.parent.mkdir(parents=True, exist_ok=True)
-    # Write the state file atomically too, so a crash mid-write cannot corrupt it
-    # and make every later apply fail to load it.
+    # A crash during a plain write could corrupt the state file and make every
+    # later apply fail to load it.
     _atomic_write(
         state_path,
         json.dumps(state.to_dict(), indent=2, sort_keys=True) + "\n",

@@ -1,10 +1,4 @@
-"""Element resolution logic extracted from the Domain class.
-
-The ``ElementResolver`` resolves string-based references between domain
-elements (e.g. ``HasMany("Comment")`` → actual ``Comment`` class) and
-assigns aggregate clusters so that entities, events, and commands know
-which aggregate root they belong to.
-"""
+"""Resolve string references between domain elements and assign aggregate clusters."""
 
 from __future__ import annotations
 
@@ -26,24 +20,27 @@ logger = logging.getLogger(__name__)
 
 
 class ElementResolver:
-    """Resolves string references in domain elements and assigns aggregate clusters.
+    """Resolve string references in domain elements and assign aggregate clusters.
 
-    Instantiated once by ``Domain.__init__()`` and called during
-    ``Domain.init()`` to resolve pending references and build the
-    aggregate cluster graph.
+    A string reference such as ``HasMany("Comment")`` resolves to the registered
+    ``Comment`` class. ``Domain.__init__()`` creates one resolver, and
+    ``Domain.init()`` calls it.
+
+    Args:
+        domain: The domain whose elements it resolves.
     """
 
     def __init__(self, domain: Domain) -> None:
         self._domain = domain
 
     def resolve_references(self) -> None:
-        """Resolve pending class references in association fields.
+        """Resolve the domain's pending string references to classes.
 
-        References that cannot be resolved (target not registered) are left
-        in ``_pending_class_resolutions`` so that ``DomainValidator`` can
-        report them with contextual error messages. Only the failed entries
-        stay: one name can be the target of several references, and those
-        that resolved must not be reported.
+        A reference whose target is not registered stays in
+        ``_pending_class_resolutions``, and ``DomainValidator`` reports it with
+        context. Only the failed entries stay, because one name can be the
+        target of several references and the resolved ones must not be
+        reported.
         """
         pending = self._domain._pending_class_resolutions
         for name in list(pending.keys()):
@@ -105,8 +102,6 @@ class ElementResolver:
                                 f"Resolution Type {resolution_type} not supported"
                             )
                 except ConfigurationError:
-                    # Target not found in registry — leave in pending list
-                    # so DomainValidator can report it with context.
                     unresolved.append(entry)
 
             if unresolved:
@@ -118,11 +113,11 @@ class ElementResolver:
         """Resolve a string ``part_of`` against the kinds the element allows.
 
         Each kind is tried on its own, aggregate first. A name shared by an
-        aggregate and an entity or process manager then still resolves to the
-        aggregate, and the search never fails as ambiguous across two kinds.
-        The search moves to the next kind only when no element of the current
-        kind carries the name. A name that is ambiguous within one kind fails
-        instead of quietly binding to an element of a later kind.
+        aggregate and an entity or process manager resolves to the aggregate,
+        and is never ambiguous across two kinds. The search moves to the next
+        kind only when no element of the current kind has the name. A name that
+        is ambiguous within one kind fails, and never binds to an element of a
+        later kind.
         """
         name = cls.meta_.part_of
         *preferred, last = PART_OF_KINDS[cls.element_type]
@@ -139,23 +134,23 @@ class ElementResolver:
         )
 
     def _finalize_aggregate_link(self, cls: Any, aggregate_cls: Any) -> None:
-        """Complete element wiring deferred when ``part_of`` was a string.
+        """Do the registration work that a string ``part_of`` deferred.
 
-        Command and event handler factories derive their ``stream_category``
-        from the associated aggregate, and the event-sourced repository factory
-        checks that the aggregate is event sourced. A database model's fields
-        are checked against its target, and the model is filed under it; that
-        target can be an aggregate, an entity or a projection. When
-        ``part_of`` is given as a string reference, that work is skipped at
-        registration (the target is not yet resolved) and completed here, once
-        the reference points at a real class. Class-reference ``part_of`` is
-        finalized eagerly at registration and never reaches this path.
+        Registration does this work for a class ``part_of``, and skips it for a
+        string until the reference resolves:
+
+        - A command handler derives its ``stream_category`` from the aggregate.
+        - An event handler with no ``stream_category`` of its own takes the
+          aggregate's.
+        - An event-sourced repository checks that the aggregate is event
+          sourced.
+        - A database model's fields are checked against its target, an
+          aggregate, an entity or a projection, and the model is filed under
+          that target.
         """
         element_type = cls.element_type
         if element_type == DomainObjects.COMMAND_HANDLER:
             cls.meta_.stream_category = derive_command_stream_category(aggregate_cls)
-        # Respect an explicitly configured stream_category; only derive
-        # when the handler relied on its aggregate for the value.
         elif (
             element_type == DomainObjects.EVENT_HANDLER
             and cls.meta_.stream_category is None
@@ -168,15 +163,17 @@ class ElementResolver:
             self._domain._file_database_model(cls)
 
     def assign_aggregate_clusters(self) -> None:
-        """Assign aggregate clusters to all relevant elements."""
+        """Set the aggregate cluster of each aggregate, entity, event and command.
+
+        An aggregate or process manager is its own cluster. An entity, event or
+        command gets the root at the end of its ``part_of`` chain.
+        """
         registry = self._domain._domain_registry
 
-        # Assign Aggregates and Process Managers to their own cluster
         for element_type in [DomainObjects.AGGREGATE, DomainObjects.PROCESS_MANAGER]:
             for element in registry._elements[element_type.value].values():
                 element.cls.meta_.aggregate_cluster = element.cls
 
-        # Derive root aggregate for other elements
         for element_type in [
             DomainObjects.ENTITY,
             DomainObjects.EVENT,
@@ -186,7 +183,7 @@ class ElementResolver:
                 element.cls.meta_.aggregate_cluster = _cluster_root(element.cls)
 
     def set_aggregate_cluster_options(self) -> None:
-        """Propagate aggregate-level options (like provider) to child entities."""
+        """Give each entity its cluster's ``database`` when it sets none of its own."""
         registry = self._domain._domain_registry
         for element in registry._elements[DomainObjects.ENTITY.value].values():
             if not hasattr(element.cls.meta_, "database"):
@@ -196,15 +193,15 @@ class ElementResolver:
 
 
 def _cluster_root(cls: Any) -> Any:
-    """Return the aggregate or process manager at the end of ``cls``'s
-    ``part_of`` chain, or ``cls``'s own unset ``part_of`` when it has none.
+    """Return the aggregate or process manager at the end of the ``part_of`` chain.
+
+    Returns ``cls``'s own unset ``part_of`` when it has none.
 
     Raises:
-        ConfigurationError: If the ``part_of`` chain loops back on itself.
+        ConfigurationError: The ``part_of`` chain loops back on itself.
     """
     part_of = cls.meta_.part_of
     if part_of:
-        # Traverse up the graph tree to find the root aggregate
         chain = [cls]
         while not issubclass(part_of, BaseAggregate) and not issubclass(
             part_of, BaseProcessManager

@@ -1,20 +1,7 @@
-"""
-Simple POST endpoint that constructs a command and processes it synchronously.
+"""Place an order through one POST endpoint on an APIRouter.
 
-This example demonstrates:
-- A FastAPI ``APIRouter`` with one POST endpoint
-- Constructing a domain command from the JSON request body
-- Synchronous command processing via
-  ``current_domain.process(command, asynchronous=False)``
-- A plain ``def`` endpoint, which FastAPI runs in its thread pool so the
-  blocking ``process`` call stays off the event loop
-- Returning 201 with the created id
-
-This file holds the router only. Build the app the way the ``create_app``
-factory in ``api_endpoint_complete_router.py`` does: add
-``DomainContextMiddleware`` and ``register_exception_handlers``, and include
-this router. Pass the factory this file's ``domain``, which registers the
-router's commands.
+Build the app the way ``create_app`` in ``api_endpoint_complete_router.py`` does,
+with this file's ``domain`` and ``router``.
 
 Usage, once the app is running:
     # POST /orders with JSON payload
@@ -36,7 +23,7 @@ domain = Domain()
 
 @domain.aggregate
 class Order:
-    """Order aggregate."""
+    """A customer's order."""
 
     order_id: Identifier(identifier=True)
     customer_id: String(required=True)
@@ -45,7 +32,6 @@ class Order:
     placed_at: DateTime()
 
     def place(self, total_amount: D):
-        """Place the order with the given total amount."""
         self.total_amount = total_amount
         self.status = "placed"
         self.placed_at = datetime.now(UTC)
@@ -53,7 +39,7 @@ class Order:
 
 @domain.command(part_of="Order")
 class PlaceOrder:
-    """Command to place a new order."""
+    """A request to place a new order."""
 
     order_id: Identifier(required=True)
     customer_id: String(required=True)
@@ -62,11 +48,10 @@ class PlaceOrder:
 
 @domain.command_handler(part_of=Order)
 class OrderCommandHandler:
-    """Handler that processes the PlaceOrder command."""
+    """Handles the commands that change an Order."""
 
     @handle(PlaceOrder)
     def handle_place_order(self, command: PlaceOrder):
-        """Create a new Order aggregate and persist it."""
         order = Order(
             order_id=command.order_id,
             customer_id=command.customer_id,
@@ -81,12 +66,7 @@ router = APIRouter(prefix="/orders", tags=["orders"])
 
 @router.post("", status_code=201)
 def create_order(payload: dict):
-    """Create a new order.
-
-    A missing or invalid field makes the ``PlaceOrder`` constructor raise
-    ``ValidationError``, which the registered exception handlers turn into a
-    400 with the messages for each field.
-    """
+    """Create a new order."""
     command = PlaceOrder(
         order_id=payload.get("order_id"),
         customer_id=payload.get("customer_id"),

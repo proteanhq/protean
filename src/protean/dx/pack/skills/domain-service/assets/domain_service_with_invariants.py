@@ -1,14 +1,4 @@
-"""
-Domain service with comprehensive pre and post invariants.
-
-This example demonstrates:
-- Multiple @invariant.pre decorators for precondition validation
-- Multiple @invariant.post decorators for postcondition validation
-- Cross-aggregate validation spanning Order and Inventory, changing only
-  the order. The inventory reserves stock later, from the OrderConfirmed
-  event's items (see the add-domain-service-flow skill)
-- Error collection from multiple invariant failures
-- Callable class pattern combined with invariants
+"""Confirm an order with a domain service that checks pre and post invariants.
 
 Usage:
     service = OrderPlacementService(order, inventories)
@@ -44,7 +34,7 @@ class OrderStatus(Enum):
 
 @domain.event(part_of="Order")
 class OrderConfirmed:
-    """Carries the items, so the inventory side can reserve stock for them."""
+    """Raised when an order is confirmed, with the items to reserve."""
 
     order_id: Identifier(required=True)
     items = List(content_type=Dict)
@@ -59,7 +49,6 @@ class Order:
     payment_id: Identifier()
 
     def quantities_by_product(self) -> dict[str, int]:
-        """Total quantity per product, adding up lines for the same product."""
         totals: dict[str, int] = {}
         for item in self.items:
             totals[item.product_id] = totals.get(item.product_id, 0) + item.quantity
@@ -105,9 +94,6 @@ class Inventory:
     quantity: Integer()
     warehouse = ValueObject(Warehouse)
 
-    # The inventory's own command handler calls this, when an event handler
-    # reacting to OrderConfirmed issues it a command. The domain service
-    # never does.
     def reserve_stock(self, quantity: int):
         self.quantity -= quantity
         self.raise_(
@@ -121,18 +107,7 @@ class Inventory:
 
 @domain.domain_service(part_of=[Order, Inventory])
 class OrderPlacementService:
-    """Domain service with pre and post invariants for order placement.
-
-    Pre invariants validate:
-    - Sufficient inventory stock
-    - Valid payment method on the order
-
-    Post invariants validate:
-    - The order is confirmed
-    - The OrderConfirmed event lists every ordered item and its quantity
-
-    The service reads the inventory and changes only the order.
-    """
+    """Confirms an order that has a payment method and stock for every line."""
 
     def __init__(self, order, inventories):
         super().__init__(order, inventories)
@@ -184,7 +159,6 @@ class OrderPlacementService:
         self.order.confirm()
 
 
-# Example usage
 if __name__ == "__main__":
     domain.init(traverse=False)
 
@@ -209,11 +183,8 @@ if __name__ == "__main__":
             warehouse=Warehouse(location="LA", contact="Jane Smith"),
         )
 
-        # Callable with invariants: pre checks -> __call__ -> post checks
         OrderPlacementService(order, [inventory1, inventory2])()
 
-        # The service changed only the order. The inventory is unchanged
-        # until its own command handler reserves the stock.
         print(f"Order status: {order.status}")
         print(f"Items to reserve: {order._events[-1].items}")
         print(f"Inventory 1 quantity: {inventory1.quantity}")

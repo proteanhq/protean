@@ -139,6 +139,8 @@ class AccountNotifier:
 
 ## Quick example: Catch-all ($any) handler
 
+`$any` is a fallback. It runs for an event type that has no `@handle(EventClass)` method on the same handler class. A handler class keeps one `$any` method. When it defines several, Protean keeps only the last one it finds. Typical uses are audit logging, metrics and forwarding events to an external system.
+
 `TaskAuditor` records every event on `Task`'s stream as an `AuditLog` entry. The entry takes the event's id as its identity, so a redelivered event finds its entry and adds nothing:
 
 ```python
@@ -171,7 +173,9 @@ class TaskAuditor:
 
 ## Error handling
 
-Override `handle_error` classmethod for custom error recovery during async processing:
+Override `handle_error` classmethod for custom error recovery during async processing.
+
+The engine calls `handle_error(exc, message)` when a handler method raises while the server processes events. The engine logs the failure, calls `handle_error`, and then moves on to the next message. The default `handle_error` does nothing. Under synchronous event processing, no engine is involved and `handle_error` is not called. The caller receives a `TransactionError`. Its cause is the handler's exception, or an `ExceptionGroup` when several handler methods fail for one event.
 
 ```python
 import logging

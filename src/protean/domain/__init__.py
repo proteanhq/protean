@@ -1,53 +1,4 @@
-"""This module implements the central domain object, along with decorators
-to register Domain Elements.
-
-Architecture
-~~~~~~~~~~~~
-
-The ``Domain`` class is the **composition root** of a Protean application.
-Every domain element (aggregates, entities, commands, events, handlers, etc.)
-is registered with, and orchestrated by, a single ``Domain`` instance.
-
-**Composition over Inheritance**
-
-Rather than packing all logic into a single monolithic class, ``Domain``
-follows the *composition* pattern: cohesive groups of internal behavior are
-extracted into dedicated helper classes that ``Domain`` owns and delegates to.
-This keeps each class focused on a single responsibility (SRP) while
-``Domain`` remains the stable public facade.
-
-Current composed helpers:
-
-* ``CommandProcessor``: Enriches, deduplicates, and dispatches commands
-  to their handlers.  (``command_processor.py``)
-* ``HandlerConfigurator``: Wires ``@handle`` / ``@read`` decorated methods
-  into handler maps for command handlers, event handlers, projectors,
-  process managers, and query handlers.  (``handler_setup.py``)
-* ``InfrastructureManager``: Manages database and outbox lifecycle (setup,
-  truncate, drop).  (``infrastructure.py``)
-* ``QueryProcessor``: Dispatches queries to their registered handlers.
-  (``query_processor.py``)
-* ``ElementResolver``: Resolves string-based references between domain
-  elements and assigns aggregate clusters.  (``resolver.py``)
-* ``TypeManager``: Assigns type strings to events/commands, manages
-  upcaster chains, fact events, and external event registration.
-  (``type_manager.py``)
-* ``DomainValidator``: Validates domain configuration, checks for
-  unresolved references, and warns about missing handlers.
-  (``validation.py``)
-
-Each helper receives a reference to the ``Domain`` instance at construction
-time and accesses the domain's registry, config, and other state through
-that reference.  The ``Domain`` class retains thin delegate methods (e.g.
-``_setup_command_handlers``) so that existing tests and call sites continue
-to work without modification.
-
-Supporting classes (in the same package):
-
-* ``_DomainRegistry``: Element catalog keyed by type and FQN (``registry.py``)
-* ``Config2``: TOML-based configuration with env-var substitution (``config.py``)
-* ``DomainContext``: Thread-local context binding (``context.py``)
-"""
+"""The ``Domain`` class, which registers domain elements and owns their adapters."""
 
 import importlib.util
 import inspect
@@ -199,12 +150,9 @@ from .validation import DomainValidator
 
 logger = logging.getLogger(__name__)
 
-# Field specifiers for ``@dataclass_transform()`` tell type-checkers which
-# callables represent field declarations in class bodies using annotation
-# syntax. mypy requires the ``field_specifiers`` argument to be a tuple
-# literal at each decorator call site (it cannot be a shared module-level
-# name), so the tuple is inlined on every element decorator below rather
-# than referenced through a constant.
+# mypy requires the ``field_specifiers`` of ``@dataclass_transform()`` to be a
+# tuple literal at each decorator. Every element decorator below repeats the
+# tuple, because a module-level constant fails that check.
 
 _T = TypeVar("_T")
 
@@ -215,13 +163,10 @@ _QueryResult = TypeVar("_QueryResult")
 # Binds the projection class passed to ``view_for`` so its reads return it.
 _ProjectionT = TypeVar("_ProjectionT", bound=BaseProjection)
 
-# a singleton sentinel value for parameter defaults
 _sentinel = object()
 
 
 class _Closeable(Protocol):
-    """Structural type for infrastructure adapters that can be closed."""
-
     def close(self) -> None: ...
 
 
@@ -258,85 +203,59 @@ class Domain:
     config_class = Config2
     domain_context_globals_class = _DomainContextGlobals
 
-    #: What environment the app is running in Protean and extensions may
-    #: enable behaviors based on the environment, such as enabling debug
-    #: mode. This maps to the :data:`ENV` config key. This is set by the
-    #: :envvar:`PROTEAN_ENV` environment variable and may not behave as
-    #: expected if set in code.
+    #: Environment the app runs in, from the :data:`ENV` config key. Protean and
+    #: extensions may change behaviour by environment, such as enabling debug
+    #: mode. The :envvar:`PROTEAN_ENV` environment variable sets it. A value set
+    #: in code may not take effect.
     #:
     #: **Do not enable development when deploying in production.**
     #:
     #: Default: ``'development'``
     env = ConfigAttribute("env")
 
-    #: The testing flag.  Set this to ``True`` to enable the test mode of
-    #: Protean extensions (and in the future probably also Protean itself).
-    #: For example this might activate test helpers that have an
-    #: additional runtime cost which should not be enabled by default.
-    #:
-    #: This attribute can also be configured from the config with the
-    #: ``testing`` configuration key.  Defaults to ``False``.
+    #: Test mode flag for Protean extensions, from the ``testing`` config key.
+    #: Test mode can turn on test helpers that cost extra at run time. Defaults
+    #: to ``False``.
     testing = ConfigAttribute("testing")
 
-    #: If a secret key is set, cryptographic components can use this to
-    #: sign cookies and other things. Set this to a complex random value
-    #: when you want to use the secure cookie for instance.
-    #:
-    #: This attribute can also be configured from the config with the
-    #: :data:`secret_key` configuration key. Defaults to ``None``.
+    #: Key that cryptographic components use to sign cookies and other values,
+    #: from the :data:`secret_key` config key. Set it to a long random value to
+    #: use secure cookies. Defaults to ``None``.
     secret_key = ConfigAttribute("secret_key")
 
     def _is_interactive_context(self, filename: str | None) -> bool:
-        """Check if the given filename indicates an interactive context like shell or notebook.
-
-        Args:
-            filename: The code filename to check
-
-        Returns:
-            bool: True if filename indicates interactive context, False otherwise
-        """
         if filename is None:
             return False
         return filename in {"<stdin>", "<ipython-input>", "<string>", "<console>"}
 
     def _guess_caller_path(self) -> str:
-        """Attempts to determine the path of the caller script or module.
+        """Return the folder of the file that called the ``Domain`` constructor.
 
-        Returns the path of the file that called the Domain constructor.
-        Falls back to current working directory if no file path can be determined.
-
-        This handles various execution contexts:
-        - Standard Python scripts
-        - Jupyter/IPython notebooks
-        - REPL/interactive shell
-        - Frozen/PyInstaller applications
+        A frozen PyInstaller app returns its ``_MEIPASS`` folder. An interactive
+        shell, a notebook and a path that cannot be found return the current
+        working directory.
         """
         try:
-            # Get the frame of the caller of the Domain constructor (2 frames up)
+            # Two frames up is the caller of the ``Domain`` constructor.
             frame = sys._getframe(2)
         except ValueError:
             # The call stack is not that deep
             return str(Path.cwd())
         filename = frame.f_code.co_filename
 
-        # Handle special cases
         if self._is_interactive_context(filename):
-            # Interactive shell or Jupyter notebook
             return str(Path.cwd())
 
-        # Handle frozen applications (PyInstaller, etc.)
         if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
-            # PyInstaller creates a temp folder and stores path in _MEIPASS
+            # PyInstaller unpacks the app into a temp folder named by ``_MEIPASS``.
             return str(sys._MEIPASS)
 
-        # Regular Python script
         try:
             return str(Path(filename).resolve().parent)
         # A NUL byte in the filename raises ValueError. A symlink loop raises
         # RuntimeError before Python 3.13. OSError is left out: a deleted working
         # directory raises it here and in Path.cwd() alike, so no fallback works.
         except (TypeError, ValueError, RuntimeError):
-            # Fallback to CWD if unable to determine path
             return str(Path.cwd())
 
     def __init__(
@@ -347,37 +266,27 @@ class Domain:
         identity_function: Callable[..., Any] | None = None,
     ) -> None:
         self.root_path: str
-        # Determine root_path based on resolution priority
         if root_path is None:
-            # Try to get from environment variable
             env_root_path = os.environ.get("DOMAIN_ROOT_PATH")
             if env_root_path:
                 self.root_path = env_root_path
             else:
-                # Auto-detect
                 self.root_path = self._guess_caller_path()
         else:
             self.root_path = root_path
 
-        # Initialize the domain with the name of the module if not provided
-        # Get the stack frame of the caller of the __init__ method
         caller_frame = inspect.stack()[1]
-        # Get the module name from the globals of the frame where the object was instantiated
         self.name = name if name else caller_frame.frame.f_globals["__name__"]
 
-        # Registry for all domain Objects
         self._domain_registry = _DomainRegistry()
 
         # The directory searched for a config file when none was found; the
         # next ``init`` logs it once, after logging is configured.
         self._missing_config_dir: str | None = None
 
-        #: The configuration dictionary as ``Config``.  This behaves
-        #: exactly like a regular dictionary but supports additional methods
-        #: to load a config from files.
+        #: Configuration, a dictionary that can also load config from files.
         self.config: Config2 = self.load_config(config)
 
-        # The function to invoke to generate identity
         self._identity_function = identity_function
 
         # Injectable source of "now" for deadline, lock, and retry-backoff time
@@ -391,30 +300,28 @@ class Domain:
         self.event_store: EventStore = EventStore(self)
         self.brokers: Brokers = Brokers(self)
         self.caches: Caches = Caches(self)
-        # Rebuilt from the registry on every `_initialize`; empty until then.
+        # ``_initialize`` builds the router from the registry on every call. It
+        # is empty until then.
         self._router: MessageRouter = MessageRouter()
 
-        # Cache for holding Model to Entity/Aggregate associations.
-        # Structure mirrors Databases._repositories: keyed by the element's
-        # fully qualified name, then by database type. A model registered
-        # with database_type=None sits under the None key and is the fallback
-        # for any database type.
+        # Database models by element FQN, then by database type, the same keys
+        # as ``Databases._repositories``. A model registered with
+        # ``database_type=None`` is stored under the ``None`` key and serves any
+        # database type.
         self._database_models: dict[str, dict[str | None, type[BaseDatabaseModel]]] = (
             defaultdict(dict)
         )
         self._constructed_models: dict[str, BaseDatabaseModel] = {}
 
-        # Message enricher hooks — callables that add custom metadata to events/commands.
-        # Event enrichers receive (event, aggregate) and return dict[str, Any].
-        # Command enrichers receive (command,) and return dict[str, Any].
-        # Results are merged into metadata.extensions.
+        # Enrichers return a ``dict[str, Any]`` that is merged into
+        # ``metadata.extensions``. An event enricher takes ``(event, aggregate)``,
+        # and a command enricher takes ``(command,)``.
         self._event_enrichers: list[Callable[..., Any]] = []
         self._command_enrichers: list[Callable[..., Any]] = []
         # Aggregate pre-persist enrichers receive (aggregate,) and mutate it
         # in place to stamp cross-cutting lifecycle/audit fields on save.
         self._aggregate_enrichers: list[Callable[..., Any]] = []
 
-        # Composed helpers — see handler_setup.py, validation.py, etc.
         self._command_processor = CommandProcessor(self)
         self._handler_configurator = HandlerConfigurator(self)
         self._infrastructure = InfrastructureManager(self)
@@ -423,12 +330,10 @@ class Domain:
         self._type_manager = TypeManager(self)
         self._validator = DomainValidator(self)
 
-        #: A list of functions that are called when the domain context
-        #: is destroyed.  This is the place to store code that cleans up and
-        #: disconnects from databases, for example.
+        #: Functions that run when the domain context is destroyed, such as
+        #: database disconnects.
         self.teardown_domain_context_functions: list[Callable[..., Any]] = []
 
-        # Placeholder array for resolving classes referenced by domain elements
         self._pending_class_resolutions: defaultdict[str, list[Any]] = defaultdict(list)
 
         # Partition-per-key routing map (ADR-0028): stream_category ->
@@ -446,10 +351,8 @@ class Domain:
         # so a later repository or database model is checked as it registers.
         self._validated = False
 
-        # Lazy-initialized idempotency store
         self._idempotency_store: IdempotencyStore | None = None
 
-        # Lazy-initialized trace emitter for command processing observability
         self._trace_emitter: TraceEmitter | None = None
 
         # Lazy-initialized OpenTelemetry providers (set by init_telemetry)
@@ -457,10 +360,8 @@ class Domain:
         self._otel_meter_provider: Any = None
         self._otel_init_attempted = False
 
-    # ------------------------------------------------------------------
-    # Property proxies for composed helper state (backward compatibility)
-    # ------------------------------------------------------------------
-
+    # Existing tests and call sites still use these private proxies and the
+    # one-line ``_setup_*`` delegates.
     @property
     def _events_and_commands(
         self,
@@ -481,11 +382,11 @@ class Domain:
 
     @property
     def has_outbox(self) -> bool:
-        """Whether the outbox pattern is active.
+        """Whether the outbox is active.
 
-        Derived from ``server.default_subscription_type``: outbox is enabled
-        when subscription type is ``"stream"``.  For backward compatibility,
-        an explicit ``enable_outbox = true`` also activates the outbox.
+        The outbox is active when ``server.default_subscription_type`` is
+        ``"stream"``. An explicit ``enable_outbox = true`` also turns it on, for
+        backward compatibility.
         """
         subscription_type = self.config.get("server", {}).get(
             "default_subscription_type", "event_store"
@@ -495,11 +396,10 @@ class Domain:
 
     @property
     def has_idempotent_consumers(self) -> bool:
-        """Whether any registered projector or subscriber opts into
-        consume-side idempotency.
+        """Whether a registered projector or subscriber sets ``idempotent=True``.
 
-        Gates creation of the per-provider ``ProcessedMessage`` marker table so
-        domains with no ``idempotent=True`` projector or subscriber pay nothing.
+        Protean creates a ``ProcessedMessage`` table in each provider only when
+        this is true.
         """
         return any(
             getattr(record.cls.meta_, "idempotent", False)
@@ -509,11 +409,10 @@ class Domain:
 
     @property
     def idempotency_store(self) -> IdempotencyStore:
-        """Lazily initialize and return the idempotency store.
+        """The store that records command outcomes by idempotency key.
 
-        The store is created on first access using the ``idempotency``
-        section of the domain config. Returns an ``IdempotencyStore``
-        instance (which may be inactive if no Redis URL is configured).
+        Protean creates it on first access, from the ``idempotency`` config
+        section. It is inactive when no Redis URL is configured.
         """
         if self._idempotency_store is None:
             idem_config = self.config.get("idempotency", {})
@@ -526,11 +425,11 @@ class Domain:
 
     @property
     def trace_emitter(self) -> TraceEmitter:
-        """Lazily initialize and return a TraceEmitter for command tracing.
+        """The trace emitter for command processing, created on first access.
 
-        Used by CommandProcessor to emit handler.started/completed/failed
-        traces during synchronous command processing, making commands visible
-        in the Observatory dashboard.
+        Synchronous command processing emits ``handler.started``,
+        ``handler.completed`` and ``handler.failed`` traces through it, so the
+        Observatory dashboard shows those commands.
         """
         if self._trace_emitter is None:
             observatory_config = self.config.get("observatory", {})
@@ -549,11 +448,11 @@ class Domain:
 
     @property
     def tracer(self) -> Any:
-        """Return an OpenTelemetry ``Tracer`` for this domain.
+        """The OpenTelemetry ``Tracer`` for this domain.
 
-        Lazy-initializes the telemetry providers on first access when
-        telemetry is enabled. Returns a no-op tracer when telemetry is
-        disabled or the ``opentelemetry`` packages are not installed.
+        The first access sets up the telemetry providers when telemetry is
+        enabled. It is a no-op tracer when telemetry is disabled or the
+        ``opentelemetry`` packages are not installed.
         """
         if not self._otel_init_attempted:
             init_telemetry(self)
@@ -561,11 +460,11 @@ class Domain:
 
     @property
     def meter(self) -> Any:
-        """Return an OpenTelemetry ``Meter`` for this domain.
+        """The OpenTelemetry ``Meter`` for this domain.
 
-        Lazy-initializes the telemetry providers on first access when
-        telemetry is enabled. Returns a no-op meter when telemetry is
-        disabled or the ``opentelemetry`` packages are not installed.
+        The first access sets up the telemetry providers when telemetry is
+        enabled. It is a no-op meter when telemetry is disabled or the
+        ``opentelemetry`` packages are not installed.
         """
         if not self._otel_init_attempted:
             init_telemetry(self)
@@ -574,31 +473,22 @@ class Domain:
     @property
     @lru_cache
     def camel_case_name(self) -> str:
-        """Return the CamelCase name of the domain.
-
-        The CamelCase name is the name of the domain with the first letter capitalized.
+        """The domain name in CamelCase, with only letters and digits.
 
         Examples:
-
         - `my_domain` -> `MyDomain`
         - `my_domain_1` -> `MyDomain1`
         - `my_domain_1_0` -> `MyDomain10`
         """
-        # Transliterating the name to remove any special characters and camelize
         formatted_string = titleize(transliterate(self.name).replace("-", " "))
-
-        # Eliminate non-alphanumeric characters
         return "".join(filter(str.isalnum, formatted_string))
 
     @property
     @lru_cache
     def normalized_name(self) -> str:
-        """Return the normalized name of the domain.
-
-        The normalized name is the underscored version of the domain name.
+        """The domain name in lowercase, with underscores between words.
 
         Examples:
-
         - `MyDomain` -> `my_domain`
         - `My Domain` -> `my_domain`
         - `My-Domain` -> `my_domain`
@@ -610,24 +500,20 @@ class Domain:
     def _prepare(self, traverse: bool = True, validate: bool = True) -> None:
         """Resolve references, wire handlers, and optionally validate.
 
-        This is the shared preparation sequence used by both [`init`][protean.domain.Domain.init]
-        (which validates fail-fast and initializes adapters) and `check`
-        (which skips fail-fast validation and uses ``validate_all()`` instead).
+        [`init`][protean.domain.Domain.init] and `check` share these steps.
+        `check` passes ``validate=False`` and runs ``validate_all()`` itself.
 
         Args:
-            traverse: Whether to auto-discover domain elements from files.
+            traverse: Whether to import domain elements from the domain's files.
             validate: Whether to run fail-fast validation at the end.
-                Set to ``False`` when the caller will run ``validate_all()``
-                separately (e.g. `check`).
         """
         if traverse is True:
             self._traverse()
 
-        # Resolve all pending references
         self._resolve_references()
 
-        # Fail fast if any references remain unresolved — later steps
-        # (e.g. _assign_aggregate_clusters) assume resolved classes.
+        # Later steps, such as ``_assign_aggregate_clusters``, need resolved
+        # classes.
         self._check_for_unresolved_references()
 
         # A repository registered before its aggregate was marked event
@@ -635,50 +521,35 @@ class Domain:
         # was unchecked until it resolved above.
         self._check_repositories_are_state_based()
 
-        # Assign Aggregate Clusters
         self._assign_aggregate_clusters()
 
-        # Set Aggregate Cluster Options
         self._set_aggregate_cluster_options()
 
-        # Generate Fact Event Classes
         self._generate_fact_event_classes()
 
-        # Generate and set event/command `__type__` value
         self._set_and_record_event_and_command_type()
 
-        # Build the runtime upcaster chain (used during deserialization).
-        # Gated on `validate` so check() (validate=False) skips the runtime
-        # build; check() instead validates a throwaway chain via
-        # DomainValidator.validate_all(), reporting a malformed chain as a
-        # structured error rather than crashing.
+        # ``check()`` builds a throwaway chain in ``validate_all()`` instead, so
+        # it reports a malformed chain as an error and does not crash.
         if validate:
             self._build_upcaster_chains()
 
-        # Parse and setup handler methods in Command Handlers
         self._setup_command_handlers()
 
-        # Parse and setup handler methods in Event Handlers
         self._setup_event_handlers()
 
-        # Parse and setup handler methods in Projectors
         self._setup_projectors()
 
-        # Parse and setup handler methods in Process Managers
         self._setup_process_managers()
 
-        # Generate and set query `__type__` value
         self._set_query_type()
 
-        # Parse and setup handler methods in Query Handlers
         self._setup_query_handlers()
 
-        # Validate sequential_by handlers and build the partition-key map
-        # (field existence + one-key-per-category). Broker-capability gating is
-        # deferred to init() where adapters are live.
+        # The broker capability check waits for ``init()``, where brokers are
+        # live.
         self._handler_configurator.validate_sequential_by()
 
-        # Run fail-fast validations (skipped by check())
         if validate:
             self._validate_domain()
 
@@ -699,7 +570,7 @@ class Domain:
         self._init(traverse)
 
     def _init(self, traverse: bool = True, *, connect: bool = True) -> None:
-        """Run ``init``; with ``connect=False``, open no database connection.
+        """Run ``init``, and with ``connect=False`` open no database connection.
 
         A command that only renders SQL uses ``connect=False``, so it works
         while the database is unreachable.
@@ -717,34 +588,34 @@ class Domain:
         self._prepare(traverse=traverse)
         self._validated = True
 
-        # Initialize adapters after loading domain
         self._initialize(connect=connect)
 
-        # An identity a SQL column cannot hold (an integer under the uuid
-        # strategy overflows every SQL integer column) would only fail on the
-        # first save; needs live providers, so it runs after _initialize().
+        # An identity a SQL column cannot hold would otherwise fail only on the
+        # first save. An integer under the uuid strategy overflows every SQL
+        # integer column. The check needs live providers, so it runs after
+        # ``_initialize()``.
         self.databases.validate_identity_capacity()
 
-        # Gate sequential_by handlers on broker STREAM_PARTITIONING support
-        # (ADR-0028); needs live brokers, so it runs after _initialize().
+        # The ``STREAM_PARTITIONING`` check (ADR-0028) needs live brokers, so it
+        # runs after ``_initialize()``.
         self._handler_configurator.validate_sequential_by_capabilities()
 
-        # Initialize outbox DAOs for all providers
         if self.has_outbox:
             self._initialize_outbox()
 
-        # Initialize consume-side idempotency markers when any projector or
-        # subscriber opts in
         if self.has_idempotent_consumers:
             self._validate_idempotent_subscriber_providers()
             self._initialize_processed_messages()
 
     def _validate_idempotent_subscriber_providers(self) -> None:
-        """Raise ``ConfigurationError`` when an ``idempotent=True`` subscriber
-        names a provider that cannot store its delivery marker.
+        """Raise when an ``idempotent=True`` subscriber's provider cannot store markers.
 
-        Markers live only in configured, managed providers. Running such a
-        subscriber without deduplication would ignore its explicit opt-in.
+        Only a configured, managed provider stores markers. ``init`` raises
+        instead of running the subscriber without the deduplication it asked
+        for.
+
+        Raises:
+            ConfigurationError: If the provider is not configured or not managed.
         """
         providers = self.databases._databases or {}
         for record in self.registry.subscribers.values():
@@ -765,15 +636,11 @@ class Domain:
                 )
 
     def _auto_configure_logging(self) -> None:
-        """Auto-configure logging during ``Domain.init()``.
+        """Configure logging for ``Domain.init()`` unless the user has.
 
-        Guardrails:
-
-        - **Escape hatch:** If ``PROTEAN_NO_AUTO_LOGGING=1`` is set, skip entirely.
-        - **Idempotency:** If the root logger already has handlers, skip.
-          The user has already configured logging.
-        - **Non-fatal:** Any exception is caught and reported to stderr so that
-          ``Domain.init()`` never fails due to logging misconfiguration.
+        Skips when ``PROTEAN_NO_AUTO_LOGGING`` is ``1`` or ``true``, and when the
+        root logger already has handlers. Reports any exception to stderr, so
+        ``Domain.init()`` never fails on logging setup.
         """
         try:
             if os.environ.get("PROTEAN_NO_AUTO_LOGGING", "").lower() in (
@@ -792,7 +659,6 @@ class Domain:
 
             self.configure_logging()
         except Exception as exc:  # noqa: BLE001 - logging is broken, so warn on stderr
-            # Degrade gracefully — never let logging setup break Domain.init()
             print(
                 f"Warning: auto-configuration of logging failed: {exc}",
                 file=sys.stderr,
@@ -853,7 +719,6 @@ class Domain:
 
         self._prepare(traverse=traverse, validate=False)
 
-        # Run the collect-all validator (does not raise)
         self._validator.validate_all()
 
         errors = self._validator.errors
@@ -868,7 +733,6 @@ class Domain:
         if lint_error:
             raise ConfigurationError(lint_error)
 
-        # Build IR for additional diagnostics only if no fatal errors
         if not errors:
             try:
                 ir = self.to_ir()
@@ -918,28 +782,19 @@ class Domain:
         }
 
     def _root_dir(self) -> Path:
-        """The directory ``_traverse`` walks: ``root_path`` itself, or its
-        parent when ``root_path`` is a file (e.g. from ``__file__``)."""
         root_path = Path(self.root_path)
         return root_path.parent if root_path.is_file() else root_path
 
     def _traverse(self) -> None:
         root_dir = self._root_dir()
 
-        # Parent Directory of the directory containing the domain file
-        #
-        #   We need this to decipher paths from the root. For example,
-        #   say the domain file is in a directory called `test13`, and
-        #   we are traversing a subdirectory `auth` inside `test13`.
-        #   We need to resolve the module for files in the `auth` directory
-        #   as `test13.auth`.
-        #
-        # This makes relative imports possible
+        # Module names start at the domain folder's name, so relative imports
+        # work. Protean loads a file in subfolder ``auth`` of domain folder
+        # ``test13`` as module ``test13.auth``.
         system_folder_path = pathlib.Path(root_dir).parent
 
         logger.debug(f"Loading domain from {root_dir}...")
 
-        # Traverse directories one by one
         for directory in _directories_to_traverse(root_dir):
             for filename in sorted(os.listdir(directory)):
                 package_path = directory[len(str(system_folder_path)) + 1 :]
@@ -955,14 +810,14 @@ class Domain:
                     logger.debug(f"Loaded {filename}")
 
     def _is_domain_file(self, file_path: str) -> bool:
-        """Check if this is the domain file itself, to avoid self-import.
+        """Return whether a frame on the call stack runs code from ``file_path``.
 
-        This replaces the direct path comparison that was used before.
+        The domain file is such a file. ``_traverse`` skips it, so it never
+        imports the file a second time.
         """
         if not Path(file_path).is_file():
             return False
 
-        # Get the frame where the Domain was instantiated
         frame: FrameType | None = sys._getframe(0)
         while frame:
             if frame.f_code.co_filename == file_path:
@@ -972,7 +827,7 @@ class Domain:
         return False
 
     def _initialize(self, connect: bool = True) -> None:
-        """Initialize domain dependencies and adapters.
+        """Initialize the adapters and build the message router.
 
         With ``connect=False``, the database providers are created without
         the connection check.
@@ -981,17 +836,17 @@ class Domain:
         self.caches._initialize()
         self.brokers._initialize()
         self.event_store._initialize()
-        # A fresh router on every init, so a re-init never keeps stale routes.
+        # A new router on every init, so a re-init never keeps stale routes.
         self._router = MessageRouter(self.registry)
 
     def close(self) -> None:
-        """Close all domain infrastructure connections and release resources.
+        """Close the domain's adapter connections and release their resources.
 
-        Shuts down adapters in reverse initialization order so that
-        dependents close before their dependencies.
-        Repeated calls delegate to the underlying adapters; each registry
-        guards against double-close but behavior depends on individual
-        adapter implementations.
+        Closes the adapters in reverse initialization order, so dependents close
+        before their dependencies. A failure to close one adapter is logged, and
+        the rest still close. A repeated call reaches the adapters again. Each
+        registry guards against a double close, and the outcome then depends on
+        the adapter.
         """
         logger.info("Closing domain infrastructure...")
 
@@ -1020,7 +875,6 @@ class Domain:
             self._missing_config_dir = None if found else self.root_path
             config_obj = Config2.load_from_path(self.root_path)
 
-        # Load Constants
         if "custom" in config_obj:
             for constant, value in config_obj["custom"].items():
                 setattr(self, constant, value)
@@ -1028,11 +882,10 @@ class Domain:
         return config_obj
 
     def domain_context(self, **kwargs: Any) -> DomainContext:
-        """Create a ``DomainContext``. Use as a ``with``
-        block to push the context, which will make ``current_domain``
-        point at this domain.
+        """Return a ``DomainContext`` for this domain.
 
-        ::
+        A ``with`` block pushes the context, so ``current_domain`` points at
+        this domain::
 
             with domain.domain_context():
                 init_db()
@@ -1058,13 +911,10 @@ class Domain:
         return f
 
     def do_teardown_domain_context(self, exc: Any = _sentinel) -> None:
-        """Called right before the domain context is popped.
+        """Call each ``teardown_domain_context`` function, last registered first.
 
-        This calls all functions decorated with
-        ``teardown_domain_context``.
-
-        This is called by
-        ``DomainContext.pop()``.
+        ``DomainContext.pop()`` calls this just before the context leaves the
+        stack. ``exc`` defaults to the exception being handled, or ``None``.
         """
         if exc is _sentinel:
             exc = sys.exc_info()[1]
@@ -1078,9 +928,11 @@ class Domain:
     @property
     @lru_cache
     def registry(self) -> _DomainRegistry:
+        """The registry of the domain's elements."""
         return self._domain_registry
 
     def factory_for(self, domain_object_type: DomainObjects) -> Callable[..., Any]:
+        """Return the factory that builds elements of ``domain_object_type``."""
         factories: dict[str, Callable[..., Any]] = {
             DomainObjects.AGGREGATE.value: aggregate_factory,
             DomainObjects.APPLICATION_SERVICE.value: application_service_factory,
@@ -1140,24 +992,11 @@ class Domain:
         auto_generated: bool = False,
         **opts: Any,
     ) -> type[_T]:
-        """Register class into the domain"""
-        # Check if `element_cls` is already a subclass of the Element Type
-        #   which would be the case in an explicit declaration like `class Account(BaseEntity):`
-        #
-        # We will need to construct a class derived from the right base class
-        #   if the Element was specified through annotation, like so:
-        #
-        #  ```
-        #       @Entity
-        #       class Account:
-        #  ```
-
+        """Build an element class from ``element_cls`` and register it."""
         factory = self.factory_for(element_type)
-        # The factory returns the enriched, registered element class. It is
-        # genuinely untyped (Any) — the concrete class carries framework
-        # attributes (``meta_``, ``element_type``) injected at registration
-        # that are not visible on the bare ``type[_T]`` type parameter, so we
-        # treat it as Any internally and re-narrow to ``type[_T]`` at return.
+        # ``type[_T]`` does not show the attributes the factory adds, such as
+        # ``meta_`` and ``element_type``. ``new_cls`` is ``Any`` until the
+        # return narrows it.
         new_cls: Any = factory(element_cls, self, **opts)
 
         if self._validated and element_type in (
@@ -1172,16 +1011,11 @@ class Domain:
         ):
             self._file_database_model(new_cls)
 
-        # Register element with domain
         self._domain_registry.register_element(new_cls, internal, auto_generated)
 
-        # Resolve or record elements to be resolved
-
-        # 1. Associations
         if has_fields(new_cls):
             _record_pending_field_resolutions(self._pending_class_resolutions, new_cls)
 
-        # 2. Meta Linkages
         _record_pending_meta_resolutions(
             self._pending_class_resolutions, element_type, new_cls
         )
@@ -1189,7 +1023,6 @@ class Domain:
         return cast("type[_T]", new_cls)
 
     def _resolve_references(self) -> None:
-        """Resolve pending class references in association fields."""
         self._resolver.resolve_references()
 
     def _check_repositories_are_state_based(self) -> None:
@@ -1207,23 +1040,18 @@ class Domain:
         internal: bool = False,
         **kwargs: Any,
     ) -> type[_T] | Callable[[type[_T]], type[_T]]:
-        """Returns the registered class after decorating it and recording its presence in the domain"""
-
         def wrap(cls: type[_T]) -> type[_T]:
             return self._register_element(element_type, cls, internal, **kwargs)
 
-        # See if we're being called as @Entity or @Entity().
         if _cls is None:
-            # We're called with parens.
             return wrap
 
-        # We're called as @dataclass without parens.
         return wrap(_cls)
 
     def register_database_model(
         self, database_model_cls: type[_T], internal: bool = False, **kwargs: Any
     ) -> type[_T]:
-        """Register a model class"""
+        """Register a database model class, with ``kwargs`` as options."""
         return self._register_element(
             DomainObjects.DATABASE_MODEL, database_model_cls, internal, **kwargs
         )
@@ -1237,11 +1065,8 @@ class Domain:
     ) -> Any:
         """Register an element with the domain.
 
-        Returns the fully-formed domain element, subclassed and associated with
-        all traits necessary for its element type.
+        Returns the element class built from ``element_cls`` for its element type.
         """
-
-        # Reject unknown Domain Elements, identified by the absence of `element_type` class var
         if getattr(element_cls, "element_type", None) not in list(DomainObjects):
             raise NotSupportedError(
                 f"Element `{element_cls.__name__}` is not a valid element class",
@@ -1256,16 +1081,19 @@ class Domain:
     def fetch_element_cls_from_registry(
         self, element: str, element_types: tuple[DomainObjects, ...]
     ) -> "type[Element]":
-        """Util Method to fetch an Element's class from its name"""
+        """Return the class of the element named ``element``.
+
+        ``element`` is a class name or a fully qualified name.
+
+        Raises:
+            ConfigurationError: If no element of ``element_types`` has that name.
+        """
         try:
-            # Try fetching by class name
             element_cls: type[Element] = self._get_element_by_name(
                 element_types, element
             ).cls
             return element_cls
         except ConfigurationError:
-            # Try fetching by fully qualified class name. This raises
-            # ConfigurationError when the element has not been registered.
             fq_element_cls: type[Element] = self._get_element_by_fully_qualified_name(
                 element_types, element
             ).cls
@@ -1274,12 +1102,16 @@ class Domain:
     def _get_element_by_name(
         self, element_types: tuple[DomainObjects, ...], element_name: str
     ) -> DomainRecord:
-        """Fetch Domain record with the provided Element name"""
+        """Return the record of the one element named ``element_name``.
+
+        Raises:
+            ConfigurationError: If no element of ``element_types`` has that name,
+                or more than one has.
+        """
         try:
             elements = self._domain_registry._elements_by_name[element_name]
             allowed_types = [o.value for o in element_types]
 
-            # Collect all elements matching the requested type(s)
             matching = [e for e in elements if e.class_type in allowed_types]
 
             if len(matching) == 1:
@@ -1317,7 +1149,6 @@ class Domain:
     def _get_element_by_fully_qualified_name(
         self, element_types: tuple[DomainObjects, ...], element_fq_name: str
     ) -> DomainRecord:
-        """Fetch Domain record with the Fully Qualified Element name"""
         for element_type in element_types:
             if element_fq_name in self._domain_registry._elements[element_type.value]:
                 return self._domain_registry._elements[element_type.value][
@@ -1334,7 +1165,6 @@ class Domain:
     def _get_element_by_class(
         self, element_types: tuple[DomainObjects, ...], element_cls: type
     ) -> DomainRecord:
-        """Fetch Domain record with Element class details"""
         element_qualname = fqn(element_cls)
         return self._get_element_by_fully_qualified_name(
             element_types, element_qualname
@@ -1354,11 +1184,9 @@ class Domain:
         self._validator.check_unresolved_references()
 
     def _validate_domain(self) -> None:
-        """Validate the domain for correctness, called just before activation."""
         self._validator.validate()
 
     def _assign_aggregate_clusters(self) -> None:
-        """Assign Aggregate Clusters to all relevant elements."""
         self._resolver.assign_aggregate_clusters()
 
     def _set_aggregate_cluster_options(self) -> None:
@@ -1398,27 +1226,17 @@ class Domain:
         self._handler_configurator.set_query_type()
 
     def _setup_query_handlers(self) -> None:
-        """Build the handler map for all registered query handlers."""
         self._handler_configurator.setup_query_handlers()
 
     def _generate_fact_event_classes(self) -> None:
         self._type_manager.generate_fact_event_classes()
 
-    # ------------------------------------------------------------------
-    # IR Generation
-    # ------------------------------------------------------------------
-
     def to_ir(self) -> dict[str, Any]:
-        """Build and return the Intermediate Representation for this domain.
+        """Return the Intermediate Representation (IR) of this domain.
 
-        The domain must be initialised (``init()`` called) before invoking
-        this method.
+        Call ``init()`` first.
         """
         return IRBuilder(self).build()
-
-    ######################
-    # Element Decorators #
-    ######################
 
     # An ``@overload`` stub's ``...`` body is for type checkers and never runs,
     # so the stubs that coverage would report as missed carry ``pragma: no cover``.
@@ -1453,6 +1271,7 @@ class Domain:
     def aggregate(
         self, _cls: type[_T] | None = None, **kwargs: Any
     ) -> type[_T] | Callable[[type[_T]], type[_T]]:
+        """Register the class as an aggregate, with ``kwargs`` as options."""
         return self._domain_element(
             DomainObjects.AGGREGATE,
             _cls=_cls,
@@ -1490,6 +1309,7 @@ class Domain:
     def application_service(
         self, _cls: type[_T] | None = None, **kwargs: Any
     ) -> type[_T] | Callable[[type[_T]], type[_T]]:
+        """Register the class as an application service, with ``kwargs`` as options."""
         return self._domain_element(
             DomainObjects.APPLICATION_SERVICE,
             _cls=_cls,
@@ -1527,6 +1347,7 @@ class Domain:
     def command(
         self, _cls: type[_T] | None = None, **kwargs: Any
     ) -> type[_T] | Callable[[type[_T]], type[_T]]:
+        """Register the class as a command, with ``kwargs`` as options."""
         return self._domain_element(
             DomainObjects.COMMAND,
             _cls=_cls,
@@ -1564,6 +1385,7 @@ class Domain:
     def command_handler(
         self, _cls: type[_T] | None = None, **kwargs: Any
     ) -> type[_T] | Callable[[type[_T]], type[_T]]:
+        """Register the class as a command handler, with ``kwargs`` as options."""
         return self._domain_element(DomainObjects.COMMAND_HANDLER, _cls=_cls, **kwargs)
 
     @overload
@@ -1595,6 +1417,7 @@ class Domain:
     def event(
         self, _cls: type[_T] | None = None, **kwargs: Any
     ) -> type[_T] | Callable[[type[_T]], type[_T]]:
+        """Register the class as an event, with ``kwargs`` as options."""
         return self._domain_element(
             DomainObjects.EVENT,
             _cls=_cls,
@@ -1632,6 +1455,7 @@ class Domain:
     def event_handler(
         self, _cls: type[_T] | None = None, **kwargs: Any
     ) -> type[_T] | Callable[[type[_T]], type[_T]]:
+        """Register the class as an event handler, with ``kwargs`` as options."""
         return self._domain_element(
             DomainObjects.EVENT_HANDLER,
             _cls=_cls,
@@ -1669,6 +1493,7 @@ class Domain:
     def domain_service(
         self, _cls: type[_T] | None = None, **kwargs: Any
     ) -> type[_T] | Callable[[type[_T]], type[_T]]:
+        """Register the class as a domain service, with ``kwargs`` as options."""
         return self._domain_element(
             DomainObjects.DOMAIN_SERVICE,
             _cls=_cls,
@@ -1704,6 +1529,7 @@ class Domain:
     def entity(
         self, _cls: type[_T] | None = None, **kwargs: Any
     ) -> type[_T] | Callable[[type[_T]], type[_T]]:
+        """Register the class as an entity, with ``kwargs`` as options."""
         return self._domain_element(DomainObjects.ENTITY, _cls=_cls, **kwargs)
 
     @overload
@@ -1737,6 +1563,7 @@ class Domain:
     def database_model(
         self, _cls: type[_T] | None = None, **kwargs: Any
     ) -> type[_T] | Callable[[type[_T]], type[_T]]:
+        """Register the class as a database model, with ``kwargs`` as options."""
         return self._domain_element(DomainObjects.DATABASE_MODEL, _cls=_cls, **kwargs)
 
     @overload
@@ -1770,6 +1597,7 @@ class Domain:
     def repository(
         self, _cls: type[_T] | None = None, **kwargs: Any
     ) -> type[_T] | Callable[[type[_T]], type[_T]]:
+        """Register the class as a repository, with ``kwargs`` as options."""
         return self._domain_element(DomainObjects.REPOSITORY, _cls=_cls, **kwargs)
 
     @overload
@@ -1803,6 +1631,7 @@ class Domain:
     def subscriber(
         self, _cls: type[_T] | None = None, **kwargs: Any
     ) -> type[_T] | Callable[[type[_T]], type[_T]]:
+        """Register the class as a subscriber, with ``kwargs`` as options."""
         return self._domain_element(
             DomainObjects.SUBSCRIBER,
             _cls=_cls,
@@ -1840,6 +1669,7 @@ class Domain:
     def value_object(
         self, _cls: type[_T] | None = None, **kwargs: Any
     ) -> type[_T] | Callable[[type[_T]], type[_T]]:
+        """Register the class as a value object, with ``kwargs`` as options."""
         return self._domain_element(
             DomainObjects.VALUE_OBJECT,
             _cls=_cls,
@@ -1877,6 +1707,7 @@ class Domain:
     def projection(
         self, _cls: type[_T] | None = None, **kwargs: Any
     ) -> type[_T] | Callable[[type[_T]], type[_T]]:
+        """Register the class as a projection, with ``kwargs`` as options."""
         return self._domain_element(
             DomainObjects.PROJECTION,
             _cls=_cls,
@@ -1914,6 +1745,7 @@ class Domain:
     def projector(
         self, _cls: type[_T] | None = None, **kwargs: Any
     ) -> type[_T] | Callable[[type[_T]], type[_T]]:
+        """Register the class as a projector, with ``kwargs`` as options."""
         return self._domain_element(
             DomainObjects.PROJECTOR,
             _cls=_cls,
@@ -1949,6 +1781,7 @@ class Domain:
     def query(
         self, _cls: type[_T] | None = None, **kwargs: Any
     ) -> type[_T] | Callable[[type[_T]], type[_T]]:
+        """Register the class as a query, with ``kwargs`` as options."""
         return self._domain_element(
             DomainObjects.QUERY,
             _cls=_cls,
@@ -1986,6 +1819,7 @@ class Domain:
     def query_handler(
         self, _cls: type[_T] | None = None, **kwargs: Any
     ) -> type[_T] | Callable[[type[_T]], type[_T]]:
+        """Register the class as a query handler, with ``kwargs`` as options."""
         return self._domain_element(
             DomainObjects.QUERY_HANDLER,
             _cls=_cls,
@@ -2023,15 +1857,13 @@ class Domain:
     def process_manager(
         self, _cls: type[_T] | None = None, **kwargs: Any
     ) -> type[_T] | Callable[[type[_T]], type[_T]]:
+        """Register the class as a process manager, with ``kwargs`` as options."""
         return self._domain_element(
             DomainObjects.PROCESS_MANAGER,
             _cls=_cls,
             **kwargs,
         )
 
-    ##############
-    # Upcasters  #
-    ##############
     @overload
     def upcaster(
         self, _cls: type[_T], **kwargs: Any
@@ -2045,16 +1877,19 @@ class Domain:
         _cls: type[_T] | None = None,
         **kwargs: Any,
     ) -> type[_T] | Callable[[type[_T]], type[_T]]:
-        """Register an event upcaster with the domain.
+        """Register the class as an event upcaster.
 
-        Upcasters transform raw event payloads from an old schema version to
-        a newer one.  They are applied lazily during deserialization so that
+        An upcaster turns a raw event payload of an old schema version into a
+        newer one. Protean applies it lazily, during deserialization, so
         ``@apply`` handlers and event handlers always see the current schema.
 
-        Keyword Args:
-            event_type (type): The event class this upcaster targets (current version).
-            from_version (int): Source version number (e.g. ``1``).
-            to_version (int): Target version number (e.g. ``2``).
+        Args:
+            **kwargs: Upcaster options.
+
+                - ``event_type``: event class the upcaster targets, at its current
+                  version.
+                - ``from_version``: source version number, such as ``1``.
+                - ``to_version``: target version number, such as ``2``.
 
         Example::
 
@@ -2070,22 +1905,18 @@ class Domain:
             **kwargs,
         )
 
-    ########################
-    # Message Enrichment  #
-    ########################
     def register_event_enricher(self, fn: Callable[..., Any]) -> None:
-        """Register a callable that enriches every event's metadata.
+        """Register a callable that adds metadata to every event.
 
-        The enricher is called during `raise_`
-        with ``(event, aggregate)`` and must return a ``dict[str, Any]``
-        whose entries are merged into ``metadata.extensions``.
+        `raise_` calls the enricher with ``(event, aggregate)``. The enricher
+        returns a ``dict[str, Any]``, which is merged into ``metadata.extensions``.
 
-        Enrichers execute in registration order (FIFO).  Later enrichers
-        can overwrite keys set by earlier ones.  If an enricher raises an
-        exception it propagates and the event is not appended.
+        Enrichers run in registration order, and a later enricher can overwrite
+        a key an earlier one set. An exception from an enricher propagates, and
+        the event is not appended.
 
         Args:
-            fn: A callable with signature ``(event, aggregate) -> dict[str, Any]``.
+            fn: Callable with signature ``(event, aggregate) -> dict[str, Any]``.
 
         Example::
 
@@ -2120,18 +1951,17 @@ class Domain:
         return decorator
 
     def register_command_enricher(self, fn: Callable[..., Any]) -> None:
-        """Register a callable that enriches every command's metadata.
+        """Register a callable that adds metadata to every command.
 
-        The enricher is called during `process` with ``(command,)``
-        and must return a ``dict[str, Any]`` whose entries are merged into
-        ``metadata.extensions``.
+        `process` calls the enricher with ``(command,)``. The enricher returns a
+        ``dict[str, Any]``, which is merged into ``metadata.extensions``.
 
-        Enrichers execute in registration order (FIFO).  Later enrichers
-        can overwrite keys set by earlier ones.  If an enricher raises an
-        exception it propagates and the command is not processed.
+        Enrichers run in registration order, and a later enricher can overwrite
+        a key an earlier one set. An exception from an enricher propagates, and
+        the command is not processed.
 
         Args:
-            fn: A callable with signature ``(command,) -> dict[str, Any]``.
+            fn: Callable with signature ``(command,) -> dict[str, Any]``.
 
         Example::
 
@@ -2166,16 +1996,15 @@ class Domain:
         return decorator
 
     def register_aggregate_enricher(self, fn: Callable[..., Any]) -> None:
-        """Register a callable that stamps fields on an aggregate just before
-        it is saved.
+        """Register a callable that sets fields on an aggregate just before a save.
 
         The enricher receives the aggregate and changes it in place. Its return
-        value is ignored. It runs inside the domain context on every create and
-        update through a repository, and for each row that ``query.update()``
-        saves, so it can read the acting user from ``g``. It does not run for
-        event-sourced aggregates, for a save that passes ``apply_hooks=False``,
-        or for the framework's internal aggregates (outbox rows and
-        processed-message records).
+        value is ignored. It runs inside the domain context, so it can read the
+        acting user from ``g``. It runs on every create and update through a
+        repository. It also runs for each row that ``query.update()`` saves. It
+        does not run for event-sourced aggregates, for a save that passes
+        ``apply_hooks=False``, or for the framework's internal aggregates
+        (outbox rows and processed-message records).
 
         Enrichers run in registration order. If one raises, the exception
         propagates and the save is aborted. On an update, the version is
@@ -2186,7 +2015,7 @@ class Domain:
         own methods.
 
         Args:
-            fn: A callable with signature ``(aggregate) -> None``.
+            fn: Callable with signature ``(aggregate) -> None``.
 
         Example::
 
@@ -2222,9 +2051,6 @@ class Domain:
 
         return decorator
 
-    #####################
-    # Handling Commands #
-    #####################
     def _enrich_command(
         self,
         command: BaseCommand,
@@ -2258,18 +2084,20 @@ class Domain:
         or when the ``command_processing`` config is ``"sync"``. Otherwise the
         engine handles it later.
 
-        When ``command_processing`` is ``"sync"`` and ``asynchronous`` is
-        ``True``, a call inside an active unit of work (a handler, a
-        ``@use_case`` method, a ``with UnitOfWork():`` block or an explicit
-        ``UnitOfWork.start()``) defers the command. It is stored at once and
-        handled after the caller's unit of work commits, in its own unit of
-        work. A failure while it runs, such as a deadline that passed before
-        the commit, makes the caller's commit raise ``TransactionError``. A
-        rollback of the caller means the command never runs. The memory and
-        Message DB stores, and a SQL store on its own database, write outside
-        the unit of work, so the command stays stored and unhandled. A SQL
-        store that shares the ``default`` database writes inside it, so the
-        rollback discards the command too.
+        With ``command_processing`` set to ``"sync"``, Protean defers an
+        asynchronous command that a caller processes inside an active unit of
+        work. A handler, a ``@use_case`` method, a ``with UnitOfWork():`` block
+        and an explicit ``UnitOfWork.start()`` each run in a unit of work.
+        Protean stores a deferred command at once. It handles the command in a
+        unit of work of its own, after the caller's unit of work commits. When
+        the deferred command fails, the caller's commit raises
+        ``TransactionError``. A deadline that passed before the commit is one
+        such failure. When the caller rolls back, the command never runs. The
+        memory and Message DB stores write outside the unit of work, and so
+        does a SQL store on its own database. With those stores, the command
+        stays stored and unhandled. A SQL store that shares the ``default``
+        database writes inside the unit of work. The rollback then discards the
+        command too.
 
         Args:
             command: Instance of a ``@domain.command``-decorated class.
@@ -2298,8 +2126,6 @@ class Domain:
             of work commits.
 
         Raises:
-            IncorrectUsageError: If the command is not registered with the
-                domain, or if both ``deadline`` and ``timeout`` are given.
             DuplicateCommandError: If ``raise_on_duplicate`` is ``True`` and the
                 idempotency key was already processed.
             CommandExpiredError: If the deadline has passed when a synchronous
@@ -2317,42 +2143,24 @@ class Domain:
         )
 
     def command_handler_for(self, command: Any) -> type[BaseCommandHandler] | None:
-        """Return Command Handler for a specific command."""
+        """Return the handler class registered for ``command``, or ``None``."""
         return self._command_processor.handler_for(command)
 
-    ###################
-    # Handling Events #
-    ###################
     def handlers_for(self, event: Any) -> set[Any]:
-        """Return Event Handlers listening to a specific event
-
-        Args:
-            event: Event to be consumed (instance of a ``@domain.event``-decorated class)
-
-        Returns:
-            List[BaseEventHandler]: Event Handlers that have registered to consume the event
-        """
+        """Return the event handlers registered for ``event``."""
         return self._router.handlers_for(event)
 
-    ############################
-    # Projector Functionality  #
-    ############################
     def projectors_for(self, projection_cls: type[BaseProjection]) -> set[Any]:
-        """Return Projectors listening to a specific projection
-
-        Args:
-            projection_cls (type[BaseProjection]): Projection to be consumed
-
-        Returns:
-            List[BaseProjector]: Projectors that have registered to consume the projection
-        """
+        """Return the projectors registered for ``projection_cls``."""
         return self._router.projectors_for(projection_cls)
 
-    ############################
-    # Repository Functionality #
-    ############################
-
     def repository_for(self, element_cls: Any) -> BaseRepository:
+        """Return the repository for ``element_cls``.
+
+        An event-sourced aggregate gets an event-sourced repository. A
+        cache-backed projection has no repository. Use ``cache_for()`` to write
+        it and ``view_for()`` to read it.
+        """
         if isinstance(element_cls, str):
             raise IncorrectUsageError(
                 f"Element {element_cls} is not registered in domain {self.name}",
@@ -2365,17 +2173,16 @@ class Domain:
             element_cls.element_type == DomainObjects.AGGREGATE
             and element_cls.meta_.is_event_sourced
         ):
-            # Return an Event Sourced repository. It is not a BaseRepository
-            # subclass but is consumed repository-like (add/get/find_by) by
-            # callers; cast to keep this method's public contract stable.
+            # An event-sourced repository is not a ``BaseRepository`` subclass.
+            # Callers use it through the same ``add``, ``get`` and ``find_by``
+            # methods, so the cast keeps the declared return type.
             repository = cast(
                 BaseRepository, self._event_sourced_repository_for(element_cls)
             )
         else:
-            # A cache-backed projection has no provider, so the lookup below
-            # fails with `No provider configured with name 'None'`, which names
-            # the wrong problem: the projection is not misconfigured, the caller
-            # is at the wrong door. Say which door.
+            # Without this check, the provider lookup below fails with
+            # ``No provider configured with name 'None'``. The caller would then
+            # look for a fault in the projection's configuration, which has none.
             if (
                 getattr(element_cls, "element_type", None) == DomainObjects.PROJECTION
                 and getattr(element_cls.meta_, "cache", None) is not None
@@ -2390,7 +2197,6 @@ class Domain:
                     location="Domain.repository_for",
                 )
 
-            # This is a regular aggregate or a projection
             repository = self.databases.repository_for(element_cls)
         return repository
 
@@ -2422,10 +2228,6 @@ class Domain:
         )
         return repository_cls(self)
 
-    ###########################
-    # ReadView Functionality #
-    ###########################
-
     @overload
     def view_for(
         self, projection_cls: type[_ProjectionT]
@@ -2449,9 +2251,6 @@ class Domain:
         Returns:
             A ``ReadView`` bound to the projection's data store.
 
-        Raises:
-            IncorrectUsageError: If the element is not a projection.
-
         Example::
 
             view = domain.view_for(OrderSummary)
@@ -2465,8 +2264,8 @@ class Domain:
                 location="Domain.view_for",
             )
 
-        # ``element_type`` is a class var injected onto element classes at
-        # registration; a plain ``type`` does not declare it.
+        # Registration adds the ``element_type`` class variable, which a plain
+        # ``type`` does not declare.
         projection: Any = projection_cls
         if projection.element_type != DomainObjects.PROJECTION:
             raise IncorrectUsageError(
@@ -2479,9 +2278,9 @@ class Domain:
 
         return ReadView(self, projection_cls)
 
-    # The overload stubs are typing-only: their ``...`` bodies never run, so
-    # coverage reports them as partial branches. Exclude them the way codecov.yml
-    # prescribes for genuinely unexecutable lines.
+    # The ``...`` bodies of the overload stubs never run, so coverage reports
+    # them as partial branches. ``codecov.yml`` excludes such lines with
+    # ``pragma: no cover``.
     @overload
     def dispatch(
         self, query: BaseQuery[_QueryResult]
@@ -2489,32 +2288,26 @@ class Domain:
     @overload
     def dispatch(self, query: Any) -> Any: ...  # pragma: no cover
     def dispatch(self, query: Any) -> Any:
-        """Dispatch a query to its registered QueryHandler and return results.
+        """Dispatch a query to its registered query handler and return the result.
 
         A query that declares its result type as ``BaseQuery[Result]`` resolves
-        to ``Result`` at the call site. Anything else resolves to ``Any``: a
-        bare ``BaseQuery`` subclass (which means ``BaseQuery[Any]``), and a
-        decorator-only query such as ``@domain.query(...) class GetOrders:``,
-        which a checker sees as a plain class because the decorator returns the
-        class it was handed. All of them dispatch identically at runtime. A
-        missing or unregistered handler raises ``IncorrectUsageError`` at
-        runtime; it does not show up in the static return type.
+        to ``Result`` at the call site. Anything else resolves to ``Any``. That
+        covers a bare ``BaseQuery`` subclass, which means ``BaseQuery[Any]``. It
+        also covers a decorator-only query such as
+        ``@domain.query(...) class GetOrders:``. The decorator returns the class
+        unchanged, so a type checker sees a plain class. All of them dispatch
+        the same way at run time. A missing or unregistered handler raises
+        ``IncorrectUsageError`` at run time. The static return type does not
+        show that error.
         """
         return self._query_processor.dispatch(query)
 
     def _query_handler_for(self, query: Any) -> type | None:
         return self._query_processor.handler_for(query)
 
-    #######################
-    # Cache Functionality #
-    #######################
-
     def cache_for(self, projection_cls: type[BaseProjection]) -> "Cache":
+        """Return the cache that stores the cache-backed ``projection_cls``."""
         return self.caches.cache_for(projection_cls)
-
-    ################################
-    # Raw Connection Functionality #
-    ################################
 
     def connection_for(self, projection_cls: type) -> Any:
         """Return the raw database or cache connection for a projection.
@@ -2528,16 +2321,9 @@ class Domain:
         Args:
             projection_cls: A registered projection class.
 
-        Returns:
-            The raw connection object for the projection's backing store.
-
-        Raises:
-            IncorrectUsageError: If the element is not a projection.
-
         Example::
 
             conn = domain.connection_for(OrderSummary)
-            # Use conn to execute raw queries against the backing store
         """
         if isinstance(projection_cls, str):
             raise IncorrectUsageError(
@@ -2546,8 +2332,8 @@ class Domain:
                 location="Domain.connection_for",
             )
 
-        # ``element_type`` / ``meta_`` are injected onto element classes at
-        # registration; they are not visible on the bare ``type`` annotation.
+        # Registration adds ``element_type`` and ``meta_``, which the plain
+        # ``type`` annotation does not show.
         projection: Any = projection_cls
         if projection.element_type != DomainObjects.PROJECTION:
             raise IncorrectUsageError(
@@ -2562,10 +2348,6 @@ class Domain:
             return self.caches.get_connection(projection.meta_.cache)
         else:
             return self.databases.get_connection(projection.meta_.database)
-
-    ##########################
-    # Snapshot Functionality #
-    ##########################
 
     def _require_event_store(self) -> EventStore:
         """Return the `EventStore` service once its adapter is built.
@@ -2583,19 +2365,14 @@ class Domain:
         return self.event_store
 
     def create_snapshot(self, aggregate_cls: type, identifier: str) -> bool:
-        """Create a snapshot for a specific event-sourced aggregate instance.
+        """Create a snapshot of one instance of an event-sourced aggregate.
 
-        Must be called after ``domain.init()`` and within ``domain.domain_context()``.
-
-        Args:
-            aggregate_cls: The event-sourced aggregate class
-            identifier: Unique aggregate identifier
+        Call it after ``domain.init()`` and inside ``domain.domain_context()``.
 
         Returns:
             True if a snapshot was created.
 
         Raises:
-            IncorrectUsageError: If the aggregate is not event-sourced or not registered.
             ObjectNotFoundError: If the aggregate instance does not exist.
         """
         if (
@@ -2614,18 +2391,12 @@ class Domain:
         return created
 
     def create_snapshots(self, aggregate_cls: type) -> int:
-        """Create snapshots for all instances of an event-sourced aggregate.
+        """Create a snapshot of every instance of an event-sourced aggregate.
 
-        Must be called after ``domain.init()`` and within ``domain.domain_context()``.
-
-        Args:
-            aggregate_cls: The event-sourced aggregate class
+        Call it after ``domain.init()`` and inside ``domain.domain_context()``.
 
         Returns:
             Number of snapshots created.
-
-        Raises:
-            IncorrectUsageError: If the aggregate is not event-sourced or not registered.
         """
         if (
             fqn(aggregate_cls)
@@ -2641,13 +2412,12 @@ class Domain:
         return count
 
     def create_all_snapshots(self) -> dict[str, int]:
-        """Create snapshots for all event-sourced aggregates in the domain.
+        """Create snapshots for every event-sourced aggregate in the domain.
 
-        Must be called after ``domain.init()`` and within ``domain.domain_context()``.
+        Call it after ``domain.init()`` and inside ``domain.domain_context()``.
 
         Returns:
-            Dictionary mapping aggregate class names to the number of
-            snapshots created.
+            Number of snapshots created, keyed by aggregate class name.
         """
         results: dict[str, int] = {}
         for record in self.registry._elements[DomainObjects.AGGREGATE.value].values():
@@ -2657,25 +2427,16 @@ class Domain:
 
         return results
 
-    ##############################
-    # Correlation Trace          #
-    ##############################
-
     def correlation_trace(self, correlation_id: str) -> list["CausationNode"]:
         """Return the messages in a correlation chain, in causal order.
 
-        The list is in depth-first order: each message appears before the
-        messages it caused.
-
-        Must be called after ``domain.init()`` and within
+        The list is in depth-first order. Each message appears before the
+        messages it caused. Call it after ``domain.init()`` and inside
         ``domain.domain_context()``.
 
-        Args:
-            correlation_id: The correlation ID to trace.
-
         Returns:
-            Ordered list of [`CausationNode`][protean.infra.causation.CausationNode]
-            objects.  Empty list if no messages are found.
+            [`CausationNode`][protean.infra.causation.CausationNode] objects, or
+            an empty list when no messages are found.
 
         Example::
 
@@ -2687,7 +2448,6 @@ class Domain:
         if root is None:
             return []
 
-        # Flatten tree via depth-first pre-order traversal
         result: list[CausationNode] = []
 
         def _walk(node: CausationNode) -> None:
@@ -2698,54 +2458,44 @@ class Domain:
         _walk(root)
         return result
 
-    ####################################
-    # Projection Rebuild Functionality #
-    ####################################
-
     def rebuild_projection(
         self, projection_cls: type, batch_size: int = 500
     ) -> "RebuildResult":
         """Rebuild a projection by replaying events through its projectors.
 
-        Truncates existing projection data, then replays all events from the
-        event store through each projector that targets this projection.
-        Upcasters are applied automatically during replay.
-
-        Must be called after ``domain.init()`` and within
+        Truncates the projection's data, then replays every event in the event
+        store through each projector that targets the projection. Replay applies
+        upcasters. Call it after ``domain.init()`` and inside
         ``domain.domain_context()``.
 
         Args:
-            projection_cls: The projection class to rebuild.
-            batch_size: Number of events to read per batch from the event store.
+            projection_cls: Projection class to rebuild.
+            batch_size: Number of events read from the event store per batch.
 
         Returns:
-            RebuildResult with counts and any errors.
+            The counts and any errors of the rebuild.
         """
         return rebuild_projection(self, projection_cls, batch_size)
 
     def rebuild_all_projections(
         self, batch_size: int = 500
     ) -> dict[str, "RebuildResult"]:
-        """Rebuild all projections registered in the domain.
+        """Rebuild every projection registered in the domain.
 
-        Must be called after ``domain.init()`` and within
-        ``domain.domain_context()``.
+        Call it after ``domain.init()`` and inside ``domain.domain_context()``.
 
         Args:
-            batch_size: Number of events to read per batch from the event store.
+            batch_size: Number of events read from the event store per batch.
 
         Returns:
-            Dictionary mapping projection class names to their RebuildResult.
+            The result of each rebuild, keyed by projection class name.
         """
         return rebuild_all_projections(self, batch_size)
 
     def make_shell_context(self) -> dict[str, Any]:
-        """Return a dictionary of context variables for a shell session."""
+        """Return the shell variables: the domain, and each element class by name."""
         values: dict[str, Any] = {"domain": self}
 
-        # For each domain element type in Domain Objects,
-        #   Cycle through all values in self.registry._elements[element_type]
-        #   and add each class to the shell context by the key
         for element_type in DomainObjects:
             values.update(
                 {
@@ -2762,8 +2512,9 @@ class Domain:
         self._infrastructure.initialize_outbox()
 
     def _get_outbox_repo(self, provider_name: str) -> "OutboxRepository":
-        # The infrastructure builds an OutboxRepository (typed BaseRepository at
-        # its boundary); narrow so callers see count_by_status et al.
+        # The infrastructure types the repository as ``BaseRepository``. The
+        # cast lets callers reach ``OutboxRepository`` methods such as
+        # ``count_by_status``.
         return cast(
             "OutboxRepository", self._infrastructure.get_outbox_repo(provider_name)
         )
@@ -2774,16 +2525,12 @@ class Domain:
     def _get_processed_message_repo(self, provider_name: str) -> BaseRepository:
         return self._infrastructure.get_processed_message_repo(provider_name)
 
-    # ------------------------------------------------------------------
-    # Public database lifecycle API
-    # ------------------------------------------------------------------
-
     def setup_database(self) -> None:
-        """Create all database tables (aggregates, entities, projections, outbox)."""
+        """Create the tables of aggregates, entities, projections and the outbox."""
         self._infrastructure.setup_database()
 
     def setup_outbox(self) -> None:
-        """Create only outbox tables."""
+        """Create the outbox tables only."""
         self._infrastructure.setup_outbox()
 
     def truncate_database(self) -> None:
@@ -2794,15 +2541,11 @@ class Domain:
         """Drop all database tables."""
         self._infrastructure.drop_database()
 
-    # ------------------------------------------------------------------
-    # Logging
-    # ------------------------------------------------------------------
-
     def configure_logging(self, **kwargs: Any) -> None:
-        """Set up structured logging that adds correlation context to every record.
+        """Set up structured logging with correlation context on every record.
 
-        Calls `protean.utils.logging.configure_logging`. Every log record, from
-        the standard library or structlog, then carries ``correlation_id`` and
+        Calls `protean.utils.logging.configure_logging`. Standard library and
+        structlog records alike then carry ``correlation_id`` and
         ``causation_id`` from the active domain context.
 
         Each setting comes from the first of these that sets it:
@@ -2821,68 +2564,58 @@ class Domain:
 
         Example::
 
-            domain.configure_logging()           # sensible defaults
+            domain.configure_logging()
             domain.configure_logging(level="DEBUG", format="json")
         """
-        # --- Merge domain.toml [logging] with explicit kwargs ---
         logging_config = self.config.get("logging", {})
         telemetry_enabled = bool(self.config.get("telemetry", {}).get("enabled"))
         config_kwargs = _logging_kwargs_from_config(logging_config)
 
-        # Explicit kwargs override config values
         config_kwargs.update(kwargs)
 
-        # Build processor list without mutating any caller-supplied sequence.
-        # Built-in context injectors (correlation, OTel) run before any
-        # caller-supplied processors so user code observing the event dict
-        # (e.g. redaction, routing, enrichment) sees the injected fields.
-        # Skip OTel injection when telemetry is disabled so the structlog
-        # chain does not pay the cost of a no-op processor on every log call.
+        # The correlation and OTel processors run before the caller's
+        # processors. Redaction, routing and enrichment then see the fields
+        # those processors add. With telemetry off, Protean leaves the OTel
+        # processor out, so no log call runs a no-op processor.
         extra_processors = config_kwargs.pop("extra_processors", None)
         extra: list[Any] = [protean_correlation_processor]
         if telemetry_enabled:
             extra.append(protean_otel_processor)
         extra.extend(list(extra_processors or []))
 
-        # Tail sampling for wide events — opt-in via [logging.sampling].enabled.
-        # Sampling runs against the un-redacted event dict so `status` and
-        # `message_type` are still readable; redaction (appended later inside
-        # configure_logging) masks what survives.
+        # Sampling reads the event dict before redaction. ``status`` and
+        # ``message_type`` are then still readable. ``configure_logging``
+        # appends redaction later. Redaction masks the events that sampling
+        # keeps.
         sampling_kwargs = _tail_sampling_kwargs(logging_config)
         if sampling_kwargs:
             extra.append(TailSamplingProcessor(**sampling_kwargs))
 
         configure_logging(extra_processors=extra, **config_kwargs)
 
-        # Attach the correlation filter to the root logger and to each root
-        # handler. A logger's filters do not run for records that propagate
-        # from child loggers, so the handler filters cover those records.
-        # Repeated calls add no duplicates.
+        # A logger's filters skip records that propagate from child loggers.
+        # The filter goes on each root handler too, for those records. A
+        # repeated call adds no duplicate.
         _install_root_filter(ProteanCorrelationFilter())
         if telemetry_enabled:
             _install_root_filter(OTelTraceContextFilter())
-        # These installs append after any redaction filter already there,
-        # and the context filters write the ids redaction may need to
-        # mask, so move redaction back after them on the root logger and on
-        # each root handler.
+        # The context filters are appended after any redaction filter already
+        # installed. They write IDs that redaction may need to mask. Redaction
+        # goes back to the end, on the root logger and on each root handler.
         _move_redaction_filter_last()
 
-        # Tail sampling filter on the protean.access stdlib logger — covers
-        # the primary wide event emission path (access_logger is a stdlib
-        # logger so events never reach the structlog processor chain).
+        # ``access_logger`` is a stdlib logger, so its wide events never reach
+        # the structlog processors and need their own sampling filter.
         if sampling_kwargs and not any(
             isinstance(f, TailSamplingFilter) for f in access_logger.filters
         ):
             access_logger.addFilter(TailSamplingFilter(**sampling_kwargs))
 
 
-# ---------------------------------------------------------------------------
-# Domain helpers
-#
-# Module-level functions, so no new private name lands on ``Domain`` where a
-# subclass could override it.
-# ---------------------------------------------------------------------------
-# Element types whose string ``part_of`` waits in the pending resolutions.
+# The helpers below are module functions, because a subclass of ``Domain``
+# could override a private method.
+
+# Element types whose string ``part_of`` is recorded for later resolution.
 # The resolver resolves it against the kinds ``PART_OF_KINDS`` allows.
 _STRING_PART_OF_TYPES = (
     DomainObjects.APPLICATION_SERVICE,
@@ -2901,16 +2634,16 @@ _STRING_PART_OF_TYPES = (
 def _record_pending_field_resolutions(
     pending: defaultdict[str, list[Any]], new_cls: Any
 ) -> None:
-    """Record each string class reference in ``new_cls``'s fields in
-    ``pending``, keyed by the class name, for ``domain.init()`` to resolve."""
+    """Record each string class reference in ``new_cls``'s fields in ``pending``.
+
+    ``pending`` is keyed by class name. ``domain.init()`` resolves its entries.
+    """
     for field_obj in declared_fields(new_cls).values():
-        # Record Association references to resolve later
         if isinstance(field_obj, (HasOne, HasMany, Reference)) and isinstance(
             field_obj.to_cls, str
         ):
             pending[field_obj.to_cls].append(("Association", (field_obj, new_cls)))
 
-        # Record Value Object references to resolve later
         if isinstance(field_obj, ValueObject) and isinstance(
             field_obj.value_object_cls, str
         ):
@@ -2918,7 +2651,6 @@ def _record_pending_field_resolutions(
                 ("ValueObject", (field_obj, new_cls))
             )
 
-        # Record Value Object references in List fields to resolve later
         if (
             isinstance(field_obj, ValueObjectList)
             and isinstance(field_obj.content_type, ValueObject)
@@ -2928,8 +2660,8 @@ def _record_pending_field_resolutions(
                 ("ValueObject", (field_obj.content_type, new_cls))
             )
 
-    # Also scan FieldSpec metadata for ValueObject descriptors, such
-    # as a List whose content_type is a ValueObject
+    # A ``List`` whose ``content_type`` is a ``ValueObject`` appears only in
+    # the ``FieldSpec`` metadata.
     field_meta = getattr(new_cls, "__protean_field_meta__", {})
     for spec in field_meta.values():
         ct = getattr(spec, "content_type", None)
@@ -2942,8 +2674,11 @@ def _record_pending_meta_resolutions(
     element_type: DomainObjects,
     new_cls: Any,
 ) -> None:
-    """Record a string ``part_of`` or ``projector_for`` on ``new_cls``'s meta
-    in ``pending``, keyed by the class name, for ``domain.init()`` to resolve."""
+    """Record a string ``part_of`` or ``projector_for`` of ``new_cls``.
+
+    ``pending`` holds it under the class name. ``domain.init()`` resolves its
+    entries.
+    """
     if element_type in _STRING_PART_OF_TYPES and isinstance(new_cls.meta_.part_of, str):
         pending[new_cls.meta_.part_of].append(("AggregateCls", (new_cls)))
 
@@ -2962,10 +2697,7 @@ def _record_pending_meta_resolutions(
 
 
 def _directories_to_traverse(root_dir: Path) -> list[str]:
-    """Return ``root_dir`` and each immediate subdirectory except
-    ``__pycache__`` and any separate domain (one holding its own
-    ``domain.toml``, ``.domain.toml`` or ``pyproject.toml``)."""
-    # Identify subdirectories
+    """Return ``root_dir`` and each immediate subfolder that holds no separate domain."""
     # Sorted so modules load, and enrichers register, in the same order
     # on every filesystem. `os.listdir` returns entries in arbitrary order.
     subdirectories = [
@@ -2974,10 +2706,8 @@ def _directories_to_traverse(root_dir: Path) -> list[str]:
         if os.path.isdir(os.path.join(root_dir, name)) and name not in ["__pycache__"]
     ]
 
-    directories_to_traverse = [str(root_dir)]  # Include root directory
+    directories_to_traverse = [str(root_dir)]
 
-    # Identify subdirectories that have a toml file
-    #   And ignore them from traversal
     files_to_check = ["domain.toml", ".domain.toml", "pyproject.toml"]
     for subdirectory in subdirectories:
         subdirectory_path = os.path.join(root_dir, subdirectory)
@@ -2992,10 +2722,7 @@ def _directories_to_traverse(root_dir: Path) -> list[str]:
 
 
 def _load_domain_module(directory: str, filename: str, module_name: str) -> None:
-    """Import ``filename`` from ``directory`` as a submodule of ``module_name``
-    (as ``module_name`` itself for ``__init__.py``), unless a module of that
-    name is already loaded."""
-    # Construct the module path to import from
+    """Import ``filename`` from ``directory`` as a submodule of ``module_name``."""
     if filename != "__init__.py":
         sub_module_name = os.path.splitext(filename)[0]
         file_module_name = module_name + "." + sub_module_name
@@ -3008,44 +2735,38 @@ def _load_domain_module(directory: str, filename: str, module_name: str) -> None
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
 
-    # Register in sys.modules before execution to prevent
-    # duplicate loading if another module imports this one
-    # during execution (e.g., circular or relative imports).
+    # A circular or relative import during execution would otherwise load the
+    # module a second time.
     if module.__name__ not in sys.modules:
         sys.modules[module.__name__] = module
         spec.loader.exec_module(module)
 
 
 def _logging_kwargs_from_config(logging_config: dict[str, Any]) -> dict[str, Any]:
-    """Return the ``configure_logging`` keyword arguments the ``[logging]``
-    section of the domain config sets."""
+    """Return the ``configure_logging`` keyword arguments set in ``[logging]``."""
     config_kwargs: dict[str, Any] = {}
 
-    # level: env var overrides config. ``Domain.configure_logging`` then
-    # updates these values with its own kwargs, so those override both.
-    # Only forward config level when the env var is absent.
+    # ``PROTEAN_LOG_LEVEL`` overrides the config level.
+    # ``Domain.configure_logging`` then applies its own kwargs over both.
     cfg_level = logging_config.get("level", "")
     if cfg_level and "PROTEAN_LOG_LEVEL" not in os.environ:
         config_kwargs["level"] = cfg_level
 
-    # Other string keys: empty string means "use default"
+    # An empty string means "use the default".
     for key in ("format", "log_dir", "log_file_prefix"):
         val = logging_config.get(key, "")
         if val:
             config_kwargs[key] = val
 
-    # Numeric keys: forward when present (default_config always provides them)
     for key in ("max_bytes", "backup_count"):
         val = logging_config.get(key)
         if val is not None:
             config_kwargs[key] = int(val)
 
-    # Dict key: forward when non-empty
     per_logger = logging_config.get("per_logger")
     if per_logger:
         config_kwargs["per_logger"] = per_logger
 
-    # List of sensitive keys to redact
     redact = logging_config.get("redact")
     if redact:
         config_kwargs["redact"] = list(redact)
@@ -3054,8 +2775,6 @@ def _logging_kwargs_from_config(logging_config: dict[str, Any]) -> dict[str, Any
 
 
 def _tail_sampling_kwargs(logging_config: dict[str, Any]) -> dict[str, Any]:
-    """Return the tail sampling settings from ``[logging.sampling]``, or an
-    empty dict when sampling is not enabled."""
     sampling_config = logging_config.get("sampling", {}) or {}
     if not bool(sampling_config.get("enabled", False)):
         return {}

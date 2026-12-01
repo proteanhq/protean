@@ -1,16 +1,4 @@
-"""
-Read model with multiple events: Inventory tracking with stock adjustments.
-
-This example demonstrates:
-- A projection tracking warehouse inventory through multiple event types
-- Projector handling create, restock, reserve, and release events
-- Computed fields in the projection (available = stock - reserved)
-- Multiple aggregate methods each raising different events
-- Progressive state changes reflected in the read model
-
-Domain: A warehouse inventory tracker where the InventoryStatus projection
-provides real-time stock levels including reservations.
-"""
+"""Track warehouse stock and reservations in an InventoryStatus read model."""
 
 from protean import Domain
 from protean.core.projector import on
@@ -20,12 +8,9 @@ domain = Domain(__name__)
 domain.config["event_processing"] = "sync"
 
 
-# --- Events ---
-
-
 @domain.event(part_of="Warehouse")
 class ItemStocked:
-    """Raised when a new item is added to the warehouse."""
+    """A new item was stocked in the warehouse."""
 
     warehouse_id: Identifier(required=True)
     sku: String(required=True)
@@ -36,7 +21,7 @@ class ItemStocked:
 
 @domain.event(part_of="Warehouse")
 class ItemRestocked:
-    """Raised when additional stock is added for an existing item."""
+    """More stock arrived for an item."""
 
     warehouse_id: Identifier(required=True)
     sku: String(required=True)
@@ -45,7 +30,7 @@ class ItemRestocked:
 
 @domain.event(part_of="Warehouse")
 class StockReserved:
-    """Raised when stock is reserved for an order."""
+    """Stock was reserved for an order."""
 
     warehouse_id: Identifier(required=True)
     sku: String(required=True)
@@ -54,19 +39,16 @@ class StockReserved:
 
 @domain.event(part_of="Warehouse")
 class ReservationReleased:
-    """Raised when a reservation is released back to available stock."""
+    """A reservation was released back to available stock."""
 
     warehouse_id: Identifier(required=True)
     sku: String(required=True)
     released_quantity: Integer(required=True)
 
 
-# --- Aggregate (write model) ---
-
-
 @domain.aggregate
 class Warehouse:
-    """Warehouse aggregate tracking stock for a single SKU."""
+    """The stock of one SKU in a warehouse."""
 
     sku: String(required=True, max_length=50)
     item_name: String(required=True, max_length=200)
@@ -76,7 +58,6 @@ class Warehouse:
 
     @classmethod
     def stock_item(cls, sku, item_name, quantity, unit_cost):
-        """Add a new item to the warehouse."""
         warehouse = cls(
             sku=sku,
             item_name=item_name,
@@ -95,7 +76,6 @@ class Warehouse:
         return warehouse
 
     def restock(self, quantity):
-        """Add more stock for this item."""
         self.stock_on_hand += quantity
         self.raise_(
             ItemRestocked(
@@ -106,7 +86,6 @@ class Warehouse:
         )
 
     def reserve(self, quantity):
-        """Reserve stock for an order."""
         self.reserved += quantity
         self.raise_(
             StockReserved(
@@ -117,7 +96,6 @@ class Warehouse:
         )
 
     def release_reservation(self, quantity):
-        """Release reserved stock back to available."""
         self.reserved -= quantity
         self.raise_(
             ReservationReleased(
@@ -128,16 +106,9 @@ class Warehouse:
         )
 
 
-# --- Projection (read model) ---
-
-
 @domain.projection
 class InventoryStatus:
-    """Real-time inventory status for warehouse items.
-
-    Tracks total stock, reserved stock, available stock, and value.
-    Populated by the InventoryStatusProjector from warehouse events.
-    """
+    """An item's stock on hand, reserved and available quantities, and unit cost."""
 
     warehouse_id: Identifier(identifier=True, required=True)
     sku: String(max_length=50, required=True)
@@ -148,20 +119,12 @@ class InventoryStatus:
     unit_cost: Decimal(precision=19, scale=4, default=0)
 
 
-# --- Projector ---
-
-
 @domain.projector(projector_for=InventoryStatus, aggregates=[Warehouse])
 class InventoryStatusProjector:
-    """Maintains the InventoryStatus projection from Warehouse events.
-
-    Handles all stock lifecycle events: initial stocking, restocking,
-    reservations, and reservation releases.
-    """
+    """Writes InventoryStatus records from Warehouse events."""
 
     @on(ItemStocked)
     def on_item_stocked(self, event: ItemStocked):
-        """Create an inventory status record for a newly stocked item."""
         repo = domain.repository_for(InventoryStatus)
         status = InventoryStatus(
             warehouse_id=event.warehouse_id,
@@ -176,7 +139,6 @@ class InventoryStatusProjector:
 
     @on(ItemRestocked)
     def on_item_restocked(self, event: ItemRestocked):
-        """Update stock levels when additional stock arrives."""
         repo = domain.repository_for(InventoryStatus)
         status = repo.get(event.warehouse_id)
         status.stock_on_hand += event.added_quantity
@@ -185,7 +147,6 @@ class InventoryStatusProjector:
 
     @on(StockReserved)
     def on_stock_reserved(self, event: StockReserved):
-        """Update reserved and available when stock is reserved."""
         repo = domain.repository_for(InventoryStatus)
         status = repo.get(event.warehouse_id)
         status.reserved += event.reserved_quantity
@@ -194,7 +155,6 @@ class InventoryStatusProjector:
 
     @on(ReservationReleased)
     def on_reservation_released(self, event: ReservationReleased):
-        """Update reserved and available when reservation is released."""
         repo = domain.repository_for(InventoryStatus)
         status = repo.get(event.warehouse_id)
         status.reserved -= event.released_quantity

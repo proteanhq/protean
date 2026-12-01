@@ -1,12 +1,4 @@
-"""
-Command inheritance with abstract base commands.
-
-This example demonstrates:
-- Abstract base commands that other commands extend
-- Inheriting fields from parent commands
-- Using @domain.command(abstract=True) decorator
-- Using BaseCommand class directly for inheritance
-- Concrete commands adding their own fields on top of inherited ones
+"""Share fields between commands through abstract base commands.
 
 Usage:
     command = CreateProduct(
@@ -21,46 +13,34 @@ Usage:
 from protean import Domain
 from protean.fields import Decimal, Identifier, String
 
-# Domain setup
 domain = Domain()
 
 
 @domain.aggregate
 class Product:
-    """Product aggregate."""
+    """A product for sale."""
 
     product_id: Identifier(required=True)
 
 
 @domain.aggregate
 class Customer:
-    """Customer aggregate."""
+    """A customer."""
 
     customer_id: Identifier(required=True)
 
 
-# Abstract command using decorator
 @domain.command(abstract=True)
 class AbstractEntityCommand:
-    """Abstract base command for entity operations.
-
-    This abstract command defines common fields that all
-    entity-related commands should have. Abstract commands
-    do not require part_of since they are never instantiated directly.
-    """
+    """A request about one entity, with an optional reason."""
 
     entity_id: Identifier(required=True)
     reason: String(max_length=500)
 
 
-# Concrete commands inheriting from abstract
 @domain.command(part_of="Product")
 class CreateProduct(AbstractEntityCommand):
-    """Command to create a new product, inheriting from AbstractEntityCommand.
-
-    Inherits: entity_id, reason
-    Adds: name, price, category
-    """
+    """A request to create a new product."""
 
     name: String(required=True, max_length=200)
     price: Decimal(precision=19, scale=4, required=True)
@@ -69,52 +49,37 @@ class CreateProduct(AbstractEntityCommand):
 
 @domain.command(part_of="Product")
 class UpdateProduct(AbstractEntityCommand):
-    """Command to update a product, inheriting from AbstractEntityCommand.
-
-    Inherits: entity_id, reason
-    Adds: name, price
-    """
+    """A request to change a product's name or price."""
 
     name: String(max_length=200)
     price: Decimal(precision=19, scale=4)
 
 
-# Multi-level abstract hierarchy
 @domain.command(abstract=True)
 class AbstractAuditedCommand:
-    """Abstract base with audit fields."""
+    """A request that records who made it."""
 
     performed_by: String(required=True, max_length=100)
 
 
 @domain.command(abstract=True)
 class AbstractCustomerCommand(AbstractAuditedCommand):
-    """Abstract base for customer commands, extending audited command.
-
-    Inherits: performed_by
-    Adds: customer_id
-    """
+    """A recorded request about one customer."""
 
     customer_id: Identifier(required=True)
 
 
 @domain.command(part_of="Customer")
 class DeactivateCustomer(AbstractCustomerCommand):
-    """Command to deactivate a customer.
-
-    Inherits: performed_by, customer_id
-    Adds: deactivation_reason
-    """
+    """A request to deactivate a customer."""
 
     deactivation_reason: String(required=True, max_length=500)
 
 
-# Example usage
 if __name__ == "__main__":
     domain.init(traverse=False)
 
     with domain.domain_context():
-        # Create product command with inherited fields
         create = CreateProduct(
             entity_id="PROD-001",
             name="Wireless Mouse",
@@ -130,7 +95,6 @@ if __name__ == "__main__":
         print(f"Price (own): {create.price}")
         print(f"Category (own): {create.category}")
 
-        # Update product command with inherited fields
         update = UpdateProduct(
             entity_id="PROD-001",
             name="Wireless Mouse Pro",
@@ -142,7 +106,6 @@ if __name__ == "__main__":
         print(f"Entity ID (inherited): {update.entity_id}")
         print(f"Name: {update.name}")
 
-        # Multi-level inheritance
         deactivate = DeactivateCustomer(
             performed_by="admin@example.com",
             customer_id="CUST-999",

@@ -141,6 +141,8 @@ class LineItem:
 
 Both lookup helpers take keyword arguments. A positional argument raises `TypeError`.
 
+Protean gives each entity a reference to its aggregate: `item.order` and `item.order_id` work with no `Reference` field declared.
+
 **Important**: Do NOT manually create these methods: they are automatically available. Only create custom methods if you need behavior different from the defaults (e.g., custom validation when adding items).
 
 ### ValueObject Field
@@ -231,7 +233,7 @@ class LineItem:
 
 ## Invariants (business rules)
 
-Protean checks post-invariants at the end of `__init__`. Every field assignment runs the pre-invariants before the new value is set and the post-invariants after it. Adding, removing or changing a child entity checks the root's invariants too. To change several fields that are only valid together, wrap the changes in `with atomic_change(order):` (`from protean import atomic_change`), which runs the pre-invariants once at the start and the post-invariants once at the end of the block. `repository.add()` does not check invariants again.
+Protean checks post-invariants at the end of `__init__`. Every field assignment runs the pre-invariants before the new value is set and the post-invariants after it. Adding, removing or changing a child entity checks the root's invariants too. To change several fields that are only valid together, wrap the changes in `with atomic_change(order):` (`from protean import atomic_change`), which runs the pre-invariants once at the start and the post-invariants once at the end of the block. `repository.add()` does not check invariants again. When an invariant fails on a field assignment, the field keeps its old value.
 
 Use `@invariant.pre` (checked before changes) and `@invariant.post` (checked after changes):
 
@@ -311,6 +313,8 @@ class User(TimeStamped):
     email: String(required=True, max_length=255)
     name: String(required=True, max_length=200)
 ```
+
+An abstract base gives each subclass an `id` field. When the subclasses declare their own identifier field, pass `auto_add_id_field=False` to the base so that they get no extra `id`.
 
 ## Configuration options
 

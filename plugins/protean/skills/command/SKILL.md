@@ -58,6 +58,8 @@ class PlaceOrder:
 | `abstract` | Mark as abstract base command | No |
 | `__version__` | Schema version as positive integer (defaults to `1`) | No |
 
+A concrete command inherits the fields of its abstract base commands, through any number of levels.
+
 ### Supported field types
 
 ```python
@@ -69,6 +71,8 @@ from protean.fields import (
 ```
 
 Commands cannot use `HasOne`, `HasMany`, or `Reference` fields.
+
+A command checks its field options, such as `required`, `max_length`, `min_value` and `max_value`, when it is created. It raises `ValidationError` (from `protean.exceptions`) for a value that breaks one, and for an unknown keyword argument.
 
 ## Quick example
 

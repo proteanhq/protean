@@ -1,8 +1,4 @@
-"""Infrastructure lifecycle management extracted from the Domain class.
-
-The ``InfrastructureManager`` owns outbox initialization, database setup,
-truncation, and drop operations.
-"""
+"""Set up, truncate and drop a domain's database tables and outbox."""
 
 from __future__ import annotations
 
@@ -31,10 +27,13 @@ logger = logging.getLogger(__name__)
 
 
 class InfrastructureManager:
-    """Manage database and outbox lifecycle operations.
+    """Create, clear and drop a domain's tables, and build its outbox repositories.
 
-    Instantiated once by ``Domain.__init__()`` and called during
-    ``Domain.init()`` and by public lifecycle methods.
+    ``Domain.__init__()`` creates one. ``Domain.init()`` and the domain's public
+    lifecycle methods call it.
+
+    Args:
+        domain: The domain whose providers it manages.
     """
 
     def __init__(self, domain: Domain) -> None:
@@ -51,11 +50,15 @@ class InfrastructureManager:
         target: dict[str, BaseRepository],
         label: str,
     ) -> None:
-        """Synthesize a per-provider aggregate + repository for a framework table.
+        """Clone and register a framework aggregate and repository per managed provider.
 
-        Shared by the outbox and the consume-side idempotency marker: both
-        clone a base aggregate/repository per managed provider, register them,
-        and store the repository in ``target`` keyed by provider name.
+        Stores each repository in ``target`` by provider name. With no providers
+        configured yet, it returns and the repositories are created later, on
+        first use.
+
+        Raises:
+            ConfigurationError: Registration fails for a provider. The message
+                names the provider.
         """
         domain = self._domain
 
@@ -98,7 +101,6 @@ class InfrastructureManager:
                 domain.databases._register_repository(new_cls, new_repo_cls)
 
                 target[provider_name] = domain.repository_for(new_cls)
-            # re-raised as ConfigurationError naming the provider
             except Exception as e:
                 raise ConfigurationError(
                     f"Failed to initialize {label} for provider "
@@ -106,7 +108,7 @@ class InfrastructureManager:
                 ) from e
 
     def initialize_outbox(self) -> None:
-        """Initialize outbox repositories for all managed providers."""
+        """Create an outbox repository for each managed provider."""
         self._initialize_per_provider(
             Outbox,
             OutboxRepository,
@@ -117,20 +119,21 @@ class InfrastructureManager:
         )
 
     def get_outbox_repo(self, provider_name: str) -> BaseRepository:
-        """Get outbox repository for a specific provider."""
+        """Return a provider's outbox repository.
+
+        The first call creates the repositories.
+        """
         if not self.outbox_repos:
             self.initialize_outbox()
 
         return self.outbox_repos[provider_name]
 
     def initialize_processed_messages(self) -> None:
-        """Initialize a consume-side idempotency marker per managed provider.
+        """Create a ``ProcessedMessage`` repository for each managed provider.
 
-        Synthesizes a per-provider ``ProcessedMessage`` aggregate + repository
-        so an ``idempotent=True`` projector or subscriber can record a
-        ``(message_id, handler)`` marker in the same transaction as its
-        writes.
-        See ADR-0017.
+        An ``idempotent=True`` projector or subscriber records a
+        ``(message_id, handler)`` marker through it, in the same transaction as
+        its writes (ADR-0017).
         """
         self._initialize_per_provider(
             ProcessedMessage,
@@ -142,21 +145,22 @@ class InfrastructureManager:
         )
 
     def get_processed_message_repo(self, provider_name: str) -> BaseRepository:
-        """Get the consume-side idempotency repository for a provider."""
+        """Return a provider's ``ProcessedMessage`` repository.
+
+        The first call creates the repositories.
+        """
         if not self.processed_message_repos:
             self.initialize_processed_messages()
 
         return self.processed_message_repos[provider_name]
 
     def setup_database(self) -> None:
-        """Create all database tables (aggregates, entities, projections, outbox,
-        and the consume-side idempotency marker).
+        """Create every missing table and leave existing tables untouched.
 
-        Delegates to each managed provider's ``create_schema()``
-        which is idempotent — existing tables are left untouched.
-        Databases with ``managed = false`` are skipped. An event store that
-        declares ``SCHEMA_MANAGEMENT`` creates its tables too, also when it
-        shares a database with ``managed = false``.
+        The tables cover aggregates, entities, projections, the outbox and the
+        consume-side idempotency marker. Databases with ``managed = false`` are
+        skipped. An event store that declares ``SCHEMA_MANAGEMENT`` creates its
+        tables too, even in a database with ``managed = false``.
         """
         for provider in self._domain.databases.values():
             if not provider.managed:
@@ -178,10 +182,11 @@ class InfrastructureManager:
     def setup_outbox(self) -> None:
         """Create only outbox tables.
 
-        Useful when migrating from event-store to stream subscriptions where
+        Use it to move from event-store to stream subscriptions when the
         aggregate tables already exist.
 
-        Raises ``ConfigurationError`` if the outbox is not enabled.
+        Raises:
+            ConfigurationError: The outbox is not enabled.
         """
         if not self._domain.has_outbox:
             raise ConfigurationError(
@@ -192,18 +197,18 @@ class InfrastructureManager:
         for provider in self._domain.databases.values():
             if not provider.managed:
                 continue
-            provider.create_schema()  # Idempotent
+            provider.create_schema()
 
     def truncate_database(self) -> None:
         """Delete all rows from every table without dropping the tables.
 
-        Clears aggregate/projection tables in all managed providers and the
+        Clears the aggregate and projection tables of managed providers and the
         event store messages table. Databases with ``managed = false`` are
         skipped.
         """
         domain = self._domain
 
-        # Ensure provider metadata is populated (idempotent)
+        # Providers need their table metadata before they can clear the tables.
         self.setup_database()
 
         for provider in domain.databases.values():
@@ -214,12 +219,11 @@ class InfrastructureManager:
         domain._require_event_store().clear()
 
     def drop_database(self) -> None:
-        """Drop all database tables for managed providers.
+        """Drop all database tables of managed providers.
 
         Databases with ``managed = false`` are skipped. An event store that
-        declares ``SCHEMA_MANAGEMENT`` drops its tables first, which deletes
-        every stored event, also when it shares a database with
-        ``managed = false``.
+        declares ``SCHEMA_MANAGEMENT`` drops its tables first, even in a database
+        with ``managed = false``. Dropping them deletes every stored event.
         """
         store = self._schema_managing_event_store()
         if store is not None:

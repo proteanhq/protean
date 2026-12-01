@@ -1,28 +1,4 @@
-"""
-Basic domain service: Fund transfer between two accounts.
-
-This example demonstrates:
-- Domain service spanning the source and target Account aggregates
-- Pre-invariants: the amount is positive, the source has enough funds, and
-  the source and target are different accounts
-- Callable pattern: instantiate with aggregates, call to execute
-- The service validates both accounts but changes only the source account
-- One aggregate per transaction: the command handler persists only the source
-- The destination is credited through an event and a command
-- Each account records the transfer ids it has applied, so a repeated debit or
-  credit for the same transfer changes nothing
-
-Domain: A banking system where transferring funds requires checking the
-source balance before debiting. The rule spans the source and target accounts and
-belongs to neither one.
-
-The check across both accounts happens in one step, in the source account's
-transaction. The credit to the destination happens later, in its own
-transaction, so the destination's balance is eventually consistent.
-
-Processing is synchronous, so one TransferFunds command runs the debit and the
-credit in-process, with no broker and no server. A deployed domain leaves both
-asynchronous and lets the server deliver the event and the command.
+"""Transfer funds between two accounts with a domain service.
 
 Usage:
     from domain_service_flow_basic import Account, TransferFunds, domain
@@ -50,27 +26,18 @@ from protean.fields import Decimal, Identifier, List, String
 
 domain = Domain(__name__)
 
-# Run the whole transfer in-process: FundsDebited reaches the event handler when
-# the unit of work that saves the source account commits, and CreditAccount
-# reaches its handler as soon as it is issued.
+# Sync processing runs the whole transfer in this process. No broker or server is
+# needed. The source account's unit of work delivers FundsDebited on commit.
+# ``current_domain.process`` runs the CreditAccount handler immediately. A
+# deployed domain keeps both settings asynchronous. The server then delivers the
+# event and the command.
 domain.config["event_processing"] = "sync"
 domain.config["command_processing"] = "sync"
 
 
-# --- Commands ---
-
-
 @domain.command(part_of="Account")
 class TransferFunds:
-    """Move money from one account to another.
-
-    The caller supplies `transfer_id`. The source account records it with the
-    debit, and the event and the credit command carry it to the destination.
-    A repeated TransferFunds, or one that reuses the id with another amount,
-    then moves no money. Each account sees only its own list, so the caller
-    must give every transfer its own id: an id reused from another source
-    account is debited and then skipped at the destination.
-    """
+    """Move money from one account to another."""
 
     transfer_id: Identifier(required=True)
     source_id: Identifier(required=True)
@@ -80,19 +47,11 @@ class TransferFunds:
 
 @domain.command(part_of="Account")
 class CreditAccount:
-    """Credit one account with the money from one transfer.
-
-    Only CreditTransferTarget sends this command, after the source account is
-    debited. It carries no check of its own, so do not accept it from outside
-    the domain.
-    """
+    """Credit one account with the money from one transfer."""
 
     transfer_id: Identifier(required=True)
     account_id: Identifier(required=True)
     amount: Decimal(precision=19, scale=4, required=True)
-
-
-# --- Events ---
 
 
 @domain.event(part_of="Account")
@@ -105,27 +64,18 @@ class FundsDebited:
     amount: Decimal(precision=19, scale=4, required=True)
 
 
-# --- Aggregates ---
-
-
 @domain.aggregate
 class Account:
-    """Bank account aggregate.
-
-    `applied_transfer_ids` records the transfers already debited from or
-    credited to this account. A transfer touches each account once, so one
-    list serves both sides, and a repeated command for the same transfer
-    changes nothing. The list grows with every transfer and loads with the
-    account each time.
-    """
+    """A bank account."""
 
     account_id: Identifier(identifier=True)
     owner: String(required=True, max_length=100)
     balance: Decimal(precision=19, scale=4, default=0)
+    # A transfer touches each account once, so one list records both the
+    # debits and the credits.
     applied_transfer_ids: List(content_type=String)
 
     def debit_for_transfer(self, transfer_id, target_id, amount):
-        """Remove funds for a transfer, record it, and announce it."""
         self.balance -= amount
         self.applied_transfer_ids = [*self.applied_transfer_ids, transfer_id]
         self.raise_(
@@ -138,21 +88,13 @@ class Account:
         )
 
     def credit_for_transfer(self, transfer_id, amount):
-        """Add funds for a transfer and record that it was applied."""
         self.balance += amount
         self.applied_transfer_ids = [*self.applied_transfer_ids, transfer_id]
 
 
-# --- Domain Service ---
-
-
 @domain.domain_service(part_of=[Account, Account])
 class FundsTransferService:
-    """Check a transfer against both accounts and debit the source.
-
-    The service reads both accounts but changes only the source. The caller
-    (command handler) persists the source; the destination is credited later.
-    """
+    """Debit the source account after checks against both accounts."""
 
     def __init__(self, source, target, transfer_id, amount):
         self.source = source
@@ -162,42 +104,34 @@ class FundsTransferService:
 
     @invariant.pre
     def amount_must_be_positive(self):
-        """Transfer amount must be positive."""
-        # Written this way so NaN fails too: every comparison with NaN is False.
+        # Every comparison with NaN is False, so this form rejects NaN too.
         if not self.amount > 0:
             raise ValidationError({"_service": ["Transfer amount must be positive"]})
 
     @invariant.pre
     def source_must_have_sufficient_balance(self):
-        """Source account must have enough funds."""
         if self.source.balance < self.amount:
             raise ValidationError({"_service": ["Insufficient balance for transfer"]})
 
     @invariant.pre
     def accounts_must_differ(self):
-        """The source and target must be different accounts."""
         if self.source.account_id == self.target.account_id:
             raise ValidationError(
                 {"_service": ["Source and target must be different accounts"]}
             )
 
     def __call__(self):
-        """Debit the source. The destination is credited through FundsDebited."""
         self.source.debit_for_transfer(
             self.transfer_id, self.target.account_id, self.amount
         )
 
 
-# --- Command Handler (the write path for Account) ---
-
-
 @domain.command_handler(part_of=Account)
 class AccountCommandHandler:
-    """Each handler method persists one Account."""
+    """Handles the commands that change an Account."""
 
     @handle(TransferFunds)
     def transfer(self, command: TransferFunds):
-        """Validate across both accounts, then persist only the source."""
         repo = current_domain.repository_for(Account)
         source = repo.get(command.source_id)
         if command.transfer_id in source.applied_transfer_ids:
@@ -212,7 +146,6 @@ class AccountCommandHandler:
 
     @handle(CreditAccount)
     def credit(self, command: CreditAccount):
-        """Credit the destination once per transfer."""
         repo = current_domain.repository_for(Account)
         account = repo.get(command.account_id)
         if command.transfer_id in account.applied_transfer_ids:
@@ -223,19 +156,9 @@ class AccountCommandHandler:
         repo.add(account)
 
 
-# --- The cross-aggregate link: an event handler in Account's cluster ---
-
-
 @domain.event_handler(part_of=Account)
 class CreditTransferTarget:
-    """React to FundsDebited and ask the destination account for the credit.
-
-    The handler sits in Account's cluster, which owns FundsDebited. It does not
-    write the destination itself; it issues CreditAccount, and the Account
-    command handler does the write in a transaction separate from the debit.
-    With sync command processing, as in this file, that write joins this
-    handler's transaction.
-    """
+    """Issues CreditAccount for the destination after each debit."""
 
     @handle(FundsDebited)
     def on_funds_debited(self, event: FundsDebited):

@@ -1,17 +1,4 @@
-"""
-Single-aggregate read model: Projection + Projector for one aggregate.
-
-This example demonstrates:
-- Defining a projection with basic field types and identifier
-- Defining events that carry data for the projection
-- Aggregate factory method that raises events on creation
-- Aggregate method that raises events on updates
-- Projector that creates and updates projection records
-- End-to-end flow: aggregate mutation → event → projector → projection update
-
-Domain: An e-commerce product catalog where the ProductListing projection
-provides a query-optimized view of product data for the storefront.
-"""
+"""Build a storefront ProductListing read model from Product events."""
 
 from protean import Domain
 from protean.core.projector import on
@@ -21,12 +8,9 @@ domain = Domain(__name__)
 domain.config["event_processing"] = "sync"
 
 
-# --- Events ---
-
-
 @domain.event(part_of="Product")
 class ProductAdded:
-    """Raised when a new product is created."""
+    """A new product was listed in the catalog."""
 
     product_id: Identifier(required=True)
     name: String(required=True)
@@ -36,7 +20,7 @@ class ProductAdded:
 
 @domain.event(part_of="Product")
 class ProductPriceChanged:
-    """Raised when a product's price is updated."""
+    """A product's price changed."""
 
     product_id: Identifier(required=True)
     new_price: Decimal(precision=19, scale=4, required=True)
@@ -44,18 +28,15 @@ class ProductPriceChanged:
 
 @domain.event(part_of="Product")
 class ProductStockUpdated:
-    """Raised when product stock changes."""
+    """A product's stock quantity changed."""
 
     product_id: Identifier(required=True)
     new_stock: Integer(required=True)
 
 
-# --- Aggregate (write model) ---
-
-
 @domain.aggregate
 class Product:
-    """Product aggregate - the write model for product data."""
+    """A product in the catalog."""
 
     name: String(required=True, max_length=200)
     price: Decimal(precision=19, scale=4, required=True)
@@ -63,7 +44,6 @@ class Product:
 
     @classmethod
     def create(cls, name, price, stock_quantity=0):
-        """Factory method: creates product and raises ProductAdded."""
         product = cls(name=name, price=price, stock_quantity=stock_quantity)
         product.raise_(
             ProductAdded(
@@ -76,7 +56,6 @@ class Product:
         return product
 
     def update_price(self, new_price):
-        """Update product price and raise ProductPriceChanged."""
         self.price = new_price
         self.raise_(
             ProductPriceChanged(
@@ -86,7 +65,6 @@ class Product:
         )
 
     def adjust_stock(self, new_stock):
-        """Update stock quantity and raise ProductStockUpdated."""
         self.stock_quantity = new_stock
         self.raise_(
             ProductStockUpdated(
@@ -96,16 +74,9 @@ class Product:
         )
 
 
-# --- Projection (read model) ---
-
-
 @domain.projection
 class ProductListing:
-    """Query-optimized view of product data for the storefront.
-
-    This projection flattens product data into basic fields
-    for efficient querying. Populated by ProductListingProjector.
-    """
+    """A product as the storefront lists it."""
 
     product_id: Identifier(identifier=True, required=True)
     name: String(max_length=200, required=True)
@@ -113,19 +84,12 @@ class ProductListing:
     stock_quantity: Integer(default=0)
 
 
-# --- Projector ---
-
-
 @domain.projector(projector_for=ProductListing, aggregates=[Product])
 class ProductListingProjector:
-    """Maintains the ProductListing projection from Product events.
-
-    Handles creation, price updates, and stock updates.
-    """
+    """Writes ProductListing records from Product events."""
 
     @on(ProductAdded)
     def on_product_added(self, event: ProductAdded):
-        """Create a listing record when a product is added."""
         repo = domain.repository_for(ProductListing)
         listing = ProductListing(
             product_id=event.product_id,
@@ -137,7 +101,6 @@ class ProductListingProjector:
 
     @on(ProductPriceChanged)
     def on_price_changed(self, event: ProductPriceChanged):
-        """Update the listing price when product price changes."""
         repo = domain.repository_for(ProductListing)
         listing = repo.get(event.product_id)
         listing.price = event.new_price
@@ -145,7 +108,6 @@ class ProductListingProjector:
 
     @on(ProductStockUpdated)
     def on_stock_updated(self, event: ProductStockUpdated):
-        """Update the listing stock when product stock changes."""
         repo = domain.repository_for(ProductListing)
         listing = repo.get(event.product_id)
         listing.stock_quantity = event.new_stock

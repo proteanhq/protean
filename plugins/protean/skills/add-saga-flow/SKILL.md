@@ -169,8 +169,8 @@ instances stay open and the saga keeps matching later events for them.
 
 [saga_before_unclosed.py](assets/saga_before_unclosed.py) is
 [saga_after_closed.py](assets/saga_after_closed.py) with the two `end=True`
-markers removed and nothing else changed, so a diff between them shows only what
-this diagnostic is about. Both terminal handlers are still there and both still
+markers removed. The module docstrings differ, and the code is otherwise the same,
+so a diff between them shows only what this diagnostic is about. Both terminal handlers are still there and both still
 run: the success path reaches `fulfilled`, the failure path compensates and
 reaches `cancelled`. Neither closes the saga any more, so `check` flags it:
 
@@ -178,6 +178,10 @@ reaches `cancelled`. Neither closes the saga any more, so `check` flags it:
 PROCESS_MANAGER_UNCLOSED  Process manager `OrderFulfillmentPM` has no handler
                           marked `end=True` to close its instances
 ```
+
+`PROCESS_MANAGER_UNCLOSED` is an info-level diagnostic, so `domain.init()` still
+succeeds and the saga looks healthy until someone sees that its instances never
+close.
 
 The fix is [saga_after_closed.py](assets/saga_after_closed.py): mark a
 terminating handler `end=True` on the success path and on the failure path.

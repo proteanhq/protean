@@ -1,14 +1,4 @@
-"""
-Domain service with class methods for stateless operations.
-
-This example demonstrates:
-- Domain service using @classmethod for a functional style
-- No __init__ required - aggregates passed directly to methods
-- Inline validation. Protean does not run a service's invariants around a
-  class method, so this service declares none
-- Reading the inventory to validate, and changing only the order
-- Explicit return of the changed order
-- Direct class method invocation without instantiation
+"""Confirm an order with a domain service that has class methods only.
 
 Usage:
     order = OrderPlacementService.place_order(order, [inventory])
@@ -43,7 +33,7 @@ class OrderStatus(Enum):
 
 @domain.event(part_of="Order")
 class OrderConfirmed:
-    """Carries the items, so the inventory side can reserve stock for them."""
+    """Raised when an order is confirmed, with the items to reserve."""
 
     order_id: Identifier(required=True)
     items = List(content_type=Dict)
@@ -97,9 +87,6 @@ class Inventory:
     quantity: Integer()
     warehouse = ValueObject(Warehouse)
 
-    # The inventory's own command handler calls this, when an event handler
-    # reacting to OrderConfirmed issues it a command. The domain service
-    # never does.
     def reserve_stock(self, quantity: int):
         self.quantity -= quantity
         self.raise_(
@@ -113,19 +100,10 @@ class Inventory:
 
 @domain.domain_service(part_of=[Order, Inventory])
 class OrderPlacementService:
-    """Domain service with class methods for order placement.
-
-    Call directly without instantiation:
-        order = OrderPlacementService.place_order(order, [inventory])
-    """
+    """Confirms an order when every line has enough stock."""
 
     @classmethod
     def place_order(cls, order: Order, inventories: list[Inventory]):
-        """Check the stock and confirm the order.
-
-        Validates stock availability inline, then changes only the order.
-        Returns the order.
-        """
         # Lines for the same product draw on the same stock, so add them up.
         ordered: dict[str, int] = {}
         for item in order.items:
@@ -142,7 +120,6 @@ class OrderPlacementService:
         return order
 
 
-# Example usage
 if __name__ == "__main__":
     domain.init(traverse=False)
 
@@ -167,11 +144,8 @@ if __name__ == "__main__":
             warehouse=Warehouse(location="LA", contact="Jane Smith"),
         )
 
-        # Class method pattern: call directly without instantiation
         order = OrderPlacementService.place_order(order, [inventory1, inventory2])
 
-        # The service changed only the order. The inventory is unchanged
-        # until its own command handler reserves the stock.
         print(f"Order status: {order.status}")
         print(f"Items to reserve: {order._events[-1].items}")
         print(f"Inventory 1 quantity: {inventory1.quantity}")

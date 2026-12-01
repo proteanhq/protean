@@ -1,13 +1,10 @@
-"""Protean developer-experience (``dx``) substrate.
+"""Write agent guidance files into a project for the ``protean dx`` commands.
 
-Homes the machinery the ``protean dx`` CLI group consumes. The idempotent
-managed-file writer (:mod:`protean.dx.managed_files`) generates agent-facing
-files into a user's project and can re-write them without clobbering the user's
-own edits. The versioned pack (:mod:`protean.dx.pack`) is the agent-facing
-knowledge those files carry, shipped as package data and read through
-``importlib.resources``. This package is internal substrate for the ``dx``
-command stage; it is side-effect free on import and adds nothing to top-level
-``protean``.
+:mod:`protean.dx.managed_files` writes the files into a user's project. A
+rewrite keeps the user's own edits. :mod:`protean.dx.pack` holds the guidance
+that the files carry, as package data. The package is internal to the
+``protean dx`` commands. Importing it has no side effects and adds nothing to
+top-level ``protean``.
 """
 
 from __future__ import annotations

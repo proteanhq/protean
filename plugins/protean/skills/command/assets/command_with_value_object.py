@@ -1,12 +1,4 @@
-"""
-Command with value objects for complex immutable data.
-
-This example demonstrates:
-- Commands containing value objects (Money, Address)
-- Using ValueObject() field to reference value objects
-- Type safety and validation through value objects
-- Multiple value objects in a single command
-- Value object reusability across commands
+"""Carry money amounts and addresses in commands as value objects.
 
 Usage:
     from protean import Domain
@@ -21,19 +13,17 @@ Usage:
 from protean import Domain
 from protean.fields import Decimal, Identifier, String, ValueObject
 
-# Domain setup
 domain = Domain()
 
 
 @domain.value_object
 class Money:
-    """Value object representing monetary amounts with currency."""
+    """An amount of money in one currency."""
 
     amount: Decimal(precision=19, scale=4, required=True)
     currency: String(max_length=3, default="USD")
 
     def add(self, other: "Money") -> "Money":
-        """Add two money values (must be same currency)."""
         if self.currency != other.currency:
             raise ValueError(f"Cannot add {self.currency} and {other.currency}")
         return Money(amount=self.amount + other.amount, currency=self.currency)
@@ -41,7 +31,7 @@ class Money:
 
 @domain.value_object
 class Address:
-    """Value object representing a physical address."""
+    """A postal address."""
 
     street: String(required=True, max_length=200)
     city: String(required=True, max_length=100)
@@ -50,36 +40,33 @@ class Address:
     country: String(required=True, max_length=50)
 
 
-# Aggregates (required for commands to reference)
 @domain.aggregate
 class Order:
-    """Order aggregate."""
+    """A customer's order."""
 
     order_id: Identifier(required=True)
 
 
 @domain.aggregate
 class Customer:
-    """Customer aggregate."""
+    """A customer."""
 
     customer_id: Identifier(required=True)
 
 
 @domain.aggregate
 class Payment:
-    """Payment aggregate."""
+    """A payment for an order."""
 
     payment_id: Identifier(required=True)
 
 
 @domain.command(part_of="Order")
 class PlaceOrder:
-    """Command to place an order, including value objects."""
+    """A request to place an order with its total and addresses."""
 
     order_id: Identifier(required=True)
     customer_id: String(required=True)
-
-    # Value objects for complex data
     total = ValueObject(Money, required=True)
     shipping_address = ValueObject(Address, required=True)
     billing_address = ValueObject(Address)
@@ -87,33 +74,26 @@ class PlaceOrder:
 
 @domain.command(part_of="Customer")
 class UpdateCustomerAddress:
-    """Command to update a customer's address."""
+    """A request to change a customer's address."""
 
     customer_id: Identifier(required=True)
-
-    # Address value object for the new address
     new_address = ValueObject(Address, required=True)
 
 
 @domain.command(part_of="Payment")
 class InitiatePayment:
-    """Command to initiate a payment."""
+    """A request to start a payment for an order."""
 
     payment_id: Identifier(required=True)
     order_id: String(required=True)
-
-    # Money value object for payment amount
     amount = ValueObject(Money, required=True)
-
     payment_method: String(required=True, max_length=50)
 
 
-# Example usage
 if __name__ == "__main__":
     domain.init(traverse=False)
 
     with domain.domain_context():
-        # Create value objects
         total = Money(amount=149.99, currency="USD")
 
         shipping_addr = Address(
@@ -132,7 +112,6 @@ if __name__ == "__main__":
             country="USA",
         )
 
-        # Create command with value objects
         place_order = PlaceOrder(
             order_id="ORD-98765",
             customer_id="CUST-12345",
@@ -150,7 +129,6 @@ if __name__ == "__main__":
             f"{place_order.shipping_address.state}"
         )
 
-        # Update customer address command
         update_address = UpdateCustomerAddress(
             customer_id="CUST-12345",
             new_address=Address(
@@ -165,7 +143,6 @@ if __name__ == "__main__":
         print(f"\nCommand: {update_address.__class__.__name__}")
         print(f"New City: {update_address.new_address.city}")
 
-        # Initiate payment command
         payment = InitiatePayment(
             payment_id="PAY-001",
             order_id="ORD-98765",
@@ -177,7 +154,6 @@ if __name__ == "__main__":
         print(f"Payment Amount: {payment.amount.amount} {payment.amount.currency}")
         print(f"Payment Method: {payment.payment_method}")
 
-        # Value objects in commands are immutable
         try:
             total.amount = 999.99
         except Exception as e:

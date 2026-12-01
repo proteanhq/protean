@@ -1,8 +1,4 @@
-"""Command processing logic extracted from the Domain class.
-
-The ``CommandProcessor`` owns command enrichment, idempotency checking,
-sync/async dispatch, and command handler resolution.
-"""
+"""The command processor that ``Domain.process()`` calls."""
 
 from __future__ import annotations
 
@@ -61,16 +57,12 @@ def resolve_deadline(
     timeout: timedelta | None,
     now: datetime | None = None,
 ) -> datetime | None:
-    """Resolve an absolute UTC deadline from ``deadline`` or ``timeout``.
+    """Return an absolute UTC deadline from ``deadline`` or ``timeout``, or ``None``.
 
-    ``deadline`` and ``timeout`` are mutually exclusive. A ``timeout`` is
-    converted to an absolute deadline (``now + timeout``) so it survives
-    queue delays. Naive deadlines are assumed to be UTC.
-
-    ``now`` is the reference time a ``timeout`` is measured from. It defaults to
-    the real current UTC time, keeping this a pure, context-free function;
-    domain callers pass ``domain.clock.now()`` so an injected clock governs the
-    deadline. When only ``deadline`` is given, ``now`` is unused.
+    Pass at most one of ``deadline`` and ``timeout``. A ``timeout`` becomes
+    ``now + timeout``, so queue delays do not extend it. ``now`` defaults to the
+    current UTC time. Domain callers pass ``domain.clock.now()``, so an injected
+    clock sets the deadline. A naive ``deadline`` is taken as UTC.
     """
     if deadline is not None and timeout is not None:
         raise IncorrectUsageError("Specify either `deadline` or `timeout`, not both.")
@@ -90,10 +82,14 @@ def resolve_deadline(
 
 
 def coerce_timeout(value: Any) -> timedelta:
-    """Coerce a configured timeout (seconds number or timedelta) to a timedelta."""
+    """Return a configured timeout, given in seconds or as a timedelta, as a timedelta.
+
+    Raises:
+        IncorrectUsageError: If ``value`` is neither a number nor a timedelta.
+    """
     if isinstance(value, timedelta):
         return value
-    # bool is an int subclass — reject it explicitly to avoid silent surprises.
+    # ``bool`` subclasses ``int``, so ``True`` would otherwise pass as one second.
     if isinstance(value, (int, float)) and not isinstance(value, bool):
         return timedelta(seconds=value)
     raise IncorrectUsageError(
@@ -148,8 +144,8 @@ def raise_if_expired(
 ) -> None:
     """Raise :class:`CommandExpiredError` when the command deadline has passed.
 
-    When a ``metrics`` registry is supplied, the ``command_expired`` counter is
-    incremented before the error is raised.
+    With ``metrics`` given, it first adds one to the ``command_expired``
+    counter.
     """
     if headers is not None and headers.deadline is not None and headers.is_expired():
         if metrics is not None:
@@ -163,13 +159,13 @@ def raise_if_expired(
 
 
 class _CommandLineage(NamedTuple):
-    """The origin stream, correlation ID, causation ID and deadline a command
-    takes from its caller and from the message in context.
+    """Lineage a command takes from its caller and from the message in context.
 
     The origin stream and causation ID come only from the message in context.
     The correlation ID and deadline come from the caller when given, and
-    otherwise from that message. A correlation ID that is still ``None`` is
-    filled in later from the request header or generated."""
+    otherwise from that message. When the correlation ID is still ``None``,
+    ``enrich`` later takes it from the request header or generates one.
+    """
 
     origin_stream: str | None
     correlation_id: str | None
@@ -187,26 +183,23 @@ def _command_identifier(command: BaseCommand) -> Any:
 def _inherit_lineage(
     correlation_id: str | None, deadline: datetime | None
 ) -> _CommandLineage:
-    """Take the correlation ID, causation ID and deadline from the message in
-    context, and the origin stream when that message is an event. A
-    caller-provided ``correlation_id`` and ``deadline`` take precedence over
-    the inherited ones."""
+    """Take the lineage of a new command from the message in context.
+
+    The origin stream comes only from an event. A ``correlation_id`` and
+    ``deadline`` from the caller take precedence over the inherited ones.
+    """
     origin_stream = None
-    inherited_correlation_id = correlation_id  # Caller-provided takes precedence
+    inherited_correlation_id = correlation_id
     causation_id = None
 
     if hasattr(g, "message_in_context"):
         msg_ctx = g.message_in_context
         if msg_ctx.metadata.domain.kind == "EVENT":
             origin_stream = msg_ctx.metadata.headers.stream
-        # Inherit correlation_id from parent message (if not caller-provided)
         if inherited_correlation_id is None and msg_ctx.metadata.domain:
             inherited_correlation_id = msg_ctx.metadata.domain.correlation_id
-        # Set causation_id = parent message's ID
         if msg_ctx.metadata.headers:
             causation_id = msg_ctx.metadata.headers.id
-            # Propagate the deadline down the chain unless the caller
-            # set one explicitly for this command.
             if deadline is None and msg_ctx.metadata.headers.deadline:
                 deadline = msg_ctx.metadata.headers.deadline
 
@@ -216,11 +209,10 @@ def _inherit_lineage(
 
 
 def _root_correlation_id(correlation_id: str | None) -> str:
-    # Fall back to HTTP request header correlation ID (set by middleware)
+    # The HTTP middleware sets ``request_correlation_id`` from the request header.
     if correlation_id is None and hasattr(g, "request_correlation_id"):
         correlation_id = g.request_correlation_id
 
-    # Generate new correlation_id if this is a root entry point
     if correlation_id is None:
         correlation_id = new_correlation_id()
 
@@ -241,9 +233,10 @@ def _apply_command_enrichers(
     command: BaseCommand,
     metadata: Metadata,
 ) -> Metadata:
-    """Return ``metadata`` with the enrichers' output merged into its
-    extensions, or ``metadata`` itself when the merged extensions are
-    empty."""
+    """Return ``metadata`` with the enrichers' output merged into its extensions.
+
+    Returns ``metadata`` itself when the merged extensions are empty.
+    """
     extensions = dict(metadata.extensions)
     for enricher in enrichers:
         result = enricher(command)
@@ -267,7 +260,6 @@ def _parent_trace_context(command: Any) -> Any:
 
 
 def _resolve_asynchronous(domain: Domain, asynchronous: bool | None) -> bool:
-    # If asynchronous is not specified, use the command_processing setting from config
     if asynchronous is None:
         return bool(domain.config["command_processing"] == Processing.ASYNC.value)
     return asynchronous
@@ -286,8 +278,9 @@ def _assert_command_registered(domain: Domain, command: Any) -> None:
 def _find_processed_result(
     store: IdempotencyStore, idempotency_key: str, raise_on_duplicate: bool
 ) -> tuple[bool, Any]:
-    """Return ``(True, cached_result)`` when ``idempotency_key`` already holds
-    a success, and ``(False, None)`` otherwise.
+    """Return ``(True, cached_result)`` when ``idempotency_key`` holds a success.
+
+    Returns ``(False, None)`` otherwise.
 
     Raises:
         DuplicateCommandError: If the key holds a success and
@@ -307,7 +300,6 @@ def _find_processed_result(
 
 
 def _set_command_span_attributes(span: Any, cmd_meta: Metadata) -> None:
-    # Set span attributes from enriched command metadata
     if cmd_meta.headers:
         span.set_attribute("protean.command.id", str(cmd_meta.headers.id))
         span.set_attribute("protean.stream", cmd_meta.headers.stream or "")
@@ -316,21 +308,19 @@ def _set_command_span_attributes(span: Any, cmd_meta: Metadata) -> None:
 
 
 class CommandProcessor:
-    """Enrich, deduplicate, and dispatch commands.
+    """Enrich, deduplicate and dispatch the commands of one domain.
 
-    Instantiated once by ``Domain.__init__()`` and called by
-    ``Domain.process()`` to handle the full command lifecycle.
+    ``Domain.__init__()`` creates one per domain. ``Domain.process()`` calls it.
     """
 
     def __init__(self, domain: Domain) -> None:
         self._domain = domain
 
     def _default_deadline_for(self, command: BaseCommand) -> datetime | None:
-        """Resolve a default deadline from the handler option or domain config.
+        """Return the default deadline for ``command``, or ``None`` when none is set.
 
-        Precedence: the handling command handler's ``timeout`` option wins over
-        the domain-level ``command_default_timeout`` config. Returns ``None``
-        when neither is configured.
+        The ``timeout`` option of the command's handler takes precedence over the
+        domain's ``command_default_timeout`` config.
         """
         timeout = None
         handler = self.handler_for(command)
@@ -353,7 +343,7 @@ class CommandProcessor:
         correlation_id: str | None = None,
         deadline: datetime | None = None,
     ) -> BaseCommand:
-        """Enrich a command with metadata (stream, type, headers, etc.)."""
+        """Return a copy of ``command`` with headers, lineage and enricher metadata."""
         tracer = self._domain.tracer
         with tracer.start_as_current_span("protean.command.enrich") as span:
             span.set_attribute("protean.command.type", command.__class__.__type__)
@@ -367,8 +357,6 @@ class CommandProcessor:
             lineage = _inherit_lineage(correlation_id, deadline)
             deadline = lineage.deadline
 
-            # Fall back to a configured default (handler option or domain config)
-            # only when no deadline was provided or inherited.
             if deadline is None:
                 deadline = self._default_deadline_for(command)
 
@@ -378,8 +366,7 @@ class CommandProcessor:
             # reflect it in the response header (even when auto-generated).
             g.used_correlation_id = resolved_correlation_id
 
-            # Capture the current OTEL span context as a traceparent header
-            # so that downstream handlers can continue the distributed trace.
+            # Downstream handlers continue the distributed trace from this header.
             traceparent = inject_traceparent_from_context()
 
             headers = MessageHeaders(
@@ -394,10 +381,8 @@ class CommandProcessor:
                 deadline=deadline,
             )
 
-            # Compute envelope with checksum for integrity validation
             envelope = MessageEnvelope.build(command.payload)
 
-            # Build domain metadata
             domain_meta = DomainMeta(
                 fqn=_command_fqn(command),
                 kind="COMMAND",
@@ -418,7 +403,6 @@ class CommandProcessor:
                 domain=domain_meta,
             )
 
-            # Run command enrichers
             if self._domain._command_enrichers:
                 metadata = _apply_command_enrichers(
                     self._domain._command_enrichers, command, metadata
@@ -448,18 +432,20 @@ class CommandProcessor:
         or when the ``command_processing`` config is ``"sync"``. Otherwise the
         engine handles it later.
 
-        When ``command_processing`` is ``"sync"`` and ``asynchronous`` is
-        ``True``, a call inside an active unit of work (a handler, a
-        ``@use_case`` method, a ``with UnitOfWork():`` block or an explicit
-        ``UnitOfWork.start()``) defers the command. It is stored at once and
-        handled after the caller's unit of work commits, in its own unit of
-        work. A failure while it runs, such as a deadline that passed before
-        the commit, makes the caller's commit raise ``TransactionError``. A
-        rollback of the caller means the command never runs. The memory and
-        Message DB stores, and a SQL store on its own database, write outside
-        the unit of work, so the command stays stored and unhandled. A SQL
-        store that shares the ``default`` database writes inside it, so the
-        rollback discards the command too.
+        With ``command_processing`` set to ``"sync"``, Protean defers an
+        asynchronous command that a caller processes inside an active unit of
+        work. A handler, a ``@use_case`` method, a ``with UnitOfWork():`` block
+        and an explicit ``UnitOfWork.start()`` each run in a unit of work.
+        Protean stores a deferred command at once. It handles the command in a
+        unit of work of its own, after the caller's unit of work commits. When
+        the deferred command fails, the caller's commit raises
+        ``TransactionError``. A deadline that passed before the commit is one
+        such failure. When the caller rolls back, the command never runs. The
+        memory and Message DB stores write outside the unit of work, and so
+        does a SQL store on its own database. With those stores, the command
+        stays stored and unhandled. A SQL store that shares the ``default``
+        database writes inside the unit of work. The rollback then discards the
+        command too.
 
         Args:
             command: Instance of a ``@domain.command``-decorated class.
@@ -490,8 +476,6 @@ class CommandProcessor:
             of work commits.
 
         Raises:
-            IncorrectUsageError: If the command is not registered with the
-                domain, or if both ``deadline`` and ``timeout`` are given.
             DuplicateCommandError: If ``raise_on_duplicate`` is ``True`` and the
                 idempotency key was already processed.
             CommandExpiredError: If the deadline has passed when a synchronous
@@ -503,14 +487,11 @@ class CommandProcessor:
         command_type = command.__class__.__type__
         process_start = time.monotonic()
 
-        # Populate the HTTP wide-event commands list when the FastAPI
-        # middleware has installed one; absent for every other call site.
+        # Only the FastAPI middleware installs this list, for its wide event.
         http_commands = g.get("_http_commands_dispatched")
         if isinstance(http_commands, list):
             http_commands.append(command_type)
 
-        # Extract incoming traceparent as parent OTEL context so the
-        # processing span becomes a child of the distributed trace.
         parent_ctx = _parent_trace_context(command)
 
         with tracer.start_as_current_span(
@@ -525,7 +506,6 @@ class CommandProcessor:
 
             _assert_command_registered(domain, command)
 
-            # --- Idempotency: check for existing result ---
             store = domain.idempotency_store
             if idempotency_key and store.is_active:
                 is_duplicate, cached_result = _find_processed_result(
@@ -534,11 +514,8 @@ class CommandProcessor:
                 if is_duplicate:
                     return cached_result
 
-            # Resolve priority: explicit param > context var > default (0)
             resolved_priority = priority if priority is not None else current_priority()
 
-            # Resolve an absolute deadline from deadline/timeout (mutually
-            # exclusive), measuring any timeout from the domain's clock.
             resolved_deadline = resolve_deadline(
                 deadline, timeout, now=domain.clock.now()
             )
@@ -563,10 +540,9 @@ class CommandProcessor:
             cmd_meta = command_with_metadata._metadata
             _set_command_span_attributes(span, cmd_meta)
 
-            # Reject stale commands before they are written to the store when
-            # they will be handled synchronously (mirrors the pre-append
-            # idempotency check above). Async commands are stored and the engine
-            # rejects them at execution time, after any queue delay.
+            # An expired command that this process handles is rejected here,
+            # before it is stored. The engine checks an async command at run
+            # time, after any queue delay.
             if will_handle_sync:
                 raise_if_expired(cmd_meta.headers, command_type, metrics)
 
@@ -596,7 +572,6 @@ class CommandProcessor:
                     process_start,
                 )
 
-            # Async path: record enqueue (actual processing happens later)
             self._record_metrics(command_type, "enqueued", process_start)
 
             _record_async_idempotency(store, idempotency_key, position)
@@ -604,11 +579,12 @@ class CommandProcessor:
             return position
 
     def _handles_in_process(self, asynchronous: bool) -> bool:
-        """Return whether the processing mode lets Protean handle the command
-        itself, now or after the caller commits. Returns ``False`` only for an
-        asynchronous command in an async domain. In a sync domain it returns
-        ``True`` for every command, and ``process`` still leaves a command with
-        no registered handler to the engine."""
+        """Return whether this process handles the command.
+
+        This process handles it now or after the caller commits. In a sync
+        domain, ``process`` still leaves a command with no registered handler to
+        the engine.
+        """
         return (
             not asynchronous
             or self._domain.config["command_processing"] == Processing.SYNC.value
@@ -652,8 +628,7 @@ class CommandProcessor:
         idempotency_key: str | None,
         priority: int,
     ) -> None:
-        """Handle a command deferred to the commit of the unit of work it was
-        processed in.
+        """Handle a command deferred to the commit of its unit of work.
 
         Does not run the handler when ``idempotency_key`` already has a
         recorded success.
@@ -717,7 +692,6 @@ class CommandProcessor:
         command_type = command.__class__.__type__
         cmd_meta = command._metadata
 
-        # Extract trace metadata from the enriched command
         message_id = cmd_meta.headers.id if cmd_meta.headers else "unknown"
         message_type = cmd_meta.headers.type if cmd_meta.headers else "unknown"
         stream = getattr(command.meta_.part_of.meta_, "stream_category", "unknown")
@@ -725,7 +699,6 @@ class CommandProcessor:
 
         emitter = domain.trace_emitter
 
-        # Emit handler.started trace
         emitter.emit(
             event="handler.started",
             stream=stream,
@@ -736,31 +709,24 @@ class CommandProcessor:
         )
 
         start_time = time.monotonic()
-        # Save any existing message context (e.g. a broker stub message) so it
-        # can be restored after this command finishes. This keeps the outer
-        # correlation chain intact when a subscriber dispatches multiple
-        # commands.
+        # A subscriber can process several commands under one broker message.
+        # The ``finally`` block restores that message, so the commands after
+        # this one keep its correlation chain.
         _prev_context = g.get("message_in_context")
         try:
-            # Build a Message for context propagation so that events raised
-            # during sync handling inherit trace IDs.
+            # Events raised while the handler runs take their trace IDs from it.
             g.message_in_context = Message.from_domain_object(command)
 
-            # Set the processing priority context so that UoW.commit() can read
-            # it when creating outbox records
+            # ``UnitOfWork.commit()`` reads the priority for the outbox records.
             with processing_priority(priority):
                 result = handler_class._handle(command)
-        # records the failure on span and metrics, then re-raises
         except Exception as exc:
             duration_ms = (time.monotonic() - start_time) * 1000
 
-            # Record exception on the OTEL span
             set_span_error(span, exc)
 
-            # Record OTel metrics for failed command
             self._record_metrics(command_type, "error", process_start)
 
-            # Emit handler.failed trace
             emitter.emit(
                 event="handler.failed",
                 stream=stream,
@@ -773,20 +739,17 @@ class CommandProcessor:
                 worker_id="api",
             )
 
-            # Validation errors that cross the command boundary are potential
-            # abuse/attack signals — route them to the dedicated
-            # protean.security logger so operators can alert independently of
+            # A validation error at the command boundary can signal abuse. The
+            # ``protean.security`` logger lets operators alert on it apart from
             # the access log.
             if isinstance(exc, ValidationError):
                 self._emit_validation_failed(exc, command_type, handler_name)
 
-            # Record failure with short TTL to allow retry
+            # The error record has a short TTL, so a retry can run.
             if idempotency_key and store.is_active:
                 store.record_error(idempotency_key, "handler_failed")
             raise
         finally:
-            # Restore the previous message context (or remove if there was
-            # none) so the outer caller's context is preserved.
             if _prev_context is not None:
                 g.message_in_context = _prev_context
             else:
@@ -794,10 +757,8 @@ class CommandProcessor:
 
         duration_ms = (time.monotonic() - start_time) * 1000
 
-        # Record OTel metrics for successful command
         self._record_metrics(command_type, "ok", process_start)
 
-        # Emit handler.completed trace
         emitter.emit(
             event="handler.completed",
             stream=stream,
@@ -813,27 +774,18 @@ class CommandProcessor:
         return result
 
     def handler_for(self, command: Any) -> type[BaseCommandHandler] | None:
-        """Return Command Handler for a specific command.
-
-        Args:
-            command: Command to process (instance of a ``@domain.command``-decorated class)
-
-        Returns:
-            Optional[type[BaseCommandHandler]]: Command Handler class registered to
-            process the command
-        """
+        """Return the handler class registered for ``command``, or ``None``."""
         return self._domain._router.command_handler_for(command)
 
     @staticmethod
     def _emit_validation_failed(
         exc: ValidationError, command_type: str, handler_name: str
     ) -> None:
-        """Route a boundary-crossing ``ValidationError`` to ``protean.security``.
+        """Log a ``ValidationError`` from a handler to ``protean.security``.
 
-        Sibling exceptions (``InvalidOperationError``, ``InvalidStateError``)
-        emit themselves via :func:`protean.exceptions._emit_security_event`
-        when raised inside handler context, so this path covers the remaining
-        ``ValidationError`` case only.
+        ``InvalidOperationError`` and ``InvalidStateError`` log themselves
+        through :func:`protean.exceptions._emit_security_event` when raised in a
+        handler.
         """
         log_security_event(
             SECURITY_EVENT_VALIDATION_FAILED,

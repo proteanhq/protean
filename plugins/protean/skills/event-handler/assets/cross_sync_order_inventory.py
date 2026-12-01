@@ -1,23 +1,4 @@
-"""
-Cross-aggregate sync: Order → Inventory stock reduction.
-
-This example demonstrates:
-- Source aggregate (Order) raises OrderShipped event
-- Event handler sits in Order's own cluster (part_of=Order), the cluster that
-  owns the event
-- The handler hands off to Inventory by issuing a ReduceStock command
-- Inventory's command handler loads the inventory and reduces stock
-- One aggregate per transaction pattern
-- A redelivered event is a no-op: the command carries the order id, and
-  Inventory records the order ids it has already applied
-
-Domain: When an order is shipped, inventory stock for that product
-is reduced. Order and Inventory are separate aggregates with their
-own consistency boundaries.
-
-Processing is synchronous, so shipping an order runs the whole hop in-process,
-with no broker and no server. A deployed domain leaves both asynchronous and
-lets the server drive the step.
+"""Reduce Inventory stock when an Order ships, through a command.
 
 Usage:
     from cross_sync_order_inventory import Inventory, Order, ShipOrder, domain
@@ -39,37 +20,27 @@ from protean.fields import Identifier, Integer, List, String
 
 domain = Domain(__name__)
 
-# Run the hop in-process: OrderShipped reaches the event handler when the unit
-# of work that saves the order commits, and ReduceStock reaches its handler as
-# soon as it is issued.
+# Both run in-process, as in a test. OrderShipped reaches the event handler when the
+# order's unit of work commits. ReduceStock reaches its handler as soon as it is issued.
+# In a deployed domain both stay asynchronous. The server then runs the handlers.
 domain.config["event_processing"] = "sync"
 domain.config["command_processing"] = "sync"
 
 
-# --- Commands ---
-
-
 @domain.command(part_of="Order")
 class ShipOrder:
-    """Ship an order."""
+    """A request to ship an order."""
 
     order_id: Identifier(required=True)
 
 
 @domain.command(part_of="Inventory")
 class ReduceStock:
-    """Reduce a product's stock for one shipped order.
-
-    `order_id` comes from the event, so a redelivered event reissues the same
-    command and the handler can tell it has already applied it.
-    """
+    """A request to reduce a product's stock for one shipped order."""
 
     order_id: Identifier(required=True)
     product_id: Identifier(required=True)
     quantity: Integer(required=True)
-
-
-# --- Events ---
 
 
 @domain.event(part_of="Order")
@@ -81,19 +52,15 @@ class OrderShipped:
     quantity: Integer(required=True)
 
 
-# --- Source Aggregate: Order ---
-
-
 @domain.aggregate
 class Order:
-    """Order aggregate (source of events)."""
+    """An order for a quantity of one product."""
 
     product_id: Identifier(required=True)
     quantity: Integer(required=True)
     status: String(default="placed")
 
     def ship(self):
-        """Ship the order, raising OrderShipped event."""
         self.status = "shipped"
         self.raise_(
             OrderShipped(
@@ -104,34 +71,22 @@ class Order:
         )
 
 
-# --- Target Aggregate: Inventory ---
-
-
 @domain.aggregate
 class Inventory:
-    """Inventory aggregate (target of sync).
-
-    `applied_order_ids` records which shipped orders have already reduced this
-    stock. Reducing stock is an update, so the current stock level alone cannot
-    show whether a given order was applied; this list can.
-    """
+    """The stock of one product, with the ids of the orders already applied to it."""
 
     product_id: Identifier(required=True)
     stock_level: Integer(required=True)
     applied_order_ids: List(content_type=String)
 
     def reduce_stock(self, order_id, quantity):
-        """Reduce stock for one order and record that the order was applied."""
         self.stock_level -= quantity
         self.applied_order_ids = [*self.applied_order_ids, order_id]
 
 
-# --- Command handlers (the write path for each aggregate) ---
-
-
 @domain.command_handler(part_of=Order)
 class OrderCommandHandler:
-    """The write path for Order."""
+    """Handles the commands that change an Order."""
 
     @handle(ShipOrder)
     def ship_order(self, command: ShipOrder):
@@ -143,7 +98,7 @@ class OrderCommandHandler:
 
 @domain.command_handler(part_of=Inventory)
 class InventoryCommandHandler:
-    """The write path for Inventory."""
+    """Handles the commands that change an Inventory."""
 
     @handle(ReduceStock)
     def reduce_stock(self, command: ReduceStock):
@@ -157,22 +112,12 @@ class InventoryCommandHandler:
         repo.add(inventory)
 
 
-# --- The cross-aggregate link: an event handler in Order's cluster ---
-
-
 @domain.event_handler(part_of=Order)
 class InventorySyncHandler:
-    """React to Order's own OrderShipped event and reduce stock.
-
-    The handler sits in Order's cluster, because it reacts to Order's own event
-    (a handler that reacts to another cluster's event is what `check` reports
-    as EVENT_HANDLER_FOREIGN_EVENT). It hands off to Inventory with a command,
-    and Inventory's command handler does the write.
-    """
+    """Asks Inventory to reduce stock for each shipped order."""
 
     @handle(OrderShipped)
     def on_order_shipped(self, event: OrderShipped):
-        """Ask Inventory to reduce stock for the shipped order."""
         current_domain.process(
             ReduceStock(
                 order_id=event.order_id,

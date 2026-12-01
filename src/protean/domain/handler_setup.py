@@ -1,10 +1,4 @@
-"""Handler setup logic extracted from the Domain class.
-
-The ``HandlerConfigurator`` discovers methods decorated with ``@handle``,
-``@read``, etc. on registered handler classes, validates their targets,
-and populates each handler class's ``_handlers`` map so the runtime can
-dispatch commands, events, and queries to the correct method.
-"""
+"""Build the handler maps that route commands, events and queries to methods."""
 
 from __future__ import annotations
 
@@ -31,33 +25,30 @@ logger = logging.getLogger(__name__)
 
 
 class HandlerMethod(Protocol):
-    """Structural type for a method decorated with ``@handle`` / ``@read``.
+    """Structural type for a method decorated with ``@handle`` or ``@read``.
 
-    The decorators in ``protean.utils.mixins`` attach ``_target_cls`` (and, for
-    ``@handle``, ``_start`` / ``_correlate`` / ``_end``) to the wrapped method
-    via ``setattr``. ``_target_cls`` holds the target command/event/query class,
-    or the ``"$any"`` sentinel string for wildcard event handlers (matched by an
-    ``== "$any"`` comparison, and guarded by ``inspect.isclass`` before any
-    class-only attribute access).
+    The decorators in ``protean.utils.mixins`` set ``_target_cls`` on the method,
+    and ``@handle`` also sets ``_start``, ``_correlate`` and ``_end``.
+    ``_target_cls`` holds the target command, event or query class, or the
+    string ``"$any"`` for a wildcard event handler. Check it with
+    ``inspect.isclass`` before reading a class-only attribute.
     """
 
     _target_cls: type[Any] | str
 
-    def __call__(self, *args: Any, **kwargs: Any) -> Any: ...
+    def __call__(self, *args: Any, **kwargs: Any) -> Any:
+        """Run the decorated handler method."""
+        ...
 
 
 def _is_handler_method(method_name: str, method: object) -> bool:
-    """Return True if *method* is a user-defined handler (has ``_target_cls``)."""
     return not (
         method_name.startswith("__") and method_name.endswith("__")
     ) and hasattr(method, "_target_cls")
 
 
 def _discover_handler_methods(cls: type) -> list[tuple[str, HandlerMethod]]:
-    """Return all handler-decorated methods on *cls*."""
-    # ``getmembers`` yields concrete function/method types; ``_is_handler_method``
-    # verifies each carries the dynamically-attached ``_target_cls`` at runtime,
-    # so each match structurally satisfies ``HandlerMethod``.
+    # The cast holds because ``_is_handler_method`` checks for ``_target_cls``.
     return [
         (name, cast("HandlerMethod", method))
         for name, method in inspect.getmembers(cls, predicate=inspect.isroutine)
@@ -66,13 +57,15 @@ def _discover_handler_methods(cls: type) -> list[tuple[str, HandlerMethod]]:
 
 
 class _PartitionKeyMap:
-    """The stream category to partition key map that
-    ``HandlerConfigurator.validate_sequential_by`` builds, rejecting a second
-    key for a category that already has a different one."""
+    """Map of stream category to partition key that rejects a conflicting key.
+
+    ``_record`` raises ``IncorrectUsageError`` when a category already has a
+    different key.
+    """
 
     def __init__(self) -> None:
         self.keys: dict[str, str] = {}
-        # The first declarer of each category, for the conflict message.
+        # Names the first declarer of each category in the conflict message.
         self._declared_by: dict[str, str] = {}
 
     def _record(self, category: str, field: str, element_name: str) -> None:
@@ -89,29 +82,23 @@ class _PartitionKeyMap:
 
 
 class HandlerConfigurator:
-    """Configure handler maps for command handlers, event handlers,
-    projectors, process managers, and query handlers.
+    """Build the handler maps of a domain's handler classes.
 
-    Instantiated once by ``Domain.__init__()`` and called during
-    ``Domain.init()`` to wire all handler methods.
+    ``Domain.__init__()`` creates one. ``Domain.init()`` calls its setup methods.
+
+    Args:
+        domain: The domain whose registered elements it configures.
     """
 
     def __init__(self, domain: Domain) -> None:
         self._domain = domain
 
-    # ------------------------------------------------------------------
-    # Command Handlers
-    # ------------------------------------------------------------------
-
     def setup_command_handlers(self) -> None:
-        """Discover ``@handle``-decorated methods in command handlers and
-        rebuild each handler map for this domain.
+        """Rebuild each command handler's map from its ``@handle`` methods.
 
-        Validates:
-        - Target is a ``BaseCommand`` subclass
-        - Target command is associated with an aggregate
-        - Command's aggregate matches the handler's aggregate
-        - No duplicate handlers for the same command
+        Rejects a target that is not a ``BaseCommand`` subclass, a command with
+        no aggregate or with a different aggregate from the handler's, and a
+        second handler for one command.
         """
         registry = self._domain._domain_registry
         for element in registry._elements[DomainObjects.COMMAND_HANDLER.value].values():
@@ -128,7 +115,6 @@ class HandlerConfigurator:
                     else target_cls
                 )
 
-                # Do not allow multiple handlers per command
                 if (
                     command_type in element.cls._handlers
                     and len(element.cls._handlers[command_type]) != 0
@@ -143,7 +129,6 @@ class HandlerConfigurator:
     def _validate_command_handler_method(
         method_name: str, method: HandlerMethod, handler_cls: type[OptionsMixin]
     ) -> type[BaseCommand]:
-        """Validate a single command handler method's target and return it."""
         target_cls = method._target_cls
         if not inspect.isclass(target_cls) or not issubclass(target_cls, BaseCommand):
             raise IncorrectUsageError(
@@ -165,16 +150,11 @@ class HandlerConfigurator:
 
         return target_cls
 
-    # ------------------------------------------------------------------
-    # Event Handlers
-    # ------------------------------------------------------------------
-
     def setup_event_handlers(self) -> None:
-        """Discover ``@handle``-decorated methods in event handlers and
-        rebuild each handler map for this domain.
+        """Rebuild each event handler's map from its ``@handle`` methods.
 
-        Supports both typed events and the ``$any`` wildcard target.
-        Multiple handlers per event type are allowed.
+        A method can target an event class or the ``$any`` wildcard. Several
+        methods can handle one event type.
         """
         registry = self._domain._domain_registry
         for element in registry._elements[DomainObjects.EVENT_HANDLER.value].values():
@@ -182,7 +162,7 @@ class HandlerConfigurator:
 
             for _method_name, method in _discover_handler_methods(element.cls):
                 if method._target_cls == "$any":
-                    # Only one $any handler per event handler class
+                    # A class keeps one $any handler, and the last one wins.
                     element.cls._handlers["$any"] = {method}
                 else:
                     event_type = (
@@ -193,15 +173,10 @@ class HandlerConfigurator:
                     )
                     element.cls._handlers[event_type].add(method)
 
-    # ------------------------------------------------------------------
-    # Projectors
-    # ------------------------------------------------------------------
-
     def setup_projectors(self) -> None:
-        """Discover ``@handle``-decorated methods in projectors and rebuild
-        each handler map for this domain.
+        """Rebuild each projector's map from its ``@handle`` methods.
 
-        Validates that each handler method targets an event class.
+        Rejects a method whose target is not an event class.
         """
         registry = self._domain._domain_registry
         for element in registry._elements[DomainObjects.PROJECTOR.value].values():
@@ -224,13 +199,11 @@ class HandlerConfigurator:
 
                 element.cls._handlers[event_type].add(method)
 
-    # ------------------------------------------------------------------
-    # Process Managers
-    # ------------------------------------------------------------------
-
     def setup_process_managers(self) -> None:
-        """Discover ``@handle``-decorated methods in process managers,
-        validate them, generate transition events, and infer stream categories.
+        """Rebuild each process manager's handler map.
+
+        Also registers each process manager's transition event. A process manager
+        that sets no stream categories gets those of its handled events.
         """
         registry = self._domain._domain_registry
         for element in registry._elements[DomainObjects.PROCESS_MANAGER.value].values():
@@ -238,15 +211,12 @@ class HandlerConfigurator:
             pm_cls._handlers.clear()
             self._wire_process_manager_handlers(pm_cls)
 
-            # Generate and register transition event
             self._register_transition_event(pm_cls, _generate_pm_transition_event)
 
-            # Infer stream categories if not explicitly set
             if not pm_cls.meta_.stream_categories:
                 self._infer_stream_categories(pm_cls)
 
     def _wire_process_manager_handlers(self, pm_cls: type[BaseProcessManager]) -> None:
-        """Wire handler methods for a single process manager class."""
         has_start = False
 
         for method_name, method in _discover_handler_methods(pm_cls):
@@ -286,10 +256,8 @@ class HandlerConfigurator:
         pm_cls: type[BaseProcessManager],
         generator_fn: Callable[[type[BaseProcessManager]], type[BaseEvent]],
     ) -> None:
-        """Generate, register, and type-tag the transition event for a process manager."""
         transition_cls = generator_fn(pm_cls)
 
-        # Register transition event with domain
         self._domain._register_element(
             DomainObjects.EVENT,
             transition_cls,
@@ -298,7 +266,6 @@ class HandlerConfigurator:
             part_of=pm_cls,
         )
 
-        # Set __type__ on the transition event
         type_string = (
             f"{self._domain.camel_case_name}."
             f"{transition_cls.__name__}."
@@ -307,12 +274,11 @@ class HandlerConfigurator:
         transition_cls.__type__ = type_string
         self._domain._events_and_commands[type_string] = transition_cls
 
-        # Store transition event class on PM
         pm_cls._transition_event_cls = transition_cls
 
     @staticmethod
     def _infer_stream_categories(pm_cls: type[BaseProcessManager]) -> None:
-        """Infer stream categories from the aggregates of handled events."""
+        """Set the stream categories to those of the handled events' aggregates."""
         inferred_categories: set[str] = set()
         for _, method in _discover_handler_methods(pm_cls):
             if inspect.isclass(method._target_cls):
@@ -324,28 +290,20 @@ class HandlerConfigurator:
 
         pm_cls.meta_.stream_categories = list(inferred_categories)
 
-    # ------------------------------------------------------------------
-    # Query Types & Query Handlers
-    # ------------------------------------------------------------------
-
     def set_query_type(self) -> None:
-        """Set ``__type__`` on registered queries for handler routing."""
+        """Set ``__type__`` on each registered query, for routing to its handler."""
         registry = self._domain._domain_registry
         for element in registry._elements[DomainObjects.QUERY.value].values():
             type_string = f"{self._domain.camel_case_name}.{element.cls.__name__}"
             element.cls.__type__ = type_string
 
     def setup_query_handlers(self) -> None:
-        """Discover ``@read``-decorated methods in query handlers and rebuild
-        each handler map for this domain.
+        """Rebuild each query handler's map from its ``@read`` methods.
 
-        Validates:
-        - Target is a ``BaseQuery`` subclass
-        - Target query is associated with a projection
-        - Query's projection matches the handler's projection
-        - No duplicate handlers for the same query
+        Rejects a ``@handle`` method, a target that is not a ``BaseQuery``
+        subclass, a query with no projection or with a different projection
+        from the handler's, and a second handler for one query.
         """
-
         registry = self._domain._domain_registry
         for element in registry._elements[DomainObjects.QUERY_HANDLER.value].values():
             element.cls._handlers.clear()
@@ -357,7 +315,6 @@ class HandlerConfigurator:
 
                 query_type = target_cls.__type__
 
-                # Do not allow multiple handlers per query
                 if (
                     query_type in element.cls._handlers
                     and len(element.cls._handlers[query_type]) != 0
@@ -368,10 +325,6 @@ class HandlerConfigurator:
                     )
 
                 element.cls._handlers[query_type].add(method)
-
-    # ------------------------------------------------------------------
-    # Partition keys (sequential_by, ADR-0028)
-    # ------------------------------------------------------------------
 
     def validate_sequential_by(self) -> None:
         """Validate ``sequential_by`` handlers and build the partition-key map.
@@ -389,22 +342,16 @@ class HandlerConfigurator:
                 keys on the same stream category.
         """
         registry = self._domain._domain_registry
-        # Rebuild from scratch so a re-run (re-init) does not accumulate stale
-        # entries.
+        # A fresh map, so a re-init keeps no stale entries.
         partitions = _PartitionKeyMap()
 
-        # Event handlers and projectors: value is a direct field name on each
-        # handled event.
         for kind in (DomainObjects.EVENT_HANDLER, DomainObjects.PROJECTOR):
             for element in registry._elements[kind.value].values():
                 self._record_event_consumer_partitions(element.cls, partitions)
 
-        # Command handlers: value is a direct field name on each handled command.
         for element in registry._elements[DomainObjects.COMMAND_HANDLER.value].values():
             self._record_command_handler_partitions(element.cls, partitions)
 
-        # Process managers: boolean opt-in; the per-category key is the field the
-        # event's ``correlate`` spec maps to the correlation value.
         for element in registry._elements[DomainObjects.PROCESS_MANAGER.value].values():
             self._record_process_manager_partitions(element.cls, partitions)
 
@@ -413,8 +360,7 @@ class HandlerConfigurator:
     def _record_event_consumer_partitions(
         self, consumer_cls: type[Any], partitions: _PartitionKeyMap
     ) -> None:
-        """Check an event handler's or projector's ``sequential_by`` field and
-        record the partition key of each stream category it consumes."""
+        """Record an event consumer's ``sequential_by`` field for its categories."""
         key = getattr(consumer_cls.meta_, "sequential_by", None)
         if key is None:
             return
@@ -430,8 +376,7 @@ class HandlerConfigurator:
     def _record_command_handler_partitions(
         self, handler_cls: type[Any], partitions: _PartitionKeyMap
     ) -> None:
-        """Check a command handler's ``sequential_by`` field and record it as the
-        partition key of the handler's stream category."""
+        """Record a command handler's ``sequential_by`` field for its category."""
         key = getattr(handler_cls.meta_, "sequential_by", None)
         if key is None:
             return
@@ -445,9 +390,10 @@ class HandlerConfigurator:
     def _record_process_manager_partitions(
         self, pm_cls: type[Any], partitions: _PartitionKeyMap
     ) -> None:
-        """Record, for a process manager that sets ``sequential_by``, each handled
-        event's ``correlate`` field as the partition key of the event's stream
-        category."""
+        """Record each handled event's ``correlate`` field as its partition key.
+
+        A process manager's ``sequential_by`` is a boolean opt-in.
+        """
         key = getattr(pm_cls.meta_, "sequential_by", None)
         if key is None:
             return
@@ -472,17 +418,20 @@ class HandlerConfigurator:
                 partitions._record(category, field, pm_cls.__name__)
 
     def validate_sequential_by_capabilities(self) -> None:
-        """Gate ``sequential_by`` handlers on the broker's partitioning support.
+        """Reject ``sequential_by`` handlers when the broker cannot partition streams.
 
-        ADR-0028 decision 8: a ``sequential_by`` handler is rejected at
-        registration when its target broker does not advertise
-        ``STREAM_PARTITIONING``. The single-threaded inline broker is the
-        no-op exception — it processes messages in submission order, so
-        ``sequential_by`` is already satisfied there and is accepted.
+        A ``sequential_by`` handler is rejected at registration when its target
+        broker does not advertise ``STREAM_PARTITIONING`` (ADR-0028 decision 8).
+        The single-threaded inline broker is accepted, because it processes
+        messages in submission order.
 
-        Runs from ``Domain.init()`` after adapters are initialized (it needs a
-        live broker), so ``check()`` — which does not initialize adapters —
-        skips it.
+        Call it from ``Domain.init()`` after adapters are initialized, because it
+        needs a live broker. ``check()`` initializes no adapters and skips it.
+
+        Raises:
+            IncorrectUsageError: The outbox broker does not advertise
+                ``STREAM_PARTITIONING``. When the outbox broker is not
+                configured, the default broker is checked.
         """
         from protean.adapters.broker.inline import InlineBroker  # noqa: PLC0415
         from protean.port.broker import BrokerCapabilities  # noqa: PLC0415
@@ -490,10 +439,9 @@ class HandlerConfigurator:
         if not self._domain._partition_keys:
             return
 
-        # The partition segment is applied where the outbox publishes, so the
-        # broker that must support partitioning is the internal outbox broker
-        # (default ``"default"``, which is also the broker handlers consume
-        # from). Fall back to the default broker if it is named differently.
+        # The outbox applies the partition segment when it publishes. The outbox
+        # broker must therefore support partitioning. Handlers consume from it
+        # too.
         broker_name = self._domain.config.get("outbox", {}).get("broker", "default")
         broker = self._domain.brokers.get(broker_name) or self._domain.brokers.get(
             "default"
@@ -517,9 +465,8 @@ class HandlerConfigurator:
     def _assert_field_name_key(key: Any, element_cls: type[Any]) -> None:
         """Raise unless *key* is a non-empty field name.
 
-        Event handlers, projectors and command handlers take a field name. The
-        boolean form belongs to process managers only, and without this check a
-        copied ``sequential_by=True`` fails with a confusing missing-field error.
+        Only process managers take the boolean form. Without this check a copied
+        ``sequential_by=True`` fails with a confusing missing-field error.
         """
         if not isinstance(key, str) or not key:
             raise IncorrectUsageError(
@@ -531,12 +478,11 @@ class HandlerConfigurator:
 
     @staticmethod
     def _coerce_boolean_key(key: Any, pm_cls: type[Any]) -> bool:
-        """Return *key* as a boolean, warning when it is not one.
+        """Return *key* as a boolean, with a deprecation warning when it is not one.
 
         A process manager partitions by its ``correlate`` fields, so it takes no
-        field name. Before 0.18 any truthy value turned partitioning on, so a
-        copied ``sequential_by="order_id"`` worked like ``True``. That still
-        works until 0.20.0, but the value is stored back as a boolean so the IR
+        field name. A truthy value such as ``sequential_by="order_id"`` still
+        turns partitioning on. The value is stored back as a boolean. The IR then
         carries what the schema allows.
         """
         if isinstance(key, bool):
@@ -566,10 +512,10 @@ class HandlerConfigurator:
 
     @staticmethod
     def _event_published_category(event_cls: type[Any]) -> str | None:
-        """Return the stream category an event is published to (its aggregate's).
+        """Return the stream category of the event's aggregate, or None.
 
-        Matches the category the Unit of Work reads off the event at commit, so
-        the map keys line up with the extraction lookup.
+        The Unit of Work reads the same category from the event at commit. The map
+        keys then match its lookup.
         """
         part_of = getattr(event_cls.meta_, "part_of", None)
         if part_of is not None and not isinstance(part_of, str):
@@ -580,11 +526,7 @@ class HandlerConfigurator:
 
     @staticmethod
     def _correlate_field(correlate_spec: str | dict[str, str] | None) -> str | None:
-        """Resolve the event field name from a process manager's correlate spec.
-
-        A string spec names the field directly; a ``{pm_field: event_field}``
-        dict partitions by the event field it maps from.
-        """
+        """Return the event field of a ``correlate`` spec, or None."""
         if isinstance(correlate_spec, str):
             return correlate_spec
         if isinstance(correlate_spec, dict) and correlate_spec:
@@ -595,7 +537,6 @@ class HandlerConfigurator:
     def _validate_query_handler_method(
         method_name: str, method: HandlerMethod, handler_cls: type[OptionsMixin]
     ) -> type[BaseQuery[Any]]:
-        """Validate a single query handler method's target and return it."""
         if hasattr(method, "_start"):
             raise IncorrectUsageError(
                 f"Method `{method_name}` in Query Handler "

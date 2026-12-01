@@ -1,28 +1,4 @@
-"""
-Complete FastAPI app: one router for one aggregate, and the app factory.
-
-This example demonstrates:
-- A ``create_app(domain)`` factory built on ``protean.integrations.fastapi``:
-  ``DomainContextMiddleware`` pushes the domain context for each request, and
-  ``register_exception_handlers`` turns Protean exceptions into HTTP responses
-- An ``APIRouter`` with several endpoints for the same aggregate (create,
-  update tracking, deliver, cancel)
-- Plain ``def`` endpoints. FastAPI runs them in its thread pool, so the
-  synchronous ``domain.process(..., asynchronous=False)`` call does not block
-  the event loop
-- Pydantic request models that check types only, while the command's fields
-  and the aggregate enforce the domain rules
-
-The other api-endpoint assets show routers only. Build their app the same way,
-passing the domain that registers the router's commands.
-
-Status codes this app returns:
-- 201 / 200 on success
-- 400 when the command's fields reject the input (``ValidationError``), with
-  ``{"error": {"<field>": ["<message>", ...]}}``
-- 404 when the shipment does not exist (``ObjectNotFoundError``)
-- 409 when the shipment is in the wrong state (``InvalidStateError``)
-- 422 from FastAPI itself when the body does not match the Pydantic model
+"""Serve a Shipment router from a FastAPI app factory.
 
 Usage:
     # Start the server (needs: pip install "protean[server]")
@@ -65,7 +41,7 @@ domain = Domain()
 
 @domain.aggregate
 class Shipment:
-    """Shipment aggregate with full lifecycle operations."""
+    """A shipment from creation through delivery or cancellation."""
 
     shipment_id: Identifier(identifier=True)
     origin: String(required=True, max_length=50)
@@ -80,12 +56,10 @@ class Shipment:
     cancel_reason: String()
 
     def create(self):
-        """Mark shipment as created."""
         self.status = "created"
         self.created_at = datetime.now(UTC)
 
     def update_tracking(self, tracking_number: str, carrier: str):
-        """Update tracking information."""
         if self.status not in ("created", "in_transit"):
             raise InvalidStateError(
                 f"Cannot update tracking for '{self.status}' shipment"
@@ -95,7 +69,6 @@ class Shipment:
         self.status = "in_transit"
 
     def deliver(self):
-        """Mark shipment as delivered."""
         if self.status != "in_transit":
             raise InvalidStateError(
                 f"Cannot deliver shipment in '{self.status}' status"
@@ -104,7 +77,6 @@ class Shipment:
         self.delivered_at = datetime.now(UTC)
 
     def cancel(self, reason: str):
-        """Cancel the shipment."""
         if self.status in ("delivered", "cancelled"):
             raise InvalidStateError(f"Cannot cancel shipment in '{self.status}' status")
         self.status = "cancelled"
@@ -112,12 +84,9 @@ class Shipment:
         self.cancel_reason = reason
 
 
-# --- Commands ---
-
-
 @domain.command(part_of="Shipment")
 class CreateShipment:
-    """Command to create a new shipment."""
+    """A request to create a new shipment."""
 
     shipment_id: Identifier(required=True)
     origin: String(required=True, max_length=50)
@@ -127,7 +96,7 @@ class CreateShipment:
 
 @domain.command(part_of="Shipment")
 class UpdateTracking:
-    """Command to update tracking information."""
+    """A request to record a shipment's carrier and tracking number."""
 
     shipment_id: Identifier(required=True)
     tracking_number: String(required=True)
@@ -136,29 +105,25 @@ class UpdateTracking:
 
 @domain.command(part_of="Shipment")
 class DeliverShipment:
-    """Command to mark shipment as delivered."""
+    """A request to mark a shipment as delivered."""
 
     shipment_id: Identifier(required=True)
 
 
 @domain.command(part_of="Shipment")
 class CancelShipment:
-    """Command to cancel a shipment."""
+    """A request to cancel a shipment."""
 
     shipment_id: Identifier(required=True)
     reason: String(required=True)
 
 
-# --- Command Handler ---
-
-
 @domain.command_handler(part_of=Shipment)
 class ShipmentCommandHandler:
-    """Handler for all shipment commands."""
+    """Handles the commands that change a Shipment."""
 
     @handle(CreateShipment)
     def handle_create(self, command: CreateShipment):
-        """Create a new shipment."""
         shipment = Shipment(
             shipment_id=command.shipment_id,
             origin=command.origin,
@@ -171,9 +136,6 @@ class ShipmentCommandHandler:
 
     @handle(UpdateTracking)
     def handle_update_tracking(self, command: UpdateTracking):
-        """Update tracking on an existing shipment."""
-        # ``get`` raises ObjectNotFoundError for an unknown id, which the
-        # registered exception handlers turn into a 404.
         shipment = current_domain.repository_for(Shipment).get(command.shipment_id)
         shipment.update_tracking(
             tracking_number=command.tracking_number,
@@ -184,7 +146,6 @@ class ShipmentCommandHandler:
 
     @handle(DeliverShipment)
     def handle_deliver(self, command: DeliverShipment):
-        """Mark a shipment as delivered."""
         shipment = current_domain.repository_for(Shipment).get(command.shipment_id)
         shipment.deliver()
         current_domain.repository_for(Shipment).add(shipment)
@@ -192,14 +153,10 @@ class ShipmentCommandHandler:
 
     @handle(CancelShipment)
     def handle_cancel(self, command: CancelShipment):
-        """Cancel a shipment."""
         shipment = current_domain.repository_for(Shipment).get(command.shipment_id)
         shipment.cancel(reason=command.reason)
         current_domain.repository_for(Shipment).add(shipment)
         return shipment.shipment_id
-
-
-# --- Request models: types only, no domain rules ---
 
 
 class CreateShipmentRequest(BaseModel):
@@ -217,8 +174,6 @@ class UpdateTrackingRequest(BaseModel):
 class CancelShipmentRequest(BaseModel):
     reason: str
 
-
-# --- Router ---
 
 router = APIRouter(prefix="/shipments", tags=["shipments"])
 
@@ -238,7 +193,7 @@ def create_shipment(body: CreateShipmentRequest):
 
 @router.put("/{shipment_id}/tracking")
 def update_tracking(shipment_id: str, body: UpdateTrackingRequest):
-    """Update tracking. The path names the shipment; the body has the data."""
+    """Record a shipment's carrier and tracking number."""
     command = UpdateTracking(
         shipment_id=shipment_id,
         tracking_number=body.tracking_number,
@@ -250,7 +205,7 @@ def update_tracking(shipment_id: str, body: UpdateTrackingRequest):
 
 @router.put("/{shipment_id}/deliver")
 def deliver_shipment(shipment_id: str):
-    """Mark a shipment as delivered. The command comes from the path alone."""
+    """Mark a shipment as delivered."""
     command = DeliverShipment(shipment_id=shipment_id)
     result = current_domain.process(command, asynchronous=False)
     return {"shipment_id": result, "status": "delivered"}
@@ -262,9 +217,6 @@ def cancel_shipment(shipment_id: str, body: CancelShipmentRequest):
     command = CancelShipment(shipment_id=shipment_id, reason=body.reason)
     result = current_domain.process(command, asynchronous=False)
     return {"shipment_id": result, "status": "cancelled"}
-
-
-# --- App factory ---
 
 
 def create_app(domain: Domain) -> FastAPI:

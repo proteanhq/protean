@@ -1,4 +1,4 @@
-"""Context Management Framework"""
+"""Bind a domain to the current execution context."""
 
 import logging
 import sys
@@ -15,11 +15,10 @@ if TYPE_CHECKING:
 
 
 class _DomainContextStack(Protocol):
-    """Typed view of the context stack methods this module relies on.
+    """Typed view of the context stack methods this module calls.
 
-    ``protean.utils.globals`` now supplies a stdlib ``contextvars``-backed
-    stack, but this protocol keeps the call sites in this module precisely
-    typed without leaking the implementation type.
+    It types the call sites here without exposing the ``contextvars``-backed
+    stack class from ``protean.utils.globals``.
     """
 
     @property
@@ -30,38 +29,31 @@ class _DomainContextStack(Protocol):
     def pop(self) -> "DomainContext | None": ...
 
 
-# Typed handle onto the process-wide domain context stack.
 _domain_ctx_stack = cast(_DomainContextStack, _domain_context_stack)
 
-# a singleton sentinel value for parameter defaults
+# Tells an omitted ``default`` apart from an explicit None.
 _sentinel: Any = object()
 
 logger = logging.getLogger(__name__)
 
 
 class _DomainContextGlobals:
-    """A plain object. Used as a namespace for storing data for the duration of a
-    domain context.
+    """Namespace that holds data for the duration of one domain context.
 
-    Creating a domain context automatically creates this object, which is
-    made available as the :data:`g` proxy.
+    Each domain context creates one, and the :data:`g` proxy exposes it.
     """
 
     def get(self, name: str, default: Any = None) -> Any:
-        """Get an attribute by name, or a default value. Like
-        :meth:`dict.get`.
-
-        :param name: Name of attribute to get.
-        :param default: Value to return if the attribute is not present.
-        """
+        """Return an attribute, or ``default`` when it is absent."""
         return self.__dict__.get(name, default)
 
     def pop(self, name: str, default: Any = _sentinel) -> Any:
-        """Get and remove an attribute by name. Like :meth:`dict.pop`.
+        """Remove and return an attribute, like :meth:`dict.pop`.
 
-        :param name: Name of attribute to pop.
-        :param default: Value to return if the attribute is not present,
-            instead of raise a ``KeyError``.
+        Args:
+            name: The attribute to remove.
+            default: Value to return when the attribute is absent. Without it, an
+                absent attribute raises ``KeyError``.
         """
         if default is _sentinel:
             return self.__dict__.pop(name)
@@ -69,13 +61,7 @@ class _DomainContextGlobals:
             return self.__dict__.pop(name, default)
 
     def setdefault(self, name: str, default: Any = None) -> Any:
-        """Get the value of an attribute if it is present, otherwise
-        set and return a default value. Like :meth:`dict.setdefault`.
-
-        :param name: Name of attribute to get.
-        :param: default: Value to set and return if the attribute is not
-            present.
-        """
+        """Return an attribute, and set it to ``default`` first when it is absent."""
         return self.__dict__.setdefault(name, default)
 
     def __contains__(self, item: str) -> bool:
@@ -103,22 +89,25 @@ def has_domain_context() -> bool:
 
 
 class DomainContext:
-    """The domain context binds a domain object implicitly to the current context.
+    """Bind a domain to the current execution context.
 
     The backing stack uses stdlib ``contextvars``, so the active domain follows
     the execution context across OS threads, asyncio tasks, and ``await``
     boundaries.
+
+    Args:
+        domain: The domain to bind.
+        **kwargs: Values set as attributes on the context's ``g`` namespace.
     """
 
     def __init__(self, domain: "Domain", **kwargs: Any) -> None:
         self.domain = domain
         self.g: _DomainContextGlobals = domain.domain_context_globals_class()
 
-        # Set any additional kwargs as attributes in globals
         for kw in kwargs.items():
             setattr(self.g, *kw)
 
-        # Use a basic "refcount" to track number of domain contexts
+        # Counts pushes, so a context pushed twice tears down only on its last pop.
         self._ref_count = 0
 
     @override
@@ -126,12 +115,16 @@ class DomainContext:
         return f"Domain Context (id={id(self)}, domain={self.domain.name})"
 
     def push(self) -> None:
-        """Binds the domain context to the current context."""
+        """Make this context the active domain context."""
         self._ref_count += 1
         _domain_ctx_stack.push(self)
 
     def pop(self, exc: Any = _sentinel) -> None:
-        """Pops the domain context."""
+        """Remove this context from the stack.
+
+        The last pop of a context runs the domain's teardown functions with
+        ``exc``, or with the exception being handled when ``exc`` is omitted.
+        """
         try:
             self._ref_count -= 1
             if self._ref_count <= 0:

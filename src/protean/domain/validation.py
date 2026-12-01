@@ -1,9 +1,4 @@
-"""Domain validation logic extracted from the Domain class.
-
-The ``DomainValidator`` runs post-registration checks on the entire domain
-graph to catch configuration errors, invalid associations, and missing
-handlers before the domain is activated.
-"""
+"""Check a fully registered domain for configuration errors before it activates."""
 
 from __future__ import annotations
 
@@ -25,13 +20,10 @@ logger = logging.getLogger(__name__)
 
 
 class DomainValidator:
-    """Validates the domain configuration for correctness.
+    """Check a domain's elements and configuration for errors.
 
-    Instantiated once by ``Domain.__init__()`` and called during
-    ``Domain.init()`` after reference resolution and handler setup.
-
-    The monolithic ``_validate_domain()`` is decomposed into focused
-    private methods, each responsible for one category of validation.
+    ``Domain.__init__()`` creates one. ``Domain.init()`` calls it after reference
+    resolution and handler setup.
     """
 
     def __init__(self, domain: Domain) -> None:
@@ -41,29 +33,28 @@ class DomainValidator:
 
     @property
     def warnings(self) -> list[dict[str, str]]:
-        """Return collected warnings as structured diagnostics."""
+        """Return a copy of the collected warnings as structured diagnostics."""
         return list(self._warnings)
 
     @property
     def errors(self) -> list[dict[str, str]]:
-        """Return collected errors as structured diagnostics."""
+        """Return a copy of the collected errors as structured diagnostics."""
         return list(self._errors)
 
     def reset(self) -> None:
-        """Clear all collected warnings and errors."""
+        """Clear the collected warnings and errors."""
         self._warnings.clear()
         self._errors.clear()
 
-    # ------------------------------------------------------------------
-    # Public API
-    # ------------------------------------------------------------------
-
     def check_unresolved_references(self) -> None:
-        """Raise a ``ConfigurationError`` if any string references remain unresolved.
+        """Raise if any string reference is still unresolved.
 
-        Called right after ``_resolve_references()`` to fail fast with
-        contextual error messages before later init steps (like
-        ``_assign_aggregate_clusters``) assume all references are resolved.
+        Call it right after reference resolution. Later init steps, such as
+        assigning aggregate clusters, assume every reference is resolved.
+
+        Raises:
+            ConfigurationError: A reference is unresolved. The message lists
+                each one with the field or option that holds it.
         """
         pending = self._domain._pending_class_resolutions
         if not pending:
@@ -112,14 +103,14 @@ class DomainValidator:
         )
 
     def validate(self) -> None:
-        """Run all domain validation checks.
+        """Run every check and the warning checks, and raise on the first error.
 
-        Called just before the domain is activated.  Each private method
-        is responsible for one category of validation, making it easier
-        to test and extend.
+        ``Domain.init()`` calls it just before the domain activates.
 
-        Raises on the first error encountered (fail-fast behavior used
-        by ``Domain.init()``).
+        Raises:
+            ConfigurationError: A configuration value is invalid or conflicts
+                with another.
+            IncorrectUsageError: An element is declared or associated wrongly.
         """
         self._validate_identity_config()
         self._validate_association_fields()
@@ -140,19 +131,12 @@ class DomainValidator:
         self._warn_published_events_without_external_brokers()
 
     def validate_all(self) -> None:
-        """Run all domain validation checks, collecting every issue.
+        """Run every check and collect each error in :attr:`errors`.
 
-        Unlike :meth:`validate`, this method does **not** abort on the
-        first error.  Each validation is wrapped in a try/except so that
-        all errors are captured in :attr:`errors`.
-
-        Warning-level checks (unhandled commands, missing @apply handlers,
-        published events without brokers) are **not** run here — they are
-        handled by IR diagnostics in ``IRBuilder._collect_diagnostics()``,
-        which provides a unified diagnostic model with severity levels.
-
-        This is the entry point used by ``Domain.check()`` and the
-        ``protean check`` CLI.
+        Unlike :meth:`validate`, it does not stop at the first error. It also
+        checks the upcaster chains. It runs no warning checks, because the IR
+        diagnostics in ``IRBuilder._collect_diagnostics()`` report those with
+        severity levels. ``Domain.check()`` and ``protean check`` call it.
         """
         self.reset()
 
@@ -178,7 +162,7 @@ class DomainValidator:
                 validator_fn()
             except (ConfigurationError, IncorrectUsageError) as exc:
                 raw = exc.args[0] if exc.args else str(exc)
-                # Some validators pass a dict (e.g. {"element": "..."})
+                # Some validators raise with a dict such as {"element": "..."}.
                 message = (
                     raw.get("element", str(raw)) if isinstance(raw, dict) else str(raw)
                 )
@@ -191,16 +175,10 @@ class DomainValidator:
                     }
                 )
 
-    # ------------------------------------------------------------------
-    # Private validation methods
-    # ------------------------------------------------------------------
-
     def _validate_database_types(self) -> None:
-        """Check each repository's and database model's ``database_type``."""
         self._domain.databases.validate_database_types()
 
     def _validate_identity_config(self) -> None:
-        """Check ``identity_function`` is provided when ``identity_strategy`` is ``function``."""
         domain = self._domain
         if (
             domain.config["identity_strategy"] == domain.IdentityStrategy.FUNCTION.value
@@ -213,12 +191,10 @@ class DomainValidator:
             )
 
     def _validate_association_fields(self) -> None:
-        """Validate ``HasOne`` and ``HasMany`` fields on aggregates and entities.
+        """Require each ``HasOne`` and ``HasMany`` target to be an entity.
 
-        Checks:
-        1. Target must be resolved (not a dangling string reference)
-        2. Target must be an Entity (not an Aggregate)
-        3. Target must belong to the same aggregate cluster as the owner
+        The target must be resolved, never a dangling string reference. It must
+        also belong to the owner's aggregate cluster.
         """
         registry = self._domain.registry
         owner_elements = list(registry.aggregates.items()) + list(
@@ -231,7 +207,7 @@ class DomainValidator:
                     _check_association_target(owner_cls, field_obj)
 
     def _validate_event_sourced_aggregates(self) -> None:
-        """Check that no two event sourced aggregates share the same event class."""
+        """Reject an event class name that two event-sourced aggregates share."""
         registry = self._domain.registry
         event_sourced_aggregates = {
             name: record
@@ -255,13 +231,11 @@ class DomainValidator:
             )
 
     def _validate_unique_command_handlers(self) -> None:
-        """Check that no command is handled by more than one command handler class.
+        """Reject a command that two command handler classes handle.
 
-        Intra-class duplicates (two ``@handle`` methods for the same command
-        inside a single handler) are caught earlier by
-        ``HandlerConfigurator.setup_command_handlers``.  This validation
-        covers the cross-class case, which otherwise only surfaces at
-        dispatch time.
+        ``HandlerConfigurator.setup_command_handlers`` already rejects two
+        methods for one command in one class. Without this check the
+        cross-class case raises only at dispatch time.
         """
         registry = self._domain.registry
         handlers_by_command: dict[str, list[str]] = {}
@@ -289,12 +263,10 @@ class DomainValidator:
             )
 
     def _validate_unique_query_handlers(self) -> None:
-        """Check that no query is handled by more than one query handler class.
+        """Reject a query that two query handler classes read.
 
-        Intra-class duplicates (two ``@read`` methods for the same query
-        inside a single handler) are caught earlier by
-        ``HandlerConfigurator.setup_query_handlers``.  This validation
-        covers the cross-class case, which dispatch would otherwise resolve
+        ``HandlerConfigurator.setup_query_handlers`` already rejects two methods
+        for one query in one class. Without this check dispatch sends the query
         to the first registered handler.
         """
         registry = self._domain.registry
@@ -321,7 +293,6 @@ class DomainValidator:
             )
 
     def _validate_entity_providers(self) -> None:
-        """Check that entities have the same database as their aggregate."""
         registry = self._domain.registry
         for entity in registry._elements[DomainObjects.ENTITY.value].values():
             if (
@@ -334,7 +305,6 @@ class DomainValidator:
                 )
 
     def _validate_projector_associations(self) -> None:
-        """Check that projections associated with projectors are registered."""
         registry = self._domain.registry
         for projector in registry._elements[DomainObjects.PROJECTOR.value].values():
             if projector.cls.meta_.projector_for and (
@@ -347,7 +317,6 @@ class DomainValidator:
                 )
 
     def _validate_query_associations(self) -> None:
-        """Check that queries are associated with registered projections."""
         registry = self._domain.registry
         for query_record in registry._elements[DomainObjects.QUERY.value].values():
             if query_record.cls.meta_.part_of and (
@@ -360,7 +329,6 @@ class DomainValidator:
                 )
 
     def _validate_query_handler_associations(self) -> None:
-        """Check that query handlers are associated with registered projections."""
         registry = self._domain.registry
         for qh_record in registry._elements[DomainObjects.QUERY_HANDLER.value].values():
             if qh_record.cls.meta_.part_of and (
@@ -373,7 +341,6 @@ class DomainValidator:
                 )
 
     def _validate_outbox_subscription_consistency(self) -> None:
-        """Check that outbox and subscription type config are compatible."""
         domain = self._domain
         subscription_type = domain.config.get("server", {}).get(
             "default_subscription_type", "event_store"
@@ -391,22 +358,18 @@ class DomainValidator:
             )
 
     def _validate_priority_lanes_config(self) -> None:
-        """Check that priority lanes configuration values are well-typed."""
+        """Check the types of the ``server.priority_lanes`` values."""
         server_config = self._domain.config.get("server", {})
         if not isinstance(server_config, dict) or "priority_lanes" not in server_config:
             return
         lanes_config = server_config["priority_lanes"]
 
-        # `priority_lanes = true` is the natural guess, and without this check
-        # it fails with a bare `AttributeError: 'bool' object has no attribute 'get'` from the
-        # next line, which says nothing about what to write instead.
+        # Without this check, `priority_lanes = true` fails on the next line with
+        # a bare `AttributeError` that says nothing about what to write instead.
         #
-        # Absence is checked before emptiness on purpose. Testing the value for
-        # truthiness treats `false` and `0` as "unset" and lets them through
-        # silently, which is the wrong way round: `= false` is the likelier
-        # thing to write than `= true`, and accepting one while rejecting the
-        # other means a user turns lanes off with no complaint and then hits an
-        # error the day they turn them on.
+        # The type is checked before emptiness on purpose. A truthiness test
+        # would let `false` and `0` through as "unset". A user could then turn
+        # lanes off with `= false` and meet an error only on turning them on.
         if not isinstance(lanes_config, dict):
             raise ConfigurationError(
                 f"server.priority_lanes must be a table, got "
@@ -416,7 +379,7 @@ class DomainValidator:
                 f"    enabled = true"
             )
 
-        if not lanes_config:  # an empty table has nothing to check
+        if not lanes_config:
             return
 
         enabled = lanes_config.get("enabled", False)
@@ -441,12 +404,10 @@ class DomainValidator:
             )
 
     def _validate_indexes(self) -> None:
-        """Validate ``Index`` declarations on aggregates, entities, projections.
+        """Validate the ``Index`` declarations on aggregates, entities and projections.
 
-        Runs here (after reference resolution) rather than at registration
-        time so that field/attribute introspection sees fully resolved
-        elements. Delegates the per-element checks to
-        :func:`protean.core.index.validate_indexes`.
+        It runs after reference resolution, so the field checks see fully
+        resolved elements.
         """
         registry = self._domain.registry
         for element_type in (
@@ -458,20 +419,18 @@ class DomainValidator:
                 validate_indexes(record.cls)
 
     def _validate_upcaster_chains(self) -> None:
-        """Report a malformed upcaster chain as a structured error.
+        """Validate the upcaster chains on a new chain that is then discarded.
 
-        Validates a throwaway chain (leaving the runtime chain untouched): a
-        duplicate, cyclic, non-convergent, or unreachable-version chain (the
-        last also covers a string ``event_type`` naming an unregistered event)
-        raises ``ConfigurationError``, which ``validate_all()`` collects as an
-        error so ``check()`` reports it instead of crashing ``protean check``
-        with a traceback. ``init()`` builds and validates the real chain
-        fail-fast in ``_prepare()``.
+        A duplicate, cyclic, non-convergent or unreachable-version chain raises
+        ``ConfigurationError``. A string ``event_type`` that names an
+        unregistered event counts as unreachable. ``validate_all()`` collects
+        the error, so ``protean check`` reports it without a traceback.
+        ``init()`` builds and validates the runtime chain in ``_prepare()``.
         """
         self._domain._type_manager.validate_upcaster_chains()
 
     def _warn_unhandled_commands(self) -> None:
-        """Warn about registered Commands that have no handler."""
+        """Warn about each non-abstract command that has no handler."""
         registry = self._domain.registry
         all_handled_command_types: set[str] = set()
         for ch_record in registry._elements[
@@ -499,15 +458,16 @@ class DomainValidator:
                 logger.warning(message)
 
     def _warn_missing_apply_handlers(self) -> None:
-        """Warn about events on event-sourced aggregates missing @apply handlers."""
+        """Warn about each event-sourced aggregate event with no ``@apply`` handler.
+
+        Fact events and abstract events are left out.
+        """
         registry = self._domain.registry
         for agg_record in registry._elements[DomainObjects.AGGREGATE.value].values():
             if not agg_record.cls.meta_.is_event_sourced:
                 continue
 
             for evt_record in registry._elements[DomainObjects.EVENT.value].values():
-                # Skip fact events — they are auto-generated and not
-                # expected to have @apply handlers.
                 if evt_record.cls.meta_.is_fact_event:
                     continue
 
@@ -531,13 +491,12 @@ class DomainValidator:
                     )
                     logger.warning(message)
 
-    # Minimum pool_size before a warning is emitted.  Kept in sync with
-    # the defaults in PostgresqlDatabase / MssqlDatabase.
+    # Matches the pool_size defaults of PostgresqlDatabase and MssqlDatabase.
     _MIN_PRODUCTION_POOL_SIZE = 5
 
     @staticmethod
     def _coerce_pool_size(value: object) -> int | None:
-        """Return a valid integer pool size, or ``None`` when invalid."""
+        """Return the pool size as an int, or None for a bool or a non-numeric value."""
         if isinstance(value, bool):
             return None
         if isinstance(value, int):
@@ -550,10 +509,11 @@ class DomainValidator:
         return None
 
     def _warn_low_pool_size(self) -> None:
-        """Warn when a database provider has pool_size below the production default.
+        """Warn when a database's ``pool_size`` is below the production default.
 
-        Skipped when ``PROTEAN_ENV`` is ``development`` or ``testing``,
-        where small pools are intentional.
+        Skipped when ``PROTEAN_ENV`` is ``development`` or ``testing``, where
+        small pools are intentional. The memory provider has no pool and is
+        skipped too.
         """
         env = get_env()
         if env in ("development", "testing"):
@@ -566,7 +526,6 @@ class DomainValidator:
             pool_size = self._coerce_pool_size(db_config.get("pool_size"))
             if pool_size is not None and pool_size < self._MIN_PRODUCTION_POOL_SIZE:
                 provider = db_config.get("provider", "unknown")
-                # Skip memory provider — it doesn't use connection pools
                 if provider == "memory":
                     continue
                 message = (
@@ -585,7 +544,7 @@ class DomainValidator:
                 logger.warning(message)
 
     def _warn_published_events_without_external_brokers(self) -> None:
-        """Warn when published events exist but no external brokers are configured."""
+        """Warn when events are published but ``outbox.external_brokers`` is empty."""
         external_brokers = self._domain.config.get("outbox", {}).get(
             "external_brokers", []
         )
@@ -615,8 +574,7 @@ class DomainValidator:
 
 
 def _check_association_target(owner_cls: Any, field_obj: Any) -> None:
-    """Raise unless ``field_obj`` targets a resolved Entity in ``owner_cls``'s
-    aggregate cluster."""
+    """Raise unless ``field_obj`` targets a resolved entity in the owner's cluster."""
     if isinstance(field_obj.to_cls, str):
         raise IncorrectUsageError(
             f"Unresolved target `{field_obj.to_cls}` for field "

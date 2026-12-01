@@ -107,7 +107,7 @@ Follow the patterns in [event-handler](../event-handler/SKILL.md).
 Key points for this workflow:
 - Use `part_of=AggregateClass` when the class is in scope. A string reference also works and resolves at `init`
 - Use `@handle(EventClass)` decorator on handler methods
-- The handler always sits in the cluster that owns the event: `@domain.event_handler(part_of=Order)` for an `Order` event
+- The handler always sits in the cluster that owns the event: `@domain.event_handler(part_of=Order)` for an `Order` event. With no `stream_category`, it listens on the `Order` stream
 - **Same-aggregate handler**: loads the aggregate, calls a method, persists
 - **Cross-aggregate handler**: issues a command with `current_domain.process(...)`. The command is `part_of` the target aggregate, and the target's command handler does the write
 - Events are delivered at least once, so the command carries an id taken from the event, and the target's command handler returns without changes when that work is already done

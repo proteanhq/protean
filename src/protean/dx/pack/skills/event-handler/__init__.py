@@ -1,1 +1,1 @@
-"""Event handler element skill for Protean."""
+"""Skill for defining a Protean event handler."""

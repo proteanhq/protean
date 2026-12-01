@@ -1,15 +1,4 @@
-"""
-Complete command flow for modifying an existing aggregate.
-
-This example demonstrates the full add-command workflow for an update operation:
-- Command class for an action on an existing aggregate (CancelReservation)
-- Command handler that loads an existing aggregate from the repository
-- FastAPI PUT endpoint with path parameter for resource identification
-- Combining path parameters and request body data in command construction
-
-Workflow:
-    PUT /reservations/{id}/cancel → CancelReservation command → ReservationCommandHandler
-    → load Reservation from repo → call cancel() → persist → return reservation_id
+"""Cancel an existing Reservation through a command, its handler and a PUT endpoint.
 
 Usage:
     # First create a reservation
@@ -29,13 +18,12 @@ from fastapi.responses import JSONResponse
 from protean import Domain, current_domain, handle
 from protean.fields import Identifier, String
 
-# Domain setup
 domain = Domain()
 
 
 @domain.aggregate
 class Reservation:
-    """Hotel reservation aggregate."""
+    """A hotel reservation."""
 
     reservation_id: Identifier(identifier=True)
     guest_name: String(required=True, max_length=200)
@@ -44,11 +32,6 @@ class Reservation:
     cancel_reason: String()
 
     def cancel(self, reason: str):
-        """Cancel the reservation with a reason.
-
-        Business logic stays in the aggregate - the handler
-        and endpoint should NOT duplicate this check.
-        """
         if self.status == "cancelled":
             raise ValueError("Reservation is already cancelled")
         if self.status == "checked_in":
@@ -57,12 +40,9 @@ class Reservation:
         self.cancel_reason = reason
 
 
-# --- Commands ---
-
-
 @domain.command(part_of="Reservation")
 class MakeReservation:
-    """Command to create a new reservation."""
+    """A request to make a new reservation."""
 
     reservation_id: Identifier(required=True)
     guest_name: String(required=True, max_length=200)
@@ -71,28 +51,18 @@ class MakeReservation:
 
 @domain.command(part_of="Reservation")
 class CancelReservation:
-    """Command to cancel an existing reservation.
-
-    Requires the reservation ID (to find it) and a reason (business requirement).
-    """
+    """A request to cancel an existing reservation."""
 
     reservation_id: Identifier(required=True)
     reason: String(required=True)
 
 
-# --- Command Handler ---
-
-
 @domain.command_handler(part_of=Reservation)
 class ReservationCommandHandler:
-    """Handler for reservation commands.
-
-    Demonstrates both create and update patterns in one handler.
-    """
+    """Handles the commands that create and change a Reservation."""
 
     @handle(MakeReservation)
     def handle_make_reservation(self, command: MakeReservation):
-        """Handle MakeReservation - creates a new aggregate."""
         reservation = Reservation(
             reservation_id=command.reservation_id,
             guest_name=command.guest_name,
@@ -103,28 +73,18 @@ class ReservationCommandHandler:
 
     @handle(CancelReservation)
     def handle_cancel_reservation(self, command: CancelReservation):
-        """Handle CancelReservation - loads and modifies existing aggregate.
-
-        Update workflow:
-        1. Load aggregate from repository using ID from command
-        2. Call aggregate method with data from command
-        3. Persist the modified aggregate (same .add() method)
-        4. Return identifier
-        """
         reservation = domain.repository_for(Reservation).get(command.reservation_id)
         reservation.cancel(reason=command.reason)
         domain.repository_for(Reservation).add(reservation)
         return reservation.reservation_id
 
 
-# --- FastAPI Endpoints ---
-
 app = FastAPI(title="Reservation API")
 
 
 @app.middleware("http")
 async def domain_context_middleware(request: Request, call_next):
-    """Middleware to provide domain context for every request."""
+    """Open a domain context so that endpoints can use `current_domain`."""
     with domain.domain_context():
         response = await call_next(request)
     return response
@@ -132,10 +92,7 @@ async def domain_context_middleware(request: Request, call_next):
 
 @app.post("/reservations", status_code=201)
 async def make_reservation(request: Request):
-    """Create a new reservation.
-
-    POST /reservations - all data from request body.
-    """
+    """Make a new reservation."""
     payload = await request.json()
 
     command = MakeReservation(
@@ -154,17 +111,12 @@ async def make_reservation(request: Request):
 
 @app.put("/reservations/{reservation_id}/cancel")
 async def cancel_reservation(reservation_id: str, request: Request):
-    """Cancel an existing reservation.
-
-    PUT /reservations/{id}/cancel - ID from path, reason from body.
-    Demonstrates combining path parameters and request body in
-    command construction.
-    """
+    """Cancel an existing reservation."""
     payload = await request.json()
 
     command = CancelReservation(
-        reservation_id=reservation_id,  # from URL path
-        reason=payload["reason"],  # from request body
+        reservation_id=reservation_id,
+        reason=payload["reason"],
     )
 
     result = current_domain.process(command, asynchronous=False)
@@ -174,7 +126,6 @@ async def cancel_reservation(reservation_id: str, request: Request):
     )
 
 
-# Example usage
 if __name__ == "__main__":
     import uvicorn
 

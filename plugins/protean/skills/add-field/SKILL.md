@@ -175,9 +175,20 @@ When you add `items = HasMany("LineItem")`, these methods are automatically avai
   `ObjectNotFoundError` (from `protean.exceptions`) when nothing matches and `TooManyObjectsError`
   when more than one item matches. It never returns `None`.
 - `aggregate.filter_items(**criteria)`: get the items whose fields equal the given values.
-  It matches equality only; operators such as `price__gt` are not supported.
+  It matches equality only; operators such as `price__gt` are not supported. To compare
+  values, filter the collection in Python:
+  `[item for item in cart.items if item.unit_price > 50]`.
 
 **Never manually define these methods**: they exist automatically.
+
+## Setting a ValueObject field
+
+A value object is immutable. Its methods return a new instance, and assigning to one of
+its attributes raises an error. To change the value, assign a new value object to the
+field: `product.price = product.price.multiply(factor)`.
+
+The constructor also takes a value object's attributes one by one, named
+`<field>_<attribute>`: `Order(total_amount=D("200.00"), total_currency="USD", ...)`.
 
 ## Common mistakes
 

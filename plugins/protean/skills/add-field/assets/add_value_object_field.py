@@ -1,14 +1,4 @@
-"""
-Adding ValueObject Fields
-
-This example demonstrates:
-- Creating value objects for complex immutable data
-- Adding ValueObject fields to aggregates and entities
-- Initializing value objects (by object or by attributes)
-- Value object immutability and replacement
-- Value objects with behavior (methods)
-- Nested value objects
-- Common value object patterns (Money, Address, Email)
+"""Add value object fields to aggregates and to an entity.
 
 Usage:
     python add_value_object_field.py
@@ -20,50 +10,28 @@ from protean import Domain, invariant
 from protean.exceptions import ValidationError
 from protean.fields import Decimal, Float, Identifier, Integer, String, ValueObject
 
-# Domain setup
 domain = Domain()
 
 
-# ========================================
-# Value Objects
-# ========================================
 
 
 @domain.value_object
 class Money:
-    """Money value object with amount and currency.
-
-    Demonstrates:
-    - Multiple related attributes (amount + currency)
-    - Immutability
-    - Behavior (add, multiply methods)
-    """
+    """An amount in one currency."""
 
     amount: Decimal(required=True, precision=19, scale=4)
     currency: String(max_length=3, default="USD")
 
     def add(self, other: "Money") -> "Money":
-        """Add two Money values.
-
-        Returns NEW instance (value objects are immutable).
-        """
         if self.currency != other.currency:
             raise ValueError(f"Cannot add {self.currency} and {other.currency}")
         return Money(amount=self.amount + other.amount, currency=self.currency)
 
     def multiply(self, factor: D | int) -> "Money":
-        """Multiply money by a factor.
-
-        Returns NEW instance, rounded to the field's 4 decimal places.
-        """
         amount = (self.amount * factor).quantize(D("0.0001"))
         return Money(amount=amount, currency=self.currency)
 
     def subtract(self, other: "Money") -> "Money":
-        """Subtract money.
-
-        Returns NEW instance.
-        """
         if self.currency != other.currency:
             raise ValueError(f"Cannot subtract {other.currency} from {self.currency}")
         return Money(amount=self.amount - other.amount, currency=self.currency)
@@ -71,12 +39,7 @@ class Money:
 
 @domain.value_object
 class Address:
-    """Address value object.
-
-    Demonstrates:
-    - Multiple string fields for structured data
-    - Computed property (full_address)
-    """
+    """A postal address."""
 
     street: String(required=True, max_length=100)
     city: String(required=True, max_length=50)
@@ -86,18 +49,12 @@ class Address:
 
     @property
     def full_address(self) -> str:
-        """Format full address as string."""
         return f"{self.street}, {self.city}, {self.state} {self.postal_code}, {self.country}"
 
 
 @domain.value_object
 class Coordinates:
-    """Geographic coordinates value object.
-
-    Demonstrates:
-    - Numeric fields with range constraints
-    - Validation in value objects
-    """
+    """A point on the globe, in degrees of latitude and longitude."""
 
     latitude: Float(required=True, min_value=-90.0, max_value=90.0)
     longitude: Float(required=True, min_value=-180.0, max_value=180.0)
@@ -105,82 +62,53 @@ class Coordinates:
 
 @domain.value_object
 class DateRange:
-    """Date range value object with validation.
+    """A period from a start date to a later end date."""
 
-    Demonstrates:
-    - Cross-field validation with invariants
-    - Computed property (duration_days)
-    """
-
-    start_date: String(required=True)  # Simplified as string for example
+    # Strings keep the example short. A real app uses Date.
+    start_date: String(required=True)
     end_date: String(required=True)
 
     @invariant.post
     def end_must_be_after_start(self):
-        """Business rule: end date must be after start date."""
         if self.end_date <= self.start_date:
             raise ValidationError({"_entity": ["End date must be after start date"]})
 
     @property
     def duration_days(self) -> int:
-        """Calculate duration (simplified)."""
-        # In real code, parse dates and calculate difference
-        return 7  # Placeholder
+        # A placeholder. A real app parses the dates and subtracts them.
+        return 7
 
 
-# ========================================
-# Aggregates Using Value Objects
-# ========================================
 
 
 @domain.aggregate
 class Order:
-    """Order aggregate with multiple value object fields.
-
-    Demonstrates:
-    - Multiple ValueObject fields in one aggregate
-    - Using value objects in calculated properties
-    """
+    """A customer order with its totals and addresses."""
 
     order_number: String(required=True, max_length=50, identifier=True)
-    customer_id: Identifier(required=True)  # Links to the Customer aggregate by id
+    customer_id: Identifier(required=True)
     status: String(default="draft", choices=["draft", "placed", "shipped", "delivered"])
 
-    # ValueObject fields
     total = ValueObject(Money, required=True)
     shipping_cost = ValueObject(Money, required=True)
     shipping_address = ValueObject(Address, required=True)
-
-    # Optional value object
     billing_address = ValueObject(Address)
 
     @property
     def grand_total(self) -> Money:
-        """Calculate grand total including shipping.
-
-        Demonstrates using value object methods.
-        """
         return self.total.add(self.shipping_cost)
 
 
 @domain.aggregate
 class Product:
-    """Product with price as Money value object."""
+    """A product with its price and warehouse location."""
 
     sku: String(required=True, max_length=50, identifier=True)
     name: String(required=True, max_length=200)
-
-    # Price as Money (not a bare number)
     price = ValueObject(Money, required=True)
-
-    # Location (optional)
     warehouse_location = ValueObject(Coordinates)
 
     def apply_discount(self, discount_percent: D):
-        """Apply discount to price.
-
-        Demonstrates replacing value object (immutability).
-        """
         if not (0 <= discount_percent <= 100):
             raise ValueError("Discount must be between 0 and 100")
 
@@ -190,7 +118,7 @@ class Product:
 
 @domain.aggregate
 class Event:
-    """Event with date range value object."""
+    """A scheduled event with its venue and dates."""
 
     event_id: String(required=True, max_length=50, identifier=True)
     name: String(required=True, max_length=200)
@@ -198,40 +126,25 @@ class Event:
     date_range = ValueObject(DateRange, required=True)
 
 
-# ========================================
-# Entities Using Value Objects
-# ========================================
 
 
 @domain.entity(part_of="Order")
 class LineItem:
-    """Line item with Money value object.
+    """One product on an order, with its quantity and unit price."""
 
-    Demonstrates:
-    - Value objects in entities
-    - Calculations using value object methods
-    """
-
-    product_id: Identifier(required=True)  # Links to the Product aggregate by id
+    product_id: Identifier(required=True)
     product_name: String(required=True, max_length=200)
     quantity: Integer(required=True, min_value=1)
-
-    # Unit price as Money (not primitive)
     unit_price = ValueObject(Money, required=True)
 
     @property
     def line_total(self) -> Money:
-        """Calculate line total using Money's multiply method."""
         return self.unit_price.multiply(self.quantity)
 
 
-# ========================================
-# Usage Examples
-# ========================================
 
 
 if __name__ == "__main__":
-    """Demonstrate value object fields in action."""
     domain.init(traverse=False)
 
     with domain.domain_context():
@@ -240,9 +153,6 @@ if __name__ == "__main__":
         print("=" * 60)
         print()
 
-        # ========================================
-        # Example 1: Initialize with Object
-        # ========================================
         print("1. Initializing with Value Object Instances")
         print("-" * 60)
 
@@ -263,13 +173,9 @@ if __name__ == "__main__":
         print(f"Grand Total: ${order.grand_total.amount:.2f}")
         print()
 
-        # ========================================
-        # Example 2: Initialize by Attributes
-        # ========================================
         print("2. Initializing by Flattened Attributes")
         print("-" * 60)
 
-        # Attribute names: {field_name}_{vo_field_name}
         order2 = Order(
             order_number="ORD-002",
             customer_id="CUST-456",
@@ -289,9 +195,6 @@ if __name__ == "__main__":
         print(f"Address: {order2.shipping_address.full_address}")
         print()
 
-        # ========================================
-        # Example 3: Value Object Immutability
-        # ========================================
         print("3. Value Object Immutability")
         print("-" * 60)
 
@@ -305,54 +208,41 @@ if __name__ == "__main__":
         print(f"Product: {product.name}")
         print(f"Original price: ${product.price.amount:.2f}")
 
-        # Apply 20% discount
         product.apply_discount(D("20"))
         print(f"After 20% discount: ${product.price.amount:.2f}")
 
-        # Cannot modify value object directly
         print("\nTrying to modify value object directly:")
         try:
-            product.price.amount = D("50.00")  # This will fail!
+            product.price.amount = D("50.00")
             print("  ERROR: Should have prevented modification!")
         except Exception:
             print("  ✓ Correctly prevented: Value objects are immutable")
 
-        # Must replace entire value object
         print("\nReplacing value object:")
         product.price = Money(amount=D("19.99"), currency="USD")
         print(f"  New price: ${product.price.amount:.2f}")
         print()
 
-        # ========================================
-        # Example 4: Value Object with Behavior
-        # ========================================
         print("4. Value Object Methods")
         print("-" * 60)
 
         price1 = Money(amount=D("100.00"), currency="USD")
         price2 = Money(amount=D("50.00"), currency="USD")
 
-        # Add (returns new Money instance)
         total = price1.add(price2)
         print(f"${price1.amount:.2f} + ${price2.amount:.2f} = ${total.amount:.2f}")
 
-        # Multiply (returns new Money instance)
         doubled = price1.multiply(2)
         print(f"${price1.amount:.2f} x 2 = ${doubled.amount:.2f}")
 
-        # Subtract (returns new Money instance)
         difference = price1.subtract(price2)
         print(f"${price1.amount:.2f} - ${price2.amount:.2f} = ${difference.amount:.2f}")
 
-        # Originals unchanged (immutability)
         print("\nOriginal values unchanged:")
         print(f"  price1: ${price1.amount:.2f}")
         print(f"  price2: ${price2.amount:.2f}")
         print()
 
-        # ========================================
-        # Example 5: Currency Mismatch
-        # ========================================
         print("5. Currency Validation")
         print("-" * 60)
 
@@ -360,19 +250,15 @@ if __name__ == "__main__":
         eur = Money(amount=D("100.00"), currency="EUR")
 
         try:
-            mixed = usd.add(eur)  # Should fail!
+            mixed = usd.add(eur)
             print("  ERROR: Should have prevented currency mismatch!")
         except ValueError as e:
             print(f"  ✓ Correctly rejected: {e}")
         print()
 
-        # ========================================
-        # Example 6: Optional Value Objects
-        # ========================================
         print("6. Optional Value Objects")
         print("-" * 60)
 
-        # Order with same billing and shipping
         order4 = Order(
             order_number="ORD-004",
             customer_id="CUST-999",
@@ -381,7 +267,6 @@ if __name__ == "__main__":
             shipping_address=Address(
                 street="789 Pine Rd", city="Seattle", state="WA", postal_code="98101"
             ),
-            # billing_address is optional, not provided
         )
 
         print(f"Order: {order4.order_number}")
@@ -391,13 +276,9 @@ if __name__ == "__main__":
         )
         print()
 
-        # ========================================
-        # Example 7: Value Object with Invariants
-        # ========================================
         print("7. Value Objects with Validation")
         print("-" * 60)
 
-        # Valid date range
         try:
             event = Event(
                 event_id="EVT-001",
@@ -415,7 +296,6 @@ if __name__ == "__main__":
         except ValidationError as e:
             print(f"✗ Unexpected error: {e}")
 
-        # Invalid date range (end before start)
         try:
             invalid_event = Event(
                 event_id="EVT-002",
@@ -425,7 +305,7 @@ if __name__ == "__main__":
                 ),
                 date_range=DateRange(
                     start_date="2024-03-05",
-                    end_date="2024-03-01",  # Invalid!
+                    end_date="2024-03-01",
                 ),
             )
             print("✗ Should have rejected invalid date range!")

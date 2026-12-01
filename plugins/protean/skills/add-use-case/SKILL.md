@@ -161,6 +161,8 @@ class OrderNotificationHandler:
 
 `SendNotification` is `part_of="Notification"`. Events are delivered at least once, so the command carries an id built from the event, and Notification's command handler adds the notification only when `repository.get(command.notification_id)` raises `ObjectNotFoundError`. A handler that is `part_of=Notification` and reacts to `OrderPlaced` is what `check` reports as `EVENT_HANDLER_FOREIGN_EVENT`. For a flow with several causally dependent steps, use a [process manager](../process-manager/SKILL.md).
 
+The command can also carry the event's message id, `event._metadata.headers.id`, as the [update example](assets/use_case_with_update.py) does. For an aggregate that is not event sourced, the message id reads `<stream>-<version>.<n>`. Each committed save writes a new version, so events from separate saves get separate ids. The message id is a string. The aggregate that stores it needs the default `identity_type`.
+
 ### Step 6: Process the command
 
 Initialize the domain, then process the command inside a domain context:

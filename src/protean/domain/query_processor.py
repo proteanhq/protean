@@ -1,8 +1,4 @@
-"""Query dispatch logic extracted from the Domain class.
-
-The ``QueryProcessor`` resolves query handlers and dispatches queries
-to them, returning results synchronously.
-"""
+"""Dispatch queries to their handlers and return the results synchronously."""
 
 from __future__ import annotations
 
@@ -23,28 +19,26 @@ logger = logging.getLogger(__name__)
 class QueryProcessor:
     """Dispatch queries to their registered handlers.
 
-    Instantiated once by ``Domain.__init__()`` and called by
-    ``Domain.dispatch()`` to handle the read-side query lifecycle.
+    ``Domain.__init__()`` creates one, and ``Domain.dispatch()`` calls it.
+
+    Args:
+        domain: The domain whose query handlers it looks up.
     """
 
     def __init__(self, domain: Domain) -> None:
         self._domain = domain
 
     def dispatch(self, query: Any) -> Any:
-        """Dispatch a query to its registered QueryHandler and return results.
+        """Run a query's handler synchronously and return its result.
 
-        The handler runs synchronously. Dispatch does not start a
-        ``UnitOfWork``.
+        Dispatch starts no ``UnitOfWork``.
 
         Args:
-            query: Query to dispatch (instance of a ``@domain.query``-decorated class).
-
-        Returns:
-            Any: Return value from the query handler method.
+            query: An instance of a ``@domain.query`` class.
 
         Raises:
-            IncorrectUsageError: If *query* is not a query, is not registered,
-                or has no registered handler.
+            IncorrectUsageError: *query* is not a query, is not registered, or
+                has no registered handler.
         """
         if not isinstance(query, BaseQuery):
             raise IncorrectUsageError(f"`{query.__class__.__name__}` is not a Query")
@@ -71,10 +65,7 @@ class QueryProcessor:
             return handler_cls._handle(query)
 
     def handler_for(self, query: Any) -> type[BaseQueryHandler] | None:
-        """Find the QueryHandler class registered to handle *query*.
-
-        Returns ``None`` when no handler is registered.
-        """
+        """Return the query handler class registered for *query*, or None."""
         for record in self._domain.registry._elements[
             DomainObjects.QUERY_HANDLER.value
         ].values():

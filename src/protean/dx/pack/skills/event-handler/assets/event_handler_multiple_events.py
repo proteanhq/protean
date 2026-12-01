@@ -1,16 +1,4 @@
-"""
-Event handler with multiple @handle methods processing different event types.
-
-This example demonstrates:
-- A single event handler class with multiple @handle decorated methods
-- Each method handles a different event type from the same aggregate
-- Multiple events can be handled by one handler or spread across handlers
-- The handler sits in Account's cluster (part_of=Account), the cluster that
-  owns the events, and creates each Notification through a SendNotification
-  command
-- A redelivered event is a no-op: events are delivered at least once, so the
-  command carries the event's message id as the notification id, and
-  Notification's command handler skips one that already exists
+"""Handle several Account events in one handler class, one `@handle` method each.
 
 Usage:
     account = Account(account_id="ACC-001", email="alice@example.com", name="Alice")
@@ -26,7 +14,6 @@ from protean import Domain, current_domain, handle
 from protean.exceptions import ObjectNotFoundError
 from protean.fields import Identifier, String, Text
 
-# Domain setup
 domain = Domain()
 domain.config["event_processing"] = "sync"
 domain.config["command_processing"] = "sync"
@@ -34,14 +21,14 @@ domain.config["command_processing"] = "sync"
 
 @domain.command(part_of="Account")
 class RegisterAccount:
-    """Command to register an account."""
+    """A request to register an account."""
 
     account_id: Identifier(required=True)
 
 
 @domain.command(part_of="Account")
 class SuspendAccount:
-    """Command to suspend an account."""
+    """A request to suspend an account."""
 
     account_id: Identifier(required=True)
     reason: String(required=True)
@@ -49,18 +36,14 @@ class SuspendAccount:
 
 @domain.command(part_of="Account")
 class ReactivateAccount:
-    """Command to reactivate a suspended account."""
+    """A request to reactivate a suspended account."""
 
     account_id: Identifier(required=True)
 
 
 @domain.command(part_of="Notification")
 class SendNotification:
-    """Command to create one notification.
-
-    `notification_id` is the id of the event that caused it, so a redelivered
-    event reissues the same command and the handler can tell it already ran.
-    """
+    """A request to create one notification."""
 
     notification_id: Identifier(required=True)
     account_id: Identifier(required=True)
@@ -70,7 +53,7 @@ class SendNotification:
 
 @domain.event(part_of="Account")
 class AccountRegistered:
-    """Event raised when a new account is registered."""
+    """Raised when a new account is registered."""
 
     account_id: Identifier(required=True)
     email: String(required=True)
@@ -79,7 +62,7 @@ class AccountRegistered:
 
 @domain.event(part_of="Account")
 class AccountSuspended:
-    """Event raised when an account is suspended."""
+    """Raised when an account is suspended."""
 
     account_id: Identifier(required=True)
     reason: String(required=True)
@@ -87,14 +70,14 @@ class AccountSuspended:
 
 @domain.event(part_of="Account")
 class AccountReactivated:
-    """Event raised when a suspended account is reactivated."""
+    """Raised when a suspended account is reactivated."""
 
     account_id: Identifier(required=True)
 
 
 @domain.aggregate
 class Account:
-    """Account aggregate with multiple state transitions that raise events."""
+    """A user account that is registered, suspended and reactivated."""
 
     account_id: Identifier(identifier=True)
     email: String(required=True)
@@ -103,7 +86,6 @@ class Account:
     suspended_reason: String()
 
     def register(self):
-        """Register the account, raising AccountRegistered event."""
         self.status = "active"
         self.raise_(
             AccountRegistered(
@@ -114,7 +96,6 @@ class Account:
         )
 
     def suspend(self, reason: str):
-        """Suspend the account, raising AccountSuspended event."""
         if self.status != "active":
             raise ValueError(f"Cannot suspend account in '{self.status}' status")
         self.status = "suspended"
@@ -127,7 +108,6 @@ class Account:
         )
 
     def reactivate(self):
-        """Reactivate a suspended account, raising AccountReactivated event."""
         if self.status != "suspended":
             raise ValueError(f"Cannot reactivate account in '{self.status}' status")
         self.status = "active"
@@ -137,11 +117,7 @@ class Account:
 
 @domain.aggregate
 class Notification:
-    """Notification aggregate for tracking sent notifications.
-
-    `notification_id` is set by the caller from the event that caused the
-    notification, so one event produces at most one notification.
-    """
+    """A message sent to an account holder, one per event that caused it."""
 
     notification_id: Identifier(identifier=True)
     account_id: Identifier(required=True)
@@ -151,7 +127,7 @@ class Notification:
 
 @domain.command_handler(part_of=Account)
 class AccountCommandHandler:
-    """The write path for Account."""
+    """Handles the commands that change an Account."""
 
     @handle(RegisterAccount)
     def register_account(self, command: RegisterAccount):
@@ -177,7 +153,7 @@ class AccountCommandHandler:
 
 @domain.command_handler(part_of=Notification)
 class NotificationCommandHandler:
-    """The write path for Notification."""
+    """Handles the commands that change a Notification."""
 
     @handle(SendNotification)
     def send_notification(self, command: SendNotification):
@@ -194,31 +170,15 @@ class NotificationCommandHandler:
                 )
             )
         else:
-            return  # already sent; a second one would notify the user twice
+            return  # Already sent. A second one would notify the user twice.
 
 
 @domain.event_handler(part_of=Account)
 class AccountNotifier:
-    """Event handler that sends notifications for account events.
-
-    This handler sits in Account's cluster because the events belong to
-    Account. It reacts to each lifecycle event by issuing a SendNotification
-    command, and Notification's command handler creates the record.
-
-    Multiple @handle methods allow one handler to react to different
-    event types from the same stream.
-
-    `event._metadata.headers.id` is the event's message id, the same on
-    every delivery of that event. An account can be suspended more than once,
-    so the account id alone would not name one notification.
-    On an aggregate that is not event sourced it has the form
-    `<stream>-<version>.<n>`. Each committed save of the account writes a
-    new version, so events from separate saves get separate ids.
-    """
+    """Sends a notification for each account lifecycle event."""
 
     @handle(AccountRegistered)
     def on_account_registered(self, event: AccountRegistered):
-        """Handle AccountRegistered by sending a welcome notification."""
         current_domain.process(
             SendNotification(
                 notification_id=event._metadata.headers.id,
@@ -231,7 +191,6 @@ class AccountNotifier:
 
     @handle(AccountSuspended)
     def on_account_suspended(self, event: AccountSuspended):
-        """Handle AccountSuspended by sending a suspension notification."""
         current_domain.process(
             SendNotification(
                 notification_id=event._metadata.headers.id,
@@ -243,7 +202,6 @@ class AccountNotifier:
 
     @handle(AccountReactivated)
     def on_account_reactivated(self, event: AccountReactivated):
-        """Handle AccountReactivated by sending a reactivation notification."""
         current_domain.process(
             SendNotification(
                 notification_id=event._metadata.headers.id,
@@ -254,12 +212,10 @@ class AccountNotifier:
         )
 
 
-# Example usage
 if __name__ == "__main__":
     domain.init(traverse=False)
 
     with domain.domain_context():
-        # Register an account
         account = Account(
             account_id="ACC-001",
             email="alice@example.com",
@@ -269,13 +225,11 @@ if __name__ == "__main__":
         domain.process(RegisterAccount(account_id="ACC-001"))
         print("Account registered - welcome notification sent")
 
-        # Suspend the account
         domain.process(
             SuspendAccount(account_id="ACC-001", reason="Suspicious activity detected")
         )
         print("Account suspended - suspension notification sent")
 
-        # Reactivate the account
         domain.process(ReactivateAccount(account_id="ACC-001"))
         print("Account reactivated - reactivation notification sent")
 

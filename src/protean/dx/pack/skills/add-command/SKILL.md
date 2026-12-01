@@ -65,7 +65,8 @@ Key points for this workflow:
 - Use `part_of=AggregateClass` when the class is in scope. A string reference also works and resolves at `init`
 - Use `@handle(CommandClass)` decorator on handler methods
 - **Creating aggregates**: Construct from command data, call method, persist with `domain.repository_for(Aggregate).add()`
-- **Updating aggregates**: Load with `domain.repository_for(Aggregate).get(id)`, call method, persist
+- **Updating aggregates**: Load with `domain.repository_for(Aggregate).get(id)`, call method, persist with the same `add()`
+- The aggregate method holds the business checks. The handler and the endpoint do not repeat them
 - Return the aggregate's identifier for synchronous processing
 - Each handler runs within an implicit UnitOfWork, so do not wrap it in one
 
@@ -173,7 +174,7 @@ src/myapp/order/
 
 ## Adding to an existing handler
 
-When the aggregate already has a command handler, add the new `@handle` method to the existing handler class rather than creating a second one. Protean enforces one handler per command but allows multiple `@handle` methods in one handler class.
+When the aggregate already has a command handler, add the new `@handle` method to the existing handler class rather than creating a second one. Protean enforces one handler per command but allows multiple `@handle` methods in one handler class. Every command in a handler is `part_of` the handler's aggregate, and Protean raises `IncorrectUsageError` for a command of another aggregate.
 
 ```python
 # In place_order.py - add new command and handler method

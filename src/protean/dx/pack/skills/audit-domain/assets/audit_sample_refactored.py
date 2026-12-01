@@ -1,20 +1,4 @@
-"""
-Refactored version of the sample codebase: all anti-patterns resolved.
-
-Changes from audit_sample_codebase.py:
-1. Extracted Money value object (fixes primitive obsession)
-2. Moved business logic into aggregate methods (fixes logic leak)
-3. Added invariants for business rules (fixes scattered validation)
-4. Added domain events (fixes missing events)
-5. Order's own event handler reacts to OrderPlaced and sends a ReserveStock
-   command, and Inventory's command handler reserves the stock (fixes
-   transaction boundary violation)
-6. Used string references for part_of (fixes circular import risk)
-
-Events are delivered at least once, so ReserveStock carries the order id and
-Inventory records the order ids it has already reserved stock for. A repeat
-returns without changes.
-"""
+"""Define the order domain of audit_sample_codebase.py with its problems fixed."""
 
 from protean import Domain, current_domain, handle, invariant
 from protean.fields import (
@@ -29,14 +13,11 @@ from protean.fields import (
 
 domain = Domain()
 
-# Run the hop in-process: OrderPlaced reaches its handler when the unit of work
-# that saves the order commits, and ReserveStock reaches its handler as soon as
-# it is issued.
+# Handle events and commands in this process. OrderPlaced reaches its handler
+# at the commit of the order's unit of work. ReserveStock reaches its handler as
+# soon as it is issued.
 domain.config["event_processing"] = "sync"
 domain.config["command_processing"] = "sync"
-
-
-# --- Value Object: extracted from primitive fields ---
 
 
 @domain.value_object
@@ -48,17 +29,11 @@ class Money:
         return Money(amount=self.amount * factor, currency=self.currency)
 
 
-# --- Entities ---
-
-
 @domain.entity(part_of="Order")
 class LineItem:
     product_id = String(required=True)
     quantity = Integer(required=True, min_value=1)
     unit_price = ValueObject(Money, required=True)
-
-
-# --- Events ---
 
 
 @domain.event(part_of="Order")
@@ -70,9 +45,6 @@ class OrderPlaced:
     total_amount = Decimal(precision=19, scale=4, required=True)
 
 
-# --- Aggregate with business logic ---
-
-
 @domain.aggregate
 class Order:
     customer_id = String(required=True)
@@ -81,7 +53,6 @@ class Order:
     status = String(default="DRAFT")
 
     def place(self, product_id: str, quantity: int, unit_price: Money) -> None:
-        """Place the order with the given line item."""
         line_item = LineItem(
             product_id=product_id,
             quantity=quantity,
@@ -103,40 +74,27 @@ class Order:
 
     @invariant.post
     def order_total_must_not_exceed_maximum(self):
-        """Orders cannot exceed $50,000."""
         if self.total and self.total.amount > 50000:
             from protean.exceptions import ValidationError
 
             raise ValidationError({"total": ["Order total cannot exceed $50,000"]})
 
 
-# --- Inventory aggregate (separate transaction boundary) ---
-
-
 @domain.aggregate
 class Inventory:
-    """Stock for one product.
-
-    `reserved_order_ids` records which orders have already reserved stock.
-    Reserving is an update, so the stock level alone cannot show whether a given
-    order was applied; this list can.
-    """
+    """Stock for one product, and the orders that have reserved some of it."""
 
     product_id = String(required=True, identifier=True)
     quantity_available = Integer(default=0)
     reserved_order_ids = List(content_type=String)
 
     def reserve(self, order_id: str, quantity: int) -> None:
-        """Reserve stock for one order and record that the order was applied."""
         if self.quantity_available < quantity:
             from protean.exceptions import ValidationError
 
             raise ValidationError({"quantity": ["Insufficient stock"]})
         self.quantity_available -= quantity
         self.reserved_order_ids = [*self.reserved_order_ids, order_id]
-
-
-# --- Commands ---
 
 
 @domain.command(part_of="Order")
@@ -149,18 +107,11 @@ class PlaceOrder:
 
 @domain.command(part_of="Inventory")
 class ReserveStock:
-    """Reserve stock for one placed order.
-
-    `order_id` comes from the event, so a redelivered event reissues the same
-    command and the handler can tell it has already applied it.
-    """
+    """A request to reserve stock for one placed order."""
 
     order_id = Identifier(required=True)
     product_id = String(required=True)
     quantity = Integer(required=True)
-
-
-# --- Thin command handlers (one aggregate each) ---
 
 
 @domain.command_handler(part_of=Order)
@@ -184,23 +135,16 @@ class InventoryCommandHandler:
         repo = current_domain.repository_for(Inventory)
         inventory = repo.get(command.product_id)
         if command.order_id in inventory.reserved_order_ids:
-            # Already applied. A redelivered OrderPlaced reissues ReserveStock,
-            # and reserving again would take the stock down twice.
+            # OrderEventsHandler issues ReserveStock again for a redelivered
+            # OrderPlaced. A second reservation would lower the stock twice.
             return
         inventory.reserve(command.order_id, command.quantity)
         repo.add(inventory)
 
 
-# --- Event handler in Order's cluster (hands off with a command) ---
-
-
 @domain.event_handler(part_of=Order)
 class OrderEventsHandler:
-    """React to Order's own OrderPlaced event and ask Inventory to reserve stock.
-
-    The handler sits in Order's cluster, because it reacts to Order's own event.
-    Inventory's command handler does the write.
-    """
+    """Asks Inventory to reserve stock when an Order is placed."""
 
     @handle(OrderPlaced)
     def reserve_inventory(self, event: OrderPlaced) -> None:

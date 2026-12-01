@@ -1,19 +1,7 @@
-"""
-Endpoints with URL path parameters for targeting specific aggregates.
+"""Cancel an order through a PUT endpoint that takes the order id from the path.
 
-This example demonstrates:
-- A path parameter that names the target aggregate
-  (``PUT /orders/{order_id}/cancel``)
-- A command built from both the path and the request body
-- A PUT endpoint for a state change on an existing aggregate
-- A handler that loads the aggregate with ``repository.get``, so an unknown id
-  raises ``ObjectNotFoundError`` and the client gets a 404
-- An aggregate that raises ``InvalidStateError`` for a wrong state, which the
-  client gets as a 409
-
-This file holds the router only. Build the app the way the ``create_app``
-factory in ``api_endpoint_complete_router.py`` does, and include this router.
-Pass the factory this file's ``domain``, which registers the router's commands.
+Build the app the way ``create_app`` in ``api_endpoint_complete_router.py`` does,
+with this file's ``domain`` and ``router``.
 
 Usage, once the app is running:
     # POST to create an order first
@@ -41,7 +29,7 @@ domain = Domain()
 
 @domain.aggregate
 class Order:
-    """Order aggregate with place and cancel operations."""
+    """A customer's order, which can be placed and cancelled."""
 
     order_id: Identifier(identifier=True)
     customer_id: String(required=True)
@@ -52,13 +40,11 @@ class Order:
     cancel_reason: String()
 
     def place(self, total_amount: D):
-        """Place the order."""
         self.total_amount = total_amount
         self.status = "placed"
         self.placed_at = datetime.now(UTC)
 
     def cancel(self, reason: str):
-        """Cancel the order."""
         if self.status not in ("draft", "placed"):
             raise InvalidStateError(f"Cannot cancel order in '{self.status}' status")
         self.status = "cancelled"
@@ -68,7 +54,7 @@ class Order:
 
 @domain.command(part_of="Order")
 class PlaceOrder:
-    """Command to place a new order."""
+    """A request to place a new order."""
 
     order_id: Identifier(required=True)
     customer_id: String(required=True)
@@ -77,7 +63,7 @@ class PlaceOrder:
 
 @domain.command(part_of="Order")
 class CancelOrder:
-    """Command to cancel an existing order."""
+    """A request to cancel an existing order."""
 
     order_id: Identifier(required=True)
     reason: String(required=True)
@@ -85,11 +71,10 @@ class CancelOrder:
 
 @domain.command_handler(part_of=Order)
 class OrderCommandHandler:
-    """Handler for all order commands."""
+    """Handles the commands that change an Order."""
 
     @handle(PlaceOrder)
     def handle_place_order(self, command: PlaceOrder):
-        """Create and place a new order."""
         order = Order(
             order_id=command.order_id,
             customer_id=command.customer_id,
@@ -100,7 +85,6 @@ class OrderCommandHandler:
 
     @handle(CancelOrder)
     def handle_cancel_order(self, command: CancelOrder):
-        """Load an existing order and cancel it."""
         order = current_domain.repository_for(Order).get(command.order_id)
         order.cancel(reason=command.reason)
         current_domain.repository_for(Order).add(order)
@@ -112,7 +96,7 @@ router = APIRouter(prefix="/orders", tags=["orders"])
 
 @router.post("", status_code=201)
 def create_order(payload: dict):
-    """Create a new order from the JSON body."""
+    """Create a new order."""
     command = PlaceOrder(
         order_id=payload.get("order_id"),
         customer_id=payload.get("customer_id"),
@@ -124,11 +108,7 @@ def create_order(payload: dict):
 
 @router.put("/{order_id}/cancel")
 def cancel_order(order_id: str, payload: dict):
-    """Cancel an existing order.
-
-    The order id comes from the URL path and the reason from the body. Both go
-    into one command.
-    """
+    """Cancel an existing order."""
     command = CancelOrder(order_id=order_id, reason=payload.get("reason"))
     result = current_domain.process(command, asynchronous=False)
     return {"order_id": result, "status": "cancelled"}

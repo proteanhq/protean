@@ -1,14 +1,4 @@
-"""
-Domain service as a callable class with a single business operation.
-
-This example demonstrates:
-- Callable domain service using __call__ method
-- Association with two aggregates via part_of
-- Pre invariant for cross-aggregate validation
-- Reading the inventory to validate, and changing only the order
-- An OrderConfirmed event that carries the items, so the inventory can
-  reserve stock later through an event handler and a command (see the
-  add-domain-service-flow skill)
+"""Confirm an order with a callable domain service that checks stock first.
 
 Usage:
     order = Order(customer_id="CUST-001", payment_id="PAY-001")
@@ -47,7 +37,7 @@ class OrderStatus(Enum):
 
 @domain.event(part_of="Order")
 class OrderConfirmed:
-    """Carries the items, so the inventory side can reserve stock for them."""
+    """Raised when an order is confirmed, with the items to reserve."""
 
     order_id: Identifier(required=True)
     items = List(content_type=Dict)
@@ -101,9 +91,6 @@ class Inventory:
     quantity: Integer()
     warehouse = ValueObject(Warehouse)
 
-    # The inventory's own command handler calls this, when an event handler
-    # reacting to OrderConfirmed issues it a command. The domain service
-    # never does.
     def reserve_stock(self, quantity: int):
         self.quantity -= quantity
         self.raise_(
@@ -117,11 +104,7 @@ class Inventory:
 
 @domain.domain_service(part_of=[Order, Inventory])
 class place_order:
-    """Callable domain service that checks stock and confirms the order.
-
-    Instantiate with aggregates and call to execute:
-        place_order(order, [inventory])()
-    """
+    """Confirms an order when every line has enough stock."""
 
     def __init__(self, order, inventories):
         super().__init__(order, inventories)
@@ -146,7 +129,6 @@ class place_order:
         self.order.confirm()
 
 
-# Example usage
 if __name__ == "__main__":
     domain.init(traverse=False)
 
@@ -171,11 +153,8 @@ if __name__ == "__main__":
             warehouse=Warehouse(location="LA", contact="Jane Smith"),
         )
 
-        # Callable pattern: instantiate and call
         place_order(order, [inventory1, inventory2])()
 
-        # The service changed only the order. The inventory is unchanged
-        # until its own command handler reserves the stock.
         print(f"Order status: {order.status}")
         print(f"Items to reserve: {order._events[-1].items}")
         print(f"Inventory 1 quantity: {inventory1.quantity}")

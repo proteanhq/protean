@@ -1,1 +1,1 @@
-"""Entity examples and demonstrations."""
+"""Example domains for the entity skill."""

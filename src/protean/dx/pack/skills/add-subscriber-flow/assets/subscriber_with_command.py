@@ -1,16 +1,4 @@
-"""
-Subscriber flow with command dispatch (full anti-corruption layer).
-
-This example demonstrates:
-- Subscriber consuming external ERP messages from a broker stream
-- Anti-corruption layer translating camelCase external format to domain commands
-- Multiple external event types handled by different translation methods
-- Command dispatched to handler which creates/updates aggregates
-- Full flow: external message → subscriber → command → handler → aggregate
-
-Domain: An HR system where employee records are synced from an external ERP.
-The ERP sends camelCase JSON; our domain uses snake_case with different naming.
-"""
+"""Translate ERP employee events into commands that change an Employee."""
 
 import logging
 
@@ -25,12 +13,9 @@ domain.config["command_processing"] = "sync"
 logger = logging.getLogger(__name__)
 
 
-# --- Aggregate ---
-
-
 @domain.aggregate
 class Employee:
-    """Employee aggregate in our HR domain."""
+    """An employee in the HR domain."""
 
     employee_id: Identifier(identifier=True)
     full_name: String(required=True, max_length=200)
@@ -39,12 +24,9 @@ class Employee:
     source: String(default="direct")
 
 
-# --- Commands ---
-
-
 @domain.command(part_of="Employee")
 class OnboardEmployee:
-    """Command to onboard a new employee from external system."""
+    """A request to add an employee that the ERP hired."""
 
     employee_id: Identifier(required=True)
     full_name: String(required=True)
@@ -55,26 +37,18 @@ class OnboardEmployee:
 
 @domain.command(part_of="Employee")
 class UpdateEmployeeDepartment:
-    """Command to update an employee's department."""
+    """A request to move an employee to another department."""
 
     employee_id: Identifier(required=True)
     department: String(required=True)
 
 
-# --- Command Handler ---
-
-
 @domain.command_handler(part_of=Employee)
 class EmployeeCommandHandler:
-    """Handles employee commands."""
+    """Handles the commands that change an Employee."""
 
     @handle(OnboardEmployee)
     def handle_onboard(self, command: OnboardEmployee):
-        """Create a new employee from onboard command.
-
-        A repeated onboarding finds the employee and changes nothing. The
-        external system can send the same message more than once.
-        """
         repository = domain.repository_for(Employee)
         try:
             repository.get(command.employee_id)
@@ -89,41 +63,21 @@ class EmployeeCommandHandler:
                 )
             )
         else:
-            return  # already onboarded; a repeated message must not fail
+            # The ERP can send a message twice, so a repeat changes nothing.
+            return
 
     @handle(UpdateEmployeeDepartment)
     def handle_update_department(self, command: UpdateEmployeeDepartment):
-        """Update an employee's department."""
         employee = domain.repository_for(Employee).get(command.employee_id)
         employee.department = command.department
         domain.repository_for(Employee).add(employee)
 
 
-# --- Subscriber (Anti-Corruption Layer) ---
-
-
 @domain.subscriber(stream="erp_employee_events")
 class ERPEmployeeSubscriber:
-    """Anti-corruption layer for external ERP employee events.
-
-    Translates external ERP event payloads into domain commands.
-    This is the ONLY place that understands the external ERP format.
-
-    External format:
-        {
-            "eventType": "employee.hired",
-            "payload": {
-                "empId": "EMP-001",
-                "firstName": "Alice",
-                "lastName": "Johnson",
-                "emailAddr": "alice@corp.com",
-                "dept": "Engineering"
-            }
-        }
-    """
+    """Translates ERP employee events into Employee commands."""
 
     def __call__(self, payload: dict) -> None:
-        """Route external events to translation methods."""
         event_type = payload.get("eventType", "")
 
         if event_type == "employee.hired":
@@ -134,7 +88,6 @@ class ERPEmployeeSubscriber:
             logger.warning("Unknown ERP event type: %s", event_type)
 
     def _handle_hired(self, data: dict) -> None:
-        """Translate ERP employee.hired → OnboardEmployee command."""
         command = OnboardEmployee(
             employee_id=data["empId"],
             full_name=f"{data['firstName']} {data['lastName']}",
@@ -145,7 +98,6 @@ class ERPEmployeeSubscriber:
         domain.process(command)
 
     def _handle_transferred(self, data: dict) -> None:
-        """Translate ERP employee.transferred → UpdateEmployeeDepartment."""
         command = UpdateEmployeeDepartment(
             employee_id=data["empId"],
             department=data["newDept"],

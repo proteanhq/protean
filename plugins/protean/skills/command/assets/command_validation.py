@@ -1,13 +1,4 @@
-"""
-Command validation with field constraints.
-
-This example demonstrates:
-- Required field validation
-- max_length validation on String fields
-- min_value / max_value validation on numeric fields
-- Default values for optional fields
-- ValidationError (from protean.exceptions) when validation fails
-- Validating unknown fields are rejected
+"""Reject invalid command data with field constraints.
 
 Usage:
     command = RegisterUser(
@@ -22,13 +13,12 @@ from protean import Domain
 from protean.exceptions import ValidationError
 from protean.fields import Decimal, Float, Identifier, Integer, String
 
-# Domain setup
 domain = Domain()
 
 
 @domain.aggregate
 class User:
-    """User aggregate."""
+    """A registered user."""
 
     user_id: Identifier(required=True)
     email: String(required=True)
@@ -36,20 +26,14 @@ class User:
 
 @domain.aggregate
 class Product:
-    """Product aggregate."""
+    """A product for sale."""
 
     product_id: Identifier(required=True)
 
 
 @domain.command(part_of="User")
 class RegisterUser:
-    """Command to register a new user with validation constraints.
-
-    Demonstrates:
-    - required=True for mandatory fields
-    - max_length for string length limits
-    - Default values for optional fields
-    """
+    """A request to register a new user."""
 
     user_id: Identifier(required=True)
     email: String(required=True, max_length=250)
@@ -60,13 +44,7 @@ class RegisterUser:
 
 @domain.command(part_of="Product")
 class UpdateProductPricing:
-    """Command to update product pricing with numeric validation.
-
-    Demonstrates:
-    - min_value / max_value on numeric fields
-    - Float field validation
-    - Required vs optional fields
-    """
+    """A request to change a product's price and discount."""
 
     product_id: Identifier(required=True)
     new_price: Decimal(precision=19, scale=4, required=True, min_value=0.01)
@@ -76,10 +54,7 @@ class UpdateProductPricing:
 
 @domain.command(part_of="User")
 class UpdateUserProfile:
-    """Command to update user profile with multiple validations.
-
-    Demonstrates combining multiple field validations.
-    """
+    """A request to change a user's profile."""
 
     user_id: Identifier(required=True)
     display_name: String(max_length=100)
@@ -87,12 +62,10 @@ class UpdateUserProfile:
     age: Integer(min_value=0, max_value=150)
 
 
-# Example usage
 if __name__ == "__main__":
     domain.init(traverse=False)
 
     with domain.domain_context():
-        # Valid command
         register = RegisterUser(
             user_id="USER-001",
             email="alice@example.com",
@@ -105,26 +78,23 @@ if __name__ == "__main__":
         print(f"Username: {register.username}")
         print(f"Age (default): {register.age}")
 
-        # Validation: required fields missing
         try:
             RegisterUser(user_id="USER-002")
         except ValidationError as e:
             print(f"\nrequired validation: {type(e).__name__}")
             print(f"  Messages: {e.messages}")
 
-        # Validation: max_length exceeded
         try:
             RegisterUser(
                 user_id="USER-002",
                 email="bob@example.com",
-                username="x" * 51,  # Exceeds max_length=50
+                username="x" * 51,
                 password="secret",
             )
         except ValidationError as e:
             print(f"\nmax_length validation: {type(e).__name__}")
             print(f"  Messages: {e.messages}")
 
-        # Validation: unknown fields rejected
         try:
             RegisterUser(
                 foo="bar",
@@ -137,7 +107,6 @@ if __name__ == "__main__":
             print(f"\nUnknown field validation: {type(e).__name__}")
             print(f"  Messages: {e.messages}")
 
-        # Numeric validation
         valid_pricing = UpdateProductPricing(
             product_id="PROD-001",
             new_price=29.99,

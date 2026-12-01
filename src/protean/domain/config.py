@@ -1,3 +1,5 @@
+"""Load, merge and validate domain configuration."""
+
 import logging
 import os
 import re
@@ -39,12 +41,11 @@ def _find_config_file(path: str) -> str | None:
 
 
 def _default_config() -> dict[str, Any]:
-    """Return the default configuration for a Protean application.
+    """Return a fresh copy of the default configuration for a Protean application.
 
-    This is placed in a separate function because we want to be absolutely
-    sure that we are using a copy of the defaults when we manipulate config
-    directly in tests. Housing it within the main `Domain` class can
-    potentially lead to issues because the config can be overwritten by accident.
+    Each call builds a new dict. A test that changes its config then changes
+    only its own copy. Defaults kept on the `Domain` class could be overwritten
+    by accident.
     """
     return {
         "env": None,
@@ -54,12 +55,9 @@ def _default_config() -> dict[str, Any]:
         "source_uri": None,
         "identity_strategy": IdentityStrategy.UUID.value,
         "identity_type": IdentityType.STRING.value,
-        # Domain-level defaults applied to fields that leave an option unset.
-        # ``sanitize`` is the default for String/Text fields declared without an
-        # explicit ``sanitize=`` kwarg. The framework default is False (the
-        # stored value is the raw input); set this to True to restore
-        # sanitize-by-default across the domain. Precedence: field kwarg >
-        # this domain default > framework default.
+        # Defaults for options a String or Text field leaves unset. A field's own
+        # ``sanitize=`` wins over this value, and this value wins over the
+        # framework default of False, which stores the raw input.
         "field_defaults": {
             "sanitize": False,
         },
@@ -69,16 +67,15 @@ def _default_config() -> dict[str, Any]:
         },
         "event_processing": Processing.ASYNC.value,
         "command_processing": Processing.ASYNC.value,
-        # When True, deserializing a stored event/command payload drops fields
-        # that no longer exist on the current class (and records them on the
-        # message metadata) instead of raising. Default stays strict: unknown
-        # fields raise, so a typo or genuine schema drift is not silently
-        # swallowed. Overridable per event via the `lenient` meta option.
+        # True drops stored payload fields that the current event or command
+        # class no longer has. It records the dropped fields on the message
+        # metadata. False raises, so a typo or schema drift is never dropped
+        # unnoticed. The `lenient` meta option overrides this value per event.
         "lenient_deserialization": False,
-        # Default validity window (in seconds) applied to every command when no
-        # explicit deadline/timeout is passed to ``domain.process()`` and the
-        # handling command handler declares no ``timeout`` option. ``None``
-        # disables the default (commands never expire unless asked to).
+        # The default validity window of a command, in seconds. It applies when
+        # ``domain.process()`` gets no deadline or timeout. The command handler
+        # must also declare no ``timeout`` option. With None, a command expires
+        # only when it gets its own deadline or timeout.
         "command_default_timeout": None,
         "message_processing": Processing.ASYNC.value,
         "event_store": {
@@ -95,185 +92,173 @@ def _default_config() -> dict[str, Any]:
         "enable_outbox": False,
         "outbox": {
             "broker": "default",
-            "external_brokers": [],  # List of broker names for published event dispatch
-            "messages_per_tick": 50,  # Process outbox in efficient batches
-            "tick_interval": 0.01,  # 10ms check interval for outbox
-            "max_tick_interval": None,  # Cap for adaptive backoff; None = no backoff
+            "external_brokers": [],  # Broker names for published event dispatch.
+            "messages_per_tick": 50,
+            "tick_interval": 0.01,  # In seconds.
+            "max_tick_interval": None,  # Cap for adaptive backoff. None keeps a fixed tick.
             "retry": {
                 "max_attempts": 3,
-                "base_delay_seconds": 1,  # Faster initial retry
-                "max_backoff_seconds": 60,  # Lower max backoff for responsiveness
+                "base_delay_seconds": 1,
+                "max_backoff_seconds": 60,
                 "backoff_multiplier": 2,
                 "jitter": True,
                 "jitter_factor": 0.25,
             },
             "cleanup": {
-                "published_retention_hours": 168,  # 7 days
-                "abandoned_retention_hours": 720,  # 30 days
+                "published_retention_hours": 168,
+                "abandoned_retention_hours": 720,
                 "cleanup_interval_ticks": 86400,  # 1 day (24 hours)
-                "batch_size": 5000,  # Rows deleted per bounded cleanup batch
+                "batch_size": 5000,  # Rows each bounded cleanup batch deletes.
             },
         },
         "server": {
-            # Default subscription settings
-            # These are used when handlers don't specify their own configuration
-            "default_subscription_type": "event_store",  # Options: "stream" or "event_store"
-            # event_store: Simpler, good for development and getting started
-            # stream: Production-ready with scaling, retries, DLQ (requires Redis)
-            "default_subscription_profile": None,  # Profile name or None for defaults
-            # Common settings (can be overridden by subscription-specific settings)
-            "messages_per_tick": 100,  # Optimal batch size for throughput vs latency
-            "tick_interval": 0,  # Disable tick-based polling, use pure blocking reads
+            # The subscription type and profile for a handler that sets none.
+            # In development, use "event_store". In production, use "stream".
+            # It needs Redis. It adds scaling, retries and a dead letter queue.
+            "default_subscription_type": "event_store",  # Or "stream".
+            "default_subscription_profile": None,  # None uses the defaults.
+            # Subscription-specific settings override the next two values.
+            "messages_per_tick": 100,
+            "tick_interval": 0,  # 0 turns tick polling off, so reads block.
             # Graceful drain window, in seconds. On shutdown the engine stops
             # taking new work and waits this long for in-flight message handlers
-            # to finish before force-cancelling them. Default 10 preserves the
-            # previous hardcoded behaviour. The multi-worker Supervisor and the
-            # --reload watcher read this too, and wait this window plus a margin
-            # before they SIGKILL a worker.
+            # to finish before it cancels them. The multi-worker Supervisor and
+            # the --reload watcher wait this window plus a margin before they
+            # SIGKILL a worker.
             "drain_timeout": 10,
             # Seconds a Redis stream entry must sit unacknowledged before a
             # starting consumer claims it from a consumer that stopped. Keep it
             # above circuit_breaker_reset_seconds and the longest batch, so a
             # live consumer's in-flight entries are never claimed.
             "reclaim_idle_seconds": 120,
-            # Event store subscription settings
-            # Used when subscription_type is "event_store"
             "event_store_subscription": {
-                "position_update_interval": 10,  # How often to update position in event store
-                "max_retries": 3,  # Max retry attempts before marking as exhausted
-                "retry_delay_seconds": 1,  # Delay between recovery retries
-                "enable_recovery": True,  # Enable failed position recovery
-                "recovery_interval_seconds": 30,  # How often to run recovery pass
-                # max_tick_interval: longest idle wait between reads, default 1
-                # second or tick_interval when that is longer, 0 turns the idle
-                # backoff off. Left out of this dict so the subscription can
-                # tell an unset key from a set one.
+                "position_update_interval": 10,
+                "max_retries": 3,  # Retries before the position is marked exhausted.
+                "retry_delay_seconds": 1,  # Delay between recovery retries.
+                "enable_recovery": True,  # Recovers failed positions.
+                "recovery_interval_seconds": 30,
+                # max_tick_interval is the longest idle wait between reads. It
+                # defaults to 1 second, or to tick_interval when that is longer.
+                # A value of 0 turns the idle backoff off. The key stays out of
+                # this dict so the subscription can tell an unset key from a set
+                # one.
             },
-            # Stream subscription settings
-            # Used when subscription_type is "stream"
             "stream_subscription": {
-                "blocking_timeout_ms": 100,  # 100ms blocking read - balance between responsiveness and CPU
-                "max_retries": 3,  # Max retry attempts before DLQ
-                "retry_delay_seconds": 1,  # Delay between retries
-                "enable_dlq": True,  # Enable dead letter queue
+                "blocking_timeout_ms": 100,
+                "max_retries": 3,  # Retries before the dead letter queue.
+                "retry_delay_seconds": 1,
+                "enable_dlq": True,
             },
-            # Broker subscription settings
-            # Used for incoming messages from external brokers via subscribers
+            # Subscribers read these messages from external brokers.
             "broker_subscription": {
-                "max_retries": 3,  # Max retry attempts before DLQ
-                "retry_delay_seconds": 1,  # Delay between retries
-                "enable_dlq": True,  # Enable dead letter queue
+                "max_retries": 3,  # Retries before the dead letter queue.
+                "retry_delay_seconds": 1,
+                "enable_dlq": True,
             },
-            # Version conflict auto-retry settings
-            # Retries ExpectedVersionError transparently at the handler level
-            # before the error reaches the subscription retry/DLQ pipeline
+            # Retries an ExpectedVersionError inside the handler, before the
+            # error reaches the subscription's retries and dead letter queue.
             "version_retry": {
-                "enabled": True,  # Enable/disable version conflict auto-retry
-                "max_retries": 3,  # Fast retries before propagating to subscription
-                "base_delay_seconds": 0.05,  # 50ms initial backoff delay
-                "max_delay_seconds": 1.0,  # Cap backoff at 1 second
+                "enabled": True,
+                "max_retries": 3,
+                "base_delay_seconds": 0.05,
+                "max_delay_seconds": 1.0,
             },
-            # Transient-failure auto-retry settings (distinct from version_retry)
-            # Retries handlers that fail with transient infrastructure errors
-            # (dropped connections, timeouts, email-gateway blips) before the
-            # error reaches the subscription retry/DLQ pipeline. Opt-in: disabled
-            # by default so existing behavior is unchanged. Per-handler
-            # `retries`/`backoff`/`retry_exceptions` options override these.
+            # Retries a handler that fails with a transient infrastructure error.
+            # Examples are a dropped connection, a timeout or an email gateway
+            # failure. The retries happen before the error reaches the
+            # subscription's retries and dead letter queue. A handler's
+            # `retries`, `backoff` and `retry_exceptions` options override these
+            # values.
             "transient_retry": {
-                "enabled": False,  # Off by default — turn on to retry transient errors
-                "max_retries": 3,  # Retries before propagating to subscription
-                "backoff": "exponential",  # exponential | linear | fixed
-                "base_delay_seconds": 0.1,  # Initial backoff delay
-                "max_delay_seconds": 5.0,  # Cap backoff at 5 seconds
-                # Only genuinely transient exceptions belong here — a retry must
-                # have a chance of succeeding. Dotted paths or bare builtin names.
+                "enabled": False,
+                "max_retries": 3,
+                "backoff": "exponential",  # Or "linear" or "fixed".
+                "base_delay_seconds": 0.1,
+                "max_delay_seconds": 5.0,
+                # A retry has to have a chance of success, so only transient
+                # exceptions go here, as dotted paths or bare builtin names.
                 "exceptions": [
                     "builtins.ConnectionError",
                     "builtins.TimeoutError",
                     "protean.exceptions.SendError",
                 ],
             },
-            # Handler-specific subscription configurations
-            # Keys are handler names (e.g., "OrderEventHandler")
-            # Values are dicts with any of: profile, stream_category, subscription_type,
-            # and any subscription config options
-            # For example, OrderEventHandler can use the production profile
-            # with stream_category set to "order".
+            # Keys are handler names such as "OrderEventHandler". A value sets any
+            # of profile, stream_category, subscription_type and the subscription
+            # config options.
             "subscriptions": {},
-            # Custom subscription profiles
-            # Keys are profile names; values are dicts of subscription config
-            # overrides. A profile may set `inherits = "<built-in>"` to base its
-            # defaults on a built-in profile (production, fast, batch, debug,
-            # projection); without `inherits` the base is the hardcoded defaults.
-            # Allowed fields: subscription_type, messages_per_tick, tick_interval,
+            # Custom subscription profiles. Keys are profile names, and values are
+            # dicts of subscription config overrides. A profile with
+            # `inherits = "<built-in>"` takes its defaults from a built-in profile
+            # (production, fast, batch, debug or projection). Without `inherits`
+            # the base is the hardcoded defaults. Allowed fields are
+            # subscription_type, messages_per_tick, tick_interval,
             # blocking_timeout_ms, max_retries, retry_delay_seconds, enable_dlq,
-            # position_update_interval, origin_stream. A custom profile may not
-            # reuse a built-in name (rejected with ConfigurationError). Once
-            # defined, a custom profile name is usable wherever a built-in name
-            # is: a per-handler `profile`, a handler's Meta subscription_profile,
-            # or default_subscription_profile (which resolves below the
-            # server-level defaults above, so those still win over its fields).
-            # For example, a "myfast" profile can inherit from "fast" and set
-            # messages_per_tick to 25.
+            # position_update_interval and origin_stream. A custom profile that
+            # reuses a built-in name raises ConfigurationError. A custom profile
+            # name is valid wherever a built-in name is: a per-handler `profile`, a
+            # handler's Meta subscription_profile, or default_subscription_profile.
+            # The server-level settings above override the fields of the profile
+            # that default_subscription_profile names.
             "profiles": {},
-            # DLQ maintenance settings
-            # Periodic trimming and alerting for dead letter queue streams
+            # Periodic trimming of dead letter queue streams, with depth alerts.
             "dlq": {
-                "enabled": False,  # Must be explicitly enabled
-                "retention_hours": 168,  # 7 days
-                "alert_threshold": 100,  # Warn when DLQ depth meets or exceeds this
-                "alert_callback": None,  # Optional dotted path to callable
-                "check_interval_seconds": 60,  # How often to run maintenance
+                "enabled": False,
+                "retention_hours": 168,
+                "alert_threshold": 100,  # Warns when the depth reaches this count.
+                "alert_callback": None,  # Dotted path to a callable.
+                "check_interval_seconds": 60,
             },
-            # Health check HTTP server for Kubernetes liveness/readiness probes
+            # Health check HTTP server for Kubernetes liveness and readiness probes.
             "health": {
                 "enabled": True,
-                # Bind to loopback by default, mirroring the Observatory's
-                # hardening. Set host = "0.0.0.0" to expose probes off-host.
+                # Loopback by default, as the Observatory binds. Set
+                # host = "0.0.0.0" to expose the probes off the host.
                 "host": "127.0.0.1",
                 "port": 8080,
-                # Opt-in: when the port is taken, try the next one (8081, 8082,
-                # ...) so several engines can share a host without colliding.
+                # When the port is taken, the engine tries the next one: 8081,
+                # 8082 and so on. Several engines can then share a host.
                 "port_auto_increment": False,
             },
-            # Two-lane event/command routing: production messages flow through
-            # the primary stream while bulk/migration messages are routed to a
-            # separate backfill stream, mirrored across outbox, stream
-            # subscription, and DLQ processing.
+            # Two-lane routing. Production messages flow through the primary
+            # stream. Bulk and migration messages go to a separate backfill
+            # stream. The outbox, the stream subscription and dead letter queue
+            # processing all follow the same two lanes.
             "priority_lanes": {
-                "enabled": False,  # Off by default — opt in to two-lane routing
-                "threshold": 0,  # Priority strictly below this routes to the backfill lane
-                "backfill_suffix": "backfill",  # Suffix for the backfill stream/DLQ
+                "enabled": False,
+                "threshold": 0,  # A priority below this goes to the backfill lane.
+                "backfill_suffix": "backfill",  # For the backfill stream and its DLQ.
             },
         },
         "idempotency": {
-            "redis_url": None,  # e.g. "redis://localhost:6379/5"
-            "ttl": 86400,  # Default TTL for success entries: 24 hours (in seconds)
-            "error_ttl": 60,  # TTL for error entries: 60 seconds
+            "redis_url": None,  # Such as "redis://localhost:6379/5".
+            "ttl": 86400,  # Seconds a success entry lives.
+            "error_ttl": 60,  # Seconds an error entry lives.
         },
-        # Consume-side idempotency for projectors and subscribers (the
-        # ProcessedMessage marker, distinct from the command idempotency store
-        # above). See ADR-0017.
+        # Consume-side idempotency for projectors and subscribers. It keeps
+        # ProcessedMessage markers, apart from the command idempotency store
+        # above. The decision record (ADR-0017) gives the design.
         "consume_idempotency": {
             "cleanup": {
-                "retention_hours": 168,  # 7 days — prune markers older than this
-                "batch_size": 5000,  # Rows deleted per bounded cleanup batch
+                "retention_hours": 168,  # Older markers are pruned.
+                "batch_size": 5000,  # Rows each bounded cleanup batch deletes.
             },
         },
         "logging": {
-            "level": "",  # empty = use environment-based default (_ENV_LEVEL_MAP)
-            "format": "auto",  # auto | console | json
-            "log_dir": "",  # empty = stdout only; path enables rotating file handlers
+            "level": "",  # Empty uses the environment's level from _ENV_LEVEL_MAP.
+            "format": "auto",  # Or "console" or "json".
+            # A path turns on rotating file handlers. Empty means stdout only.
+            "log_dir": "",
             "log_file_prefix": "protean",
-            "max_bytes": 10485760,  # 10 MB
+            "max_bytes": 10485760,
             "backup_count": 5,
             "slow_handler_threshold_ms": 500,
             "slow_query_threshold_ms": 100,
             "slow_query_truncate_chars": 500,
             "redact": list(DEFAULT_REDACT_KEYS),
             "per_logger": {},
-            # Opt-in tail sampling for wide events. When disabled, the
-            # framework emits one wide event per handled message.
+            # Opt-in tail sampling for wide events. When it is off, the framework
+            # emits one wide event per handled message.
             "sampling": {
                 "enabled": False,
                 "default_rate": 0.05,
@@ -281,9 +266,8 @@ def _default_config() -> dict[str, Any]:
                 "always_keep_slow": True,
                 "critical_streams": [],
             },
-            # HTTP-layer wide event emission (protean.access.http). When
-            # enabled (default), FastAPI requests routed through
-            # DomainContextMiddleware emit one wide event per request.
+            # Wide events for HTTP requests, on protean.access.http. When it is on,
+            # each FastAPI request through DomainContextMiddleware emits one.
             "http": {
                 "enabled": True,
                 "log_request_headers": False,
@@ -293,7 +277,7 @@ def _default_config() -> dict[str, Any]:
         },
         "telemetry": {
             "enabled": False,
-            "service_name": None,  # Defaults to domain name when None
+            "service_name": None,  # None uses the domain name.
             "exporter": "otlp",
             "endpoint": None,
             "resource_attributes": {},
@@ -309,7 +293,7 @@ def _default_config() -> dict[str, Any]:
 
 
 class ConfigAttribute:
-    """Makes an attribute forward to the config"""
+    """Descriptor that reads and writes a key of the owner's ``config``."""
 
     def __init__(self, name: str) -> None:
         self.__name__ = name
@@ -321,23 +305,27 @@ class ConfigAttribute:
         obj.config[self.__name__] = value
 
 
-# The keys ``[field_defaults]`` recognises. Anything else is a typo, and a
-# typo in this section fails silently unless it is rejected: the merged
-# default stays in force and the operator's intent is dropped.
+# A key outside this set is a typo. Without the check, the merged default would
+# stay in force and drop the operator's setting without a warning.
 _FIELD_DEFAULT_KEYS = frozenset({"sanitize"})
 
 
 def _validate_field_defaults(config: dict[str, Any]) -> None:
     """Reject a malformed ``[field_defaults]`` section at config load time.
 
-    ``field_defaults.sanitize`` decides whether String/Text fields that leave
-    ``sanitize`` unset run ``bleach.clean()``. A malformed section (``field_defaults
-    = false``, ``sanitize = "maybe"``) must not be read as "do not sanitize": that
-    turns an operator's typo into a silent fail-open on a security-relevant
-    setting. Fail here instead, at load, naming the key and the accepted values.
+    When ``field_defaults.sanitize`` is true, Protean runs ``bleach.clean()`` on a
+    String or Text field that leaves ``sanitize`` unset. A malformed section, such
+    as ``field_defaults = false`` or ``sanitize = "maybe"``, raises. Read as "do
+    not sanitize", an operator's typo would fail open on a security setting.
 
-    Run after env-var substitution, so a ``${VAR}`` placeholder is judged by the
-    value it resolves to.
+    Call it after env-var substitution. A ``${VAR}`` placeholder is then judged by
+    the value it resolves to.
+
+    Raises:
+        ConfigurationError: The section is not a table, has an unknown key, or
+            sets ``sanitize`` to a value that is neither a boolean nor an
+            accepted string spelling. The message names the key and the
+            accepted values.
     """
     if "field_defaults" not in config:
         return
@@ -350,15 +338,11 @@ def _validate_field_defaults(config: dict[str, Any]) -> None:
             location="Config2 ([field_defaults])",
         )
 
-    # Rendered as text before sorting: ``load_from_dict`` takes arbitrary
-    # dictionaries, so a key can be a non-string (or a mix of types, which
-    # ``sorted`` alone would refuse to order). Every malformed section has to
-    # come out of here as a ConfigurationError, not a raw TypeError.
+    # ``load_from_dict`` accepts any dictionary. A key can be a non-string, or the
+    # keys can mix types that ``sorted`` cannot order. Converting each key to text
+    # keeps the error a ConfigurationError instead of a raw TypeError.
     unknown = sorted(str(key) for key in set(section) - _FIELD_DEFAULT_KEYS)
     if unknown:
-        # A typo lands here: `sanitze = true` leaves `sanitize` at the merged
-        # default of False, so the sanitization the operator asked for silently
-        # never happens. Name the key rather than ignore it.
         raise ConfigurationError(
             f"`field_defaults` has no key(s) {', '.join(unknown)}. "
             f"Known keys: {', '.join(sorted(_FIELD_DEFAULT_KEYS))}.",
@@ -390,13 +374,18 @@ def _validate_field_defaults(config: dict[str, Any]) -> None:
 
 
 class Config2(dict[str, Any]):
+    """Domain configuration, merged over the defaults with env-var substitution."""
+
     ENV_VAR_PATTERN = re.compile(r"\$\{([^}]+)\}")
 
     def from_object(self, obj: object) -> None:
-        """Update configuration from a Python object (module, class, or dict).
+        """Update the configuration from a module, a class or a dict.
 
-        Only uppercase attributes are loaded from non-dict objects,
-        following the Flask configuration convention.
+        From a module or a class, only uppercase attributes load, as in Flask.
+
+        Raises:
+            ConfigurationError: The result has a malformed ``[field_defaults]``
+                section.
         """
         if isinstance(obj, dict):
             self.update(self._normalize_config(obj))
@@ -405,15 +394,19 @@ class Config2(dict[str, Any]):
                 if key.isupper():
                     self[key.lower()] = getattr(obj, key)
 
-        # This is a config bootstrap path of its own, so it gets the same check
-        # the load paths get. Without it a class or dict config could set a
-        # malformed `field_defaults` and only be caught much later, when an unset
-        # field validates, or not at all if no such field is ever built.
+        # Without this check, a malformed `field_defaults` set here would raise only
+        # when an unset field validates. It would never raise if no such field is
+        # built.
         _validate_field_defaults(self)
 
     @classmethod
     def load_from_dict(cls, config: dict[str, Any] | None = None) -> "Config2":
-        """Load configuration from a dictionary."""
+        """Load configuration from a dictionary, or the defaults when it is None.
+
+        Raises:
+            ConfigurationError: The result has a malformed ``[field_defaults]``
+                section.
+        """
         if config is None:
             config = _default_config()
         normalized = cls._normalize_config(config)
@@ -424,8 +417,14 @@ class Config2(dict[str, Any]):
     def load_from_path(cls, path: str) -> "Config2":
         """Load configuration from the first config file found from ``path``.
 
-        Returns the default configuration when ``_find_config_file`` finds no
-        config file.
+        Looks in ``path`` and up to 2 parent directories. In each, it reads the
+        first of ``.domain.toml``, ``domain.toml`` and ``pyproject.toml`` that
+        exists. From ``pyproject.toml`` it reads only the ``tool.protean``
+        section. Returns the default configuration when no config file exists.
+
+        Raises:
+            ConfigurationError: An env var in the file is unset and has no
+                default, or the ``[field_defaults]`` section is malformed.
         """
         config_file_name = _find_config_file(path)
         if not config_file_name:
@@ -435,43 +434,28 @@ class Config2(dict[str, Any]):
         with open(config_file_name, "rb") as f:
             config_dict = tomllib.load(f)
 
-            # If pyproject.toml, extract protean configuration
-            #   from the 'tool.protean' section
             if config_file_name.endswith("pyproject.toml"):
                 config_dict = config_dict.get("tool", {}).get("protean", {})
 
             config_dict = cls._normalize_config(config_dict)
 
-        # Load environment variables
         config_dict = cls._load_env_vars(config_dict)
 
-        # Validated after env substitution, so a ``${VAR}`` placeholder is
-        # checked by the value it resolves to, not by the placeholder text.
         _validate_field_defaults(config_dict)
 
         return cls(**config_dict)
 
     @classmethod
     def _normalize_config(cls, config: dict[str, Any]) -> dict[str, Any]:
-        """Normalize configuration values.
-
-        This method accepts a dictionary and combines the values from the
-        configured environment to create a finalized configuration dictionary.
-        """
-        # Extract the value of PROTEAN_ENV environment variable
         environment = os.environ.get("PROTEAN_ENV") or None
 
-        # Gather values of known variables
         keys = _default_config().keys()
         finalized_config = {key: value for key, value in config.items() if key in keys}
 
-        # Merge with defaults
         finalized_config = cls._deep_merge(_default_config(), finalized_config)
 
-        # Look for section linked to the specified environment
         if environment and environment in config:
             environment_config = config[environment]
-            # Merge the environment section with the base configuration
             finalized_config = cls._deep_merge(finalized_config, environment_config)
 
         return finalized_config
@@ -494,14 +478,7 @@ class Config2(dict[str, Any]):
 
     @classmethod
     def _load_env_vars(cls, config: dict[str, Any]) -> dict[str, Any]:
-        """Replace environment variables in configuration dictionary.
-
-        Args:
-            config: Dictionary containing configuration values
-
-        Returns:
-            Dictionary with environment variables replaced
-        """
+        """Replace env vars in string values, nested dicts and lists, in place."""
         for key, value in config.items():
             if isinstance(value, str):
                 config[key] = cls._replace_env_var(value)
@@ -517,29 +494,25 @@ class Config2(dict[str, Any]):
 
     @classmethod
     def _replace_env_var(cls, value: str) -> str:
-        """Replace environment variables in a string.
+        """Replace each ``${VAR}`` placeholder in a string with the env var's value.
 
-        Cases:
-        1. String does not have an environment variable. E.g. "attr-value" - Use as is
-        2. String has an environment variable. E.g. "${ENV_VAR}" - Replace with value
-        3. String has an environment variable with a default value. E.g. "${ENV_VAR|default-value}"
-            - Replace with value or default value
-        4. String has multiple environment variables. E.g. "${ENV_VAR1|default-value1} ${ENV_VAR2|default-value2}"
-            - Replace all environment variables
-        5. String has a mix of environment variables and static values. E.g. "attr-${ENV_VAR1|default-value1}"
-            - Replace all environment variables
+        A ``${VAR|default}`` placeholder falls back to ``default`` when the env var
+        is unset. A string can hold several placeholders mixed with static text, such as
+        ``"attr-${ENV_VAR1|default-value1} ${ENV_VAR2}"``. A string with none is
+        returned as is.
+
+        Raises:
+            ConfigurationError: A placeholder names an unset env var and has no
+                default.
         """
-
         match = cls.ENV_VAR_PATTERN.search(value)
         while match:
             matched_string = match.group(1)
 
             if "|" in matched_string:
-                # Default value provided
                 env_var, default_value = matched_string.split("|", 1)
                 env_value = os.getenv(env_var, default_value)
             else:
-                # No default value provided
                 env_value = os.getenv(matched_string)
 
             if env_value is None:

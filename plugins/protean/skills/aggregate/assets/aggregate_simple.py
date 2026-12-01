@@ -1,11 +1,4 @@
-"""
-Simple aggregate with basic fields.
-
-This example demonstrates:
-- Basic aggregate definition with @domain.aggregate decorator
-- Simple field types (String, Date, Integer)
-- Automatic ID field generation
-- Field options (required, max_length, default)
+"""Define a blog post aggregate with simple fields.
 
 Usage:
     from protean import Domain
@@ -20,13 +13,12 @@ from datetime import date
 from protean import Domain
 from protean.fields import Date, Integer, String
 
-# Domain setup (required for runnable examples)
 domain = Domain()
 
 
 @domain.aggregate
 class Post:
-    """A blog post aggregate with basic fields."""
+    """A blog post."""
 
     title: String(required=True, max_length=200)
     content: String(max_length=5000)
@@ -35,12 +27,10 @@ class Post:
     view_count: Integer(default=0)
 
 
-# Example usage
 if __name__ == "__main__":
     domain.init(traverse=False)
 
     with domain.domain_context():
-        # Create a new post
         post = Post(
             title="Getting Started with Protean",
             content="Protean is a DDD framework...",
@@ -50,5 +40,5 @@ if __name__ == "__main__":
 
         print(f"Created post: {post.title}")
         print(f"Status: {post.status}")
-        print(f"ID: {post.id}")  # Auto-generated
-        print(f"View count: {post.view_count}")  # Default value
+        print(f"ID: {post.id}")
+        print(f"View count: {post.view_count}")

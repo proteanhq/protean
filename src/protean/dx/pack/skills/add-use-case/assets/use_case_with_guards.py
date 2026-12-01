@@ -1,16 +1,4 @@
-"""
-Use case with guards: Authorization and existence checks in handler.
-
-This example demonstrates:
-- Layer 4 authorization guard (role-based access control)
-- Existence check before aggregate mutation
-- Command with context field (requested_by_role)
-- ValidationError with descriptive error keys
-- Full flow: guard → load → mutate → persist → event
-
-Domain: An expense approval system where only managers and finance staff
-can approve expenses, and the expense must exist.
-"""
+"""Guard expense reviews by the requester's role."""
 
 from protean import Domain, handle
 from protean.exceptions import ValidationError
@@ -20,12 +8,9 @@ domain = Domain(__name__)
 domain.config["event_processing"] = "sync"
 
 
-# --- Events ---
-
-
 @domain.event(part_of="Expense")
 class ExpenseSubmitted:
-    """Raised when an expense is submitted."""
+    """An employee submitted an expense."""
 
     expense_id: Identifier(required=True)
     submitter: String(required=True)
@@ -35,7 +20,7 @@ class ExpenseSubmitted:
 
 @domain.event(part_of="Expense")
 class ExpenseApproved:
-    """Raised when an expense is approved."""
+    """An expense was approved."""
 
     expense_id: Identifier(required=True)
     approved_by: String(required=True)
@@ -43,14 +28,11 @@ class ExpenseApproved:
 
 @domain.event(part_of="Expense")
 class ExpenseRejected:
-    """Raised when an expense is rejected."""
+    """An expense was rejected."""
 
     expense_id: Identifier(required=True)
     rejected_by: String(required=True)
     reason: String(required=True)
-
-
-# --- Aggregate ---
 
 
 ALLOWED_APPROVERS = {"manager", "finance", "admin"}
@@ -58,7 +40,7 @@ ALLOWED_APPROVERS = {"manager", "finance", "admin"}
 
 @domain.aggregate
 class Expense:
-    """Expense aggregate for tracking expense reports."""
+    """An expense report and its review status."""
 
     submitter: String(required=True, max_length=100)
     amount: Decimal(precision=19, scale=4, required=True)
@@ -68,7 +50,6 @@ class Expense:
 
     @classmethod
     def submit(cls, submitter, amount, description):
-        """Factory: submit a new expense."""
         expense = cls(submitter=submitter, amount=amount, description=description)
         expense.raise_(
             ExpenseSubmitted(
@@ -81,13 +62,11 @@ class Expense:
         return expense
 
     def approve(self, approved_by):
-        """Approve this expense."""
         self.status = "approved"
         self.reviewed_by = approved_by
         self.raise_(ExpenseApproved(expense_id=self.id, approved_by=approved_by))
 
     def reject(self, rejected_by, reason):
-        """Reject this expense."""
         self.status = "rejected"
         self.reviewed_by = rejected_by
         self.raise_(
@@ -95,12 +74,9 @@ class Expense:
         )
 
 
-# --- Commands ---
-
-
 @domain.command(part_of="Expense")
 class SubmitExpense:
-    """Command to submit a new expense."""
+    """A request to submit an expense."""
 
     submitter: String(required=True)
     amount: Decimal(precision=19, scale=4, required=True)
@@ -109,7 +85,7 @@ class SubmitExpense:
 
 @domain.command(part_of="Expense")
 class ApproveExpense:
-    """Command to approve an expense."""
+    """A request to approve an expense."""
 
     expense_id: Identifier(required=True)
     approved_by: String(required=True)
@@ -118,7 +94,7 @@ class ApproveExpense:
 
 @domain.command(part_of="Expense")
 class RejectExpense:
-    """Command to reject an expense."""
+    """A request to reject an expense."""
 
     expense_id: Identifier(required=True)
     rejected_by: String(required=True)
@@ -126,16 +102,13 @@ class RejectExpense:
     requested_by_role: String(required=True)
 
 
-# --- Command Handler ---
-
-
 @domain.command_handler(part_of=Expense)
 class ExpenseCommandHandler:
-    """Handles expense commands with authorization guards."""
+    """Handles the commands that change an Expense."""
 
     @handle(SubmitExpense)
     def handle_submit(self, command: SubmitExpense):
-        """Submit a new expense (no guard needed - anyone can submit)."""
+        # Anyone can submit an expense, so this handler has no guard.
         expense = Expense.submit(
             submitter=command.submitter,
             amount=command.amount,
@@ -145,8 +118,6 @@ class ExpenseCommandHandler:
 
     @handle(ApproveExpense)
     def handle_approve(self, command: ApproveExpense):
-        """Approve an expense with authorization guard."""
-        # Layer 4: Authorization guard
         if command.requested_by_role not in ALLOWED_APPROVERS:
             raise ValidationError(
                 {
@@ -156,17 +127,14 @@ class ExpenseCommandHandler:
                 }
             )
 
-        # Layer 4: Existence check
+        # The get() call raises ObjectNotFoundError when no expense has this id.
         expense = domain.repository_for(Expense).get(command.expense_id)
 
-        # Business logic
         expense.approve(approved_by=command.approved_by)
         domain.repository_for(Expense).add(expense)
 
     @handle(RejectExpense)
     def handle_reject(self, command: RejectExpense):
-        """Reject an expense with authorization guard."""
-        # Layer 4: Authorization guard
         if command.requested_by_role not in ALLOWED_APPROVERS:
             raise ValidationError(
                 {
@@ -176,9 +144,7 @@ class ExpenseCommandHandler:
                 }
             )
 
-        # Layer 4: Existence check
         expense = domain.repository_for(Expense).get(command.expense_id)
 
-        # Business logic
         expense.reject(rejected_by=command.rejected_by, reason=command.reason)
         domain.repository_for(Expense).add(expense)

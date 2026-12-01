@@ -184,6 +184,10 @@ class Order:
 - Collection constraints (minimum items, totals must match)
 - Rules that depend on the aggregate's current state
 
+An entity inside the aggregate can declare its own `@invariant.post`, such as a line item
+whose subtotal must equal quantity times price. Protean checks it as part of the aggregate's
+validation, and also when one of the entity's own fields changes.
+
 **An aggregate with no invariants at all**: `check` reports `AGGREGATE_NO_INVARIANTS` for an
 aggregate that declares neither `@invariant.pre` nor `@invariant.post`. An aggregate is a
 consistency boundary, so one that enforces no rule is usually an anemic data holder. Add the

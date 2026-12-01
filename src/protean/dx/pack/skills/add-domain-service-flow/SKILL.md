@@ -204,6 +204,8 @@ class InventoryCommandHandler:
 
 - `part_of=Order`: the event handler sits in the cluster that owns `OrderConfirmed`, with no `stream_category`
 - The command carries the order id from the event, so a redelivered event reissues the same command and the handler can tell it is a repeat
+- The caller gives every operation its own id. Each aggregate knows only the ids it has applied, so a second operation that reuses an id is skipped as a repeat on each aggregate the first one reached
+- `ReserveStock` carries no check of its own, so only the event handler sends it. Do not accept it on an endpoint
 - An order has one product, so the order id names exactly one reservation. When one event drives several writes to the same aggregate, such as one per order line, derive one id per write, such as `f"{order_id}:{product_id}"`. Add up the lines for the same product first, so each product gets one write. Two lines for one product would otherwise share an id, and the handler would skip the second as a repeat
 - `reserved_order_ids` grows with every order and loads with the Inventory each time
 

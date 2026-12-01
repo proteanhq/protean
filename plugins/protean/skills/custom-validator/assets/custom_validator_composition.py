@@ -1,17 +1,4 @@
-"""
-Composing Multiple Validators
-
-This example demonstrates:
-- Chaining multiple validators on a single field
-- Combining built-in RegexValidator with custom validators
-- First-failure short-circuiting across chained validators
-- Building layered validation (format + business rule + deny-list)
-- Custom error message patterns
-
-Scenario:
-    A UserAccount aggregate has a username field that must pass several
-    validation rules: format, reserved words, and profanity checks.
-    A Coupon aggregate has a code that must match a pattern and not be expired.
+"""Chain several validators on one field.
 
 Usage:
     account = UserAccount(
@@ -25,17 +12,10 @@ from protean.exceptions import ValidationError
 from protean.fields import String
 from protean.fields.validators import RegexValidator
 
-# Domain setup
 domain = Domain(__name__)
 
 
 class ReservedWordValidator:
-    """Rejects values that match reserved/system words.
-
-    Configurable with a list of reserved words.
-    Comparison is case-insensitive.
-    """
-
     def __init__(self, reserved_words):
         self.reserved_words = [w.lower() for w in reserved_words]
 
@@ -45,11 +25,6 @@ class ReservedWordValidator:
 
 
 class NoProfanityValidator:
-    """Rejects values containing blocked words.
-
-    Checks for substring matches (case-insensitive).
-    """
-
     def __init__(self, blocked_words=None):
         self.blocked_words = [w.lower() for w in (blocked_words or [])]
 
@@ -61,11 +36,6 @@ class NoProfanityValidator:
 
 
 class NoConsecutiveSpecialCharsValidator:
-    """Rejects values with consecutive special characters.
-
-    Prevents strings like '__', '--', '..', etc.
-    """
-
     def __init__(self, special_chars="_-."):
         self.special_chars = special_chars
 
@@ -76,8 +46,6 @@ class NoConsecutiveSpecialCharsValidator:
 
 
 class PrefixValidator:
-    """Validates that a string starts with one of the allowed prefixes."""
-
     def __init__(self, prefixes, case_sensitive=True):
         self.prefixes = prefixes
         self.case_sensitive = case_sensitive
@@ -92,9 +60,6 @@ class PrefixValidator:
             raise ValidationError(self.error)
 
 
-# --- Composed validator sets ---
-
-# Username: format + reserved words + no profanity + no consecutive specials
 username_format = RegexValidator(
     regex=r"^[a-zA-Z][a-zA-Z0-9_.-]{2,29}$",
     message="Username must start with a letter, 3-30 chars, only letters/digits/underscore/dot/dash",
@@ -105,7 +70,6 @@ username_reserved = ReservedWordValidator(
 username_profanity = NoProfanityValidator(blocked_words=["spam", "hack"])
 username_consecutive = NoConsecutiveSpecialCharsValidator()
 
-# Coupon code: format first, then the prefix business rule
 coupon_format = RegexValidator(
     regex=r"^[A-Z]{4}-[A-Z0-9]{4,8}$",
     message="Coupon code must be in format XXXX-YYYY (4 letter prefix, dash, 4-8 alphanumeric)",
@@ -115,7 +79,7 @@ coupon_prefix = PrefixValidator(prefixes=["SAVE", "DISC", "FREE"], case_sensitiv
 
 @domain.aggregate
 class UserAccount:
-    """User account with heavily validated username."""
+    """A user account identified by its username."""
 
     username: String(
         required=True,
@@ -133,7 +97,7 @@ class UserAccount:
 
 @domain.aggregate
 class Coupon:
-    """Coupon with prefix and format validation."""
+    """A discount coupon identified by its code."""
 
     code: String(
         required=True,
@@ -147,39 +111,32 @@ class Coupon:
 if __name__ == "__main__":
     domain.init(traverse=False)
     with domain.domain_context():
-        # Valid username
         account = UserAccount(username="john_doe", display_name="John Doe")
         print(f"Account created: {account.username}")
 
-        # Reserved username
         try:
             UserAccount(username="admin", display_name="Admin")
         except ValidationError as e:
             print(f"Reserved rejected: {e}")
 
-        # Profanity in username
         try:
             UserAccount(username="hackmaster", display_name="Hacker")
         except ValidationError as e:
             print(f"Profanity rejected: {e}")
 
-        # Consecutive special chars
         try:
             UserAccount(username="john__doe", display_name="John")
         except ValidationError as e:
             print(f"Consecutive specials rejected: {e}")
 
-        # Breaks profanity and consecutive specials: only the first failure is reported
         try:
             UserAccount(username="spam__bot", display_name="Spam Bot")
         except ValidationError as e:
             print(f"First failure only: {e}")
 
-        # Valid coupon
         coupon = Coupon(code="SAVE-ABC123", description="10% off")
         print(f"Coupon: {coupon.code}")
 
-        # Invalid coupon prefix
         try:
             Coupon(code="XXXX-ABC123")
         except ValidationError as e:
