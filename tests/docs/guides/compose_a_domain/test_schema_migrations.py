@@ -483,3 +483,59 @@ def test_page_links_to_the_guide(page):
     text = (DOCS / page).read_text(encoding="utf-8")
 
     assert re.search(r"\]\(([^)\s]*/)?schema-migrations\.md[)#]", text)
+
+
+PRODUCT_WITH_REQUIRED_PRICE = """
+@domain.aggregate
+class Product:
+    name = String(max_length=50)
+    price = Integer(required=True)
+"""
+
+PRODUCT_WITH_DEFAULT_PRICE = """
+@domain.aggregate
+class Product:
+    name = String(max_length=50)
+    price = Integer(default=0)
+"""
+
+
+def migrate_new_field_over_a_row(project, model: str):
+    """Bring ``Product`` with one row to head, then migrate to ``model``."""
+    project.write(PRODUCT)
+    project.run_ok("init")
+    project.run_ok("migrate", "-m", "initial")
+    project.run_ok("upgrade")
+    project.add_products("Lamp")
+    project.write(model)
+    project.run_ok("migrate", "-m", "add price")
+
+
+@pytest.mark.sqlite
+def test_a_required_new_field_fails_the_upgrade_over_existing_rows(
+    tmp_path, monkeypatch
+):
+    assert "It adds a `NOT NULL` column with no database default." in TEXT
+    project = make_project(tmp_path, monkeypatch, {"default": sqlite_db("shop.db")})
+    migrate_new_field_over_a_row(project, PRODUCT_WITH_REQUIRED_PRICE)
+
+    result = project.run("upgrade")
+
+    assert result.exit_code != 0
+    assert "NOT NULL" in str(result.exception) + result.output
+
+
+@pytest.mark.sqlite
+@pytest.mark.parametrize("model", [PRODUCT_WITH_PRICE, PRODUCT_WITH_DEFAULT_PRICE])
+def test_an_optional_or_defaulted_new_field_keeps_old_release_inserts_working(
+    tmp_path, monkeypatch, model
+):
+    assert "Either field maps to a nullable\n   column." in TEXT
+    project = make_project(tmp_path, monkeypatch, {"default": sqlite_db("shop.db")})
+    migrate_new_field_over_a_row(project, model)
+    project.run_ok("upgrade")
+
+    project.write(PRODUCT)
+    project.add_products("Desk")
+
+    assert row_count(f"sqlite:///{tmp_path / 'shop.db'}", "product") == 2
