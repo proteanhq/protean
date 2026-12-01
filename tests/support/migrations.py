@@ -217,17 +217,24 @@ class MigrationsProject:
     """
 
     def __init__(
-        self, root: Path, databases: dict[str, Any], identity_type: str = "string"
+        self,
+        root: Path,
+        databases: dict[str, Any],
+        identity_type: str = "string",
+        event_store: dict[str, Any] | None = None,
     ) -> None:
         self.root = root
         self.databases = databases
         self.identity_type = identity_type
+        self.event_store = event_store
 
     def write(self, model: str) -> None:
         """Write ``domain.py`` with ``model``, the source of its elements."""
         header = DOMAIN_HEADER.format(
             identity_type=self.identity_type, databases=self.databases
         )
+        if self.event_store is not None:
+            header += f'domain.config["event_store"] = {self.event_store!r}\n'
         (self.root / "domain.py").write_text(
             textwrap.dedent(header) + textwrap.dedent(model), encoding="utf-8"
         )

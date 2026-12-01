@@ -44,7 +44,9 @@ domain model.
 ## `protean db drop`
 
 Drops all database tables and schema objects for every configured provider.
-With the `sql` event store, it also drops the store's tables.
+With the `sql` event store, it first drops the store's tables. That deletes
+every stored event, also when the store has its own `database_uri`. The
+confirmation prompt names the stored events only for the `sql` event store.
 
 ```bash
 # Interactive — prompts for confirmation
@@ -186,8 +188,11 @@ matches the domain, it prints `No changes detected; no migration written.`,
 writes no file and exits 0.
 
 The migration covers the tables, columns, column types, indexes and unique
-constraints of the provider's aggregates, entities and projections. An
-event-sourced aggregate has no table, so a migration never creates one for it.
+constraints of the provider's aggregates, entities and projections. A `sql`
+event store with no `database_uri` of its own shares the `default` database.
+The migration of that database and `protean db check` then cover the store's
+`messages` and `snapshots` tables too. An event-sourced aggregate has no table,
+so a migration never creates one for it.
 A table in the database that the domain does not declare is left alone: the
 migration does not drop it. On SQLite, the migration changes a column by
 copying the table, because SQLite cannot change most columns in place.

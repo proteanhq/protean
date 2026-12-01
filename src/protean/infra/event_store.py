@@ -253,6 +253,12 @@ class EventStore:
         return adapter
 
     def _initialize(self) -> None:
+        """Build the adapter from the current config, closing the earlier one.
+
+        A database provider keeps the tables an earlier ``sql`` store that
+        shared it added to its ``metadata``. Rebuild the providers first, as
+        ``Domain._initialize`` does, when the store config changes.
+        """
         logger.debug("Initializing Event Store...")
 
         # Close any previously-initialized event store to release connections

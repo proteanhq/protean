@@ -9,6 +9,7 @@ from collections.abc import Iterator
 from typing import TYPE_CHECKING, Any
 
 from alembic.autogenerate import compare_metadata
+from alembic.autogenerate.render import _repr_type
 from alembic.operations import ops
 from sqlalchemy import (
     Column,
@@ -21,6 +22,7 @@ from sqlalchemy import (
     inspect,
     text,
 )
+from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import SAWarning
 from sqlalchemy.sql import ClauseElement
 from sqlalchemy.sql.schema import ColumnCollectionConstraint
@@ -30,6 +32,7 @@ from protean.core.index import RawIndex
 from protean.exceptions import ConfigurationError
 
 if TYPE_CHECKING:
+    from alembic.autogenerate.api import AutogenContext
     from alembic.runtime.migration import MigrationContext
     from alembic.script import ScriptDirectory
     from sqlalchemy.engine import Connection
@@ -56,7 +59,35 @@ def configure_options(
         "include_name": comparison.include_name,
         "include_object": comparison.include_object,
         "process_revision_directives": comparison.process_revision_directives,
+        "render_item": render_item,
     }
+
+
+def render_item(type_: str, obj: Any, autogen_context: AutogenContext) -> str | bool:
+    """Render a PostgreSQL JSON type with the SQLAlchemy prefix on its text type.
+
+    Returns False for every other item, which Alembic then renders itself.
+    """
+    # Alembic adds the ``sa.`` prefix to ``astext_type`` only when it migrates
+    # PostgreSQL. A JSONB variant of a column on another database would
+    # otherwise render a bare ``Text()``, which the migration does not import.
+    if type_ != "type" or not isinstance(obj, postgresql.JSON):
+        return False
+    if autogen_context.imports is not None:
+        autogen_context.imports.add("from sqlalchemy.dialects import postgresql")
+    prefix = autogen_context.opts["sqlalchemy_module_prefix"] or ""
+    text_type = repr(obj.astext_type)
+    rendered = "postgresql." + repr(obj).replace(
+        f"astext_type={text_type}", f"astext_type={prefix}{text_type}"
+    )
+    # Alembic hands this hook the whole type before it expands the variants,
+    # and ``repr`` leaves them out, so the hook renders them itself.
+    for dialect in sorted(obj._variant_mapping):
+        variant = _repr_type(
+            obj._variant_mapping[dialect], autogen_context, _skip_variants=True
+        )
+        rendered += f".with_variant({variant}, {dialect!r})"
+    return rendered
 
 
 class _OwnedTables:

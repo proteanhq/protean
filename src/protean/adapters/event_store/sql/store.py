@@ -21,6 +21,7 @@ try:
         MetaData,
         Row,
         Select,
+        Table,
         create_engine,
         event,
         func,
@@ -523,6 +524,10 @@ class SqlEventStore(EventStorePort):
 
         self._metadata = MetaData(schema=self._schema)
         self._messages, self._snapshots = build_tables(self._metadata)
+        if self._shared:
+            # The provider's ``metadata`` lists copies of the two tables, so
+            # its ``create_all``, ``drop_all`` and a migration tool see them.
+            self._provider._add_table_source(self._tables)
 
         # The messages held for each Unit of Work, with the transaction they
         # belong to. A Unit of Work can be started again, so a held list
@@ -549,16 +554,20 @@ class SqlEventStore(EventStorePort):
 
     def _shared_engine(self) -> Engine:
         """Return the ``default`` provider's engine, with the SQLite settings."""
-        provider = _shared_provider(self.name, self.domain, self.config)
-        self._backend = provider.database_type
-        self._schema = provider._metadata.schema
-        engine = provider._engine
+        self._provider = _shared_provider(self.name, self.domain, self.config)
+        self._backend = self._provider.database_type
+        self._schema = self._provider._metadata.schema
+        engine = self._provider._engine
         if self._backend == "sqlite":
             _install_sqlite_settings(engine, shared=True)
             # The provider has connected already, to check it can. Disposing
             # of the pool makes every later connection open with the settings.
             engine.dispose()
         return engine
+
+    def _tables(self) -> tuple[Table, Table]:
+        """Return the ``messages`` and ``snapshots`` tables."""
+        return self._messages, self._snapshots
 
     @property
     @override

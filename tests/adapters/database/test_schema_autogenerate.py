@@ -1,5 +1,7 @@
 """Tests for the helpers that adjust what Alembic autogenerate writes."""
 
+import textwrap
+
 import pytest
 import sqlalchemy
 from sqlalchemy import (
@@ -16,9 +18,11 @@ from sqlalchemy import (
     UniqueConstraint,
     text,
 )
+from sqlalchemy.dialects import postgresql
 
 pytest.importorskip("alembic")
-from alembic.operations import ops
+from alembic.autogenerate import produce_migrations, render_python_code
+from alembic.operations import Operations, ops
 from alembic.runtime.migration import MigrationContext
 
 from protean.adapters.database.schema_migrator.autogenerate import (
@@ -31,6 +35,7 @@ from protean.adapters.database.schema_migrator.autogenerate import (
     _OwnedTables,
     _qualified,
     configure_options,
+    render_item,
 )
 
 pytestmark = [pytest.mark.sqlite, pytest.mark.no_test_domain]
@@ -458,3 +463,46 @@ class TestOwnedTables:
         assert owned.table(None, "archive") is None
         assert owned.label(None, "archive") == "archive"
         assert owned.label("other", "archive") == "other.archive"
+
+
+class TestRenderItem:
+    """A migration rendered on SQLite for a PostgreSQL JSON column."""
+
+    @pytest.fixture
+    def connection(self):
+        engine = sqlalchemy.create_engine("sqlite://")
+        with engine.connect() as connection:
+            yield connection
+        engine.dispose()
+
+    def test_a_postgresql_json_base_keeps_its_sqlite_variant(self, connection):
+        metadata = MetaData()
+        Table(
+            "event",
+            metadata,
+            Column("id", Integer, primary_key=True),
+            Column(
+                "data", postgresql.JSONB().with_variant(sqlalchemy.JSON(), "sqlite")
+            ),
+        )
+        context = MigrationContext.configure(
+            connection, opts=configure_options(metadata, "sqlite", connection)
+        )
+        source = render_python_code(
+            produce_migrations(context, metadata).upgrade_ops,
+            render_item=render_item,
+            migration_context=context,
+        )
+        assert (
+            "postgresql.JSONB(astext_type=sa.Text())"
+            ".with_variant(sa.JSON(), 'sqlite')" in source
+        )
+
+        exec(
+            textwrap.dedent("    " + source),
+            {"op": Operations(context), "sa": sqlalchemy, "postgresql": postgresql},
+        )
+
+        [_, data] = sqlalchemy.inspect(connection).get_columns("event")
+        assert isinstance(data["type"], sqlalchemy.JSON)
+        assert _compare(context, metadata) == []

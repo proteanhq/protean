@@ -261,6 +261,32 @@ class TestMigrateFindsNoChange:
         assert "legacy" in table_names(sqlite_url(database))
 
 
+class TestASharedSqlEventStore:
+    @pytest.fixture
+    def project(self, project) -> MigrationsProject:
+        project.event_store = {"provider": "sql"}
+        return project
+
+    def test_migrate_and_upgrade_create_the_store_tables(self, project, database):
+        start_at_head(project, PRODUCT)
+
+        assert {"product", "messages", "snapshots"} <= table_names(sqlite_url(database))
+        assert "The database matches the table definitions." in (
+            project.run_ok("check").output
+        )
+        result = project.run_ok("migrate", "-m", "nothing")
+        assert "No changes detected; no migration written." in result.output
+
+    def test_the_migration_renders_the_json_columns_with_the_sa_prefix(self, project):
+        project.write(PRODUCT)
+        project.run_ok("init")
+        project.run_ok("migrate", "-m", "initial")
+
+        [initial] = project.versions()
+        source = initial.read_text(encoding="utf-8")
+        assert "postgresql.JSONB(none_as_null=True, astext_type=sa.Text())" in source
+
+
 class TestRawIndexes:
     def test_raw_indexes_are_created_and_compared(self, project, database):
         assert_raw_indexes_migrate(project, sqlite_url(database), "sqlite")

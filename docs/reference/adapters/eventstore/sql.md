@@ -178,7 +178,24 @@ tables that do not exist yet, and `protean db drop` drops them. In code,
 `setup_database()`, and `DomainFixture.teardown()` calls `drop_database()`.
 
 Create the tables once before the first write. A write to a database without
-the tables fails.
+the tables fails. `protean db drop` deletes every stored event, also when the
+store has its own `database_uri`.
+
+Run `protean db setup` in development and tests only. Protean leaves the
+schema of a production database to your database tooling. To create the
+tables there, print their SQL with
+[`protean eventstore ddl`](../../cli/data/eventstore.md#protean-eventstore-ddl)
+and apply it with that tooling:
+
+```bash
+protean eventstore ddl --domain=my_domain > event_store.sql
+```
+
+When the store shares the `default` database, the provider's
+[`metadata`](../database/index.md#read-the-tables-a-sql-provider-owns) holds
+`messages` and `snapshots`. A migration tool such as Alembic then compares
+them with the database together with your other tables, and a migration it
+writes creates them.
 
 The `messages` table holds the Message DB columns (`global_position`, `id`,
 `stream_name`, `position`, `type`, `data`, `metadata`, `time`) and a

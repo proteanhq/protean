@@ -7,13 +7,14 @@ import importlib
 import json
 import logging
 import pathlib
+import threading
 import time
 import types
 import typing
 import uuid
 import weakref
 from abc import abstractmethod
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import UTC
 from datetime import date as _date
 from datetime import datetime as _datetime
@@ -2712,6 +2713,10 @@ def queue_pool_stats(engine: Engine) -> PoolStats | None:
     )
 
 
+# The ``Table.info`` key that marks a table ``SADatabase._copy_tables`` copied in.
+_COPIED_TABLE = "protean_copied_table"
+
+
 class SADatabase(BaseDatabase, RawQueryDatabasePort):
     """Base database adapter for the SQLAlchemy dialects."""
 
@@ -2722,6 +2727,8 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
     _session_factory: sessionmaker[Session]
     _scoped_session_cls: scoped_session[Session]
     _database_model_classes: dict[str, type]
+    _table_sources: list[Callable[[], Iterable[Table]]]
+    _table_copy_lock: threading.Lock
 
     @property
     @override
@@ -2763,16 +2770,63 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
         projection, an abstract element, or an element assigned to another
         provider.
 
+        It also holds the ``messages`` and ``snapshots`` tables of a SQL event
+        store that shares this provider. A SQL event store with its own
+        ``database_uri`` keeps its tables out of it.
+
         Reading it builds the table definitions without connecting to the
         database, so it is safe to call before any table exists and after
         ``domain.drop_database()``. Call it after ``domain.init()``.
 
         The returned object is the provider's own ``MetaData``, the one the
         model classes are bound to. Callers must not add or remove tables.
+
+        Raises:
+            ConfigurationError: An element table has the name of a table of the
+                SQL event store that shares this provider.
         """
         for cls in self._owned_element_classes():
             self._register_table(cls)
+        for source in self._table_sources:
+            self._copy_tables(source())
         return self._metadata
+
+    def _add_table_source(self, source: Callable[[], Iterable[Table]]) -> None:
+        """Add ``source`` to the callables whose tables ``metadata`` lists.
+
+        ``source`` returns ``Table`` objects bound to another ``MetaData``.
+        Adding a source equal to one already added does nothing.
+        """
+        # A bound method is a new object on each attribute read, so the
+        # membership test compares with ``==``, which matches the same method
+        # of the same instance.
+        if source not in self._table_sources:
+            self._table_sources.append(source)
+
+    def _copy_tables(self, tables: Iterable[Table]) -> None:
+        """Copy each table not yet in ``self._metadata`` into it.
+
+        Raises:
+            ConfigurationError: An element table has the name of a table in
+                ``tables``.
+        """
+        # Two threads that pass the key check together would both copy, and
+        # the second ``to_metadata`` raises ``InvalidRequestError``.
+        with self._table_copy_lock:
+            for table in tables:
+                present = self._metadata.tables.get(table.key)
+                if present is None:
+                    copy = table.to_metadata(self._metadata)
+                    copy.info[_COPIED_TABLE] = True
+                elif not present.info.get(_COPIED_TABLE):
+                    raise ConfigurationError(
+                        f"Database '{self.name}' holds an element table named "
+                        f"'{table.key}', and the SQL event store that shares "
+                        "this database has a table of the same name. Give the "
+                        "element another `schema_name`."
+                    )
+                # A present copy stays: a second ``to_metadata`` of one table
+                # into one ``MetaData`` emits an ``SAWarning``.
 
     def _owned_element_classes(self) -> list[type]:
         """Return every aggregate, entity and projection this provider owns.
@@ -2877,6 +2931,11 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
         )
 
         self._metadata = MetaData(schema=schema)
+
+        # Callables that return tables defined outside this provider, such as
+        # a shared SQL event store's, which ``metadata`` copies in.
+        self._table_sources = []
+        self._table_copy_lock = threading.Lock()
 
         self._database_model_classes: dict[str, type] = {}
 
@@ -3028,7 +3087,11 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
 
     @override
     def clear(self) -> None:
-        """Delete every row, after rolling back an active Unit of Work."""
+        """Delete every row, after rolling back an active Unit of Work.
+
+        Leaves the tables of a SQL event store that shares this provider. The
+        store's own ``clear()`` empties them.
+        """
         # A leaked Unit of Work can hold row locks from a flushed write. The
         # delete below would block on those locks. The rollback that frees them
         # would never run.
@@ -3043,7 +3106,11 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
                 conn.execute(text("PRAGMA foreign_keys = OFF;"))
 
             for table in self._metadata.sorted_tables:
-                conn.execute(table.delete())
+                # The store's tables are in ``_metadata`` only after a read of
+                # ``metadata``, so deleting their rows here would depend on
+                # whether something read it first.
+                if not table.info.get(_COPIED_TABLE):
+                    conn.execute(table.delete())
 
             if self.database_type == SqliteDatabase.database_type:
                 conn.execute(text("PRAGMA foreign_keys = ON;"))

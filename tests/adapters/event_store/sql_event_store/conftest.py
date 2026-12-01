@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from sqlalchemy import create_engine, text
+from sqlalchemy import Engine, create_engine, inspect, text
 
 from protean import Domain
 from protean.adapters.event_store.sql.store import SqlEventStore
@@ -82,6 +82,62 @@ def shared_database(backend: str, tmp_path: Path) -> dict[str, Any]:
             "database_uri": f"sqlite:///{tmp_path / 'shared.db'}",
         }
     return {"provider": "postgresql", "database_uri": POSTGRES_URI, "schema": PG_SCHEMA}
+
+
+def describe_schema(bind: Engine, schema: str | None) -> dict[str, Any]:
+    """Return what the database reports of ``schema``'s tables and sequences.
+
+    Each column gives its full type, nullability, default, identity and
+    autoincrement. Each index gives its uniqueness. On SQLite, each table
+    gives whether its ``CREATE TABLE`` statement holds ``AUTOINCREMENT``.
+    """
+    inspector = inspect(bind)
+    tables = {}
+    for name in sorted(inspector.get_table_names(schema=schema)):
+        tables[name] = {
+            "columns": [
+                (
+                    column["name"],
+                    repr(column["type"]),
+                    column["nullable"],
+                    column.get("default"),
+                    column.get("identity"),
+                    column.get("autoincrement"),
+                )
+                for column in inspector.get_columns(name, schema=schema)
+            ],
+            "primary_key": inspector.get_pk_constraint(name, schema=schema)[
+                "constrained_columns"
+            ],
+            "unique": sorted(
+                (constraint["name"], tuple(constraint["column_names"]))
+                for constraint in inspector.get_unique_constraints(name, schema=schema)
+            ),
+            "indexes": sorted(
+                (index["name"], tuple(index["column_names"]), index["unique"])
+                for index in inspector.get_indexes(name, schema=schema)
+            ),
+            "autoincrement": _sqlite_autoincrement(bind, name),
+        }
+    sequences = (
+        sorted(inspector.get_sequence_names(schema=schema))
+        if bind.dialect.name == "postgresql"
+        else []
+    )
+    return {"tables": tables, "sequences": sequences}
+
+
+def _sqlite_autoincrement(bind: Engine, table: str) -> bool | None:
+    """Whether SQLite's stored ``CREATE TABLE`` for ``table`` has ``AUTOINCREMENT``.
+
+    None on any other database.
+    """
+    if bind.dialect.name != "sqlite":
+        return None
+    query = text("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = :t")
+    with bind.connect() as conn:
+        sql = conn.execute(query, {"t": table}).scalar_one()
+    return "AUTOINCREMENT" in sql.upper()
 
 
 def _create_pg_schema() -> None:
