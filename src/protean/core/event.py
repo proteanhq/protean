@@ -45,15 +45,15 @@ class BaseEvent(BaseMessageType):
 
     **Meta Options**
 
-    | Option | Type | Description |
-    |--------|------|-------------|
-    | ``part_of`` | ``type`` or ``str`` | The aggregate or process manager that raises this event, as the class or its name. Required unless ``abstract`` is ``True``. |
-    | ``abstract`` | ``bool`` | When ``True``, the class is a base for other events, and creating an instance raises ``NotSupportedError``. |
-    | ``published`` | ``bool`` | Whether the event is part of the bounded context's published language, whose shape other contexts may depend on. |
-    | ``suppress_checks`` | ``tuple`` of ``str`` | Diagnostic codes that ``protean check`` does not report for this event. |
-    | ``version`` | ``int`` | The schema version, a positive integer that forms the ``vN`` suffix of the type string. ``None`` uses the ``__version__`` class attribute. ``__version__`` defaults to ``1``. Setting both raises ``IncorrectUsageError``. |
-    | ``superseded_by`` | ``type`` or ``str`` | The event that replaces this one, as the class or its name. Raising a ``deprecated`` event emits a deprecation warning that names this replacement. |
-    | ``lenient`` | ``bool`` | When ``True``, reading a stored event drops fields the class no longer has. When ``False``, such a field raises ``DeserializationError``. ``None`` uses the domain's ``lenient_deserialization`` config. |
+    | Option | Type | Default | Description |
+    |--------|------|---------|-------------|
+    | ``part_of`` | ``type`` or ``str`` | ``None`` | The aggregate or process manager that raises this event, as the class or its name. Required unless ``abstract`` is ``True``. |
+    | ``abstract`` | ``bool`` | ``False`` | When ``True``, the class is a base for other events, and creating an instance raises ``NotSupportedError``. |
+    | ``published`` | ``bool`` | ``False`` | Whether the event is part of the bounded context's published language, whose shape other contexts may depend on. |
+    | ``suppress_checks`` | ``tuple`` of ``str`` | ``()`` | Diagnostic codes that ``protean check`` does not report for this event. |
+    | ``version`` | ``int`` | ``None`` | The schema version, a positive integer that forms the ``vN`` suffix of the type string. ``None`` uses the ``__version__`` class attribute. ``__version__`` defaults to ``1``. Setting both raises ``IncorrectUsageError``. |
+    | ``superseded_by`` | ``type`` or ``str`` | ``None`` | The event that replaces this one, as the class or its name. Raising a ``deprecated`` event emits a deprecation warning that names this replacement. |
+    | ``lenient`` | ``bool`` | ``None`` | When ``True``, reading a stored event drops fields the class no longer has. When ``False``, such a field raises ``DeserializationError``. ``None`` uses the domain's ``lenient_deserialization`` config. |
 
     An aggregate method usually creates an event and passes it to
     ``self.raise_()``.

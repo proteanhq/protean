@@ -49,11 +49,11 @@ class BaseRepository(Element, OptionsMixin):
 
     **Meta Options**
 
-    | Option | Type | Description |
-    |--------|------|-------------|
-    | ``database_type`` | ``str`` | The database type this repository serves, as ``"ALL"`` or the ``database_type`` of a registered database adapter, such as ``"postgresql"``. It is not a provider name. ``"ALL"`` serves every database type that has no repository of its own. |
-    | ``part_of`` | ``type`` or ``str`` | The aggregate this repository persists, as the class or its name. It must be an aggregate that is not event sourced. Required. |
-    | ``suppress_checks`` | ``tuple`` of ``str`` | Diagnostic codes that ``protean check`` does not report for this repository. |
+    | Option | Type | Default | Description |
+    |--------|------|---------|-------------|
+    | ``database_type`` | ``str`` | ``"ALL"`` | The database type this repository serves, as ``"ALL"`` or the ``database_type`` of a registered database adapter, such as ``"postgresql"``. It is not a provider name. ``"ALL"`` serves every database type that has no repository of its own. |
+    | ``part_of`` | ``type`` or ``str`` | Required | The aggregate this repository persists, as the class or its name. It must be an aggregate that is not event sourced. |
+    | ``suppress_checks`` | ``tuple`` of ``str`` | ``()`` | Diagnostic codes that ``protean check`` does not report for this repository. |
 
     Args:
         domain: The domain the repository belongs to.

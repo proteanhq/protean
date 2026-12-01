@@ -45,14 +45,14 @@ class BaseCommand(BaseMessageType):
 
     **Meta Options**
 
-    | Option | Type | Description |
-    |--------|------|-------------|
-    | ``part_of`` | ``type`` or ``str`` | The aggregate or process manager this command targets, as the class or its name. Required unless ``abstract`` is ``True``. |
-    | ``abstract`` | ``bool`` | When ``True``, the class is a base for other commands, and creating an instance raises ``NotSupportedError``. |
-    | ``suppress_checks`` | ``tuple`` of ``str`` | Diagnostic codes that ``protean check`` does not report for this command. |
-    | ``version`` | ``int`` | The schema version, a positive integer that forms the ``vN`` suffix of the type string. ``None`` uses the ``__version__`` class attribute. ``__version__`` defaults to ``1``. Setting both raises ``IncorrectUsageError``. |
-    | ``superseded_by`` | ``type`` or ``str`` | The command that replaces this one, as the class or its name. Registration checks the value's type. Nothing else reads it on a command. |
-    | ``lenient`` | ``bool`` | When ``True``, reading a stored command drops fields the class no longer has. When ``False``, such a field raises ``DeserializationError``. ``None`` uses the domain's ``lenient_deserialization`` config. |
+    | Option | Type | Default | Description |
+    |--------|------|---------|-------------|
+    | ``part_of`` | ``type`` or ``str`` | ``None`` | The aggregate or process manager this command targets, as the class or its name. Required unless ``abstract`` is ``True``. |
+    | ``abstract`` | ``bool`` | ``False`` | When ``True``, the class is a base for other commands, and creating an instance raises ``NotSupportedError``. |
+    | ``suppress_checks`` | ``tuple`` of ``str`` | ``()`` | Diagnostic codes that ``protean check`` does not report for this command. |
+    | ``version`` | ``int`` | ``None`` | The schema version, a positive integer that forms the ``vN`` suffix of the type string. ``None`` uses the ``__version__`` class attribute. ``__version__`` defaults to ``1``. Setting both raises ``IncorrectUsageError``. |
+    | ``superseded_by`` | ``type`` or ``str`` | ``None`` | The command that replaces this one, as the class or its name. Registration checks the value's type. Nothing else reads it on a command. |
+    | ``lenient`` | ``bool`` | ``None`` | When ``True``, reading a stored command drops fields the class no longer has. When ``False``, such a field raises ``DeserializationError``. ``None`` uses the domain's ``lenient_deserialization`` config. |
 
     Args:
         *args: Template dicts of field values. Keyword arguments take

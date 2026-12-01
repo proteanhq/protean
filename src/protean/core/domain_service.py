@@ -29,10 +29,10 @@ class BaseDomainService(Element, OptionsMixin):
 
     **Meta Options**
 
-    | Option | Type | Description |
-    |--------|------|-------------|
-    | ``part_of`` | ``list`` | The two or more aggregate classes this service operates on. Required. |
-    | ``suppress_checks`` | ``tuple`` of ``str`` | Diagnostic codes that ``protean check`` does not report for this service. |
+    | Option | Type | Default | Description |
+    |--------|------|---------|-------------|
+    | ``part_of`` | ``list`` | Required | The two or more aggregate classes this service operates on. |
+    | ``suppress_checks`` | ``tuple`` of ``str`` | ``()`` | Diagnostic codes that ``protean check`` does not report for this service. |
 
     Args:
         *aggregates: One or more aggregates to operate on.

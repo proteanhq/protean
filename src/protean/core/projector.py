@@ -21,20 +21,20 @@ class BaseProjector(Element, HandlerMixin, OptionsMixin):
 
     **Meta Options**
 
-    | Option | Type | Description |
-    |--------|------|-------------|
-    | ``projector_for`` | ``type`` or ``str`` | The projection this projector maintains, as the class or its name. Required. |
-    | ``aggregates`` | ``list`` | Aggregate classes whose events the projector handles. Protean derives ``stream_categories`` from them. |
-    | ``stream_categories`` | ``list`` | Stream categories to subscribe to. A value given here replaces the ones derived from ``aggregates``. A value without ``::`` gets the domain prefix, and ``$all`` stays as written. The projector needs ``aggregates`` or ``stream_categories``. |
-    | ``retries`` | ``int`` | Maximum retry attempts on a transient exception. Overrides the domain-level ``server.transient_retry`` config. Default ``None``, which uses that config. |
-    | ``backoff`` | ``str`` | Delay strategy between retries: ``"exponential"``, ``"linear"`` or ``"fixed"``. Default ``None``, which uses the ``server.transient_retry`` config. |
-    | ``retry_exceptions`` | ``type``, ``str`` or an iterable of them | Exception classes or dotted paths treated as transient. They replace the configured set. Default ``None``, which uses the ``server.transient_retry`` config. |
-    | ``sequential_by`` | ``str`` | Name of a direct attribute on every handled event. Protean partitions each handled stream category by its value. Events with the same value in one category and priority lane are then processed one at a time, in order. Events from different categories can run at the same time. Partitioning applies only to a stream subscription on a broker that can partition streams. Default ``None``, no partitioning. |
-    | ``subscription_type`` | ``SubscriptionType`` or ``str`` | The subscription type (STREAM or EVENT_STORE), as the enum member or its name. Default ``None``, which uses ``server.default_subscription_type``. |
-    | ``subscription_profile`` | ``SubscriptionProfile`` or ``str`` | A built-in profile (PRODUCTION, FAST, BATCH, DEBUG, PROJECTION) as the enum member or its name, or a custom profile name from ``[server.profiles]``. |
-    | ``subscription_config`` | ``dict`` | Custom configuration overrides that take precedence over profile defaults. |
-    | ``idempotent`` | ``bool`` | Each handler method records a ``(message_id, handler)`` marker in the same unit of work as its writes. A redelivered event is then applied once on a transactional database. It has no effect on a cache-backed projection. |
-    | ``suppress_checks`` | ``tuple`` of ``str`` | Diagnostic codes that ``protean check`` does not report for this projector. |
+    | Option | Type | Default | Description |
+    |--------|------|---------|-------------|
+    | ``projector_for`` | ``type`` or ``str`` | Required | The projection this projector maintains, as the class or its name. |
+    | ``aggregates`` | ``list`` | ``[]`` | Aggregate classes whose events the projector handles. Protean derives ``stream_categories`` from them. |
+    | ``stream_categories`` | ``list`` | From ``aggregates`` | Stream categories to subscribe to. A value given here replaces the ones derived from ``aggregates``. A value without ``::`` gets the domain prefix, and ``$all`` stays as written. The projector needs ``aggregates`` or ``stream_categories``. |
+    | ``retries`` | ``int`` | ``None`` | Maximum retry attempts on a transient exception. Overrides the domain-level ``server.transient_retry`` config. ``None`` uses that config. |
+    | ``backoff`` | ``str`` | ``None`` | Delay strategy between retries: ``"exponential"``, ``"linear"`` or ``"fixed"``. ``None`` uses the ``server.transient_retry`` config. |
+    | ``retry_exceptions`` | ``type``, ``str`` or an iterable of them | ``None`` | Exception classes or dotted paths treated as transient. They replace the configured set. ``None`` uses the ``server.transient_retry`` config. |
+    | ``sequential_by`` | ``str`` | ``None`` | Name of a direct attribute on every handled event. Protean partitions each handled stream category by its value. Events with the same value in one category and priority lane are then processed one at a time, in order. Events from different categories can run at the same time. Partitioning applies only to a stream subscription on a broker that can partition streams. ``None`` turns partitioning off. |
+    | ``subscription_type`` | ``SubscriptionType`` or ``str`` | ``None`` | The subscription type (STREAM or EVENT_STORE), as the enum member or its name. ``None`` uses ``server.default_subscription_type``. |
+    | ``subscription_profile`` | ``SubscriptionProfile`` or ``str`` | ``None`` | A built-in profile (PRODUCTION, FAST, BATCH, DEBUG, PROJECTION) as the enum member or its name, or a custom profile name from ``[server.profiles]``. |
+    | ``subscription_config`` | ``dict`` | ``{}`` | Custom configuration overrides that take precedence over profile defaults. |
+    | ``idempotent`` | ``bool`` | ``False`` | Each handler method records a ``(message_id, handler)`` marker in the same unit of work as its writes. A redelivered event is then applied once on a transactional database. It has no effect on a cache-backed projection. |
+    | ``suppress_checks`` | ``tuple`` of ``str`` | ``()`` | Diagnostic codes that ``protean check`` does not report for this projector. |
 
     Example::
 

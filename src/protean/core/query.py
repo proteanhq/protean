@@ -54,11 +54,11 @@ class BaseQuery(Element, BaseModel, OptionsMixin, Generic[TResult]):
 
     **Meta Options**
 
-    | Option | Type | Description |
-    |--------|------|-------------|
-    | ``part_of`` | ``type`` or ``str`` | The projection this query reads, as the class or its name. Required unless ``abstract`` is ``True``. |
-    | ``abstract`` | ``bool`` | When ``True``, the class is a base for other queries and needs no ``part_of``. |
-    | ``suppress_checks`` | ``tuple`` of ``str`` | Diagnostic codes that ``protean check`` does not report for this query. |
+    | Option | Type | Default | Description |
+    |--------|------|---------|-------------|
+    | ``part_of`` | ``type`` or ``str`` | ``None`` | The projection this query reads, as the class or its name. Required unless ``abstract`` is ``True``. |
+    | ``abstract`` | ``bool`` | ``False`` | When ``True``, the class is a base for other queries and needs no ``part_of``. |
+    | ``suppress_checks`` | ``tuple`` of ``str`` | ``()`` | Diagnostic codes that ``protean check`` does not report for this query. |
 
     Args:
         *args: Template dicts of field values. Keyword arguments take

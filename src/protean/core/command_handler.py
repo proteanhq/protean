@@ -19,19 +19,19 @@ class BaseCommandHandler(Element, HandlerMixin, OptionsMixin):
 
     **Meta Options**
 
-    | Option | Type | Description |
-    |--------|------|-------------|
-    | ``part_of`` | ``type`` or ``str`` | The aggregate whose commands this handler processes, as the class or its name. Required. |
-    | ``stream_category`` | ``str`` | Read-only. Derived from the associated aggregate's stream category. |
-    | ``timeout`` | seconds or ``timedelta`` | Default validity window for commands routed to this handler. Overrides the domain-level ``command_default_timeout``. A deadline or timeout passed to ``domain.process()`` overrides it. Default ``None``, no window. |
-    | ``retries`` | ``int`` | Maximum retry attempts on a transient exception. Overrides the domain-level ``server.transient_retry`` config. Default ``None``, which uses that config. |
-    | ``backoff`` | ``str`` | Delay strategy between retries: ``"exponential"``, ``"linear"`` or ``"fixed"``. Default ``None``, which uses the ``server.transient_retry`` config. |
-    | ``retry_exceptions`` | ``type``, ``str`` or an iterable of them | Exception classes or dotted paths treated as transient. They replace the configured set. Default ``None``, which uses the ``server.transient_retry`` config. Its default set is ``ConnectionError``, ``TimeoutError`` and ``SendError``. |
-    | ``sequential_by`` | ``str`` | Name of a direct attribute on every command the handler handles. Registration checks that each command has the attribute, that the stream category has one key, and that the broker supports it. Commands do not pass through the outbox, so Protean does not partition them by this value yet. |
-    | ``subscription_type`` | ``SubscriptionType`` or ``str`` | The subscription type (STREAM or EVENT_STORE), as the enum member or its name. Default ``None``, which uses ``server.default_subscription_type``. |
-    | ``subscription_profile`` | ``SubscriptionProfile`` or ``str`` | A built-in profile (PRODUCTION, FAST, BATCH, DEBUG, PROJECTION) as the enum member or its name, or a custom profile name from ``[server.profiles]``. |
-    | ``subscription_config`` | ``dict`` | Custom configuration overrides that take precedence over profile defaults. |
-    | ``suppress_checks`` | ``tuple`` of ``str`` | Diagnostic codes that ``protean check`` does not report for this handler. |
+    | Option | Type | Default | Description |
+    |--------|------|---------|-------------|
+    | ``part_of`` | ``type`` or ``str`` | Required | The aggregate whose commands this handler processes, as the class or its name. |
+    | ``stream_category`` | ``str`` | ``None`` | Read-only. Derived from the associated aggregate's stream category. |
+    | ``timeout`` | seconds or ``timedelta`` | ``None`` | Default validity window for commands routed to this handler. Overrides the domain-level ``command_default_timeout``. A deadline or timeout passed to ``domain.process()`` overrides it. ``None`` sets no window. |
+    | ``retries`` | ``int`` | ``None`` | Maximum retry attempts on a transient exception. Overrides the domain-level ``server.transient_retry`` config. ``None`` uses that config. |
+    | ``backoff`` | ``str`` | ``None`` | Delay strategy between retries: ``"exponential"``, ``"linear"`` or ``"fixed"``. ``None`` uses the ``server.transient_retry`` config. |
+    | ``retry_exceptions`` | ``type``, ``str`` or an iterable of them | ``None`` | Exception classes or dotted paths treated as transient. They replace the configured set. ``None`` uses the ``server.transient_retry`` config. Its default set is ``ConnectionError``, ``TimeoutError`` and ``SendError``. |
+    | ``sequential_by`` | ``str`` | ``None`` | Name of a direct attribute on every command the handler handles. Registration checks that each command has the attribute, that the stream category has one key, and that the broker supports it. Commands do not pass through the outbox, so Protean does not partition them by this value yet. |
+    | ``subscription_type`` | ``SubscriptionType`` or ``str`` | ``None`` | The subscription type (STREAM or EVENT_STORE), as the enum member or its name. ``None`` uses ``server.default_subscription_type``. |
+    | ``subscription_profile`` | ``SubscriptionProfile`` or ``str`` | ``None`` | A built-in profile (PRODUCTION, FAST, BATCH, DEBUG, PROJECTION) as the enum member or its name, or a custom profile name from ``[server.profiles]``. |
+    | ``subscription_config`` | ``dict`` | ``{}`` | Custom configuration overrides that take precedence over profile defaults. |
+    | ``suppress_checks`` | ``tuple`` of ``str`` | ``()`` | Diagnostic codes that ``protean check`` does not report for this handler. |
 
     Configuration Priority (highest to lowest):
 

@@ -24,11 +24,11 @@ class BaseUpcaster(Element, OptionsMixin):
 
     **Meta Options**
 
-    | Option | Type | Description |
-    |--------|------|-------------|
-    | ``event_type`` | ``type`` or ``str`` | The current event class this upcaster converts payloads for, as the class or its name. Protean resolves a name when it builds the upcaster chain. A name that matches no event raises ``ConfigurationError``. Required. |
-    | ``from_version`` | ``int`` | The version of the payload ``upcast()`` reads, a positive integer. Required. |
-    | ``to_version`` | ``int`` | The version of the payload ``upcast()`` returns, a positive integer other than ``from_version``. Required. |
+    | Option | Type | Default | Description |
+    |--------|------|---------|-------------|
+    | ``event_type`` | ``type`` or ``str`` | Required | The current event class this upcaster converts payloads for, as the class or its name. Protean resolves a name when it builds the upcaster chain. A name that matches no event raises ``ConfigurationError``. |
+    | ``from_version`` | ``int`` | Required | The version of the payload ``upcast()`` reads, a positive integer. |
+    | ``to_version`` | ``int`` | Required | The version of the payload ``upcast()`` returns, a positive integer other than ``from_version``. |
 
     Example::
 

@@ -41,12 +41,12 @@ class BaseDatabaseModel(Element, OptionsMixin):
 
     **Meta Options**
 
-    | Option | Type | Description |
-    |--------|------|-------------|
-    | ``database_type`` | ``str`` | The database type this model serves, as the ``database_type`` of a registered database adapter, such as ``"sqlite"``. It is not a provider name. Default ``None``: the model serves every database type that has no model of its own. |
-    | ``part_of`` | ``type`` or ``str`` | The aggregate, entity or projection this model maps, as the class or its name. A name is resolved at ``domain.init()``. Required. |
-    | ``schema_name`` | ``str`` | The storage table or collection name. Default ``None``, which uses the ``schema_name`` of the ``part_of`` element. |
-    | ``suppress_checks`` | ``tuple`` of ``str`` | Diagnostic codes that ``protean check`` does not report for this model. |
+    | Option | Type | Default | Description |
+    |--------|------|---------|-------------|
+    | ``database_type`` | ``str`` | ``None`` | The database type this model serves, as the ``database_type`` of a registered database adapter, such as ``"sqlite"``. It is not a provider name. ``None``: the model serves every database type that has no model of its own. |
+    | ``part_of`` | ``type`` or ``str`` | Required | The aggregate, entity or projection this model maps, as the class or its name. A name is resolved at ``domain.init()``. |
+    | ``schema_name`` | ``str`` | ``None`` | The storage table or collection name. ``None`` uses the ``schema_name`` of the ``part_of`` element. |
+    | ``suppress_checks`` | ``tuple`` of ``str`` | ``()`` | Diagnostic codes that ``protean check`` does not report for this model. |
     """
 
     element_type = DomainObjects.DATABASE_MODEL
