@@ -209,12 +209,18 @@ defer identity generation to the database.
 
 An event's stream name includes the aggregate's id. So an aggregate with a
 database-generated id cannot raise an event before its first save.
-`raise_()` raises `InvalidOperationError`, and the aggregate keeps no event. A
-child entity of the aggregate gets the same error. Save the aggregate with
-`repository.add()` first, then raise the event and save again:
+`raise_()` raises `InvalidOperationError`, and the aggregate keeps no event.
+Save the aggregate with `repository.add()` first, then raise the event and save
+again:
 
 ```python
 # fragment
+@domain.event(part_of=AuditEntry)
+class EntryRecorded:
+    entry_id: Integer()
+    message: String()
+
+
 repo = domain.repository_for(AuditEntry)
 entry = AuditEntry(message="Signed in")
 repo.add(entry)  # the database assigns entry.entry_id
@@ -224,9 +230,13 @@ repo.add(entry)
 ```
 
 An aggregate that needs an event at creation, such as one raised in a factory
-method, should generate its id with `uuid` or a custom function instead.
-Fact events need no change. The repository raises a fact event after the
-database save, so the id is already set.
+method, should generate its id with `uuid` or a custom function instead. An
+event-sourced aggregate gets the id from no database, so it must generate its
+id the same way.
+
+On the memory and SQL databases, fact events need no change. The repository
+raises a fact event after the database save, and these databases set the id on
+the aggregate during that save.
 
 ---
 
@@ -236,7 +246,7 @@ database save, so the id is already set.
 |---|---|
 | `NotSupportedError` | Two or more fields on the same aggregate are declared `identifier=True`. Protean doesn't support composite keys, use a value object for multi-attribute uniqueness. |
 | `ValidationError` | An identity field that generates nothing (for example `String(identifier=True, required=True)`) is left empty. The caller must supply a value. |
-| `InvalidOperationError` | An aggregate with `increment=True` on its identifier, or one of its child entities, raises an event before the aggregate's first save. |
+| `InvalidOperationError` | An aggregate with `increment=True` on its identifier raises an event before its first save. An event-sourced aggregate with `increment=True` raises it on every `raise_()`. |
 | `ConfigurationError` | `identity_strategy="function"` is configured but no `identity_function` was passed to `Domain(...)` or `Auto(...)`. |
 | `ConfigurationError` | An unknown `identity_strategy` or `identity_type` value is set in configuration. |
 | `ConfigurationError` | On a SQL provider, a generated identifier gets an `integer` identity under the `uuid` strategy. Raised by `Domain.init()`. |

@@ -330,16 +330,31 @@ class BaseAggregate(BaseEntity):
             raise
 
     def _require_assigned_identity(self, id_field_name: str) -> None:
-        """Raise ``InvalidOperationError`` when the database has yet to assign
-        the identifier, because the event's stream name needs it."""
-        if getattr(fields(self).get(id_field_name), "increment", False):
+        """Raise ``InvalidOperationError`` when the identifier field is
+        database-assigned (``increment=True``).
+
+        The caller invokes this only while the identifier is ``None``, because
+        the event's stream name needs the identifier.
+        """
+        if not getattr(fields(self).get(id_field_name), "increment", False):
+            return
+
+        name = self.__class__.__name__
+        if self.meta_.is_event_sourced:
+            # An event-sourced repository never writes an assigned id back,
+            # so advising a save first would never work.
             raise InvalidOperationError(
-                f"`{self.__class__.__name__}` cannot raise an event before its"
-                f" first save: the database assigns its identifier"
-                f" `{id_field_name}` when the aggregate is first saved. Raise the"
-                " event after `repository.add()`, or generate the identifier (for"
-                " example, a UUID) instead."
+                f"`{name}` cannot raise an event: it is event-sourced, so no"
+                f" database assigns its identifier `{id_field_name}`. Generate"
+                " the identifier (for example, a UUID) instead."
             )
+        raise InvalidOperationError(
+            f"`{name}` cannot raise an event before its first save: the"
+            f" database assigns its identifier `{id_field_name}` when the"
+            " aggregate is first saved. Raise the event after"
+            " `repository.add()`, or generate the identifier (for example, a"
+            " UUID) instead."
+        )
 
     def _event_mark(self) -> tuple[int, int, int]:
         """Record the event bookkeeping so ``_rewind_events`` can go back to it."""
