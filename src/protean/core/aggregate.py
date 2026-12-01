@@ -165,7 +165,7 @@ class BaseAggregate(BaseEntity):
     |--------|------|-------------|
     | ``abstract`` | ``bool`` | When ``True``, the class is a base for other aggregates, and creating an instance raises ``NotSupportedError``. |
     | ``auto_add_id_field`` | ``bool`` | Whether Protean adds an ``id`` identity field when no field sets ``identifier=True``. |
-    | ``fact_events`` | ``bool`` | When ``True``, each save of the aggregate raises a fact event that carries its full state. |
+    | ``fact_events`` | ``bool`` | When ``True``, saving a new aggregate, or one whose fields or child entities changed, raises a fact event that carries its full state. A save with only pending events raises none. |
     | ``indexes`` | ``tuple`` of ``Index`` | Indexes the persistence layer creates for the aggregate's table. |
     | ``event_sourced`` | ``bool`` | When ``True``, Protean stores the aggregate as its events and rebuilds its state by replaying them. |
     | ``is_event_sourced`` | ``bool`` | Deprecated alias for ``event_sourced``. It raises a deprecation warning. When both are given, ``event_sourced`` wins. |
