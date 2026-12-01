@@ -332,15 +332,14 @@ class BaseAggregate(BaseEntity):
     def _require_assigned_identity(self, id_field_name: str) -> None:
         """Raise ``InvalidOperationError`` when the database has yet to assign
         the identifier, because the event's stream name needs it."""
-        if not getattr(fields(self).get(id_field_name), "increment", False):
-            return
-        raise InvalidOperationError(
-            f"`{self.__class__.__name__}` cannot raise an event before its first"
-            f" save: the database assigns its identifier `{id_field_name}` when"
-            " the aggregate is first saved. Raise the event after"
-            " `repository.add()`, or generate the identifier (for example, a"
-            " UUID) instead."
-        )
+        if getattr(fields(self).get(id_field_name), "increment", False):
+            raise InvalidOperationError(
+                f"`{self.__class__.__name__}` cannot raise an event before its"
+                f" first save: the database assigns its identifier"
+                f" `{id_field_name}` when the aggregate is first saved. Raise the"
+                " event after `repository.add()`, or generate the identifier (for"
+                " example, a UUID) instead."
+            )
 
     def _event_mark(self) -> tuple[int, int, int]:
         """Record the event bookkeeping so ``_rewind_events`` can go back to it."""
