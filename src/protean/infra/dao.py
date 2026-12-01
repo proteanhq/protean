@@ -30,6 +30,7 @@ from typing_extensions import override
 from protean._deprecation import deprecated_from_registry
 from protean.core.aggregate import BaseAggregate
 from protean.core.entity import BaseEntity
+from protean.core.projection import BaseProjection
 from protean.core.queryset import QuerySet, ResultSet
 from protean.exceptions import ConfigurationError
 from protean.infra import dao_read, dao_tracking, dao_write
@@ -399,7 +400,7 @@ class DAO:
         self._adapter = adapter
 
         #: The entity class the DAO stores.
-        self.entity_cls: type[BaseEntity] = adapter.entity_cls
+        self.entity_cls: type[BaseEntity | BaseProjection] = adapter.entity_cls
 
         #: The adapter's database model class for ``entity_cls``.
         self.database_model_cls: type[DatabaseModelPort] = adapter.database_model_cls

@@ -185,13 +185,13 @@ class DatabaseModelPort(Protocol):
 
     @classmethod
     @abstractmethod
-    def from_entity(cls, entity: "BaseEntity") -> Any:
+    def from_entity(cls, entity: "BaseEntity | BaseProjection") -> Any:
         """The storage record for `entity`, ready for the adapter to persist."""
 
     @classmethod
     @abstractmethod
-    def to_entity(cls, item: Any) -> "BaseEntity":
-        """The entity or aggregate that the storage record `item` holds."""
+    def to_entity(cls, item: Any) -> "BaseEntity | BaseProjection":
+        """The entity, aggregate or projection that the storage record `item` holds."""
 
     @classmethod
     @abstractmethod

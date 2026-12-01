@@ -123,8 +123,8 @@ needs it:
 
 | Method | Purpose |
 |--------|---------|
-| `from_entity(entity)` | Convert a domain entity to a database record |
-| `to_entity(item)` | Convert a database record to a domain entity |
+| `from_entity(entity)` | Convert a domain entity or projection to a database record. The Port types `entity` as <code>BaseEntity &#124; BaseProjection</code> |
+| `to_entity(item)` | Convert a database record to a domain entity or projection |
 | `to_records(items, fields)` | Build read-only records holding only `fields`, for `QuerySet.only()` |
 
 Subclass `BaseDatabaseModel` first and then `DatabaseModelPort`. When your
