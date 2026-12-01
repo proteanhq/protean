@@ -1,4 +1,4 @@
-"""CLI commands that check the event store, print its DDL and manage its dead-letter queue."""
+"""CLI commands that check the event store, print its DDL, prune its events and manage its dead-letter queue."""
 
 from __future__ import annotations
 

@@ -31,7 +31,7 @@ def prune_events(
 ) -> dict[str, int]:
     """Delete the events no snapshot load or subscription needs, and count them.
 
-    An event is deleted when all four rules allow it:
+    An event is deleted when every rule below allows it:
 
     1. Its stream's latest snapshot covers it: its ``position`` is at or below
        the snapshot's ``_version``. A stream without a snapshot keeps every

@@ -184,16 +184,16 @@ schemas.
 ## `protean eventstore prune`
 
 Deletes events from the [`sql` event store](../../adapters/eventstore/sql.md)
-to keep its `messages` table small. The command deletes an event only when all
-four rules allow it:
+to keep its `messages` table small. The command deletes an event only when
+every rule below allows it:
 
 1. The latest snapshot of the event's stream covers the event. The event's
    `position` is at or below the snapshot's `_version`. A stream without a
    snapshot keeps every event.
 2. Every event-store subscription on the event's category, and every
    subscription on `$all`, has stored a read position at or past the event's
-   `global_position`. A subscription with no stored position blocks its whole
-   category.
+   `global_position`. A subscription whose position is missing or unreadable
+   blocks its whole category.
 3. No subscription recorded the event's `global_position` as Failed or
    Exhausted. The dead-letter queue commands still find the event.
 4. The event is not the newest event of its stream. The next write to the
@@ -245,8 +245,8 @@ position 0.
 
 The command exits 2 when the domain's event store is not the `sql` provider,
 and when `--stream` names a `position-*`, `recovery-*` or `failed-*` stream.
-When it cannot read a subscription's position or failed records, it exits 1
-and deletes nothing.
+When it cannot read a subscription's failed records, it exits 1 and deletes
+nothing.
 
 ## Backup and restore
 
