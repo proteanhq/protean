@@ -1,18 +1,4 @@
-"""
-Domain unit testing scaffold: Order aggregate with entities, value objects, and invariants.
-
-This example demonstrates:
-- Aggregate with factory method, state transitions, and event raising
-- Entity management (add/remove line items)
-- Value object with custom operations (Money.add())
-- User-defined invariants (@invariant.post)
-- Business rules that reject invalid operations
-- Pytest tests for each of them, run with the fixtures in conftest.py
-
-Domain: An e-commerce Order that contains LineItems with Money prices.
-Orders can be placed (which raises OrderPlaced) and cancelled (which raises
-OrderCancelled), with business rules guarding both transitions.
-"""
+"""Unit-test an Order aggregate, its line items and its Money value object."""
 
 from decimal import Decimal as D
 
@@ -23,33 +9,22 @@ from protean.fields import Decimal, HasMany, Identifier, Integer, String, ValueO
 domain = Domain()
 
 
-# --- Value Object ---
-
-
 @domain.value_object
 class Money:
-    """Money value object with custom add operation.
-
-    Encapsulates amount + currency. The add() method is user-defined
-    business logic (not a framework feature) and should be tested.
-    """
+    """An amount of money in one currency."""
 
     amount: Decimal(precision=19, scale=4, required=True)
     currency: String(max_length=3, default="USD")
 
     def add(self, other: "Money") -> "Money":
-        """Add two Money values. Requires same currency."""
         if self.currency != other.currency:
             raise ValueError(f"Cannot add {self.currency} and {other.currency}")
         return Money(amount=self.amount + other.amount, currency=self.currency)
 
 
-# --- Events ---
-
-
 @domain.event(part_of="Order")
 class OrderPlaced:
-    """Raised when an order is placed."""
+    """An order was placed."""
 
     order_id: Identifier(required=True)
     customer_id: String(required=True)
@@ -59,18 +34,15 @@ class OrderPlaced:
 
 @domain.event(part_of="Order")
 class OrderCancelled:
-    """Raised when an order is cancelled."""
+    """An order was cancelled."""
 
     order_id: Identifier(required=True)
     reason: String(required=True)
 
 
-# --- Entity ---
-
-
 @domain.entity(part_of="Order")
 class LineItem:
-    """Line item entity belonging to an Order."""
+    """A product line in an order."""
 
     product_id: String(required=True, max_length=50)
     quantity: Integer(required=True, min_value=1)
@@ -78,45 +50,32 @@ class LineItem:
 
     @property
     def subtotal(self) -> D:
-        """Calculate line item subtotal."""
         return self.quantity * self.unit_price.amount
-
-
-# --- Aggregate ---
 
 
 @domain.aggregate
 class Order:
-    """Order aggregate with business rules, invariants, and event raising."""
+    """A customer's request to buy products."""
 
     customer_id: String(required=True, max_length=50)
     status: String(default="draft")
     line_items = HasMany(LineItem)
 
-    # --- Invariants (user-defined business rules) ---
-
     @invariant.post
     def must_have_items_when_placed(self):
-        """Placed orders must have at least one item."""
         if self.status == "placed" and not self.line_items:
             raise ValidationError(
                 {"_entity": ["Order must have at least one item to be placed"]}
             )
 
-    # --- Factory method ---
-
     @classmethod
     def create(cls, customer_id, items=None):
-        """Factory: create a new draft order."""
         order = cls(customer_id=customer_id)
         if items:
             order.add_line_items(items)
         return order
 
-    # --- Business methods ---
-
     def add_item(self, product_id, quantity, unit_price):
-        """Add a line item to the order."""
         item = LineItem(
             product_id=product_id,
             quantity=quantity,
@@ -126,7 +85,6 @@ class Order:
         return item
 
     def remove_item(self, product_id):
-        """Remove a line item by product_id."""
         item = next((i for i in self.line_items if i.product_id == product_id), None)
         if item is None:
             raise ValueError(f"No item with product_id '{product_id}'")
@@ -134,18 +92,11 @@ class Order:
 
     @property
     def total(self) -> D:
-        """Calculate order total from line items."""
         if not self.line_items:
             return 0.0
         return sum(item.subtotal for item in self.line_items)
 
     def place(self):
-        """Place the order. Raises OrderPlaced event.
-
-        Business rules:
-        - Order must have items (enforced by invariant)
-        - Order must be in draft status
-        """
         if self.status != "draft":
             raise ValueError(f"Cannot place order in '{self.status}' status")
         self.status = "placed"
@@ -159,10 +110,6 @@ class Order:
         )
 
     def cancel(self, reason):
-        """Cancel the order. Raises OrderCancelled event.
-
-        Business rule: only placed orders can be cancelled.
-        """
         if self.status != "placed":
             raise ValueError(f"Cannot cancel order in '{self.status}' status")
         self.status = "cancelled"
@@ -237,7 +184,6 @@ class TestOrderEvents:
 
 class TestOrderBusinessRules:
     def test_cannot_place_an_empty_order(self):
-        # The post-invariant raises ValidationError.
         order = Order.create(customer_id="cust-1")
         with pytest.raises(ValidationError) as exc_info:
             order.place()
@@ -246,7 +192,6 @@ class TestOrderBusinessRules:
         }
 
     def test_cannot_place_an_order_twice(self):
-        # place() raises ValueError when the order is not a draft.
         order = Order.create(customer_id="cust-1")
         order.add_item(product_id="p-1", quantity=1, unit_price=D("5.00"))
         order.place()

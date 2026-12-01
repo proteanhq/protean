@@ -1,15 +1,4 @@
-"""
-Complete example of raising events from aggregates.
-
-This example demonstrates:
-- Raising events using self.raise_() method
-- Events raised AFTER state changes (an aggregate that stores its state;
-  an event-sourced aggregate raises first and lets @apply change the state)
-- Passing data from aggregate to events
-- Raising multiple events from one method
-- Events with value objects
-- Conditional event raising
-- Event persistence with aggregates
+"""Raise events from aggregates that store their state.
 
 Usage:
     order = Order(
@@ -34,14 +23,12 @@ from protean.fields import (
     ValueObject,
 )
 
-# Domain setup
 domain = Domain()
 
 
-# Value Objects
 @domain.value_object
 class Money:
-    """Value object for monetary amounts."""
+    """An amount of money in one currency."""
 
     amount: Decimal(precision=19, scale=4, required=True)
     currency: String(max_length=3, default="USD")
@@ -54,7 +41,7 @@ class Money:
 
 @domain.value_object
 class Address:
-    """Value object for addresses."""
+    """A postal address."""
 
     street: String(required=True, max_length=200)
     city: String(required=True, max_length=100)
@@ -63,10 +50,9 @@ class Address:
     country: String(required=True, max_length=50)
 
 
-# Events
 @domain.event(part_of="Order")
 class OrderPlaced:
-    """Event raised when an order is placed."""
+    """An order was placed."""
 
     __version__ = 1
 
@@ -78,7 +64,7 @@ class OrderPlaced:
 
 @domain.event(part_of="Order")
 class OrderShipped:
-    """Event raised when an order is shipped."""
+    """An order was shipped."""
 
     __version__ = 1
 
@@ -90,7 +76,7 @@ class OrderShipped:
 
 @domain.event(part_of="Order")
 class OrderCancelled:
-    """Event raised when an order is cancelled."""
+    """An order was cancelled."""
 
     __version__ = 1
 
@@ -101,7 +87,7 @@ class OrderCancelled:
 
 @domain.event(part_of="Inventory")
 class LowInventoryAlert:
-    """Event raised when inventory falls below threshold."""
+    """A product's stock fell below its low-stock threshold."""
 
     __version__ = 1
 
@@ -113,7 +99,7 @@ class LowInventoryAlert:
 
 @domain.entity(part_of="Order")
 class OrderItem:
-    """Entity representing an order line item."""
+    """A product line in an order."""
 
     product_id: String(required=True)
     quantity: Integer(required=True, min_value=1)
@@ -127,10 +113,9 @@ class OrderItem:
         )
 
 
-# Aggregate
 @domain.aggregate
 class Order:
-    """Order aggregate that raises events on state changes."""
+    """A customer order."""
 
     order_id: String(required=True, identifier=True)
     customer_id: String(required=True)
@@ -141,8 +126,6 @@ class Order:
     shipping_address = ValueObject(Address)
 
     def place(self):
-        """Place the order, raising OrderPlaced event."""
-        # 1. Validate preconditions
         if self.status != "draft":
             raise ValueError("Order already placed")
         if not self.items:
@@ -150,11 +133,9 @@ class Order:
         if not self.total or self.total.amount <= 0:
             raise ValueError("Order must have a positive total")
 
-        # 2. Change state
         self.status = "placed"
         placed_at = datetime.now(UTC)
 
-        # 3. Raise event AFTER state change
         self.raise_(
             OrderPlaced(
                 order_id=self.order_id,
@@ -165,18 +146,14 @@ class Order:
         )
 
     def ship(self, tracking_number: str):
-        """Ship the order, raising OrderShipped event."""
-        # Validate
         if self.status != "placed":
             raise ValueError("Order must be placed before shipping")
         if not self.shipping_address:
             raise ValueError("Shipping address required")
 
-        # Change state
         self.status = "shipped"
         shipped_at = datetime.now(UTC)
 
-        # Raise event with value object from aggregate
         self.raise_(
             OrderShipped(
                 order_id=self.order_id,
@@ -187,18 +164,14 @@ class Order:
         )
 
     def cancel(self, reason: str):
-        """Cancel the order, raising OrderCancelled event."""
-        # Validate
         if self.status == "shipped":
             raise ValueError("Cannot cancel shipped order")
         if self.status == "delivered":
             raise ValueError("Cannot cancel delivered order")
 
-        # Change state
         self.status = "cancelled"
         cancelled_at = datetime.now(UTC)
 
-        # Raise event with data from parameter
         self.raise_(
             OrderCancelled(
                 order_id=self.order_id,
@@ -210,21 +183,18 @@ class Order:
 
 @domain.aggregate
 class Inventory:
-    """Inventory aggregate demonstrating conditional event raising."""
+    """The stock of one product."""
 
     product_id: String(required=True, identifier=True)
     quantity: Integer(default=0, min_value=0)
     low_stock_threshold: Integer(default=10)
 
     def reserve(self, quantity: int, order_id: str):
-        """Reserve inventory, conditionally raising low stock alert."""
         if quantity > self.quantity:
             raise ValueError("Insufficient stock")
 
-        # Change state
         self.quantity -= quantity
 
-        # Conditionally raise low stock alert
         if self.quantity <= self.low_stock_threshold:
             self.raise_(
                 LowInventoryAlert(
@@ -236,12 +206,10 @@ class Inventory:
             )
 
 
-# Example usage
 if __name__ == "__main__":
     domain.init(traverse=False)
 
     with domain.domain_context():
-        # Create order
         order = Order(
             order_id="ORD-12345",
             customer_id="CUST-67890",
@@ -255,7 +223,6 @@ if __name__ == "__main__":
             ),
         )
 
-        # Add items
         order.add_items(
             OrderItem(
                 product_id="PROD-001",
@@ -275,7 +242,6 @@ if __name__ == "__main__":
         print(f"Status: {order.status}")
         print(f"Events raised: {len(order._events)}")
 
-        # Place order - raises OrderPlaced event
         order.place()
 
         print("\nAfter placing order:")
@@ -283,7 +249,6 @@ if __name__ == "__main__":
         print(f"Events raised: {len(order._events)}")
         print(f"Event types: {[e.__class__.__name__ for e in order._events]}")
 
-        # Get the event
         order_placed_event = order._events[0]
         print("\nOrderPlaced event details:")
         print(f"  Order ID: {order_placed_event.order_id}")
@@ -293,7 +258,6 @@ if __name__ == "__main__":
         )
         print(f"  Placed At: {order_placed_event.placed_at}")
 
-        # Ship order - raises OrderShipped event
         order.ship(tracking_number="TRK-999888777")
 
         print("\nAfter shipping order:")
@@ -301,7 +265,6 @@ if __name__ == "__main__":
         print(f"Events raised: {len(order._events)}")
         print(f"Latest event: {order._events[-1].__class__.__name__}")
 
-        # Create another order and cancel it
         order2 = Order(
             order_id="ORD-99999",
             customer_id="CUST-11111",
@@ -322,7 +285,6 @@ if __name__ == "__main__":
         print(f"Status: {order2.status}")
         print(f"Events: {[e.__class__.__name__ for e in order2._events]}")
 
-        # Inventory with conditional event
         inventory = Inventory(
             product_id="PROD-001", quantity=15, low_stock_threshold=10
         )
@@ -332,7 +294,7 @@ if __name__ == "__main__":
         print(f"Quantity: {inventory.quantity}")
         print(f"Events: {len(inventory._events)}")
 
-        # Reserve stock (crosses low stock threshold)
+        # This reservation takes the quantity below the low-stock threshold.
         inventory.reserve(quantity=8, order_id="ORD-12345")
 
         print("\nInventory after reservation:")

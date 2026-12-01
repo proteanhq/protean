@@ -1,3 +1,5 @@
+"""Field factories, field classes and validators for domain elements."""
+
 from . import validators
 from .association import HasMany, HasOne, Reference
 from .base import Field, FieldBase
@@ -22,7 +24,6 @@ from .simple import (
 from .spec import FieldSpec
 
 __all__ = [
-    # FieldSpec factories (primary API)
     "Auto",
     "Boolean",
     "Custom",
@@ -30,25 +31,20 @@ __all__ = [
     "DateTime",
     "Decimal",
     "Dict",
-    # Descriptor engine backing the descriptor-style fields (associations
-    # such as HasMany/HasOne/Reference, ValueObject(List), Method/Nested) and
-    # the extension point for custom fields
+    # ``Field`` is the descriptor base of the association, value object and
+    # serializer fields, and the base class for a custom field.
     "Field",
     "FieldBase",
-    # FieldSpec class
     "FieldSpec",
     "Float",
-    # Association descriptors
     "HasMany",
     "HasOne",
     "Identifier",
     "Integer",
     "List",
-    # Serializer fields
     "Method",
     "Nested",
     "Reference",
-    # Resolved field metadata
     "ResolvedField",
     "Status",
     "String",
@@ -56,6 +52,5 @@ __all__ = [
     "ValueObject",
     "ValueObjectFromEntity",
     "ValueObjectList",
-    # Validators
     "validators",
 ]

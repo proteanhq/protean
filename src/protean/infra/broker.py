@@ -1,5 +1,4 @@
-"""The ``Broker`` service, which wraps one broker adapter, and the ``Brokers``
-container, which holds a service for each configured broker."""
+"""The ``Broker`` service for one broker adapter, and the ``Brokers`` container."""
 
 import collections.abc
 import logging
@@ -59,7 +58,6 @@ def is_connection_error(exc: BaseException) -> bool:
 
 
 def _missing_port_members(adapter_cls: type, port: type[object]) -> list[str]:
-    """The members `port` adds to `BrokerPort` that `adapter_cls` lacks."""
     added = sorted(
         getattr(port, "__abstractmethods__", frozenset())
         - BrokerPort.__abstractmethods__
@@ -68,17 +66,15 @@ def _missing_port_members(adapter_cls: type, port: type[object]) -> list[str]:
 
 
 class Broker:
-    """The framework's view of one broker adapter.
+    """Service that adds framework behaviour to one broker adapter.
 
-    ``domain.brokers[name]`` returns this service. It adds to the adapter:
-    recording messages on the current unit of work, one retry after a
-    connection error, capability checks, ping timing, the health envelope and
-    synchronous dispatch to registered subscribers.
+    ``domain.brokers[name]`` returns this service. The service retries an adapter
+    call once after a connection error. It checks the adapter's capability flags
+    before a call that needs one.
 
     Raises:
-        ConfigurationError: When it is built, if the adapter declares a
-            capability flag without subclassing the sub-protocol
-            `CAPABILITY_PORTS` maps it to.
+        ConfigurationError: The adapter declares a capability flag without
+            subclassing the sub-protocol that `CAPABILITY_PORTS` maps it to.
     """
 
     def __init__(self, adapter: BrokerPort) -> None:
@@ -93,6 +89,7 @@ class Broker:
 
     @property
     def name(self) -> str:
+        """The broker's name in the domain config."""
         return self._adapter.name
 
     def _check_capability_ports(self) -> None:
@@ -111,6 +108,7 @@ class Broker:
 
     @property
     def domain(self) -> "Domain":
+        """The domain the adapter serves."""
         return self._adapter.domain
 
     @property
@@ -137,13 +135,13 @@ class Broker:
     def publish(self, stream: str, message: dict[str, Any]) -> str | None:
         """Publish ``message`` to ``stream``.
 
-        Inside a unit of work, records the message and returns ``None``; the
-        unit of work sends it on commit. Outside one, sends it and returns its
-        identifier, and in synchronous processing hands it to each subscriber
-        registered for ``stream``.
+        Inside a unit of work, records the message and returns ``None``. The
+        unit of work sends the message on commit. Outside a unit of work, sends
+        the message and returns its identifier. In synchronous processing, also
+        hands the message to each subscriber of ``stream``.
 
         Raises:
-            ValidationError: When ``message`` is empty.
+            ValidationError: ``message`` is empty.
         """
         if not message:
             raise ValidationError({"message": ["Message cannot be empty"]})
@@ -160,7 +158,6 @@ class Broker:
         return identifier
 
     def _dispatch_sync(self, stream: str, message: dict[str, Any]) -> None:
-        """In synchronous processing, hand ``message`` to each subscriber of ``stream``."""
         # ``get`` keeps a publish to a stream with no subscriber from adding a
         # key to the defaultdict.
         subscribers = self._subscribers.get(stream)
@@ -330,11 +327,13 @@ class Broker:
     def health(self) -> dict[str, Any]:
         """Return the broker's health in a status envelope.
 
-        The envelope has ``status`` (``healthy``, ``degraded`` or
-        ``unhealthy``), ``connected``, ``last_ping_ms``, ``uptime_seconds`` and
-        ``details``, the adapter's health record as a dict with its free-form
-        details at the top level. A failure while
-        gathering it is reported as ``unhealthy`` and not raised.
+        The envelope has the keys ``status``, ``connected``, ``last_ping_ms``,
+        ``uptime_seconds`` and ``details``. ``status`` is ``healthy``,
+        ``degraded`` or ``unhealthy``. It is ``degraded`` when the broker
+        responds and its health record is not healthy. ``details`` is the
+        adapter's health record as a dict, with its free-form details at the top
+        level. An error while gathering the health gives ``unhealthy`` and is
+        not raised.
         """
         try:
             record = self._adapter.health()
@@ -381,8 +380,6 @@ class Broker:
         logger.debug(
             f"Broker {self.name}: Registered Subscriber {subscriber_cls.__name__} for stream {stream}"
         )
-
-    # Forwarders for the framework.
 
     def _create_group(self, stream: str, consumer_group: str) -> None:
         self._adapter.create_group(stream, consumer_group)
@@ -491,23 +488,19 @@ class Broker:
         adapter = self._dlq_port()
         return adapter.dlq_depth(dlq_stream) if adapter else 0
 
-    # Stream retention, for the stream subscription.
-
     def _trim(self, stream: str) -> int:
         """Remove the entries of ``stream`` every consumer group has acknowledged.
 
-        Returns the number of entries removed, or ``0`` without calling the adapter when the broker lacks
-        ``STREAM_RETENTION``.
+        Returns the number of entries removed. Returns ``0`` without calling the
+        adapter when the broker lacks ``STREAM_RETENTION``.
         """
         if BrokerCapabilities.STREAM_RETENTION not in self.capabilities:
             return 0
         return cast(StreamRetentionPort, self._adapter).trim(stream)
 
-    # Partition-per-key operations (ADR-0028), for the outbox processor, the
-    # partitioned stream subscription and the status collector. They skip
-    # ``_retry_once``: a fenced read or ack must fail when the lease is lost
-    # and not run again, and the partitioned consumer's poll loop already
-    # backs off on a broker error.
+    # The partition-per-key methods of ADR-0028 skip ``_retry_once``. A fenced read
+    # or ack must fail when the lease is lost. The partitioned consumer's poll loop
+    # already backs off on a broker error.
 
     def _partitioning(self, operation: str) -> PartitioningPort:
         """Return the adapter as a ``PartitioningPort``.
@@ -647,27 +640,29 @@ class Brokers(collections.abc.MutableMapping[str, Broker]):
         del self._brokers[key]
 
     def close(self) -> None:
-        """Close all broker connections and release resources."""
+        """Close every broker's adapter. Logs a failure and closes the other brokers."""
         if self._brokers:
             for name, broker in self._brokers.items():
                 try:
                     broker._close()
-                # one broker failing to close must not stop the others; logged
                 except Exception:
                     logger.exception("Error closing broker '%s'", name)
             logger.debug("All brokers closed")
 
     def _initialize(self) -> None:
-        """Read config file and initialize brokers.
+        """Build a ``Broker`` for each broker in the domain config.
 
-        Re-initialization is non-destructive: a broker whose configuration is
-        unchanged is reused in place rather than closed and recreated. This
-        matters when ``domain.init()`` runs again in a process that is already
-        running the Engine (e.g. a scheduler re-initializing the domain on each
-        cron tick). Closing a live broker out from under the Engine's consumer
-        would null its connection and halt consumption; reusing the existing
-        instance keeps the reference the Engine holds alive. Only brokers whose
-        configuration changed, or that are no longer configured, are closed.
+        Reuses each broker whose configuration is unchanged. Closes the brokers
+        whose configuration changed and the brokers the config no longer names.
+        ``domain.init()`` can run again while the Engine consumes, for example in
+        a scheduler that re-initializes the domain on each cron tick. Closing a
+        reused broker would close the connection of the Engine's consumer and
+        stop consumption.
+
+        Raises:
+            ConfigurationError: The config names no broker, has no ``default``
+                broker or names an unregistered provider, or a subscriber names
+                a broker that is not configured.
         """
         configured_brokers = self.domain.config["brokers"]
 
@@ -685,9 +680,10 @@ class Brokers(collections.abc.MutableMapping[str, Broker]):
         _register_subscribers(self)
 
     def publish(self, stream: str, message: dict[str, Any]) -> None:
-        """Publish a message payload to the default broker.
+        """Publish ``message`` to ``stream`` on the default broker.
 
-        If called inside a Unit of Work, the message is deferred until commit.
+        Inside a Unit of Work, records the message. The Unit of Work sends it on
+        commit.
         """
         if current_uow:
             logger.debug(f"Recording message {message} in {current_uow} for dispatch")
@@ -708,8 +704,8 @@ def _build_brokers(
 ) -> dict[str, Broker]:
     """Return a broker for each configured name, reusing an unchanged one.
 
-    When a construction fails, closes the brokers created in this call and
-    re-raises the error.
+    When a construction fails, closes the brokers created in this call, leaves
+    the reused brokers open and re-raises the error.
     """
     broker_objects: dict[str, Broker] = {}
     newly_created: list[Broker] = []
@@ -718,9 +714,6 @@ def _build_brokers(
         for broker_name, config in configured_brokers.items():
             current = existing_brokers.get(broker_name)
             if current is not None and current._adapter.config == config:
-                # Configuration unchanged: reuse the live instance so we
-                # never disturb a connection the Engine may be actively
-                # consuming.
                 broker_objects[broker_name] = current
             else:
                 broker_cls = broker_registry.get(config["provider"])
@@ -728,14 +721,10 @@ def _build_brokers(
                 broker_objects[broker_name] = broker
                 newly_created.append(broker)
     except Exception:
-        # A construction failure partway through (e.g. an unreachable broker
-        # on a re-init tick) must not leak the connections already opened
-        # this pass. Roll back only the brokers created here; reused live
-        # instances are left untouched.
         for broker in newly_created:
             try:
                 broker._close()
-            # a close failure must not mask the original error; logged
+            # A close failure is logged so that it does not replace the error.
             except Exception:
                 logger.exception("broker.reinit.rollback_close_failed")
         raise
@@ -755,7 +744,7 @@ def _wrap_adapter(adapter: BrokerPort) -> Broker:
         # The adapter never reaches the brokers the caller closes on failure.
         try:
             adapter.close()
-        # a close failure must not mask the configuration error; logged
+        # A close failure is logged so that it does not replace the error.
         except Exception:
             logger.exception("broker.init.rejected_adapter_close_failed")
         raise
@@ -774,7 +763,6 @@ def _close_replaced_brokers(
         if broker_objects.get(broker_name) is not broker:
             try:
                 broker._close()
-            # one failed close must not block the new brokers; logged
             except Exception:
                 logger.exception("Error closing broker '%s'", broker_name)
 

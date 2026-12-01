@@ -1,20 +1,14 @@
-"""
-One oversized Order aggregate, before the split.
+"""Hold the order and fulfilment concerns in one oversized Order aggregate.
 
-Order has accreted a second concern. The order concern (items, discounts, gift
-wraps) and the fulfilment concern (packages, tracking events, delivery
-attempts) both live inside the one aggregate. That puts more child entities in a
-single cluster than the default `aggregate_size_limit` allows, so `check`
-reports AGGREGATE_TOO_LARGE for Order.
-
-The fix is in split_order_after.py: pull the fulfilment concern out into its own
-Shipment aggregate, linked to Order by identity and driven by a domain event.
+Order holds more child entities than the default `aggregate_size_limit` allows.
+`check` reports AGGREGATE_TOO_LARGE for Order. The split version in split_order_after.py
+moves fulfilment into a Shipment aggregate.
 
 Usage:
     from split_order_before import PlaceOrder, domain
 
     domain.init(traverse=False)
-    # `check` reports AGGREGATE_TOO_LARGE for Order: too many child entities.
+    # `check` reports AGGREGATE_TOO_LARGE for Order.
 """
 
 from decimal import Decimal as D
@@ -36,7 +30,7 @@ domain = Domain(__file__, "ecommerce")
 
 @domain.command(part_of="Order")
 class PlaceOrder:
-    """Place an order. The caller chooses the order id."""
+    """A request to place an order under an id the caller chooses."""
 
     order_id: Identifier(required=True)
     customer_id: Identifier(required=True)
@@ -45,39 +39,28 @@ class PlaceOrder:
 
 @domain.aggregate
 class Order:
-    """An order that also carries its own fulfilment state.
-
-    The order concern and the fulfilment concern are both here. That is the
-    smell: separate lifecycles and separate consistency boundaries in one aggregate.
-    """
+    """A customer's purchase and its delivery."""
 
     customer_id: Identifier(required=True)
     total: Decimal(precision=19, scale=4, default=0)
     status: String(default="draft")
 
-    # Order concern.
     items = HasMany("OrderItem")
     discounts = HasMany("Discount")
     gift_wraps = HasMany("GiftWrap")
 
-    # Fulfilment concern. This is the seam the split follows.
     packages = HasMany("Package")
     tracking_events = HasMany("TrackingEvent")
     delivery_attempts = HasMany("DeliveryAttempt")
 
     @classmethod
     def place(cls, order_id: str, customer_id: str, total: D) -> "Order":
-        """Place an order."""
         return cls(id=order_id, customer_id=customer_id, total=total, status="placed")
 
     @invariant.post
     def total_must_not_be_negative(self) -> None:
-        """An order's total cannot be negative."""
         if self.total < 0:
             raise ValidationError({"total": ["Order total cannot be negative"]})
-
-
-# --- Order concern entities ---
 
 
 @domain.entity(part_of="Order")
@@ -102,9 +85,6 @@ class GiftWrap:
     """A gift-wrap request on the order."""
 
     style: String(required=True, max_length=50)
-
-
-# --- Fulfilment concern entities (these move out in the after) ---
 
 
 @domain.entity(part_of="Order")
@@ -132,7 +112,7 @@ class DeliveryAttempt:
 
 @domain.command_handler(part_of=Order)
 class OrderCommandHandler:
-    """The write path for Order."""
+    """Handles the commands that change an Order."""
 
     @handle(PlaceOrder)
     def place_order(self, command: PlaceOrder) -> None:

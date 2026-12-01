@@ -1,13 +1,4 @@
-"""
-Simple delta event with minimal fields.
-
-This example demonstrates:
-- Basic event definition with @domain.event decorator
-- Past-tense naming convention (OrderPlaced, not PlaceOrder)
-- Required part_of parameter associating event with aggregate
-- Event versioning with __version__ attribute
-- Simple field types (String, DateTime)
-- Event immutability
+"""Define delta events for an Order and a Product.
 
 Usage:
     from protean import Domain
@@ -25,14 +16,12 @@ from datetime import UTC, datetime
 from protean import Domain
 from protean.fields import DateTime, String
 
-# Domain setup (required for runnable examples)
 domain = Domain()
 
 
-# Aggregates (required for events to reference)
 @domain.aggregate
 class Order:
-    """Order aggregate."""
+    """A customer order."""
 
     order_id: String(required=True, identifier=True)
     customer_id: String(required=True)
@@ -41,7 +30,7 @@ class Order:
 
 @domain.aggregate
 class Product:
-    """Product aggregate."""
+    """A product for sale."""
 
     product_id: String(required=True, identifier=True)
     name: String(required=True, max_length=200)
@@ -49,11 +38,7 @@ class Product:
 
 @domain.event(part_of="Order")
 class OrderPlaced:
-    """Event raised when an order is placed.
-
-    This is a delta event - it captures the incremental state change
-    (order transitioning from draft to placed status).
-    """
+    """An order was placed."""
 
     __version__ = 1
 
@@ -64,7 +49,7 @@ class OrderPlaced:
 
 @domain.event(part_of="Product")
 class ProductCreated:
-    """Event raised when a new product is created."""
+    """A product was created."""
 
     __version__ = 1
 
@@ -75,7 +60,7 @@ class ProductCreated:
 
 @domain.event(part_of="Order")
 class OrderCancelled:
-    """Event raised when an order is cancelled."""
+    """An order was cancelled."""
 
     __version__ = 1
 
@@ -84,12 +69,10 @@ class OrderCancelled:
     reason: String(required=True, max_length=500)
 
 
-# Example usage
 if __name__ == "__main__":
     domain.init(traverse=False)
 
     with domain.domain_context():
-        # Create event instances
         order_placed = OrderPlaced(
             order_id="ORD-12345",
             customer_id="CUST-67890",
@@ -102,13 +85,11 @@ if __name__ == "__main__":
         print(f"Placed At: {order_placed.placed_at}")
         print(f"Version: {order_placed.__version__}")
 
-        # Events are immutable
         try:
             order_placed.order_id = "CHANGED"
         except Exception as e:
             print(f"\nEvents are immutable: {type(e).__name__}")
 
-        # Create product created event
         product_created = ProductCreated(
             product_id="PROD-001",
             name="Wireless Mouse",

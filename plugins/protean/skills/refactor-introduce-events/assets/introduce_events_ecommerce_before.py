@@ -1,10 +1,7 @@
-"""
-E-commerce order flow with direct cross-aggregate coupling (before events).
+"""Change Order, Inventory and CustomerNotification in one command handler.
 
-Anti-patterns present:
-- Command handler modifies Order AND Inventory (transaction boundary violation)
-- Side effects (notifications) called directly from handler
-- Tight coupling between ordering and fulfillment
+EcommerceOrderHandler breaks the transaction boundary: it changes three aggregates in
+one unit of work, and it sends the notification itself.
 """
 
 from protean import Domain, handle
@@ -55,7 +52,6 @@ class PlaceEcommerceOrder:
 class EcommerceOrderHandler:
     @handle(PlaceEcommerceOrder)
     def place_order(self, command: PlaceEcommerceOrder) -> None:
-        # Create and persist order
         order = Order(
             customer_id=command.customer_id,
             product_id=command.product_id,
@@ -64,12 +60,10 @@ class EcommerceOrderHandler:
         order.place()
         domain.repository_for(Order).add(order)
 
-        # VIOLATION: modifying Inventory in same handler
         inventory = domain.repository_for(Inventory).get(command.product_id)
         inventory.reduce(command.quantity)
         domain.repository_for(Inventory).add(inventory)
 
-        # VIOLATION: modifying CustomerNotification in same handler
         notification = domain.repository_for(CustomerNotification).get(
             command.customer_id
         )
@@ -82,14 +76,12 @@ class EcommerceOrderHandler:
 if __name__ == "__main__":
     domain.init(traverse=False)
     with domain.domain_context():
-        # Setup
         domain.repository_for(Inventory).add(
             Inventory(product_id="WIDGET-01", available=100)
         )
         domain.repository_for(CustomerNotification).add(
             CustomerNotification(customer_id="CUST-001")
         )
-        # Place order
         domain.process(
             PlaceEcommerceOrder(
                 customer_id="CUST-001",

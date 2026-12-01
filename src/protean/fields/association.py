@@ -1,3 +1,5 @@
+"""Fields that link an entity to other entities."""
+
 from abc import abstractmethod
 from typing import TYPE_CHECKING, Any
 
@@ -23,73 +25,40 @@ if TYPE_CHECKING:
 
 
 class _ReferenceField(Field):
-    """
-    Represents a reference field that can be used to establish associations between entities.
-
-    Args:
-        reference (str): The reference field as an attribute.
-        **kwargs: Additional keyword arguments to be passed to the base `Field` class.
-    """
+    """Hold the identifier of a ``Reference`` target as a shadow attribute."""
 
     def __init__(self, reference: "Reference", **kwargs: Any) -> None:
-        """Accept reference field as an attribute, otherwise is a straightforward field"""
         self.reference = reference
         super().__init__(**kwargs)
 
     @override
     def __set__(self, instance: Any, value: Any) -> None:
-        """Override `__set__` to update relation field and keep it in sync with the shadow
-        attribute's value
-
-        Args:
-            instance: The instance of the class.
-            value: The value to be set.
-        """
         value = self._load(value)
 
         if value:
             instance.__dict__[self.field_name] = value
         else:
-            # Important to handle None assignment, and interpret it to mean resetting values
             self._reset_values(instance)
 
     @override
     def __delete__(self, instance: Any) -> None:
-        """Nullify values and linkages
-
-        Args:
-            instance: The instance of the class.
-        """
         self._reset_values(instance)
 
     @override
     def _cast_to_type(self, value: Any) -> Any:
-        """Pass through without validation.
+        """Return ``value`` without validation.
 
-        The shadow field's value is set by Reference.__set__ which
-        already validates the referenced object's type and identity.
+        ``Reference.__set__`` sets the value after it checks the referenced entity's
+        type and identity.
         """
         return value
 
     @override
     def as_dict(self, value: Any) -> Any:
-        """Return JSON-compatible value of self
-
-        Args:
-            value: The value to be converted to JSON.
-
-        Raises:
-            NotImplementedError: This method needs to be implemented in the derived class.
-
-        """
+        """Raise ``NotImplementedError``. A subclass must implement it."""
         raise NotImplementedError
 
     def _reset_values(self, instance: Any) -> None:
-        """Reset all associated values and clean up dictionary items
-
-        Args:
-            instance: The instance of the class.
-        """
         self.reference.value = None
         instance.__dict__.pop(self.field_name, None)
         instance.__dict__.pop(self.reference.field_name, None)
@@ -97,17 +66,20 @@ class _ReferenceField(Field):
 
 
 class Reference(FieldCacheMixin, Field):
-    """
-    A field representing a reference to another entity. This field is used to establish
-    the reverse relationship to the remote entity.
+    """A field that refers to another entity, the reverse side of an association.
+
+    The entity also gets a shadow attribute that holds the referenced entity's
+    identifier. Its name is ``referenced_as`` when set, else
+    ``<field>_<identifier field>``. Assigning an unsaved entity, whose identifier is
+    ``None``, raises ``ValueError``.
 
     Args:
-        to_cls (str | type): The target entity class or its name.
-        **kwargs (Any): Additional keyword arguments to be passed to the base `Field` class.
+        to_cls: The target entity class, or its name.
+        **kwargs: Options passed on to ``Field``.
     """
 
-    #: Shadow slot cleared by the paired ``_ReferenceField`` on reset. Written
-    #: to but not read; declared so the reset path type-checks.
+    #: The paired ``_ReferenceField`` clears it on reset. Nothing reads it. The
+    #: declaration lets the reset path type-check.
     value: Any
 
     def __init__(self, to_cls: "str | type", **kwargs: Any) -> None:
@@ -118,16 +90,18 @@ class Reference(FieldCacheMixin, Field):
 
     @property
     def to_cls(self) -> "str | type":
+        """Return the target entity class, or its name until the domain resolves it."""
         return self._to_cls
 
     @override
     def get_attribute_name(self) -> str:
-        """Return formatted attribute name for the shadow field"""
         return self.referenced_as or f"{self.field_name}_{self.linked_attribute}"
 
     def get_shadow_field(self) -> "tuple[str | None, _ReferenceField]":
-        """Return shadow field
-        Primarily used during Entity initialization to register shadow field"""
+        """Return the ``(attribute name, shadow field)`` pair.
+
+        Entity initialization registers the shadow field from it.
+        """
         return (self.attribute_name, self.relation)
 
     @override
@@ -136,14 +110,11 @@ class Reference(FieldCacheMixin, Field):
 
     @property
     def linked_attribute(self) -> str:
-        """Return linkage attribute to the target class
+        """Return the name of the target entity's identifier attribute.
 
-        This method is initially called from `__set_name__()` -> `get_attribute_name()`
-        at which point, the `to_cls` has not been initialized properly. We simply default
-        the linked attribute to 'id' in that case.
-
-        Eventually, when setting value the first time, the `to_cls` entity is initialized
-        and the attribute name is reset correctly.
+        ``__set_name__()`` calls it through ``get_attribute_name()`` before ``to_cls``
+        resolves, and it then returns ``"id"``. The attribute name is set again once
+        ``to_cls`` resolves.
         """
         if isinstance(self.to_cls, str):
             return "id"
@@ -158,36 +129,32 @@ class Reference(FieldCacheMixin, Field):
 
         self._to_cls = to_cls
 
-        # Refresh attribute name, now that we know `to_cls` Entity and it has been
-        #   initialized with `id_field`
+        # The attribute name depends on the target's identifier field. The target
+        # class is known only now.
         self.attribute_name = self.get_attribute_name()
 
-        # Reset the Shadow attribute's name
         self.relation = _ReferenceField(self)
         setattr(owner_cls, self.attribute_name, self.relation)
         self.relation.__set_name__(owner_cls, self.attribute_name)
 
-        # Remove the earlier attribute if it is still attached and different
-        # from the resolved one (when the target's id field is named 'id',
-        # old and new names are identical and must not be deleted).
+        # Remove the ``<field>_id`` attribute set before resolution. When the target's
+        # identifier is named ``id``, the old and new names match, and it stays.
         old_attribute_name = "{}_{}".format(self.field_name, "id")
         if old_attribute_name != self.attribute_name and hasattr(
             owner_cls, old_attribute_name
         ):
             delattr(owner_cls, old_attribute_name)
 
-        # Update domain records because we enriched the class structure
+        # The class gained an attribute, so the domain registers the updated class.
         domain._replace_element_by_class(owner_cls)
 
     @override
     def __get__(self, instance: Any, owner: Any) -> Any:
-        """Retrieve associated objects"""
         reference_obj = None
         if hasattr(instance, "state_"):
             try:
                 reference_obj = self.get_cached_value(instance)
             except KeyError:
-                # Fetch target object by own Identifier
                 id_field = self.get_attribute_name()
 
                 id_value = None
@@ -199,18 +166,15 @@ class Reference(FieldCacheMixin, Field):
                     if reference_obj:
                         self._set_own_value(instance, reference_obj)
                     else:
-                        # No Objects were found in the remote entity with this Entity's ID
                         pass
 
         return reference_obj
 
     def _fetch_objects(self, key: str, value: Any) -> Any:
-        """Fetch referenced aggregate through its repository's public API"""
         return current_domain.repository_for(self.to_cls).find_by(**{key: value})
 
     @override
     def __set__(self, instance: Any, value: Any) -> None:
-        """Override `__set__` to coordinate between relation field and its shadow attribute"""
         value = self._load(value)
 
         if value:
@@ -238,7 +202,6 @@ class Reference(FieldCacheMixin, Field):
             instance.__dict__[self.field_name] = value
             self.set_cached_value(instance, value)
 
-        # Mark Entity as Dirty
         if hasattr(instance, "state_"):
             instance.state_.mark_changed()
 
@@ -253,39 +216,29 @@ class Reference(FieldCacheMixin, Field):
         self._reset_values(instance)
 
     def _reset_values(self, instance: Any) -> None:
-        """Reset all associated values and clean up dictionary items"""
         self._set_own_value(instance, None)
         self._set_relation_value(instance, None)
 
     @override
     def _cast_to_type(self, value: Any) -> Any:
-        """Pass through without validation.
+        """Return ``value`` without validation.
 
-        Type checking happens in __set__ after the reference is fully
-        resolved. During resolution, to_cls may still be a string.
+        ``to_cls`` may still be a string here. ``__set__`` checks the type once the
+        reference resolves.
         """
         return value
 
     @override
     def as_dict(self, value: Any) -> Any:
-        """Return JSON-compatible value of self"""
+        """Raise ``NotImplementedError``."""
         raise NotImplementedError
 
 
 class Association(FieldBase, FieldDescriptorMixin, FieldCacheMixin):
-    """
-    Represents an association between entities in a domain model.
+    """Base class for the fields that link an entity to its child entities."""
 
-    An association field allows one entity to reference another entity in the domain model.
-    It provides methods to retrieve associated objects and handle changes in the association.
-
-    Args:
-        to_cls (class): The class of the target entity that this association references.
-    """
-
-    #: Pending change state for a HasOne association, mirroring the tracked
-    #: ``HasOneChanges.change`` value ("ADDED"/"UPDATED"/"DELETED"/None). Read
-    #: by ``has_changed``; set explicitly by callers before it is inspected.
+    #: The pending change of a HasOne association, as in ``HasOneChanges.change``.
+    #: Callers set it before ``has_changed`` reads it.
     change: str | None
 
     def __init__(self, to_cls: "str | type", **kwargs: Any) -> None:
@@ -295,45 +248,41 @@ class Association(FieldBase, FieldDescriptorMixin, FieldCacheMixin):
         self.via: str | None = kwargs.pop("via", None)
         self.change = None
 
-        # Associations are not data fields — they cannot be `required` or `unique`
+        # An association holds no data of its own, so it is never required or unique.
         self.required = False
         self.unique = False
 
     @property
     def to_cls(self) -> "str | type":
+        """Return the target entity class, or its name until the domain resolves it."""
         return self._to_cls
 
     @property
     def _target_cls(self) -> "type[BaseEntity]":
         """Return the resolved target entity class.
 
-        ``to_cls`` starts life as a string during registration and is replaced
-        with the actual class by ``_resolve_to_cls``. Every runtime mutation
-        path (``__set__``/``add``/``remove``/``_fetch_objects``) only executes
-        once the association is bound to an initialized entity, by which point
-        the class has been resolved.
+        At registration, ``_resolve_to_cls`` replaces the ``to_cls`` name string with
+        the class. Every write path runs later, on an initialized entity.
         """
         assert not isinstance(self._to_cls, str)
         return self._to_cls
 
     def _resolve_to_cls(self, domain: "Domain", to_cls: type, owner_cls: type) -> None:
-        """Resolves class references to actual class object.
+        """Replace the target's name with its class.
 
-        Called by the domain when a new element is registered,
-        and its name matches `to_cls`
+        The domain calls it on registering an element named ``to_cls``.
         """
         self._to_cls = to_cls
 
     def _cast_to_type(self, value: Any) -> Any:
-        """Pass through without validation.
+        """Return ``value`` without validation.
 
-        Type checking happens in HasOne.__set__ and HasMany.add()
-        with explicit isinstance checks against to_cls.
+        ``HasOne.__set__`` and ``HasMany.add()`` check the type against ``to_cls``.
         """
         return value
 
     def _linked_attribute(self, owner: type) -> str:
-        """Return linkage attribute to own entity's `id_field`."""
+        """Return the attribute on the target that holds the owner's identifier."""
         if self.via:
             return self.via
 
@@ -347,29 +296,25 @@ class Association(FieldBase, FieldDescriptorMixin, FieldCacheMixin):
 
     @override
     def __get__(self, instance: Any, owner: Any) -> Any:
-        """Retrieve associated objects"""
-
         try:
             reference_obj = self.get_cached_value(instance)
         except KeyError:
-            # Check _temp_cache first for items added during init via
-            # __set__/add().  This avoids a DB round-trip for items that
-            # were just added but whose cache was cleared by add().
+            # Items added through ``__set__`` or ``add()`` wait in ``_temp_cache``.
+            # Reading them there saves a database round trip after ``add()`` clears
+            # the cache.
             temp = instance._temp_cache.get(self.field_name)
             added = temp.added if isinstance(temp, HasManyChanges) else {}
             if added:
                 reference_obj = list(added.values())
                 self.set_cached_value(instance, reference_obj)
             else:
-                # Event-sourced aggregates have no database tables.
-                # All state is in-memory or in the event store, so if
-                # the cache is empty there is nothing to fetch.
+                # An event-sourced aggregate has no tables. Its state is in memory and
+                # in the event store, so an empty cache means it has no children.
                 root = getattr(instance, "_root", None) or instance
                 if getattr(getattr(root, "meta_", None), "is_event_sourced", False):
                     reference_obj = []
                     self.set_cached_value(instance, reference_obj)
                 else:
-                    # Fetch target object by own Identifier
                     id_fld = id_field(instance)
                     assert id_fld is not None
                     assert id_fld.field_name is not None
@@ -386,25 +331,21 @@ class Association(FieldBase, FieldDescriptorMixin, FieldCacheMixin):
         instance.__dict__[self.field_name] = value
         self.set_cached_value(instance, value)
 
-        # Mark Entity as Dirty
         if hasattr(instance, "state_"):
             instance.state_.mark_changed()
 
     @abstractmethod
     def _fetch_objects(self, instance: Any, key: str, value: Any) -> Any:
-        """Placeholder method for customized Association query methods"""
+        """Return the target entities whose ``key`` attribute equals ``value``."""
 
     @abstractmethod
     def as_dict(self, value: Any) -> Any:
-        """Return JSON-compatible value of field"""
+        """Return ``value`` in a JSON-compatible form."""
 
     @override
     def __set__(self, instance: Any, value: Any) -> None:
-        """Set the value of the association field"""
-        # Preserve heirarchy of entities.
-        #
-        #   Owner: is the entity that owns the association field
-        #   Root: is the entity that is at the top of the hierarchy, an Aggregate Root
+        # The owner is the entity that holds the field. The root is the aggregate
+        # at the top of the hierarchy.
         if value is not None:
             items = value if isinstance(value, list) else [value]
             for item in items:
@@ -412,7 +353,6 @@ class Association(FieldBase, FieldDescriptorMixin, FieldCacheMixin):
 
     @override
     def __delete__(self, instance: Any) -> None:
-        """Cannot pop values for an association"""
         raise exceptions.NotSupportedError(
             "Object does not support the operation being performed",
             self.field_name,
@@ -424,45 +364,41 @@ class Association(FieldBase, FieldDescriptorMixin, FieldCacheMixin):
 
     @property
     def has_changed(self) -> bool:
+        """Return whether a change is pending."""
         return self.change is not None
 
     def _clone(self) -> "Association":
-        """
-        Clone the field with all its attributes.
-
-        :return: Cloned Field object
-        """
+        """Clone the field with all its attributes."""
         return self
 
 
 class HasOne(Association):
-    """
-    Represents an one-to-one association between an aggregate and its entities.
+    """A field that holds at most one child entity of an aggregate.
 
-    This field is used to define a relationship where an aggregate is associated
-    with at most one instance of a child entity.
+    The field builds an instance of the target entity from an assigned dict.
+    Assigning ``None`` removes the child. The child's link field takes the parent's
+    identity.
+
+    The parent's ``_temp_cache`` records the change as ``ADDED``, ``UPDATED`` or
+    ``DELETED``. The repository reads this record to decide what to persist. Replacing the
+    child with a different one, or removing it, also records the old child.
+    Assigning the same unchanged entity records no change.
+
+    Removing a child also removes the entities linked under it. The aggregate checks
+    its invariants after the assignment.
+
+    Args:
+        to_cls: The target entity class, or its name.
+        **kwargs: ``description``, ``referenced_as``, and ``via``: the attribute on
+            the target entity that holds the parent's identifier, in place of
+            ``<parent>_<identifier>``.
+
+    Raises:
+        ValidationError: An assigned value is not an instance of the target entity.
     """
 
     @override
     def __set__(self, instance: Any, value: Any) -> None:
-        """Assign the child entity, or remove it by assigning `None`.
-
-        A dict is turned into an instance of the target entity. The parent's
-        identity is written into the child's link field.
-
-        The change is recorded in the parent's `_temp_cache` as `ADDED`,
-        `UPDATED` or `DELETED`. Replacing the child with a different one, or
-        removing it, also records the old child. The repository reads this record to decide what to persist.
-        Assigning the same unchanged entity records no change.
-
-        Removing a child also removes the entities linked under it. The
-        aggregate's invariants are checked after the assignment.
-
-        Raises:
-            ValidationError: If the value is not an instance of the target
-                entity.
-        """
-        # Accept dictionary values and convert them to Entity objects
         if isinstance(value, dict):
             value = self._target_cls(**value)
 
@@ -471,11 +407,9 @@ class HasOne(Association):
         if value is not None and not isinstance(value, self._target_cls):
             raise _wrong_type_error(self)
 
-        # 1. Preserve parent linkage in child entity
         if value is not None:
             _link_has_one_child(self, instance, value)
 
-        # 2. Determine and store the change in the relationship
         assert self.field_name is not None
         current_value = getattr(instance, self.field_name)
         cache = instance._temp_cache.setdefault(self.field_name, HasOneChanges())
@@ -483,7 +417,6 @@ class HasOne(Association):
 
         self._set_own_value(instance, value)
 
-        # 3. Go Recursive and remove child entities if they are associated with the old value
         if cache.change == "DELETED":
             _remove_child_associations(cache.old_value)
 
@@ -491,15 +424,11 @@ class HasOne(Association):
 
     @override
     def _fetch_objects(self, instance: Any, key: str, value: Any) -> Any:
-        """Fetch single linked object"""
         try:
             repo = current_domain.repository_for(self.to_cls)
             obj = repo._dao.find_by(**{key: value})
 
-            # Set up linkage with owner element
-            setattr(
-                obj, key, value
-            )  # This overwrites any existing linkage, which is correct
+            setattr(obj, key, value)  # Replaces any existing link on purpose.
 
             return obj
         except exceptions.ObjectNotFoundError:
@@ -507,29 +436,28 @@ class HasOne(Association):
 
     @override
     def as_dict(self, value: Any) -> Any:
-        """Return JSON-compatible value of self"""
         if value is not None:
             return value.to_dict()
 
 
 class HasMany(Association):
-    """
-    Represents a one-to-many association between two entities. This field is used to define a relationship where an
-    aggregate has multiple instances of a chil entity.
+    """A field that holds the many child entities of an aggregate.
+
+    Assigning a list, as in ``order.items = [item1, item2]``, adds its items as
+    ``add()`` does. The field builds an instance of the target entity from each dict
+    item.
 
     Args:
-        to_cls (type): The class of the target entity.
-        **kwargs (Any): Additional keyword arguments to be passed to the base field class.
+        to_cls: The target entity class, or its name.
+        **kwargs: ``description``, ``referenced_as``, and ``via``: the attribute on
+            the target entity that holds the parent's identifier, in place of
+            ``<parent>_<identifier>``.
     """
 
     @override
     def __set__(self, instance: Any, value: Any) -> None:
-        """This supports direct assignment of values to HasMany fields, like:
-        `order.items = [item1, item2, item3]`
-        """
         value = value if isinstance(value, list) else [value]
 
-        # Accept dictionary values and convert them to Entity objects
         values = []
         for item in value:
             if isinstance(item, dict):
@@ -540,9 +468,9 @@ class HasMany(Association):
         super().__set__(instance, values)
 
         if value is not None:
-            # Ensure cache is initialized before add() tries to read via getattr().
-            # Without this, getattr triggers __get__ which falls back to a DB query,
-            # failing for event-sourced aggregates that have no database tables.
+            # ``add()`` reads the field through ``__get__``, which queries the
+            # database on an empty cache. An event-sourced aggregate has no tables,
+            # so the cache starts as an empty list.
             try:
                 self.get_cached_value(instance)
             except KeyError:
@@ -554,34 +482,26 @@ class HasMany(Association):
 
         Available on the parent as `add_<field name>`.
 
-        An entity whose identity is not yet linked is recorded as added. A
-        linked entity that is persisted and changed is recorded as updated.
-        Both are recorded in the parent's `_temp_cache`, which the repository
-        reads to decide what to persist. The parent's identity is written into
-        each child's link field. Passing an empty list removes every current
-        child. The aggregate's invariants are checked before and after the
+        The parent's ``_temp_cache`` records an entity whose identity is not yet
+        linked as added. It records a linked entity that is persisted and changed as
+        updated. The repository reads this record to decide what to persist. Each
+        child's link field takes the parent's identity. An empty list removes every
+        current child. The aggregate checks its invariants before and after the
         change.
 
         Args:
-            instance (BaseEntity): The parent entity.
-            items (list | BaseEntity): The child entity or entities to add.
+            instance: The parent entity.
+            items: The child entity or entities to add.
 
         Raises:
-            ValidationError: If an item is not an instance of the target
-                entity.
+            ValidationError: An item is not an instance of the target entity.
         """
         super().__set__(instance, items)
-
-        # Pre-check invariants before mutation
         _precheck_root(instance)
 
         assert self.field_name is not None
         data = getattr(instance, self.field_name)
-
-        # Convert a single item into a list of items, if necessary
         items = [items] if not isinstance(items, list) else items
-
-        # Validate that all items are of the same type, and the correct type
         _check_item_types(self, items)
 
         entity_id_name = _id_field_name(self._target_cls)
@@ -589,12 +509,10 @@ class HasMany(Association):
 
         current_value_ids = [getattr(value, entity_id_name) for value in data]
 
-        # Remove items when set to empty
         if len(items) == 0 and len(current_value_ids) > 0:
             self.remove(instance, data)
 
-        # Re-read from cache after potential removal so new_data reflects
-        # the post-remove state instead of the stale `data` reference.
+        # ``remove()`` may have changed the cache, so ``new_data`` starts from it.
         try:
             cached = self.get_cached_value(instance)
             new_data = list(cached) if isinstance(cached, list) else [cached]
@@ -604,13 +522,11 @@ class HasMany(Association):
         cache = instance._temp_cache.setdefault(self.field_name, HasManyChanges())
         for item in items:
             identity = getattr(item, entity_id_name)
-            # Items to add
             if identity not in current_value_ids:
-                # If the same item is added multiple times, the last item added will win
+                # When one item is added twice, the cache keeps the last one.
                 cache.added[identity] = item
                 _link_has_many_child(self, instance, item, instance_id_name)
                 new_data.append(item)
-            # Items to update
             elif (
                 identity in current_value_ids
                 and item.state_.is_persisted
@@ -618,40 +534,35 @@ class HasMany(Association):
             ):
                 _link_has_many_child(self, instance, item, instance_id_name)
                 cache.updated[identity] = item
-
-                # Replace updated item in the working copy
                 _replace_by_identity(new_data, item, entity_id_name, identity)
 
-        # Update cache with complete item list instead of deleting it.
-        # This ensures items are immediately visible via __get__ without
-        # requiring a DB round-trip, which is essential for event-sourced
-        # aggregates that have no database tables.
+        # The full list in the cache makes the items visible through ``__get__``
+        # with no database query. An event-sourced aggregate needs this, because it
+        # has no tables.
         self.set_cached_value(instance, new_data)
 
         _postcheck_root(instance)
 
     def remove(self, instance: Any, items: Any) -> None:
-        """
-        Available as `remove_<HasMany Field Name>` method on the entity instance.
+        """Remove one or more child entities from the parent.
 
-        Remove one or more linked entities from the source entity.
-
-        We also recursively remove child entities if they are associated with the removed value.
+        Available on the parent as ``remove_<field name>``. The parent's
+        ``_temp_cache`` records each removed child. It also removes the entities
+        linked under each child. The aggregate checks its invariants before and after the
+        change.
 
         Args:
-            instance (BaseEntity): The source entity instance.
-            items (list | BaseEntity): The linked entity or entities to be removed.
+            instance: The parent entity.
+            items: The child entity or entities to remove.
+
+        Raises:
+            ValidationError: An item is not an instance of the target entity.
         """
-        # Pre-check invariants before mutation
         _precheck_root(instance)
 
         assert self.field_name is not None
         data = getattr(instance, self.field_name)
-
-        # Convert a single item into a list of items, if necessary
         items = [items] if not isinstance(items, list) else items
-
-        # Validate that all items are of the same type, and the correct type
         _check_item_types(self, items)
 
         entity_id_name = _id_field_name(self._target_cls)
@@ -666,10 +577,8 @@ class HasMany(Association):
                 cache.removed[identity] = item
                 removed_ids.add(identity)
 
-            # Remove child entities
             _remove_child_associations(item)
 
-        # Update cache with items remaining after removal instead of deleting it.
         if removed_ids:
             new_data = [
                 item
@@ -682,17 +591,7 @@ class HasMany(Association):
 
     @override
     def _fetch_objects(self, instance: Any, key: str, value: Any) -> list[Any]:
-        """
-        Fetch linked entities.
-
-        Args:
-            instance: The source entity instance.
-            key (str): The name of the attribute on the target entity that links back to the source entity.
-            value: The value of the foreign key.
-
-        Returns:
-            list: A list of linked entity instances.
-        """
+        """Return the stored children with the pending ``_temp_cache`` changes applied."""
         entity_id_fld = id_field(self._target_cls)
         assert entity_id_fld is not None
         assert entity_id_fld.field_name is not None
@@ -700,23 +599,18 @@ class HasMany(Association):
         children_repo = current_domain.repository_for(self._target_cls)
         data = children_repo._dao.query.filter(**{key: value}).all().items
 
-        # Set up linkage with owner element.
-        # Write directly to __dict__ to avoid triggering entity's __setattr__
-        # which would call mark_changed() and make freshly-loaded children
-        # appear dirty (they were just loaded with this exact FK value).
+        # Writing to ``__dict__`` skips ``__setattr__``, which would call
+        # ``mark_changed()`` and make a child just loaded with this value look changed.
         for item in data:
             item.__dict__[key] = value
 
-        # Merge with pending in-memory changes
         cache = instance._temp_cache.get(self.field_name)
         if cache is None:
             cache = HasManyChanges()
 
-        # Add objects in temporary cache
         for item in cache.added.values():
             data.append(item)
 
-        # Update objects from temporary cache if present
         updated_objects = []
         for obj in data:
             identity = getattr(obj, entity_id_fld.field_name)
@@ -726,9 +620,7 @@ class HasMany(Association):
                 updated_objects.append(obj)
         data = updated_objects
 
-        # Remove objects marked as removed in temporary cache
         for item in cache.removed.values():
-            # Retain data that is not among deleted items
             data[:] = [
                 value
                 for value in data
@@ -740,24 +632,20 @@ class HasMany(Association):
 
     @override
     def as_dict(self, value: Any) -> list[Any]:
-        """
-        Return JSON-compatible value of self.
-
-        Args:
-            value (list): The value to be converted to a JSON-compatible format.
-
-        Returns:
-            list: A list of dictionaries representing the linked entities.
-        """
         return [item.to_dict() for item in value]
 
     def get(self, instance: Any, **kwargs: Any) -> Any:
-        """Fetch a single linked entity based on the provided criteria.
+        """Return the one child whose attributes equal ``kwargs``.
 
-        Available as `get_one_from_<HasMany Field Name>` method on the entity instance.
+        Available on the parent as ``get_one_from_<field name>``.
 
         Args:
-            **kwargs (Any): The filtering criteria.
+            instance: The parent entity.
+            **kwargs: The attribute values to match.
+
+        Raises:
+            ObjectNotFoundError: No child matches.
+            TooManyObjectsError: More than one child matches.
         """
         data = self.filter(instance, **kwargs)
 
@@ -774,12 +662,13 @@ class HasMany(Association):
         return data[0]
 
     def filter(self, instance: Any, **kwargs: Any) -> list[Any]:
-        """Filter the linked entities based on the provided criteria.
+        """Return the children whose attributes equal ``kwargs``.
 
-        Available as `filter_<HasMany Field Name>` method on the entity instance.
+        Available on the parent as ``filter_<field name>``.
 
         Args:
-            **kwargs (Any): The filtering criteria.
+            instance: The parent entity.
+            **kwargs: The attribute values to match.
         """
         assert self.field_name is not None
         data = getattr(instance, self.field_name)
@@ -790,12 +679,8 @@ class HasMany(Association):
         ]
 
 
-# ---------------------------------------------------------------------------
-# Association helpers
-#
-# Module-level functions, so no new private name lands on the association
-# fields where a subclass could override it.
-# ---------------------------------------------------------------------------
+# A subclass could override a private name on an association field. The helpers
+# below are module functions for that reason.
 def _precheck_root(instance: Any) -> None:
     if instance._initialized and instance._root is not None:
         instance._root._precheck()
@@ -803,7 +688,7 @@ def _precheck_root(instance: Any) -> None:
 
 def _postcheck_root(instance: Any) -> None:
     if instance._initialized and instance._root is not None:
-        instance._root._postcheck()  # Trigger validations from the top
+        instance._root._postcheck()
 
 
 def _wrong_type_error(field: Association) -> ValidationError:
@@ -837,17 +722,12 @@ def _identity_or_none(entity: Any) -> Any:
 
 
 def _link_has_one_child(field: HasOne, instance: Any, value: Any) -> None:
-    # This updates the parent's unique identifier in the child
-    #   so that the foreign key relationship is preserved
     id_value = getattr(instance, _id_field_name(instance))
     linked_attribute = field._linked_attribute(instance.__class__)
     if hasattr(value, linked_attribute):
-        setattr(
-            value, linked_attribute, id_value
-        )  # This overwrites any existing linkage, which is correct
+        setattr(value, linked_attribute, id_value)  # Replaces any link on purpose.
 
-    # Add the parent to the child entity cache
-    # Temporarily set linkage to parent in child entity
+    # The link from the child to the parent object is temporary.
     setattr(value, field._linked_reference(type(instance)), instance)
 
 
@@ -857,21 +737,17 @@ def _record_has_one_change(
     current_value_id = _identity_or_none(current_value)
     value_id = _identity_or_none(value)
     if current_value is None:
-        # Entity was not associated earlier
         cache.change = "ADDED"
     elif value is None:
-        # Entity was associated earlier, but now being removed
         cache.change = "DELETED"
         cache.old_value = current_value
     elif current_value_id != value_id:
-        # A New Entity is being associated replacing the old one
         cache.change = "UPDATED"
         cache.old_value = current_value
     elif current_value_id == value_id and value.state_.is_changed:
-        # Entity was associated earlier, but now being updated
         cache.change = "UPDATED"
     else:
-        cache.change = None  # The same object has been assigned, No-Op
+        cache.change = None
 
 
 def _link_has_many_child(
@@ -883,7 +759,7 @@ def _link_has_many_child(
         getattr(instance, instance_id_name),
     )
 
-    # Temporarily set linkage to parent in child entity
+    # The link from the child to the parent object is temporary.
     setattr(item, field._linked_reference(type(instance)), instance)
 
 
@@ -897,8 +773,6 @@ def _replace_by_identity(
 
 
 def _remove_child_associations(entity: Any) -> None:
-    """Clear every association on ``entity``: remove all its HasMany children
-    and set each HasOne to None."""
     if has_association_fields(entity):
         for field_name, field_obj in association_fields(entity).items():
             if isinstance(field_obj, HasMany):

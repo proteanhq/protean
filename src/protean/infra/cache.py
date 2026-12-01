@@ -1,9 +1,7 @@
 """The `Cache` service and the `Caches` container.
 
 A cache adapter stores dicts under string keys. `Cache` wraps one adapter and
-does the projection work on top of it: it builds keys, serializes and rebuilds
-projections, resolves TTLs, caps pattern reads, and checks the adapter's
-declared capabilities before a gated call.
+stores projections in it.
 """
 
 import logging
@@ -62,7 +60,7 @@ def _reject_ttl(source: str, value: Any, reason: str) -> ConfigurationError:
 
 
 def _ttl_unset(value: Any) -> bool:
-    """Whether a caller supplied no TTL at all.
+    """Return whether a caller supplied no TTL.
 
     `""` counts because an unset environment variable becomes `""` after
     substitution, and callers pass `os.getenv("CACHE_TTL", "")`. `0` counts as
@@ -112,7 +110,6 @@ def _resolve_ttl(value: Any, source: str) -> int | float:
 
 
 def _missing_port_members(adapter_cls: type, port: type[object]) -> list[str]:
-    """The members `port` adds to `CachePort` that `adapter_cls` lacks."""
     added = sorted(
         getattr(port, "__abstractmethods__", frozenset())
         - CachePort.__abstractmethods__
@@ -126,23 +123,20 @@ _KEY_SEPARATOR = ":::"
 
 
 def _prefix_for(projection_cls: "type[BaseProjection]") -> str:
-    """The key prefix of `projection_cls`: its class name in snake case."""
     return underscore(projection_cls.__name__)
 
 
 class Cache:
-    """The framework's view of one cache adapter.
+    """Service that stores projections in one cache adapter.
 
     `domain.caches[<name>]` and `domain.cache_for(<projection>)` return one.
-    The service builds every cache key: callers ask `key_for` for an entry's
-    key and `pattern_for` for the glob over a projection's entries.
+    Callers get every cache key from the service and never build one.
 
     Raises:
-        ConfigurationError: When it is built, if the adapter has no
-            `capabilities` or `config` attribute, if it declares `TTL` or
-            `PATTERN_MATCH` without subclassing `CacheTTLPort` or
-            `CachePatternPort`, or if the cache config has a `TTL` that is not
-            a positive, finite number of seconds.
+        ConfigurationError: The adapter has no `capabilities` or `config`
+            attribute, it declares `TTL` or `PATTERN_MATCH` without subclassing
+            `CacheTTLPort` or `CachePatternPort`, or the cache config has a
+            `TTL` that is not a positive, finite number of seconds.
     """
 
     def __init__(self, adapter: CachePort) -> None:
@@ -206,7 +200,7 @@ class Cache:
         return cast(CachePatternPort, self._adapter)
 
     def key_for(self, projection_cls: "type[BaseProjection]", identifier: Any) -> str:
-        """The key the entry for `identifier` of `projection_cls` lives under.
+        """Return the key of the entry for `identifier` of `projection_cls`.
 
         The key is the projection class name in snake case, then `:::`, then
         `str(identifier)`: `key_for(OrderSummary, "ord-1")` returns
@@ -215,7 +209,7 @@ class Cache:
         return f"{_prefix_for(projection_cls)}{_KEY_SEPARATOR}{identifier!s}"
 
     def pattern_for(self, projection_cls: "type[BaseProjection]") -> str:
-        """The glob that matches every entry of `projection_cls`.
+        """Return the glob that matches every entry of `projection_cls`.
 
         `pattern_for(OrderSummary)` returns `"order_summary:::*"`, the pattern
         `count` and `remove_by_key_pattern` take. It needs no capability and
@@ -240,7 +234,7 @@ class Cache:
         return self._projections[prefix]
 
     def _write_ttl(self, ttl: TTLValue | None) -> float | None:
-        """The TTL to pass to `put`, or `None` for no expiry.
+        """Return the TTL for `put`, or `None` for no expiry.
 
         A TTL the caller supplied is resolved first, so a bad value raises
         `ConfigurationError` before `NotSupportedError` on a cache without
@@ -256,12 +250,10 @@ class Cache:
         return float(resolved)
 
     def _resolved_ttl(self, ttl: TTLValue | None) -> int | float:
-        """The caller's TTL, resolved, or this cache's `TTL` when it is unset.
+        """Return the caller's TTL resolved, or this cache's `TTL` when it is unset.
 
-        "Unset" is `None` or `""`. An unset TTL takes the cache's configured
-        `TTL`, so `add(p, ttl=os.getenv("CACHE_TTL", ""))` on a cache
-        configured for an hour caches for an hour. `0` is a supplied TTL, which
-        `_resolve_ttl` rejects.
+        On a cache configured for an hour, `add(p, ttl=os.getenv("CACHE_TTL", ""))`
+        stores the entry for an hour.
         """
         if _ttl_unset(ttl):
             return self._ttl
@@ -285,15 +277,14 @@ class Cache:
         self._projections[_prefix_for(projection_cls)] = projection_cls
 
     def _close(self) -> None:
-        """Close the adapter."""
         self._adapter.close()
 
     def ping(self) -> bool:
-        """Whether the cache is reachable."""
+        """Return whether the cache is reachable."""
         return self._adapter.ping()
 
     def get_connection(self) -> object:
-        """The adapter's native client, such as a `redis.Redis` instance."""
+        """Return the adapter's native client, such as a `redis.Redis` instance."""
         return self._adapter.get_connection()
 
     def add(self, projection: "BaseProjection", ttl: TTLValue | None = None) -> None:
@@ -317,7 +308,7 @@ class Cache:
         self._adapter.put(self._key_for(projection), projection.to_dict(), resolved_ttl)
 
     def get(self, key: str) -> "BaseProjection | None":
-        """The projection cached under `key`, or `None` when there is none.
+        """Return the projection cached under `key`, or `None` when there is none.
 
         Raises:
             KeyError: No projection class is registered under the key's prefix.
@@ -327,7 +318,7 @@ class Cache:
         return None if value is None else projection_cls(value)
 
     def _get_all(self, key_pattern: str) -> "list[BaseProjection]":
-        """Every projection whose key matches `key_pattern`, in ascending key order.
+        """Return the projections matching `key_pattern`, in ascending key order.
 
         It reads every matching entry and may scan the whole keyspace. Use it
         for tests and small stores. To page a large projection set, query the
@@ -359,7 +350,7 @@ class Cache:
         ]
 
     def count(self, key_pattern: str) -> int:
-        """Number of entries whose key matches `key_pattern`.
+        """Return the number of entries whose key matches `key_pattern`.
 
         `key_pattern` is a glob. See `_get_all` for the syntax.
 
@@ -394,7 +385,7 @@ class Cache:
         self._adapter.clear()
 
     def set_ttl(self, key: str, ttl: TTLValue | None) -> None:
-        """Set a TTL explicitly on a key.
+        """Set the TTL of the entry under `key`.
 
         Takes the same shapes as `add`: a number, or a string holding one.
         `None` or `""` uses this cache's `TTL`. Does nothing if the key is
@@ -410,11 +401,10 @@ class Cache:
         port.set_ttl(key, float(self._resolved_ttl(ttl)))
 
     def get_ttl(self, key: str) -> float | None:
-        """Seconds remaining before `key` expires.
+        """Return the seconds remaining before `key` expires.
 
-        - `None` when there is no such key.
-        - `math.inf` when the key exists and never expires.
-        - the seconds remaining otherwise.
+        Returns `None` when there is no such key, and `math.inf` when the key
+        never expires.
 
         Raises:
             NotSupportedError: The cache does not support
@@ -468,20 +458,24 @@ class Caches(MutableMapping[str, Cache]):
         del self._caches[key]
 
     def close(self) -> None:
-        """Close all cache connections and release resources."""
+        """Close every cache's adapter. Logs a failure and closes the other caches."""
         if self._caches:
             for name, cache in self._caches.items():
                 try:
                     cache._close()
-                # One failing cache must not stop closing the rest; logged.
                 except Exception:
                     logger.exception("Error closing cache '%s'", name)
             logger.debug("All caches closed")
 
     def _initialize(self) -> None:
-        """Read config file and initialize providers"""
-        # Close existing caches before re-initializing to prevent
-        # connection leaks (e.g., when domain.init() is called again).
+        """Build a `Cache` for each cache in the domain config.
+
+        Raises:
+            ConfigurationError: The config has caches and no `default` cache,
+                names an unregistered provider, or holds a cache that fails the
+                `Cache` checks. Every adapter built so far is closed first.
+        """
+        # A second `domain.init()` call would otherwise leak the open connections.
         self.close()
 
         configured_caches = self.domain.config["caches"]
@@ -507,7 +501,7 @@ class Caches(MutableMapping[str, Cache]):
         self._caches = cache_objects
 
     def get_connection(self, provider_name: str = "default") -> object:
-        """Fetch connection from Provider"""
+        """Return the native client of the cache named `provider_name`."""
         if self._caches is None:
             self._initialize()
 
@@ -520,13 +514,13 @@ class Caches(MutableMapping[str, Cache]):
             ) from exc
 
     def cache_for(self, projection_cls: "type[BaseProjection]") -> Cache:
-        """Retrieve cache associated with the Projection"""
+        """Return the cache of `projection_cls` and register the projection with it."""
         if self._caches is None:
             self._initialize()
 
-        # Use meta_.cache (the cache adapter name) when the projection is
-        # cache-backed.  Fall back to meta_.database for backward compatibility
-        # with projections that call cache_for() without formal registration.
+        # A cache-backed projection names its cache in `meta_.cache`. For backward
+        # compatibility, `cache_for()` falls back to `meta_.database` for a
+        # projection without that registration.
         cache_name = projection_cls.meta_.cache or projection_cls.meta_.database
 
         cache = self[cache_name]

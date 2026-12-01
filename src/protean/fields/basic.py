@@ -1,4 +1,4 @@
-"""Module for defining the ValueObjectList field descriptor and backward-compat re-exports"""
+"""The ``ValueObjectList``, ``Method`` and ``Nested`` descriptor fields."""
 
 import datetime
 from collections.abc import Callable
@@ -10,8 +10,7 @@ from protean._deprecation import warn_from_registry
 from protean.exceptions import ValidationError
 from protean.fields import Field
 
-# Re-export FieldSpec factory functions for backward compatibility.
-# Old code uses ``from protean.fields.basic import String, Integer, ...``
+# Re-exported so that ``from protean.fields.basic import String`` keeps working.
 from protean.fields.containers import Dict, List
 from protean.fields.embedded import ValueObject
 from protean.fields.simple import (
@@ -26,7 +25,6 @@ from protean.fields.simple import (
     Text,
 )
 
-# Supported Python types for List content_type
 _SUPPORTED_CONTENT_TYPES = (
     bool,
     datetime.date,
@@ -39,14 +37,16 @@ _SUPPORTED_CONTENT_TYPES = (
 
 
 class ValueObjectList(Field):
-    """
-    A field that represents a list of values.
+    """A list of primitive values or of value objects.
 
-    :param content_type: The Python type of items in the list (e.g., str, int, float),
-        or a ValueObject descriptor for lists of value objects.
-    :type content_type: type or ValueObject
-    :param pickled: Whether the list should be pickled when stored, defaults to False.
-    :type pickled: bool, optional
+    Args:
+        content_type: A primitive item type, or a ``ValueObject`` descriptor for a
+            list of value objects.
+        pickled: Whether the list is pickled when stored.
+        **kwargs: Options passed on to ``Field``.
+
+    Raises:
+        ValidationError: ``content_type`` is not a supported type.
     """
 
     default_error_messages: ClassVar[dict[str, str]] = {
@@ -71,8 +71,10 @@ class ValueObjectList(Field):
 
     @override
     def _cast_to_type(self, value: Any) -> Any:
-        """Raise errors if the value is not a list, or
-        the items in the list are not of the right data type.
+        """Return ``value`` with each item converted to ``content_type``.
+
+        Raises:
+            ValidationError: ``value`` is not a list, or an item cannot be converted.
         """
         if not isinstance(value, list):
             self.fail("invalid", value=value)
@@ -84,9 +86,8 @@ class ValueObjectList(Field):
                 self.fail("invalid_content", value=value)
             return new_value
 
-        # For Python primitive types, cast each item. In this branch
-        # ``content_type`` is a constructor invoked with a single value; a
-        # bad arity (e.g. ``date``) surfaces as the caught TypeError below.
+        # ``date`` and any other constructor that needs more than one argument raise
+        # ``TypeError`` here, so ``TypeError`` counts as invalid content.
         cast_fn = cast(Callable[[Any], Any], self.content_type)
         new_value = []
         try:
@@ -98,11 +99,14 @@ class ValueObjectList(Field):
 
     @override
     def as_dict(self, value: Any) -> Any:
-        """Return JSON-compatible value of self"""
+        """Return the list in a JSON-compatible form.
+
+        A value object item becomes a dict. A date or datetime item becomes a string.
+        An empty date or datetime item becomes ``None``.
+        """
         if isinstance(self.content_type, ValueObject):
             return [self.content_type.as_dict(item) for item in value]
 
-        # For primitive types, convert datetime/date to strings
         if self.content_type in (datetime.date, datetime.datetime):
             return [str(item) if item else None for item in value]
 
@@ -110,7 +114,14 @@ class ValueObjectList(Field):
 
 
 class Method(Field):
-    """Helper field for custom methods associated with serializer fields"""
+    """A serializer field whose value a named method supplies.
+
+    Creating one emits a deprecation warning.
+
+    Args:
+        method_name: The method that supplies the value.
+        **kwargs: Options passed on to ``Field``.
+    """
 
     def __init__(self, method_name: str, **kwargs: Any) -> None:
         warn_from_registry("method_field", "`Method` field")
@@ -119,17 +130,23 @@ class Method(Field):
 
     @override
     def _cast_to_type(self, value: Any) -> Any:
-        """Perform no validation for Method fields. Return the value as is"""
         return value
 
     @override
     def as_dict(self, value: Any) -> Any:
-        """Return JSON-compatible value of self"""
         return value
 
 
 class Nested(Field):
-    """Helper field for nested objects associated with serializer fields"""
+    """A serializer field that holds a nested object of a named schema.
+
+    Creating one emits a deprecation warning.
+
+    Args:
+        schema_name: The schema of the nested object.
+        many: Whether the field holds a list of nested objects.
+        **kwargs: Options passed on to ``Field``.
+    """
 
     def __init__(self, schema_name: str, many: bool = False, **kwargs: Any) -> None:
         warn_from_registry("nested_field", "`Nested` field")
@@ -139,12 +156,10 @@ class Nested(Field):
 
     @override
     def _cast_to_type(self, value: Any) -> Any:
-        """Perform no validation for Nested fields. Return the value as is"""
         return value
 
     @override
     def as_dict(self, value: Any) -> Any:
-        """Return JSON-compatible value of self"""
         return value
 
     @override

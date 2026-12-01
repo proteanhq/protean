@@ -202,6 +202,8 @@ class OnboardingPM:
         logger.error(f"Onboarding PM failed: {exc}")
 ```
 
+Only the server engine calls `handle_error`. With `event_processing = "sync"`, `handle_error` does not run. The events go out when the unit of work commits. The handler's exception then reaches the code that commits it, such as the caller of `domain.process()` or the end of a `with UnitOfWork()` block. It arrives as the cause of a `TransactionError` (from `protean.exceptions`). When more than one handler fails, the cause is an `ExceptionGroup` that holds each exception.
+
 ## Common mistakes
 
 ### Business logic in the process manager

@@ -1,11 +1,4 @@
-"""
-Value Object with Validation - Email
-
-This example demonstrates:
-- Custom validator for complex business rules
-- Encapsulating validation logic in value object
-- Using validators parameter on fields
-- ValidationError on invalid data
+"""Check an email address with a custom field validator in a value object.
 
 Usage:
     python value_object_with_validation.py
@@ -15,7 +8,6 @@ from protean import Domain
 from protean.exceptions import ValidationError
 from protean.fields import String, ValueObject
 
-# Domain setup (required for runnable examples)
 domain = Domain()
 
 
@@ -26,30 +18,21 @@ class EmailValidator:
         self.error = "Invalid email address"
 
     def __call__(self, value: str):
-        """Validate email address according to business rules."""
         if (
-            # should contain one "@" symbol
             value.count("@") != 1
-            # should not start with "@" or "."
             or value.startswith("@")
             or value.startswith(".")
-            # should not end with "@" or "."
             or value.endswith("@")
             or value.endswith(".")
-            # should not contain consecutive dots
             or ".." in value
-            # local part should not be more than 64 characters
             or len(value.split("@")[0]) > 64
-            # Each label can be up to 63 characters long
             or any(len(label) > 63 for label in value.split("@")[1].split("."))
-            # Labels must start and end with alphanumeric
             or not all(
                 label[0].isalnum()
                 and label[-1].isalnum()
                 and all(c.isalnum() or c == "-" for c in label)
                 for label in value.split("@")[1].split(".")
             )
-            # No spaces or unprintable characters are allowed
             or not all(c.isprintable() and not c.isspace() for c in value)
         ):
             raise ValidationError(self.error)
@@ -57,18 +40,14 @@ class EmailValidator:
 
 @domain.value_object
 class Email:
-    """
-    Email address value object with validation.
-
-    Encapsulates the business rules for a valid email address.
-    """
+    """The address a person receives email at."""
 
     address: String(max_length=254, required=True, validators=[EmailValidator()])
 
 
 @domain.aggregate
 class User:
-    """User aggregate with Email value object."""
+    """A person who signs in to the application."""
 
     email = ValueObject(Email, required=True)
     name: String(max_length=100, required=True)
@@ -79,11 +58,9 @@ if __name__ == "__main__":
     domain.init(traverse=False)
 
     with domain.domain_context():
-        # Valid email
         email1 = Email(address="john.doe@example.com")
         print(f"Valid email: {email1.address}")
 
-        # Use in aggregate
         user = User(
             email=Email(address="jane.smith@company.io"),
             name="Jane Smith",
@@ -91,11 +68,9 @@ if __name__ == "__main__":
         )
         print(f"User: {user.name}, Email: {user.email.address}")
 
-        # Can also initialize by attributes
         user2 = User(email_address="bob.jones@test.org", name="Bob Jones")
         print(f"User 2: {user2.name}, Email: {user2.email.address}")
 
-        # Invalid emails - each will raise ValidationError
         invalid_emails = [
             "john.doe",  # Missing @
             "@example.com",  # Starts with @

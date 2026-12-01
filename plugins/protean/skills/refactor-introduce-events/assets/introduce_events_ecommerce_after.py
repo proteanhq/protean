@@ -1,20 +1,9 @@
-"""
-E-commerce order flow with event-driven cross-aggregate coordination (after events).
+"""Coordinate Order, Inventory and CustomerNotification through an event and commands.
 
-Changes from introduce_events_ecommerce_before.py:
-1. Order.place() now raises the EcommerceOrderPlaced event
-2. Event handlers in Order's own cluster react to EcommerceOrderPlaced
-3. They hand off with commands: ReserveStock to Inventory and NotifyCustomer
-   to CustomerNotification
-4. Each command handler touches only its own aggregate (proper transaction
-   boundaries)
-5. The order command handler only places and saves the order
-
-Events are delivered at least once, so each receiving command handler is safe
-to repeat. ReserveStock carries the order id, and Inventory records the order
-ids it has already reserved stock for. NotifyCustomer carries the order id
-too, and CustomerNotification records the orders it has already notified, so a
-late repeat of an older order cannot overwrite a newer message.
+Placing an order raises EcommerceOrderPlaced. Two event handlers in Order's cluster turn
+the event into a ReserveStock and a NotifyCustomer command. Each command handler
+changes only its own aggregate. The version before events is in
+introduce_events_ecommerce_before.py.
 """
 
 from protean import Domain, current_domain, handle
@@ -22,14 +11,11 @@ from protean.fields import Identifier, Integer, List, String
 
 domain = Domain()
 
-# Run the hop in-process: the event reaches its handlers when the unit of work
-# that saved the order commits, and each command reaches its handler as soon as
-# it is issued.
+# Both run in-process, as in a test. EcommerceOrderPlaced reaches its handlers when
+# the order's unit of work commits. Each command reaches its handler as soon as it is
+# issued.
 domain.config["event_processing"] = "sync"
 domain.config["command_processing"] = "sync"
-
-
-# --- Events ---
 
 
 @domain.event(part_of="Order")
@@ -40,9 +26,6 @@ class EcommerceOrderPlaced:
     quantity = Integer(required=True)
 
 
-# --- Source Aggregate ---
-
-
 @domain.aggregate
 class Order:
     customer_id = String(required=True)
@@ -51,7 +34,6 @@ class Order:
     status = String(default="DRAFT")
 
     def place(self) -> None:
-        """Place the order and announce it via event."""
         self.status = "PLACED"
         self.raise_(
             EcommerceOrderPlaced(
@@ -63,16 +45,12 @@ class Order:
         )
 
 
-# --- Target Aggregates ---
-
-
 @domain.aggregate
 class Inventory:
-    """Stock for one product.
+    """The stock of one product.
 
-    `reserved_order_ids` records which orders have already reserved stock.
-    Reserving is an update, so the stock level alone cannot show whether a given
-    order was applied; this list can.
+    `reserved_order_ids` holds the orders whose stock is already reserved. The
+    stock level alone cannot show whether an order was applied.
     """
 
     product_id = String(required=True, identifier=True)
@@ -80,7 +58,6 @@ class Inventory:
     reserved_order_ids = List(content_type=String)
 
     def reserve(self, order_id: str, quantity: int) -> None:
-        """Reserve stock for one order and record that the order was applied."""
         if self.available < quantity:
             raise ValueError("Insufficient stock")
         self.available -= quantity
@@ -91,7 +68,7 @@ class Inventory:
 class CustomerNotification:
     """The latest message sent to one customer.
 
-    `notified_order_ids` records which orders have already been notified.
+    `notified_order_ids` holds the orders the customer was already told about.
     """
 
     customer_id = String(required=True, identifier=True)
@@ -103,9 +80,6 @@ class CustomerNotification:
         self.notified_order_ids = [*self.notified_order_ids, order_id]
 
 
-# --- Commands ---
-
-
 @domain.command(part_of="Order")
 class PlaceEcommerceOrder:
     customer_id = String(required=True)
@@ -115,11 +89,7 @@ class PlaceEcommerceOrder:
 
 @domain.command(part_of="Inventory")
 class ReserveStock:
-    """Reserve stock for one placed order.
-
-    `order_id` comes from the event, so a redelivered event reissues the same
-    command and the handler can tell it has already applied it.
-    """
+    """A request to reserve stock for one placed order."""
 
     order_id = Identifier(required=True)
     product_id = String(required=True)
@@ -131,9 +101,6 @@ class NotifyCustomer:
     order_id = Identifier(required=True)
     customer_id = String(required=True)
     message = String(required=True)
-
-
-# --- Command Handlers (single aggregate each) ---
 
 
 @domain.command_handler(part_of=Order)
@@ -177,16 +144,9 @@ class NotificationCommandHandler:
         repo.add(notification)
 
 
-# --- Event Handlers (in Order's cluster, hand off with commands) ---
-
-
 @domain.event_handler(part_of=Order)
 class InventoryOnOrderHandler:
-    """React to Order's own event and ask Inventory to reserve stock.
-
-    The handler sits in Order's cluster, because it reacts to Order's own event.
-    Inventory's command handler does the write.
-    """
+    """Asks Inventory to reserve stock for each placed order."""
 
     @handle(EcommerceOrderPlaced)
     def reserve_stock(self, event: EcommerceOrderPlaced) -> None:
@@ -201,7 +161,7 @@ class InventoryOnOrderHandler:
 
 @domain.event_handler(part_of=Order)
 class NotificationOnOrderHandler:
-    """React to Order's own event and ask CustomerNotification to notify."""
+    """Asks CustomerNotification to tell the customer about each placed order."""
 
     @handle(EcommerceOrderPlaced)
     def notify_customer(self, event: EcommerceOrderPlaced) -> None:

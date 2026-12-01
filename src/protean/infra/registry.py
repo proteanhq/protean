@@ -37,10 +37,10 @@ class AdapterRegistry(Generic[PortT]):
     """Registry of the adapter classes that implement one port.
 
     Registration stores a dotted class path and imports nothing. The first
-    ``get()`` call loads every entry point in ``group``, which imports each
-    module an entry point names; later calls do not look again, and ``clear()``
-    does not reset that. Discovery overwrites a name registered before it with
-    the entry point's class path.
+    ``get()`` call loads every entry point in ``group`` and imports each module
+    an entry point names. Later calls never repeat the discovery. A ``get()``
+    after ``clear()`` loads no entry point again. Discovery overwrites a name registered before it with the entry
+    point's class path.
 
     Args:
         group: The entry-point group whose ``register()`` functions are loaded.
@@ -122,12 +122,12 @@ class AdapterRegistry(Generic[PortT]):
         """Import and return the adapter class registered under ``name``.
 
         Raises:
-            ConfigurationError: When ``name`` is not registered, its class path
-                is not an absolute ``module.ClassName`` path, importing the module raises ``ImportError``,
-                the module has no such class, the class leaves abstract
-                members unimplemented, or the ``after_load`` check rejects it,
-                as the databases registry does for a provider class that lacks
-                a required lookup.
+            ConfigurationError: ``name`` is not registered, its class path is
+                not an absolute ``module.ClassName`` path, importing the module
+                raises ``ImportError``, the module has no such class, the class
+                leaves abstract members unimplemented, or the ``after_load``
+                check rejects the class. The databases registry rejects a
+                provider class that lacks a required lookup.
         """
         self._discover_plugins()
 
@@ -178,9 +178,13 @@ class AdapterRegistry(Generic[PortT]):
 
 
 def _check_required_lookups(name: str, provider_cls: type["BaseDatabase"]) -> None:
-    """Raise ``ConfigurationError`` naming the provider and every lookup in
-    ``REQUIRED_LOOKUPS`` that ``provider_cls`` does not register, or registers
-    as a class that does not subclass ``LookupPort``."""
+    """Check that ``provider_cls`` registers every lookup in ``REQUIRED_LOOKUPS``.
+
+    Raises:
+        ConfigurationError: A required lookup is missing, or its class does not
+            subclass ``LookupPort``. The error message names the provider and
+            each such lookup.
+    """
     lookups = provider_cls.get_lookups()
     missing = sorted(REQUIRED_LOOKUPS - set(lookups))
     if missing:

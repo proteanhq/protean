@@ -1,19 +1,4 @@
-"""ResolvedField — post-resolution field metadata wrapper.
-
-After FieldSpec resolution and Pydantic class creation, each field's
-``FieldInfo`` is wrapped in a ``ResolvedField`` to provide Protean's
-field reflection interface (required, identifier, max_length, as_dict, etc.).
-
-This is the counterpart to ``FieldSpec`` (pre-resolution, user intent):
-
-    FieldSpec  →  Pydantic FieldInfo  →  ResolvedField
-    (what you write)   (what Pydantic uses)   (what Protean introspects)
-
-Adapters, reflection utilities (``declared_fields``, ``fields``,
-``attributes``), the ValueObject embedding field, and the persistence
-layer all consume ``ResolvedField`` instances via the
-``__container_fields__`` dict.
-"""
+"""Field metadata read after Pydantic builds a class, and Pydantic error helpers."""
 
 import decimal
 import types as _types
@@ -35,9 +20,6 @@ from protean.fields.base import (
     merge_field_messages,
 )
 
-# ---------------------------------------------------------------------------
-# Error message templates for ResolvedField.fail()
-# ---------------------------------------------------------------------------
 _ERROR_MESSAGES: dict[str, str] = {
     "unique": "{entity_name} with {field_name} '{value}' is already present.",
     "required": "is required",
@@ -45,20 +27,19 @@ _ERROR_MESSAGES: dict[str, str] = {
 
 
 class ResolvedField:
-    """Wraps a Pydantic FieldInfo to provide Protean's field reflection API.
+    """Expose Protean's field reflection API over a Pydantic ``FieldInfo``.
 
-    Created during ``__pydantic_init_subclass__()`` for every domain element
-    (Aggregate, Entity, ValueObject, Command, Event, Projection).  Stored in
-    ``__container_fields__`` (accessed via the ``_FIELDS`` constant).
+    ``__pydantic_init_subclass__()`` builds one for each field of every domain
+    element and stores it in ``__container_fields__``. Adapters, the reflection
+    helpers and the persistence layer read fields through it. A ``FieldSpec``
+    records what the author declared. A ``ResolvedField`` describes the field
+    Pydantic built from it.
 
-    Attributes extracted from ``FieldInfo``:
-    - ``required``: True when field has no default/default_factory
-    - ``default``: default value (None if undefined)
-    - ``max_length``: from ``annotated_types.MaxLen`` in metadata
-    - ``min_value`` / ``max_value``: from ``Ge``/``Gt``/``Le``/``Lt``
-    - ``identifier``: from ``json_schema_extra``
-    - ``unique``: from ``json_schema_extra`` (True if identifier)
-    - ``referenced_as``: from ``json_schema_extra``
+    Args:
+        field_name: The field's name on the element.
+        field_info: The Pydantic ``FieldInfo``. ``None`` gives an optional field
+            with no constraints.
+        python_type: The field's type annotation.
     """
 
     def __init__(
@@ -69,18 +50,15 @@ class ResolvedField:
         self._python_type: TypeForm[Any] | None = python_type
         self._field_info = field_info
 
-        # Extract description from FieldInfo
         self.description: str | None = (
             getattr(field_info, "description", None) if field_info is not None else None
         )
 
-        # Extract metadata from json_schema_extra if present
         extra = _schema_extra(field_info)
         self.identifier = extra.get("identifier", False)
         self.referenced_as = extra.get("referenced_as")
         self.unique = extra.get("unique", False)
         self.increment = extra.get("increment", False)
-        # FieldSpec-originated metadata
         self.sanitize = extra.get("sanitize", False)
         self.auto_now = extra.get("auto_now", False)
         self.auto_now_add = extra.get("auto_now_add", False)
@@ -91,27 +69,21 @@ class ResolvedField:
         self._error_messages = extra.get("_error_messages", {})
         self._auto_generated = extra.get("_auto_generated", False)
         self.transitions: dict[str, list[str]] | None = extra.get("transitions", None)
-        # Old field name(s) this field was renamed from — carried on the
-        # resolved field (unlike ``deprecated``) because deserialization
-        # resolves aliases at runtime.
+        # Unlike ``deprecated``, ``renamed_from`` stays on the resolved field,
+        # because deserialization resolves old names at runtime.
         self.renamed_from: list[str] | None = extra.get("_renamed_from")
 
-        # Identifiers are always unique (matching legacy Field behavior)
+        # An identifier is unique, as in ``Field``.
         if self.identifier:
             self.unique = True
 
         if self.referenced_as:
             self.attribute_name = self.referenced_as
 
-        # Extract required from FieldInfo
         self.required = field_info.is_required() if field_info is not None else False
-
-        # Extract default from FieldInfo
         self.default = None
         if field_info is not None and field_info.default is not PydanticUndefined:
             self.default = field_info.default
-
-        # Extract constraint metadata from FieldInfo.metadata
         self.max_length: int | None = None
         self.min_length: int | None = None
         self.min_value: Any = None
@@ -121,20 +93,22 @@ class ResolvedField:
 
     @property
     def pickled(self) -> bool:
-        """Legacy compatibility — FieldSpec fields are never pickled."""
+        """Return ``False``: a ``FieldSpec`` field is never pickled.
+
+        ``ValueObjectList`` has the same attribute.
+        """
         return False
 
     @property
     def content_type(self) -> type | None:
-        """For list[X] / dict[K, V] types, return the inner element/value type.
+        """Return the item type of a list, or the value type of a dict.
 
-        This allows the SQLAlchemy adapter to determine the correct ARRAY
-        element type (e.g., list[int] → int → ARRAY(Integer)), and lets a
-        dict[str, VO] surface its value type for IR/schema emission.
+        It returns ``None`` for any other type. It removes an Optional wrapper
+        first. The SQLAlchemy adapter picks the ``ARRAY`` item type from it, such as
+        ``ARRAY(Integer)`` for ``list[int]``. The IR and schema output read the value
+        type of a dict of value objects from it.
         """
         python_type = self._python_type
-
-        # Unwrap Optional/Union: list[str] | None → list[str]
         origin = typing.get_origin(python_type)
         if origin is _types.UnionType or origin is typing.Union:
             args = [a for a in typing.get_args(python_type) if a is not type(None)]
@@ -144,70 +118,60 @@ class ResolvedField:
 
         type_args = typing.get_args(python_type)
         if origin is list:
-            # The first element of a list[X] annotation is the element type X.
             return type_args[0] if type_args else None
         if origin is dict:
-            # dict[K, V] → the VALUE type V (index 1), not the key.
             return type_args[1] if len(type_args) == 2 else None
         return None
 
     def as_dict(self, value: Any) -> Any:
-        """Return JSON-compatible value of self."""
+        """Return ``value`` in a JSON-compatible form."""
         if value is None:
             return None
-        # Prefer custom to_dict() over Pydantic model_dump() — our VOs
-        # serialize datetime/nested types to JSON-compatible strings.
+        # A value object's ``to_dict()`` turns datetimes and nested values into
+        # JSON-compatible strings. This check therefore runs before ``model_dump()``.
         if hasattr(value, "to_dict"):
             return value.to_dict()
         if hasattr(value, "model_dump"):
             return value.model_dump()
         if isinstance(value, datetime):
-            # ISO-8601 (T-separated), matching the message-metadata timestamp
-            # path, rather than the space-separated ``str(value)``. The
-            # naive/aware distinction and the UTC offset are preserved, so the
-            # instant round-trips unchanged (a named zone is serialized as its
-            # fixed offset, not the original tzinfo object).
+            # The message metadata timestamps also use ISO 8601 with a ``T``
+            # separator. The format keeps the naive or aware state and the UTC
+            # offset. The instant round-trips unchanged. A named zone becomes its
+            # fixed offset.
             return value.isoformat()
-        # ``datetime`` subclasses ``date``, so this must come *after* the
-        # datetime check. Without it a plain ``date`` flows unserialized into
-        # ``json.dumps`` (e.g. checksum computation) and raises.
+        # ``datetime`` subclasses ``date``, so this check follows the datetime
+        # check. An unconverted ``date`` makes ``json.dumps`` raise, as in checksum
+        # computation.
         if isinstance(value, date):
             return value.isoformat()
-        # Decimals are string-encoded so JSON/event payloads never round-trip
-        # through a binary float and lose precision.
+        # A string keeps a ``Decimal`` exact in JSON and event payloads, which a
+        # binary float would round.
         if isinstance(value, decimal.Decimal):
             return str(value)
         if isinstance(value, Enum):
             return value.value
-        # Handle lists/tuples of VOs or datetime values
         if isinstance(value, (list, tuple)):
             return [self.as_dict(item) for item in value]
-        # Handle dict-of-VOs (dict[str, VO]) and other typed-value dicts,
-        # serializing each value the same way (VOs via to_dict, etc.).
         if isinstance(value, dict):
             return {k: self.as_dict(v) for k, v in value.items()}
         return value
 
     def get_attribute_name(self) -> str:
+        """Return the name the field takes in the data store."""
         return self.referenced_as or self.field_name
 
     def fail(self, key: str, **kwargs: Any) -> None:
-        """Raise a ValidationError with a formatted message.
+        """Raise ``ValidationError`` with the ``key`` message, formatted by ``kwargs``.
 
-        Matches the ``Field.fail()`` interface used by
-        ``protean.infra.dao_write._validate_unique()``.
+        It takes the arguments of ``Field.fail()``, so
+        ``protean.infra.dao_write._validate_unique()`` calls either one.
         """
         msg = _ERROR_MESSAGES.get(key, f"Validation failed: {key}")
         msg = msg.format(**kwargs)
         raise ValidationError({self.field_name: [msg]})
 
 
-# ---------------------------------------------------------------------------
-# FieldInfo metadata helpers
-# ---------------------------------------------------------------------------
 def _schema_extra(field_info: Any) -> dict[str, Any]:
-    """Return the field's ``json_schema_extra`` dict, or an empty dict when
-    there is no ``FieldInfo`` or its extra is not a dict."""
     if field_info is None:
         return {}
     extra = getattr(field_info, "json_schema_extra", None) or {}
@@ -231,15 +195,11 @@ def _read_constraint_metadata(field: "ResolvedField", metadata: list[Any]) -> No
             field.max_value = m.lt
 
 
-# ---------------------------------------------------------------------------
-# Pydantic error conversion helper
-# ---------------------------------------------------------------------------
 def convert_pydantic_errors(exc: PydanticValidationError) -> dict[str, list[str]]:
-    """Convert Pydantic's ValidationError to Protean's {field: [messages]} format.
+    """Return a Pydantic ``ValidationError``'s messages as ``{field: [message]}``.
 
-    A field validator's messages are keyed by the rule in
-    ``flatten_field_messages``: a dict it raised becomes dotted keys under the
-    field.
+    ``flatten_field_messages`` turns a dict that a field validator raised into dotted
+    keys under the field.
     """
     return pydantic_errors_and_codes(exc)[0]
 
@@ -247,7 +207,7 @@ def convert_pydantic_errors(exc: PydanticValidationError) -> dict[str, list[str]
 def pydantic_errors_and_codes(
     exc: PydanticValidationError,
 ) -> tuple[dict[str, list[str]], list[str]]:
-    """Return the ``convert_pydantic_errors`` messages and the codes field validators raised."""
+    """Return the ``convert_pydantic_errors`` messages and the validators' codes."""
     errors: dict[str, list[str]] = {}
     codes: list[str] = []
     for error in exc.errors():
@@ -258,12 +218,10 @@ def pydantic_errors_and_codes(
             codes.extend(cause.codes)
             continue
         msg = error["msg"]
-        # Normalise Pydantic's "Field required" to the Protean-canonical
-        # "is required" so that downstream assertions stay consistent
-        # with the legacy field system.
+        # "is required" is the message the descriptor field system gives.
         if msg == "Field required":
             msg = "is required"
-        # Strip Pydantic's "Value error, " prefix from custom validator messages
+        # Pydantic prefixes the message of a validator's ``ValueError``.
         elif msg.startswith("Value error, "):
             msg = msg[len("Value error, ") :]
         errors.setdefault(field, []).append(msg)
@@ -276,15 +234,11 @@ def validation_error_from_pydantic(exc: PydanticValidationError) -> ValidationEr
     return ValidationError(errors, codes=codes)
 
 
-# ---------------------------------------------------------------------------
-# Custom-field redeclaration helper
-# ---------------------------------------------------------------------------
 def custom_field_declaration(field_info: Any) -> tuple[Any, Any]:
-    """Return the ``(annotation, class attribute)`` pair that redeclares a custom field.
+    """Return an ``(annotation, class attribute)`` pair to redeclare a custom field.
 
-    Use it to rebuild a custom field (built by ``Custom``) on another element
-    from the source field's ``FieldInfo``, as fact events and projected value
-    objects do. The pair keeps the field's Pydantic metadata, its default or
+    Fact events and projected value objects use it to rebuild a ``Custom`` field on
+    another element from the source field's ``FieldInfo``. The pair keeps the field's Pydantic metadata, its default or
     default factory, and its ``field_kind="custom"`` marker. Identity,
     uniqueness and Protean validators stay with the source field.
     """
@@ -303,20 +257,15 @@ def custom_field_declaration(field_info: Any) -> tuple[Any, Any]:
     return annotation, PydanticField(**kwargs)
 
 
-# ---------------------------------------------------------------------------
-# Custom-field serialization helper
-# ---------------------------------------------------------------------------
 def serialize_custom_value(field_obj: Any, value: Any) -> Any:
     """Return the stored form of a value held by a custom field.
 
-    A custom field (built by ``Custom``) holds an instance of a type the store
-    knows nothing about, so the persistence path and query filters both hand the
-    adapter what ``as_dict`` returns instead. Any other field's value is returned
-    untouched.
+    A ``Custom`` field holds an instance of a type the store cannot handle. The
+    persistence path and query filters hand the adapter the ``as_dict`` result
+    instead. Any other field's value is returned untouched.
 
-    ``field_obj`` may be a shadow attribute backing one field of an embedded
-    value object; the real field hangs off it as ``field_obj.field_obj``, so the
-    kind is read from there.
+    ``field_obj`` may be the shadow attribute of one field of an embedded value
+    object. The kind is then read from the real field, ``field_obj.field_obj``.
     """
     source = getattr(field_obj, "field_obj", field_obj)
     if getattr(source, "field_kind", None) == "custom":

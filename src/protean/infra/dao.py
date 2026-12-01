@@ -1,21 +1,4 @@
-"""The `DAO` service.
-
-A database adapter implements `DAOPort`: it reads and writes one entity
-class's rows in the session it is given. `DAO` wraps one adapter for one
-entity class and builds the entity-level operations on top of it: getting,
-finding, creating, saving, updating and deleting entities, checking unique
-fields and versions, running pre-persist hooks, tracking aggregates in the
-Unit of Work, claiming rows and deleting them in batches. The write path
-lives in `protean.infra.dao_write` and the read path in
-`protean.infra.dao_read`; the service's methods delegate to them.
-
-`DAO.session_scope` picks the session for each operation. Inside a Unit of
-Work it is the Unit of Work's session for the provider, and the Unit of Work
-ends it. Outside one, or on the DAO `outside_uow()` returns, it is a new
-session from the provider, which the service commits, rolls back on an
-error, and closes. Tracking aggregates in the Unit of Work lives in
-`protean.infra.dao_tracking`.
-"""
+"""The `DAO` service, which builds entity operations on an adapter's `DAOPort`."""
 
 from __future__ import annotations
 
@@ -52,31 +35,22 @@ if TYPE_CHECKING:
     from protean.domain import Domain
     from protean.port.database import SessionProtocol
 
-# Max identifiers per ``IN (...)`` clause in :func:`portable_delete_top`. Kept under SQLite's default ``SQLITE_MAX_VARIABLE_NUMBER`` of 999 so
-# the fallback path is safe on every backend regardless of batch size.
+# Kept under SQLite's default limit of 999 bound parameters per statement.
 _DELETE_IN_CHUNK_SIZE = 900
 
 
 def _uses_adapter_operation(dao: DAO, flag: DatabaseCapabilities) -> bool:
-    """Whether ``dao``'s provider declares ``flag``, so the adapter's own
-    operation runs instead of the portable one.
-
-    Building the service already checked that the adapter subclasses the port
-    that goes with each declared flag.
-    """
     return flag in dao.provider.capabilities
 
 
 def _check_flag_ports(provider: Any, adapter: DAOPort) -> None:
-    """Check that ``adapter``'s class subclasses the port of each flag in
-    ``_FLAG_PORTS`` that ``provider`` declares.
+    """Raise unless ``adapter`` subclasses the port of each flag ``provider`` declares.
 
-    The check runs one way: an adapter may implement a port whose flag its
-    provider does not declare.
+    An adapter may implement a port whose flag its provider does not declare.
 
     Raises:
-        ConfigurationError: The provider declares a flag and the DAO class
-            does not subclass the port that goes with it.
+        ConfigurationError: The provider declares a flag in ``_FLAG_PORTS``, and
+            the adapter's class does not subclass that flag's port.
     """
     capabilities = provider.capabilities
     for flag, port in _FLAG_PORTS.items():
@@ -90,10 +64,6 @@ def _check_flag_ports(provider: Any, adapter: DAOPort) -> None:
 
 
 def _order_keys(order_by: str | Sequence[str] | None) -> tuple[str, ...]:
-    """Normalize an ``order_by`` argument to a tuple of keys.
-
-    A bare string is one key, not a sequence of one-character keys.
-    """
     if not order_by:
         return ()
     if isinstance(order_by, str):
@@ -102,18 +72,16 @@ def _order_keys(order_by: str | Sequence[str] | None) -> tuple[str, ...]:
 
 
 def _lookup(key: str, value: Any) -> Q:
-    """``Q`` for one lookup whose key is only known at run time."""
     kwargs: dict[str, Any] = {key: value}
     return Q(**kwargs)
 
 
 def _earlier_than(entity: Any, order: Sequence[str]) -> Q:
-    """``Q`` matching rows that sort before ``entity`` on the ascending
-    ``order`` keys, with NULL last.
+    """Return a ``Q`` for rows that sort before ``entity`` on ``order``, NULL last.
 
-    Built from ``entity``'s values so that every adapter can run it. A NULL
-    never matches ``<``, so a row with NULL in a key is never "before" a row
-    with a value there, which is what NULL-last means.
+    Each key in ``order`` sorts ascending. The ``Q`` holds ``entity``'s values,
+    so every adapter can run it. A NULL never matches ``<``, so a row with NULL
+    in a key never sorts before a row with a value there.
     """
     earlier = Q()
     equal_so_far = Q()
@@ -137,10 +105,11 @@ def _try_claim(
     claim_fields: dict[str, Any],
     entity: Any,
 ) -> bool:
-    """Claim one candidate row, and on success apply ``claim_fields`` to it.
+    """Claim ``entity``'s row and return whether the claim succeeded.
 
-    On an aggregate, the claim also advances the row's ``_version`` by one,
-    and ``entity`` then carries the new version.
+    On success, ``entity`` takes ``claim_fields``. On an aggregate, the claim
+    also advances the row's ``_version`` by one, and ``entity`` carries the new
+    version.
     """
     # Re-assert the eligibility criteria in the update so a row claimed
     # by another worker between the read and this write is skipped.
@@ -172,8 +141,11 @@ def _claim_held_back(
     try_claim: Callable[[Any], bool],
     read_page: Callable[[Q, int, int, Sequence[str]], list[Any]],
 ) -> list[BaseEntity]:
-    """Claim up to ``limit`` rows page by page, keeping back each grouped row
-    whose group has an earlier holding row this call did not claim."""
+    """Claim up to ``limit`` rows page by page, skipping the rows ``hold_back`` holds.
+
+    This call skips a grouped row while an earlier holding row of its group is
+    unclaimed.
+    """
     claimed: list[BaseEntity] = []
     # A row is claimed only after every earlier holding row of its group
     # is, so the rows a group has claimed here all sort before any of its
@@ -181,13 +153,12 @@ def _claim_held_back(
     claimed_in_group: Counter[tuple[Any, ...]] = Counter()
     lanes: tuple[Q, ...] = hold_back.lanes or (Q(),)
     rows_read = 0
-    # Read a page of ``limit`` candidates at a time until ``limit`` rows are
-    # claimed or none remain, so held rows never use up the batch. Claimed
-    # rows stop matching ``criteria``, which shifts the next page's offset
-    # back by the rows claimed. Pages are not capped: a cap would let a held
-    # group fill every batch and starve the other groups. The portable
-    # page read returns held rows too, so a large held backlog costs one page
-    # read per ``limit`` held rows on every call.
+    # Pages are read until ``limit`` rows are claimed, so held rows never use
+    # up the batch. Claimed rows stop matching ``criteria``, so the next page's
+    # offset moves back by the rows claimed. A cap on pages would let a held
+    # group fill every batch and starve the other groups. The portable page
+    # read returns held rows too, so a large held backlog costs one page read
+    # per ``limit`` held rows on every call.
     while len(claimed) < limit:
         page = read_page(criteria, limit, rows_read - len(claimed), order_by)
         if not page:
@@ -248,8 +219,6 @@ def _try_claim_in_group(
 def _read_claim_candidates(
     dao: DAO, criteria: Q, limit: int, offset: int, order_by: Sequence[str]
 ) -> list[Any]:
-    """Read one page of claim candidates: up to ``limit`` entities matching
-    ``criteria`` in ``order_by`` order, skipping the first ``offset``."""
     candidate_qs = dao.query.filter(criteria)
     if order_by:
         candidate_qs = candidate_qs.order_by(list(order_by))
@@ -259,9 +228,6 @@ def _read_claim_candidates(
 def _claim_page_reader(
     dao: DAO, hold_back: HoldBack
 ) -> Callable[[Q, int, int, Sequence[str]], list[Any]]:
-    """The page read for a claim with ``hold_back``: the adapter's
-    ``claim_candidates`` when the provider declares
-    ``FILTERED_CLAIM_CANDIDATES``, else the portable read."""
     if _uses_adapter_operation(dao, DatabaseCapabilities.FILTERED_CLAIM_CANDIDATES):
         return partial(_read_filtered_claim_candidates, dao, hold_back)
     return partial(_read_claim_candidates, dao)
@@ -275,8 +241,10 @@ def _read_filtered_claim_candidates(
     offset: int,
     order_by: Sequence[str],
 ) -> list[Any]:
-    """Read one page of claim candidates through the adapter's
-    ``claim_candidates``, which leaves out the rows ``hold_back`` holds."""
+    """Return one page of claim candidates from the adapter.
+
+    The adapter omits the rows that ``hold_back`` holds.
+    """
     adapter = cast(ClaimCandidatesPort, dao._adapter)
     with dao.session_scope() as session:
         return adapter.claim_candidates(
@@ -285,7 +253,6 @@ def _read_filtered_claim_candidates(
 
 
 def _entity_id_name(dao: DAO) -> str:
-    """The attribute name of the identifier of ``dao``'s entity class."""
     entity_id_field = id_field(dao.entity_cls)
     assert entity_id_field is not None, (
         f"`{dao.entity_cls.__name__}` does not have an identity field"
@@ -302,14 +269,13 @@ def portable_claim(
     order_by: Sequence[str] = (),
     hold_back: HoldBack | None = None,
 ) -> list[BaseEntity]:
-    """Claim rows on any adapter, with the promises :meth:`DAO.claim`
-    states.
+    """Claim rows on any adapter, with the promises :meth:`DAO.claim` states.
 
-    It reads candidates, then claims each one with a guarded update that
-    re-checks ``criteria``. An ungrouped claim costs ``1 + N`` round trips.
-    A claim with ``hold_back`` also counts earlier rows for each grouped
-    candidate and may read more than one page of candidates. It runs inside
-    the adapter's ``claim_lock()``.
+    The function reads candidates, then claims each one with a guarded update
+    that checks ``criteria`` again. An ungrouped claim costs ``1 + N`` round
+    trips. A claim with ``hold_back`` also counts the earlier rows of each
+    grouped candidate. It may read more than one page of candidates. The claim
+    runs inside the adapter's ``claim_lock()``.
     """
     if limit <= 0:
         return []
@@ -332,11 +298,9 @@ def portable_claim(
 def portable_delete_top(
     dao: DAO, criteria: Q, limit: int, order_by: str | None = None
 ) -> int:
-    """Delete rows on any adapter, with the promises
-    :meth:`DAO.delete_top` states.
+    """Delete rows on any adapter, with the promises :meth:`DAO.delete_top` states.
 
-    It reads up to ``limit`` identifiers, then deletes by identifier. It runs
-    inside the adapter's ``claim_lock()``.
+    The delete runs inside the adapter's ``claim_lock()``.
     """
     if limit <= 0:
         return 0
@@ -344,17 +308,14 @@ def portable_delete_top(
     id_name = _entity_id_name(dao)
 
     with dao._adapter.claim_lock():
-        # Read up to ``limit`` identifiers through the entity-level query
-        # API, projecting only the id so blob columns are left unread.
+        # Selecting only the identifier leaves blob columns unread.
         candidate_qs = dao.query.filter(criteria)
         if order_by:
             candidate_qs = candidate_qs.order_by(order_by)
         records = candidate_qs.only(id_name).limit(limit).all(with_total=False).items
 
-        # Delete by identifier in sub-batches so the ``IN`` clause never
-        # exceeds a backend's bind-parameter ceiling (e.g. SQLite's default
-        # limit of 999). ``limit`` can be larger than that, so chunk rather
-        # than emit one oversized ``IN (...)``.
+        # ``limit`` can exceed a backend's limit on bound parameters, so each
+        # ``IN (...)`` clause holds one chunk of identifiers.
         ids = [getattr(record, id_name) for record in records]
         deleted = 0
         for start in range(0, len(ids), _DELETE_IN_CHUNK_SIZE):
@@ -365,15 +326,15 @@ def portable_delete_top(
 
 
 class DAO:
-    """The entity-level operations on one entity class's rows, built on the
-    database adapter's `DAOPort`.
+    """Entity operations on one entity class's rows, built on an adapter's `DAOPort`.
 
-    The lifecycle methods (``get``, ``save``, ``create``, ``update``,
-    ``delete``) work on entities: they convert between entities and models,
-    check versions, track the Unit of Work, and call the adapter in the
-    session :meth:`session_scope` picks. The write methods delegate to
-    `protean.infra.dao_write`, and the read methods to
-    `protean.infra.dao_read`.
+    Each lifecycle method converts between entities and models, checks
+    versions, tracks the Unit of Work, and calls the adapter in the session
+    :meth:`session_scope` picks.
+
+    Attributes:
+        schema_name: The table, index or store key that holds the entity's rows.
+        query: An empty `QuerySet` over the entity class, which a caller filters.
 
     Args:
         domain: The domain this DAO belongs to.
@@ -390,30 +351,13 @@ class DAO:
     def __init__(self, domain: Domain, provider: Any, adapter: DAOPort) -> None:
         _check_flag_ports(provider, adapter)
 
-        #: The domain the DAO belongs to.
         self.domain = domain
-
-        #: The provider that supplies sessions to the adapter.
         self.provider = provider
-
-        #: The adapter's DAO, which reads and writes the rows.
         self._adapter = adapter
-
-        #: The entity class the DAO stores.
         self.entity_cls: type[BaseEntity | BaseProjection] = adapter.entity_cls
-
-        #: The adapter's database model class for ``entity_cls``.
         self.database_model_cls: type[DatabaseModelPort] = adapter.database_model_cls
-
-        #: The table, index or store key the entity's rows live under.
         self.schema_name: str = adapter.schema_name
-
-        #: An empty query object that can be used to begin filtering/querying operations
-        #: on the underlying data store.
         self.query = QuerySet(self, domain, self.entity_cls)
-
-        #: Set on the DAO :meth:`outside_uow` returns, which works outside any
-        #: active Unit of Work.
         self._outside_uow = False
 
     @override
@@ -422,9 +366,11 @@ class DAO:
 
     @property
     def is_standalone(self) -> bool:
-        """``True`` when this DAO commits, rolls back and closes its own
-        sessions: when no Unit of Work is active, or when the DAO came from
-        :meth:`outside_uow`."""
+        """Whether this DAO commits, rolls back and closes its own sessions.
+
+        A DAO does so when no Unit of Work is active, or when it came from
+        :meth:`outside_uow`.
+        """
         return not current_uow or self._outside_uow
 
     @contextmanager
@@ -456,14 +402,13 @@ class DAO:
             session.close()
 
     def flush(self) -> None:
-        """Run the session's pending writes inside its transaction, without
-        committing.
+        """Run the session's pending writes inside its transaction, without committing.
 
-        Callers flush to write a parent row before the child rows that
-        reference it, or to have the database assign an
-        ``Auto(increment=True)`` key before it is copied back onto the
-        aggregate. It calls ``provider.flush``, which does nothing on a
-        provider whose sessions write at commit.
+        A caller flushes to write a parent row before the child rows that
+        reference it. A caller also flushes so the database assigns an
+        ``Auto(increment=True)`` key before the save copies it onto the
+        aggregate. On a provider whose sessions write at commit, the flush does
+        nothing.
 
         Raises:
             ExpectedVersionError: The flush hit an optimistic-concurrency
@@ -473,35 +418,32 @@ class DAO:
             self.provider.flush(session)
 
     def track(self, entity: BaseEntity) -> BaseEntity:
-        """Return the instance to hand back for an entity this DAO just
-        loaded: the aggregate the active Unit of Work already tracks, or
-        ``entity`` itself. An aggregate is registered in the Unit of Work
-        when this DAO works inside one, and any other entity is returned
-        unchanged. See `protean.infra.dao_tracking.track`."""
+        """Return the instance that a load by this DAO returns for ``entity``.
+
+        The instance is the aggregate the active Unit of Work already tracks, or
+        ``entity`` itself. Inside a Unit of Work, the DAO registers an aggregate
+        in it. Any other entity comes back unchanged.
+        """
         return dao_tracking.track(self, entity)
 
     def tracked_instance(self, entity: BaseEntity) -> BaseAggregate | None:
-        """Return the instance of ``entity``'s aggregate that the active Unit
-        of Work tracks, or ``None`` when this DAO works outside a Unit of
-        Work or none is tracked. See
-        `protean.infra.dao_tracking.tracked_instance`."""
+        """Return the Unit of Work's tracked instance of ``entity``'s aggregate.
+
+        Returns ``None`` when this DAO works outside a Unit of Work, or the Unit
+        of Work tracks no instance of the aggregate.
+        """
         return dao_tracking.tracked_instance(self, entity)
 
     def outside_uow(self) -> DAO:
-        """Return a new DAO over the same provider and adapter that works
-        outside any active Unit of Work.
+        """Return a new DAO that works outside any active Unit of Work.
 
-        Each operation on the returned DAO runs in its own session, which the
-        DAO commits and closes. This DAO is left unchanged: its operations
-        still join the active Unit of Work.
+        The new DAO uses the same provider and adapter. Each of its operations
+        runs in its own session, which it commits and closes. The operations of
+        this DAO still join the active Unit of Work.
         """
         standalone = DAO(self.domain, self.provider, self._adapter)
         standalone._outside_uow = True
         return standalone
-
-    ##############################
-    # Operations on many records #
-    ##############################
 
     def fetch(
         self,
@@ -513,15 +455,15 @@ class DAO:
         with_total: bool = True,
         fields: list[str] | None = None,
     ) -> ResultSet:
-        """Return one page of the entities that match ``criteria``, read in
-        the session :meth:`session_scope` picks.
+        """Return one page of the entities that match ``criteria``.
 
-        Each entity is marked retrieved. Inside a Unit of Work, each aggregate
-        is tracked in it, or swapped for the instance it already tracks.
-        With ``fields`` set, ``items`` holds read-only ``Record`` objects with
-        those fields, and nothing is tracked. An empty ``fields`` selects
-        nothing and returns full entities. With ``with_total`` set to
-        ``False``, the adapter may skip computing ``total``.
+        The read runs in the session :meth:`session_scope` picks. The DAO marks
+        each entity retrieved. Inside a Unit of Work, the DAO tracks each
+        aggregate in it, or returns the instance the Unit of Work already
+        tracks. With ``fields`` set, ``items`` holds read-only ``Record``
+        objects with those fields, and the DAO tracks nothing. An empty
+        ``fields`` selects nothing and returns full entities. When
+        ``with_total`` is ``False``, the adapter need not compute ``total``.
         """
         return dao_read.fetch(
             self,
@@ -538,8 +480,9 @@ class DAO:
         return dao_read.count(self, criteria)
 
     def raw(self, query: Any, data: Any = None) -> ResultSet:
-        """Run ``query`` through the adapter's ``raw`` and return the
-        entities, tracked in the Unit of Work as :meth:`fetch` tracks them.
+        """Run ``query`` through the adapter's ``raw`` and return the entities.
+
+        The DAO tracks the entities in the Unit of Work as :meth:`fetch` does.
 
         Raises:
             NotSupportedError: The provider does not declare ``RAW_QUERIES``.
@@ -547,7 +490,7 @@ class DAO:
         return dao_read.raw(self, query, data)
 
     def has_table(self) -> bool:
-        """Whether the adapter's table, collection or index exists."""
+        """Return whether the adapter's table, collection or index exists."""
         return self._adapter.has_table()
 
     def update_all(self, criteria: Q, values: Mapping[str, Any]) -> int:
@@ -573,14 +516,15 @@ class DAO:
             return self._update_all_unlocked(criteria, values)
 
     def _update_all_unlocked(self, criteria: Q, values: Mapping[str, Any]) -> int:
-        """:meth:`update_all` for a caller that already holds the adapter's
-        ``claim_lock()``."""
+        """Write ``values`` to every row that matches ``criteria``.
+
+        The caller already holds the adapter's ``claim_lock()``.
+        """
         with self.session_scope() as session:
             return self._adapter.update_all(session, criteria, values)
 
     def delete_all(self, criteria: Q | None = None) -> int:
-        """Delete every row that matches ``criteria``, or every row when
-        ``criteria`` is ``None``.
+        """Delete every row that matches ``criteria``, or every row when it is ``None``.
 
         .. warning::
 
@@ -643,7 +587,6 @@ class DAO:
 
         Returns:
             The claimed entities, with ``claim_fields`` applied.
-
         """
         if limit <= 0:
             return []
@@ -692,10 +635,6 @@ class DAO:
                 return adapter.delete_top(session, criteria, limit, order_by)
         return portable_delete_top(self, criteria, limit, order_by)
 
-    ######################
-    # Life-cycle methods #
-    ######################
-
     def get(self, identifier: Any) -> BaseEntity:
         """Return the one entity whose identity is ``identifier``.
 
@@ -715,18 +654,13 @@ class DAO:
         return dao_read.find_by(self, **kwargs)
 
     def exists(self, excludes_: dict[str, Any], **filters: Any) -> bool:
-        """Return whether any entity matches ``filters`` and none of
-        ``excludes_``."""
+        """Return whether any entity matches ``filters`` and none of ``excludes_``."""
         return dao_read.exists(self, excludes_, **filters)
 
     def create(self, *args: Any, **kwargs: Any) -> BaseEntity:
-        """Build an entity from ``args`` and ``kwargs`` and write it as a new
-        row.
+        """Build an entity from ``args`` and ``kwargs`` and write it as a new row.
 
-        Inside a Unit of Work, an aggregate is tracked in it as saved.
-
-        Returns:
-            The created entity.
+        Inside a Unit of Work, the DAO tracks an aggregate in it as saved.
 
         Raises:
             ValidationError: A field value fails validation, or a unique
@@ -757,16 +691,15 @@ class DAO:
         dao_write.apply_pre_persist_hooks(self, entity_obj)
 
     def save(self, entity_obj: Any, *, apply_hooks: bool = True) -> Any:
-        """Persist a fully formed entity: create it if it was never saved, else
-        update it.
+        """Write a fully formed entity: insert it when never saved, else update it.
 
         Args:
             entity_obj: The entity to persist.
-            apply_hooks: When ``False``, skip the pre-persist hooks
-                (``auto_now``/``auto_now_add`` stamping and aggregate
-                enrichers) for a raw write, such as a bulk migration that must
-                not touch audit fields. The optimistic-concurrency version
-                check still applies.
+            apply_hooks: ``False`` skips the pre-persist hooks, which stamp
+                ``auto_now`` and ``auto_now_add`` fields and run aggregate
+                enrichers. A bulk migration passes ``False`` to keep audit fields
+                unchanged. The optimistic-concurrency version check still
+                applies.
 
         Returns:
             The saved entity.
@@ -787,19 +720,19 @@ class DAO:
         such index, this is :meth:`save`.
 
         When the provider declares ``INSERT_IF_ABSENT``, the adapter checks the
-        key and writes the row as one step, so a writer that loses a race also
-        gets ``None``. The write runs inside the adapter's ``claim_lock()``.
-        A ``ValidationError`` from the save also returns ``None`` when another
-        row holds the key, because a key field that is also declared
-        ``unique=True`` fails its check before the write. The pre-persist
-        hooks run before the adapter checks the key, so on ``None`` the entity
-        keeps its ``auto_now`` stamps and its enrichers' changes; only the
-        aggregate's version is put back.
+        key and writes the row in one step. A writer that loses a race then also
+        gets ``None``. The write runs inside the adapter's ``claim_lock()``. A
+        key field declared ``unique=True`` fails its own check before the
+        write. The method then returns ``None`` on that ``ValidationError`` when
+        another row holds the key. The pre-persist hooks run before the adapter
+        checks the key. On ``None``, the entity keeps its ``auto_now`` stamps
+        and its enrichers' changes. The method restores only the aggregate's
+        version.
 
-        Inside a Unit of Work the memory adapter only stages the row. When
-        another session commits a row with the same key first, the Unit of
-        Work's commit drops this row after this method has returned the
-        entity, and records it in the session's ``dropped_rows``.
+        Inside a Unit of Work the memory adapter only stages the row. Another
+        session can commit a row with the same key first. The Unit of Work's
+        commit then drops this row, after this method has returned the entity,
+        and records the row in the session's ``dropped_rows``.
 
         Otherwise this method checks for the key, then saves. Two writers that
         check at the same moment can both pass the check. A store with a unique
@@ -821,8 +754,10 @@ class DAO:
         return dao_write.save_if_absent(self, entity_obj, apply_hooks=apply_hooks)
 
     def _save_if_key_free(self, entity_obj: Any, *, apply_hooks: bool) -> Any:
-        """Check for ``entity_obj``'s unique key, then save it when no other
-        row holds the key. Returns ``None`` when one does."""
+        """Check for ``entity_obj``'s unique key, then save it when no row holds it.
+
+        Returns ``None`` when another row holds the key.
+        """
         return dao_write._save_if_key_free(self, entity_obj, apply_hooks=apply_hooks)
 
     @deprecated_from_registry("dao_update")
@@ -879,20 +814,18 @@ class DAO:
         apply_hooks: bool = True,
         **kwargs: Any,
     ) -> BaseEntity:
-        """Apply a field patch to an existing entity and persist it.
+        """Apply a field patch to an existing entity and persist it, with no warning.
 
-        The real work behind :meth:`update`, split out so ``QuerySet.update``
-        can drive a bulk patch without re-emitting the per-call deprecation
-        warning once for every matched row. Not a public API; the deprecation
-        lives on the :meth:`update` wrapper.
+        :meth:`update` raises the deprecation warning and calls this method.
+        ``QuerySet.update`` warns once and calls this method for each matched
+        row.
         """
         return dao_write._apply_update(
             self, entity_obj, *data, apply_hooks=apply_hooks, **kwargs
         )
 
     def delete(self, entity_obj: Any) -> Any:
-        """Delete ``entity_obj``'s row, unless it is already destroyed, and
-        mark the entity destroyed.
+        """Delete ``entity_obj``'s row unless it is destroyed, then mark it destroyed.
 
         Returns:
             The entity.

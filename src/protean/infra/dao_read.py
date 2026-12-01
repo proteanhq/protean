@@ -1,10 +1,8 @@
-"""The read path of the `DAO` service.
+"""Read operations of the `DAO` service.
 
-Each function takes the `DAO` as its first argument and reads its entity
-class's rows in the session `DAO.session_scope` picks. Rows become entities
-after the ``session_scope`` block exits: each entity is marked retrieved and,
-inside a Unit of Work, each aggregate is tracked in it. A read with ``fields``
-set returns read-only `Record` objects and tracks nothing.
+Each function reads the entity class's rows in the session that
+`DAO.session_scope` picks. Rows become entities after the ``session_scope``
+block exits.
 """
 
 from __future__ import annotations
@@ -33,9 +31,11 @@ logger = logging.getLogger(__name__)
 
 
 def _to_entities(dao: DAO, items: list[Any]) -> list[BaseEntity | BaseProjection]:
-    """Convert model rows to entities or projections, marked retrieved, with
-    each aggregate swapped for the instance the Unit of Work already tracks,
-    if any."""
+    """Convert model rows to entities or projections and mark each retrieved.
+
+    Each aggregate is replaced by the instance the Unit of Work already tracks,
+    if any.
+    """
     entities: list[BaseEntity | BaseProjection] = []
     for item in items:
         entity = dao.database_model_cls.to_entity(item)
@@ -122,7 +122,6 @@ def get(dao: DAO, identifier: Any) -> BaseEntity:
         f"Lookup `{dao.entity_cls.__name__}` object with identifier {identifier}"
     )
 
-    # Filter on the ID field of the entity
     entity_id_field = id_field(dao.entity_cls)
     assert entity_id_field is not None, (
         f"`{dao.entity_cls.__name__}` does not have an identity field"
@@ -144,7 +143,6 @@ def get(dao: DAO, identifier: Any) -> BaseEntity:
             f"More than one object of `{dao.entity_cls.__name__}` exist with identifier {identifier}",
         )
 
-    # Return the first result, because `filter` would have returned an array
     result: BaseEntity | None = results.first
     assert result is not None
     return result
@@ -159,7 +157,6 @@ def find_by(dao: DAO, **kwargs: Any) -> BaseEntity:
     """
     logger.debug(f"Lookup `{dao.entity_cls.__name__}` object with values {kwargs}")
 
-    # Filter for item in the data store
     results = dao.query.filter(**kwargs).all()
 
     if not results:
@@ -174,16 +171,13 @@ def find_by(dao: DAO, **kwargs: Any) -> BaseEntity:
             f"with values {list(kwargs.items())}",
         )
 
-    # Return the first result, because `filter` would have returned an array
     result: BaseEntity | None = results.first
     assert result is not None
     return result
 
 
 def exists(dao: DAO, excludes_: dict[str, Any], **filters: Any) -> bool:
-    """Return whether any entity matches ``filters`` and none of
-    ``excludes_``."""
+    """Return whether any entity matches ``filters`` and none of ``excludes_``."""
     results = dao.query.filter(**filters).exclude(**excludes_)
 
-    # Invokes the __bool__ method on `ResultSet`.
     return bool(results)

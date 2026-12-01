@@ -1,12 +1,4 @@
-"""The `EventStore` service.
-
-An event-store adapter implements `EventStorePort`: it writes rows and reads
-them by stream, category or the whole store. `EventStore` wraps the domain's
-one adapter and builds the features on top of it: appending a domain object,
-reading messages with snapshot rows left out, paging a whole stream, loading an
-aggregate at its latest version or at a point in history, writing snapshots,
-tracing causation and checking the store's integrity.
-"""
+"""The `EventStore` service, which builds features on the event-store adapter."""
 
 from __future__ import annotations
 
@@ -46,32 +38,32 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# Window size for the backward scan that skips a trailing snapshot in
-# ``read_last_message`` (see ``_last_non_snapshot_message``). One window is one
-# ``_read_raw`` of at most this many rows near the tail. Matches the default read
-# page size so the common case (a single snapshot as the last row) resolves in
-# one small read.
+# Equal to the default read page size, so ``_last_non_snapshot_message`` skips
+# a single trailing snapshot in one read.
 _SNAPSHOT_TAIL_WINDOW = 1000
 
 
 def _is_snapshot_row(raw_message: Mapping[str, Any]) -> bool:
-    """Whether a raw store row is a snapshot rather than an event/command.
+    """Return whether ``raw_message`` is a snapshot row.
 
-    Keys strictly on ``type == "SNAPSHOT"``: a row with genuinely missing or
-    ``None`` metadata that is *not* a snapshot still flows to
-    ``Message.deserialize`` and raises, so real corruption is not swallowed.
+    ``Message.deserialize`` raises on a row with missing or ``None`` metadata and
+    another ``type``. A corrupt row then fails the read and is never skipped.
     """
     return raw_message.get("type") == SNAPSHOT_TYPE
 
 
 def _next_cursor(raw_message: Mapping[str, Any], by_global_position: bool) -> int:
-    """The ``position`` to resume a paged read after ``raw_message``.
+    """Return the ``position`` that resumes a paged read after ``raw_message``.
 
-    Reads are inclusive, so resume one past the last raw row seen. The row's
-    top-level position is read directly (never through ``Message.deserialize``,
-    which would raise on a snapshot's ``None`` metadata). A persisted row
-    always carries the relevant position; a missing one is a corrupt row that
-    would otherwise loop or truncate the read silently, so raise.
+    A read at ``position`` returns the row at ``position`` too. The next read
+    starts at the last row's position plus one. The position comes from the
+    row's top level, because ``Message.deserialize`` raises on a snapshot's
+    ``None`` metadata.
+
+    Raises:
+        IncorrectUsageError: The row has no position. A persisted row always has
+            one, so this row is corrupt. Paging on without a position would loop
+            or end the read early.
     """
     key = "global_position" if by_global_position else "position"
     last: int | None = raw_message.get(key)
@@ -83,10 +75,10 @@ def _next_cursor(raw_message: Mapping[str, Any], by_global_position: bool) -> in
 
 
 def _parse_event_time(raw_time: Any) -> datetime | None:
-    """Normalise a raw ``time`` value from an event message to ``datetime``.
+    """Return a raw ``time`` value as a ``datetime``, or ``None`` for any other type.
 
-    Accepts a ``datetime`` (a ``RawMessage`` row) or an ISO-8601 string
-    (a serialized message or header).
+    A ``RawMessage`` row holds a ``datetime``. A serialized message or header
+    holds an ISO-8601 string.
     """
     if raw_time is None:
         return None
@@ -100,12 +92,11 @@ def _parse_event_time(raw_time: Any) -> datetime | None:
 def _make_comparable(
     event_time: datetime, cutoff: datetime
 ) -> tuple[datetime, datetime]:
-    """Ensure both datetimes are comparable (both naive or both aware).
+    """Return both datetimes without ``tzinfo`` when only one of them has it.
 
-    MessageDB (PostgreSQL) returns timezone-naive timestamps stored as UTC,
-    while the memory adapter stores ``datetime.now(UTC)`` which is
-    timezone-aware.  When they differ, strip tzinfo from both sides so the
-    comparison proceeds. All event store timestamps are treated as UTC.
+    MessageDB returns naive timestamps stored as UTC. The memory adapter stores
+    aware ``datetime.now(UTC)`` values. Every event store timestamp is UTC, so
+    the two naive values compare correctly.
     """
     event_aware = event_time.tzinfo is not None
     cutoff_aware = cutoff.tzinfo is not None
@@ -113,33 +104,21 @@ def _make_comparable(
     if event_aware == cutoff_aware:
         return event_time, cutoff
 
-    # Mixed: strip tzinfo from both (both are in UTC by convention)
     return event_time.replace(tzinfo=None), cutoff.replace(tzinfo=None)
 
 
 def _is_fact_stream_identifier(identifier: str) -> bool:
-    """Whether a parsed identifier belongs to a fact-event stream.
-
-    Fact streams are named ``{category}-fact-{identifier}``, so their parsed
-    identifier segment starts with ``fact-``. They hold ``...FactEvent``
-    records, not an aggregate instance's events. This is only consulted for
-    aggregates with ``fact_events=True`` (see
-    [`create_snapshots`][protean.infra.event_store.EventStore.create_snapshots]),
-    so an ordinary instance whose identifier starts with ``fact-`` is unaffected
-    unless its own aggregate also emits fact events.
-    """
+    """Return whether a parsed identifier names a ``{category}-fact-{id}`` stream."""
     return identifier.startswith("fact-")
 
 
 def _log_snapshot_discarded(
     part_of: type[BaseAggregate], identifier: str, error: ValidationError
 ) -> None:
-    """Emit a WARNING that a snapshot was discarded as stale.
+    """Log a warning that a stored snapshot no longer fits the aggregate's schema.
 
-    Called from both load paths when a stored snapshot no longer
-    constructs against the current aggregate schema. The aggregate still
-    loads by replaying the event stream; the warning marks snapshots that
-    need rebuilding (``protean snapshot create``).
+    The load then replays every event of the aggregate. ``protean snapshot
+    create`` rebuilds the snapshot.
     """
     log_snapshot_event(
         SNAPSHOT_EVENT_DISCARDED,
@@ -156,8 +135,7 @@ def _aggregate_from_snapshot(
     stream: str,
     at_version: int,
 ) -> BaseAggregate | None:
-    """Return the aggregate built from its latest snapshot and the events
-    after it, up to ``at_version``.
+    """Build the aggregate at ``at_version`` from its latest snapshot and later events.
 
     Returns ``None`` when there is no snapshot, the snapshot is past
     ``at_version``, or the snapshot no longer constructs.
@@ -174,12 +152,8 @@ def _aggregate_from_snapshot(
         return None
 
     try:
-        # Snapshot is usable: initialize from it
         aggregate = part_of(**snapshot_data)
     except ValidationError as exc:
-        # Stale snapshot (predates the current schema). Discard it,
-        # log a warning, and let the caller rebuild from the
-        # authoritative event stream.
         _log_snapshot_discarded(part_of, identifier, exc)
         return None
 
@@ -193,7 +167,6 @@ def _aggregate_from_snapshot(
         for event_message in event_stream:
             event = Message.deserialize(event_message).to_domain_object()
             aggregate._apply(event)
-    # else: snapshot is exactly at the requested version
     return aggregate
 
 
@@ -203,8 +176,10 @@ def _aggregate_from_events(
     stream: str,
     at_version: int,
 ) -> BaseAggregate | None:
-    """Return the aggregate replayed from the first ``at_version + 1`` events
-    of ``stream``, or ``None`` when the stream is empty."""
+    """Replay the first ``at_version + 1`` events of ``stream`` into an aggregate.
+
+    Returns ``None`` when the stream is empty.
+    """
     event_stream = service._read_stream_fully(stream, max_rows=at_version + 1)
 
     if not event_stream:
@@ -217,12 +192,14 @@ def _aggregate_from_events(
 class EventStore:
     """The framework's view of the domain's event-store adapter.
 
-    `domain.event_store` returns one. The adapter is built by `domain.init()`;
-    until then `_adapter` is `None`.
+    `domain.event_store` returns one, and `domain.init()` builds its adapter.
+
+    Args:
+        domain: The domain whose configuration names the adapter.
 
     Raises:
-        ConfigurationError: From every feature method and forwarder that reaches
-            the adapter, when `domain.init()` has not built it yet. The error
+        ConfigurationError: A method that needs the adapter runs before
+            `domain.init()` builds it. The error
             carries the code `CONFIG_EVENT_STORE_NOT_INITIALIZED`. `close` and
             the static `category` need no adapter and do not raise
             `ConfigurationError`.
@@ -233,11 +210,10 @@ class EventStore:
         self._adapter: EventStorePort | None = None
 
     def close(self) -> None:
-        """Close the event store and release all connections.
+        """Close the adapter and release its connections.
 
-        Delegates to the adapter's close() without clearing the
-        reference, so the service remains usable (e.g., in test mode
-        where the domain is still accessed after Engine.shutdown()).
+        The service keeps its reference to the adapter, so a test can still use
+        the domain after ``Engine.shutdown()``.
         """
         if self._adapter is not None:
             self._adapter.close()
@@ -261,14 +237,11 @@ class EventStore:
         """
         logger.debug("Initializing Event Store...")
 
-        # Close any previously-initialized event store to release connections
-        # before creating a new one (prevents connection pool exhaustion on
-        # repeated domain.init() calls).
+        # Repeated ``domain.init()`` calls would otherwise exhaust the connection
+        # pool.
         if self._adapter is not None:
             self._adapter.close()
 
-        # An event store is always present by default. If not configured
-        # explicitly, a memory-based event store is used.
         self._adapter = self._build_adapter()
 
     def _require_adapter(self) -> EventStorePort:
@@ -279,10 +252,6 @@ class EventStore:
                 location="EventStore._require_adapter",
             )
         return self._adapter
-
-    # ------------------------------------------------------------------
-    # Forwarders to the adapter
-    # ------------------------------------------------------------------
 
     @property
     def capabilities(self) -> EventStoreCapabilities:
@@ -338,18 +307,9 @@ class EventStore:
     ) -> list[RawMessage]:
         return self._require_adapter().get_stream_messages(stream_name, position, limit)
 
-    # ------------------------------------------------------------------
-    # Raw reads
-    # ------------------------------------------------------------------
-
     def _read_raw(
         self, stream: str, position: int = 0, limit: int = 1000
     ) -> list[RawMessage]:
-        """Read ``stream`` through the Port member for its scope.
-
-        ``$all`` reads the whole store, a name with no ``-`` reads a category,
-        and any other name reads one stream.
-        """
         adapter = self._require_adapter()
         if stream == "$all":
             return adapter.get_all_messages(position, limit)
@@ -358,17 +318,12 @@ class EventStore:
         return adapter.get_stream_messages(stream, position, limit)
 
     def _read_last_raw(self, stream: str) -> RawMessage | None:
-        """Read the newest row of ``stream``, with the scope rule of ``_read_raw``."""
         adapter = self._require_adapter()
         if stream == "$all":
             return adapter.get_last_message()
         if "-" not in stream:
             return adapter.get_last_category_message(stream)
         return adapter.get_last_stream_message(stream)
-
-    # ------------------------------------------------------------------
-    # Reading messages
-    # ------------------------------------------------------------------
 
     @staticmethod
     def category(stream: str) -> str:
@@ -422,25 +377,23 @@ class EventStore:
     def read_all(
         self, stream: str = "$all", *, page_size: int = 1000
     ) -> Iterator[Message]:
-        """Yield every message in ``stream``, reading the store in pages of ``page_size`` rows.
+        """Yield every message in ``stream``, reading the store page by page.
 
-        A single ``read`` returns at most ``limit`` rows, so use this for
-        a read that must be complete, such as a projection rebuild or a backup.
+        A single ``read`` returns at most ``limit`` rows. A projection rebuild or
+        a backup needs every row and calls this method.
         Memory use stays bounded whatever the size of the stream. Snapshot rows
         are skipped, so only events and commands are yielded.
 
         Args:
-            stream: The stream to read. ``$all`` (default), a category, or a
-                specific ``category-id`` stream.
-            page_size: Number of rows to read from the store per page.
+            stream: ``$all``, a category, or a ``category-id`` stream.
+            page_size: Rows to read from the store per page.
 
         Yields:
             Every `Message` in ``stream``, in read order, with no gaps and
             no duplicates across page boundaries.
 
         Raises:
-            IncorrectUsageError: If ``page_size`` is not a positive integer, or
-                a stored row is missing its position.
+            IncorrectUsageError: A stored row is missing its position.
         """
         for raw_message in self._read_all_raw(stream, page_size=page_size):
             yield Message.deserialize(raw_message)
@@ -448,27 +401,22 @@ class EventStore:
     def _read_all_raw(
         self, stream: str = "$all", *, page_size: int = 1000
     ) -> Iterator[RawMessage]:
-        """Yield every raw row in ``stream`` except snapshot rows, paging like ``read_all``.
+        """Yield the non-snapshot raw rows of ``stream``, paging like ``read_all``.
 
-        A caller that filters on a raw field such as ``type`` uses this to
-        deserialize only the rows it keeps.
-
-        Raises:
-            IncorrectUsageError: If ``page_size`` is not a positive integer, or
-                a stored row is missing its position.
+        A caller filters the raw rows on a field such as ``type``, then
+        deserializes only the rows it keeps.
         """
-        # Check the type before the value: a float or ``None`` slipping through
-        # would flow into the adapter's row limit and either page oddly or raise
-        # a bare ``TypeError`` far from the cause. ``bool`` is an ``int``, and
-        # ``True`` (== 1) is harmless, so it is not special-cased.
+        # A float or ``None`` would reach the adapter's row limit. There it would
+        # page oddly or raise a ``TypeError`` far from the cause. ``True`` is an
+        # ``int`` equal to 1, which is harmless.
         if not isinstance(page_size, int) or page_size < 1:
             raise IncorrectUsageError(
                 f"`page_size` must be a positive integer, got {page_size!r}"
             )
 
-        # A category read (`$all` or a bare category) pages by `global_position`;
-        # a specific stream pages by its per-stream `position`. `category(stream)`
-        # strips the `-id` suffix, so it equals `stream` only for a category/$all.
+        # A category read, including ``$all``, pages by ``global_position``. One
+        # stream pages by its own ``position``. ``category(stream)`` equals
+        # ``stream`` only for a category or ``$all``.
         pages_by_global_position = stream == self.category(stream)
 
         cursor = 0
@@ -479,28 +427,24 @@ class EventStore:
                     continue
                 yield raw_message
 
-            # A short raw page is the last page: the store had no more rows to
-            # fill it. Terminate on the *raw* count, not the yielded count, so a
-            # page whose rows include snapshots is not mistaken for the end. This
-            # also terminates the empty-stream case after one read.
+            # A short page means the store has no more rows. The loop tests the
+            # raw count, because skipped snapshots shorten the yielded count of a
+            # full page.
             if len(raw_page) < page_size:
                 return
 
             cursor = _next_cursor(raw_page[-1], pages_by_global_position)
 
     def read_last_message(self, stream: str) -> Message | None:
-        """Return the newest event or command of ``stream``, or ``None`` when it has none."""
+        """Return the newest event or command of ``stream``, or ``None``."""
         raw_message = self._read_last_raw(stream)
         if raw_message is None:
             return None
 
-        # The newest row can be a snapshot (aggregate state, no metadata), which
-        # is neither an event nor a command and would raise on deserialize. In
-        # practice this is the `$all` scan (outbox reconciliation reads it that
-        # way), where snapshot streams interleave with event streams; a specific
-        # or bare-category read filters to `{category}-` and never sees a
-        # `{category}:snapshot-` row, so its tail is already an event. Skip back
-        # to the newest actual message so those callers do not crash.
+        # A snapshot row has no metadata and raises on deserialize. Only a
+        # ``$all`` read, such as outbox reconciliation, can end on one. A stream
+        # or category read filters to ``{category}-`` and never sees a
+        # ``{category}:snapshot-`` row.
         if _is_snapshot_row(raw_message):
             raw_message = self._last_non_snapshot_message(stream, raw_message)
             if raw_message is None:
@@ -511,25 +455,22 @@ class EventStore:
     def _last_non_snapshot_message(
         self, stream: str, tail: RawMessage
     ) -> RawMessage | None:
-        """The newest event/command row in ``stream`` at or before ``tail``.
+        """Return the newest event or command row in ``stream`` at or before ``tail``.
 
-        Consulted when ``_read_last_raw`` returns a snapshot as the tail
-        row, which is the ``$all`` scan, where snapshot streams interleave with
-        event streams. Walks backward from the tail in
-        ``_SNAPSHOT_TAIL_WINDOW``-sized windows keyed on ``global_position``, so
-        skipping a trailing snapshot costs a small read near the tail, not a
-        full scan from the start, and a store larger than one window does not
-        return a stale non-tail row. Within a window the newest is chosen by
-        ``global_position`` rather than trusting row order, since some adapters
-        read ``$all`` with no ``ORDER BY``.
+        The scan reads back from ``tail``, one window of ``_SNAPSHOT_TAIL_WINDOW``
+        global positions at a time. Skipping a trailing snapshot then costs one
+        read near the tail. In a store larger than one window, the scan still
+        returns the newest such row. Within a window, the scan picks the newest row by
+        ``global_position``, because some adapters read ``$all`` with no
+        ``ORDER BY``.
         """
         hi: int = tail.get("global_position", -1)
         while hi >= 0:
             low = max(0, hi - _SNAPSHOT_TAIL_WINDOW + 1)
-            # ``_read_raw`` returns rows with ``global_position >= low`` in ascending
-            # order, so the first ``_SNAPSHOT_TAIL_WINDOW`` of them cover all of
-            # ``[low, hi]`` (that range spans at most that many positions); the
-            # ``<= hi`` filter drops any row past the tail that a gap let in.
+            # ``_read_raw`` returns rows with ``global_position >= low`` in
+            # ascending order, and ``[low, hi]`` spans at most one window, so
+            # one read covers the range. The read returns rows past ``tail`` when
+            # the range has gaps. The ``<= hi`` filter drops them.
             candidates = [
                 raw_message
                 for raw_message in self._read_raw(
@@ -564,14 +505,10 @@ class EventStore:
             category has no rows.
         """
         # A subscription whose category names one stream passes that stream
-        # here, so a name with a ``-`` reads the stream through the
-        # ``_read_raw`` scope rule; Message DB finds no category of that name.
+        # here. Message DB finds no category of that name, so a name with a
+        # ``-`` reads the one stream.
         message = self._read_last_raw(category)
         return message["global_position"] if message else -1
-
-    # ------------------------------------------------------------------
-    # Writing messages
-    # ------------------------------------------------------------------
 
     def append(self, message_object: BaseEvent | BaseCommand) -> int | None:
         """Write an event or command to its stream and return its stream position.
@@ -620,10 +557,6 @@ class EventStore:
                 set_span_error(span, exc)
                 raise
 
-    # ------------------------------------------------------------------
-    # Loading aggregates
-    # ------------------------------------------------------------------
-
     def load_aggregate(
         self,
         part_of: type[BaseAggregate],
@@ -667,18 +600,12 @@ class EventStore:
         *,
         page_size: int = 1000,
     ) -> deque[RawMessage]:
-        """Read the rows of ``stream``, paging past the per-read page size.
+        """Read ``stream`` from ``start_position``, one page at a time.
 
-        A single ``_read_raw`` returns at most one page, and an aggregate that
-        warranted a snapshot can hold more events than one page, so a caller that
-        needs the whole stream (or a bounded prefix of it) has to page or it
-        rebuilds an incomplete aggregate. ``start_position`` begins the read past
-        a snapshot's version to pick up only later events; ``max_rows`` bounds the
-        read to a prefix, which a temporal query uses to stop at the requested
-        version; ``None`` reads to the end. ``page_size`` is the number of rows
-        per ``_read_raw``. A continuation shorter than one page still costs a single
-        read. Reads are inclusive, so each page resumes one
-        position past the last row seen.
+        One ``_read_raw`` returns at most one page. A stream can hold more events
+        than that, and a single read would then rebuild an incomplete aggregate.
+        ``max_rows`` reads only a prefix, and ``None`` reads to the end. A read
+        shorter than one page costs one ``_read_raw``.
         """
         rows: deque[RawMessage] = deque()
         position = start_position
@@ -698,7 +625,11 @@ class EventStore:
     def _load_aggregate_current(
         self, part_of: type[BaseAggregate], identifier: str
     ) -> BaseAggregate | None:
-        """Load the aggregate at its latest version (existing behaviour)."""
+        """Load the aggregate at its latest version.
+
+        The load writes a new snapshot once the events past the last snapshot
+        reach the domain's ``snapshot_threshold``.
+        """
         adapter = self._require_adapter()
         snapshot_message = adapter.get_last_stream_message(
             f"{part_of.meta_.stream_category}:snapshot-{identifier}"
@@ -710,8 +641,6 @@ class EventStore:
 
         if snapshot_message:
             try:
-                # We have a snapshot, so initialize aggregate from snapshot
-                #   and apply subsequent events
                 aggregate = part_of(**(snapshot_message["data"] or {}))
             except ValidationError as exc:
                 # The snapshot predates the current schema (a field was
@@ -724,9 +653,6 @@ class EventStore:
                 snapshot_message = None
             else:
                 position_in_snapshot = aggregate._version
-                # Page from just past the snapshot so a continuation longer than
-                # one read page is not truncated (a short continuation is still
-                # one read).
                 event_stream = self._read_stream_fully(
                     f"{part_of.meta_.stream_category}-{identifier}",
                     start_position=aggregate._version + 1,
@@ -736,9 +662,6 @@ class EventStore:
                     aggregate._apply(event)
 
         if aggregate is None:
-            # No usable snapshot, so initialize aggregate from the full event
-            # stream, paging to the end so a stream larger than one read is not
-            # truncated into an incomplete aggregate.
             event_stream = self._read_stream_fully(
                 f"{part_of.meta_.stream_category}-{identifier}"
             )
@@ -753,9 +676,8 @@ class EventStore:
 
             aggregate = part_of.from_events(events)
 
-        # Create a new snapshot once the event count reaches the threshold.
-        # This runs inline (synchronous write) for simplicity — the aggregate
-        # is already in memory and the write is to a separate snapshot stream.
+        # The snapshot write runs inline, because the aggregate is already in
+        # memory and the write goes to its own snapshot stream.
         if (
             snapshot_message
             and len(event_stream) > 1
@@ -767,11 +689,9 @@ class EventStore:
             not snapshot_message
             and len(event_stream) >= self.domain.config["snapshot_threshold"]
         ):
-            # Snapshot is of type "SNAPSHOT" and contains only the aggregate's data
-            #   (no metadata, so no event type)
-            # This makes reconstruction of the aggregate from the snapshot easier,
-            #   and also avoids spurious data just to satisfy Metadata's structure
-            #   and conditions.
+            # A snapshot row carries only the aggregate's data and no metadata.
+            # The load builds the aggregate from that data directly. The write
+            # needs no filler values for ``Metadata``.
             adapter.write_message(
                 f"{part_of.meta_.stream_category}:snapshot-{identifier}",
                 SNAPSHOT_TYPE,
@@ -786,11 +706,10 @@ class EventStore:
         identifier: str,
         at_version: int,
     ) -> BaseAggregate | None:
-        """Load an aggregate at a specific version.
+        """Load the aggregate at ``at_version``, counting the first event as version 0.
 
-        Version is 0-indexed: version 0 = state after the first event.
-        Snapshots are leveraged when the snapshot version <= ``at_version``.
-        No new snapshots are created for temporal queries.
+        The load starts from the latest snapshot when its version is at most
+        ``at_version``, and writes no snapshot.
         """
         stream = f"{part_of.meta_.stream_category}-{identifier}"
         aggregate = _aggregate_from_snapshot(
@@ -798,13 +717,10 @@ class EventStore:
         )
 
         if aggregate is None:
-            # No usable snapshot — replay from the beginning up to the requested
-            # version, paging so a version beyond one read page is not truncated.
             aggregate = _aggregate_from_events(self, part_of, stream, at_version)
             if aggregate is None:
                 return None
 
-        # Validate we reached the requested version
         if aggregate._version < at_version:
             raise ObjectNotFoundError(
                 f"`{part_of.__name__}` object with identifier {identifier} "
@@ -820,21 +736,16 @@ class EventStore:
         identifier: str,
         as_of: datetime,
     ) -> BaseAggregate | None:
-        """Load an aggregate as of a specific timestamp.
+        """Load the aggregate from the events written at or before ``as_of``.
 
-        Snapshots are skipped entirely: events are read from position 0 and
-        filtered by their write timestamp.  Only events with
-        ``time <= as_of`` are applied.
+        The load ignores snapshots and reads the stream from position 0.
         """
         stream = f"{part_of.meta_.stream_category}-{identifier}"
-        # Page the whole stream so a timestamp filter over more than one read
-        # page is not applied to a truncated prefix.
         event_stream = self._read_stream_fully(stream)
 
         if not event_stream:
             return None
 
-        # Filter events by write timestamp
         filtered_messages = []
         for msg in event_stream:
             event_time = _parse_event_time(msg.get("time"))
@@ -855,10 +766,6 @@ class EventStore:
         aggregate = part_of.from_events(events)
 
         return aggregate
-
-    # ------------------------------------------------------------------
-    # Snapshots
-    # ------------------------------------------------------------------
 
     def create_snapshot(self, part_of: type[BaseAggregate], identifier: str) -> bool:
         """Create a snapshot for a specific event-sourced aggregate instance.
@@ -884,9 +791,7 @@ class EventStore:
                 f"`{part_of.__name__}` is not an event-sourced aggregate"
             )
 
-        # Read ALL events (fresh reconstruction, not from existing snapshot),
-        # paging the whole stream so the snapshot reflects the head state even
-        # when the stream is longer than one read page.
+        # The rebuild reads only events and ignores any existing snapshot.
         event_stream = self._read_stream_fully(
             f"{part_of.meta_.stream_category}-{identifier}"
         )
@@ -931,11 +836,11 @@ class EventStore:
 
         identifiers = adapter.stream_ids(part_of.meta_.stream_category)
 
-        # With fact_events enabled, persisting also writes a
-        # ``{category}-fact-{id}`` stream that shares the category prefix. Those
-        # are not aggregate instances and have no ``@apply`` handler, so exclude
-        # them. Scoped to fact_events so an ordinary instance whose identifier
-        # happens to start with ``fact-`` is never wrongly skipped.
+        # With ``fact_events`` on, persisting also writes ``{category}-fact-{id}``
+        # streams in the same category. These streams hold fact events, and the
+        # aggregate has no ``@apply`` handler for them. For an aggregate with
+        # ``fact_events`` on, the filter also skips an ordinary instance whose
+        # identifier starts with ``fact-``.
         if part_of.meta_.fact_events:
             identifiers = [
                 identifier
@@ -949,10 +854,6 @@ class EventStore:
             count += 1
 
         return count
-
-    # ------------------------------------------------------------------
-    # Causation tracing
-    # ------------------------------------------------------------------
 
     def trace_causation(self, message_id: str | Message) -> list[Message]:
         """Return the causation chain from the root message down to ``message_id``.
@@ -968,8 +869,9 @@ class EventStore:
 
         Raises:
             ValueError: ``message_id`` is a string that no message in the
-                store has, or a `Message` with no ``headers.id``. A `Message`
-                the store does not hold is not looked up and raises nothing.
+                store has, or a `Message` with no ``headers.id``. The method
+                never looks up a `Message`, so one the store does not hold
+                raises nothing.
         """
         return causation.trace_causation(self._require_adapter(), message_id)
 
@@ -981,8 +883,8 @@ class EventStore:
         Args:
             message_id: A Protean message ID string (``headers.id``) or
                 a `Message` object.
-            recursive: If ``True`` (default), return the full subtree of
-                effects.  If ``False``, return only direct children.
+            recursive: ``True`` returns the full subtree of effects, and
+                ``False`` returns only the direct children.
 
         Returns:
             `Message` objects caused by the given message, ordered by
@@ -990,30 +892,22 @@ class EventStore:
 
         Raises:
             ValueError: ``message_id`` is a string that no message in the
-                store has, or a `Message` with no ``headers.id``. A `Message`
-                the store does not hold is not looked up and raises nothing.
+                store has, or a `Message` with no ``headers.id``. The method
+                never looks up a `Message`, so one the store does not hold
+                raises nothing.
         """
         return causation.trace_effects(
             self._require_adapter(), message_id, recursive=recursive
         )
 
     def build_causation_tree(self, correlation_id: str) -> CausationNode | None:
-        """Build a full causation tree for a correlation ID.
-
-        Returns the root node of the tree with children recursively populated.
-
-        Args:
-            correlation_id: The correlation ID to trace.
+        """Build the full causation tree for ``correlation_id``.
 
         Returns:
             Root [`CausationNode`][protean.infra.causation.CausationNode] with
             children, or ``None`` if no messages found.
         """
         return causation.build_causation_tree(self._require_adapter(), correlation_id)
-
-    # ------------------------------------------------------------------
-    # Integrity verification
-    # ------------------------------------------------------------------
 
     def verify(self) -> IntegrityReport:
         """Check the store's internal invariants and report every violation.

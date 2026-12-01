@@ -1,14 +1,4 @@
-"""Simple field factory functions returning FieldSpec instances.
-
-Each function is a thin wrapper around ``FieldSpec`` that pre-fills the
-``python_type`` and type-specific defaults.  Users write::
-
-    name: String(max_length=100, required=True)
-    price: Float(min_value=0)
-
-and the framework translates these into Pydantic-compatible annotations
-during class creation.
-"""
+"""Factories for scalar fields, each returning a ``FieldSpec``."""
 
 import datetime
 import decimal
@@ -22,23 +12,25 @@ from protean.fields.spec import FieldSpec
 _T = TypeVar("_T")
 
 
-# ---------------------------------------------------------------------------
-# Simple field factories
-# ---------------------------------------------------------------------------
 def String(  # pyright: ignore[reportRedeclaration]
     max_length: int = 255,
     min_length: int | None = None,
     sanitize: bool | None = None,
     **kwargs: Any,
 ) -> FieldSpec:
-    """A string field with optional length constraints.
+    """Declare a string field.
 
-    Defaults: ``max_length=255``. ``sanitize`` is off by default: the stored
-    value is the raw input. Sanitization is a display-layer concern, so the real
-    control is encoding output where it is rendered; pass ``sanitize=True`` only
-    for a value rendered as HTML without output encoding. Leaving ``sanitize``
-    unset defers to the domain-level ``[field_defaults] sanitize`` default (also
-    False). Precedence: field kwarg > domain default > framework default.
+    Args:
+        max_length: The most characters allowed.
+        min_length: The fewest characters allowed.
+        sanitize: ``True`` cleans HTML out of the value with ``bleach`` before
+            storing it. Without ``bleach`` installed, the value stays raw.
+            ``False`` stores the raw input. ``None`` follows the domain's
+            ``[field_defaults] sanitize`` setting, which is off by default. The
+            main defence is to encode the output where the value is rendered.
+            Pass ``True`` only for a value rendered as HTML without output
+            encoding.
+        **kwargs: Field options, as listed on ``FieldSpec``.
     """
     return FieldSpec(
         str,
@@ -52,11 +44,13 @@ def String(  # pyright: ignore[reportRedeclaration]
 def Text(  # pyright: ignore[reportRedeclaration]
     sanitize: bool | None = None, **kwargs: Any
 ) -> FieldSpec:
-    """An unbounded text field (maps to ``sa.Text`` in SQLAlchemy).
+    """Declare a string field with no length limit.
 
-    Like ``String`` but without a ``max_length`` constraint. ``sanitize`` is off
-    by default; see [`String`][protean.fields.simple.String] for the precedence
-    rules and when to opt in.
+    SQLAlchemy maps it to ``sa.Text``.
+
+    Args:
+        sanitize: As on [`String`][protean.fields.simple.String].
+        **kwargs: Field options, as listed on ``FieldSpec``.
     """
     return FieldSpec(str, field_kind="text", sanitize=sanitize, **kwargs)
 
@@ -66,7 +60,13 @@ def Integer(  # pyright: ignore[reportRedeclaration]
     max_value: int | None = None,
     **kwargs: Any,
 ) -> FieldSpec:
-    """An integer field with optional min/max constraints."""
+    """Declare an integer field.
+
+    Args:
+        min_value: The lowest value allowed.
+        max_value: The highest value allowed.
+        **kwargs: Field options, as listed on ``FieldSpec``.
+    """
     return FieldSpec(int, min_value=min_value, max_value=max_value, **kwargs)
 
 
@@ -75,7 +75,13 @@ def Float(  # pyright: ignore[reportRedeclaration]
     max_value: float | None = None,
     **kwargs: Any,
 ) -> FieldSpec:
-    """A floating-point field with optional min/max constraints."""
+    """Declare a floating-point field.
+
+    Args:
+        min_value: The lowest value allowed.
+        max_value: The highest value allowed.
+        **kwargs: Field options, as listed on ``FieldSpec``.
+    """
     return FieldSpec(float, min_value=min_value, max_value=max_value, **kwargs)
 
 
@@ -86,15 +92,22 @@ def Decimal(  # pyright: ignore[reportRedeclaration]
     scale: int | None = None,
     **kwargs: Any,
 ) -> FieldSpec:
-    """An exact decimal field backed by ``decimal.Decimal``.
+    """Declare an exact decimal field that holds a ``decimal.Decimal``.
 
-    Use for money and other values where binary floating-point rounding is
-    unacceptable. ``precision`` (total number of digits) and ``scale`` (digits
-    after the decimal point) are optional; when set they map to
-    ``NUMERIC(precision, scale)`` on SQL providers and are validated by Pydantic
-    (``max_digits``/``decimal_places``). When omitted, the value is
-    arbitrary-precision where the backend supports it. Values are string-encoded
-    in JSON/event payloads, so there is no float round-trip.
+    Use it for money and other values where binary floating-point rounding is not
+    acceptable. JSON and event payloads carry the value as a string, so it never
+    passes through a float.
+
+    SQL providers map ``precision`` and ``scale`` to ``NUMERIC(precision, scale)``,
+    and Pydantic checks them as ``max_digits`` and ``decimal_places``. Without them,
+    the value has arbitrary precision on a database that supports it.
+
+    Args:
+        min_value: The lowest value allowed.
+        max_value: The highest value allowed.
+        precision: The total number of digits.
+        scale: The number of digits after the decimal point.
+        **kwargs: Field options, as listed on ``FieldSpec``.
     """
     return FieldSpec(
         decimal.Decimal,
@@ -107,25 +120,35 @@ def Decimal(  # pyright: ignore[reportRedeclaration]
 
 
 def Boolean(**kwargs: Any) -> FieldSpec:  # pyright: ignore[reportRedeclaration]
-    """A boolean field."""
+    """Declare a boolean field.
+
+    Args:
+        **kwargs: Field options, as listed on ``FieldSpec``.
+    """
     return FieldSpec(bool, **kwargs)
 
 
 def Date(**kwargs: Any) -> FieldSpec:  # pyright: ignore[reportRedeclaration]
-    """A date field (``datetime.date``).
+    """Declare a ``datetime.date`` field.
 
-    Supports the ``auto_now`` / ``auto_now_add`` save-time stamps (see
-    [`DateTime`][protean.fields.simple.DateTime]).
+    It takes the ``auto_now`` and ``auto_now_add`` options, as on
+    [`DateTime`][protean.fields.simple.DateTime].
+
+    Args:
+        **kwargs: Field options, as listed on ``FieldSpec``.
     """
     return FieldSpec(datetime.date, **kwargs)
 
 
 def DateTime(**kwargs: Any) -> FieldSpec:  # pyright: ignore[reportRedeclaration]
-    """A datetime field (``datetime.datetime``).
+    """Declare a ``datetime.datetime`` field.
 
-    Pass ``auto_now=True`` to stamp the current UTC time on every save, or
-    ``auto_now_add=True`` to stamp it only on create (Django parity). The two
-    are mutually exclusive.
+    Pass ``auto_now=True`` to set the current UTC time on every save. Pass
+    ``auto_now_add=True`` to set it only on create. Both work as in Django, and a
+    field takes at most one of the two.
+
+    Args:
+        **kwargs: Field options, as listed on ``FieldSpec``.
     """
     return FieldSpec(datetime.datetime, **kwargs)
 
@@ -133,10 +156,12 @@ def DateTime(**kwargs: Any) -> FieldSpec:  # pyright: ignore[reportRedeclaration
 def Identifier(  # pyright: ignore[reportRedeclaration]
     identifier: bool = False, **kwargs: Any
 ) -> FieldSpec:
-    """A UUID-like string field.
+    """Declare a UUID-like string field.
 
-    When ``identifier=True``, marks this field as the entity's identity
-    and auto-generates a UUID if no default is provided.
+    Args:
+        identifier: Whether the field is the entity's identity. An identity field
+            with no default gets a generated UUID.
+        **kwargs: Field options, as listed on ``FieldSpec``.
     """
     kwargs["identifier"] = identifier
     return FieldSpec(str, field_kind="identifier", **kwargs)
@@ -150,19 +175,27 @@ def Auto(  # pyright: ignore[reportRedeclaration]
     identity_type: str | None = None,
     **kwargs: Any,
 ) -> FieldSpec:
-    """Auto-generated field for identifiers and auto-increment sequences.
+    """Declare an auto-generated field for an identity or an auto-increment sequence.
 
-    The ``increment`` flag is consumed by the memory adapter and DAO to
-    decide auto-increment behavior.  Set ``identifier=True`` to mark
-    this as the entity's identity field.
+    The field is never required.
+
+    Args:
+        increment: Whether the field holds an auto-increment integer. The memory
+            adapter and the DAO assign its value. Otherwise the field holds a string
+            identity.
+        identifier: Whether the field is the entity's identity.
+        identity_strategy: ``"uuid"`` or ``"function"``, in place of the domain's
+            ``identity_strategy`` setting.
+        identity_function: The function that generates the identity under the
+            ``"function"`` strategy.
+        identity_type: ``"string"``, ``"integer"`` or ``"uuid"``, in place of the
+            domain's ``identity_type`` setting.
+        **kwargs: Field options, as listed on ``FieldSpec``.
     """
     kwargs["required"] = False
     kwargs["identifier"] = identifier
-    # Auto-increment fields store integers; non-increment fields (UUID
-    # identity) store strings.
     python_type = int if increment else str
     spec = FieldSpec(python_type, field_kind="auto", **kwargs)
-    # Store auto-specific metadata as private attributes
     spec._increment = increment
     spec._identity_strategy = identity_strategy
     spec._identity_function = identity_function
@@ -176,20 +209,20 @@ def Status(  # pyright: ignore[reportRedeclaration]
     transitions: dict[Any, Any] | None = None,
     **kwargs: Any,
 ) -> FieldSpec:
-    """A status field constrained to an Enum's values, with optional transition rules.
+    """Declare a field that holds an Enum's value, with optional transition rules.
 
-    Valid values are the ``value`` attributes of the Enum's members. A
-    ``default`` may be given as an Enum member or as its value.
+    Valid values are the ``value`` attributes of the Enum's members. A ``default``
+    may be an Enum member or its value.
 
     Args:
         enum_cls: The Enum class whose member values the field accepts.
         transitions: A map from each state to the states it may change to.
-            When given, any change not in the map is rejected. A state that is
+            When it is given, the field rejects any change not in the map. A state that is
             not a key in the map is terminal: no change away from it is allowed.
-        **kwargs: The usual field constraints, passed to ``FieldSpec``.
+        **kwargs: Field options, as listed on ``FieldSpec``.
 
     Raises:
-        IncorrectUsageError: If ``enum_cls`` is not an Enum class.
+        IncorrectUsageError: ``enum_cls`` is not an Enum class.
 
     Example::
 
@@ -208,7 +241,6 @@ def Status(  # pyright: ignore[reportRedeclaration]
             "Status() requires an Enum class as the first argument"
         )
 
-    # Normalize default if it's an Enum member
     if "default" in kwargs and isinstance(kwargs["default"], _Enum):
         kwargs["default"] = kwargs["default"].value
 
@@ -228,28 +260,29 @@ def Custom(  # pyright: ignore[reportRedeclaration]
     serializers: Iterable[Any] = (),
     **constraints: Any,
 ) -> FieldSpec:
-    """A field over a custom Python type.
+    """Declare a field over a custom Python type.
 
-    Use this for a type Protean has no built-in factory for, when the field
-    still needs constraints, ``required``, a default, or adapter mapping.
+    Use it for a type with no built-in factory. It gives the field constraints,
+    ``required``, a default or an adapter mapping.
 
     Args:
         python_type: The field's Python type (any class).
         validators: The Pydantic validators that parse a raw value into an
-            instance. A class with no Pydantic schema of its own needs at least
-            a ``PlainValidator`` that builds the instance. An ``AfterValidator``
-            runs after that cast and receives the parsed instance.
-        serializers: The Pydantic serializers (for example ``PlainSerializer``)
-            that render an instance back to a plain value for ``model_dump``.
-            Persistence and event payloads use the value's ``to_dict()`` when it
-            has one, so implement ``to_dict()`` on the type for it to round-trip
-            through save, reload, and event replay.
-        **constraints: The usual field constraints (``required``, ``default``,
-            ``unique``, ``description``, ``min_value``/``max_value``, ...),
-            passed to ``FieldSpec``.
+            instance. Pydantic cannot parse a class that has no schema of its
+            own. Such a class needs at least a ``PlainValidator`` that builds the
+            instance. Without one, the class that declares the field fails at
+            creation. An ``AfterValidator`` runs after that cast and receives the
+            parsed instance.
+        serializers: The Pydantic serializers, such as ``PlainSerializer``, that
+            turn an instance into a plain value for ``model_dump``. Persistence and
+            event payloads use the value's ``to_dict()`` when it has one. Implement
+            ``to_dict()`` on the type so the value round-trips through save, reload
+            and event replay.
+        **constraints: Field options, as listed on ``FieldSpec``, except
+            ``choices``.
 
     Raises:
-        IncorrectUsageError: If ``choices`` is passed.
+        IncorrectUsageError: ``choices`` is passed.
 
     Example::
 
@@ -262,9 +295,8 @@ def Custom(  # pyright: ignore[reportRedeclaration]
             required=True,
         )
 
-    A custom type that needs no Protean machinery at all does not need this
-    factory: declare it as a raw ``Annotated[CustomType, Field(...)]`` and Pydantic
-    handles it directly (see the defining-fields guide).
+    A custom type that needs none of these options needs no factory. Declare it as
+    ``Annotated[CustomType, Field(...)]``, and Pydantic validates it directly.
     """
     if constraints.get("choices") is not None:
         raise IncorrectUsageError(
@@ -274,25 +306,18 @@ def Custom(  # pyright: ignore[reportRedeclaration]
             "closed vocabulary of primitive values."
         )
 
-    # The custom type's Pydantic metadata rides on the spec, not folded into
-    # ``python_type``. FieldSpec resolves type-specific constraints (max_length,
-    # decimal precision/scale) off ``python_type``, and an ``Annotated`` wrapper
-    # there hides the base type from those checks, silently dropping the
-    # constraint. ``resolve_type`` re-attaches the metadata when it builds the
-    # annotation. A bare arbitrary class has no Pydantic schema, so a field over a
-    # type Pydantic cannot resolve on its own will fail at class creation unless
-    # at least one validator is supplied, which is the documented contract.
+    # FieldSpec reads type-specific constraints such as ``max_length`` off
+    # ``python_type``. An ``Annotated`` wrapper there would hide the base type and
+    # drop the constraint, so the metadata stays off ``python_type``.
+    # ``resolve_type`` attaches the metadata when it builds the annotation.
     spec = FieldSpec(python_type, field_kind="custom", **constraints)
     spec._custom_metadata = (*validators, *serializers)
     return spec
 
 
-# ---------------------------------------------------------------------------
-# TYPE_CHECKING overrides — static type checkers see resolved Python types
-# instead of FieldSpec, matching what the mypy plugin does at analysis time.
-# This enables Pylance's dataclass_transform (from Pydantic's BaseModel) to
-# generate correct __init__ parameters for domain elements.
-# ---------------------------------------------------------------------------
+# Type checkers see each factory return the field's Python type, as the mypy plugin
+# does. Pylance's ``dataclass_transform`` then builds the right ``__init__``
+# parameters for domain elements.
 if TYPE_CHECKING:
 
     def String(  # type: ignore[misc]
@@ -300,21 +325,29 @@ if TYPE_CHECKING:
         min_length: int | None = None,
         sanitize: bool | None = None,
         **kwargs: Any,
-    ) -> str: ...
+    ) -> str:
+        """Declare a string field."""
+        ...
 
-    def Text(sanitize: bool | None = None, **kwargs: Any) -> str: ...  # type: ignore[misc]
+    def Text(sanitize: bool | None = None, **kwargs: Any) -> str:  # type: ignore[misc]
+        """Declare a string field with no length limit."""
+        ...
 
     def Integer(  # type: ignore[misc]
         min_value: int | None = None,
         max_value: int | None = None,
         **kwargs: Any,
-    ) -> int: ...
+    ) -> int:
+        """Declare an integer field."""
+        ...
 
     def Float(  # type: ignore[misc]
         min_value: float | None = None,
         max_value: float | None = None,
         **kwargs: Any,
-    ) -> float: ...
+    ) -> float:
+        """Declare a floating-point field."""
+        ...
 
     def Decimal(  # type: ignore[misc]
         min_value: decimal.Decimal | float | None = None,
@@ -322,15 +355,25 @@ if TYPE_CHECKING:
         precision: int | None = None,
         scale: int | None = None,
         **kwargs: Any,
-    ) -> decimal.Decimal: ...
+    ) -> decimal.Decimal:
+        """Declare an exact decimal field that holds a ``decimal.Decimal``."""
+        ...
 
-    def Boolean(**kwargs: Any) -> bool: ...  # type: ignore[misc]
+    def Boolean(**kwargs: Any) -> bool:  # type: ignore[misc]
+        """Declare a boolean field."""
+        ...
 
-    def Date(**kwargs: Any) -> datetime.date: ...  # type: ignore[misc]
+    def Date(**kwargs: Any) -> datetime.date:  # type: ignore[misc]
+        """Declare a ``datetime.date`` field."""
+        ...
 
-    def DateTime(**kwargs: Any) -> datetime.datetime: ...  # type: ignore[misc]
+    def DateTime(**kwargs: Any) -> datetime.datetime:  # type: ignore[misc]
+        """Declare a ``datetime.datetime`` field."""
+        ...
 
-    def Identifier(identifier: bool = False, **kwargs: Any) -> str: ...  # type: ignore[misc]
+    def Identifier(identifier: bool = False, **kwargs: Any) -> str:  # type: ignore[misc]
+        """Declare a UUID-like string field."""
+        ...
 
     def Auto(  # type: ignore[misc]
         increment: bool = False,
@@ -339,14 +382,18 @@ if TYPE_CHECKING:
         identity_function: str | Callable[..., Any] | None = None,
         identity_type: str | None = None,
         **kwargs: Any,
-    ) -> str: ...
+    ) -> str:
+        """Declare an auto-generated field for an identity or an auto-increment sequence."""
+        ...
 
     def Status(  # type: ignore[misc]
         enum_cls: type,
         *,
         transitions: dict[Any, Any] | None = None,
         **kwargs: Any,
-    ) -> str: ...
+    ) -> str:
+        """Declare a field that holds an Enum's value, with optional transition rules."""
+        ...
 
     def Custom(  # type: ignore[misc]
         python_type: type[_T],
@@ -354,4 +401,6 @@ if TYPE_CHECKING:
         validators: Iterable[Any] = (),
         serializers: Iterable[Any] = (),
         **constraints: Any,
-    ) -> _T: ...
+    ) -> _T:
+        """Declare a field over a custom Python type."""
+        ...

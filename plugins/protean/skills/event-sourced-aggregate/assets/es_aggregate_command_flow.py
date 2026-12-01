@@ -1,19 +1,4 @@
-"""
-Complete command flow with an event-sourced aggregate.
-
-This example demonstrates:
-- Full vertical slice: Command → CommandHandler → ES Aggregate → Event
-- Command classes with imperative naming (DepositMoney, WithdrawMoney)
-- Command handler loading aggregate via domain.repository_for() (auto-selects ES repo)
-- Aggregate business methods that mutate state and raise events
-- @apply methods for state reconstruction during event replay
-- Invariant enforcement on ES aggregates
-- Synchronous event processing configuration
-
-Domain: Bank account with deposit/withdraw operations
-    - Accounts are opened with an initial balance
-    - Money can be deposited or withdrawn
-    - Withdrawals are rejected if they exceed the balance
+"""Process commands against an event-sourced bank Account.
 
 Usage:
     from es_aggregate_command_flow import Account, OpenAccount, domain
@@ -28,18 +13,14 @@ from protean.core.aggregate import apply
 from protean.exceptions import ValidationError
 from protean.fields import Decimal, Identifier, String
 
-# Domain setup
 domain = Domain()
 domain.config["command_processing"] = "sync"
 domain.config["event_processing"] = "sync"
 
 
-# --- Events ---
-
-
 @domain.event(part_of="Account")
 class AccountOpened:
-    """Raised when a new account is opened."""
+    """An account was opened."""
 
     account_id: Identifier(required=True)
     owner_name: String(required=True)
@@ -48,7 +29,7 @@ class AccountOpened:
 
 @domain.event(part_of="Account")
 class MoneyDeposited:
-    """Raised when money is deposited into an account."""
+    """Money was deposited into an account."""
 
     account_id: Identifier(required=True)
     amount: Decimal(precision=19, scale=4, required=True)
@@ -56,18 +37,15 @@ class MoneyDeposited:
 
 @domain.event(part_of="Account")
 class MoneyWithdrawn:
-    """Raised when money is withdrawn from an account."""
+    """Money was withdrawn from an account."""
 
     account_id: Identifier(required=True)
     amount: Decimal(precision=19, scale=4, required=True)
 
 
-# --- Commands ---
-
-
 @domain.command(part_of="Account")
 class OpenAccount:
-    """Command to open a new bank account."""
+    """Open a bank account with an initial deposit."""
 
     account_id: Identifier(required=True)
     owner_name: String(required=True, max_length=100)
@@ -76,7 +54,7 @@ class OpenAccount:
 
 @domain.command(part_of="Account")
 class DepositMoney:
-    """Command to deposit money into an account."""
+    """Deposit money into an account."""
 
     account_id: Identifier(required=True)
     amount: Decimal(precision=19, scale=4, required=True)
@@ -84,43 +62,30 @@ class DepositMoney:
 
 @domain.command(part_of="Account")
 class WithdrawMoney:
-    """Command to withdraw money from an account."""
+    """Withdraw money from an account."""
 
     account_id: Identifier(required=True)
     amount: Decimal(precision=19, scale=4, required=True)
 
 
-# --- Aggregate ---
-
-
 @domain.aggregate(event_sourced=True)
 class Account:
-    """Event-sourced bank account aggregate.
-
-    Demonstrates the complete command flow pattern:
-    Command → Handler → Aggregate method → raise_() → @apply mutates state
-    """
+    """A customer's bank account that holds a balance of money."""
 
     account_id: Identifier(identifier=True)
     owner_name: String(required=True, max_length=100)
     balance: Decimal(precision=19, scale=4, default=0)
     status: String(max_length=20, default="ACTIVE")
 
-    # --- Invariant ---
-
     @invariant.post
     def balance_must_not_be_negative(self):
-        """Account balance cannot go below zero."""
         if self.balance < 0:
             raise ValidationError(
                 {"balance": [f"Insufficient funds: balance would be {self.balance}"]}
             )
 
-    # --- Factory classmethod ---
-
     @classmethod
     def open(cls, account_id, owner_name, initial_deposit):
-        """Open a new account with an initial deposit."""
         if initial_deposit <= 0:
             raise ValueError("Initial deposit must be positive")
         account = cls(
@@ -135,16 +100,12 @@ class Account:
         )
         return account
 
-    # --- Business methods (validate then raise; @apply handles state) ---
-
     def deposit(self, amount):
-        """Deposit money into the account."""
         if amount <= 0:
             raise ValueError("Deposit amount must be positive")
         self.raise_(MoneyDeposited(account_id=self.account_id, amount=amount))
 
     def withdraw(self, amount):
-        """Withdraw money from the account."""
         if amount <= 0:
             raise ValueError("Withdrawal amount must be positive")
         if amount > self.balance:
@@ -152,8 +113,6 @@ class Account:
                 f"Insufficient funds: balance={self.balance}, requested={amount}"
             )
         self.raise_(MoneyWithdrawn(account_id=self.account_id, amount=amount))
-
-    # --- @apply methods (for replaying events during state reconstruction) ---
 
     @apply
     def account_opened(self, event: AccountOpened):
@@ -171,18 +130,9 @@ class Account:
         self.balance -= event.amount
 
 
-# --- Command Handler ---
-
-
 @domain.command_handler(part_of=Account)
 class AccountCommandHandler:
-    """Handles account commands.
-
-    Each @handle method:
-    1. Loads or creates the aggregate
-    2. Invokes the appropriate business method
-    3. Persists via the repository (auto-selects ES repository)
-    """
+    """Handles the commands that target an Account."""
 
     @handle(OpenAccount)
     def handle_open_account(self, command: OpenAccount):
@@ -208,12 +158,10 @@ class AccountCommandHandler:
         repo.add(account)
 
 
-# Example usage
 if __name__ == "__main__":
     domain.init(traverse=False)
 
     with domain.domain_context():
-        # Open account via command
         domain.process(
             OpenAccount(
                 account_id="ACC-001",
@@ -222,13 +170,10 @@ if __name__ == "__main__":
             )
         )
 
-        # Deposit via command
         domain.process(DepositMoney(account_id="ACC-001", amount=250.00))
 
-        # Withdraw via command
         domain.process(WithdrawMoney(account_id="ACC-001", amount=100.00))
 
-        # Check final state
         repo = current_domain.repository_for(Account)
         account = repo.get("ACC-001")
         print(f"Account {account.account_id}")

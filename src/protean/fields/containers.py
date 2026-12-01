@@ -1,7 +1,4 @@
-"""Container field factory functions (List, Dict) returning FieldSpec instances.
-
-These work alongside the simple field factories in ``simple.py``.
-"""
+"""Factories for the ``List`` and ``Dict`` fields, each returning a ``FieldSpec``."""
 
 import types as _types
 import typing
@@ -12,40 +9,40 @@ from protean.exceptions import ValidationError
 from protean.fields.embedded import ValueObject as VODescriptor
 from protean.fields.spec import FieldSpec
 
-# Sentinel distinguishing "``pickled`` not passed" from an explicit
-# ``pickled=False``, so the deprecation warning fires on any explicit use.
+# Tells an omitted ``pickled`` from an explicit ``pickled=False``, so the deprecation
+# warning fires on any explicit use.
 _PICKLED_UNSET: Any = object()
 
 
 def List(  # pyright: ignore[reportRedeclaration]
     content_type: Any = None, pickled: Any = _PICKLED_UNSET, **kwargs: Any
 ) -> FieldSpec:
-    """A list field.
+    """Declare a list field.
 
-    ``content_type`` can be:
-    - A ``FieldSpec``: ``List(String(max_length=30))`` → ``list[str]``
-    - A ``ValueObject`` descriptor: ``List(content_type=ValueObject(Addr))`` → ``list[dict]``
-    - A plain type: ``List(int)`` → ``list[int]``
-    - ``None``: ``List()`` → ``list`` (untyped)
+    The field defaults to an empty list unless it is required or has a default.
 
-    The ``pickled`` flag is a dead legacy parameter: it is accepted but has no
-    effect on the resulting ``FieldSpec``. It is deprecated and will be removed
-    in v0.19.0. When passed, a ``_pickled_deprecated`` marker is left on the
-    returned spec so ``protean check`` can surface the usage statically (the
-    runtime warning below only fires once, at declaration time, and leaves no
-    trace the IR builder could read at check time).
+    Args:
+        content_type: The item type. ``List(String(max_length=30))`` gives
+            ``list[str]``, ``List(content_type=ValueObject(Addr))`` gives
+            ``list[dict]``, ``List(int)`` gives ``list[int]``, and ``List()`` gives
+            an untyped ``list``. A factory such as ``Integer`` works in place of
+            ``Integer()``.
+        pickled: Deprecated, with no effect, and due for removal in 0.19.0.
+            Passing it emits a deprecation warning. ``protean check`` reports it
+            too.
+        **kwargs: Field options, as listed on ``FieldSpec``.
+
+    Raises:
+        ValidationError: ``content_type`` is an ``Auto`` field.
     """
     if pickled is not _PICKLED_UNSET:
         warn_from_registry("list_pickled", "The `pickled` argument on `List`")
 
-    # If content_type is a FieldSpec factory function (e.g. ``Integer`` rather
-    # than ``Integer()``), call it to obtain a FieldSpec instance.
     if callable(content_type) and not isinstance(
         content_type, (type, FieldSpec, VODescriptor)
     ):
         content_type = content_type()
 
-    # Reject content types that don't make sense in a list (e.g. Auto)
     if isinstance(content_type, FieldSpec) and content_type.field_kind == "auto":
         raise ValidationError({"content_type": ["Content type not supported"]})
 
@@ -53,16 +50,13 @@ def List(  # pyright: ignore[reportRedeclaration]
 
     python_type = list[inner_type]  # type: ignore[valid-type]
 
-    # Lists default to empty list, not None
     if "default" not in kwargs and not kwargs.get("required", False):
-        kwargs["default"] = list  # Will become default_factory=list
+        kwargs["default"] = list
 
     spec = FieldSpec(python_type, content_type=content_type, **kwargs)
     if pickled is not _PICKLED_UNSET:
-        # Durable residue of the deprecated ``pickled=`` usage. The value still
-        # has no effect; this internal marker only lets the IR builder emit a
-        # ``DEPRECATED_FIELD`` diagnostic for it. Not part of FieldSpec's public
-        # behavior (it is absent unless ``pickled=`` was passed).
+        # The runtime warning fires once, at declaration. This marker lets the IR
+        # builder emit a ``DEPRECATED_FIELD`` diagnostic later.
         spec._pickled_deprecated = True
     return spec
 
@@ -70,8 +64,8 @@ def List(  # pyright: ignore[reportRedeclaration]
 def _list_element_type(content_type: Any) -> Any:
     """Return the element type ``List`` declares for ``content_type``."""
     if isinstance(content_type, FieldSpec):
-        # Use the resolved type to preserve Literal/choices constraints.
-        # Strip Optional wrapping since list elements don't need it.
+        # The resolved type keeps a ``choices`` Literal. A list item needs no
+        # Optional wrapper, so it is stripped.
         resolved = content_type.resolve_type()
         origin = typing.get_origin(resolved)
         if origin is _types.UnionType or origin is typing.Union:
@@ -79,8 +73,7 @@ def _list_element_type(content_type: Any) -> Any:
             return args[0] if args else content_type.python_type
         return resolved
     if isinstance(content_type, VODescriptor):
-        # ValueObject descriptors wrap a VO class; use the actual VO type
-        # so Pydantic accepts VO instances directly.
+        # The value object class itself lets Pydantic accept its instances.
         return content_type.value_object_cls
     if content_type is not None:
         return content_type
@@ -90,26 +83,29 @@ def _list_element_type(content_type: Any) -> Any:
 def Dict(  # pyright: ignore[reportRedeclaration]
     value_type: Any = None, **kwargs: Any
 ) -> FieldSpec:
-    """A dict/JSON field.
+    """Declare a dict or JSON field.
 
-    ``value_type`` types the dict's values; keys are always ``str``:
-    - ``None``: ``Dict()`` → ``dict | list`` (untyped JSON, unchanged behavior)
-    - A ``ValueObject`` descriptor: ``Dict(value_type=ValueObject(Addr))`` →
-      ``dict[str, Addr]``, a ``code → value object`` map that reconstructs and
-      validates each value.
+    The field defaults to an empty dict unless it is required or has a default.
 
-    Use the untyped ``Dict()`` for loose JSON of primitives; the typed form is
-    for value-object maps.
+    Args:
+        value_type: ``None`` gives an untyped ``dict | list`` that holds loose JSON
+            of primitives. A ``ValueObject`` descriptor, as in
+            ``Dict(value_type=ValueObject(Addr))``, gives ``dict[str, Addr]``: a
+            map from a string key to a value object, which builds and validates
+            each value.
+        **kwargs: Field options, as listed on ``FieldSpec``.
+
+    Raises:
+        ValidationError: ``value_type`` is neither ``None`` nor a ``ValueObject``
+            descriptor.
     """
-    # Dicts default to empty dict, not None
     if "default" not in kwargs and not kwargs.get("required", False):
-        kwargs["default"] = dict  # Will become default_factory=dict
+        kwargs["default"] = dict
 
-    # Untyped JSON column (objects OR arrays) — unchanged legacy behavior.
-    # ``dict | list`` is a ``types.UnionType`` accepted at runtime (FieldSpec
-    # guards every python_type use with ``isinstance(..., type)``), but the
-    # public ``FieldSpec.__init__`` still declares ``python_type: type``.
-    # Cast until that exported signature is widened to ``type | UnionType``.
+    # FieldSpec accepts the ``dict | list`` union at runtime, because it guards
+    # every use of ``python_type`` with ``isinstance(..., type)``. Its signature
+    # still declares ``python_type: type``, so the cast stays until the signature
+    # takes ``type | UnionType``.
     if value_type is None:
         return FieldSpec(cast(type, dict | list), **kwargs)
 
@@ -122,22 +118,24 @@ def Dict(  # pyright: ignore[reportRedeclaration]
             }
         )
 
-    # ValueObject descriptors wrap a VO class (or a forward-ref string); use the
-    # actual VO type so Pydantic accepts and reconstructs VO instances directly.
+    # With the value object class, or its forward-reference string, Pydantic
+    # accepts and builds the value object's instances.
     python_type = dict[str, value_type.value_object_cls]
 
     return FieldSpec(python_type, content_type=value_type, **kwargs)
 
 
-# ---------------------------------------------------------------------------
-# TYPE_CHECKING overrides
-# ---------------------------------------------------------------------------
+# Type checkers see each factory return the field's Python type, as in ``simple.py``.
 if TYPE_CHECKING:
 
     def List(  # type: ignore[misc]
         content_type: Any = None, pickled: bool = ..., **kwargs: Any
-    ) -> list[Any]: ...
+    ) -> list[Any]:
+        """Declare a list field."""
+        ...
 
     def Dict(  # type: ignore[misc]
         value_type: Any = None, **kwargs: Any
-    ) -> dict[str, Any]: ...
+    ) -> dict[str, Any]:
+        """Declare a dict or JSON field."""
+        ...

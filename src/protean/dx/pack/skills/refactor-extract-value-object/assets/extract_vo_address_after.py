@@ -1,11 +1,7 @@
-"""
-Customer aggregate with Address value object (after extraction).
+"""Share one Address value object between Customer and ShippingOrder.
 
-Changes from extract_vo_address_before.py:
-1. Extracted Address value object from the 5-field group
-2. Both Customer and ShippingOrder now use ValueObject(Address)
-3. Added format_oneline() behavior to Address
-4. Eliminated field duplication across aggregates
+Customer and ShippingOrder each hold one Address in place of five address fields.
+The version before extraction is in extract_vo_address_before.py.
 """
 
 from protean import Domain, invariant
@@ -16,7 +12,7 @@ domain = Domain()
 
 @domain.value_object
 class Address:
-    """Physical mailing address."""
+    """A physical mailing address."""
 
     street = String(required=True, max_length=200)
     city = String(required=True, max_length=100)
@@ -26,14 +22,12 @@ class Address:
 
     @invariant.post
     def zip_code_must_not_be_empty(self):
-        """Zip code is required for all addresses."""
         if self.zip_code is not None and len(self.zip_code.strip()) == 0:
             from protean.exceptions import ValidationError
 
             raise ValidationError({"zip_code": ["Zip code cannot be empty"]})
 
     def format_oneline(self) -> str:
-        """Format as a single-line address string."""
         return (
             f"{self.street}, {self.city}, {self.state} {self.zip_code}, {self.country}"
         )

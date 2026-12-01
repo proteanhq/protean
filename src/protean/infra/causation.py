@@ -2,12 +2,10 @@
 
 Every message carries its own ID (``headers.id``), the ID of the message that
 caused it (``causation_id``) and the ID shared by every message of one request
-(``correlation_id``). These functions read a store through its
-`EventStorePort` members and follow those IDs: up to the root
-(`trace_causation`), down to the effects (`trace_effects`), or across a whole
-correlation group (`build_causation_tree`).
-
-They scan ``$all`` and filter in memory, so they suit debugging and
+(``correlation_id``). `trace_causation` follows these IDs up to the root,
+`trace_effects` down to the effects, and `build_causation_tree` across a whole
+correlation group. Each function reads the store through its `EventStorePort`
+members. It scans ``$all`` and filters in memory, so it suits debugging and
 inspection.
 """
 
@@ -27,7 +25,7 @@ if TYPE_CHECKING:
 
 @dataclass
 class CausationNode:
-    """A node in the causation tree, representing a single message and its effects."""
+    """One message in a causation tree, with the messages it caused as ``children``."""
 
     message_id: str
     message_type: str
@@ -42,7 +40,6 @@ class CausationNode:
 
 
 def _extract_message_id(msg: Mapping[str, Any]) -> str | None:
-    """Extract the Protean message ID (headers.id) from a raw message dict."""
     metadata = msg.get("metadata")
     if not metadata or not isinstance(metadata, dict):
         return None
@@ -54,7 +51,6 @@ def _extract_message_id(msg: Mapping[str, Any]) -> str | None:
 
 
 def _extract_causation_id(msg: Mapping[str, Any]) -> str | None:
-    """Extract causation_id from a raw message dict."""
     metadata = msg.get("metadata")
     if not metadata or not isinstance(metadata, dict):
         return None
@@ -66,7 +62,6 @@ def _extract_causation_id(msg: Mapping[str, Any]) -> str | None:
 
 
 def _extract_correlation_id(msg: Mapping[str, Any]) -> str | None:
-    """Extract correlation_id from a raw message dict."""
     metadata = msg.get("metadata")
     if not metadata or not isinstance(metadata, dict):
         return None
@@ -92,7 +87,6 @@ def load_correlation_group(
 
 
 def _ids_from_message(message: Message) -> tuple[str | None, str | None]:
-    """Return the message's ``headers.id`` and ``correlation_id``."""
     mid = (
         message.metadata.headers.id
         if message.metadata and message.metadata.headers
@@ -112,7 +106,6 @@ def _scan_for_group(adapter: EventStorePort, message_id: str) -> list[RawMessage
     Raises:
         ValueError: No message in the store has that ID.
     """
-    # String ID: single pass to find the target and its group
     all_messages = adapter.get_all_messages(limit=1_000_000)
     target_correlation_id: str | None = None
     for m in all_messages:
@@ -131,19 +124,15 @@ def _scan_for_group(adapter: EventStorePort, message_id: str) -> list[RawMessage
 def _resolve_and_load_group(
     adapter: EventStorePort, message_id: str | Message
 ) -> tuple[str, list[RawMessage]]:
-    """Resolve a message identifier and load its full correlation group.
+    """Return the ID of ``message_id`` and the messages of its correlation group.
 
-    When ``message_id`` is a `Message`, the correlation ID is read
-    directly from metadata (no scan required).  When it is a ``str``, a
-    single pass over ``$all`` finds the message and its correlation group.
-
-    Returns:
-        Tuple of ``(resolved_message_id, correlation_group)``.
+    A `Message` with no ``correlation_id`` gets an empty group. A string ID
+    costs one scan of ``$all``.
 
     Raises:
         ValueError: ``message_id`` is a string that no message in the store
-            has, or a `Message` with no ``headers.id``. A `Message` the store
-            does not hold is not looked up and raises nothing.
+            has, or a `Message` with no ``headers.id``. The store lookup skips
+            a `Message`, so a `Message` the store does not hold raises nothing.
     """
     if isinstance(message_id, Message):
         mid, cid = _ids_from_message(message_id)
@@ -162,31 +151,25 @@ def trace_causation(
 ) -> list[Message]:
     """Return the causation chain from the root message down to ``message_id``.
 
-    Args:
-        adapter: The event store to read.
-        message_id: A Protean message ID string (``headers.id``) or
-            a `Message` object.
+    ``message_id`` is a message ID (``headers.id``) or a `Message`.
 
     Returns:
-        `Message` objects in causal order, root first and the given message
-        last. Empty when ``message_id`` is a `Message` the store does not
-        hold.
+        The messages from the root to the given message. Empty when
+        ``message_id`` is a `Message` the store does not hold.
 
     Raises:
         ValueError: ``message_id`` is a string that no message in the store
-            has, or a `Message` with no ``headers.id``. A `Message` the store
-            does not hold is not looked up and raises nothing.
+            has, or a `Message` with no ``headers.id``. The store lookup skips
+            a `Message`, so a `Message` the store does not hold raises nothing.
     """
     mid, group = _resolve_and_load_group(adapter, message_id)
 
-    # Build lookup: headers.id -> raw_message
     by_id: dict[str, RawMessage] = {}
     for m in group:
         hid = _extract_message_id(m)
         if hid:
             by_id[hid] = m
 
-    # Walk up from target to root
     chain: list[RawMessage] = []
     current_id: str | None = mid
     visited: set[str] = set()
@@ -199,7 +182,6 @@ def trace_causation(
         chain.append(raw_msg)
         current_id = _extract_causation_id(raw_msg)
 
-    # Reverse so root is first
     chain.reverse()
 
     return [Message.deserialize(m) for m in chain]
@@ -210,25 +192,21 @@ def trace_effects(
 ) -> list[Message]:
     """Return the messages caused by ``message_id``.
 
-    Args:
-        adapter: The event store to read.
-        message_id: A Protean message ID string (``headers.id``) or
-            a `Message` object.
-        recursive: If ``True`` (default), return the full subtree of
-            effects.  If ``False``, return only direct children.
+    ``message_id`` is a message ID (``headers.id``) or a `Message`. With
+    ``recursive`` set to ``False``, returns only the direct children. Otherwise
+    returns every descendant.
 
     Returns:
-        `Message` objects caused by the given message, ordered by
-        ``global_position``. The given message itself is not included.
+        The caused messages in ``global_position`` order, without the given
+        message.
 
     Raises:
         ValueError: ``message_id`` is a string that no message in the store
-            has, or a `Message` with no ``headers.id``. A `Message` the store
-            does not hold is not looked up and raises nothing.
+            has, or a `Message` with no ``headers.id``. The store lookup skips
+            a `Message`, so a `Message` the store does not hold raises nothing.
     """
     mid, group = _resolve_and_load_group(adapter, message_id)
 
-    # Build children lookup: causation_id -> [raw_messages]
     children: dict[str, list[RawMessage]] = defaultdict(list)
     for m in group:
         cid = _extract_causation_id(m)
@@ -240,7 +218,6 @@ def trace_effects(
         direct.sort(key=lambda m: m.get("global_position", 0))
         return [Message.deserialize(m) for m in direct]
 
-    # BFS for full subtree
     result: list[RawMessage] = []
     queue: deque[str] = deque([mid])
     visited: set[str] = {mid}
@@ -261,17 +238,10 @@ def trace_effects(
 def build_causation_tree(
     adapter: EventStorePort, correlation_id: str
 ) -> CausationNode | None:
-    """Build a full causation tree for a correlation ID.
-
-    Returns the root node of the tree with children recursively populated.
-
-    Args:
-        adapter: The event store to read.
-        correlation_id: The correlation ID to trace.
+    """Return the causation tree of the messages that share ``correlation_id``.
 
     Returns:
-        Root [`CausationNode`][protean.infra.causation.CausationNode] with
-        children, or ``None`` if no messages found.
+        The root node, or ``None`` when no message has ``correlation_id``.
     """
     return build_tree_from_group(load_correlation_group(adapter, correlation_id))
 
@@ -327,7 +297,6 @@ def _index_group(
         else:
             roots.append(m)
 
-    # Sort children by global_position for deterministic ordering
     for children in children_map.values():
         children.sort(key=lambda m: m.get("global_position", 0))
 
@@ -339,11 +308,11 @@ def _pick_roots(
     by_id: dict[str, Mapping[str, Any]],
     roots: list[Mapping[str, Any]],
 ) -> list[Mapping[str, Any]]:
-    """Return the root candidates of the causation tree, sorted by
-    ``global_position``. The list is never empty for a non-empty group."""
+    """Return the root candidates of the causation tree in ``global_position`` order.
+
+    The list is never empty for a non-empty group.
+    """
     if not roots:
-        # All messages have causation_id set: pick the one whose
-        # causation_id points outside the group
         root_candidates = [m for m in group if _extract_causation_id(m) not in by_id]
         roots = root_candidates if root_candidates else [group[0]]
 
@@ -356,10 +325,6 @@ def _dict_or_empty(value: Any) -> dict[str, Any]:
 
 
 def _time_str(time_val: Any) -> str | None:
-    """Return ``time_val.isoformat()`` when it has that method, else ``str(time_val)``.
-
-    Returns ``None`` when ``time_val`` is empty.
-    """
     if not time_val:
         return None
     if hasattr(time_val, "isoformat"):

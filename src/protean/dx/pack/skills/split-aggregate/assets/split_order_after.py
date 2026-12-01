@@ -1,32 +1,11 @@
-"""
-Order split into Order and Shipment, after the refactor.
-
-The fulfilment concern moved out of Order into its own Shipment aggregate. Each
-cluster now holds fewer child entities than the default `aggregate_size_limit`
-allows, so `check` no longer reports AGGREGATE_TOO_LARGE.
-
-Shipment links back to Order by identity: it holds the order's id in a plain
-`Identifier` field. Reaching across to the `Order` root with a `Reference` field
-is what `check` reports as CROSS_AGGREGATE_REFERENCE; the identity link is the
-shape that avoids it. Here that field is also Shipment's own identity, so an
-order has one shipment and a redelivered OrderPlaced cannot open a second one.
-
-Order and Shipment stay decoupled through a domain event. Order raises
-OrderPlaced when it is placed. An event handler in Order's own cluster reacts to
-that event and issues a StartShipment command, and Shipment's command handler
-creates the shipment. Order never holds a handle to Shipment; it only emits the
-fact that it was placed.
-
-Processing is synchronous, so one PlaceOrder command runs the whole hop
-in-process, with no broker and no server. A deployed domain leaves both
-asynchronous and lets the server drive the step.
+"""Split Order into Order and Shipment, linked by identity and an event.
 
 Usage:
     from split_order_after import PlaceOrder, domain
 
     domain.init(traverse=False)
     with domain.domain_context():
-        # Places the order, which starts its shipment by identity.
+        # Places the order, which starts its shipment.
         domain.process(
             PlaceOrder(order_id="ORD-001", customer_id="CUST-1", total=100.0)
         )
@@ -48,18 +27,16 @@ from protean.fields import (
 
 domain = Domain(__file__, "ecommerce")
 
-# Run the hop in-process: OrderPlaced reaches the event handler as soon as the
-# order is saved, and StartShipment reaches its handler as soon as it is issued.
+# Both run in-process, as in a test. OrderPlaced reaches the event handler when the
+# order's unit of work commits. StartShipment reaches its handler as soon as it is
+# issued. In production, the server processes both asynchronously.
 domain.config["event_processing"] = "sync"
 domain.config["command_processing"] = "sync"
 
 
-# --- Commands ---
-
-
 @domain.command(part_of="Order")
 class PlaceOrder:
-    """Place an order. The caller chooses the order id."""
+    """A request to place an order under an id the caller chooses."""
 
     order_id: Identifier(required=True)
     customer_id: Identifier(required=True)
@@ -68,12 +45,9 @@ class PlaceOrder:
 
 @domain.command(part_of="Shipment")
 class StartShipment:
-    """Start the shipment for a placed order, by the order's identity."""
+    """A request to start the shipment for a placed order."""
 
     order_id: Identifier(required=True)
-
-
-# --- Events ---
 
 
 @domain.event(part_of="Order")
@@ -85,12 +59,9 @@ class OrderPlaced:
     total: Decimal(precision=19, scale=4, required=True)
 
 
-# --- Order aggregate (order concern only) ---
-
-
 @domain.aggregate
 class Order:
-    """The order, with the fulfilment concern removed."""
+    """A customer's purchase."""
 
     customer_id: Identifier(required=True)
     total: Decimal(precision=19, scale=4, default=0)
@@ -102,7 +73,6 @@ class Order:
 
     @classmethod
     def place(cls, order_id: str, customer_id: str, total: D) -> "Order":
-        """Place an order and report it with OrderPlaced."""
         order = cls(id=order_id, customer_id=customer_id, total=total, status="placed")
         order.raise_(
             OrderPlaced(order_id=order.id, customer_id=customer_id, total=total)
@@ -111,7 +81,6 @@ class Order:
 
     @invariant.post
     def total_must_not_be_negative(self) -> None:
-        """An order's total cannot be negative."""
         if self.total < 0:
             raise ValidationError({"total": ["Order total cannot be negative"]})
 
@@ -140,26 +109,11 @@ class GiftWrap:
     style: String(required=True, max_length=50)
 
 
-# --- Shipment aggregate (the fulfilment concern, extracted) ---
-
-
 @domain.aggregate
 class Shipment:
-    """The shipment for an order.
+    """The delivery of one order.
 
-    `order_id` is the identity link back to Order: the order's id held in a
-    plain field. A `Reference` to the Order root here is what trips
-    CROSS_AGGREGATE_REFERENCE.
-
-    It is also the shipment's own identity. This example gives an order one
-    shipment, so the order's id identifies the shipment too, and a second
-    shipment for the same order cannot be stored. That matters because events
-    are delivered at least once: without a deterministic id, a redelivered
-    OrderPlaced would insert a second shipment under a fresh auto-generated id.
-    A domain that ships one order in several parcels would give Shipment its own
-    id instead. The handler guard below reads a shipment by `order_id` because
-    `order_id` is the identity here, so that domain would have to guard on a
-    deterministic shipment id carried on the command.
+    The shipment's identity is its order's `order_id`. An order has one shipment.
     """
 
     order_id: Identifier(identifier=True)
@@ -171,17 +125,10 @@ class Shipment:
 
     @classmethod
     def start(cls, order_id: str) -> "Shipment":
-        """Start a shipment for a placed order."""
         return cls(order_id=order_id, status="pending")
 
     @invariant.post
     def cannot_be_delivered_before_it_is_packed(self) -> None:
-        """Nothing can be out for delivery before it has been packed.
-
-        This rule spans two of the extracted entities, which is the argument for
-        making fulfilment its own aggregate: they have to stay correct together,
-        in one transaction.
-        """
         if self.delivery_attempts and not self.packages:
             raise ValidationError(
                 {
@@ -215,12 +162,9 @@ class DeliveryAttempt:
     outcome: String(required=True, max_length=50)
 
 
-# --- Command handlers (the write path for each aggregate) ---
-
-
 @domain.command_handler(part_of=Order)
 class OrderCommandHandler:
-    """The write path for Order."""
+    """Handles the commands that change an Order."""
 
     @handle(PlaceOrder)
     def place_order(self, command: PlaceOrder) -> None:
@@ -230,7 +174,7 @@ class OrderCommandHandler:
 
 @domain.command_handler(part_of=Shipment)
 class ShipmentCommandHandler:
-    """The write path for Shipment."""
+    """Handles the commands that change a Shipment."""
 
     @handle(StartShipment)
     def start_shipment(self, command: StartShipment) -> None:
@@ -246,19 +190,9 @@ class ShipmentCommandHandler:
             return
 
 
-# --- The cross-aggregate link: a domain event, not a reference ---
-
-
 @domain.event_handler(part_of=Order)
 class ShipmentInitiation:
-    """React to Order's own OrderPlaced event and start its shipment.
-
-    The handler sits in Order's cluster, because it reacts to Order's own event
-    (a handler that reacts to another cluster's event is what `check` reports as
-    EVENT_HANDLER_FOREIGN_EVENT). It hands off to Shipment by issuing a command,
-    so Order and Shipment stay linked by identity and by this event, never by a
-    direct object reference.
-    """
+    """Asks Shipment to start a shipment for each placed order."""
 
     @handle(OrderPlaced)
     def on_order_placed(self, event: OrderPlaced) -> None:

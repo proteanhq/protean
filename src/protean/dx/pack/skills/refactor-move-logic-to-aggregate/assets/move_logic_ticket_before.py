@@ -1,11 +1,8 @@
-"""
-Ticket system with logic leaked into handlers (before refactoring).
+"""Keep the Ticket rules in the command handler, before the move into the aggregate.
 
-Anti-patterns present:
-- Handler validates state transitions
-- Handler sets fields directly on aggregate
-- Handler calculates derived values
-- Aggregate is anemic (no methods, no invariants)
+The handler checks the state, sets the fields and computes the new priority. Ticket is
+an anemic aggregate: it holds data and no behaviour. move_logic_ticket_after.py shows
+the move.
 """
 
 from datetime import UTC, datetime
@@ -18,7 +15,7 @@ domain = Domain()
 
 @domain.aggregate
 class Ticket:
-    """Anemic aggregate: just a data container."""
+    """A support request."""
 
     title = String(required=True, max_length=200)
     description = String(max_length=2000)
@@ -50,14 +47,11 @@ class EscalateTicket:
 class TicketCommandHandler:
     @handle(AssignTicket)
     def assign_ticket(self, command: AssignTicket) -> None:
-        """Fat handler: validates + mutates directly."""
         ticket = domain.repository_for(Ticket).get(command.ticket_id)
 
-        # Logic leak: state guard in handler
         if ticket.status == "CLOSED":
             raise ValueError("Cannot assign a closed ticket")
 
-        # Logic leak: direct field mutation
         ticket.assignee_id = command.assignee_id
         ticket.status = "ASSIGNED"
 
@@ -65,16 +59,13 @@ class TicketCommandHandler:
 
     @handle(CloseTicket)
     def close_ticket(self, command: CloseTicket) -> None:
-        """Fat handler: multiple validations + mutations."""
         ticket = domain.repository_for(Ticket).get(command.ticket_id)
 
-        # Logic leak: state guard in handler
         if ticket.status == "CLOSED":
             raise ValueError("Already closed")
         if ticket.status == "OPEN":
             raise ValueError("Must be assigned before closing")
 
-        # Logic leak: multiple field mutations
         ticket.status = "CLOSED"
         ticket.resolution = command.resolution
         ticket.closed_at = datetime.now(UTC)
@@ -83,14 +74,11 @@ class TicketCommandHandler:
 
     @handle(EscalateTicket)
     def escalate_ticket(self, command: EscalateTicket) -> None:
-        """Fat handler: calculation in handler."""
         ticket = domain.repository_for(Ticket).get(command.ticket_id)
 
-        # Logic leak: business rule in handler
         if ticket.priority >= 5:
             raise ValueError("Already at maximum priority")
 
-        # Logic leak: calculation
         ticket.priority = min(ticket.priority + 1, 5)
 
         domain.repository_for(Ticket).add(ticket)

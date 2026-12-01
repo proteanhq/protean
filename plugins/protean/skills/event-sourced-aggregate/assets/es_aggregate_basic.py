@@ -1,18 +1,4 @@
-"""
-Basic event-sourced aggregate with the @apply pattern.
-
-This example demonstrates:
-- Enabling event sourcing with `event_sourced=True`
-- The `@apply` decorator for event replay/reconstruction
-- Factory classmethod pattern for aggregate creation
-- Business methods that mutate state AND raise events
-- State reconstruction via `from_events()`
-- Version tracking across events
-
-Domain: User registration lifecycle
-    - Users are registered (initial creation event)
-    - Users can be activated or deactivated
-    - All state changes are captured as events
+"""Model a user account as an event-sourced aggregate.
 
 Usage:
     from es_aggregate_basic import User, domain
@@ -27,16 +13,12 @@ from protean import Domain
 from protean.core.aggregate import apply
 from protean.fields import Identifier, String
 
-# Domain setup
 domain = Domain()
-
-
-# --- Events ---
 
 
 @domain.event(part_of="User")
 class UserRegistered:
-    """Raised when a new user is registered in the system."""
+    """A user was registered."""
 
     user_id: Identifier(required=True)
     name: String(required=True, max_length=100)
@@ -45,14 +27,14 @@ class UserRegistered:
 
 @domain.event(part_of="User")
 class UserActivated:
-    """Raised when a user account is activated."""
+    """A user account was activated."""
 
     user_id: Identifier(required=True)
 
 
 @domain.event(part_of="User")
 class UserDeactivated:
-    """Raised when a user account is deactivated."""
+    """A user account was deactivated."""
 
     user_id: Identifier(required=True)
     reason: String(max_length=500)
@@ -60,22 +42,15 @@ class UserDeactivated:
 
 @domain.event(part_of="User")
 class UserNameChanged:
-    """Raised when a user changes their name."""
+    """A user changed their name."""
 
     user_id: Identifier(required=True)
     name: String(required=True, max_length=100)
 
 
-# --- Aggregate ---
-
-
 @domain.aggregate(event_sourced=True)
 class User:
-    """Event-sourced user aggregate.
-
-    Business methods validate and raise events via raise_().
-    @apply methods handle all state mutations (called automatically by raise_()).
-    """
+    """A person with an account in the system."""
 
     user_id: Identifier(identifier=True)
     name: String(required=True, max_length=100)
@@ -86,40 +61,26 @@ class User:
         default="INACTIVE",
     )
 
-    # --- Factory classmethod ---
-
     @classmethod
     def register(cls, user_id, name, email):
-        """Create a new user and raise the registration event.
-
-        Factory classmethods ensure the creation event is always
-        the first event in the aggregate's stream.
-        """
         user = cls(user_id=user_id, name=name, email=email)
         user.raise_(UserRegistered(user_id=user_id, name=name, email=email))
         return user
 
-    # --- Business methods (validate then raise; @apply handles state) ---
-
     def activate(self):
-        """Activate the user account."""
         if self.status == "ACTIVE":
             raise ValueError("User is already active")
         self.raise_(UserActivated(user_id=self.user_id))
 
     def deactivate(self, reason=""):
-        """Deactivate the user account."""
         if self.status == "DEACTIVATED":
             raise ValueError("User is already deactivated")
         self.raise_(UserDeactivated(user_id=self.user_id, reason=reason))
 
     def change_name(self, new_name):
-        """Change the user's name."""
         if not new_name or not new_name.strip():
             raise ValueError("Name cannot be empty")
         self.raise_(UserNameChanged(user_id=self.user_id, name=new_name))
-
-    # --- @apply methods (for replaying events during state reconstruction) ---
 
     @apply
     def registered(self, event: UserRegistered):
@@ -141,27 +102,22 @@ class User:
         self.name = event.name
 
 
-# Example usage
 if __name__ == "__main__":
     domain.init(traverse=False)
 
     with domain.domain_context():
-        # Create a new user via factory classmethod
         user = User.register(
             user_id="U-001", name="Alice Smith", email="alice@example.com"
         )
         print(f"Created: {user.name}, status={user.status}")
         print(f"Events so far: {len(user._events)}")
 
-        # Activate the user
         user.activate()
         print(f"After activate: status={user.status}")
 
-        # Change name
         user.change_name("Alice Johnson")
         print(f"After name change: name={user.name}")
 
-        # Reconstruct from events
         reconstructed = User.from_events(user._events)
         print(
             f"\nReconstructed: name={reconstructed.name}, status={reconstructed.status}"

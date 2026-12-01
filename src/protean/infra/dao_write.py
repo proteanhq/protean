@@ -1,40 +1,34 @@
-"""The write path of the `DAO` service.
+"""Write operations of the `DAO` service.
 
-Each function that reads or writes storage, or reads the `DAO`'s entity
-class, takes the `DAO` as its first argument. A function that writes rows
-does so in the session `DAO.session_scope` picks. The helpers that work only
-on an entity, a model object or an entity class take those and no `DAO`.
-The path keeps these guarantees:
+The write operations keep these guarantees:
 
-- Optimistic concurrency. A save of a persisted aggregate passes the
-  aggregate's current ``_version`` to the adapter's ``update`` as the
-  expected version. The adapter raises `ExpectedVersionError` when the
-  stored version differs. Under a Unit of Work, the adapter can instead
-  raise it when the session flushes or commits. A save that fails
-  puts a persisted aggregate's ``_version`` back; a failed first save leaves
-  it advanced. When the error comes from a flush or the commit instead, the
-  Unit of Work's rollback puts the version back on a provider that undoes
-  the write. ``_next_version`` advances
-  once the write commits: at once for a standalone save, and on commit
-  inside a Unit of Work.
-- Unit of Work. Inside a Unit of Work a write commits when the Unit of Work
-  does, unless the write runs through the `DAO` that `DAO.outside_uow`
-  returns. While
-  a Unit of Work is active, a saved or created aggregate enters its
-  identity map as saved. A pending ``Auto(increment=True)``
-  key is flushed and copied back onto the entity before the save returns.
-- Pre-persist hooks. ``auto_now`` and ``auto_now_add`` stamping runs first,
-  then the domain's aggregate enrichers, which skip the framework's internal
-  aggregates. ``apply_hooks=False`` skips both. On an aggregate, a hook that
-  raises, or breaks an invariant, has its writes undone and aborts the save.
+- Optimistic concurrency. A save of a persisted aggregate passes the aggregate's
+  current ``_version`` to the adapter's ``update`` as the expected version. The
+  adapter raises `ExpectedVersionError` when the stored version differs. Under a
+  Unit of Work, the adapter can raise it when the session flushes or commits
+  instead. A failed save puts a persisted aggregate's ``_version`` back. A
+  failed first save leaves it advanced. When the error comes from a flush or the
+  commit, the Unit of Work's rollback puts the version back on a provider that
+  undoes the write. ``_next_version`` advances once the write commits: at once
+  for a standalone save, and on commit inside a Unit of Work.
+- Unit of Work. Inside a Unit of Work, a write commits when the Unit of Work
+  does, unless the write runs through the `DAO` that `DAO.outside_uow` returns.
+  While a Unit of Work is active, a saved or created aggregate enters its
+  identity map as saved. A pending ``Auto(increment=True)`` key is flushed and
+  copied back onto the entity before the save returns.
+- Pre-persist hooks. The save stamps ``auto_now`` and ``auto_now_add`` fields
+  first, then runs the domain's aggregate enrichers. The enrichers skip the
+  framework's internal aggregates. ``apply_hooks=False`` skips both. When a
+  hook on an aggregate raises or breaks an invariant, the save undoes the
+  hook's writes and aborts.
   The ``ValidationError`` names the hook in ``location``, unless the hook
   raised one that already has a ``location``. Inside a caller's own
-  ``atomic_change`` block, only a raising hook is undone, and the caller's
-  block checks the invariants when it exits. A projection, or an entity
+  ``atomic_change`` block, only a raising hook is undone. The caller's block
+  checks the invariants when it exits. A projection, or an entity
   saved on its own, gets no undo and no ``location``.
 - Uniqueness. A create, through ``create`` or a ``save`` of a new entity,
-  checks every unique field that holds a value; a field that is ``None`` or
-  empty is skipped. A ``save`` of a persisted entity checks none. A
+  checks every unique field that holds a value. It skips a field that is
+  ``None`` or empty. A ``save`` of a persisted entity checks none. A
   ``save_if_absent`` of a persisted entity checks the keys of the unique
   indexes. The deprecated ``update`` checks the unique fields and leaves
   out the entity's own identifier.
@@ -73,11 +67,6 @@ logger = logging.getLogger("protean.infra.dao")
 def _lifecycle_timestamp_fields(
     entity_obj: Any, *, is_create: bool
 ) -> dict[str, Field]:
-    """Return the ``auto_now`` / ``auto_now_add`` fields this save stamps.
-
-    Django-parity semantics: ``auto_now`` fields are stamped on every save;
-    ``auto_now_add`` fields only on the initial (create) save.
-    """
     return {
         name: field_obj
         for name, field_obj in fields(entity_obj).items()
@@ -89,13 +78,12 @@ def _lifecycle_timestamp_fields(
 def _stamp_lifecycle_timestamps(entity_obj: Any, to_stamp: dict[str, Field]) -> None:
     """Set each DateTime/Date field in ``to_stamp`` to the current time.
 
-    A single ``now``, read from the domain's injectable clock (so frozen-clock
-    tests apply), is shared across all stamped fields on this entity.
+    All the fields get one ``now`` from the domain's clock. A test that freezes
+    the clock controls the value.
     """
     now = _domain_now()
     for name, field_obj in to_stamp.items():
-        # ``_python_type`` may be Optional-wrapped (auto_now fields are not
-        # required); unwrap to the underlying date/datetime to pick the value.
+        # An ``auto_now`` field is optional, so ``_python_type`` can be an ``Optional``.
         base_type: Any = getattr(field_obj, "_python_type", None)
         base_type = next(
             (a for a in get_args(base_type) if a is not type(None)), base_type
@@ -137,8 +125,10 @@ def _pre_persist_hook(
 
 
 def _unique_key_indexes(entity_cls: type[BaseEntity | BaseProjection]) -> list[Index]:
-    """``entity_cls``'s ``Index`` declarations with ``unique=True`` and no
-    ``where`` predicate. Their fields make up the entity's unique keys."""
+    """Return the unique ``Index`` declarations of ``entity_cls`` with no ``where``.
+
+    Their fields make up the entity's unique keys.
+    """
     return [
         index
         for index in getattr(entity_cls.meta_, "indexes", ()) or ()
@@ -149,11 +139,6 @@ def _unique_key_indexes(entity_cls: type[BaseEntity | BaseProjection]) -> list[I
 def _stored_value(
     database_model_cls: type[DatabaseModelPort], model_obj: Any, name: str
 ) -> Any:
-    """The value ``model_obj`` stores under ``name``.
-
-    Reads it through the model class's ``_get_value()`` when the model defines
-    one, and reads an attribute otherwise.
-    """
     # ``_get_value`` is not a ``DatabaseModelPort`` member, but every
     # ``BaseDatabaseModel`` has it and adapters override it for dict records.
     get_value = getattr(database_model_cls, "_get_value", None)
@@ -168,8 +153,10 @@ def _key_values(
     model_obj: Any,
     index: Index,
 ) -> dict[str, Any] | None:
-    """``model_obj``'s values for ``index``'s fields, keyed by the name each
-    field is stored under, or ``None`` when any value is ``None``."""
+    """Return ``model_obj``'s values for ``index``'s fields, keyed by stored name.
+
+    Returns ``None`` when any value is ``None``.
+    """
     entity_fields = fields(entity_cls)
     values = {}
     for name in index.fields:
@@ -188,12 +175,12 @@ def _unique_key_criteria(
     database_model_cls: type[DatabaseModelPort],
     model_obj: Any,
 ) -> Q | None:
-    """Match the other rows that share a unique key with ``model_obj``.
+    """Return criteria matching other rows that share a unique key with ``model_obj``.
 
-    A unique key is the values of the fields of one of
-    :func:`_unique_key_indexes`. A key with a ``None`` among its values is
-    left out, and the result is ``None`` when no key is left. The row stored
-    under ``model_obj``'s own identifier never matches.
+    A unique key is the values of the fields of one unique index with no
+    ``where`` predicate. A key with a ``None`` value is left out, and the result
+    is ``None`` when no key is left. The row stored under ``model_obj``'s own
+    identifier never matches.
     """
     groups = [
         Q(**values)
@@ -221,31 +208,16 @@ def _log_save_failure(exc: Exception) -> None:
 
 
 class _UniqueKeyTaken(Exception):
-    """An ``InsertIfAbsentPort`` member wrote nothing, because another row
-    holds a unique key of the entity being saved."""
+    """Raised when an ``InsertIfAbsentPort`` write finds a unique key taken."""
 
 
 def _is_pending_auto_field(entity_obj: Any, field_name: str, field_obj: Any) -> bool:
-    """True if ``field_obj`` is an ``Auto(increment=True)`` field whose value
-    on ``entity_obj`` has not been generated yet (still ``None``).
-
-    A caller-supplied value is thus never treated as pending, so it is
-    neither flushed-for nor overwritten during reflection.
-    """
     return getattr(field_obj, "increment", False) and (
         getattr(entity_obj, field_name) is None
     )
 
 
 def _has_pending_auto_field(entity_obj: Any) -> bool:
-    """Return True if the entity has any ``Auto(increment=True)`` field still
-    awaiting a store-generated value.
-
-    Used to decide whether a pre-reflection flush is worth its cost: a
-    relational adapter assigns such a value only when the INSERT is flushed.
-    Entities identified by a client-supplied value (e.g. the common
-    UUID/string identifier) have no pending auto field and skip the flush.
-    """
     return any(
         _is_pending_auto_field(entity_obj, field_name, field_obj)
         for field_name, field_obj in declared_fields(entity_obj).items()
@@ -253,14 +225,11 @@ def _has_pending_auto_field(entity_obj: Any) -> bool:
 
 
 def _reflect_auto_fields(entity_obj: Any, model_obj: Any) -> None:
-    """Copy store-generated auto-increment values back onto the entity.
+    """Copy store-generated ``Auto(increment=True)`` values onto ``entity_obj``.
 
-    An ``Auto(increment=True)`` field's value is produced by the
-    persistence store during the create, not by the entity. After the
-    record is created, reflect that value back onto the in-memory instance
-    so the caller holds the same identity that was persisted. Only fields
-    still unset on the entity are updated, so a caller-supplied value is
-    never overwritten.
+    The store produces such a value during the create. The copy gives the
+    caller the persisted identity. Only fields still unset on the entity change,
+    so a caller-supplied value is never overwritten.
     """
     for field_name, field_obj in declared_fields(entity_obj).items():
         if _is_pending_auto_field(entity_obj, field_name, field_obj):
@@ -280,24 +249,18 @@ def _reflect_auto_fields(entity_obj: Any, model_obj: Any) -> None:
 
 
 def create(dao: DAO, /, *args: Any, **kwargs: Any) -> BaseEntity:
-    """Build an entity from ``args`` and ``kwargs``, check its unique fields
-    and write it as a new row."""
+    """Build an entity from the arguments, check its unique fields and insert it."""
     logger.debug(f"Creating new `{dao.entity_cls.__name__}` object using data {kwargs}")
 
     try:
-        # Build the entity from input arguments
-        # Raises validation errors, if any, at this point
         entity_obj = dao.entity_cls(*args, **kwargs)
 
-        # Check unique fields, write the row and reflect auto-increment
-        # values. Raises validation errors if unique constraints are violated.
         _write_insert(dao, entity_obj, if_absent=False)
 
-        # Set Entity status to saved to let everybody know it has been persisted
         entity_obj.state_.mark_saved()
 
-        # Track aggregate at the UoW level, to be able to perform actions on UoW commit,
-        #   like persisting events raised by the aggregate.
+        # The Unit of Work tracks the aggregate, so its commit can persist the
+        # events the aggregate raised.
         if current_uow and entity_obj.element_type == DomainObjects.AGGREGATE:
             current_uow._add_to_identity_map(entity_obj, saved=True)
 
@@ -310,28 +273,29 @@ def create(dao: DAO, /, *args: Any, **kwargs: Any) -> BaseEntity:
 
 
 def _validate_and_update_version(entity_obj: Any) -> int | None:
-    """Compute the expected version and advance the entity's version.
+    """Advance ``_version`` and return the version the adapter's ``update()`` expects.
 
-    Returns the expected version that the persistence store must match
-    atomically during the adapter's subsequent ``update()`` call, or ``None``
-    for new (unpersisted) entities.
+    The store must match the expected version atomically in that call. The
+    expected version is ``None`` for an entity that is not persisted.
     """
     expected_version: int | None = None
 
     if entity_obj.state_.is_persisted:
         expected_version = entity_obj._version
 
-    # Advance to the next version: the model built from this entity
-    # carries it for the write. ``_next_version`` moves on only once the
-    # write is committed (see ``_save`` and ``UnitOfWork.commit``).
+    # The model built from this entity carries the new version into the write.
+    # ``_next_version`` advances only after the write commits, in ``_save`` or in
+    # ``UnitOfWork.commit``.
     entity_obj._version = entity_obj._next_version
 
     return expected_version
 
 
 def apply_pre_persist_hooks(dao: DAO, entity_obj: Any) -> None:
-    """Stamp ``auto_now``/``auto_now_add`` fields, then run aggregate
-    enrichers, as `DAO.apply_pre_persist_hooks` states."""
+    """Stamp timestamp fields, then run aggregate enrichers.
+
+    `DAO.apply_pre_persist_hooks` states the contract.
+    """
     is_create = not entity_obj.state_.is_persisted
     stamped = _lifecycle_timestamp_fields(entity_obj, is_create=is_create)
     if stamped:
@@ -364,9 +328,12 @@ def save(dao: DAO, entity_obj: Any, *, apply_hooks: bool = True) -> Any:
 def _save(dao: DAO, entity_obj: Any, *, apply_hooks: bool, if_absent: bool) -> Any:
     """Persist ``entity_obj`` as `DAO.save` states.
 
-    With ``if_absent``, the adapter's ``InsertIfAbsentPort`` members write
-    the row, and :class:`_UniqueKeyTaken` is raised when another row holds
-    a unique key of the entity.
+    With ``if_absent``, the adapter's ``InsertIfAbsentPort`` members write the
+    row.
+
+    Raises:
+        _UniqueKeyTaken: With ``if_absent``, another row holds a unique key of
+            the entity.
     """
     logger.debug(f"Saving `{dao.entity_cls.__name__}` object")
 
@@ -375,13 +342,12 @@ def _save(dao: DAO, entity_obj: Any, *, apply_hooks: bool, if_absent: bool) -> A
         expected_version = _validate_and_update_version(entity_obj)
 
     try:
-        # Pre-persist hooks run while the entity is still a live object,
-        # before ``from_entity`` freezes it into a model. auto_now stamps
-        # run first, then registered enrichers (so an enricher may override
-        # a stamped timestamp). Both fire on create and update; a raised
-        # enricher aborts the save (the version advance is rolled back for an
-        # update in the ``except`` below). The call goes through the DAO
-        # method, so a patch of `DAO.apply_pre_persist_hooks` applies here.
+        # The hooks run before ``from_entity`` copies the entity into a model.
+        # Both kinds run on create and on update. Stamps run before enrichers,
+        # so an enricher may override a stamped timestamp. A raising enricher
+        # aborts the save, and the ``except`` below rolls back an update's
+        # version advance. The call goes through the DAO method, so a patch of
+        # `DAO.apply_pre_persist_hooks` applies here.
         if apply_hooks:
             dao.apply_pre_persist_hooks(entity_obj)
 
@@ -390,7 +356,6 @@ def _save(dao: DAO, entity_obj: Any, *, apply_hooks: bool, if_absent: bool) -> A
         else:
             _write_insert(dao, entity_obj, if_absent)
 
-        # Set Entity status to saved to let everybody know it has been persisted
         entity_obj.state_.mark_saved()
 
         # A standalone write is already committed, so match what a reload
@@ -400,11 +365,11 @@ def _save(dao: DAO, entity_obj: Any, *, apply_hooks: bool, if_absent: bool) -> A
         if dao.is_standalone and entity_obj.element_type == DomainObjects.AGGREGATE:
             entity_obj._next_version = entity_obj._version + 1
 
-        # Track aggregate at the UoW level, to be able to perform actions on UoW commit,
-        #   like persisting events raised by the aggregate.
+        # The Unit of Work tracks the aggregate, so its commit can persist the
+        # events the aggregate raised.
         if current_uow and entity_obj.element_type == DomainObjects.AGGREGATE:
-            # The element may have changed from the time it was loaded or may have been
-            #   updated multiple times. We retain the last copy in seen.
+            # The aggregate may have changed since it was loaded, so the Unit of
+            # Work keeps this latest copy.
             current_uow._add_to_identity_map(entity_obj, saved=True)
 
         return entity_obj
@@ -423,15 +388,13 @@ def _save(dao: DAO, entity_obj: Any, *, apply_hooks: bool, if_absent: bool) -> A
 
 
 def _write_insert(dao: DAO, entity_obj: Any, if_absent: bool) -> None:
-    """Check ``entity_obj``'s unique fields, write it as a new row, and
-    copy store-generated auto-increment values back onto it.
+    """Check ``entity_obj``'s unique fields, insert it and copy generated keys onto it.
 
     Raises:
         ValidationError: A unique field's value is taken.
         _UniqueKeyTaken: With ``if_absent``, another row holds a unique
             key of the entity.
     """
-    # Perform unique checks. Raises validation errors if unique constraints are violated.
     _validate_unique(dao, entity_obj)
 
     model_obj = dao.database_model_cls.from_entity(entity_obj)
@@ -443,18 +406,14 @@ def _write_insert(dao: DAO, entity_obj: Any, if_absent: bool) -> None:
         else:
             model_obj = dao._adapter.insert(session, model_obj)
 
-        # A relational adapter assigns an Auto(increment=True) key only
-        # when the INSERT is flushed; under a UoW that flush is deferred
-        # to commit, after add() has returned. Force it here so the value
-        # materializes before we reflect it. A standalone session is
-        # committed (and flushed) when the scope ends, so this is UoW-only,
-        # and it is skipped entirely when no auto field is pending (the
-        # common client-supplied identifier).
+        # A relational adapter assigns an ``Auto(increment=True)`` key only when
+        # the INSERT is flushed. Under a Unit of Work, the flush would wait for the
+        # commit, after ``add()`` returns. This code flushes here instead. A
+        # standalone session flushes when its scope ends. The code skips the
+        # flush when no auto field is pending, as with a client-supplied identifier.
         if not dao.is_standalone and _has_pending_auto_field(entity_obj):
             dao.provider.flush(session)
 
-    # Reflect store-generated auto-increment values back onto the
-    # entity so an Auto(increment=True) field is populated after add().
     _reflect_auto_fields(entity_obj, model_obj)
 
 
@@ -483,8 +442,10 @@ def _write_update(
 
 
 def save_if_absent(dao: DAO, entity_obj: Any, *, apply_hooks: bool = True) -> Any:
-    """Save ``entity_obj`` unless another row already holds its unique key,
-    as `DAO.save_if_absent` states."""
+    """Save ``entity_obj`` unless another row already holds its unique key.
+
+    `DAO.save_if_absent` states the contract.
+    """
     # The call goes through the DAO method, so a patch of
     # `DAO._save_if_key_free` applies here.
     if DatabaseCapabilities.INSERT_IF_ABSENT not in dao.provider.capabilities:
@@ -512,18 +473,15 @@ def save_if_absent(dao: DAO, entity_obj: Any, *, apply_hooks: bool = True) -> An
 
 
 def _save_if_key_free(dao: DAO, entity_obj: Any, *, apply_hooks: bool) -> Any:
-    """Check for ``entity_obj``'s unique key, then save it when no other
-    row holds the key. Returns ``None`` when one does."""
     if _unique_key_taken(dao, entity_obj):
         return None
     return dao.save(entity_obj, apply_hooks=apply_hooks)
 
 
 def _unique_key_taken(dao: DAO, entity_obj: Any) -> bool:
-    """Whether another stored row shares a unique key with ``entity_obj``."""
-    # The values as the store holds them: the model ``from_entity`` builds
-    # applies a ``Reference``'s identifier, a serialized ``Custom`` field,
-    # stored names and any transform a custom database model adds.
+    # The criteria use the values as the store holds them. The model from
+    # ``from_entity`` applies a ``Reference``'s identifier, a serialized
+    # ``Custom`` field, stored names and any transform a custom database model adds.
     criteria = _unique_key_criteria(
         dao.entity_cls,
         dao.database_model_cls,
@@ -540,8 +498,7 @@ def _apply_update(
     apply_hooks: bool = True,
     **kwargs: Any,
 ) -> BaseEntity:
-    """Apply a field patch to an existing entity and persist it, as
-    `DAO.update` states."""
+    """Apply a field patch to a persisted entity and save it, as `DAO.update` states."""
     logger.debug(
         f"Updating existing `{dao.entity_cls.__name__}` object with id {entity_obj.id}"
     )
@@ -553,40 +510,36 @@ def _apply_update(
         )
 
     entity_obj._update_data(*data, **kwargs)
-    # ``save`` skips the uniqueness check on its update branch, so run it here
-    # before delegating the persist (version advance, timestamps, enrichers).
+    # ``save`` checks no unique field on an update, so the check runs here first.
     _validate_unique(dao, entity_obj, create=False)
     updated: BaseEntity = dao.save(entity_obj, apply_hooks=apply_hooks)
     return updated
 
 
 def _validate_unique(dao: DAO, entity_obj: Any, create: bool = True) -> None:
-    """Validate the unique constraints for the entity. Raise ValidationError, if constraints were violated.
+    """Check that no stored row holds a unique field value of ``entity_obj``.
 
-    This method internally uses each field object's fail method to construct a valid error message.
+    Skips a field that is ``None`` or empty. With ``create`` set to ``False``,
+    the identifier fields are not checked, and rows with the entity's own
+    identifier are left out of the check.
 
-    :param entity_obj: Entity object to be validated
-    :param create: boolean value to indicate that the validation is part of a create operation
+    Raises:
+        ValidationError: A stored row holds the value of a unique field.
     """
-    # Build the filters from the unique constraints
     filters, excludes = {}, {}
 
-    # Construct filter criteria based on unique fields defined in Entity class
     for field_name, field_obj in unique_fields(dao.entity_cls).items():
         lookup_value = getattr(entity_obj, field_name, None)
 
-        # Ignore empty lookup values
         if lookup_value in (None, "", [], (), {}):
             continue
 
-        # Ignore identifiers on updates
         if not create and field_obj.identifier:
             excludes[field_name] = lookup_value
             continue
 
         filters[field_name] = lookup_value
 
-    # Lookup the objects by filters and raise error if objects exist
     for filter_key, lookup_value in filters.items():
         if dao.exists(excludes, **{filter_key: lookup_value}):
             field_obj = declared_fields(dao.entity_cls)[filter_key]
@@ -599,26 +552,26 @@ def _validate_unique(dao: DAO, entity_obj: Any, create: bool = True) -> None:
 
 
 def delete(dao: DAO, entity_obj: Any) -> Any:
-    """Delete ``entity_obj``'s row, unless it is already destroyed, and mark
-    it destroyed. Returns ``entity_obj``."""
+    """Delete ``entity_obj``'s row and mark it destroyed, unless it already is."""
     try:
         if not entity_obj.state_.is_destroyed:
             model_obj = dao.database_model_cls.from_entity(entity_obj)
             with dao.session_scope() as session:
                 dao._adapter.delete(session, model_obj)
 
-            # Set Entity status to destroyed to let everybody know the object is no longer referable
             entity_obj.state_.mark_destroyed()
 
         return entity_obj
-    except Exception as exc:  # logs any delete failure, then re-raises
+    except Exception as exc:
         logger.error(f"Failed entity deletion because of {exc}")
         raise
 
 
 def delete_all(dao: DAO, criteria: Q | None = None) -> int:
-    """Delete every row that matches ``criteria``, or every row when
-    ``criteria`` is ``None``, and return the number deleted."""
+    """Delete every row that matches ``criteria``, or every row when it is ``None``.
+
+    Returns the number of rows deleted.
+    """
     try:
         with dao.session_scope() as session:
             return dao._adapter.delete_all(session, criteria)

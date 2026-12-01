@@ -1,11 +1,4 @@
-"""
-Command enricher: attach request context to every command.
-
-This example demonstrates:
-- Registering a command enricher with @domain.command_enricher
-- The enricher signature: def fn(command) -> dict
-- Reading cross-cutting context from g and returning it for metadata.extensions
-- Safe context access with getattr(..., None) so a missing value never aborts
+"""Attach request and tenant context to every command.
 
 Usage:
     g.request_id = "req-1"
@@ -16,7 +9,6 @@ Usage:
 from protean import Domain, current_domain, g, handle
 from protean.fields import Identifier, String
 
-# Domain setup
 domain = Domain()
 
 
@@ -42,14 +34,12 @@ class UserCommandHandler:
 
 @domain.command_enricher
 def add_request_context(command):
-    """Merge request/tenant context into every command's metadata.extensions."""
     return {
         "request_id": getattr(g, "request_id", None),
         "tenant_id": getattr(g, "tenant_id", None),
     }
 
 
-# Example usage
 if __name__ == "__main__":
     domain.init(traverse=False)
 

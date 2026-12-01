@@ -64,7 +64,7 @@ class OrderPlaced:
 ```
 
 ### Fact Events
-Fact events contain complete aggregate state at a point in time (Event-carried State Transfer pattern). You do not write a fact event class. Turn them on with `fact_events=True`, and Protean generates an `<Aggregate>FactEvent` class from the aggregate's fields. For `Order`, the class is `OrderFactEvent`.
+Fact events contain complete aggregate state at a point in time (Event-carried State Transfer pattern). You do not write a fact event class. Turn them on with `fact_events=True`, and Protean generates an `<Aggregate>FactEvent` class from the aggregate's fields during `domain.init()`. For `Order`, the class is `OrderFactEvent`.
 
 ```python
 @domain.aggregate(fact_events=True)
@@ -130,6 +130,8 @@ class OrderPlaced:
     customer_id: String(required=True)
     total = ValueObject(Money)  # New field in v2
 ```
+
+An event keeps its class name across versions, and the class always describes the current schema. When `__version__` goes up, register an upcaster that turns a stored payload of the old version into the new one. Protean chains the upcasters and applies them when it reads an old event.
 
 ## Raising events from aggregates
 

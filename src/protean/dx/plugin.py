@@ -1,34 +1,9 @@
-"""Render the packaged dx pack skills into a Claude Code plugin layout.
+"""Render the dx pack skills into the Claude Code plugin tree committed in the repo.
 
-This is one more render target for the dx pack, the same family as the per-editor
-renderers in :mod:`protean.dx.renderers`. Where those project the pack into a
-project's own files, this one projects the packaged teaching skills at
-``src/protean/dx/pack/skills/`` into a Claude Code plugin, and the plugin tree is
-committed into this repository so the marketplace can serve it.
-
-Two manifests frame the tree:
-
-- ``.claude-plugin/marketplace.json`` at the repo root names the ``proteanhq``
-  marketplace and lists one plugin, ``protean``, sourced from ``./plugins/protean``.
-- ``plugins/protean/.claude-plugin/plugin.json`` names the plugin and stamps it
-  with the framework version, so a consumer can tell which version's guidance the
-  skills carry. :mod:`.bumpversion.toml` moves this version on a release, the same
-  way it moves ``server.json``.
-
-The pack stays the single source: each skill's subtree (``SKILL.md`` plus any
-``assets/`` and ``references/``) is copied verbatim into ``plugins/protean/skills/``.
-The pack-level ``references/`` directory is copied too, into
-``plugins/protean/references/``: the skills link into it with paths like
-``../../references/verify-with-check.md``, so leaving it out would give the
-installed plugin a dead link in every skill that points there. The Python
-``__init__.py`` package markers the pack carries (it ships as package data under
-``src/protean``) are dropped, since they are not part of a skill.
-
-The render is deterministic: skills come in sorted order and every file is copied
-byte for byte, so the committed tree and a fresh render never disagree. A drift
-test in ``tests/dx/`` re-renders for the installed version and asserts byte-exact
-equality with the committed tree, and ``protean dx build-plugin --check`` is the
-same guard on the command line.
+The marketplace serves the plugin from the repo, so the tree is committed. A drift
+test in ``tests/dx/`` and ``protean dx build-plugin --check`` compare the committed
+tree with a fresh render. ``.bumpversion.toml`` moves the plugin version on each
+release, as it moves the version in ``server.json``.
 """
 
 from __future__ import annotations
@@ -58,53 +33,42 @@ __all__ = [
     "write_plugin",
 ]
 
-# The marketplace and the plugin it lists. The marketplace name stays
-# ``proteanhq`` (the name the existing marketplace already uses) and the plugin
-# is ``protean``, sourced from the committed tree beside the manifest.
+# The existing marketplace already uses the name ``proteanhq``.
 MARKETPLACE_NAME = "proteanhq"
 PLUGIN_NAME = "protean"
 PLUGIN_SOURCE = "./plugins/protean"
 
-# Repo-relative POSIX paths of the committed manifests and the plugin roots. The
-# renderer keys every file it produces by one of these, and the check reads them
-# back to compare against a fresh render.
+# Paths are repo-relative and use POSIX separators.
 MARKETPLACE_PATH = ".claude-plugin/marketplace.json"
 PLUGIN_ROOT = "plugins/protean"
 PLUGIN_MANIFEST_PATH = f"{PLUGIN_ROOT}/.claude-plugin/plugin.json"
 PLUGIN_SKILLS_ROOT = f"{PLUGIN_ROOT}/skills"
 PLUGIN_REFERENCES_ROOT = f"{PLUGIN_ROOT}/{REFERENCES_DIR}"
 
-# The Python package marker the pack carries so it ships as package data. It is
-# not part of a skill, so the plugin render drops every one.
+# The pack carries this marker so it ships as package data. No skill uses it.
 _PACKAGE_MARKER = "__init__.py"
 
-# Python writes a bytecode cache next to any pack asset that gets imported as a
-# module, for example while trying a skill's example by hand. The cache is local
-# build output, so neither the render nor the committed-tree scan counts it.
+# Python writes this cache beside a pack asset that someone imports by hand. It is
+# local build output, so the render and the scan of the committed tree skip it.
 _BYTECODE_CACHE = "__pycache__"
 
-# The plain-language descriptions the manifests carry. This cut ships skills
-# only: no commands, agents, or hooks, and the MCP registration stays with the
-# ``.mcp.json`` renderer.
+# The plugin ships skills only, with no commands, agents or hooks. The ``.mcp.json``
+# renderer owns the MCP registration.
 _MARKETPLACE_DESCRIPTION = "Official plugins for the Protean DDD framework"
 _PLUGIN_DESCRIPTION = (
     "Teaching skills for the Protean DDD framework, matched to the installed "
     "framework version."
 )
 
-# The people behind the marketplace and the plugin. The marketplace carries an
-# email owner; the plugin carries the author with the project URL.
 _OWNER = {"name": "Protean HQ", "email": "hello@proteanhq.com"}
 _AUTHOR = {"name": "Protean HQ", "url": "https://proteanhq.com"}
 
 
 def marketplace_manifest() -> dict[str, Any]:
-    """Return the ``.claude-plugin/marketplace.json`` content.
+    """Return the content of ``.claude-plugin/marketplace.json``.
 
-    Names the ``proteanhq`` marketplace with its owner and lists one plugin,
-    ``protean``, sourced from the committed ``./plugins/protean`` tree. The shape
-    matches the marketplace manifest Claude Code already reads for this owner, so
-    the plugin installs without a schema change.
+    The shape matches the marketplace manifest Claude Code already reads for
+    ``proteanhq``. The plugin therefore installs without a schema change.
     """
     return {
         "name": MARKETPLACE_NAME,
@@ -121,11 +85,9 @@ def marketplace_manifest() -> dict[str, Any]:
 
 
 def plugin_manifest(version: str) -> dict[str, Any]:
-    """Return the ``plugins/protean/.claude-plugin/plugin.json`` content for *version*.
+    """Return the content of ``plugin.json``, stamped with the framework *version*.
 
-    Stamps the plugin with *version* (the framework version), so a consumer can
-    tell which version's guidance the bundled skills carry, and declares the
-    Apache-2.0 license and the Protean HQ author.
+    The version tells a consumer which framework release the skills describe.
     """
     return {
         "name": PLUGIN_NAME,
@@ -137,23 +99,11 @@ def plugin_manifest(version: str) -> dict[str, Any]:
 
 
 def _dump_json(data: dict[str, Any]) -> bytes:
-    """Serialize a manifest to the exact bytes the committed file carries.
-
-    Two-space indent, a trailing newline, and UTF-8. The bytes are compared
-    directly against the committed file, so the write and the compare agree on
-    one representation and a generate-then-check round trip never reports false
-    drift.
-    """
+    """Serialize a manifest to the exact bytes of the committed file."""
     return (json.dumps(data, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
 
 
 def _iter_pack_files(root: Traversable) -> Iterator[tuple[str, bytes]]:
-    """Yield ``(relative_posix_path, bytes)`` for every file under a pack subtree.
-
-    Walks the subtree in sorted order (so the render is deterministic), reads
-    each file's exact bytes, and drops any ``__init__.py`` package marker and
-    any ``__pycache__`` directory.
-    """
     for child in sorted(root.iterdir(), key=lambda entry: entry.name):
         if child.is_dir():
             if child.name == _BYTECODE_CACHE:
@@ -165,14 +115,11 @@ def _iter_pack_files(root: Traversable) -> Iterator[tuple[str, bytes]]:
 
 
 def render_plugin_files(version: str) -> dict[str, bytes]:
-    """Render the whole plugin tree for *version* as a path-to-bytes mapping.
+    """Render the plugin tree for *version* as repo-relative POSIX paths to bytes.
 
-    Keys are repo-relative POSIX paths: the two manifests, every skill file under
-    ``plugins/protean/skills/``, and the shared pack references under
-    ``plugins/protean/references/`` that those skills link into. Everything is
-    projected in sorted order and copied byte for byte from the pack, so the
-    result is deterministic and a committed tree written from it round-trips
-    exactly.
+    The skills link into the pack references, so a plugin without them has dead
+    links. The render copies each file byte for byte
+    in sorted order, so one version always gives the same mapping.
     """
     files: dict[str, bytes] = {
         MARKETPLACE_PATH: _dump_json(marketplace_manifest()),
@@ -189,13 +136,7 @@ def render_plugin_files(version: str) -> dict[str, bytes]:
 
 
 def _committed_paths(root: Path) -> set[str]:
-    """Return the repo-relative POSIX paths the committed plugin tree holds.
-
-    The two roots this render owns are the marketplace manifest and the whole
-    ``plugins/protean/`` tree. Reading both back lets the check flag a file on
-    disk that the render no longer produces (a skill removed from the pack, say),
-    not only a stale or missing one.
-    """
+    """Return the repo-relative POSIX paths of the committed plugin files."""
     paths: set[str] = set()
     if (root / MARKETPLACE_PATH).is_file():
         paths.add(MARKETPLACE_PATH)
@@ -213,10 +154,10 @@ def _committed_paths(root: Path) -> set[str]:
 def plugin_drift(root: Path, version: str) -> list[str]:
     """Return the sorted drift between the committed tree under *root* and a render.
 
-    One line per drifted path: ``missing`` when the render produces a file the
-    tree lacks, ``stale`` when the bytes differ, and ``extra`` when the tree holds
-    a file the render no longer produces. An empty list means the committed tree
-    matches the render byte for byte. Reads only; writes nothing.
+    A ``missing`` line names a rendered file the tree lacks. A ``stale`` line names
+    a file whose bytes differ. An ``extra`` line names a file the render no longer
+    produces. An empty list means the tree matches the render
+    byte for byte. Writes nothing.
     """
     rendered = render_plugin_files(version)
     drift: list[str] = []
@@ -233,12 +174,11 @@ def plugin_drift(root: Path, version: str) -> list[str]:
 
 
 def write_plugin(root: Path, version: str) -> None:
-    """Write the rendered plugin tree under *root*, so it equals the render exactly.
+    """Write the rendered plugin tree under *root*, so that it equals the render.
 
-    Writes every rendered file (creating parent directories) as raw bytes, so no
-    newline translation can change what lands on disk. Then prunes any file the
-    render no longer produces and removes the directories left empty, so a skill
-    dropped from the pack does not leave an orphan behind.
+    Writes raw bytes, which bypass newline translation. Deletes each file the render
+    no longer produces, then removes the directories left empty. A skill dropped
+    from the pack does not leave an orphan behind.
     """
     rendered = render_plugin_files(version)
     for relative, data in rendered.items():
@@ -251,11 +191,6 @@ def write_plugin(root: Path, version: str) -> None:
 
 
 def _prune_empty_dirs(root: Path) -> None:
-    """Remove empty directories under *root*, deepest first.
-
-    Runs after the orphan sweep so a directory emptied by a removed skill does not
-    linger. Does nothing when *root* is absent.
-    """
     if not root.is_dir():
         return
     for dirpath, dirnames, filenames in os.walk(root, topdown=False):

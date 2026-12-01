@@ -1,21 +1,4 @@
-"""
-Order fulfillment process manager with string correlation and full lifecycle.
-
-This example demonstrates:
-- Basic process manager definition with @domain.process_manager decorator
-- stream_categories parameter subscribing to multiple aggregate streams
-- String correlation routing events to the correct PM instance
-- start=True to create new PM instances on the entry event
-- end=True to auto-complete PM on failure path
-- mark_as_complete() for explicit completion on success path
-- PM fields persisted as transition events (event-sourced state)
-- Multiple handler methods, each processing one event type
-
-Domain: Order fulfillment across Order, Payment, and Shipping aggregates
-    - OrderPlaced (start) -> awaiting_payment
-    - PaymentConfirmed -> awaiting_shipment
-    - PaymentFailed (end) -> cancelled
-    - ShipmentDelivered (mark_as_complete) -> completed
+"""Fulfil an order across Order, Payment and Shipping with a process manager.
 
 Usage:
     from pm_basic import OrderFulfillmentPM, domain
@@ -28,16 +11,12 @@ Usage:
 from protean import Domain, handle
 from protean.fields import Decimal, Identifier, String
 
-# Domain setup
 domain = Domain(__file__, "ecommerce")
-
-
-# --- Events ---
 
 
 @domain.event(part_of="Order")
 class OrderPlaced:
-    """Raised when a new order is placed by a customer."""
+    """An order was placed."""
 
     order_id: Identifier(required=True)
     customer_id: Identifier(required=True)
@@ -46,7 +25,7 @@ class OrderPlaced:
 
 @domain.event(part_of="Payment")
 class PaymentConfirmed:
-    """Raised when payment for an order is confirmed."""
+    """Payment for an order was confirmed."""
 
     payment_id: Identifier(required=True)
     order_id: Identifier(required=True)
@@ -55,7 +34,7 @@ class PaymentConfirmed:
 
 @domain.event(part_of="Payment")
 class PaymentFailed:
-    """Raised when payment for an order fails."""
+    """Payment for an order failed."""
 
     payment_id: Identifier(required=True)
     order_id: Identifier(required=True)
@@ -64,17 +43,14 @@ class PaymentFailed:
 
 @domain.event(part_of="Shipping")
 class ShipmentDelivered:
-    """Raised when a shipment is delivered to the customer."""
+    """A shipment reached the customer."""
 
     order_id: Identifier(required=True)
 
 
-# --- Aggregates ---
-
-
 @domain.aggregate
 class Order:
-    """Order aggregate representing a customer's purchase."""
+    """A customer's request to buy products."""
 
     customer_id: Identifier(required=True)
     total: Decimal(precision=19, scale=4, required=True)
@@ -83,7 +59,7 @@ class Order:
 
 @domain.aggregate
 class Payment:
-    """Payment aggregate representing a financial transaction."""
+    """Money a customer pays for an order."""
 
     order_id: Identifier(required=True)
     amount: Decimal(precision=19, scale=4, required=True)
@@ -91,12 +67,9 @@ class Payment:
 
 @domain.aggregate
 class Shipping:
-    """Shipping aggregate representing a shipment."""
+    """The delivery of an order to its customer."""
 
     order_id: Identifier(required=True)
-
-
-# --- Process Manager ---
 
 
 @domain.process_manager(
@@ -107,14 +80,7 @@ class Shipping:
     ]
 )
 class OrderFulfillmentPM:
-    """Coordinates order fulfillment across Order, Payment, and Shipping.
-
-    Lifecycle:
-    1. OrderPlaced (start) -> status: awaiting_payment
-    2. PaymentConfirmed -> status: awaiting_shipment
-    3. PaymentFailed (end) -> status: cancelled (auto-completes PM)
-    4. ShipmentDelivered -> status: completed (explicit mark_as_complete)
-    """
+    """The fulfilment of one order, from placement through payment to delivery."""
 
     order_id: Identifier()
     payment_id: Identifier()
@@ -122,23 +88,19 @@ class OrderFulfillmentPM:
 
     @handle(OrderPlaced, start=True, correlate="order_id")
     def on_order_placed(self, event: OrderPlaced) -> None:
-        """Start the fulfillment process when an order is placed."""
         self.order_id = event.order_id
         self.status = "awaiting_payment"
 
     @handle(PaymentConfirmed, correlate="order_id")
     def on_payment_confirmed(self, event: PaymentConfirmed) -> None:
-        """Advance to shipment phase when payment is confirmed."""
         self.payment_id = event.payment_id
         self.status = "awaiting_shipment"
 
     @handle(PaymentFailed, correlate="order_id", end=True)
     def on_payment_failed(self, event: PaymentFailed) -> None:
-        """Cancel the process when payment fails (auto-completes PM)."""
         self.status = "cancelled"
 
     @handle(ShipmentDelivered, correlate="order_id")
     def on_shipment_delivered(self, event: ShipmentDelivered) -> None:
-        """Complete the process when shipment is delivered."""
         self.status = "completed"
         self.mark_as_complete()

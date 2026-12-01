@@ -1,11 +1,7 @@
-"""
-Order aggregate with Money value object (after extraction).
+"""Replace each amount and currency pair with a Money value object.
 
-Changes from extract_vo_money_before.py:
-1. Extracted Money value object with add() and multiply() behavior
-2. Replaced all amount+currency field pairs with ValueObject(Money)
-3. Moved calculations into Money methods
-4. InvoiceLine uses Money for unit_price
+Invoice and InvoiceLine compute with Money values in place of bare decimals. The
+version before extraction is in extract_vo_money_before.py.
 """
 
 from decimal import Decimal as D
@@ -18,27 +14,24 @@ domain = Domain()
 
 @domain.value_object
 class Money:
-    """Represents a monetary amount with currency."""
+    """A monetary amount in one currency."""
 
     amount = Decimal(precision=19, scale=4, required=True)
     currency = String(max_length=3, default="USD")
 
     @invariant.post
     def amount_must_be_non_negative(self):
-        """Monetary amounts cannot be negative."""
         if self.amount is not None and self.amount < 0:
             from protean.exceptions import ValidationError
 
             raise ValidationError({"amount": ["Amount cannot be negative"]})
 
     def add(self, other: "Money") -> "Money":
-        """Add two monetary amounts (same currency required)."""
         if self.currency != other.currency:
             raise ValueError(f"Cannot add {self.currency} and {other.currency}")
         return Money(amount=self.amount + other.amount, currency=self.currency)
 
     def multiply(self, factor: int | D) -> "Money":
-        """Multiply amount by a whole number or a decimal."""
         return Money(
             amount=(self.amount * factor).quantize(D("0.0001")),
             currency=self.currency,
@@ -65,7 +58,6 @@ class Invoice:
     status = String(default="DRAFT")
 
     def add_line(self, description: str, quantity: int, unit_price: Money) -> None:
-        """Add a line item and recalculate subtotal."""
         line = InvoiceLine(
             description=description,
             quantity=quantity,
@@ -80,13 +72,11 @@ class Invoice:
             self.subtotal = line_total
 
     def apply_tax(self, rate: D) -> None:
-        """Apply tax rate to subtotal."""
         if self.subtotal:
             self.tax = self.subtotal.multiply(rate)
 
     @property
     def total(self) -> Money | None:
-        """Calculate total including tax."""
         if self.subtotal and self.tax:
             return self.subtotal.add(self.tax)
         return self.subtotal

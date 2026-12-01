@@ -1,1 +1,1 @@
-"""Value object asset examples."""
+"""Example domains for the value object skill."""

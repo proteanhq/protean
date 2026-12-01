@@ -1,21 +1,7 @@
-"""
-Handler integration testing scaffold: Command → Handler → Aggregate → Event → API.
+"""Test a RegisterUser command flow through its handler and a FastAPI endpoint.
 
-This example demonstrates:
-- Command processing via domain.process()
-- Command handler orchestration (create aggregate, call method, persist)
-- Aggregate factory method with event raising
-- User-defined state transition business rules
-- FastAPI endpoint integration
-- Pytest tests for the handler and the endpoint, run with the fixtures in
-  conftest.py, which set command and event processing to "sync"
-
-The endpoint tests use FastAPI's TestClient, which needs the `fastapi` and
-`httpx` packages. A project without FastAPI keeps only the handler tests.
-
-Domain: A user registration system where RegisterUser command creates
-a User aggregate, calls register() to set status and raise UserRegistered,
-then persists. A FastAPI endpoint wires HTTP to the command.
+The endpoint tests need the `fastapi` and `httpx` packages. A project without
+FastAPI keeps only the handler tests.
 """
 
 from fastapi import FastAPI, Request
@@ -27,24 +13,18 @@ from protean.fields import Identifier, String
 domain = Domain()
 
 
-# --- Events ---
-
-
 @domain.event(part_of="User")
 class UserRegistered:
-    """Raised when a new user is registered."""
+    """A new user registered."""
 
     user_id: Identifier(required=True)
     email: String(required=True)
     name: String(required=True)
 
 
-# --- Aggregate ---
-
-
 @domain.aggregate
 class User:
-    """User aggregate with registration and activation logic."""
+    """A person who signs up for the system."""
 
     email: String(required=True, max_length=255)
     name: String(required=True, max_length=100)
@@ -52,7 +32,6 @@ class User:
 
     @classmethod
     def register(cls, email, name):
-        """Factory: register a new user and raise UserRegistered event."""
         user = cls(email=email, name=name, status="registered")
         user.raise_(
             UserRegistered(
@@ -64,46 +43,35 @@ class User:
         return user
 
     def activate(self):
-        """Activate the user. Only registered users can be activated."""
         if self.status != "registered":
             raise ValueError(f"Cannot activate user in '{self.status}' status")
         self.status = "active"
 
 
-# --- Command ---
-
-
 @domain.command(part_of="User")
 class RegisterUser:
-    """Command to register a new user."""
+    """Register a new user."""
 
     email: String(required=True, max_length=255)
     name: String(required=True, max_length=100)
 
 
-# --- Command Handler ---
-
-
 @domain.command_handler(part_of=User)
 class UserCommandHandler:
-    """Handles user-related commands."""
+    """Handles the commands that target a User."""
 
     @handle(RegisterUser)
     def handle_register(self, command: RegisterUser):
-        """Handle RegisterUser: create user via factory, persist, return ID."""
         user = User.register(email=command.email, name=command.name)
         domain.repository_for(User).add(user)
         return user.id
 
-
-# --- FastAPI Endpoint ---
 
 app = FastAPI(title="User Registration API")
 
 
 @app.middleware("http")
 async def domain_context_middleware(request: Request, call_next):
-    """Provide domain context for every request."""
     with domain.domain_context():
         response = await call_next(request)
     return response
@@ -111,11 +79,7 @@ async def domain_context_middleware(request: Request, call_next):
 
 @app.post("/users/register", status_code=201)
 async def register_user(request: Request):
-    """Register a new user via HTTP.
-
-    Thin adapter: extract payload → build command → process → return result.
-    No business logic here.
-    """
+    """Register a new user."""
     payload = await request.json()
     command = RegisterUser(
         email=payload["email"],
@@ -150,16 +114,15 @@ class TestUser:
         assert user.status == "active"
 
     def test_cannot_activate_a_pending_user(self):
-        # activate() raises ValueError for a user that is not registered.
         user = User(email="a@test.com", name="Alice")
-        with pytest.raises(ValueError, match="Cannot activate user in 'pending' status"):
+        with pytest.raises(
+            ValueError, match="Cannot activate user in 'pending' status"
+        ):
             user.activate()
 
 
 class TestHandlerProcessing:
     def test_register_user_creates_and_persists(self):
-        # command_processing is "sync", so process() runs the handler now and
-        # returns its result.
         result = domain.process(RegisterUser(email="a@test.com", name="Alice"))
 
         user = domain.repository_for(User).get(result)

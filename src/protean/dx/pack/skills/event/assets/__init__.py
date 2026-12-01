@@ -1,1 +1,1 @@
-"""Event element asset files."""
+"""Example domains for the event skill."""

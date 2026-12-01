@@ -151,6 +151,8 @@ class Building:
                 self.status = BuildingStatus.WIP.value
 ```
 
+Protean calls `defaults()` after it validates and sets the values passed in. When validation fails, `defaults()` does not run. Set a field in `defaults()` only when it is empty, so that a value the caller passed stays.
+
 ## Querying read models
 
 Projections are queried through the same repository interface as aggregates:

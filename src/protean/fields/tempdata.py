@@ -1,15 +1,4 @@
-"""Typed change-tracking classes for association field _temp_cache.
-
-These classes hold the pending child entity changes that aggregates and
-entities track until the next persist.
-
-``HasManyChanges`` tracks individual items added, updated, or removed from
-a one-to-many association.  ``HasOneChanges`` tracks the relationship state
-(ADDED / UPDATED / DELETED) for a one-to-one association.
-
-``AssociationCache`` is the top-level container keyed by field name.
-Association fields create their entries explicitly via ``setdefault()``.
-"""
+"""Trackers that hold an entity's association changes until the next persist."""
 
 from __future__ import annotations
 
@@ -17,9 +6,9 @@ from typing import Any
 
 
 class HasManyChanges:
-    """Track pending child entity changes for a HasMany association field.
+    """Track a HasMany field's pending child changes.
 
-    Each dict is keyed by the child entity's identity value.
+    Each dict maps a child entity's identity value to the child entity.
     """
 
     __slots__ = ("added", "removed", "updated")
@@ -30,7 +19,7 @@ class HasManyChanges:
         self.removed: dict[Any, Any] = {}
 
     def clear(self) -> None:
-        """Reset all tracked changes."""
+        """Discard every tracked change."""
         self.added = {}
         self.updated = {}
         self.removed = {}
@@ -45,16 +34,17 @@ class HasManyChanges:
 
 
 class HasOneChanges:
-    """Track pending relationship state for a HasOne association field.
+    """Track the pending change on a HasOne field.
 
-    ``change`` records the nature of the mutation:
-    - ``"ADDED"``   — a child was associated for the first time
-    - ``"UPDATED"`` — the associated child was replaced or modified
-    - ``"DELETED"`` — the association was removed
-    - ``None``      — no pending change (no-op assignment)
+    ``change`` holds one of these values:
 
-    ``old_value`` holds the previous entity when the reference was replaced
-    or deleted, so the repository can clean up the old record.
+    - ``"ADDED"``: a child was associated for the first time.
+    - ``"UPDATED"``: the associated child was replaced or modified.
+    - ``"DELETED"``: the associated child was deleted.
+    - ``None``: no change is pending.
+
+    ``old_value`` holds the previous entity after a replace or a delete, so the
+    repository can remove the old record.
     """
 
     __slots__ = ("change", "old_value")
@@ -64,7 +54,7 @@ class HasOneChanges:
         self.old_value: Any = None
 
     def clear(self) -> None:
-        """Reset tracked change state."""
+        """Clear the pending change and the old value."""
         self.change = None
         self.old_value = None
 
@@ -77,9 +67,7 @@ class HasOneChanges:
 
 
 class AssociationCache(dict[str, HasManyChanges | HasOneChanges]):
-    """Container for association field change tracking.
+    """Map each association field name to its change tracker.
 
-    A plain ``dict`` subclass keyed by field name.  Association fields
-    create their entries lazily via ``setdefault()`` with the appropriate
-    change-tracker type (``HasManyChanges`` or ``HasOneChanges``).
+    An association field adds its entry on first use with ``setdefault()``.
     """

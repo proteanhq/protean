@@ -1,9 +1,7 @@
-"""
-Customer aggregate with primitive address fields (before extraction).
+"""Repeat the same address fields on Customer and Order, before extraction.
 
-Demonstrates a common multi-field group that should be an Address value object.
-The same field group appears on both Customer (billing) and Order (shipping),
-showing cross-aggregate repetition: the strongest VO extraction signal.
+Customer formats the address by hand. ShippingOrder would need its own copy of that
+code. extract_vo_address_after.py shows the extraction.
 """
 
 from protean import Domain
@@ -24,12 +22,6 @@ class Customer:
 
     @property
     def billing_address_label(self) -> str:
-        """Format the billing address by hand.
-
-        Every aggregate that holds these primitive fields grows its own copy of
-        this formatting. That duplication is the smell an Address value object
-        removes.
-        """
         return (
             f"{self.billing_street}, {self.billing_city}, "
             f"{self.billing_state} {self.billing_zip_code}"
@@ -59,8 +51,4 @@ if __name__ == "__main__":
             billing_zip_code="62701",
         )
         print(f"Customer: {customer.name}")
-        # billing_address_label assembles the address by hand. Every aggregate
-        # that holds this field group repeats that formatting, which is the
-        # smell an Address value object removes. The demo does not print the
-        # assembled address: it is personal data, and logging it in copied
-        # example code teaches the wrong habit.
+        # The demo does not print the address, because it is personal data.

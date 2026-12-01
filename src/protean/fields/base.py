@@ -1,4 +1,4 @@
-"""Module for defining base Field class"""
+"""Base classes and message helpers for descriptor fields."""
 
 import enum
 from abc import ABCMeta, abstractmethod
@@ -16,25 +16,23 @@ MISSING_ERROR_MESSAGE = (
     "not exist in the `error_messages` dictionary."
 )
 
-# Values treated as "empty": they trigger the ``required`` check and short-circuit
-# per-field validators (validators must not run on an omitted optional field).
-# Shared with the Pydantic-based field system in ``spec.py`` so both stay aligned.
+# An empty value triggers the ``required`` check and skips the field's validators,
+# which must not run on an omitted optional field. ``spec.py`` uses the same tuple,
+# so both field systems treat the same values as empty.
 EMPTY_VALUES: tuple[Any, ...] = (None, "", [], (), {})
 
 
 def normalize_field_renamed_from(
     value: str | list[str] | tuple[str, ...] | None,
 ) -> list[str] | None:
-    """Normalize the ``renamed_from`` field parameter to a list of aliases.
+    """Return the ``renamed_from`` field option as a list of old names.
 
-    Accepts:
-    - ``None`` / empty → ``None``
-    - ``"old_name"`` (single alias) → ``["old_name"]``
-    - ``["a", "b"]`` / ``("a", "b")`` (aliases) → ``["a", "b"]``
+    ``None`` or an empty list gives ``None``. A string gives a list of one name. A
+    list or tuple gives a list of its names.
 
-    Each alias must be a non-empty string. Raises :class:`TypeError` when
-    ``value`` is not a string, list or tuple, and :class:`ValueError` when an
-    alias is not a non-empty string.
+    Raises:
+        TypeError: ``value`` is not a string, list or tuple.
+        ValueError: A name is not a non-empty string.
     """
     if value is None:
         return None
@@ -62,7 +60,7 @@ def normalize_field_renamed_from(
 class FieldBase:
     """Base class for all Protean fields.
 
-    For now, this is a marker class to support later attribute discovery.
+    Attribute discovery finds a field by checking for this class.
     """
 
     _auto_generated: bool = False
@@ -102,10 +100,8 @@ class Field(FieldBase, FieldDescriptorMixin, metaclass=ABCMeta):
         "Must be among {choices!r}",
     }
 
-    # Default validators for a Field
     default_validators: ClassVar[list[Callable[..., Any]]] = []
 
-    # These values will trigger the self.required check.
     empty_values: tuple[Any, ...] = EMPTY_VALUES
 
     def __init__(
@@ -122,30 +118,17 @@ class Field(FieldBase, FieldDescriptorMixin, metaclass=ABCMeta):
         deprecated: str | dict[str, Any] | None = None,
         renamed_from: str | list[str] | tuple[str, ...] | None = None,
     ):
-        # Pass to FieldDescriptorMixin for initialization
         super().__init__(referenced_as=referenced_as, description=description)
 
         self.identifier = identifier
         self.default = default
         self.deprecated = _normalize_deprecated(deprecated)
-        # Old field name(s) this field was renamed from. Resolved at
-        # deserialization time so a stored payload written under the old key
-        # loads into this field without an upcaster.
         self.renamed_from = normalize_field_renamed_from(renamed_from)
-
-        # Indicates if field values need to be unique within the repository
-        # always True for identifier field
         self.unique = True if self.identifier else unique
-
-        # Indicates if this field is required, always True for identifier field
         self.required = True if self.identifier else required
-
-        # Set the choices for this field
         self.choices = choices
-
         self._validators = validators
 
-        # Collect default error message from self and parent classes
         messages: dict[str, str] = {}
         for cls in reversed(self.__class__.__mro__):
             messages.update(getattr(cls, "default_error_messages", {}))
@@ -153,7 +136,6 @@ class Field(FieldBase, FieldDescriptorMixin, metaclass=ABCMeta):
         self.error_messages = messages
 
     def _generic_param_values_for_repr(self) -> list[str]:
-        """Return the generic parameter values for the Field's repr"""
         values = []
         if self.description:
             values.append(f"description='{self.description}'")
@@ -164,7 +146,6 @@ class Field(FieldBase, FieldDescriptorMixin, metaclass=ABCMeta):
         if self.referenced_as:
             values.append(f"referenced_as='{self.referenced_as}'")
         if self.default is not None:
-            # If default is a callable, use its name
             if callable(self.default):
                 values.append(f"default={self.default.__name__}")
             else:
@@ -191,25 +172,24 @@ class Field(FieldBase, FieldDescriptorMixin, metaclass=ABCMeta):
     def __set__(self, instance: Any, value: Any) -> None:
         value = self._load(value)
 
-        # The hasattr check is necessary to avoid running invariant checks on unrelated elements
+        # The ``hasattr`` check keeps invariant checks off elements that have no
+        # aggregate root.
         if (
             instance._initialized
             and hasattr(instance, "_root")
             and instance._root is not None
         ):
-            instance._root._precheck()  # Trigger validations from the top
+            instance._root._precheck()
 
         instance.__dict__[self.field_name] = value
 
-        # The hasattr check is necessary to avoid running invariant checks on unrelated elements
         if (
             instance._initialized
             and hasattr(instance, "_root")
             and instance._root is not None
         ):
-            instance._root._postcheck()  # Trigger validations from the top
+            instance._root._postcheck()
 
-        # Mark Entity as Dirty
         if hasattr(instance, "state_"):
             instance.state_.mark_changed()
 
@@ -218,7 +198,12 @@ class Field(FieldBase, FieldDescriptorMixin, metaclass=ABCMeta):
         instance.__dict__.pop(self.field_name, None)
 
     def fail(self, key: str, **kwargs: Any) -> None:
-        """A helper method that simply raises a `ValidationError`."""
+        """Raise ``ValidationError`` with the ``key`` message, formatted by ``kwargs``.
+
+        The error is keyed by the field name, or by ``"unlinked"`` for a field that
+        belongs to no element. A ``key`` missing from ``error_messages`` raises
+        ``ValidationError`` under that key.
+        """
         try:
             msg = self.error_messages[key]
         except KeyError as e:
@@ -226,40 +211,39 @@ class Field(FieldBase, FieldDescriptorMixin, metaclass=ABCMeta):
             msg = MISSING_ERROR_MESSAGE.format(class_name=class_name, key=key)
             raise exceptions.ValidationError({key: [msg]}) from e
 
-        # Format message with supplied arguments
         msg = msg.format(**kwargs)
-
-        # If a field is being used by itself (not owned by an entity/aggregate),
-        #   it's field_name will be blank.
         field_name = self.field_name or "unlinked"
         raise exceptions.ValidationError({field_name: [msg]})
 
     @property
     def validators(self) -> list[Callable[..., Any]]:
-        """
-        Some validators can't be created at field initialization time.
-        This method provides a way to handle such default validators.
+        """Return the class's default validators, then the field's own validators.
+
+        Some default validators cannot be built when the field is created, so the list
+        is built on each access.
         """
         return [*self.default_validators, *self._validators]
 
     @abstractmethod
     def _cast_to_type(self, value: Any) -> Any:
-        """
-        Abstract method to validate and convert the value passed to native type.
-        All subclasses must implement this method.
-        Raise a :exc:`ValidationError` if validation does not succeed.
+        """Return ``value`` converted to the field's type.
+
+        Raises:
+            ValidationError: ``value`` cannot be converted.
         """
 
     @abstractmethod
     def as_dict(self, value: Any) -> Any:
-        """Return JSON-compatible value of field"""
+        """Return ``value`` in a JSON-compatible form."""
 
     def _run_validators(self, value: Any) -> None:
-        """Perform validation on ``value``. Raise a :exc:`ValidationError` if
-        validation does not succeed.
+        """Run the field's validators on a non-empty ``value``.
 
-        A validator signals failure by raising ``ValidationError`` or
-        ``ValueError``. Both are reported under the field name.
+        A validator fails by raising ``ValidationError`` or ``ValueError``.
+
+        Raises:
+            ValidationError: One or more validators failed. It holds every message,
+                keyed under the field name.
         """
         if value in self.empty_values:
             return
@@ -282,11 +266,6 @@ class Field(FieldBase, FieldDescriptorMixin, metaclass=ABCMeta):
             raise exceptions.ValidationError(errors, codes=codes)
 
     def _clone(self) -> "Field":
-        """
-        Clone the field with all its attributes.
-
-        :return: Cloned Field object
-        """
         return self.__class__(
             referenced_as=self.referenced_as,
             description=self.description,
@@ -302,28 +281,22 @@ class Field(FieldBase, FieldDescriptorMixin, metaclass=ABCMeta):
         )
 
     def _load(self, value: Any) -> Any:
+        """Return ``value`` after the empty check, choice check, cast and validators.
+
+        A subclass overrides it to change how a value loads.
+
+        Raises:
+            ValidationError: ``value`` fails one of the checks.
         """
-        Load the value for the field, run validators and return the value.
-        Subclasses can override this to provide custom load logic.
-
-        :param value: value of the field
-
-        """
-
-        # Check if value is one among recognized empty values, or is False (for complex objects)
         if value in self.empty_values:
             resolved, value = _load_empty_value(self, value)
             if resolved:
                 return value
 
-        # If choices exist then validate that value is be one of the choices
         if self.choices:
             value = _check_choices(self, self.choices, value)
 
-        # Cast and Validate the value for this Field
         value = self._cast_to_type(value)
-
-        # Call the rest of the validators defined for this Field
         self._run_validators(value)
 
         return value
@@ -381,31 +354,25 @@ def merge_field_messages(
         into.setdefault(key, []).extend(values)
 
 
-# ---------------------------------------------------------------------------
-# Module-level functions, so no new private name lands on ``Field`` where a
-# subclass could override it.
-# ---------------------------------------------------------------------------
+# A subclass could override a private name on ``Field``. The helpers below are
+# module functions for that reason.
 def _load_empty_value(field: Field, value: Any) -> tuple[bool, Any]:
     """Resolve an empty ``value`` for ``field``.
 
-    Returns ``(True, result)`` when ``Field._load`` should return ``result``
-    as is, and ``(False, value)`` when the empty value still goes through the
-    choice check, the cast and the validators.
+    Returns ``(True, result)`` when ``Field._load`` should return ``result`` as is.
+    Returns ``(False, value)`` when the empty value still goes through the choice
+    check, the cast and the validators. ``None`` on an optional field with no default
+    returns as is.
 
-    Raises ``ValidationError`` when ``field`` is required and has no default.
+    Raises:
+        ValidationError: ``field`` is required and has no default.
     """
-    # If a default has been set for the field return it
     if field.default is not None:
         default = field.default
         return True, default() if callable(default) else default
 
-    # If no default is set and this field is required
     if field.required:
         field.fail("required")
-
-    # A None value is returned as is, as we do not want to run validations
-    # against it. Any other empty value goes on to the choice check, the cast
-    # and the validators.
     elif value is None:
         return True, value
 
@@ -417,18 +384,20 @@ def _check_choices(
     allowed: type[enum.Enum] | list[Any] | tuple[Any, ...],
     value: Any,
 ) -> Any:
-    """Fail unless ``value`` (or each item of a list/tuple value) is one of
-    ``allowed``, and return the value. When ``allowed`` is an Enum class, a
-    member of it is replaced by its ``.value``."""
+    """Return ``value`` after checking it against ``allowed``.
+
+    A list or tuple ``value`` is checked item by item. When ``allowed`` is an Enum
+    class, a member of it becomes its ``.value``.
+
+    Raises:
+        ValidationError: A value is not among the choices.
+    """
     choices: list[Any] | tuple[Any, ...]
-    # A list/tuple of choices is used as-is; otherwise it is an Enum class
     if isinstance(allowed, (list, tuple)):
         choices = allowed
     else:
         enum_cls = allowed
         choices = [item.value for item in enum_cls]
-
-        # Check if value is an Enum instance
         if isinstance(value, enum_cls):
             value = value.value
 

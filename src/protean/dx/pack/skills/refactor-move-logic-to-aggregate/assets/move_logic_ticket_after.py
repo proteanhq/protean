@@ -1,12 +1,8 @@
-"""
-Ticket system with rich aggregate methods (after refactoring).
+"""Move each Ticket rule from the command handler into an aggregate method.
 
-Changes from move_logic_ticket_before.py:
-1. Moved state guards into aggregate methods
-2. Moved field mutations into aggregate methods
-3. Added invariants for cross-field business rules
-4. Handlers are now 3 lines: load, call, persist
-5. Added domain events for state changes
+Each handler loads the ticket, calls one method and saves the ticket. Each method
+raises an event for its change. move_logic_ticket_before.py shows the code before the
+move.
 """
 
 from datetime import UTC, datetime
@@ -15,9 +11,6 @@ from protean import Domain, handle, invariant
 from protean.fields import DateTime, Identifier, Integer, String
 
 domain = Domain()
-
-
-# --- Events ---
 
 
 @domain.event(part_of="Ticket")
@@ -38,12 +31,9 @@ class TicketEscalated:
     new_priority = Integer(required=True)
 
 
-# --- Rich Aggregate ---
-
-
 @domain.aggregate
 class Ticket:
-    """Rich aggregate with business logic in methods."""
+    """A support request."""
 
     title = String(required=True, max_length=200)
     description = String(max_length=2000)
@@ -54,7 +44,6 @@ class Ticket:
     closed_at = DateTime()
 
     def assign(self, assignee_id: str) -> None:
-        """Assign the ticket to someone."""
         if self.status == "CLOSED":
             raise ValueError("Cannot assign a closed ticket")
 
@@ -64,7 +53,6 @@ class Ticket:
         self.raise_(TicketAssigned(ticket_id=self.id, assignee_id=assignee_id))
 
     def close(self, resolution: str) -> None:
-        """Close the ticket with a resolution."""
         if self.status == "CLOSED":
             raise ValueError("Already closed")
         if self.status == "OPEN":
@@ -77,7 +65,6 @@ class Ticket:
         self.raise_(TicketClosed(ticket_id=self.id, resolution=resolution))
 
     def escalate(self) -> None:
-        """Increase priority by one level."""
         if self.priority >= 5:
             raise ValueError("Already at maximum priority")
 
@@ -87,16 +74,12 @@ class Ticket:
 
     @invariant.post
     def assigned_ticket_must_have_assignee(self):
-        """An assigned ticket must have an assignee."""
         if self.status == "ASSIGNED" and not self.assignee_id:
             from protean.exceptions import ValidationError
 
             raise ValidationError(
                 {"assignee_id": ["Assigned ticket must have an assignee"]}
             )
-
-
-# --- Commands ---
 
 
 @domain.command(part_of="Ticket")
@@ -114,9 +97,6 @@ class CloseTicket:
 @domain.command(part_of="Ticket")
 class EscalateTicket:
     ticket_id = String(required=True, identifier=True)
-
-
-# --- Thin Handlers ---
 
 
 @domain.command_handler(part_of=Ticket)

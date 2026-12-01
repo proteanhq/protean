@@ -1,1 +1,1 @@
-"""Repository asset examples."""
+"""Example domains for the repository skill."""

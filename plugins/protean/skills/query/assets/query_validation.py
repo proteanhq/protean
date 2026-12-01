@@ -1,11 +1,4 @@
-"""
-Query field validation and immutability.
-
-This example demonstrates:
-- Required fields validated at construction time (ValidationError)
-- choices / min_value constraints on query fields
-- Defaults for optional fields
-- Queries are immutable after construction (IncorrectUsageError on mutation)
+"""Validate a query's fields when it is built.
 
 Usage:
     query = ListProductsByCategory(category="electronics", min_rating=4)
@@ -14,13 +7,12 @@ Usage:
 from protean import Domain
 from protean.fields import Identifier, Integer, String
 
-# Domain setup
 domain = Domain()
 
 
 @domain.projection
 class ProductCatalog:
-    """Read model for the product catalog."""
+    """A read model of the product catalog."""
 
     product_id: Identifier(identifier=True)
     name: String(max_length=200)
@@ -30,14 +22,13 @@ class ProductCatalog:
 
 @domain.query(part_of="ProductCatalog")
 class ListProductsByCategory:
-    """List products in a category, optionally filtered by minimum rating."""
+    """List the products in one category."""
 
     category: String(required=True, choices=["electronics", "books", "apparel"])
     min_rating: Integer(default=0, min_value=0, max_value=5)
     page: Integer(default=1)
 
 
-# Example usage
 if __name__ == "__main__":
     domain.init(traverse=False)
 

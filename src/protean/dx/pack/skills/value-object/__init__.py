@@ -1,1 +1,1 @@
-"""Value object element skill."""
+"""Skill for defining a Protean value object."""

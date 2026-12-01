@@ -1,42 +1,9 @@
-"""Mypy plugin for Protean domain elements.
+"""Mypy plugin that types Protean field declarations and decorator-registered elements.
 
-Teaches mypy to understand Protean's field declaration syntax::
-
-    class Order(BaseAggregate):
-        name = String(max_length=100)    # mypy sees: str
-        quantity = Integer(min_value=1)  # mypy sees: int
-        price = Float(min_value=0)       # mypy sees: float
-
-And Protean's decorator-based class registration::
-
-    @domain.aggregate
-    class Customer:
-        name = String(required=True)
-        customer.id        # mypy sees: str (auto-injected)
-        customer.raise_()  # mypy sees method from BaseAggregate
-
-Without this plugin, mypy would see field factories as ``FieldSpec`` instances
-and decorator-registered classes would lack base class methods/attributes.
-
-Enable the plugin in your mypy configuration::
+Enable it in the mypy configuration::
 
     [mypy]
     plugins = protean.ext.mypy_plugin
-
-**How it works**:
-
-1. ``get_function_hook`` overrides field factory return types
-   (``String()`` → ``str``, ``Integer()`` → ``int``, etc.)
-
-2. ``get_customize_class_mro_hook`` inspects class decorators at MRO
-   calculation time and injects base classes for decorator-registered
-   classes (``@domain.aggregate`` adds ``BaseAggregate`` to bases),
-   making all base class methods visible.
-
-   Note: ``get_class_decorator_hook`` cannot be used here because
-   the Domain methods are annotated with ``@dataclass_transform()``,
-   which causes mypy to handle them internally and skip the decorator
-   hook entirely.
 """
 
 from __future__ import annotations
@@ -87,16 +54,9 @@ from mypy.types import (
 from mypy.types import Type as MypyType
 from typing_extensions import override
 
-# ---------------------------------------------------------------------------
-# Field factory → Python type mapping
-# ---------------------------------------------------------------------------
-# Maps the fully-qualified name of each Protean field factory function to
-# the fully-qualified name of the Python type it resolves to at runtime.
-#
-# These must match the ``python_type`` argument that each factory passes to
-# ``FieldSpec()`` in ``src/protean/fields/simple.py`` and ``containers.py``.
+# Each type must match the ``python_type`` that the factory passes to ``FieldSpec()``
+# in ``protean.fields.simple`` and ``protean.fields.containers``.
 FIELD_TYPE_MAP: dict[str, str] = {
-    # Simple fields (protean.fields.simple)
     "protean.fields.simple.String": "builtins.str",
     "protean.fields.simple.Text": "builtins.str",
     "protean.fields.simple.Integer": "builtins.int",
@@ -108,20 +68,13 @@ FIELD_TYPE_MAP: dict[str, str] = {
     "protean.fields.simple.Identifier": "builtins.str",
     "protean.fields.simple.Auto": "builtins.str",
     "protean.fields.simple.Status": "builtins.str",
-    # Container fields (protean.fields.containers)
-    # These map to builtins.list / builtins.dict; actual resolution adds
-    # type parameters (list[Any], dict[str, Any]) in the hook callbacks.
+    # The hooks add the type parameters: ``list[Any]`` and ``dict[str, Any]``.
     "protean.fields.containers.List": "builtins.list",
     "protean.fields.containers.Dict": "builtins.dict",
 }
 
-# Association / embedded field factories whose return type depends on
-# their first positional argument (the target class).
-#
-# HasOne(OrderItem)                   → OrderItem | None
-# HasMany(OrderItem)                  → list[OrderItem]
-# ValueObject(Address)                → Address | None
-# ValueObject(Address, required=True) → Address
+# Association and embedded field factories take their type from the first
+# positional argument, the target class.
 _ASSOCIATION_FIELD_NAMES: dict[str, str] = {
     "protean.fields.association.HasOne": "has_one",
     "protean.fields.association.HasMany": "has_many",
@@ -136,34 +89,27 @@ _ASSOCIATION_FIELD_NAMES: dict[str, str] = {
 # base forces ``required = False``, so a has-one target can always be missing.
 _NULLABILITY_FROM_KWARGS_KINDS: set[str] = {"value_object", "reference"}
 
-# The custom-field factory. Like the association fields, its type comes from the
-# first positional argument (the custom Python type), so it cannot live in
-# FIELD_TYPE_MAP. Unlike them, it follows the scalar factories' optionality
-# rules: Custom(Color) is ``Color | None``, Custom(Color, required=True) is
-# ``Color``.
+# The type of a ``Custom`` field is its first positional argument, so
+# ``FIELD_TYPE_MAP`` cannot hold it. Its optionality follows the scalar factories.
 _CUSTOM_FIELD_NAMES: set[str] = {"protean.fields.simple.Custom"}
 
-# Container fields always provide an implicit default (empty list/dict)
-# when the user doesn't supply one, so they should never be Optional.
+# Container fields default to an empty list or dict, so they are never optional.
 _FIELDS_WITH_IMPLICIT_DEFAULT: set[str] = {
     "protean.fields.containers.List",
     "protean.fields.containers.Dict",
 }
 
-# Re-exported names (protean.fields re-exports from protean.fields.simple)
-# Map these to the canonical names so both import paths work.
+# Maps a re-exported name such as ``protean.fields.String`` to its canonical name.
 _REEXPORT_MAP: dict[str, str] = {}
 
 
 def _build_reexport_map() -> None:
-    """Build a mapping from re-exported names to canonical names.
+    """Fill ``_REEXPORT_MAP``.
 
-    Users typically import from ``protean.fields`` rather than
-    ``protean.fields.simple``.  Mypy may resolve the callee's fullname
-    to either path depending on how the import is structured.
+    Mypy resolves a field factory to either import path, depending on how the
+    user imports it.
     """
     for canonical in list(FIELD_TYPE_MAP):
-        # protean.fields.simple.String → protean.fields.String
         parts = canonical.split(".")
         if len(parts) >= 4:
             reexported = f"{parts[0]}.{parts[1]}.{parts[-1]}"
@@ -196,20 +142,17 @@ def _resolve_custom_fullname(fullname: str) -> str | None:
 
 
 def _resolve_association_fullname(fullname: str) -> str | None:
-    """Match a fullname to an association field, handling __init__ suffix.
+    """Return the canonical association field name for *fullname*, or ``None``.
 
-    Mypy may call get_function_hook with:
-    - The class name directly: ``protean.fields.association.HasOne``
-    - The __init__ method: ``protean.fields.association.HasOne.__init__``
+    Mypy may pass the class name or its ``__init__`` method, under either import
+    path.
     """
     if fullname in _ASSOCIATION_FIELD_NAMES:
         return fullname
-    # Strip __init__ suffix and retry
     if fullname.endswith(".__init__"):
         base = fullname[: -len(".__init__")]
         if base in _ASSOCIATION_FIELD_NAMES:
             return base
-    # Check re-export map
     canonical = _REEXPORT_MAP.get(fullname)
     if canonical is not None and canonical in _ASSOCIATION_FIELD_NAMES:
         return canonical
@@ -221,11 +164,7 @@ def _resolve_association_fullname(fullname: str) -> str | None:
     return None
 
 
-# ---------------------------------------------------------------------------
-# Decorator → base class mapping
-# ---------------------------------------------------------------------------
-# Maps each decorator method name to the FQN of the base class that
-# Protean injects at runtime via _derive_element_class() → type().
+# The base class that ``_derive_element_class()`` gives each element at runtime.
 DECORATOR_BASE_CLASS_MAP: dict[str, str] = {
     "aggregate": "protean.core.aggregate.BaseAggregate",
     "entity": "protean.core.entity.BaseEntity",
@@ -249,23 +188,18 @@ DECORATOR_BASE_CLASS_MAP: dict[str, str] = {
 
 _BASE_CLASS_FQNS: frozenset[str] = frozenset(DECORATOR_BASE_CLASS_MAP.values())
 
-# Decorators that auto-inject an ``id`` field at runtime.
+# Elements from these decorators get an ``id`` field at runtime.
 _AUTO_ID_DECORATORS: set[str] = {"aggregate", "entity"}
 
-# FQN of the Domain class — used to verify a decorator's receiver type.
 _DOMAIN_FQN = "protean.domain.Domain"
 
-# Debug mode: set PROTEAN_MYPY_DEBUG=1 to print diagnostic info to stderr.
 _DEBUG = os.environ.get("PROTEAN_MYPY_DEBUG", "") == "1"
 
 
 def _extract_decorator_name(fullname: str) -> str | None:
-    """Extract the decorator method name from a fully-qualified name.
+    """Return the decorator name in *fullname*, or ``None`` for an unknown name.
 
-    Given ``protean.domain.Domain.aggregate``, returns ``"aggregate"``.
-    Returns ``None`` if the fullname doesn't match any known prefix.
-
-    Used by unit tests and the ``get_class_decorator_hook`` fallback.
+    ``protean.domain.Domain.aggregate`` gives ``"aggregate"``.
     """
     _DOMAIN_CLASS_PREFIXES = (
         "protean.domain.Domain.",
@@ -280,15 +214,10 @@ def _extract_decorator_name(fullname: str) -> str | None:
 
 
 def _extract_decorator_name_from_expr(decorator: object) -> str | None:
-    """Return the Protean decorator name used by a decorator expression.
+    """Return the Protean decorator name used by a decorator expression, or ``None``.
 
-    Matches ``@domain.aggregate`` and ``@domain.aggregate(...)``, and returns
-    the method name (``"aggregate"``) when it is a known Protean decorator.
-    Returns ``None`` for any other expression, and when the receiver is a
-    plain name already resolved to a type other than ``Domain``. Any other
-    receiver is matched on the method name alone.
+    Matches ``@domain.aggregate`` and ``@domain.aggregate(...)``.
     """
-    # Unwrap @domain.aggregate(...) → get the MemberExpr
     if isinstance(decorator, CallExpr):
         decorator = decorator.callee
 
@@ -299,10 +228,9 @@ def _extract_decorator_name_from_expr(decorator: object) -> str | None:
     if method_name not in DECORATOR_BASE_CLASS_MAP:
         return None
 
-    # At MRO calculation time, name resolution may not be complete,
-    # so we can't always verify the receiver's type. If the receiver
-    # IS resolved, we verify it's a Domain instance. If not resolved,
-    # we trust the method name match (very low false positive risk).
+    # Name resolution may be incomplete at MRO time. When the receiver resolves to
+    # a type other than ``Domain``, the match fails. An unresolved receiver
+    # matches on the method name alone, because a false match is rare.
     expr = decorator.expr
     if isinstance(expr, NameExpr) and expr.node is not None:
         node_type = getattr(expr.node, "type", None)
@@ -311,15 +239,11 @@ def _extract_decorator_name_from_expr(decorator: object) -> str | None:
             if type_type is not None:
                 fqn = getattr(type_type, "fullname", None)
                 if fqn is not None and fqn != _DOMAIN_FQN:
-                    # Resolved to a non-Domain type — skip
                     return None
 
     return method_name
 
 
-# ---------------------------------------------------------------------------
-# Plugin class
-# ---------------------------------------------------------------------------
 class ProteanPlugin(Plugin):
     """Mypy plugin for Protean field factories and decorator base injection."""
 
@@ -327,7 +251,6 @@ class ProteanPlugin(Plugin):
     def get_function_hook(
         self, fullname: str
     ) -> Callable[[FunctionContext], Type] | None:
-        # Check canonical names first
         if fullname in FIELD_TYPE_MAP:
             type_fqn = FIELD_TYPE_MAP[fullname]
             has_implicit_default = fullname in _FIELDS_WITH_IMPLICIT_DEFAULT
@@ -337,7 +260,6 @@ class ProteanPlugin(Plugin):
 
             return hook
 
-        # Check association / embedded fields (class constructors)
         resolved = _resolve_association_fullname(fullname)
         if resolved is not None:
             kind = _ASSOCIATION_FIELD_NAMES[resolved]
@@ -347,11 +269,9 @@ class ProteanPlugin(Plugin):
 
             return assoc_hook
 
-        # Check the custom field factory, whose type is its first argument
         if _resolve_custom_fullname(fullname) is not None:
             return _custom_field_hook
 
-        # Check re-exported names (protean.fields.String, etc.)
         canonical = _REEXPORT_MAP.get(fullname)
         if canonical is not None and canonical in FIELD_TYPE_MAP:
             type_fqn = FIELD_TYPE_MAP[canonical]
@@ -362,7 +282,6 @@ class ProteanPlugin(Plugin):
 
             return hook
 
-        # Check re-exported association fields
         if canonical is not None and canonical in _ASSOCIATION_FIELD_NAMES:
             kind = _ASSOCIATION_FIELD_NAMES[canonical]
 
@@ -377,17 +296,13 @@ class ProteanPlugin(Plugin):
     def get_type_analyze_hook(
         self, fullname: str
     ) -> Callable[[AnalyzeTypeContext], Type] | None:
-        """Map Protean field descriptors to Python types when used as annotations.
+        """Type a Protean field factory used as an annotation, such as ``name: String``.
 
-        When users write ``name: String`` or ``name: String = String(...)``,
-        mypy sees ``String`` as a function (due to TYPE_CHECKING overloads)
-        and rejects it as a type. This hook intercepts that and returns the
-        correct Python type (e.g., ``str``).
+        Mypy rejects ``String`` as a type, because the ``TYPE_CHECKING`` overloads
+        make it a function.
         """
-        # Check canonical names
         type_fqn = FIELD_TYPE_MAP.get(fullname)
         if type_fqn is None:
-            # Check re-exported names
             canonical = _REEXPORT_MAP.get(fullname)
             if canonical is not None:
                 type_fqn = FIELD_TYPE_MAP.get(canonical)
@@ -405,12 +320,11 @@ class ProteanPlugin(Plugin):
     def get_class_decorator_hook(
         self, fullname: str
     ) -> Callable[[ClassDefContext], None] | None:
-        """Fallback for decorators not handled by @dataclass_transform().
+        """Inject the base class when mypy calls the class decorator hook.
 
-        In practice, the Domain methods use ``@dataclass_transform()``,
-        so mypy handles them internally and this hook is not called for
-        them. The real work is done in ``get_customize_class_mro_hook``.
-        This hook remains as a safety net for edge cases.
+        Mypy skips this hook for the ``Domain`` methods, because they carry
+        ``@dataclass_transform()``. ``get_customize_class_mro_hook`` does the work
+        instead.
         """
         decorator_name = _extract_decorator_name(fullname)
         if decorator_name is None:
@@ -427,28 +341,19 @@ class ProteanPlugin(Plugin):
     def get_customize_class_mro_hook(
         self, fullname: str
     ) -> Callable[[ClassDefContext], None] | None:
-        """Inject base classes for Protean-decorated classes.
+        """Inject the base class of each class that carries a Protean decorator.
 
-        This hook fires for every class definition during MRO calculation.
-        We inspect the class's decorator AST nodes to identify Protean
-        domain decorators (``@domain.aggregate``, etc.) and inject the
-        corresponding base class.
-
-        This approach is necessary because ``@dataclass_transform()``
-        on the Domain methods causes mypy to bypass
-        ``get_class_decorator_hook`` entirely.
+        Mypy calls this hook for every class during MRO calculation. Mypy skips
+        ``get_class_decorator_hook`` for the ``Domain`` methods, because they carry
+        ``@dataclass_transform()``. This hook reads the decorators instead. The
+        callback returns early for a class with no Protean decorator, so the hook
+        filters no class out.
         """
-        # Return a callback for all classes. The callback is lightweight
-        # and returns quickly if no protean decorator is found.
         return _customize_class_mro_callback
 
 
-# ---------------------------------------------------------------------------
-# MRO customization callback
-# ---------------------------------------------------------------------------
 def _customize_class_mro_callback(ctx: ClassDefContext) -> None:
-    """Inspect class decorators and inject base classes for Protean elements."""
-    # First check for Protean decorators
+    """Give a decorated class its Protean base, or complete a Protean subclass."""
     for decorator in ctx.cls.decorators:
         decorator_name = _extract_decorator_name_from_expr(decorator)
         if decorator_name is not None:
@@ -460,10 +365,8 @@ def _customize_class_mro_callback(ctx: ClassDefContext) -> None:
                 )
             base_fqn = DECORATOR_BASE_CLASS_MAP[decorator_name]
             _inject_base_class(ctx, base_fqn, decorator_name)
-            return  # Only process the first matching decorator
+            return
 
-    # For classes that explicitly inherit from Protean base classes
-    # (no decorator), inject auto-id and HasMany methods.
     info = ctx.cls.info
     decorator_name = _detect_protean_base_class(info)
     if decorator_name is not None:
@@ -472,20 +375,12 @@ def _customize_class_mro_callback(ctx: ClassDefContext) -> None:
         _strip_rejected_field_annotations(ctx)
 
 
-# ---------------------------------------------------------------------------
-# Base class injection
-# ---------------------------------------------------------------------------
 def _inject_base_class(
     ctx: ClassDefContext, base_fqn: str, decorator_name: str
 ) -> None:
-    """Inject the Protean base class into the decorated class's MRO.
-
-    This makes all base class methods and attributes (``raise_()``,
-    ``to_dict()``, ``_events``, etc.) visible to mypy.
-    """
+    """Make *base_fqn* the base of the decorated class, so mypy sees its members."""
     info: TypeInfo = ctx.cls.info
 
-    # Look up the base class TypeInfo
     base_sym = ctx.api.lookup_fully_qualified_or_none(base_fqn)
     if _DEBUG:
         print(
@@ -504,9 +399,7 @@ def _inject_base_class(
 
     base_info: TypeInfo = base_sym.node
 
-    # Check if the class already inherits from the base (explicit inheritance)
     if _is_subclass(info, base_info):
-        # Already a subclass — just ensure auto-id and HasMany methods
         _maybe_inject_auto_id(ctx, info, decorator_name)
         # A class that extends a decorated element (``class Account(Auditable)``
         # with ``Auditable`` abstract) inherits the parent's ``__init__``. A
@@ -520,13 +413,10 @@ def _inject_base_class(
 
     _replace_bases(info, base_info)
 
-    # Inject auto-id for aggregate/entity decorators
     _maybe_inject_auto_id(ctx, info, decorator_name)
 
-    # Synthesize __init__ from field declarations (decorator-registered classes)
     _synthesize_init(ctx, decorator_name)
 
-    # Synthesize add_*/remove_* for HasMany fields
     _synthesize_has_many_methods(ctx)
 
     # Last, because the steps above read the rejected annotations' notes.
@@ -553,12 +443,7 @@ def _replace_bases(info: TypeInfo, base_info: TypeInfo) -> None:
 
 
 def _detect_protean_base_class(info: TypeInfo) -> str | None:
-    """Check if a class inherits from a known Protean base class.
-
-    Returns the decorator name (e.g. "aggregate", "entity") if the class
-    inherits from a known Protean base class, or None otherwise.
-    """
-    # Reverse map: base FQN → decorator name
+    """Return the decorator name of the Protean base *info* inherits, or ``None``."""
     _BASE_TO_DECORATOR = {v: k for k, v in DECORATOR_BASE_CLASS_MAP.items()}
 
     for mro_entry in info.mro:
@@ -568,24 +453,21 @@ def _detect_protean_base_class(info: TypeInfo) -> str | None:
 
 
 def _is_subclass(info: TypeInfo, base_info: TypeInfo) -> bool:
-    """Check if ``info`` is already a subclass of ``base_info``."""
     return any(base.fullname == base_info.fullname for base in info.mro)
 
 
 def _maybe_inject_auto_id(
     ctx: ClassDefContext, info: TypeInfo, decorator_name: str
 ) -> None:
-    """Inject ``id: str`` for aggregate/entity if not already declared.
+    """Declare ``id`` on an aggregate or entity that does not declare it.
 
-    At runtime, Protean's ``_prepare_pydantic_namespace()`` injects an
-    ``id`` field with type ``str | int | UUID``. For simplicity, we
-    declare it as ``str`` here since that's the most common usage.
+    ``_prepare_pydantic_namespace()`` adds the field at runtime.
     """
     if decorator_name not in _AUTO_ID_DECORATORS:
         return
 
-    # Check if id is already declared in the class or a user base. The class
-    # body is not analyzed yet when this hook runs, so read its statements.
+    # The class body is not analyzed yet when this hook runs, so read its
+    # statements.
     if (
         "id" in info.names
         or _body_declares(ctx, "id")
@@ -625,15 +507,10 @@ def _body_declares(ctx: ClassDefContext, name: str) -> bool:
 
 
 def _make_symbol_table_node(var: Var) -> SymbolTableNode:
-    """Create a SymbolTableNode for a Var."""
     return SymbolTableNode(MDEF, var)
 
 
-# ---------------------------------------------------------------------------
-# __init__ synthesis for decorator-registered classes
-# ---------------------------------------------------------------------------
-# Decorators that should have __init__ synthesized from their field declarations.
-# These correspond to domain elements whose instances are constructed with kwargs.
+# Elements built with keyword arguments get an ``__init__`` from their fields.
 _INIT_SYNTHESIS_DECORATORS: set[str] = {
     "aggregate",
     "entity",
@@ -651,14 +528,12 @@ _FRAMEWORK_PREFIXES = ("protean.", "pydantic.", "builtins.")
 _METADATA_KEY = "protean"
 _SYNTHESIZED_INIT = "synthesized_init"
 
-# Mapping from short field factory names to canonical fully-qualified names.
-# At MRO calculation time, NameExpr.fullname is not yet resolved, so we
-# match on the short name (e.g. "String") to look up the canonical FQN.
+# ``NameExpr.fullname`` is not resolved at MRO time, so a field factory is
+# matched on its short name, such as ``String``.
 _SHORT_NAME_TO_CANONICAL: dict[str, str] = {}
 
 
 def _build_short_name_map() -> None:
-    """Build mapping from short names to canonical FQN for field factories."""
     for canonical in FIELD_TYPE_MAP:
         short = canonical.rsplit(".", 1)[-1]
         _SHORT_NAME_TO_CANONICAL[short] = canonical
@@ -672,8 +547,7 @@ def _build_short_name_map() -> None:
 
 _build_short_name_map()
 
-# Regex to extract the field factory name from a RawExpressionType note.
-# The note has the form: "Suggestion: use Float[...] instead of Float(...)"
+# Mypy's note reads ``Suggestion: use Float[...] instead of Float(...)``.
 _NOTE_FIELD_RE = re.compile(r"Suggestion: use (\w+)\[")
 
 # The note mypy's parser attaches to a call with keyword arguments written in
@@ -729,14 +603,10 @@ def _strip_rejected_field_annotations(ctx: ClassDefContext) -> None:
 
 
 def _extract_field_factory_from_annotation(stmt: object) -> str | None:
-    """Extract the Protean field factory short name from an annotation-style field.
+    """Return the canonical factory name in a field such as ``price: Float()``.
 
-    For ``price: Float(required=True)``, mypy's parser creates a RawExpressionType
-    with note ``"Suggestion: use Float[...] instead of Float(...)"``.
-    We extract ``"Float"`` and map it to a canonical FQN.
-
-    Returns the canonical fully-qualified name (e.g. ``protean.fields.simple.Float``)
-    if found, or None.
+    Returns ``None`` when the annotation names no known factory. The name comes
+    from the note mypy's parser attaches to the annotation.
     """
     if not isinstance(stmt, AssignmentStmt):
         return None
@@ -756,15 +626,11 @@ def _extract_field_factory_from_annotation(stmt: object) -> str | None:
 
 
 def _synthesize_init(ctx: ClassDefContext, decorator_name: str) -> None:
-    """Synthesize an ``__init__`` method from field declarations in the class body.
+    """Add an ``__init__`` built from the field declarations of the class.
 
-    Scans the class body for assignments of the form ``name = FieldFactory(...)``
-    where ``FieldFactory`` is a known Protean field factory (String, Integer, etc.),
-    and builds an ``__init__(self, *, name: type = ..., ...)`` method.
-
-    This is necessary because ``@dataclass_transform()`` on instance methods
-    is not supported by mypy, so decorator-registered classes (``@domain.aggregate``)
-    don't get automatic ``__init__`` synthesis.
+    Mypy does not support ``@dataclass_transform()`` on instance methods, so a class
+    registered with a decorator such as ``@domain.aggregate`` gets no ``__init__``
+    from it.
     """
     if decorator_name not in _INIT_SYNTHESIS_DECORATORS:
         return
@@ -774,7 +640,6 @@ def _synthesize_init(ctx: ClassDefContext, decorator_name: str) -> None:
     if _declares_own_init(ctx, info):
         return
 
-    # Collect field parameters from class body assignments
     fields = _factory_fields(ctx)
     _add_annotation_only_fields(ctx, fields)
     _add_plain_annotation_fields(ctx, fields)
@@ -796,9 +661,7 @@ def _synthesize_init(ctx: ClassDefContext, decorator_name: str) -> None:
         (name, field_type) for name, field_type in inherited if name not in own_names
     ] + fields
 
-    # Add 'id' field if this is an aggregate/entity
     if decorator_name in _AUTO_ID_DECORATORS:
-        # id is already injected as a Var — add it as a kwarg too
         has_id = any(f[0] == "id" for f in fields)
         if not has_id:
             with contextlib.suppress(KeyError, AssertionError):
@@ -837,7 +700,6 @@ def _factory_fields(ctx: ClassDefContext) -> list[tuple[str, Type]]:
 
 def _factory_field(ctx: ClassDefContext, stmt: Statement) -> tuple[str, Type] | None:
     """Return ``(name, type)`` when *stmt* assigns a known field factory, else ``None``."""
-    # Look for assignments like: name = String(required=True)
     if not isinstance(stmt, AssignmentStmt):
         return None
     if len(stmt.lvalues) != 1:
@@ -867,7 +729,6 @@ def _factory_field(ctx: ClassDefContext, stmt: Statement) -> tuple[str, Type] | 
     if callee_fullname is None:
         return None
 
-    # Check simple field factories
     field_type = _resolve_field_type_for_init(ctx, callee_fullname, rvalue)
     if field_type is None:
         return None
@@ -876,15 +737,13 @@ def _factory_field(ctx: ClassDefContext, stmt: Statement) -> tuple[str, Type] | 
 
 def _field_factory_fullname(callee: Expression) -> str | None:
     """Return the canonical fullname of a field factory call's callee, if known."""
-    # Resolve the callee to a known field factory
     callee_fullname: str | None = None
     if (isinstance(callee, RefExpr) and callee.fullname) or isinstance(
         callee, MemberExpr
     ):
         callee_fullname = callee.fullname
 
-    # At MRO time, fullname may not be resolved yet.
-    # Fall back to matching by short name (e.g. "String", "Integer").
+    # The fullname may not be resolved at MRO time.
     if callee_fullname is None and isinstance(callee, NameExpr):
         callee_fullname = _SHORT_NAME_TO_CANONICAL.get(callee.name)
     return callee_fullname
@@ -893,13 +752,9 @@ def _field_factory_fullname(callee: Expression) -> str | None:
 def _add_annotation_only_fields(
     ctx: ClassDefContext, fields: list[tuple[str, Type]]
 ) -> None:
-    """Append annotation-only fields to *fields*, typed ``Any``.
-
-    Skips a name that starts with ``_`` or is already in *fields*.
-    """
-    # Annotation-only fields (``name: String(required=True)``). mypy rejected
-    # the call in the annotation at parse time and kept no Python type, so the
-    # keyword is typed ``Any``.
+    """Append annotation-only fields such as ``name: String()`` to *fields*."""
+    # Mypy rejected the call in the annotation at parse time and kept no Python
+    # type, so the keyword is typed ``Any``.
     for stmt in ctx.cls.defs.body:
         if not _is_rejected_field_annotation(stmt):
             continue
@@ -921,15 +776,11 @@ def _add_annotation_only_fields(
 def _add_plain_annotation_fields(
     ctx: ClassDefContext, fields: list[tuple[str, Type]]
 ) -> None:
-    """Append plain-annotation fields to *fields*, typed ``Any``.
-
-    Skips a name that starts with ``_`` or is already in *fields*, and a
-    ``ClassVar`` annotation.
-    """
-    # Plain annotations (``note: str`` or ``note: str = "x"``) are pydantic
-    # fields at runtime. Their types are not analyzed yet when this hook runs,
-    # so they are typed Any. ``unanalyzed_type`` is the annotation as written:
-    # semantic analysis can fill ``type`` in for an unannotated literal.
+    """Append plain-annotation fields such as ``note: str`` to *fields*."""
+    # Plain annotations are pydantic fields at runtime. Mypy has not analyzed
+    # their types when this hook runs. The plugin types them Any. ``unanalyzed_type``
+    # is the annotation as written: semantic analysis can fill ``type`` in for an
+    # unannotated literal.
     for stmt in ctx.cls.defs.body:
         if (
             not isinstance(stmt, AssignmentStmt)
@@ -951,8 +802,8 @@ def _install_synthesized_init(
     ctx: ClassDefContext, info: TypeInfo, fields: list[tuple[str, Type]]
 ) -> None:
     """Add an ``__init__`` taking every field as an optional keyword to *info*."""
-    # Build the __init__ method, even with no fields, so that an unknown
-    # keyword is an error and a subclass can find the parent's fields.
+    # Even with no fields, the ``__init__`` makes an unknown keyword an error. A
+    # subclass also reads the parent's fields from it.
     self_type = ctx.api.named_type(info.fullname, [])
 
     args: list[Argument] = [Argument(Var("self", self_type), self_type, None, ARG_POS)]
@@ -961,7 +812,6 @@ def _install_synthesized_init(
     arg_types: list[Type] = [self_type]
 
     for field_name, field_type in fields:
-        # All fields are optional kwargs with None default
         var = Var(field_name, field_type)
         args.append(Argument(var, field_type, None, ARG_NAMED_OPT))
         arg_names.append(field_name)
@@ -1073,15 +923,12 @@ def _init_keywords(init_sym: SymbolTableNode) -> list[tuple[str, Type]]:
 def _resolve_field_type_for_init(
     ctx: ClassDefContext, callee_fullname: str, rvalue: CallExpr
 ) -> Type | None:
-    """Resolve the Python type for a field factory call, for __init__ synthesis.
+    """Return the ``__init__`` parameter type for a field factory call.
 
-    Returns the type that should be used as the __init__ parameter type,
-    or None if the callee is not a known field factory.
+    Returns ``None`` when the callee is not a known field factory.
     """
-    # Check canonical names
     type_fqn = FIELD_TYPE_MAP.get(callee_fullname)
     if type_fqn is None:
-        # Check re-export map
         canonical = _REEXPORT_MAP.get(callee_fullname)
         if canonical is not None:
             type_fqn = FIELD_TYPE_MAP.get(canonical)
@@ -1105,13 +952,10 @@ def _resolve_field_type_for_init(
 def _simple_field_init_type(
     ctx: ClassDefContext, callee_fullname: str, rvalue: CallExpr, type_fqn: str
 ) -> Type | None:
-    """Return the __init__ parameter type for a simple field typed *type_fqn*.
+    """Return the ``__init__`` parameter type for a simple field typed *type_fqn*.
 
-    List and dict fields get ``list[Any]`` and ``dict[str, Any]``. Any other field
-    gets ``X | None`` when ``_field_may_be_none`` says so, and ``X`` otherwise.
     Returns ``None`` when mypy cannot build the type.
     """
-    # Special-case container fields for proper type parameters
     any_type = AnyType(TypeOfAny.special_form)
     if type_fqn == "builtins.list":
         try:
@@ -1136,11 +980,6 @@ def _simple_field_init_type(
 
 
 def _field_may_be_none(callee_fullname: str, rvalue: CallExpr) -> bool:
-    """Return whether the field is optional and has neither an explicit nor an implicit default.
-
-    A field is optional when it is neither required nor an identifier.
-    """
-    # Check if the field is required/identifier/has default
     is_required = _get_call_kwarg_bool(rvalue, "required", default=False)
     is_identifier = _get_call_kwarg_bool(rvalue, "identifier", default=False)
     has_default = _has_call_default(rvalue)
@@ -1156,7 +995,7 @@ def _field_may_be_none(callee_fullname: str, rvalue: CallExpr) -> bool:
 
 
 def _get_call_kwarg_bool(call: CallExpr, name: str, *, default: bool) -> bool:
-    """Extract a boolean keyword argument from a CallExpr AST node."""
+    """Return the boolean literal passed as keyword *name*, or *default*."""
     for i, arg_name in enumerate(call.arg_names):
         if arg_name == name and i < len(call.args):
             expr = call.args[i]
@@ -1184,30 +1023,21 @@ def _has_call_default(call: CallExpr) -> bool:
     )
 
 
-# ---------------------------------------------------------------------------
-# HasMany add_*/remove_* synthesis
-# ---------------------------------------------------------------------------
 def _synthesize_has_many_methods(ctx: ClassDefContext) -> None:
-    """Synthesize ``add_<name>`` and ``remove_<name>`` methods for HasMany fields.
+    """Declare the methods Protean attaches at runtime to each ``HasMany`` field.
 
-    At runtime, Protean injects these methods via ``functools.partial``.
-    This function makes them visible to mypy.
-
-    Handles both assignment-style (``items = HasMany(OrderItem)``) and
-    annotation-style (``items: HasMany(OrderItem)``) declarations.
+    Covers both ``items = HasMany(OrderItem)`` and ``items: HasMany(OrderItem)``.
     """
     info: TypeInfo = ctx.cls.info
     any_type = AnyType(TypeOfAny.special_form)
     none_type = NoneType()
 
-    # Collect field names that are HasMany
     has_many_fields: list[str] = []
     for stmt in ctx.cls.defs.body:
         field_name = _has_many_field_name(stmt)
         if field_name is not None:
             has_many_fields.append(field_name)
 
-    # Synthesize methods for each HasMany field
     for field_name in has_many_fields:
         for prefix in ("add_", "remove_"):
             _add_synthesized_method(
@@ -1239,14 +1069,12 @@ def _has_many_field_name(stmt: Statement) -> str | None:
     if not isinstance(lvalue, NameExpr):
         return None
 
-    # Try assignment-style first: items = HasMany(OrderItem)
     rvalue = stmt.rvalue
     if isinstance(rvalue, CallExpr):
         callee_fullname = _field_factory_fullname(rvalue.callee)
         if callee_fullname is not None and _is_has_many(callee_fullname):
             return lvalue.name
 
-    # Try annotation-style: items: HasMany(OrderItem)
     annotation_fqn = _extract_field_factory_from_annotation(stmt)
     if annotation_fqn is not None and _is_has_many(annotation_fqn):
         return lvalue.name
@@ -1290,9 +1118,6 @@ def _add_synthesized_method(
     info.names[method_name] = SymbolTableNode(MDEF, func)
 
 
-# ---------------------------------------------------------------------------
-# Association / embedded field hook
-# ---------------------------------------------------------------------------
 def _extract_first_arg_type(ctx: FunctionContext) -> MypyType | None:
     """Return the class named by a factory's first positional argument.
 
@@ -1305,22 +1130,20 @@ def _extract_first_arg_type(ctx: FunctionContext) -> MypyType | None:
 
     first_arg_type: MypyType = ctx.arg_types[0][0]
 
-    # Unwrap Type[X] / type[X] / callable → X
     target_type: MypyType | None = None
     if isinstance(first_arg_type, TypeType):
         target_type = first_arg_type.item
     elif isinstance(first_arg_type, CallableType) and isinstance(
         first_arg_type.ret_type, Instance
     ):
-        # @dataclass_transform makes classes appear as callables;
-        # the return type of the callable is the instance type.
+        # ``@dataclass_transform`` makes a class appear as a callable that
+        # returns the instance type.
         target_type = first_arg_type.ret_type
     elif (
         isinstance(first_arg_type, Instance)
         and first_arg_type.type.fullname == "builtins.type"
         and first_arg_type.args
     ):
-        # type[X] — extract the type argument
         target_type = first_arg_type.args[0]
 
     if target_type is None or isinstance(target_type, AnyType):
@@ -1337,9 +1160,7 @@ def _custom_field_hook(ctx: FunctionContext) -> Type:
     """Override the return type of the ``Custom`` field factory.
 
     ``Custom(Color)`` is ``Color | None`` and ``Custom(Color, required=True)`` is
-    ``Color``, matching what the field resolves to at runtime. The type comes
-    from the first positional argument, so it cannot come from FIELD_TYPE_MAP the
-    way a built-in factory's does.
+    ``Color``, matching what the field resolves to at runtime.
     """
     target_type = _extract_first_arg_type(ctx)
     if target_type is None:
@@ -1355,16 +1176,13 @@ def _custom_field_hook(ctx: FunctionContext) -> Type:
 
 
 def _association_field_hook(ctx: FunctionContext, kind: str) -> Type:
-    """Override the return type of HasOne/HasMany/ValueObject fields.
+    """Override the return type of an association or embedded field factory.
 
-    Extracts the first positional argument (the target class) and returns:
-    - ``HasOne(X)``       → ``X | None``
-    - ``HasMany(X)``      → ``list[X]``
-    - ``ValueObject(X)`` and ``Reference(X)`` → ``X | None``, or ``X`` when
-      the call passes ``required=True`` or ``identifier=True``
-
-    When the target class cannot be resolved (e.g. a forward-reference
-    string), falls back to the default return type.
+    ``HasOne(X)`` gives ``X | None`` and ``HasMany(X)`` gives ``list[X]``.
+    ``ValueObject(X)`` and ``Reference(X)`` give ``X | None``, or ``X`` when the
+    call passes ``required=True`` or ``identifier=True``. When the target class
+    cannot be resolved, such as a forward-reference string, the hook falls back to
+    the default return type.
     """
     target_type = _extract_first_arg_type(ctx)
     if target_type is None:
@@ -1387,15 +1205,8 @@ def _association_field_hook(ctx: FunctionContext, kind: str) -> Type:
     return UnionType([target_type, NoneType()])
 
 
-# ---------------------------------------------------------------------------
-# Type analyze hook callback
-# ---------------------------------------------------------------------------
 def _field_type_analyze_hook(ctx: AnalyzeTypeContext, type_fqn: str) -> Type:
-    """Map a Protean field descriptor to its Python type when used as annotation.
-
-    When a user writes ``name: String``, this hook fires and returns ``str``
-    so mypy treats the annotation as valid.
-    """
+    """Return the Python type for a field factory used as an annotation."""
     any_type = AnyType(TypeOfAny.special_form)
     if type_fqn == "builtins.list":
         return ctx.api.named_type("builtins.list", [any_type])
@@ -1405,21 +1216,12 @@ def _field_type_analyze_hook(ctx: AnalyzeTypeContext, type_fqn: str) -> Type:
     return ctx.api.named_type(type_fqn, [])
 
 
-# ---------------------------------------------------------------------------
-# Function hook callback
-# ---------------------------------------------------------------------------
 def _field_factory_hook(
     ctx: FunctionContext,
     type_fqn: str,
     has_implicit_default: bool,
 ) -> Type:
-    """Override the return type of a Protean field factory.
-
-    Instead of returning ``FieldSpec``, tells mypy the factory returns the
-    resolved Python type (``str``, ``int``, etc.).  This makes mypy's
-    normal type inference assign the correct type to field variables.
-    """
-    # Special-case container fields to get proper type parameters
+    """Return the Python type of a field factory call, in place of ``FieldSpec``."""
     any_type = AnyType(TypeOfAny.special_form)
     if type_fqn == "builtins.list":
         try:
@@ -1436,15 +1238,9 @@ def _field_factory_hook(
     try:
         base_type = ctx.api.named_generic_type(type_fqn, [])
     except (KeyError, AssertionError):
-        # Type not available — fall back to the default return type.
         return ctx.default_return_type
 
-    # Determine if the field should be Optional.
-    # At runtime, FieldSpec wraps in Optional when:
-    #   - required=False (the default)
-    #   - no explicit default provided
-    #   - not an identifier field
-    # Container fields (List, Dict) always provide implicit defaults.
+    # ``FieldSpec`` makes a field optional at runtime under the same rule.
     is_required = _get_kwarg_bool(ctx, "required", default=False)
     is_identifier = _get_kwarg_bool(ctx, "identifier", default=False)
     has_default = has_implicit_default or _has_default(ctx)
@@ -1455,16 +1251,11 @@ def _field_factory_hook(
     return base_type
 
 
-# ---------------------------------------------------------------------------
-# Helpers for inspecting call arguments
-# ---------------------------------------------------------------------------
 def _get_kwarg_bool(ctx: FunctionContext, name: str, *, default: bool) -> bool:
-    """Extract a boolean keyword argument from the function call.
+    """Return the boolean literal passed as keyword *name*, or *default*.
 
-    ``ctx.arg_names`` is ``list[list[str | None]]`` — outer list maps to
-    formal parameters, inner list maps to the actual arguments bound to
-    that parameter.  For ``**kwargs`` catch-all, all extra keyword args
-    appear in its inner list.
+    ``ctx.arg_names`` holds one list per formal parameter, with the names of the
+    arguments bound to it. A ``**kwargs`` parameter collects every extra keyword.
     """
     for i, formal_names in enumerate(ctx.arg_names):
         for j, arg_name in enumerate(formal_names):
@@ -1492,9 +1283,6 @@ def _has_default(ctx: FunctionContext) -> bool:
     return False
 
 
-# ---------------------------------------------------------------------------
-# Entry point — mypy discovers the plugin via this function
-# ---------------------------------------------------------------------------
 def plugin(version: str) -> type[Plugin]:
-    """Mypy plugin entry point."""
+    """Return the plugin class for mypy to load."""
     return ProteanPlugin

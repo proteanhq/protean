@@ -1,11 +1,4 @@
-"""
-Event enricher: attach tenant + aggregate context to every event.
-
-This example demonstrates:
-- Registering an event enricher with @domain.event_enricher
-- The enricher signature: def fn(event, aggregate) -> dict (it also gets the aggregate)
-- Reading from g and from aggregate state, returning data for metadata.extensions
-- Safe context access with getattr(..., None)
+"""Attach tenant and aggregate context to every event.
 
 Usage:
     g.tenant_id = "acme"
@@ -15,7 +8,6 @@ Usage:
 from protean import Domain, g
 from protean.fields import Identifier, String
 
-# Domain setup
 domain = Domain()
 
 
@@ -38,14 +30,12 @@ class OrderPlaced:
 
 @domain.event_enricher
 def add_event_context(event, aggregate):
-    """Merge tenant context and the raising aggregate's type into extensions."""
     return {
         "tenant_id": getattr(g, "tenant_id", None),
         "aggregate_type": type(aggregate).__name__,
     }
 
 
-# Example usage
 if __name__ == "__main__":
     domain.init(traverse=False)
 

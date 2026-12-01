@@ -1,32 +1,25 @@
-"""
-Multiple projectors maintaining different projections from the same events.
-
-This example demonstrates:
-- Two independent projectors listening to the same aggregate's events
-- Each projector maintains its own projection with different data shapes
-- ProductInventoryProjector tracks detailed stock quantities
-- ProductCatalogProjector tracks simplified in-stock status
-- Both respond to the same ProductAdded and StockAdjusted events
-- Synchronous event processing for testing
+"""Keep two projections up to date from the same Product events.
 
 Usage:
-    product = Product.create(name="Laptop", description="A laptop", price=999.99, stock_quantity=50)
+    product = Product.create(
+        name="Laptop", description="A laptop", price=999.99, stock_quantity=50
+    )
     domain.repository_for(Product).add(product)
-    # Both projectors fire: inventory gets stock_quantity=50, catalog gets in_stock="YES"
+    # Both projectors run: the inventory record holds stock_quantity=50, and the
+    # catalog entry holds in_stock="YES".
 """
 
 from protean import Domain
 from protean.core.projector import on
 from protean.fields import Decimal, Identifier, Integer, String, Text
 
-# Domain setup
 domain = Domain()
 domain.config["event_processing"] = "sync"
 
 
 @domain.event(part_of="Product")
 class ProductAdded:
-    """Event raised when a new product is created."""
+    """Raised when a product is created."""
 
     product_id: Identifier(required=True)
     name: String(required=True)
@@ -37,7 +30,7 @@ class ProductAdded:
 
 @domain.event(part_of="Product")
 class StockAdjusted:
-    """Event raised when product stock is adjusted."""
+    """Raised when a product's stock level changes."""
 
     product_id: Identifier(required=True)
     quantity: Integer(required=True)
@@ -46,7 +39,7 @@ class StockAdjusted:
 
 @domain.aggregate
 class Product:
-    """Product aggregate with stock management capabilities."""
+    """An item the store sells."""
 
     name: String(required=True)
     description: Text()
@@ -55,7 +48,6 @@ class Product:
 
     @classmethod
     def create(cls, name, description, price, stock_quantity=0):
-        """Factory method that creates a product and raises ProductAdded event."""
         product = cls(
             name=name,
             description=description,
@@ -74,7 +66,6 @@ class Product:
         return product
 
     def adjust_stock(self, quantity):
-        """Adjust stock level and raise StockAdjusted event."""
         self.stock_quantity += quantity
         self.raise_(
             StockAdjusted(
@@ -85,15 +76,9 @@ class Product:
         )
 
 
-# --- Projection 1: Detailed inventory ---
-
-
 @domain.projection
 class ProductInventory:
-    """Detailed inventory projection tracking exact stock quantities.
-
-    Optimized for inventory management views and stock reports.
-    """
+    """The exact stock level of each product, for stock reports."""
 
     product_id: Identifier(identifier=True, required=True)
     name: String(required=True)
@@ -102,16 +87,9 @@ class ProductInventory:
     stock_quantity: Integer(default=0)
 
 
-# --- Projection 2: Simplified catalog ---
-
-
 @domain.projection
 class ProductCatalog:
-    """Simplified catalog projection for product browsing.
-
-    Optimized for storefront browsing with a simple in-stock flag
-    instead of exact quantities.
-    """
+    """A read model of the products that shoppers browse in the storefront."""
 
     product_id: Identifier(identifier=True, required=True)
     name: String(required=True)
@@ -120,16 +98,12 @@ class ProductCatalog:
     in_stock: String(choices=["YES", "NO"], default="YES")
 
 
-# --- Projector 1: Inventory ---
-
-
 @domain.projector(projector_for=ProductInventory, aggregates=[Product])
 class ProductInventoryProjector:
-    """Projector maintaining the detailed ProductInventory projection."""
+    """Writes ProductInventory records from Product events."""
 
     @on(ProductAdded)
     def on_product_added(self, event: ProductAdded):
-        """Create inventory record with full stock details."""
         repo = domain.repository_for(ProductInventory)
         inventory = ProductInventory(
             product_id=event.product_id,
@@ -142,23 +116,18 @@ class ProductInventoryProjector:
 
     @on(StockAdjusted)
     def on_stock_adjusted(self, event: StockAdjusted):
-        """Update inventory with exact stock quantity."""
         repo = domain.repository_for(ProductInventory)
         inventory = repo.get(event.product_id)
         inventory.stock_quantity = event.new_stock_quantity
         repo.add(inventory)
 
 
-# --- Projector 2: Catalog ---
-
-
 @domain.projector(projector_for=ProductCatalog, aggregates=[Product])
 class ProductCatalogProjector:
-    """Projector maintaining the simplified ProductCatalog projection."""
+    """Writes ProductCatalog entries from Product events."""
 
     @on(ProductAdded)
     def on_product_added(self, event: ProductAdded):
-        """Create catalog entry with in-stock flag."""
         repo = domain.repository_for(ProductCatalog)
         entry = ProductCatalog(
             product_id=event.product_id,
@@ -171,19 +140,16 @@ class ProductCatalogProjector:
 
     @on(StockAdjusted)
     def on_stock_adjusted(self, event: StockAdjusted):
-        """Update catalog in-stock flag based on new stock level."""
         repo = domain.repository_for(ProductCatalog)
         entry = repo.get(event.product_id)
         entry.in_stock = "YES" if event.new_stock_quantity > 0 else "NO"
         repo.add(entry)
 
 
-# Example usage
 if __name__ == "__main__":
     domain.init(traverse=False)
 
     with domain.domain_context():
-        # Create a product
         product = Product.create(
             name="Laptop",
             description="High-performance laptop",
@@ -192,7 +158,6 @@ if __name__ == "__main__":
         )
         domain.repository_for(Product).add(product)
 
-        # Both projections should be populated
         inventory = domain.repository_for(ProductInventory).get(product.id)
         catalog = domain.repository_for(ProductCatalog).get(product.id)
 
@@ -201,7 +166,6 @@ if __name__ == "__main__":
         assert inventory.stock_quantity == 50
         assert catalog.in_stock == "YES"
 
-        # Sell all stock
         product.adjust_stock(-50)
         domain.repository_for(Product).add(product)
 

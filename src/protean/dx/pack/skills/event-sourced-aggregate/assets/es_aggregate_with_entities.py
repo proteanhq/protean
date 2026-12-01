@@ -1,18 +1,4 @@
-"""
-Event-sourced aggregate with enclosed entities and value objects.
-
-This example demonstrates:
-- ES aggregate with HasMany entity relationships
-- Events that capture entity-level changes
-- @apply methods managing entity collections during replay
-- Value objects within ES aggregates
-- Factory classmethod with initial entities
-- State reconstruction including entity relationships
-
-Domain: Order with line items
-    - Orders are created with initial items
-    - Items can be added or removed
-    - Orders can be confirmed (with validation)
+"""Model an event-sourced Order whose line items are child entities.
 
 Usage:
     from es_aggregate_with_entities import Order, domain
@@ -40,27 +26,20 @@ from protean.fields import (
     ValueObject,
 )
 
-# Domain setup
 domain = Domain()
-
-
-# --- Value Object ---
 
 
 @domain.value_object
 class Money:
-    """Immutable monetary amount. This example keeps every order in USD."""
+    """An amount of money in a currency."""
 
     amount: Decimal(precision=19, scale=4, required=True, min_value=0.01)
     currency: String(max_length=3, default="USD")
 
 
-# --- Entity ---
-
-
 @domain.entity(part_of="Order")
 class LineItem:
-    """A line item within an order."""
+    """A product line in an order."""
 
     item_id: Identifier(identifier=True)
     product_id: String(required=True, max_length=50)
@@ -73,12 +52,9 @@ class LineItem:
         return self.quantity * self.unit_price.amount
 
 
-# --- Events ---
-
-
 @domain.event(part_of="Order")
 class OrderCreated:
-    """Raised when a new order is created."""
+    """An order was created."""
 
     order_id: Identifier(required=True)
     customer_id: String(required=True)
@@ -86,7 +62,7 @@ class OrderCreated:
 
 @domain.event(part_of="Order")
 class ItemAdded:
-    """Raised when an item is added to the order."""
+    """A customer added an item to an order."""
 
     order_id: Identifier(required=True)
     item_id: Identifier(required=True)
@@ -98,7 +74,7 @@ class ItemAdded:
 
 @domain.event(part_of="Order")
 class ItemRemoved:
-    """Raised when an item is removed from the order."""
+    """A customer removed an item from an order."""
 
     order_id: Identifier(required=True)
     item_id: Identifier(required=True)
@@ -106,22 +82,14 @@ class ItemRemoved:
 
 @domain.event(part_of="Order")
 class OrderConfirmed:
-    """Raised when the order is confirmed for processing."""
+    """An order was confirmed for processing."""
 
     order_id: Identifier(required=True)
 
 
-# --- Aggregate ---
-
-
 @domain.aggregate(event_sourced=True)
 class Order:
-    """Event-sourced order aggregate with line items.
-
-    Demonstrates ES aggregate with HasMany entity relationships.
-    Business methods validate and raise events via raise_().
-    @apply methods handle all state mutations (called automatically by raise_()).
-    """
+    """A customer's request to buy products."""
 
     order_id: Identifier(identifier=True)
     customer_id: String(required=True, max_length=50)
@@ -130,28 +98,20 @@ class Order:
 
     @property
     def total(self) -> D:
-        """Calculate order total from line items."""
         return sum(item.subtotal for item in self.items)
-
-    # --- Factory classmethod ---
 
     @classmethod
     def create(cls, order_id, customer_id, items=None):
-        """Create a new order and optionally add initial items."""
         order = cls(order_id=order_id, customer_id=customer_id)
         order.raise_(OrderCreated(order_id=order_id, customer_id=customer_id))
 
-        # Add initial items if provided
         if items:
             for item_data in items:
                 order.add_item(**item_data)
 
         return order
 
-    # --- Business methods (validate then raise; @apply handles state) ---
-
     def add_item(self, product_id, description="", quantity=1, unit_price=D("0.00")):
-        """Add an item to the order."""
         if self.status != "DRAFT":
             raise ValueError(f"Cannot add items to order in '{self.status}' status")
 
@@ -168,7 +128,6 @@ class Order:
         )
 
     def remove_item(self, item_id):
-        """Remove an item from the order."""
         if self.status != "DRAFT":
             raise ValueError(
                 f"Cannot remove items from order in '{self.status}' status"
@@ -181,14 +140,11 @@ class Order:
         self.raise_(ItemRemoved(order_id=self.order_id, item_id=item_id))
 
     def confirm(self):
-        """Confirm the order for processing."""
         if self.status != "DRAFT":
             raise ValueError(f"Cannot confirm order in '{self.status}' status")
         if not self.items:
             raise ValueError("Cannot confirm order with no items")
         self.raise_(OrderConfirmed(order_id=self.order_id))
-
-    # --- @apply methods (for replaying events during state reconstruction) ---
 
     @apply
     def order_created(self, event: OrderCreated):
@@ -203,7 +159,7 @@ class Order:
             product_id=event.product_id,
             description=event.description,
             quantity=event.quantity,
-            # The event carries the plain amount; the entity holds it as Money
+            # The event carries a plain Decimal. LineItem holds the amount as Money.
             unit_price=Money(amount=event.unit_price),
         )
         self.add_items(item)
@@ -219,7 +175,6 @@ class Order:
         self.status = "CONFIRMED"
 
 
-# Example usage
 if __name__ == "__main__":
     domain.init(traverse=False)
 

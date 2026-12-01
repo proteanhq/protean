@@ -1,13 +1,4 @@
-"""
-Projection field type validation and restrictions.
-
-This example demonstrates:
-- Projections allow basic field types and ValueObject fields
-- Reference and Association fields are rejected at class definition time
-- ValueObject fields are allowed and stored as flattened shadow fields
-- At least one identifier field is required
-- Validation errors with clear messages
-- How to correctly flatten complex data into basic fields
+"""Show which field types a projection accepts and which it rejects.
 
 Usage:
     # These raise IncorrectUsageError:
@@ -33,57 +24,41 @@ from protean.fields import (
     ValueObject,
 )
 
-# Domain setup
 domain = Domain()
 
 
-# --- Supporting classes for demonstrating restrictions ---
-
-
 class Email(BaseValueObject):
-    """A value object for email addresses."""
+    """An email address."""
 
     address: String(required=True)
 
 
 class Role(BaseEntity):
-    """An entity for user roles."""
+    """A role a user holds."""
 
     name: String(max_length=50)
 
 
 class User(BaseAggregate):
-    """An aggregate for users."""
+    """A person who uses the system."""
 
     name: String()
 
 
-# --- Correct projection: basic fields and a ValueObject ---
-
-
 @domain.projection
 class UserView:
-    """Correctly defined projection using basic fields and a ValueObject.
-
-    `ValueObject(Email)` is allowed: it is stored as flattened shadow
-    fields (`email_address`). An entity like Role is not allowed, so its
-    data is flattened by hand into a basic String field.
-    """
+    """A read model of a user."""
 
     user_id: Identifier(identifier=True, required=True)
     name: String(max_length=100, required=True)
-    email = ValueObject(Email)  # Stored as the shadow field `email_address`
-    role_name: String(max_length=50)  # Flattened by hand from the Role entity
+    email = ValueObject(Email)
+    role_name: String(max_length=50)
     age: Integer(default=0)
 
 
 @domain.projection
 class OrderView:
-    """Another correctly defined projection with flattened fields.
-
-    Shows how to denormalize an order with customer and item data
-    into basic field types.
-    """
+    """A read model of an order."""
 
     order_id: Identifier(identifier=True, required=True)
     customer_name: String(max_length=100)
@@ -94,15 +69,7 @@ class OrderView:
     shipping_zip: String(max_length=20)
 
 
-# --- Functions to demonstrate field validation errors ---
-
-
 def demonstrate_value_object_allowed():
-    """Show that ValueObject fields are now allowed in projections.
-
-    Returns True once the projection class is defined. A rejected field
-    would raise IncorrectUsageError at class definition time.
-    """
 
     class ProjectionWithVO(BaseProjection):
         user_id: Identifier(identifier=True)
@@ -112,10 +79,6 @@ def demonstrate_value_object_allowed():
 
 
 def demonstrate_reference_restriction():
-    """Show that Reference fields are not allowed in projections.
-
-    Returns the error message if the restriction is enforced.
-    """
     try:
 
         class BadProjection(BaseProjection):
@@ -126,10 +89,6 @@ def demonstrate_reference_restriction():
 
 
 def demonstrate_association_restriction():
-    """Show that Association (HasOne) fields are not allowed in projections.
-
-    Returns the error message if the restriction is enforced.
-    """
     try:
 
         class BadProjection(BaseProjection):
@@ -140,10 +99,6 @@ def demonstrate_association_restriction():
 
 
 def demonstrate_missing_identifier():
-    """Show that projections require at least one identifier field.
-
-    Returns the error message if the restriction is enforced.
-    """
     test_domain = Domain()
 
     class NoIdProjection(BaseProjection):
@@ -155,11 +110,9 @@ def demonstrate_missing_identifier():
         return str(e.args[0])
 
 
-# Example usage
 if __name__ == "__main__":
     domain.init(traverse=False)
 
-    # Demonstrate field validation errors
     result = demonstrate_value_object_allowed()
     print(f"ValueObject allowed in projections: {result}")
     assert result is True

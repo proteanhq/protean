@@ -1,11 +1,7 @@
-"""
-Order aggregate with primitive money fields (before extraction).
+"""Store amount and currency as separate fields on the Order aggregate and its entity.
 
-This example demonstrates primitive obsession: amount + currency fields
-appear as separate primitives on both the aggregate and its entity,
-with calculations scattered in methods.
-
-The refactored version is in extract_vo_money_after.py.
+Invoice's methods do the money arithmetic on the bare fields.
+extract_vo_money_after.py shows the extraction.
 """
 
 from decimal import Decimal as D
@@ -39,7 +35,6 @@ class Invoice:
     status = String(default="DRAFT")
 
     def add_line(self, description: str, quantity: int, unit_price: D) -> None:
-        """Add a line item and recalculate subtotal."""
         line = InvoiceLine(
             description=description,
             quantity=quantity,
@@ -50,7 +45,6 @@ class Invoice:
         self.subtotal_amount += unit_price * quantity
 
     def apply_tax(self, rate: D) -> None:
-        """Apply tax rate to subtotal."""
         self.tax_amount = self.subtotal_amount * rate
         self.tax_currency = self.subtotal_currency
 

@@ -1,17 +1,4 @@
-"""
-Event versioning for schema evolution.
-
-This example demonstrates:
-- Using the __version__ class attribute for event versioning
-- Backward compatible changes (same version, optional fields)
-- Breaking changes (new version, plus an upcaster for each older version)
-- Reading the version from an event's metadata
-- Upcasting an old stored payload to the current schema
-
-An event keeps one class name across versions. The class always describes the
-current schema. Each older version gets an upcaster that turns a stored payload
-of that version into the next one. The framework chains the upcasters and
-applies them when it reads an old event.
+"""Evolve event schemas with ``__version__`` and upcasters.
 
 Usage:
     event = OrderPlaced(
@@ -30,57 +17,48 @@ from protean import Domain
 from protean.core.upcaster import BaseUpcaster
 from protean.fields import DateTime, Decimal, List, String, ValueObject
 
-# Domain setup
 domain = Domain()
 
 
 @domain.value_object
 class Money:
-    """Value object for monetary amounts."""
+    """An amount of money in one currency."""
 
     amount: Decimal(precision=19, scale=4, required=True)
     currency: String(max_length=3, default="USD")
 
 
-# Aggregates (required for events to reference)
 @domain.aggregate
 class Order:
-    """Order aggregate."""
+    """A customer order."""
 
     order_id: String(required=True, identifier=True)
 
 
 @domain.aggregate
 class Product:
-    """Product aggregate."""
+    """A product for sale."""
 
     product_id: String(required=True, identifier=True)
 
 
 @domain.aggregate
 class User:
-    """User aggregate."""
+    """A registered user."""
 
     user_id: String(required=True, identifier=True)
 
 
 @domain.aggregate
 class Account:
-    """Account aggregate."""
+    """A user's account."""
 
     account_id: String(required=True, identifier=True)
 
 
-# Example: an event that went through two breaking changes
 @domain.event(part_of="Order")
 class OrderPlaced:
-    """Order placement event.
-
-    Version History:
-    - v1: order_id, customer_id, placed_at
-    - v2: added optional total
-    - v3: made total required, added items (BREAKING)
-    """
+    """An order was placed."""
 
     __version__ = 3
 
@@ -93,7 +71,7 @@ class OrderPlaced:
 
 @domain.upcaster(event_type=OrderPlaced, from_version=1, to_version=2)
 class UpcastOrderPlacedV1ToV2(BaseUpcaster):
-    """v1 had no total. v2 added it as an optional field."""
+    """Give a version 1 payload the optional total."""
 
     def upcast(self, data: dict) -> dict:
         data.setdefault("total", None)
@@ -102,7 +80,7 @@ class UpcastOrderPlacedV1ToV2(BaseUpcaster):
 
 @domain.upcaster(event_type=OrderPlaced, from_version=2, to_version=3)
 class UpcastOrderPlacedV2ToV3(BaseUpcaster):
-    """v3 requires total and adds items."""
+    """Give a version 2 payload the required total and the new items list."""
 
     def upcast(self, data: dict) -> dict:
         if data.get("total") is None:
@@ -111,15 +89,9 @@ class UpcastOrderPlacedV2ToV3(BaseUpcaster):
         return data
 
 
-# Example: evolving from a primitive to a value object
 @domain.event(part_of="Product")
 class PriceChanged:
-    """Price change event.
-
-    Version History:
-    - v1: old_price and new_price as floats
-    - v2: old_price and new_price as Money value objects (BREAKING)
-    """
+    """A product's price changed."""
 
     __version__ = 2
 
@@ -131,7 +103,7 @@ class PriceChanged:
 
 @domain.upcaster(event_type=PriceChanged, from_version=1, to_version=2)
 class UpcastPriceChangedV1ToV2(BaseUpcaster):
-    """v1 prices were plain floats in USD."""
+    """Turn the plain float prices of version 1 into Money in USD."""
 
     def upcast(self, data: dict) -> dict:
         data["old_price"] = {"amount": data["old_price"], "currency": "USD"}
@@ -139,17 +111,9 @@ class UpcastPriceChangedV1ToV2(BaseUpcaster):
         return data
 
 
-# Example: adding optional fields that sort last by name keeps the same version
 @domain.event(part_of="User")
 class UserRegistered:
-    """User registration event.
-
-    Version History:
-    - v1: user_id, email, registered_at
-    - v1: added optional web_user_agent, web_ip_address, web_referral_source
-      (backward compatible, no version bump: each new name sorts after
-      user_id, so no Protobuf field number moves)
-    """
+    """A user registered."""
 
     __version__ = 1
 
@@ -157,21 +121,14 @@ class UserRegistered:
     email: String(required=True)
     registered_at: DateTime(required=True)
 
-    # Optional enrichment fields - old events simply lack them
     web_user_agent: String()
     web_ip_address: String()
     web_referral_source: String()
 
 
-# Example: field removal (breaking change)
 @domain.event(part_of="Account")
 class AccountCreated:
-    """Account creation event.
-
-    Version History:
-    - v1: account_id, username, email, created_at
-    - v2: removed username (BREAKING)
-    """
+    """An account was created."""
 
     __version__ = 2
 
@@ -182,21 +139,19 @@ class AccountCreated:
 
 @domain.upcaster(event_type=AccountCreated, from_version=1, to_version=2)
 class UpcastAccountCreatedV1ToV2(BaseUpcaster):
-    """v2 dropped username."""
+    """Drop the username that version 2 removed."""
 
     def upcast(self, data: dict) -> dict:
         data.pop("username", None)
         return data
 
 
-# Example usage
 if __name__ == "__main__":
     domain.init(traverse=False)
 
     with domain.domain_context():
         print("Event Versioning Examples\n")
 
-        # Current version: the version comes from the class attribute
         order = OrderPlaced(
             order_id="ORD-001",
             customer_id="CUST-123",
@@ -213,7 +168,6 @@ if __name__ == "__main__":
         print(f"  Type: {order._metadata.headers.type}")
         print(f"  Total: {order.total.amount} {order.total.currency}")
 
-        # A stored v1 payload, upcast step by step to v3
         v1_payload = {
             "order_id": "ORD-000",
             "customer_id": "CUST-123",
@@ -227,7 +181,6 @@ if __name__ == "__main__":
         print(f"  Total (defaulted): {old_order.total.amount}")
         print(f"  Items (defaulted): {old_order.items}")
 
-        # Primitive to value object evolution
         old_price = UpcastPriceChangedV1ToV2().upcast(
             {
                 "product_id": "PROD-100",
@@ -241,7 +194,6 @@ if __name__ == "__main__":
         print("\nPriceChanged v1 payload upcast to v2:")
         print(f"  New price: {price.new_price.amount} {price.new_price.currency}")
 
-        # Optional enrichment fields: same version, old and new payloads both work
         basic = UserRegistered(
             user_id="USER-001",
             email="john@example.com",
@@ -260,7 +212,6 @@ if __name__ == "__main__":
         print(f"  Basic: {basic.email}, IP: {basic.web_ip_address}")
         print(f"  Enriched: {enriched.email}, IP: {enriched.web_ip_address}")
 
-        # Field removal
         account = AccountCreated(
             **UpcastAccountCreatedV1ToV2().upcast(
                 {

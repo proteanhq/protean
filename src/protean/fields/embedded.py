@@ -1,4 +1,4 @@
-"""Module for defining embedded fields"""
+"""Fields that embed a value object in an entity."""
 
 from functools import lru_cache
 from typing import TYPE_CHECKING, Any
@@ -14,11 +14,10 @@ if TYPE_CHECKING:
 
 
 class _ShadowField(Field):
-    """Shadow Attribute Field to back Value Object Fields"""
+    """Hold one field of an embedded value object as an attribute of the entity."""
 
-    # ``value`` is assigned externally by ``ValueObject._set_embedded_values``
-    # (it mirrors the corresponding value-object field value); declare it so
-    # both checkers see the dynamic attribute.
+    # ``ValueObject._set_embedded_values`` assigns ``value``. The declaration lets
+    # type checkers see it.
     value: Any
 
     def __init__(
@@ -28,7 +27,6 @@ class _ShadowField(Field):
         field_obj: Field,
         **kwargs: Any,
     ) -> None:
-        """Preserve link to owner, and original field type for later reference"""
         super().__init__(**kwargs)
 
         self.owner = owner
@@ -37,49 +35,45 @@ class _ShadowField(Field):
 
     @override
     def __set__(self, instance: Any, value: Any) -> None:
-        """Override `__set__` to update owner field and silently fail to update values.
-        When the value object's value is set, the embedded fields will be automatically filled.
-        """
+        """Ignore the assignment: setting the value object fills its shadow fields."""
 
     @override
     def __delete__(self, instance: Any) -> None:
-        """Nullify values and linkages"""
         self._reset_values(instance)
 
     @override
     def _cast_to_type(self, value: Any) -> Any:
-        """Pass through without validation.
+        """Return ``value`` without validation.
 
-        Shadow fields are populated by ValueObject._set_embedded_values()
-        which writes directly to instance.__dict__, bypassing __set__/_load.
-        The value object's own fields handle validation, so shadow fields
-        don't need independent type checking.
+        ``ValueObject._set_embedded_values`` writes shadow values straight to
+        ``instance.__dict__``, and the value object's own fields validate them.
         """
         return value
 
     @override
     def as_dict(self, value: Any) -> Any:
-        """Return JSON-compatible value of self"""
+        """Raise ``NotImplementedError``: the value object serializes its own fields."""
         raise NotImplementedError
 
     def _reset_values(self, instance: Any) -> None:
-        """Reset all associated values and clean up dictionary items"""
         instance.__dict__.pop(self.field_name, None)
 
 
 class ValueObject(Field):
-    """
-    Represents a field that holds a value object.
+    """A field that embeds a value object in an entity.
 
-    This field is used to embed a value object within an entity. It provides
-    functionality to handle the value object's fields and their values.
+    Each field of the value object gets a shadow attribute on the entity, named
+    ``<field>_<value object field>`` unless the value object field sets
+    ``referenced_as``.
 
     Args:
-        value_object_cls (class): The class of the value object to be embedded.
+        value_object_cls: The value object class, or its name as a string for the
+            domain to resolve later.
+        *args: Options passed on to ``Field``.
+        **kwargs: Options passed on to ``Field``.
 
-    Attributes:
-        embedded_fields (dict): A dictionary that holds the embedded fields of the value object.
-
+    Raises:
+        IncorrectUsageError: ``value_object_cls`` is not a value object class.
     """
 
     def __init__(
@@ -101,7 +95,6 @@ class ValueObject(Field):
     def _validate_value_object_cls(
         self, value_object_cls: type
     ) -> "type[BaseValueObject]":
-        """Validate that the value object class is a subclass of BaseValueObject"""
         from protean.core.value_object import BaseValueObject  # noqa: PLC0415
 
         if not issubclass(value_object_cls, BaseValueObject):
@@ -113,6 +106,7 @@ class ValueObject(Field):
 
     @property
     def value_object_cls(self) -> "type[BaseValueObject] | str":
+        """Return the value object class, or its name until the domain resolves it."""
         return self._value_object_cls
 
     def _resolve_to_cls(
@@ -122,30 +116,26 @@ class ValueObject(Field):
         owner_cls: Any,
     ) -> None:
         assert isinstance(self._value_object_cls, str)
-
-        # Validate the class being passed is a subclass of BaseValueObject
         self._validate_value_object_cls(value_object_cls)
 
         self._value_object_cls = value_object_cls
 
         self._construct_embedded_fields()
 
-        # Refresh attribute name, now that we know `value_object_cls` class
+        # Refresh the attribute name now that the class is resolved.
         self.attribute_name = self.get_attribute_name()
 
     @property
     @lru_cache
     def embedded_fields(self) -> dict[str, _ShadowField]:
-        """Property to retrieve embedded fields"""
+        """Return the shadow fields, keyed by value object field name."""
         if len(self._embedded_fields) == 0:
             self._construct_embedded_fields()
 
         return self._embedded_fields
 
     def _construct_embedded_fields(self) -> None:
-        """Construct embedded fields"""
-        # By the time embedded fields are constructed, the string forward-ref
-        # has been resolved to a concrete value-object class by ``_resolve_to_cls``.
+        # ``_resolve_to_cls`` has replaced a forward-reference string by now.
         assert not isinstance(self._value_object_cls, str)
         for (
             field_name,
@@ -162,17 +152,15 @@ class ValueObject(Field):
             if embedded_field.referenced_as:
                 embedded_field.attribute_name = embedded_field.referenced_as
             else:
-                # VO is associated with an aggregate/entity
+                # A value object on an entity has a field name, and a standalone
+                # one has none.
                 if self.field_name is not None:
-                    # A shadow field is always constructed with a concrete
-                    # ``field_name`` (see ``_ShadowField.__init__``).
+                    # ``_ShadowField.__init__`` always sets ``field_name``.
                     assert embedded_field.field_name is not None
-                    # Refresh underlying embedded field names
                     embedded_field.attribute_name = (
                         self.field_name + "_" + embedded_field.field_name
                     )
                 else:
-                    # VO is being used standalone
                     embedded_field.attribute_name = embedded_field.field_name
 
     @override
@@ -180,19 +168,19 @@ class ValueObject(Field):
         super().__set_name__(entity_cls, name)
 
     def get_shadow_fields(self) -> list[tuple[str | None, _ShadowField]]:
-        """Return shadow field
-        Primarily used during Entity initialization to register shadow field"""
+        """Return ``(attribute name, shadow field)`` pairs.
+
+        Entity initialization registers each shadow field from them.
+        """
         return [
             (field.attribute_name, field) for field in self.embedded_fields.values()
         ]
 
     @override
     def _cast_to_type(self, value: Any) -> Any:
-        # The string forward-ref has been resolved to a concrete class by the
-        # time values are cast (see ``_resolve_to_cls``).
+        # ``_resolve_to_cls`` has replaced a forward-reference string by now.
         assert not isinstance(self._value_object_cls, str)
 
-        # If the supplied value is a dict, reconstruct value object
         if isinstance(value, dict):
             value = self._value_object_cls(**value)
 
@@ -202,7 +190,6 @@ class ValueObject(Field):
 
     @override
     def as_dict(self, value: Any) -> Any:
-        """Return JSON-compatible value of self"""
         return (
             {
                 field_name: shadow_field_obj.field_obj.as_dict(
@@ -210,28 +197,24 @@ class ValueObject(Field):
                 )
                 for field_name, shadow_field_obj in self.embedded_fields.items()
             }
-            # Presence is identity, not truthiness: an all-default VO
-            # (e.g. all zeros) is falsy per ``__bool__`` but was explicitly set,
-            # so it must serialize to its dict rather than to ``None``.
+            # ``__bool__`` makes a value object of all defaults, such as all zeros,
+            # falsy. It is still set, so it serializes to its dict.
             if value is not None
             else None
         )
 
     @override
     def __set__(self, instance: Any, value: Any) -> None:
-        """Override `__set__` to coordinate between value object and its embedded fields"""
         value = self._load(value)
 
-        # Identity, not truthiness — see ``as_dict``. ``if value`` would
-        # reset an all-default (falsy) VO, erasing "all-defaults" vs "never set".
+        # ``if value`` would reset a falsy value object of all defaults, as in
+        # ``as_dict``.
         if value is not None:
-            # Check if the reference object has been saved. Otherwise, throw ValueError
             self._set_own_value(instance, value)
             self._set_embedded_values(instance, value)
         else:
             self._reset_values(instance)
 
-        # Mark Entity as Dirty
         if hasattr(instance, "state_"):
             instance.state_.mark_changed()
 
@@ -258,20 +241,22 @@ class ValueObject(Field):
         self._reset_values(instance)
 
     def _reset_values(self, instance: Any) -> None:
-        """Reset all associated values and clean up dictionary items"""
         self._set_own_value(instance, None)
         self._set_embedded_values(instance, None)
 
 
 class ValueObjectFromEntity(ValueObject):
-    """Field descriptor that auto-generates a Value Object from an Entity class.
+    """A value object field whose class is derived from an entity class.
 
-    Thin convenience wrapper over ``value_object_from_entity()`` -- instead of
-    creating the VO class yourself, this descriptor derives it from the entity
-    at class-body evaluation time::
+    ``value_object_from_entity()`` builds the value object class when the class body
+    runs. The caller writes no value object class::
 
         class PlaceOrder(BaseCommand):
             items: List(content_type=ValueObjectFromEntity(OrderItem))
+
+    Args:
+        entity_cls: The entity class to derive the value object class from.
+        **kwargs: Options passed on to ``ValueObject``.
     """
 
     def __init__(self, entity_cls: type, **kwargs: Any) -> None:

@@ -1,1 +1,1 @@
-"""Protean Repository skill - persistence abstraction for aggregates."""
+"""Skill for persisting aggregates through repositories."""
