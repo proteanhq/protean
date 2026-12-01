@@ -232,7 +232,8 @@ class EventStoreMeta(BaseValueObject):
     # The position in the whole store, which may have gaps.
     global_position: int | None = None
 
-    # The position in its stream, with no gaps.
+    # The position in its stream, with no gaps until
+    # `protean eventstore prune` deletes from it.
     position: int | None = None
 
 

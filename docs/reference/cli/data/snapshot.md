@@ -62,7 +62,8 @@ protean snapshot create --domain=my_domain
 ```
 
 Creates snapshots for every instance of every event-sourced aggregate
-registered in the domain.
+registered in the domain. The command skips each stream that
+`protean eventstore prune` has trimmed, as it does for one aggregate.
 
 **Options**
 
