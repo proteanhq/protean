@@ -84,6 +84,7 @@ message, and within a group each message is handed out once:
 - **No Distribution**
     - Cannot scale across multiple processes
     - All processing happens in the same Python process
+    - Safe to call from several threads of the same process
     - Not suitable for high-throughput scenarios
 - **No Ordering Guarantees**
     - Messages may be processed out of order

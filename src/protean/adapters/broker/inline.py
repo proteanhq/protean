@@ -1,13 +1,15 @@
 """The inline broker, which keeps messages in process memory."""
 
+import functools
 import logging
+import threading
 import time
 import uuid
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import datetime
 from enum import Enum
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Concatenate, ParamSpec, TypeVar
 
 from typing_extensions import override
 
@@ -46,6 +48,22 @@ MAX_BACKOFF_DELAY = 3600.0
 MESSAGE_TIMEOUT = 300.0
 ENABLE_DLQ = True
 OPERATION_STATE_TTL_MAX = 60.0
+
+_P = ParamSpec("_P")
+_R = TypeVar("_R")
+
+
+def _locked(
+    method: Callable[Concatenate["InlineBroker", _P], _R],
+) -> Callable[Concatenate["InlineBroker", _P], _R]:
+    """Run ``method`` while holding the broker's lock."""
+
+    @functools.wraps(method)
+    def wrapper(self: "InlineBroker", /, *args: _P.args, **kwargs: _P.kwargs) -> _R:
+        with self._lock:
+            return method(self, *args, **kwargs)
+
+    return wrapper
 
 
 class OperationState(Enum):
@@ -142,6 +160,12 @@ class InlineBroker(DeadLetterQueuePort):
         # its own. The subscription dead-letters the message to {stream}:dlq.
         self._subscription_owned_groups: set[str] = set()
 
+        # Every public method that reads or changes the state above holds this
+        # lock, so a DLQ trim in a worker thread cannot interleave with a
+        # replay or a publish. Reentrant: ``read`` calls ``create_group``, and
+        # ``nack``, ``dlq_replay`` and ``dlq_replay_all`` call ``publish``.
+        self._lock = threading.RLock()
+
     @property
     @override
     def capabilities(self) -> BrokerCapabilities:
@@ -150,6 +174,7 @@ class InlineBroker(DeadLetterQueuePort):
         )
 
     @override
+    @_locked
     def publish(self, stream: str, message: dict[str, Any]) -> str:
         """Append ``message`` to ``stream`` and return its new UUID4 identifier."""
         identifier = str(uuid.uuid4())
@@ -159,6 +184,7 @@ class InlineBroker(DeadLetterQueuePort):
         return identifier
 
     @override
+    @_locked
     def read(
         self,
         stream: str,
@@ -228,6 +254,7 @@ class InlineBroker(DeadLetterQueuePort):
         return BrokerMessage(identifier, message)
 
     @override
+    @_locked
     def ack(self, stream: str, message_id: str, consumer_group: str) -> bool:
         """Acknowledge a message, or a nacked one still in the failed-message queue.
 
@@ -313,6 +340,7 @@ class InlineBroker(DeadLetterQueuePort):
             return False
 
     @override
+    @_locked
     def nack(self, stream: str, message_id: str, consumer_group: str) -> bool:
         """Schedule a message for redelivery after an exponential backoff.
 
@@ -746,6 +774,7 @@ class InlineBroker(DeadLetterQueuePort):
                 del self._operation_states[consumer_group]
 
     @override
+    @_locked
     def dlq_list(self, dlq_streams: list[str], limit: int = 100) -> list[DLQEntry]:
         entries = [
             parse_dlq_entry(dlq_stream, identifier, message)
@@ -755,6 +784,7 @@ class InlineBroker(DeadLetterQueuePort):
         return newest_failure_first(entries)[:limit]
 
     @override
+    @_locked
     def dlq_get(self, dlq_stream: str, dlq_id: str) -> DLQEntry | None:
         for identifier, message in self._messages.get(dlq_stream, []):
             if identifier == dlq_id:
@@ -762,6 +792,7 @@ class InlineBroker(DeadLetterQueuePort):
         return None
 
     @override
+    @_locked
     def dlq_replay(self, dlq_stream: str, dlq_id: str, target_stream: str) -> bool:
         """Republish the entry without its ``_dlq_metadata``, then remove it."""
         for index, (identifier, message) in enumerate(
@@ -777,6 +808,7 @@ class InlineBroker(DeadLetterQueuePort):
         return False
 
     @override
+    @_locked
     def dlq_replay_all(self, dlq_stream: str, target_stream: str) -> int:
         """Republish every entry without its ``_dlq_metadata``, then remove it.
 
@@ -797,11 +829,13 @@ class InlineBroker(DeadLetterQueuePort):
         return len(published)
 
     @override
+    @_locked
     def dlq_purge(self, dlq_stream: str) -> int:
         entries = self._messages.get(dlq_stream, [])
         return self._remove_dlq_entries(dlq_stream, set(range(len(entries))))
 
     @override
+    @_locked
     def dlq_trim(self, dlq_stream: str, older_than: datetime) -> int:
         """Remove the entries in ``dlq_stream`` that failed before ``older_than``.
 
@@ -824,6 +858,7 @@ class InlineBroker(DeadLetterQueuePort):
         return self._remove_dlq_entries(dlq_stream, expired)
 
     @override
+    @_locked
     def dlq_depth(self, dlq_stream: str) -> int:
         return len(self._messages.get(dlq_stream, []))
 
@@ -877,6 +912,7 @@ class InlineBroker(DeadLetterQueuePort):
         self._clear_operation_state(consumer_group, identifier)
 
     @override
+    @_locked
     def create_group(self, stream: str, consumer_group: str) -> None:
         group_key = f"{stream}{CONSUMER_GROUP_SEPARATOR}{consumer_group}"
         if group_key not in self._consumer_groups:
@@ -890,11 +926,13 @@ class InlineBroker(DeadLetterQueuePort):
             }
 
     @override
+    @_locked
     def mark_subscription_owned(self, stream: str, consumer_group: str) -> None:
         group_key = f"{stream}{CONSUMER_GROUP_SEPARATOR}{consumer_group}"
         self._subscription_owned_groups.add(group_key)
 
     @override
+    @_locked
     def consumer_groups(self) -> dict[str, ConsumerGroupInfo]:
         consumer_groups_info: dict[str, ConsumerGroupInfo] = {}
 
@@ -920,6 +958,7 @@ class InlineBroker(DeadLetterQueuePort):
         return consumer_groups_info
 
     @override
+    @_locked
     def clear(self) -> None:
         """Remove every message and consumer group.
 
@@ -942,6 +981,7 @@ class InlineBroker(DeadLetterQueuePort):
         return True
 
     @override
+    @_locked
     def health(self) -> BrokerHealth:
         """Return message counts, consumer groups and configuration.
 
