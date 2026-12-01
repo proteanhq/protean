@@ -243,12 +243,15 @@ new one:
    so that a later release can stop writing it.
 3. Once no instance of the release before step 2 runs, backfill the new column
    from the old one, for every row.
-4. Deploy code that reads and writes only the new column and no longer
-   declares the old field, with the migration that drops the old column.
-   Instances of the previous release still select that column during the
-   rollout. Before the rollout, run `protean db upgrade <revision>` up to the
-   migration before the drop. Run `protean db upgrade` once the rollout
-   completes.
+4. Deploy code that reads the new column and still writes both columns.
+   Instances of the step 2 release still read the old column during this
+   rollout, so every write has to keep it current.
+5. Once no instance of the step 2 release runs, deploy code that reads and
+   writes only the new column and no longer declares the old field, with the
+   migration that drops the old column. Instances of the step 4 release still
+   select and write that column during the rollout. Before the rollout, run
+   `protean db upgrade <revision>` up to the migration before the drop. Run
+   `protean db upgrade` once the rollout completes.
 
 An environment that is several releases behind takes the steps one deploy at
 a time. Upgrade it to each step's revision in turn, never straight to `head`.
