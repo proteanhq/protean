@@ -91,18 +91,16 @@ state:
 - **`at_version`** uses existing snapshots when the snapshot version is
   at or before the requested version. If the snapshot is newer than the
   requested version, it is skipped and events are replayed from the beginning.
-- **`as_of`** always skips snapshots and replays from the first event, because
-  a snapshot's creation time does not correspond to any particular aggregate
-  state timestamp.
+  On a pruned stream that replay raises `ObjectNotFoundError`.
+- **`as_of`** skips snapshots and replays from the first event on a stream
+  that starts at position 0, because a snapshot's creation time does not
+  correspond to any particular aggregate state timestamp. On a pruned stream,
+  it loads the version of the last kept event written by the given time, as
+  `at_version` does.
 
-A stream that
+A pruned stream is one that
 [`protean eventstore prune`](../../reference/cli/data/eventstore.md#protean-eventstore-prune)
-has trimmed no longer starts at position 0, so neither rule above holds for it:
-
-- **`at_version`** below the snapshot's version raises `ObjectNotFoundError`.
-- **`as_of`** loads the version of the last event written by the given time,
-  starting from the snapshot. A time before the first kept event raises
-  `ObjectNotFoundError`.
+has trimmed, so it no longer starts at position 0.
 
 ## Identity map bypass
 

@@ -282,21 +282,19 @@ be reconstituted at any historical point. The repository's `get()` method
 accepts two optional keyword arguments for this purpose:
 
 - **`at_version=N`**: Replay events up to version `N` (0-indexed). Snapshots
-  are used when the snapshot version is at or before the requested version;
-  otherwise events are replayed from the beginning.
+  are used when the snapshot version is at or before the requested version.
+  Otherwise events are replayed from the beginning, and on a pruned stream the
+  load raises `ObjectNotFoundError`.
 - **`as_of=datetime`**: Replay only events whose write timestamp is on or
-  before the given datetime. Snapshots are skipped entirely for timestamp-based
-  queries since a snapshot's creation time does not correspond to a specific
-  aggregate state timestamp.
+  before the given datetime. On a stream that starts at position 0, snapshots
+  are skipped, because a snapshot's creation time does not correspond to a
+  specific aggregate state timestamp. On a pruned stream, the load finds the
+  last kept event written by the given time and loads its version as
+  `at_version` does.
 
-A stream that
+A pruned stream is one that
 [`protean eventstore prune`](../../reference/cli/data/eventstore.md#protean-eventstore-prune)
-has trimmed no longer starts at position 0. On such a stream, an `at_version`
-load below the snapshot's version raises `ObjectNotFoundError`. An `as_of`
-load finds the last event written by the given time and loads that version
-the way `at_version` does, starting from the snapshot. It raises
-`ObjectNotFoundError` when the time falls before the first event the stream
-keeps.
+has trimmed, so it no longer starts at position 0.
 
 Temporal aggregates are marked as read-only: they have `_is_temporal = True`
 and `raise_()` will refuse to accept new events with an `IncorrectUsageError`.

@@ -228,8 +228,11 @@ transaction.
 After a prune, the store keeps the snapshot and the events after it. A load of
 the current state reads the snapshot and those events, so it returns the same
 aggregate as before. A load with `at_version` below the snapshot's version
-raises `ObjectNotFoundError`. A load with `as_of` raises it too when the time
-falls before the first event the stream keeps. `protean eventstore verify` reports a
+raises `ObjectNotFoundError`. A load with `as_of` loads the version of the
+last kept event written by that time, as `at_version` does. It raises
+`ObjectNotFoundError` when no kept event was written by then, or when that
+event's version is below the snapshot's. A later `protean projection rebuild`
+replays only the events the store keeps. `protean eventstore verify` reports a
 `position_gap` for each pruned stream, because the stream no longer starts at
 position 0.
 
