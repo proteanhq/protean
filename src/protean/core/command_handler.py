@@ -23,7 +23,7 @@ class BaseCommandHandler(Element, HandlerMixin, OptionsMixin):
     |--------|------|---------|-------------|
     | ``part_of`` | ``type`` or ``str`` | Required | The aggregate whose commands this handler processes, as the class or its name. |
     | ``stream_category`` | ``str`` | ``None`` | Read-only. Derived from the associated aggregate's stream category. |
-    | ``timeout`` | seconds or ``timedelta`` | ``None`` | Default validity window for commands routed to this handler. Overrides the domain-level ``command_default_timeout``. A deadline or timeout passed to ``domain.process()`` overrides it. ``None`` sets no window. |
+    | ``timeout`` | seconds or ``timedelta`` | ``None`` | Default validity window for commands routed to this handler. Overrides the domain-level ``command_default_timeout``. A deadline or timeout passed to ``domain.process()`` overrides it. ``None`` uses ``command_default_timeout``, and when that is unset too, commands get no window. |
     | ``retries`` | ``int`` | ``None`` | Maximum retry attempts on a transient exception. Overrides the domain-level ``server.transient_retry`` config. ``None`` uses that config. |
     | ``backoff`` | ``str`` | ``None`` | Delay strategy between retries: ``"exponential"``, ``"linear"`` or ``"fixed"``. ``None`` uses the ``server.transient_retry`` config. |
     | ``retry_exceptions`` | ``type``, ``str`` or an iterable of them | ``None`` | Exception classes or dotted paths treated as transient. They replace the configured set. ``None`` uses the ``server.transient_retry`` config. Its default set is ``ConnectionError``, ``TimeoutError`` and ``SendError``. |
