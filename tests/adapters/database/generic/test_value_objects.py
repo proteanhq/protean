@@ -27,11 +27,22 @@ class Customer(BaseAggregate):
     billing_address = ValueObject(Address)
 
 
+class Phone(BaseValueObject):
+    number: String(max_length=20, required=True)
+
+
+class Subscriber(BaseAggregate):
+    name: String(max_length=100, required=True)
+    phone = ValueObject(Phone)
+
+
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Customer)
     test_domain.register(Email, part_of=Customer)
     test_domain.register(Address, part_of=Customer)
+    test_domain.register(Subscriber)
+    test_domain.register(Phone, part_of=Subscriber)
     test_domain.init(traverse=False)
 
 
@@ -75,6 +86,23 @@ class TestValueObjectPersistence:
 
         retrieved = test_domain.repository_for(Customer).get(customer.id)
         assert retrieved.billing_address is None
+
+    def test_persist_optional_value_object_with_a_required_field_unset(
+        self, test_domain
+    ):
+        subscriber = Subscriber(name="Eve")
+        test_domain.repository_for(Subscriber).add(subscriber)
+
+        retrieved = test_domain.repository_for(Subscriber).get(subscriber.id)
+        assert retrieved.name == "Eve"
+        assert retrieved.phone is None
+
+    def test_persist_optional_value_object_with_a_required_field_set(self, test_domain):
+        subscriber = Subscriber(name="Finn", phone=Phone(number="555-0100"))
+        test_domain.repository_for(Subscriber).add(subscriber)
+
+        retrieved = test_domain.repository_for(Subscriber).get(subscriber.id)
+        assert retrieved.phone == Phone(number="555-0100")
 
 
 @pytest.mark.basic_storage

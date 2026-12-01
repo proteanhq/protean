@@ -1725,11 +1725,16 @@ def _build_column(
     attribute_name: str,
     entity_cls: typing.Any,
     dialect_name: str,
+    *,
+    owner_required: bool = True,
 ) -> Column[typing.Any]:
     """Build the ``Column`` that stores ``field_obj`` on ``dialect_name``.
 
     ``field_obj`` is the field itself, already unwrapped from any
     ``_ShadowField``, and ``attribute_name`` is the persisted attribute name.
+    ``owner_required`` is the ``required`` flag of the value object field
+    that holds ``field_obj``. The column is NOT NULL only when the owner and
+    ``field_obj`` are both required.
 
     Raises:
         IncorrectUsageError: The dialect cannot store the field as a key
@@ -1746,7 +1751,7 @@ def _build_column(
 
     col_args: dict[str, typing.Any] = {
         "primary_key": field_obj.identifier,
-        "nullable": not field_obj.required,
+        "nullable": not (owner_required and field_obj.required),
         "unique": field_obj.unique,
     }
 
@@ -1807,11 +1812,21 @@ def _map_entity_columns(model_cls: typing.Any) -> None:
         assert attribute_name is not None
 
         if attribute_name not in model_cls.__dict__:
+            # An optional value object leaves all its columns empty when it is
+            # unset, so its required inner fields still need nullable columns.
+            owner_required = True
             if isinstance(field_obj, _ShadowField):
+                owner_required = field_obj.owner.required
                 field_obj = field_obj.field_obj
 
             dialect_name = model_cls.__dict__["engine"].dialect.name
-            column = _build_column(field_obj, attribute_name, entity_cls, dialect_name)
+            column = _build_column(
+                field_obj,
+                attribute_name,
+                entity_cls,
+                dialect_name,
+                owner_required=owner_required,
+            )
             setattr(model_cls, attribute_name, column)
 
 
