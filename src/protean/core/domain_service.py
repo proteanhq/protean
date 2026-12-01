@@ -1,3 +1,5 @@
+"""The domain service base class and the factory that registers a domain service."""
+
 import inspect
 import logging
 from collections import defaultdict
@@ -17,20 +19,22 @@ logger = logging.getLogger(__name__)
 
 
 class BaseDomainService(Element, OptionsMixin):
-    """Base class for domain services that encapsulate business logic spanning
-    multiple aggregates.
+    """Base class for domain services, which hold business logic spanning aggregates.
 
-    Domain services are stateless, instantiated with the aggregate instances
-    they operate on, and must be associated with two or more aggregates via
-    the ``part_of`` option. Public methods (including ``__call__``) are
-    automatically wrapped with pre/post invariant checks when the service
-    class has methods decorated with ``@invariant.pre`` or ``@invariant.post``.
+    Domain services are stateless. A service instance takes the aggregate
+    instances it operates on. The ``part_of`` option must name two or more
+    aggregates. When the service class has methods decorated with
+    ``@invariant.pre`` or ``@invariant.post``, Protean wraps its public methods
+    and ``__call__`` with the pre and post invariant checks.
 
     **Meta Options**
 
     | Option | Type | Description |
     |--------|------|-------------|
     | ``part_of`` | ``list`` | List of two or more aggregate classes this service operates on. Required. |
+
+    Args:
+        *aggregates: One or more aggregates to operate on.
 
     Example::
 
@@ -51,10 +55,10 @@ class BaseDomainService(Element, OptionsMixin):
     element_type = DomainObjects.DOMAIN_SERVICE
 
     if TYPE_CHECKING:
-        # Assigned per-subclass in ``__init_subclass__`` via
-        # ``setattr(cls, "_invariants", defaultdict(dict))``; declared here only
-        # so static checkers see the attribute. Keyed by invariant stage
-        # ("pre"/"post") → {method_name: method}.
+        # Declared for static checkers only. ``__init_subclass__`` assigns each
+        # subclass its own dict via
+        # ``setattr(cls, "_invariants", defaultdict(dict))``. The dict maps an
+        # invariant stage ("pre" or "post") to the methods by name.
         _invariants: ClassVar[defaultdict[str, dict[str, Callable[..., Any]]]]
 
     @override
@@ -72,15 +76,9 @@ class BaseDomainService(Element, OptionsMixin):
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
 
-        # Record invariant methods
         cls._invariants = defaultdict(dict)
 
     def __init__(self, *aggregates: BaseAggregate | list[BaseAggregate]):
-        """Initialize a DomainService with one or more aggregates.
-
-        Args:
-            *aggregates: One or more aggregates to operate on.
-        """
         self._aggregates = aggregates
 
 
@@ -110,10 +108,12 @@ def _run_invariants(
 def _make_invariant_wrapper(
     original_method: Callable[..., Any],
 ) -> Callable[..., Any]:
-    """Create an invariant-checking wrapper for a single domain service method.
+    """Wrap one domain service method with its pre and post invariant checks.
 
-    Extracted as a function so that ``original_method`` is captured by value
-    (as a parameter), avoiding the classic closure-in-loop bug.
+    Each wrapper gets its own ``original_method`` through the function
+    parameter. A closure defined inside the loop of
+    ``wrap_methods_with_invariant_calls`` would bind the loop variable, and
+    every wrapper would call the last method.
     """
 
     @wraps(original_method)
@@ -140,12 +140,12 @@ _T = TypeVar("_T")
 
 
 def wrap_methods_with_invariant_calls(cls: type[_T]) -> type[_T]:
-    """
-    Case: When Domain Service is defined as a regular instantiable class.
+    """Wrap each public method of ``cls``, and ``__call__``, with invariant checks.
 
-    This method wraps every defined domain service method with a function that checks invariants around the original
-    method. If any of the invariant methods raise a `ValidationError`, the wrapped `__call__` method will raise a
-    ValidationError with the collected error messages.
+    The wrapper runs the pre invariants before the original method and the
+    post invariants after it. When any invariant raises a ``ValidationError``,
+    the wrapped method raises one ``ValidationError`` with the collected error
+    messages.
     """
     for method_name, method in inspect.getmembers(cls, predicate=inspect.isroutine):
         if (
@@ -155,19 +155,23 @@ def wrap_methods_with_invariant_calls(cls: type[_T]) -> type[_T]:
             )
             or method_name == "__call__"
         ) and not hasattr(method, "__wrapped__"):
-            # `@wraps` sets `__wrapped__` on the wrapper, so its presence
-            # means this method was already wrapped in a prior factory call.
+            # A method with ``__wrapped__``, which ``@wraps`` sets, was wrapped
+            # by an earlier factory call.
             setattr(cls, method_name, _make_invariant_wrapper(method))
 
     return cls
 
 
 def domain_service_factory(element_cls: type[_T], domain: Any, **opts: Any) -> type[_T]:
+    """Build a domain service class from ``element_cls`` and the decorator options.
+
+    The returned class records its ``@invariant`` methods and runs them around
+    each public method and ``__call__``.
+    """
     element_cls = _derive_element_class(element_cls, BaseDomainService, **opts)
 
-    # The derived class is always a ``BaseDomainService`` subclass at runtime;
-    # narrow the unbound ``type[_T]`` typevar so the injected class attributes
-    # (``meta_``, ``_invariants``) are visible to both type checkers.
+    # The derived class is always a ``BaseDomainService`` subclass at runtime.
+    # The cast lets mypy and pyright see ``meta_`` and ``_invariants``.
     service_cls = cast("type[BaseDomainService]", element_cls)
 
     if not service_cls.meta_.part_of or len(service_cls.meta_.part_of) < 2:
@@ -175,7 +179,6 @@ def domain_service_factory(element_cls: type[_T], domain: Any, **opts: Any) -> t
             f"Domain Service `{service_cls.__name__}` needs to be associated with two or more Aggregates"
         )
 
-    # Iterate through methods marked as `@invariant` and record them for later use
     methods = inspect.getmembers(service_cls, predicate=inspect.isroutine)
     for method_name, method in methods:
         if not (

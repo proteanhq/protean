@@ -1,4 +1,4 @@
-"""Module with repository implementation for SQLAlchemy"""
+"""SQLAlchemy database providers, DAO, column types and lookups."""
 
 import copy
 import decimal
@@ -117,7 +117,7 @@ logging.getLogger("sqlalchemy").setLevel(logging.ERROR)
 
 
 def _is_value_object_dict(field_obj: typing.Any, value: typing.Any) -> bool:
-    """Whether ``value`` is a non-empty dict of value objects for ``field_obj``.
+    """Return whether ``value`` is a non-empty value-object dict for ``field_obj``.
 
     A ``Dict(value_type=ValueObject(...))`` field is serialized to plain dicts
     before storage. An untyped dict, or a value-object shadow field (whose
@@ -135,35 +135,29 @@ def _is_value_object_dict(field_obj: typing.Any, value: typing.Any) -> bool:
 
 logger = logging.getLogger(__name__)
 
-# Dedicated child loggers for query instrumentation. The slow-query logger is
-# separate so operators can route its WARNINGs independently from other
-# repository errors. The general query logger stays at DEBUG for opt-in tracing.
+# The slow-query logger is separate so operators can route its WARNINGs
+# independently from other repository errors.
 slow_query_logger = logging.getLogger(__name__ + ".slow_query")
 query_logger = logging.getLogger(__name__ + ".query")
 
-# Key under which ``_install_query_timing`` stashes a ``perf_counter()`` start
-# value on ``conn.info`` between the SQLAlchemy ``before_cursor_execute`` and
-# ``after_cursor_execute`` events. Cursors run sequentially on a DBAPI
-# connection, so a scalar is sufficient — no stack required.
+# A DBAPI connection runs one cursor at a time, so ``conn.info`` holds one
+# start time per connection.
 _QUERY_START_KEY = "protean_query_start_time"
 
 
 def _order_keys(order_by: str | Sequence[str] | None) -> list[str]:
-    """Normalize a DAO ``order_by`` argument to a list of keys."""
     if not order_by:
         return []
     return [order_by] if isinstance(order_by, str) else list(order_by)
 
 
 def _null_aware_sort_key(attr: str, entity: typing.Any) -> tuple[bool, typing.Any]:
-    """Sort key that never compares ``None`` with a value: NULLs sort as the
-    largest value, so last ascending and first descending, like PostgreSQL."""
+    """Return a sort key that ranks ``None`` above every value, as PostgreSQL does."""
     value = getattr(entity, attr)
     return (value is None, value)
 
 
 def _truncate_statement(statement: str, max_chars: int) -> str:
-    """Truncate a SQL statement for logging, appending ``...`` if cut."""
     if max_chars <= 0 or len(statement) <= max_chars:
         return statement
     return statement[:max_chars] + "..."
@@ -172,12 +166,11 @@ def _truncate_statement(statement: str, max_chars: int) -> str:
 def _maybe_log_query(
     statement: str, parameters: typing.Any, duration_ms: float
 ) -> None:
-    """Emit a DEBUG query event or a WARNING slow-query event based on threshold.
+    """Log a query at DEBUG, or at WARNING when it exceeds the slow-query threshold.
 
-    Uses stdlib loggers so the ``ProteanCorrelationFilter`` installed on the
-    root logger's handlers injects ``correlation_id`` / ``causation_id``
-    onto the record. Parameters are passed through unchanged here — redaction
-    is applied by the shared redaction filter/processor.
+    The records go through stdlib loggers, so the correlation filter on the root
+    logger's handlers adds ``correlation_id`` and ``causation_id``. The shared
+    redaction filter redacts ``parameters``, so they pass through unchanged here.
     """
     try:
         threshold_ms = float(get_logging_config_value("slow_query_threshold_ms", 100))
@@ -186,9 +179,7 @@ def _maybe_log_query(
 
     is_slow = duration_ms > threshold_ms
 
-    # Fast path: when the query is not slow and DEBUG tracing is disabled for
-    # the generic query logger (the common production case), skip truncation
-    # and record construction entirely.
+    # Production runs mostly take this branch, so it returns before truncation.
     if not is_slow and not query_logger.isEnabledFor(logging.DEBUG):
         return
 
@@ -209,13 +200,7 @@ def _maybe_log_query(
 
 
 def _install_query_timing(engine: typing.Any) -> None:
-    """Attach SQLAlchemy engine events that measure query latency.
-
-    Installed once per engine at provider construction time so listener setup
-    does not appear on the hot path. ``conn.info`` holds the ``perf_counter``
-    start value between the ``before_cursor_execute`` / ``after_cursor_execute``
-    events.
-    """
+    """Attach listeners to ``engine`` that time and log each query."""
 
     @event.listens_for(engine, "before_cursor_execute")
     def _before(
@@ -248,12 +233,7 @@ def _install_query_timing(engine: typing.Any) -> None:
 
 
 class GUID(TypeDecorator[uuid.UUID]):
-    """Platform-independent GUID type.
-
-    Uses PostgreSQL's UUID type, otherwise uses
-    CHAR(32), storing as stringified hex values.
-
-    """
+    """A UUID column: native on PostgreSQL and MSSQL, hex ``CHAR(32)`` elsewhere."""
 
     impl = CHAR
     cache_ok = True
@@ -279,7 +259,6 @@ class GUID(TypeDecorator[uuid.UUID]):
             if not isinstance(value, uuid.UUID):
                 return f"{uuid.UUID(value).int:032x}"
             else:
-                # hexstring
                 return f"{value.int:032x}"
 
     @override
@@ -297,10 +276,13 @@ class GUID(TypeDecorator[uuid.UUID]):
 class UTCDateTime(TypeDecorator[_datetime]):
     """A datetime column that holds UTC on a database with no offset storage.
 
-    Wraps the dialect's own datetime type, or a plain ``DateTime`` when none
-    is given, so the column DDL is unchanged. A bound value, whether written or
-    compared in a filter, is converted to UTC and stored without an offset. A
-    naive value is read as UTC. A loaded value is returned UTC-aware.
+    A bound value, whether written or compared in a filter, is converted to UTC
+    and stored without an offset. A naive value is read as UTC. A loaded value
+    is returned UTC-aware.
+
+    Args:
+        impl: The dialect's datetime type to wrap, so the column DDL is
+            unchanged. Defaults to a plain ``DateTime``.
     """
 
     impl: sa_types.TypeEngine[typing.Any] | type[sa_types.TypeEngine[typing.Any]] = (
@@ -393,18 +375,22 @@ class _IntegerIdentity(TypeDecorator[int]):
 
 
 class MSSQLJSON(TypeDecorator[typing.Any]):
-    """JSON type for MSSQL using NVARCHAR storage with automatic serialization."""
+    """A JSON column for MSSQL, stored as ``NVARCHAR`` text.
+
+    A stored value that is not valid JSON loads as the raw string.
+
+    Args:
+        length: The column length. ``None`` gives ``NVARCHAR(MAX)``.
+    """
 
     impl = mssql.NVARCHAR
     cache_ok = True
 
     def __init__(self, length: int | None = None) -> None:
-        # Use NVARCHAR(MAX) by default for JSON storage
         super().__init__(length=length)
 
     @override
     def process_bind_param(self, value: typing.Any, dialect: typing.Any) -> typing.Any:
-        """Serialize Python objects to JSON string when binding to database."""
         if value is None:
             return value
         return _custom_json_dumps(value)
@@ -413,18 +399,16 @@ class MSSQLJSON(TypeDecorator[typing.Any]):
     def process_result_value(
         self, value: typing.Any, dialect: typing.Any
     ) -> typing.Any:
-        """Deserialize JSON string back to Python objects when reading from database."""
         if value is None:
             return value
         try:
             return json.loads(value)
         except (json.JSONDecodeError, TypeError):
-            # If we can't parse as JSON, return the raw value
             return value
 
 
 def _get_identity_type() -> type[sa_types.TypeEngine[typing.Any]]:
-    """Retrieve the configured data type for AutoGenerated Identifiers
+    """Return the column type for the domain's configured ``identity_type``.
 
     If `current_domain` is not yet available, it simply means that Protean is still being loaded.
     Default to `Identity.STRING`
@@ -444,7 +428,7 @@ def _get_identity_type() -> type[sa_types.TypeEngine[typing.Any]]:
 def _checked_identity_field(
     element_cls: typing.Any, provider: BaseDatabase
 ) -> typing.Any:
-    """The identifier field ``_refuse_unstorable_identity`` checks, or ``None``.
+    """Return the identifier field ``_refuse_unstorable_identity`` checks, or ``None``.
 
     Returns ``None`` for an abstract element, an element of an event-sourced
     aggregate, an element with no identifier, an identifier the database
@@ -482,7 +466,7 @@ def _checked_identity_field(
 def _declared_identity_settings(
     element_cls: typing.Any, id_fld: typing.Any
 ) -> tuple[typing.Any, typing.Any] | None:
-    """The ``(identity_type, identity_strategy)`` the identifier field sets.
+    """Return the ``(identity_type, identity_strategy)`` the identifier field sets.
 
     Either value is ``None`` when the field leaves it to the domain. Returns
     ``None`` when the framework does not generate the identity: the field
@@ -574,39 +558,29 @@ def _refuse_unstorable_identity(
 
 
 def _default(value: typing.Any) -> typing.Any:
-    """A function that gets called for objects that can't otherwise be serialized.
-    We handle the special case of Value Objects here.
-
-    `TypeError` is raised for unknown types.
-    """
     if isinstance(value, BaseValueObject):
         return value.to_dict()
     raise TypeError()
 
 
 def _custom_json_dumps(value: typing.Any) -> str:
-    """Custom JSON Serializer method to handle the special case of ValueObject deserialization.
-
-    This method is passed into sqlalchemy as a value for param `json_serializer` in the call to `create_engine`.
-    """
+    """Serialize ``value`` to JSON, with each value object as a dict."""
     return json.dumps(value, default=_default)
 
 
 def _union_column_arm(python_type: typing.Any) -> typing.Any:
-    """The arm of an Optional/Union annotation whose column a field gets.
+    """Return the union arm that picks a field's column type.
 
     ``str | None`` gives ``str``. A union with more than one arm besides
-    ``None``, led by a ``Literal``, gives ``None``; ``Literal["a"] | None``
+    ``None``, led by a ``Literal``, gives ``None``. ``Literal["a"] | None``
     gives the ``Literal``. An annotation that is not a union comes back
     unchanged.
     """
-    # Unwrap Optional/Union: str | None → str
     origin = typing.get_origin(python_type)
     if origin is types.UnionType or origin is typing.Union:
         args = [a for a in typing.get_args(python_type) if a is not type(None)]
         # A union led by a Literal (Literal[1] | str) can hold values of more
-        # than one type, so it gets no column type. A union led by any other
-        # arm keeps that arm's column, as it did before Literals resolved.
+        # than one type, so it gets no column type.
         if len(args) > 1 and typing.get_origin(args[0]) is typing.Literal:
             return None
         if args:
@@ -615,9 +589,9 @@ def _union_column_arm(python_type: typing.Any) -> typing.Any:
 
 
 def _literal_value_type(literal: typing.Any) -> type | None:
-    """The one mapped type every value of ``literal`` has, or ``None``."""
-    # Literal["a", "b"] → str. Exact type() matching keeps bool apart from
-    # int, so mixed choices such as [True, 1] stay unresolved.
+    """Return the one mapped type every value of ``literal`` has, or ``None``."""
+    # Exact type() matching keeps bool apart from int, so mixed choices such as
+    # [True, 1] stay unresolved.
     value_types = {type(v) for v in typing.get_args(literal)}
     if len(value_types) == 1:
         (value_type,) = value_types
@@ -627,13 +601,13 @@ def _literal_value_type(literal: typing.Any) -> type | None:
 
 
 def _resolve_python_type(shim: ResolvedField) -> type | None:
-    """Extract the core Python type from a ResolvedField.
+    """Return the core Python type of a resolved field.
 
-    Unwraps Optional/Union, and normalises generic aliases
-    (``list[X]`` → ``list``, ``dict[K,V]`` → ``dict``). A ``Literal`` (the
-    type a field with ``choices`` resolves to) whose values all share one
-    mapped type resolves to that type. Any other ``Literal``, or any other
-    annotation that is not a class, gives ``None``.
+    An Optional or Union annotation gives one arm. ``list[X]`` gives ``list``,
+    and ``dict[K, V]`` gives ``dict``. A field with ``choices`` resolves to a
+    ``Literal``. A ``Literal`` whose values share one mapped type gives that
+    type. Any other ``Literal``, or any other annotation that is not a class,
+    gives ``None``.
     """
     python_type = _union_column_arm(shim._python_type)
     if python_type is None:
@@ -643,7 +617,6 @@ def _resolve_python_type(shim: ResolvedField) -> type | None:
     if origin is typing.Literal:
         return _literal_value_type(python_type)
 
-    # Handle generic aliases: list[X] → list, dict[K, V] → dict
     if origin is list or python_type is list:
         return list
     if origin is dict or python_type is dict:
@@ -652,7 +625,6 @@ def _resolve_python_type(shim: ResolvedField) -> type | None:
     return python_type if isinstance(python_type, type) else None
 
 
-# Python-type-to-SQLAlchemy-type mapping
 _PYTHON_TYPE_TO_SA: dict[type, type] = {
     bool: sa_types.Boolean,
     int: sa_types.Integer,
@@ -666,9 +638,8 @@ _PYTHON_TYPE_TO_SA: dict[type, type] = {
 }
 
 
-# Lookup operators supported inside a partial-index ``where=`` predicate.
-# Kept deliberately small: a partial index predicate is a filter, not a full
-# query, so only comparison/membership/null lookups make sense here.
+# A partial-index predicate is a filter, so it takes only comparison,
+# membership and null lookups.
 _PARTIAL_INDEX_OPS = {
     "exact": lambda c, v: c == v,
     "in": lambda c, v: c.in_(v),
@@ -679,21 +650,14 @@ _PARTIAL_INDEX_OPS = {
     "isnull": lambda c, v: c.is_(None) if v else c.isnot(None),
 }
 
-# The SQLAlchemy dialect implementation to compile ``CreateIndex`` against, for
-# each dialect the framework renders index DDL for. The rendered set is owned by
-# ``RENDERED_INDEX_DIALECTS`` in ``protean.core.index`` (the same set
-# ``validate_indexes`` accepts a ``RawIndex`` dialect against), and
-# ``render_index_ddl`` rejects any name outside it, so the accepted set and the
-# rendered set cannot drift. Adding a dialect to the core constant requires
-# adding its factory here; ``test_factory_map_covers_every_rendered_dialect``
-# fails if the two go out of step.
+# ``RENDERED_INDEX_DIALECTS`` in ``protean.core.index`` owns the dialect set.
+# A dialect added there needs a factory here, and
+# ``test_factory_map_covers_every_rendered_dialect`` fails until it has one.
 #
-# SQLAlchemy's ``psql.dialect`` / ``mssql.dialect`` factories are declared
-# without full annotations, so mypy flags the calls as untyped even though the
-# package ships ``py.typed``. The sqlite and mysql equivalents are annotated.
-# Typing the map values as a zero-arg callable keeps the call site clean and
-# needs no per-call ignore. MariaDB has no module-level factory, so the dialect
-# class stands in for one.
+# SQLAlchemy declares ``psql.dialect`` and ``mssql.dialect`` without full
+# annotations, so mypy flags a call to them as untyped. A zero-argument callable
+# as the value type needs no ignore at the call site. MariaDB has no
+# module-level factory, so its dialect class stands in for one.
 _SA_DIALECT_FACTORIES: dict[str, typing.Callable[[], typing.Any]] = {
     "postgresql": psql.dialect,
     "sqlite": sqlite_dialect.dialect,
@@ -705,7 +669,6 @@ _SA_DIALECT_FACTORIES: dict[str, typing.Callable[[], typing.Any]] = {
     "mariadb": mariadb_dialect.MariaDBDialect,
 }
 
-# Dialects that support each opt-in index feature.
 _PARTIAL_INDEX_DIALECTS = frozenset({"postgresql", "sqlite"})
 _INCLUDE_INDEX_DIALECTS = frozenset({"postgresql", "mssql"})
 
@@ -714,16 +677,16 @@ _INCLUDE_INDEX_DIALECTS = frozenset({"postgresql", "mssql"})
 # off the dialect name has to accept both, so they are named once here.
 _MYSQL_DIALECTS = frozenset({"mysql", "mariadb"})
 
-# The charset is pinned, not configurable: Protean stores 4-byte characters, and
-# any narrower charset silently truncates or raises on them. The collation is
+# Protean pins the charset, because it stores 4-byte characters and a narrower
+# charset silently truncates or raises on them. The collation is
 # configurable through the ``collation`` config key, and must be one of this
-# charset's — MySQL rejects a mismatched pair at CREATE TABLE. Both are emitted
-# as table defaults, which every column inherits.
+# charset's, because MySQL rejects a mismatched pair at CREATE TABLE. Both are
+# emitted as table defaults, which every column inherits.
 #
 # MySQL 8 defaults to ``utf8mb4_0900_ai_ci`` and MariaDB to
-# ``utf8mb4_uca1400_ai_ci``. Both are accent-insensitive and case-insensitive, so
-# ``exact``, ``contains``, ``startswith`` and ``endswith`` would all match
-# case-insensitively on a table that takes the server default. The
+# ``utf8mb4_uca1400_ai_ci``. Both are accent-insensitive and case-insensitive.
+# On a table that takes the server default, ``exact``, ``contains``,
+# ``startswith`` and ``endswith`` would all match case-insensitively. The
 # accent-sensitive, case-sensitive collation below restores the behaviour every
 # other provider has. It is present on MySQL 8.0.1+ and on MariaDB 10.10+ (where
 # it is an alias for ``utf8mb4_uca1400_as_cs``); an older MariaDB should set
@@ -746,8 +709,8 @@ _MYSQL_ENGINE = "InnoDB"
 _MYSQL_ROW_FORMAT = "DYNAMIC"
 
 # InnoDB caps an index key at 3072 bytes, and a ``utf8mb4`` character takes up to
-# 4 bytes, so a VARCHAR longer than 768 characters cannot be indexed in full —
-# which is what a primary key, a unique constraint, or any declared index needs.
+# 4 bytes. A primary key, a unique constraint and a declared index all need the
+# full value, so they cannot cover a VARCHAR longer than 768 characters.
 _MYSQL_MAX_INDEX_KEY_BYTES = 3072
 _MYSQL_BYTES_PER_CHAR = 4
 _MYSQL_MAX_INDEXED_VARCHAR = _MYSQL_MAX_INDEX_KEY_BYTES // _MYSQL_BYTES_PER_CHAR
@@ -790,10 +753,8 @@ def _sql_lookup(
     value: typing.Any,
     model: typing.Any,
 ) -> "DefaultLookup":
-    """The lookup `provider` registers under `lookup_name`, comparing `column`
-    of `model` with `value`."""
     # Every lookup registered on ``SADatabase`` is a ``DefaultLookup``, which
-    # declares ``as_expression``; ``get_lookup`` returns the wider type.
+    # declares ``as_expression``. ``get_lookup`` returns the wider type.
     lookup_class = typing.cast("type[DefaultLookup]", provider.get_lookup(lookup_name))
     return lookup_class(column, value, database_model_cls=model)
 
@@ -812,12 +773,7 @@ def _q_field_names(criteria: Q) -> set[str]:
 def _partial_index_predicate(
     criteria: Q, column_for: Callable[[str], typing.Any]
 ) -> typing.Any:
-    """Render a :class:`~protean.utils.query.Q` into a SQLAlchemy expression.
-
-    Used to compile an :class:`~protean.core.index.Index` ``where=`` predicate
-    into the dialect-specific partial-index clause (``postgresql_where`` /
-    ``sqlite_where``).
-    """
+    """Compile an ``Index`` ``where=`` predicate into a SQLAlchemy expression."""
     clauses = []
     for child in criteria.children:
         if isinstance(child, Q):
@@ -847,7 +803,7 @@ def _index_dialect_kwargs(
     dialect_name: str,
     owner_name: str,
 ) -> dict[str, typing.Any]:
-    """SQLAlchemy ``Index`` kwargs for ``index`` on ``dialect_name``.
+    """Return the SQLAlchemy ``Index`` kwargs for ``index`` on ``dialect_name``.
 
     Logs a warning and drops ``where=`` or ``include=`` when the dialect cannot
     express it.
@@ -894,7 +850,6 @@ _raw_indexes_by_table: weakref.WeakKeyDictionary[Table, list[RawIndex]] = (
 
 
 def _raw_indexes_of(table: Table) -> list[RawIndex]:
-    """The raw indexes ``table`` declares for its provider's dialect."""
     return _raw_indexes_by_table.get(table, [])
 
 
@@ -906,11 +861,11 @@ def _make_sa_indexes(
     dialect_name: str,
     owner_name: str,
 ) -> tuple[list[SAIndex], list[RawIndex]]:
-    """Core translation of portable ``Index`` declarations into SQLAlchemy.
+    """Translate ``Index`` declarations into SQLAlchemy indexes.
 
-    Column-agnostic so it can serve both the live model path (columns resolved
-    from the mapped class) and the DDL-rendering path (columns from a throwaway
-    table). Returns ``(sa_indexes, raw_indexes)``.
+    Returns the SQLAlchemy indexes, and the ``RawIndex`` declarations as they
+    are. ``column_for`` resolves a field to its column, so the mapped model and
+    the DDL renderer both use this function.
     """
     sa_indexes: list[SAIndex] = []
     raw_indexes: list[RawIndex] = []
@@ -950,16 +905,14 @@ def _merge_table_args(
 ) -> tuple[typing.Any, ...]:
     """Append SQLAlchemy ``Index`` objects and table kwargs to ``__table_args__``.
 
-    SQLAlchemy allows ``__table_args__`` to be a dict (table kwargs), a tuple of
-    positional args, or a tuple whose last element is a dict of table kwargs.
-    The trailing dict (when present) must stay last, so indexes are inserted
-    before it and ``table_kwargs`` is merged into it. Everything the model
-    declares is preserved, except the keys in ``table_kwargs``: those are the
-    provider's charset and collation, and they win.
+    ``existing`` may be a dict of table kwargs, a tuple of positional args, or a
+    tuple whose last element is a dict of table kwargs. A trailing dict stays
+    last. Every model setting is kept, except the keys in ``table_kwargs``,
+    which hold the provider's charset and collation and override the model's.
 
-    They have to. The pair has to agree, so a model setting only
-    ``mysql_charset`` gets the provider's collation over a different character
-    set and MySQL rejects the table with error 1253. Setting both would be
+    MySQL needs the charset and the collation to agree. A model that set only
+    ``mysql_charset`` would get the provider's collation with a different
+    charset, and MySQL rejects that table with error 1253. Setting both would be
     worse: it silently drops the case-sensitive collation every string lookup
     in the framework depends on.
     """
@@ -969,7 +922,6 @@ def _merge_table_args(
     if not existing:
         return (*indexes, extra) if extra else indexes
     if isinstance(existing, dict):
-        # Pure table-kwargs dict — indexes go first, dict stays last.
         return (*indexes, {**existing, **extra})
     existing = tuple(existing)
     if existing and isinstance(existing[-1], dict):
@@ -980,20 +932,19 @@ def _merge_table_args(
 def _mysql_table_kwargs(
     dialect_name: str, options: dict[str, typing.Any]
 ) -> dict[str, typing.Any]:
-    """Table-level kwargs for MySQL or MariaDB.
+    """Return the table kwargs for MySQL or MariaDB, and none for other dialects.
 
-    SQLAlchemy keys dialect table kwargs by dialect name, and quietly ignores a
-    prefix that does not match — ``mysql_charset`` on the ``mariadb`` dialect
-    emits no ``CHARSET`` clause and raises nothing — so the prefix comes from
-    the live dialect name rather than a fixed string.
+    SQLAlchemy ignores a dialect prefix that does not match the dialect name.
+    ``mysql_charset`` on the ``mariadb`` dialect emits no ``CHARSET`` clause
+    and raises nothing, so the prefix comes from the live dialect name.
 
-    The engine and row format are named rather than inherited from the server,
-    because two of the provider's guarantees rest on them. ``ADR-0027`` makes
-    the Unit of Work one real transaction, which a MyISAM table cannot give at
-    all, and ``default_storage_engine`` is an operator setting. The 3072-byte
-    index key the width guard checks against is the ``DYNAMIC`` and
-    ``COMPRESSED`` limit; under ``COMPACT`` or ``REDUNDANT`` it is 767, so the
-    guard would pass a key the server then refuses.
+    The provider names the engine and the row format, because two of its
+    guarantees depend on them. ADR-0027 makes the Unit of Work one real
+    transaction. A MyISAM table cannot give one, and ``default_storage_engine``
+    is an operator setting. The width guard checks against a 3072-byte index
+    key, the limit for the ``DYNAMIC`` and ``COMPRESSED`` row formats. The
+    limit for ``COMPACT`` and ``REDUNDANT`` is 767 bytes, and the guard would
+    pass a key the server then refuses.
     """
     if dialect_name not in _MYSQL_DIALECTS:
         return {}
@@ -1011,16 +962,15 @@ def _mysql_table_kwargs(
 
 
 def _owns_schema_through_a_custom_model(entity_cls: typing.Any) -> bool:
-    """Whether a custom database model declares this entity's MySQL columns.
+    """Return whether a custom database model declares this entity's MySQL columns.
 
-    The offline renderer has no engine and builds a throwaway table, so it
-    cannot see the columns such a model declares. Measuring the entity's fields
-    instead answers the wrong question in both directions: it rejects an index
-    over a column the model narrowed, and passes one over a column the model
-    widened past the cap. So the renderer leaves those alone and ``protean db
-    setup`` catches them against the real columns.
+    The offline renderer has no engine and builds a temporary table. It cannot
+    see the columns a custom model declares. A check on the entity's fields
+    would reject an index over a column the model narrowed. It would also pass
+    an index over a column the model widened past the cap. The renderer skips these
+    entities, and ``protean db setup`` checks them against the real columns.
 
-    MariaDB has no database type of its own; a model for either server is
+    MariaDB has no database type of its own, so a model for either server is
     registered under ``mysql``.
     """
     if _domain_context_stack.top is None:
@@ -1046,8 +996,8 @@ _MYSQL_FIXED_KEY_WIDTHS: dict[typing.Any, int] = {
 }
 
 # MySQL turns ``FLOAT(p)`` into a DOUBLE once ``p`` passes this, and doubles the
-# storage with it. The manual says the switch is at 24; both servers actually
-# make FLOAT(24) four bytes and FLOAT(25) eight, so the measurement wins.
+# storage with it. The manual says the switch is at 24. The constant follows
+# both servers, which store FLOAT(24) in four bytes and FLOAT(25) in eight.
 _MYSQL_FLOAT_MAX_SINGLE_PRECISION = 24
 
 # Bytes a DECIMAL's digits pack into: four per nine digits, then this much for
@@ -1059,12 +1009,10 @@ _MYSQL_DATETIME_BASE_BYTES = 5
 
 
 def _mysql_decimal_key_width(precision: int | None, scale: int | None) -> int:
-    """Bytes a DECIMAL column contributes to an index key.
+    """Return the bytes a DECIMAL column contributes to an index key.
 
-    MySQL's own packing: nine digits per four bytes, with a partial group
-    costing ``_MYSQL_DECIMAL_LEFTOVER_BYTES``. Integer and fractional digits
-    pack separately. With no precision declared the column is the server
-    default, ``DECIMAL(10,0)``.
+    With no precision declared the column is the server default,
+    ``DECIMAL(10,0)``.
     """
     precision = 10 if precision is None else precision
     scale = 0 if scale is None else scale
@@ -1077,18 +1025,17 @@ def _mysql_decimal_key_width(precision: int | None, scale: int | None) -> int:
 
 
 def _mysql_datetime_key_width(fsp: int | None) -> int:
-    """Bytes a DATETIME contributes, from its fractional-second precision."""
     return _MYSQL_DATETIME_BASE_BYTES + ((fsp or 0) + 1) // 2
 
 
 def _mysql_fixed_column_key_width(column_type: typing.Any) -> int:
-    """Bytes a non-string mapped column contributes to an index key.
+    """Return the bytes a non-string mapped column contributes to an index key.
 
-    Walks the MRO so a dialect subclass is measured as what it is: MySQL's
-    ``DATETIME`` carries the fractional-second digits the provider pins, and
-    ``BigInteger`` has to be found before ``Integer``. A type not listed
+    The lookup walks the MRO, so a dialect subclass is measured as its own
+    type. MySQL's ``DATETIME`` carries the fractional-second digits the
+    provider pins. ``BigInteger`` is found before ``Integer``. A type not listed
     contributes nothing, which keeps an exotic column from being rejected on a
-    guess; one that overruns still gets MySQL's own error.
+    guess. One that overruns still gets MySQL's own error.
     """
     if isinstance(column_type, UTCDateTime):
         column_type = column_type.impl
@@ -1098,7 +1045,7 @@ def _mysql_fixed_column_key_width(column_type: typing.Any) -> int:
     # ``Double``, ``DOUBLE`` and ``REAL`` all subclass ``Float``, so the MRO
     # would find the four-byte entry for columns MySQL stores in eight. REAL is
     # a DOUBLE unless the server runs with ``REAL_AS_FLOAT``, which is off by
-    # default; counting it as eight over-counts only there, and only for a key
+    # default. Counting it as eight over-counts only there, and only for a key
     # within four bytes of the cap.
     if isinstance(column_type, sa_types.Float):
         precision = getattr(column_type, "precision", None)
@@ -1120,7 +1067,7 @@ def _mysql_fixed_column_key_width(column_type: typing.Any) -> int:
 
 
 def _mysql_fixed_field_key_width(field_obj: typing.Any) -> int:
-    """The same, for a declared field, which is all the renderer can see.
+    """Return the bytes a non-string declared field contributes to an index key.
 
     A ``DateTime`` field is mapped to ``DATETIME(6)`` by ``_mysql_column_type``,
     so it is measured at that precision here.
@@ -1147,13 +1094,13 @@ def _mysql_fixed_field_key_width(field_obj: typing.Any) -> int:
 
 
 def _mysql_identity_key_width() -> int:
-    """Bytes an identity column contributes to an index key.
+    """Return the bytes an identity column contributes to an index key.
 
     Mapped by ``_get_identity_type`` from the domain's ``identity_type``, not
     from anything the field declares: a string identity is VARCHAR(255), a UUID
-    is CHAR(32), an integer is INT. The integer is only four bytes, and four
-    bytes is the whole difference at the boundary: a ``VARCHAR(768)`` fills the
-    budget, so an index over it and the identity is 3076 and refused.
+    is CHAR(32), an integer is INT. An integer identity takes four bytes. A
+    ``VARCHAR(768)`` fills the 3072-byte cap alone, so an index over it and an
+    integer identity needs 3076 bytes, and MySQL refuses it.
     """
     identity_type = _get_identity_type()
     if identity_type is sa_types.String:
@@ -1169,7 +1116,7 @@ def _mysql_field_key_width(
     unbounded: list[str],
     json_columns: list[str],
 ) -> int:
-    """The InnoDB key width in bytes of one field an index names.
+    """Return the InnoDB key width in bytes of one field an index names.
 
     Appends ``field_name`` to ``unbounded`` when the field is stored as
     ``TEXT`` or BLOB, and to ``json_columns`` when it is stored as ``JSON``.
@@ -1244,18 +1191,17 @@ def _mysql_index_key_width(
 def _mysql_index_key_width_from_columns(
     index: typing.Any, column_for: Callable[[str], typing.Any]
 ) -> tuple[int, list[str], list[str]]:
-    """Bytes the columns of ``index`` contribute, and any MySQL cannot index.
+    """Measure the InnoDB key width of the columns ``index`` names.
 
-    The column-mapping loop leaves an attribute alone when the model already
-    declares it, so a custom database model decides its own column widths. It
-    can narrow a wide field or widen a narrow one, and InnoDB measures the
-    column. Measuring the field instead rejected an index over a narrowed
-    column and passed one over a widened column, which then failed at
-    ``create_all()`` with the 1071 this guard exists to replace.
+    Returns the same tuple as ``_mysql_index_key_width``. A custom database
+    model sets its own column widths, and InnoDB measures the column. A check
+    on the field would reject an index over a column the model narrowed. It
+    would also pass one over a column the model widened, which MySQL then
+    refuses with error 1071.
 
-    A column ``column_for`` cannot resolve is skipped: indexing a value object
-    by its logical name is one such case, and ``_make_sa_indexes`` raises its
-    own error for it.
+    A field ``column_for`` cannot resolve counts 0 bytes. A value object
+    indexed by its logical name is one such field. ``_make_sa_indexes`` raises
+    its own error for it.
     """
     width = 0
     unbounded: list[str] = []
@@ -1303,15 +1249,16 @@ def _check_mysql_index_key_widths(
 ) -> None:
     """Reject a declared ``Index`` whose key cannot fit InnoDB's 3072-byte cap.
 
-    The column-level guard in the model builder only sees a field's own
-    ``identifier`` / ``unique`` flags, so an index declared through the public
-    ``Index(...)`` API reached ``create_all()`` and failed there with MySQL's
-    ``Specified key was too long`` instead of a message naming the fields.
-    Composite indexes are summed, since InnoDB caps the whole key.
+    The column-level guard in the model builder sees only a field's own
+    ``identifier`` and ``unique`` flags. Without this check, an index declared
+    through ``Index(...)`` fails at ``create_all()`` with MySQL's ``Specified
+    key was too long``, which names no field. Composite indexes are summed,
+    since InnoDB caps the whole key.
 
-    Pass ``column_for`` to measure the columns the model will really index,
-    which is what InnoDB caps. The offline renderer builds a throwaway table
-    whose columns carry no real types, so it measures the declared fields.
+    With ``column_for``, the check measures the model's columns, which InnoDB
+    caps. The offline renderer passes no ``column_for``, because its temporary
+    table has no real column types. The check then measures the declared
+    fields.
     """
     for index in declared:
         if not isinstance(index, ProteanIndex):
@@ -1377,9 +1324,8 @@ def _build_sa_indexes(
 ) -> tuple[list[SAIndex], list[RawIndex]]:
     """Translate an entity's ``Index`` declarations into SQLAlchemy constructs.
 
-    Returns a tuple of ``(sa_indexes, raw_indexes)``: SQLAlchemy ``Index``
-    objects to attach to the table, and any :class:`RawIndex` escape-hatch
-    declarations whose verbatim DDL must be emitted separately.
+    Returns the SQLAlchemy ``Index`` objects to attach to the table, and the
+    ``RawIndex`` declarations, whose DDL is emitted separately.
     """
     declared = getattr(entity_cls.meta_, "indexes", ()) or ()
     if not declared:
@@ -1391,7 +1337,6 @@ def _build_sa_indexes(
         return getattr(model_cls, attr_for.get(field_name, field_name))
 
     def declared_column_for(field_name: str) -> typing.Any:
-        """``column_for`` without the AttributeError, for the width guard."""
         return getattr(model_cls, attr_for.get(field_name, field_name), None)
 
     if dialect_name in _MYSQL_DIALECTS:
@@ -1443,7 +1388,6 @@ def render_index_ddl(entity_cls: typing.Any, dialect_name: str) -> list[str]:
     attr_for = _attribute_map(entity_cls)
     table_name = entity_cls.meta_.schema_name or entity_cls.derive_schema_name()
 
-    # Throwaway table with a column for every field any index references.
     referenced: set[str] = set()
     for index in declared:
         if isinstance(index, ProteanIndex):
@@ -1521,10 +1465,12 @@ def _mysql_column_type(
             f"not emit, so the constraint cannot be created."
         )
 
-    # ``ValueObjectList(..., pickled=True)`` reaches here as ``PickleType``,
-    # which is a BLOB. InnoDB cannot index one without a prefix length, so a
-    # unique constraint on it fails at ``CREATE TABLE`` with 1170. The declared
-    # ``Index`` path already refuses these; this is the column-flag path.
+    # ``_field_mapping_for`` maps ``ValueObjectList(..., pickled=True)`` to
+    # ``PickleType``, which MySQL stores as a BLOB. InnoDB cannot index a BLOB
+    # without a prefix length, and a unique constraint on one fails at
+    # ``CREATE TABLE`` with error 1170. ``_check_mysql_index_key_widths``
+    # refuses a declared ``Index`` over one. This check covers ``identifier``
+    # and ``unique`` fields.
     if (
         is_key_column
         and isinstance(sa_type_cls, type)
@@ -1569,22 +1515,19 @@ def _mysql_column_type(
 
 
 def _field_mapping_for(field_obj: typing.Any) -> typing.Any:
-    """Return SQLAlchemy-equivalent type for Protean's field"""
-    # Handle ResolvedField: resolve Python type → SA type
+    """Return the SQLAlchemy type class for a field."""
     if isinstance(field_obj, ResolvedField):
         if field_obj.increment:
             return sa_types.Integer
         if field_obj.identifier:
             return _get_identity_type()
         python_type = _resolve_python_type(field_obj)
-        # VO subclass → PickleType
         if isinstance(python_type, type) and issubclass(python_type, BaseValueObject):
             return sa_types.PickleType
         if python_type is None:
             return sa_types.String
         return _PYTHON_TYPE_TO_SA.get(python_type, sa_types.String)
 
-    # Association/embedded field descriptors
     field_cls = type(field_obj)
     if field_cls is _ReferenceField:
         return _get_identity_type()
@@ -1596,11 +1539,7 @@ def _field_mapping_for(field_obj: typing.Any) -> typing.Any:
 
 
 def _column_resolved_type(field_obj: typing.Any) -> type[typing.Any] | None:
-    """The Python type the dialect checks read off a field.
-
-    A ``ValueObjectList`` counts as ``list``. A field that is neither a
-    ``ResolvedField`` nor a ``ValueObjectList`` has none.
-    """
+    """Return the Python type the dialect checks read off a field."""
     if isinstance(field_obj, ResolvedField):
         return _resolve_python_type(field_obj)
     elif isinstance(field_obj, ValueObjectList):
@@ -1610,12 +1549,9 @@ def _column_resolved_type(field_obj: typing.Any) -> type[typing.Any] | None:
 
 
 def _postgresql_array_item_type(content_type: typing.Any, pickled: bool) -> typing.Any:
-    """The SQLAlchemy type of one element in a PostgreSQL ``ARRAY`` column."""
-    # Treat `ValueObject` differently because it is a field object instance,
-    #   not a field type class
-    #
-    # `ValueObject` instances are essentially treated as `Dict`. If not pickled,
-    #   they are persisted as JSON.
+    """Return the SQLAlchemy type of one element in a PostgreSQL ``ARRAY`` column."""
+    # A ``ValueObject`` content type is a field instance, so it needs its own
+    # check beside the class check.
     _is_vo = isinstance(content_type, ValueObject) or (
         isinstance(content_type, type) and issubclass(content_type, BaseValueObject)
     )
@@ -1625,12 +1561,8 @@ def _postgresql_array_item_type(content_type: typing.Any, pickled: bool) -> typi
         else:
             return sa_types.PickleType
     elif isinstance(content_type, FieldSpec):
-        # FieldSpec from Dict() / String() etc.
-        # Resolve the underlying python_type
-        # to pick the right SA column type.
         ct_type = content_type.python_type
-        # Unwrap Union types (e.g. dict | list
-        # from Dict()) to the first branch.
+        # ``Dict()`` resolves to ``dict | list``, so the first arm picks the type.
         origin = typing.get_origin(ct_type)
         if origin is types.UnionType or origin is typing.Union:
             ct_type = typing.get_args(ct_type)[0]
@@ -1658,7 +1590,6 @@ def _postgresql_column_type(
     if resolved_type is list and not pickled:
         sa_type_cls = psql.ARRAY
 
-        # Associate Content Type
         content_type = getattr(field_obj, "content_type", None)
         if content_type:
             type_args.append(_postgresql_array_item_type(content_type, pickled))
@@ -1675,14 +1606,14 @@ def _mssql_column_type(
     Returns the type class and its positional arguments.
     """
     type_args: list[typing.Any] = []
-    # SQL Server doesn't have native JSON/Array types, use custom JSON type for JSON-like data
+    # SQL Server has no native JSON or array type.
     if resolved_type is dict and not pickled:
         sa_type_cls = MSSQLJSON
-        type_args.append(None)  # NVARCHAR(MAX) with JSON serialization
+        type_args.append(None)  # A None length gives NVARCHAR(MAX).
 
     if resolved_type is list and not pickled:
         sa_type_cls = MSSQLJSON
-        type_args.append(None)  # Store as JSON string with serialization
+        type_args.append(None)
     return sa_type_cls, type_args
 
 
@@ -1701,12 +1632,10 @@ def _dialect_column_type(
         return _postgresql_column_type(sa_type_cls, field_obj, resolved_type, pickled)
     elif dialect_name == "mssql":
         return _mssql_column_type(sa_type_cls, resolved_type, pickled)
-    # MySQL 8 has a real JSON type. It has no array type, so
-    # a list goes to JSON as well — the same call MSSQL makes
-    # through ``MSSQLJSON``. MariaDB's ``JSON`` is an alias
-    # for ``LONGTEXT`` with a CHECK constraint, and both
-    # round-trip a Python list or dict through the engine's
-    # JSON serializer.
+    # MySQL 8 has a JSON type and no array type, so a list is stored as JSON.
+    # MSSQL stores a list the same way through ``MSSQLJSON``. MariaDB's ``JSON`` is an
+    # alias for ``LONGTEXT`` with a CHECK constraint. Both round-trip a Python
+    # list or dict through the engine's JSON serializer.
     elif (
         dialect_name in _MYSQL_DIALECTS
         and resolved_type in (dict, list)
@@ -1722,13 +1651,9 @@ def _column_type_kwargs(
     resolved_type: type[typing.Any] | None,
     dialect_name: str,
 ) -> dict[str, typing.Any]:
-    """The length, or the precision and scale, of a field's column type."""
+    """Return the length, or the precision and scale, of a field's column type."""
     type_kwargs: dict[str, typing.Any] = {}
 
-    # For identifier fields mapped to String, set the identity
-    # length.
-    #   Without explicit length, we are leaving the decision to the database. And that
-    #   will not work for MSSQL.
     if field_obj.identifier and sa_type_cls == sa_types.String:
         type_kwargs["length"] = _IDENTITY_STRING_LENGTH
     elif (
@@ -1752,8 +1677,8 @@ def _column_type_kwargs(
         # column takes no length.
         type_kwargs["length"] = field_obj.max_length
     elif resolved_type is decimal.Decimal and isinstance(field_obj, ResolvedField):
-        # NUMERIC(precision, scale); without them the column is
-        # arbitrary-precision (lossless) on backends that support it.
+        # Without precision and scale, NUMERIC is arbitrary-precision
+        # (lossless) on backends that support it.
         if field_obj.precision is not None:
             type_kwargs["precision"] = field_obj.precision
         if field_obj.scale is not None:
@@ -1777,10 +1702,7 @@ def _refuse_mssql_unbounded_key(
         IncorrectUsageError: The column is a primary key or unique, and has
             no ``max_length``.
     """
-    # MSSQL requires explicit length on VARCHAR columns used
-    # as primary keys or in unique constraints.  Raise early
-    # with a clear message instead of letting the DB fail with
-    # a cryptic "invalid for use as a key column" error.
+    # SQL Server's own error, "invalid for use as a key column", names no field.
     if (
         dialect_name == "mssql"
         and sa_type_cls == sa_types.String
@@ -1804,7 +1726,7 @@ def _build_column(
     entity_cls: typing.Any,
     dialect_name: str,
 ) -> Column[typing.Any]:
-    """The ``Column`` that stores ``field_obj`` on ``dialect_name``.
+    """Build the ``Column`` that stores ``field_obj`` on ``dialect_name``.
 
     ``field_obj`` is the field itself, already unwrapped from any
     ``_ShadowField``, and ``attribute_name`` is the persisted attribute name.
@@ -1813,19 +1735,15 @@ def _build_column(
         IncorrectUsageError: The dialect cannot store the field as a key
             column.
     """
-    # Resolve the Python type for Pydantic shims (used in dialect checks)
     resolved_type = _column_resolved_type(field_obj)
 
-    # Get the SA type, then upgrade to Database-specific Data Types
     sa_type_cls, type_args = _dialect_column_type(
         _field_mapping_for(field_obj), field_obj, resolved_type, dialect_name
     )
 
-    # Default to the text type if no mapping is found
     if not sa_type_cls:
         sa_type_cls = sa_types.String
 
-    # Build the column arguments
     col_args: dict[str, typing.Any] = {
         "primary_key": field_obj.identifier,
         "nullable": not field_obj.required,
@@ -1883,24 +1801,22 @@ def _map_entity_columns(model_cls: typing.Any) -> None:
     """
     entity_cls = model_cls.__dict__["meta_"].part_of
     for field_obj in attributes(entity_cls).values():
-        # ``attribute_name`` is ``None`` only on an unbound Field; the
-        # fields returned by ``attributes()`` are always bound.
+        # ``attribute_name`` is ``None`` only on an unbound Field, and
+        # ``attributes()`` returns only bound fields.
         attribute_name = field_obj.attribute_name or field_obj.field_name
         assert attribute_name is not None
 
-        # Map the field if not in attributes
         if attribute_name not in model_cls.__dict__:
-            # Derive field based on field enclosed within ShadowField
             if isinstance(field_obj, _ShadowField):
                 field_obj = field_obj.field_obj
 
             dialect_name = model_cls.__dict__["engine"].dialect.name
             column = _build_column(field_obj, attribute_name, entity_cls, dialect_name)
-            setattr(model_cls, attribute_name, column)  # Set class attribute
+            setattr(model_cls, attribute_name, column)
 
 
 class SqlalchemyModel(orm.DeclarativeBase, BaseDatabaseModel):
-    """Model representation for the Sqlalchemy Database
+    """The base class of every SQLAlchemy database model.
 
     It satisfies `DatabaseModelPort` structurally. Subclassing the Port raises
     the metaclass conflict `TypeError`, because SQLAlchemy's declarative
@@ -1909,13 +1825,11 @@ class SqlalchemyModel(orm.DeclarativeBase, BaseDatabaseModel):
 
     @override
     def __init_subclass__(cls, **kwargs: typing.Any) -> None:
-        # Update the class attrs with the entity attributes
         if "meta_" in cls.__dict__:
             _map_entity_columns(cls)
 
-        # Translate portable Index declarations into table-level indexes.
-        # Must happen before super().__init_subclass__() so the declarative
-        # mapper picks up __table_args__ when it builds the Table.
+        # The declarative mapper reads __table_args__ when
+        # super().__init_subclass__() builds the Table, so this runs first.
         raw_indexes: list[RawIndex] = []
         raw_dialect = None
         if "meta_" in cls.__dict__:
@@ -1930,13 +1844,12 @@ class SqlalchemyModel(orm.DeclarativeBase, BaseDatabaseModel):
                     cls.__dict__.get("__table_args__"), sa_indexes, table_kwargs
                 )
 
-        # Native optimistic-concurrency guard: with a ``_version`` column the
-        # flush emits ``UPDATE … WHERE _version = :loaded`` and raises
-        # ``StaleDataError`` when a concurrent commit already advanced the
-        # version. Protean owns the version value (version_id_generator=False)
-        # via ``protean.infra.dao_write._validate_and_update_version``, so the
-        # guard rides the UnitOfWork's real transaction and raises on a
-        # concurrent bump (ADR-0013, ADR-0027).
+        # With a ``_version`` column the flush emits ``UPDATE ... WHERE
+        # _version = :loaded`` and raises ``StaleDataError`` when a concurrent
+        # commit already advanced the version. Protean sets the version value
+        # in ``protean.infra.dao_write._validate_and_update_version``, so
+        # ``version_id_generator`` is ``False``. The check then runs inside the
+        # Unit of Work's transaction, as ADR-0013 and ADR-0027 describe.
         version_col = cls.__dict__.get("_version")
         if version_col is not None:
             cls.__mapper_args__ = {
@@ -1947,13 +1860,10 @@ class SqlalchemyModel(orm.DeclarativeBase, BaseDatabaseModel):
 
         super().__init_subclass__(**kwargs)
 
-        # Emit verbatim DDL for RawIndex escape-hatch declarations whose
-        # dialect matches the configured engine, on table creation.
         matching = [raw for raw in raw_indexes if raw.dialect == raw_dialect]
         for raw in matching:
             # ``DDL`` is declared without full annotations in SQLAlchemy,
-            # so mypy reports the call as untyped. Scoped-ignore per the
-            # external-lib precedent in the redis adapter.
+            # so mypy reports the call as untyped.
             event.listen(
                 cls.__table__,
                 "after_create",
@@ -1973,11 +1883,9 @@ class SqlalchemyModel(orm.DeclarativeBase, BaseDatabaseModel):
     @classmethod
     @override
     def from_entity(cls, entity: typing.Any) -> "SqlalchemyModel":
-        """Convert the entity to a model object"""
         item_dict = cls._entity_to_dict(entity)
 
-        # Serialize List-of-VOs to dicts for JSON/ARRAY(JSON) storage.
-        # Works for both legacy ValueObjectList and ResolvedField.
+        # JSON and ARRAY(JSON) columns store value objects as dicts.
         for attr_obj in attributes(cls.meta_.part_of).values():
             if isinstance(attr_obj, Reference):
                 continue
@@ -1989,7 +1897,7 @@ class SqlalchemyModel(orm.DeclarativeBase, BaseDatabaseModel):
             ):
                 item_dict[key] = attr_obj.as_dict(value)
             elif _is_value_object_dict(attr_obj, value):
-                # Serialize a dict-of-value-objects to plain dicts for storage.
+                # A dict of value objects is stored as plain dicts.
                 item_dict[key] = attr_obj.as_dict(value)
 
         return cls(**item_dict)
@@ -2029,12 +1937,17 @@ class SADAO(
     ClaimCandidatesPort,
     BoundedDeletePort,
 ):
-    """DAO implementation for Databases compliant with SQLAlchemy"""
+    """The DAO for SQLAlchemy databases.
 
-    # An ``SADAO`` is always constructed with an ``SADatabase`` (see
-    # ``SADatabase.dao_for``) and a ``SqlalchemyModel`` subclass; narrow the base
-    # annotations so the SQLAlchemy-specific engine/session/table attributes
-    # resolve.
+    Args:
+        provider: The database the DAO reads and writes.
+        entity_cls: The entity or aggregate class it stores.
+        database_model_cls: The model class that maps ``entity_cls`` to a table.
+    """
+
+    # ``SADatabase.dao_for`` passes an ``SADatabase`` and a
+    # ``SqlalchemyModel`` subclass. The narrower annotations let the SQLAlchemy
+    # engine, session and table attributes resolve.
     provider: "SADatabase"
     database_model_cls: type[SqlalchemyModel]
 
@@ -2054,24 +1967,22 @@ class SADAO(
         return f"SQLAlchemyDAO <{self.entity_cls.__name__}>"
 
     def _build_filters(self, criteria: Q, model: typing.Any = None) -> typing.Any:
-        """Recursively Build the filters from the criteria object.
+        """Build a SQLAlchemy filter expression from ``criteria``.
 
         ``model`` is the mapped class (or an ``orm.aliased`` copy of it) whose
-        columns the filters read. It defaults to the DAO's own model; the
-        hold-back claim passes an alias to filter a second copy of the table.
+        columns the filters read. It defaults to the DAO's own model. The
+        ``hold_back`` queries pass an alias to filter a second copy of the
+        table.
         """
         model = self.database_model_cls if model is None else model
-        # Decide the function based on the connector type
         func = and_ if criteria.connector == criteria.AND else or_
         params = []
         for child in criteria.children:
             if isinstance(child, Q):
-                # Call the function again with the child. A negated node
-                # negates a nested node as a whole.
+                # A negated node negates a nested node as a whole.
                 nested = self._build_filters(child, model)
                 params.append(~nested if criteria.negated else nested)
             else:
-                # Find the lookup class and the key
                 stripped_key, lookup_name = split_lookup_key(child[0])
                 lookup = _sql_lookup(
                     self.provider, lookup_name, stripped_key, child[1], model
@@ -2099,15 +2010,12 @@ class SADAO(
         with_total: bool = True,
         fields: Sequence[str] | None = None,
     ) -> ResultSet:
-        """Filter objects from the sqlalchemy database"""
         conn = typing.cast(Session, session)
         qs = conn.query(self.database_model_cls)
 
-        # Restrict the columns loaded to the selected fields (plus the primary
-        # key, which SQLAlchemy always loads). Large/unneeded columns — JSON
-        # blobs in particular — are left out of the SELECT entirely. The mapped
-        # attribute honours ``referenced_as`` so it matches the key
-        # ``to_records`` reads.
+        # Large JSON columns stay out of the SELECT. SQLAlchemy always loads the
+        # primary key as well. The mapped attribute follows ``referenced_as``.
+        # It then matches the key ``to_records`` reads.
         if fields is not None:
             entity_attrs = attributes(self.entity_cls)
             cols = [
@@ -2119,11 +2027,9 @@ class SADAO(
             ]
             qs = qs.options(orm.load_only(*cols))
 
-        # Build the filters from the criteria
         if criteria.children:
             qs = qs.filter(self._build_filters(criteria))
 
-        # Apply the order by clause if present
         order_cols = []
         for order_col in order_by:
             col = getattr(self.database_model_cls, order_col.lstrip("-"))
@@ -2131,10 +2037,8 @@ class SADAO(
                 self._order_clauses(col.expression, order_col.startswith("-"))
             )
 
-        # It is better to have explicitly order results, instead of relying on default
-        #   db behavior. Postgresql and SQLite do not force ordering, but their result
-        #   order is undefined. MSSQL does not support OFFSET/LIMIT without an ORDER BY clause.
-        # So, we order by primary key ascending when there is no order specified.
+        # PostgreSQL and SQLite return rows in an undefined order without ORDER
+        # BY, and MSSQL refuses OFFSET and LIMIT without one.
         if not order_cols:
             entity_id_field = id_field(self.entity_cls)
             assert entity_id_field is not None
@@ -2146,20 +2050,16 @@ class SADAO(
         qs = qs.order_by(*order_cols)
         qs = qs.limit(limit).offset(offset)
 
-        # Return the results
         try:
             items = qs.all()
             if with_total:
-                # Flat ``SELECT COUNT(*)`` over the same criteria — avoids the
-                # subquery-wrapped count that ``Query.count()`` generates. Built
-                # the same way as ``_count`` so the FROM/WHERE is explicit.
+                # A flat ``SELECT COUNT(*)`` avoids the subquery that
+                # ``Query.count()`` wraps around the query.
                 count_q = conn.query(func.count()).select_from(self.database_model_cls)
                 if criteria.children:
                     count_q = count_q.filter(self._build_filters(criteria))
                 total = count_q.scalar() or 0
             else:
-                # Caller only needs ``items`` (e.g. the outbox poll path); skip
-                # the count round-trip entirely.
                 total = len(items)
             result = ResultSet(offset=offset, limit=limit, total=total, items=items)
         except StaleDataError as exc:
@@ -2169,7 +2069,7 @@ class SADAO(
             # ``ExpectedVersionError`` for the version-retry path, matching
             # ``SADatabase.flush`` and the UnitOfWork commit.
             raise ExpectedVersionError(str(exc)) from None
-        except Exception:  # logs any query failure, then re-raises
+        except Exception:
             logger.exception("repository.sqlalchemy.filter_failed")
             raise
 
@@ -2177,7 +2077,6 @@ class SADAO(
 
     @override
     def insert(self, session: SessionProtocol, model: typing.Any) -> typing.Any:
-        """Add a new record to the sqlalchemy database"""
         conn = typing.cast(Session, session)
         conn.add(model)
         if occ_trace.is_active() and _OCC_TRACE_ROWS in conn.info:
@@ -2191,8 +2090,10 @@ class SADAO(
     def _inserted_in_transaction(
         self, session: Session, identifier: typing.Any
     ) -> bool:
-        """Return whether ``session``'s transaction inserted the row with
-        ``identifier`` while ``occ_trace`` was active."""
+        """Return whether this transaction inserted the row with ``identifier``.
+
+        The session records inserts only while ``occ_trace`` is active.
+        """
         entity_id_field = id_field(self.entity_cls)
         assert entity_id_field is not None
         assert entity_id_field.attribute_name is not None
@@ -2204,8 +2105,7 @@ class SADAO(
 
     @override
     def insert_if_absent(self, session: SessionProtocol, model: typing.Any) -> bool:
-        """Add ``model`` as a new row unless another row holds one of its
-        unique keys.
+        """Add ``model`` as a new row unless another row holds one of its unique keys.
 
         The database's unique index decides a race between two writers. The
         INSERT runs in a savepoint, so a rejected write rolls back only the
@@ -2237,8 +2137,10 @@ class SADAO(
         *,
         expected_version: int | None = None,
     ) -> bool:
-        """Write ``model`` over its stored row unless another row holds one of
-        its unique keys, as :meth:`insert_if_absent` describes.
+        """Write ``model`` over its stored row unless another row holds a unique key.
+
+        The unique index, the savepoint and the isolation level work as
+        :meth:`insert_if_absent` describes.
 
         Raises:
             IntegrityError: The database rejected the write, and this
@@ -2255,9 +2157,11 @@ class SADAO(
     def _write_in_savepoint(
         self, session: Session, write: Callable[[], typing.Any], model: typing.Any
     ) -> bool:
-        """Run ``write`` and flush it inside a savepoint. Return ``False`` when
-        the database rejects it and another row holds a unique key of
-        ``model``."""
+        """Run ``write`` and flush it inside a savepoint.
+
+        Returns ``False`` when the database rejects the write and another row
+        holds a unique key of ``model``.
+        """
         self._begin_sqlite_transaction(session)
         # ``begin_nested`` flushes pending writes before it opens the
         # savepoint. Flush them here, so an error in an earlier write is
@@ -2281,8 +2185,6 @@ class SADAO(
         return True
 
     def _key_held_elsewhere(self, session: Session, model: typing.Any) -> bool:
-        """Whether another row that ``session`` sees holds a unique key of
-        ``model``."""
         criteria = _unique_key_criteria(self.entity_cls, self.database_model_cls, model)
         return criteria is not None and self.count(session, criteria) > 0
 
@@ -2314,14 +2216,7 @@ class SADAO(
         connections until that commits and rolled back with it (see
         ADR-0027).
 
-        Args:
-            session: The session to write in.
-            model: The model holding the new values.
-            expected_version: The version the caller read, or ``None`` to skip
-                the read-time version check.
-
         Raises:
-            ObjectNotFoundError: No row has the model's identifier.
             ExpectedVersionError: The stored version differs from
                 ``expected_version``. When a concurrent commit advances the
                 version after this read, the error comes later instead:
@@ -2405,7 +2300,6 @@ class SADAO(
     def update_all(
         self, session: SessionProtocol, criteria: Q, values: Mapping[str, typing.Any]
     ) -> int:
-        """Update all objects satisfying the criteria"""
         conn = typing.cast(Session, session)
         qs = conn.query(self.database_model_cls).filter(self._build_filters(criteria))
         # ``Query.update`` keys its values by column or column name.
@@ -2423,12 +2317,11 @@ class SADAO(
     _NULLS_LARGEST_DIALECTS = frozenset({"postgresql"})
 
     def _order_clauses(self, col: typing.Any, descending: bool) -> list[typing.Any]:
-        """``ORDER BY`` clauses for one key that place NULLs the same way on
-        every dialect: last ascending, first descending.
+        """Return ``ORDER BY`` clauses that put NULL last ascending, first descending.
 
-        SQLite, MySQL and SQL Server sort NULL as the smallest value, and MySQL
-        and SQL Server have no ``NULLS LAST``, so a ``CASE`` on ``IS NULL``
-        goes first for nullable columns there.
+        SQLite, MySQL and SQL Server sort NULL as the smallest value. MySQL and
+        SQL Server have no ``NULLS LAST``. On those dialects a nullable column
+        gets a ``CASE`` on ``IS NULL`` as its first sort clause.
         """
         clauses = []
         if (
@@ -2443,16 +2336,13 @@ class SADAO(
     def _bounded_id_select(
         self, criteria: Q, limit: int, order_by: str | Sequence[str] | None
     ) -> tuple[typing.Any, typing.Any, typing.Any]:
-        """Build ``(table, id_col, select-of-ids)`` for bounded id-subquery
-        operations (:meth:`claim`, :meth:`claim_candidates`,
-        :meth:`delete_top`).
+        """Return the table, its id column, and a select of up to ``limit`` ids.
 
-        The returned ``select`` yields up to ``limit`` identifiers matching
-        ``criteria`` in ``order_by`` order, one key or a list of keys
-        (identifier-ascending when unspecified, keeping the bounded set
-        deterministic). Callers wrap it:
-        ``claim`` adds ``FOR UPDATE SKIP LOCKED`` under an ``UPDATE …
-        RETURNING``; ``delete_top`` wraps it in ``DELETE … WHERE id IN (…)``.
+        The select returns the identifiers matching ``criteria`` in
+        ``order_by`` order. With no order, it sorts by identifier ascending, so
+        the bounded set is deterministic. ``claim`` adds ``FOR UPDATE SKIP
+        LOCKED`` under an ``UPDATE ... RETURNING``. ``delete_top`` wraps it in
+        ``DELETE ... WHERE id IN (...)``.
         """
         entity_id_field = id_field(self.entity_cls)
         assert entity_id_field is not None
@@ -2468,7 +2358,6 @@ class SADAO(
                 self._order_clauses(table.c[key.lstrip("-")], key.startswith("-"))
             )
         if not order_cols:
-            # A deterministic order keeps the bounded set stable.
             order_cols.append(id_col.asc())
 
         inner = select(id_col)
@@ -2480,12 +2369,12 @@ class SADAO(
     def _sorts_before(
         self, left: typing.Any, right: typing.Any, keys: Sequence[str]
     ) -> typing.Any:
-        """SQL expression that is true when row ``left`` sorts strictly before
-        row ``right`` on ``keys``.
+        """Build the condition that row ``left`` sorts strictly before row ``right``.
 
-        ``left`` and ``right`` are the mapped class or aliases of it. A ``-``
-        prefix sorts that key descending. NULL sorts as the largest value (last
-        ascending, first descending), the same as :meth:`_order_clauses`.
+        ``left`` and ``right`` are the mapped class or aliases of it. ``keys``
+        set the order, and a ``-`` prefix sorts that key descending. NULL sorts
+        as the largest value (last ascending, first descending), the same as
+        :meth:`_order_clauses`.
         """
         table = self.database_model_cls.__table__
         before_clauses = []
@@ -2511,9 +2400,11 @@ class SADAO(
     def _same_group(
         self, hold_back: HoldBack, row: typing.Any, other: typing.Any
     ) -> typing.Any:
-        """SQL expression that is true when ``row`` and ``other`` share a
-        hold-back group: both match ``applies``, the ``group_by`` columns are
-        equal, and both match the same lane."""
+        """Build the condition that ``row`` and ``other`` share a hold-back group.
+
+        Both match ``applies``, the ``group_by`` columns are equal, and both
+        match the same lane.
+        """
         # Through the provider's exact lookup, so the comparison is as
         # case-sensitive as a ``Q`` filter (MSSQL's default collation is not).
         clauses = []
@@ -2542,13 +2433,12 @@ class SADAO(
     def _blocks_candidate(
         self, hold_back: HoldBack, criteria: Q, order_by: Sequence[str]
     ) -> typing.Any:
-        """SQL ``EXISTS`` that is true when the outer row must not be a claim
-        candidate.
+        """Build the ``EXISTS`` test for an outer row that must stay held.
 
-        It looks for an earlier holding row of the outer row's group that
-        either does not match ``criteria`` (so this call cannot claim it) or
-        sorts after the outer row in the claim order (so the outer row would
-        be reached first). Either way the outer row would be held.
+        The test looks for an earlier holding row in the outer row's group.
+        That row fails ``criteria``, so this call cannot claim it. Or it sorts
+        after the outer row in the claim order, so the claim reaches the outer
+        row first. In both cases the outer row stays held.
         """
         model = self.database_model_cls
         earlier = orm.aliased(model, name="hold_back_earlier")
@@ -2581,14 +2471,12 @@ class SADAO(
         order_by: Sequence[str],
         hold_back: HoldBack,
     ) -> list[typing.Any]:
-        """Read one page of claim candidates for the portable claim path.
+        """Read a page of claim candidates with the native claim's hold-back filter.
 
-        The page leaves out every row that :meth:`_blocks_candidate` holds,
-        the same filter the PostgreSQL statement applies. A held group's
-        backlog then never fills a page, so a halted key costs no extra reads
-        on SQLite, MySQL, MariaDB and SQL Server. The portable claim still
-        checks each candidate, because another worker can claim an earlier
-        row between this read and the claim.
+        On SQLite, MySQL, MariaDB and SQL Server, the rows a held group keeps
+        waiting never fill a page, so a halted key costs no extra reads. The
+        portable claim checks each candidate again, because another worker can
+        claim an earlier row between this read and the claim.
         """
         table, _, inner = self._bounded_id_select(criteria, limit, order_by)
         stmt = (
@@ -2614,12 +2502,13 @@ class SADAO(
         order_by: Sequence[str] = (),
         hold_back: HoldBack | None = None,
     ) -> "list[BaseEntity]":
-        """Claim rows as :meth:`protean.infra.dao.DAO.claim` describes, in one
-        ``UPDATE … RETURNING`` statement over a ``FOR UPDATE SKIP LOCKED``
-        sub-select, with or without ``hold_back``. On a table with a
-        ``_version`` column, the ``UPDATE`` advances it by one.
+        """Claim rows in one ``UPDATE ... RETURNING`` statement.
 
-        Only PostgreSQL has both constructs, so only ``PostgresqlDatabase``
+        The statement locks its rows with ``FOR UPDATE SKIP LOCKED``. It
+        applies ``hold_back`` when one is given. On a table with a ``_version``
+        column, the ``UPDATE`` advances it by one.
+
+        Only PostgreSQL has both constructs. Only ``PostgresqlDatabase``
         declares ``NATIVE_CLAIM``, and every other dialect takes the portable
         claim. ADR-0013 shows the statement.
         """
@@ -2691,14 +2580,12 @@ class SADAO(
 
     @override
     def delete(self, session: SessionProtocol, model: typing.Any) -> typing.Any:
-        """Delete the entity record in the database"""
         conn = typing.cast(Session, session)
 
         entity_id_field = id_field(self.entity_cls)
         assert entity_id_field is not None
         assert entity_id_field.attribute_name is not None
 
-        # Fetch the record from database
         identifier = getattr(model, entity_id_field.attribute_name)
         db_item = conn.get(self.database_model_cls, identifier)
 
@@ -2714,11 +2601,6 @@ class SADAO(
 
     @override
     def count(self, session: SessionProtocol, criteria: Q) -> int:
-        """Count rows matching ``criteria`` via ``SELECT COUNT(*)``.
-
-        Avoids the wrapped subquery generated by ``query.count()`` on a
-        full-entity query by using ``query(func.count())`` directly.
-        """
         conn = typing.cast(Session, session)
         try:
             qs = conn.query(func.count()).select_from(self.database_model_cls)
@@ -2732,8 +2614,6 @@ class SADAO(
 
     @override
     def delete_all(self, session: SessionProtocol, criteria: Q | None = None) -> int:
-        """Delete the records matching ``criteria``, or every record when
-        ``criteria`` is ``None``."""
         conn = typing.cast(Session, session)
 
         del_count: int = 0
@@ -2760,14 +2640,13 @@ class SADAO(
         limit: int,
         order_by: str | None = None,
     ) -> int:
-        """Bounded delete in a single ``DELETE … WHERE id IN (SELECT … LIMIT n)``
-        statement.
+        """Delete the rows in one ``DELETE`` over a bounded id sub-select.
 
-        SQLAlchemy renders the inner ``LIMIT`` per dialect (PostgreSQL and
-        SQLite ``LIMIT``, SQL Server ``OFFSET/FETCH`` or ``TOP``). MySQL and
-        MariaDB reject a subquery that selects from the table being deleted,
-        so ``MysqlDatabase`` does not declare ``BOUNDED_DELETE`` and takes the
-        portable delete.
+        SQLAlchemy renders the inner ``LIMIT`` for each dialect: ``LIMIT`` on
+        PostgreSQL and SQLite, and ``OFFSET/FETCH`` or ``TOP`` on SQL Server.
+        MySQL and MariaDB reject a subquery that selects from the table being
+        deleted. ``MysqlDatabase`` therefore does not declare ``BOUNDED_DELETE``
+        and takes the portable delete.
         """
         table, id_col, inner = self._bounded_id_select(criteria, limit, order_by)
         stmt = delete(table).where(id_col.in_(inner.scalar_subquery()))
@@ -2787,7 +2666,7 @@ class SADAO(
     def raw(
         self, session: SessionProtocol, query: typing.Any, data: typing.Any = None
     ) -> ResultSet:
-        """Run a raw query on the repository and return entity objects"""
+        """Run the SQL string ``query`` and return the rows as entities."""
         assert isinstance(query, str)
 
         try:
@@ -2813,16 +2692,8 @@ class SADAO(
 
     @override
     def has_table(self) -> bool:
-        """Check if the table exists in the database.
-
-        Returns True if the table exists, False otherwise.
-        """
         inspector = inspect(self.provider._engine)
-
-        # Get the schema from the metadata, if any
         schema = self.provider._metadata.schema
-
-        # Check if the table exists in the schema
         return inspector.has_table(self.schema_name, schema=schema)
 
 
@@ -2844,9 +2715,8 @@ def queue_pool_stats(engine: Engine) -> PoolStats | None:
 class SADatabase(BaseDatabase, RawQueryDatabasePort):
     """Base database adapter for the SQLAlchemy dialects."""
 
-    # Populated in ``__init__``; declared here so the type checkers see the
-    # SQLAlchemy-specific engine/session state that the DAO reads back off the
-    # provider.
+    # ``__init__`` sets these. The declarations let type checkers see the
+    # engine and session state the DAO reads off the provider.
     _engine: Engine
     _metadata: MetaData
     _session_factory: sessionmaker[Session]
@@ -2856,12 +2726,11 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
     @property
     @override
     def capabilities(self) -> DatabaseCapabilities:
-        """SQLAlchemy providers support relational capabilities and migrations."""
         return DatabaseCapabilities.RELATIONAL | DatabaseCapabilities.SCHEMA_MIGRATIONS
 
     @override
     def _schema_migrator(self, directory: pathlib.Path) -> SchemaMigrator:
-        """The Alembic-backed migrator, or the extra to install when Alembic is missing.
+        """Return the Alembic schema migrator that keeps its history in ``directory``.
 
         Raises:
             ConfigurationError: Alembic is not installed. The message names the
@@ -2906,7 +2775,7 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
         return self._metadata
 
     def _owned_element_classes(self) -> list[type]:
-        """Every aggregate, entity and projection this provider owns.
+        """Return every aggregate, entity and projection this provider owns.
 
         Reads the registry's raw element map, so Protean's internal aggregates
         (the per-provider outbox and ``processed_message``) are included.
@@ -2921,25 +2790,25 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
         ]
 
     def _register_table(self, element_cls: type) -> None:
-        """Make sure the table of ``element_cls`` is in ``self._metadata``."""
+        """Add the table of ``element_cls`` to ``self._metadata`` when it is missing."""
         # Reading ``_dao`` builds the model class, whose table joins
         # ``self._metadata`` on first construction.
         dao = self.domain.repository_for(element_cls)._dao
         table = getattr(dao.database_model_cls, "__table__", None)
-        # The element's repository can resolve to a different provider instance
-        # (one built outside ``domain.databases``) whose models carry no table
-        # or are bound to another ``MetaData``; those tables are not this
+        # The element's repository can resolve to a different provider instance,
+        # one built outside ``domain.databases``. Its models carry no table or
+        # are bound to another ``MetaData``. Those tables are not this
         # provider's to list.
         if not isinstance(table, Table) or table.metadata is not self._metadata:
             return
         if table.key in self._metadata.tables:
             return
-        # A drop clears the metadata while the cached model classes stay bound
-        # to their tables, so the next read must put each table back. The same
-        # ``Table`` object goes back, not a copy: the models, and Alembic's
-        # comparison, use that object. ``MetaData.clear()`` also empties the
-        # foreign-key and sequence registries, which ``_add_table`` leaves
-        # empty; Protean's model tables declare neither.
+        # A drop clears the metadata, and the cached model classes stay bound to
+        # their tables. The next read puts each table back. It puts back the
+        # same ``Table`` object, because the models and Alembic's comparison
+        # use that object. ``MetaData.clear()`` also empties the
+        # foreign-key and sequence registries, which ``_add_table`` does not
+        # refill. Protean's model tables declare neither.
         self._metadata._add_table(table.name, table.schema, table)
 
     # Config keys that describe the provider rather than the SQLAlchemy engine.
@@ -2951,19 +2820,17 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
     )
 
     def _model_type_options(self) -> dict[str, typing.Any]:
-        """Provider-specific knobs the model builder reads when mapping columns.
+        """Return the provider settings for column mapping.
 
-        Carried onto every constructed model class as ``_type_options``, so
-        column mapping can see provider config without reaching back through the
-        engine. Empty for providers that need none.
+        Every constructed model class holds them as ``_type_options``, and
+        column mapping reads them there. Empty for providers that need none.
         """
         return {}
 
     def _additional_engine_args(self) -> dict[str, typing.Any]:
-        """Construct additional arguments for the engine"""
+        """Return the ``create_engine`` keyword arguments beyond the URL."""
         extra_args = self._get_database_specific_engine_args()
 
-        # Explicit database-specific arguments can override defaults
         extra_args.update(
             {
                 key: value
@@ -2993,7 +2860,6 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
     def __init__(
         self, name: str, domain: "Domain", config: Mapping[str, typing.Any]
     ) -> None:
-        """Initialize and maintain Engine"""
         super().__init__(name, domain, config)
 
         self._engine = create_engine(
@@ -3004,8 +2870,6 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
 
         _install_query_timing(self._engine)
 
-        # Use `schema` value if specified as part of the conn info. Otherwise, construct
-        #   and use default schema name as `DB`_schema.
         schema = (
             self.config["schema"]
             if "schema" in self.config
@@ -3014,7 +2878,6 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
 
         self._metadata = MetaData(schema=schema)
 
-        # A temporary cache of already constructed model classes
         self._database_model_classes: dict[str, type] = {}
 
         # Cache the session factory and scoped session so they are created once
@@ -3026,35 +2889,24 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
         self._scoped_session_cls = orm.scoped_session(self._session_factory)
 
     def _engine_url(self) -> URL:
-        """The URL the engine is built from: ``database_uri`` as configured."""
         return make_url(self.config["database_uri"])
 
     @abstractmethod
     def _get_database_specific_engine_args(self) -> dict[str, typing.Any]:
-        """Supplies additional database-specific arguments to SQLAlchemy Engine.
-
-        Return: a dictionary with database-specific SQLAlchemy Engine arguments.
-        """
+        """Return the dialect's extra ``create_engine`` keyword arguments."""
 
     @abstractmethod
     def _get_database_specific_session_args(self) -> dict[str, typing.Any]:
-        """Set Database specific session parameters.
-
-        Depending on the database in use, this method supplies
-        additional arguments while constructing sessions.
-
-        Return: a dictionary with additional arguments and values.
-        """
+        """Return the dialect's extra ``sessionmaker`` keyword arguments."""
 
     @override
     def get_session(self) -> typing.Any:
-        """Return this provider's scoped session registry, with a transaction
-        open on the calling thread's session.
+        """Return the scoped session registry with this thread's transaction open.
 
-        It begins the transaction only when none is open, so a second call
-        inside one transaction returns the same transaction. The session
-        records the rows its updates version-check, so `commit` and `flush`
-        report their outcome to ``occ_trace``.
+        It begins a transaction only when none is open. A second call inside
+        one transaction returns the same transaction. The session records the
+        rows its updates version-check, and `commit` and `flush` report their
+        outcome to ``occ_trace``.
         """
         # ``is_active`` is ``True`` on a session that has not begun, so the
         # check asks the thread's session whether a transaction is open.
@@ -3068,25 +2920,16 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
     def _execute_database_specific_connection_statements(
         self, conn: typing.Any
     ) -> typing.Any:
-        """Execute connection statements depending on the database in use.
-
-        Each database has a unique set of commands and associated format to control
-        connection-related parameters. Since we use SQLAlchemy, statements should
-        be run dynamically based on the database in use.
-
-        Arguments:
-        * conn: An active connection object to the database
+        """Run the dialect's connection statements on ``conn``.
 
         Return: None
         """
 
     @override
     def get_connection(self, session_cls: typing.Any = None) -> typing.Any:
-        """Create the connection to the Database instance"""
-        # If this connection has to be created within an existing session,
-        #   ``session_cls`` will be provided as an argument.
-        #   Otherwise, use the scoped session registry. ``get_session()``
-        #   would begin a transaction a raw read or a ``ping`` has no use for.
+        """Return a session from ``session_cls``, or from the scoped registry."""
+        # ``get_session()`` would begin a transaction a raw read or a ``ping``
+        # has no use for.
         if session_cls is None:
             session_cls = self._scoped_session_cls
 
@@ -3097,11 +2940,11 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
 
     @override
     def new_session(self) -> Session:
-        """A new session with an open transaction.
+        """Return a new session with an open transaction.
 
         The session comes from the session factory, outside the scoped
-        session registry, so it shares no state with a session a Unit of Work
-        holds and sees only committed data.
+        session registry. It shares no state with a session a Unit of Work
+        holds, and it sees only committed data.
         """
         session: Session = self._execute_database_specific_connection_statements(
             self._session_factory()
@@ -3115,12 +2958,8 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
     def commit(self, session: SessionProtocol) -> None:
         """Commit ``session``.
 
-        While ``occ_trace`` is active, a commit records ``committed`` for each
-        row the session's updates version-checked.
-
-        Raises:
-            ExpectedVersionError: A concurrent commit advanced the version of a
-                row this session updates.
+        While ``occ_trace`` is active, the commit records ``committed`` for each
+        row the session version-checked.
         """
         conn = typing.cast(Session, session)
         rows: dict[str, int] = conn.info.pop(_OCC_TRACE_ROWS, {})
@@ -3137,7 +2976,6 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
 
     @override
     def rollback(self, session: SessionProtocol) -> None:
-        """Roll back ``session``."""
         conn = typing.cast(Session, session)
         conn.info.pop(_OCC_TRACE_ROWS, None)
         conn.info.pop(_OCC_TRACE_CREATED, None)
@@ -3145,17 +2983,9 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
 
     @override
     def flush(self, session: SessionProtocol) -> None:
-        """Run the pending writes inside the current transaction, without
-        committing.
+        """Run the pending writes and set database-assigned ``Auto`` keys on the models.
 
-        After it returns, a saved parent row exists for the child inserts that
-        reference it, and a database-assigned ``Auto(increment=True)`` key is
-        set on the model.
-
-        Raises:
-            ExpectedVersionError: The flush hit an optimistic-concurrency
-                conflict, such as a row whose version a concurrent commit
-                already advanced.
+        When it returns, the parent rows of pending child inserts exist.
         """
         # Protean emits no ``ForeignKey`` or ``relationship`` metadata for
         # ``Reference`` fields, so the ORM cannot order parent-before-child
@@ -3173,14 +3003,12 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
 
     @override
     def ping(self) -> bool:
-        """Whether a ``SELECT 1`` on the session from `get_connection()` succeeds."""
         conn = None
         try:
             conn = self.get_connection()
             conn.execute(text("SELECT 1"))
             return True
         except DatabaseError:
-            # Redact credentials from the URI before logging
             try:
                 safe_uri = str(
                     make_url(self.config["database_uri"]).set(password="***")
@@ -3200,11 +3028,10 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
 
     @override
     def clear(self) -> None:
-        """Delete every row from the provider's tables."""
-        # Discard any active Unit of Work FIRST. A leaked in-progress UoW can hold
-        # row locks from a flushed write; the delete-all below would block on those
-        # locks, and the rollback that frees them would be unreachable — a
-        # self-deadlock. Rolling back first releases the locks before we delete.
+        """Delete every row, after rolling back an active Unit of Work."""
+        # A leaked Unit of Work can hold row locks from a flushed write. The
+        # delete below would block on those locks. The rollback that frees them
+        # would never run.
         if current_uow and current_uow.in_progress:
             current_uow.rollback()
 
@@ -3227,11 +3054,11 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
 
     @override
     def health(self) -> DatabaseHealth:
-        """The health record, with the engine's ``QueuePool`` counters.
+        """Return the health record with the engine's ``QueuePool`` counters.
 
-        ``pool`` is ``None`` without an engine, or when the engine's pool is
-        not a ``QueuePool``, such as the ``SingletonThreadPool`` an in-memory
-        SQLite database uses.
+        ``pool`` is ``None`` when the provider has no engine. It is also
+        ``None`` when the engine's pool is not a ``QueuePool``, such as the
+        ``SingletonThreadPool`` of an in-memory SQLite database.
         """
         return DatabaseHealth(pool=self._pool_stats())
 
@@ -3242,12 +3069,6 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
 
     @override
     def close(self) -> None:
-        """Close the provider and clean up all connections.
-
-        Removes the scoped session (closing the underlying session and discarding
-        it from the registry), then disposes of the SQLAlchemy engine which closes
-        all connections in the pool and frees up database resources.
-        """
         if hasattr(self, "_scoped_session_cls") and self._scoped_session_cls:
             self._scoped_session_cls.remove()
         if hasattr(self, "_engine") and self._engine:
@@ -3255,10 +3076,8 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
 
     @override
     def create_schema(self) -> None:
-        """Create every table in the provider's metadata that does not exist."""
         metadata = self.metadata
 
-        # Create all tables in a single transaction
         conn = self._engine.connect()
         try:
             transaction = conn.begin()
@@ -3269,8 +3088,6 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
 
     @override
     def drop_schema(self) -> None:
-        """Drop every table in the provider's metadata and forget them."""
-        # Drop all tables in a single transaction
         conn = self._engine.connect()
         try:
             transaction = conn.begin()
@@ -3287,7 +3104,6 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
         entity_cls: "type[BaseEntity | BaseProjection]",
         model_cls: type[BaseDatabaseModel] | None = None,
     ) -> type[DatabaseModelPort]:
-        """The SQLAlchemy model for `entity_cls`, decorating `model_cls` when given."""
         if model_cls is None:
             return self._build_model(entity_cls)
         return self._decorate_model(entity_cls, model_cls)
@@ -3298,7 +3114,6 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
         schema_name = database_model_cls.derive_schema_name()
         cache_key = _fully_qualified_name(entity_cls)
 
-        # Return the model class if it was already seen/decorated
         if cache_key in self._database_model_classes:
             return self._database_model_classes[cache_key]
 
@@ -3306,16 +3121,13 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
         # after it, or a domain that never calls it, reaches this point first.
         _refuse_unstorable_identity(entity_cls, self)
 
-        # If `database_model_cls` is already subclassed from SqlAlchemyModel,
-        #   this method call is a no-op
         if issubclass(database_model_cls, SqlalchemyModel):
-            # ``database_model_cls`` is an untyped (``Any``) parameter; the
-            # ``issubclass`` guard establishes it is a class at runtime.
+            # ``database_model_cls`` is typed ``Any``, and the ``issubclass``
+            # guard proves it is a class at runtime.
             return typing.cast(type, database_model_cls)
         else:
-            # Strip out `Column` attributes from the model class
-            # Create a deep copy to make this work
-            # https://stackoverflow.com/a/62528033/1858466
+            # SQLAlchemy assigns a ``Column`` to one table only, so the new class
+            # gets deep copies: https://stackoverflow.com/a/62528033/1858466
             columns = copy.deepcopy(
                 {
                     key: value
@@ -3338,7 +3150,6 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
                 and not isinstance(value, Column)
             }
 
-            # Add the earlier copied columns to the custom attributes
             custom_attrs = {**custom_attrs, **columns}
 
             meta_ = Options(database_model_cls.meta_)
@@ -3355,14 +3166,12 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
                     "_type_options": self._model_type_options(),
                 }
             )
-            # User class is in the MRO; custom methods/properties resolve via standard Python MRO
             decorated_database_database_model_cls = type(
                 database_model_cls.__name__,
                 (SqlalchemyModel, database_model_cls),
                 custom_attrs,
             )
 
-            # Memoize the constructed model class
             self._database_model_classes[cache_key] = (
                 decorated_database_database_model_cls
             )
@@ -3370,17 +3179,15 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
             return decorated_database_database_model_cls
 
     def _build_model(self, entity_cls: typing.Any) -> type:
-        """Return a fully-baked Model class for a given Entity class"""
+        """Return the model class for ``entity_cls``, building it on first use."""
         database_model_cls = None
         cache_key = _fully_qualified_name(entity_cls)
 
-        # Return the model class if it was already seen/decorated
         if cache_key in self._database_model_classes:
             database_model_cls = self._database_model_classes[cache_key]
         else:
             _refuse_unstorable_identity(entity_cls, self)
 
-            # Construct a new Meta object with existing values
             meta_ = Options()
             meta_.part_of = entity_cls
             # If schema_name is not provided, sqlalchemy can throw
@@ -3395,25 +3202,20 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
                 "metadata": self._metadata,
                 "_type_options": self._model_type_options(),
             }
-            # Auto-generated model; no user-defined attributes to carry over
             database_model_cls = type(
                 entity_cls.__name__ + "Model", (SqlalchemyModel,), attrs
             )
 
-            # Memoize the constructed model class
             self._database_model_classes[cache_key] = database_model_cls
 
-        # Set Entity Class as a class level attribute for the Model, to be able to reference later.
         return database_model_cls
 
     @override
     def dao_for(self, entity_cls: typing.Any, model_cls: typing.Any) -> "SADAO":
-        """Return the adapter DAO for ``entity_cls`` and its model class."""
         return SADAO(self, entity_cls, model_cls)
 
     @override
     def raw(self, query: typing.Any, data: typing.Any = None) -> typing.Any:
-        """Run raw query on Provider"""
         if data is None:
             data = {}
         assert isinstance(query, str)
@@ -3424,7 +3226,7 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
             result = conn.execute(text(query), data)
             return result
         finally:
-            if not current_uow:  # If not in a UoW, we need to close the connection
+            if not current_uow:
                 conn.close()
 
 
@@ -3446,12 +3248,11 @@ _POSTGRESQL_DRIVERS: dict[str, str] = {
 
 
 def _driver_import_error(module: str) -> ImportError | None:
-    """The error importing ``module`` raises, or ``None`` when it imports.
+    """Import ``module`` and return the ``ImportError``, or ``None`` on success.
 
     A driver can be installed and still fail to import: psycopg 3 without its
-    binary package or a system ``libpq``, pyodbc without unixODBC. So this
-    imports the module, which catches a driver that is installed but fails to
-    load.
+    binary package or a system ``libpq``, or pyodbc without unixODBC. An import
+    catches that case, and a check for the installed package does not.
     """
     try:
         importlib.import_module(module)
@@ -3461,7 +3262,6 @@ def _driver_import_error(module: str) -> ImportError | None:
 
 
 def _postgresql_driver_import_error(driver: str) -> ImportError | None:
-    """The error importing the PostgreSQL ``driver`` raises, or ``None``."""
     return _driver_import_error(driver)
 
 
@@ -3538,12 +3338,6 @@ class PostgresqlDatabase(SADatabase):
     @property
     @override
     def capabilities(self) -> DatabaseCapabilities:
-        """PostgreSQL supports relational capabilities and migrations, plus native JSON and arrays.
-
-        It also claims rows in one statement (``NATIVE_CLAIM``), deletes up to
-        ``limit`` rows in one statement (``BOUNDED_DELETE``), and leaves held
-        rows out of a claim's candidates (``FILTERED_CLAIM_CANDIDATES``).
-        """
         return (
             DatabaseCapabilities.RELATIONAL
             | DatabaseCapabilities.SCHEMA_MIGRATIONS
@@ -3557,21 +3351,10 @@ class PostgresqlDatabase(SADatabase):
 
     @override
     def _get_database_specific_engine_args(self) -> dict[str, typing.Any]:
-        """Supplies additional database-specific arguments to SQLAlchemy Engine.
-
-        Return: a dictionary with database-specific SQLAlchemy Engine arguments.
-        """
         return dict(POSTGRESQL_ENGINE_DEFAULTS)
 
     @override
     def _get_database_specific_session_args(self) -> dict[str, typing.Any]:
-        """Set Database specific session parameters.
-
-        Depending on the database in use, this method supplies
-        additional arguments while constructing sessions.
-
-        Return: a dictionary with additional arguments and values.
-        """
         # ADR-0027: the Unit of Work is one real database transaction. The engine
         # runs at the default read-committed level (not AUTOCOMMIT), and autoflush
         # lets a read see the UoW's own pending writes, deferred within that
@@ -3582,28 +3365,17 @@ class PostgresqlDatabase(SADatabase):
     def _execute_database_specific_connection_statements(
         self, conn: typing.Any
     ) -> typing.Any:
-        """Execute connection statements depending on the database in use.
-        Overridden implementation for PostgreSQL.
-        Arguments:
-        * conn: An active connection object to the database
-
-        Return: Updated connection object
-        """
         return conn
 
 
 class SqliteDatabase(SADatabase):
+    """Database adapter for SQLite, on the ``sqlite3`` driver."""
+
     database_type = "sqlite"
 
     @property
     @override
     def capabilities(self) -> DatabaseCapabilities:
-        """SQLite supports relational capabilities and migrations.
-
-        It also deletes up to ``limit`` rows in one statement
-        (``BOUNDED_DELETE``) and leaves held rows out of a claim's candidates
-        (``FILTERED_CLAIM_CANDIDATES``).
-        """
         return (
             DatabaseCapabilities.RELATIONAL
             | DatabaseCapabilities.SCHEMA_MIGRATIONS
@@ -3614,45 +3386,26 @@ class SqliteDatabase(SADatabase):
 
     @override
     def _get_database_specific_engine_args(self) -> dict[str, typing.Any]:
-        """Supplies additional database-specific arguments to SQLAlchemy Engine.
-
-        Return: a dictionary with database-specific SQLAlchemy Engine arguments.
-        """
         return {}
 
     @override
     def _get_database_specific_session_args(self) -> dict[str, typing.Any]:
-        """Set Database specific session parameters.
-
-        Depending on the database in use, this method supplies
-        additional arguments while constructing sessions.
-
-        Return: a dictionary with additional arguments and values.
-        """
         return {}
 
     @override
     def _execute_database_specific_connection_statements(
         self, conn: typing.Any
     ) -> typing.Any:
-        """Execute connection statements depending on the database in use.
-        Overridden implementation for SQLite.
-
-        Arguments:
-        * conn: An active connection object to the database
-
-        Return: Updated connection object
-        """
         conn.execute(text("PRAGMA case_sensitive_like = ON;"))
 
         return conn
 
 
 def _alembic_extra(database: str) -> str:
-    """The extra that installs Alembic for ``database``.
+    """Return the extra that installs Alembic for ``database``.
 
     Each SQLAlchemy database has an extra of the same name, and every one of them
-    installs Alembic. A database outside that set gets the package name.
+    installs Alembic.
     """
     if database in {
         dialect.database_type
@@ -3744,12 +3497,6 @@ class MssqlDatabase(SADatabase):
     @property
     @override
     def capabilities(self) -> DatabaseCapabilities:
-        """MSSQL supports relational capabilities and migrations, plus native JSON and arrays.
-
-        It also deletes up to ``limit`` rows in one statement
-        (``BOUNDED_DELETE``) and leaves held rows out of a claim's candidates
-        (``FILTERED_CLAIM_CANDIDATES``).
-        """
         return (
             DatabaseCapabilities.RELATIONAL
             | DatabaseCapabilities.SCHEMA_MIGRATIONS
@@ -3762,10 +3509,6 @@ class MssqlDatabase(SADatabase):
 
     @override
     def _get_database_specific_engine_args(self) -> dict[str, typing.Any]:
-        """Supplies additional database-specific arguments to SQLAlchemy Engine.
-
-        Return: a dictionary with database-specific SQLAlchemy Engine arguments.
-        """
         return {
             "pool_size": 5,
             "max_overflow": 10,
@@ -3775,13 +3518,6 @@ class MssqlDatabase(SADatabase):
 
     @override
     def _get_database_specific_session_args(self) -> dict[str, typing.Any]:
-        """Set Database specific session parameters.
-
-        Depending on the database in use, this method supplies
-        additional arguments while constructing sessions.
-
-        Return: a dictionary with additional arguments and values.
-        """
         # ADR-0027: the Unit of Work is one real database transaction. The engine
         # runs at the default read-committed level (not AUTOCOMMIT), and autoflush
         # lets a read see the UoW's own pending writes, deferred within that
@@ -3792,14 +3528,6 @@ class MssqlDatabase(SADatabase):
     def _execute_database_specific_connection_statements(
         self, conn: typing.Any
     ) -> typing.Any:
-        """Execute connection statements depending on the database in use.
-        Overridden implementation for SQL Server.
-
-        Arguments:
-        * conn: An active connection object to the database
-
-        Return: Updated connection object
-        """
         return conn
 
 
@@ -3834,11 +3562,9 @@ class MysqlDatabase(SADatabase):
     @property
     @override
     def capabilities(self) -> DatabaseCapabilities:
-        """MySQL supports relational capabilities and migrations, plus native JSON.
+        """Return the capabilities without ``NATIVE_ARRAY``.
 
-        MySQL 8 has a real JSON type. It has no array type, so ``NATIVE_ARRAY``
-        is not declared and a list column is stored as JSON. It leaves held rows
-        out of a claim's candidates (``FILTERED_CLAIM_CANDIDATES``).
+        MySQL 8 has no array type, so a list column is stored as JSON.
         """
         return (
             DatabaseCapabilities.RELATIONAL
@@ -3883,12 +3609,11 @@ class MysqlDatabase(SADatabase):
     def _validate_connect_args(name: str, config: Mapping[str, typing.Any]) -> None:
         """Reject a ``connect_args`` that is not a table of driver arguments.
 
-        Absence, then type. ``_additional_engine_args`` reads it as
-        ``dict(value or {})``, which turns ``False``, ``0`` and ``""`` into an
-        empty mapping and accepts them in silence, while the same mistake
-        spelled truthily raises out of ``dict()`` with the driver's own
-        message. Turning a setting off is the likelier thing to write than
-        turning it on, so the falsy shapes are the ones that most need naming.
+        ``_additional_engine_args`` reads it as ``dict(value or {})``. That
+        turns ``False``, ``0`` and ``""`` into an empty mapping with no error. A
+        truthy mistake raises out of ``dict()`` with the driver's own message.
+        Users write a falsy value more often, when they mean to turn a setting
+        off.
         """
         if "connect_args" not in config:
             return
@@ -3904,14 +3629,14 @@ class MysqlDatabase(SADatabase):
 
     @staticmethod
     def _resolve_collation(name: str, config: Mapping[str, typing.Any]) -> str | None:
-        """The configured collation, checked against the pinned charset.
+        """Return the configured collation, checked against the pinned charset.
 
-        ``None`` when none is configured: the two servers spell the default
-        differently, so it is chosen from the live dialect instead.
+        Returns ``None`` when no collation is configured. MySQL and MariaDB spell
+        the default differently, so the default comes from the live dialect.
 
         MySQL names a collation after the charset it belongs to, and rejects a
         mismatched pair at ``CREATE TABLE`` with "COLLATION ... is not valid for
-        CHARACTER SET ...". Checking the prefix names the config key instead.
+        CHARACTER SET ...". This check's error names the config key instead.
         """
         if "collation" not in config:
             return None
@@ -3946,12 +3671,12 @@ class MysqlDatabase(SADatabase):
         return self._default_collation()
 
     def _default_collation(self) -> str:
-        """The default spelled the way the server being talked to spells it.
+        """Return the default collation in the connected server's spelling.
 
-        Read off the dialect rather than the URI scheme: SQLAlchemy keeps
-        ``dialect.name`` as ``mysql`` for a ``mysql+pymysql://`` URI pointed at
-        a MariaDB server, and sets ``_is_mariadb`` once it has connected. A
-        ``mariadb+pymysql://`` URI is known from the start.
+        The default comes from the dialect. SQLAlchemy keeps ``dialect.name``
+        as ``mysql`` for a ``mysql+pymysql://`` URI that points at a MariaDB
+        server. It sets ``_is_mariadb`` once it has connected. A
+        ``mariadb+pymysql://`` URI names the server from the start.
         """
         dialect = self._engine.dialect
         if dialect.name == "mariadb" or getattr(dialect, "_is_mariadb", False):
@@ -3964,10 +3689,6 @@ class MysqlDatabase(SADatabase):
 
     @override
     def _get_database_specific_engine_args(self) -> dict[str, typing.Any]:
-        """Supplies additional database-specific arguments to SQLAlchemy Engine.
-
-        Return: a dictionary with database-specific SQLAlchemy Engine arguments.
-        """
         return {
             "pool_size": 5,
             "max_overflow": 10,
@@ -3979,23 +3700,21 @@ class MysqlDatabase(SADatabase):
             # transactions have committed, as PostgreSQL and SQL Server do at
             # their defaults.
             "isolation_level": "READ COMMITTED",
-            # PyMySQL's default charset has varied across releases; pinning it
-            # here keeps 4-byte characters working regardless of the driver and
-            # server defaults. ``_additional_engine_args`` reasserts it after
-            # the caller's own ``connect_args`` are merged in.
+            # PyMySQL's default charset has varied across releases. The pinned
+            # charset keeps 4-byte characters working with any driver and
+            # server default. ``_additional_engine_args`` reasserts it after the
+            # caller's own ``connect_args`` are merged in.
             "connect_args": {"charset": self.charset},
         }
 
     @override
     def _additional_engine_args(self) -> dict[str, typing.Any]:
-        """Merge the caller's ``connect_args`` instead of letting them replace.
+        """Merge the caller's ``connect_args`` into the provider's, keeping ``charset``.
 
         The shared implementation overlays every unrecognised ``config`` key
-        onto the defaults, so a caller passing ``connect_args`` of their own
-        replaced this provider's whole dict and took ``charset`` with it. That
-        silently restored the 4-byte-character failure the pinned charset
-        exists to prevent, and nothing raised. Their keys still win on
-        everything else; only ``charset`` is reasserted.
+        onto the defaults. A caller's ``connect_args`` would replace the
+        provider's whole dict and drop ``charset``. 4-byte characters would then
+        fail with no error. The caller's keys win on everything else.
         """
         extra_args = super()._additional_engine_args()
         connect_args = dict(extra_args.get("connect_args") or {})
@@ -4005,13 +3724,6 @@ class MysqlDatabase(SADatabase):
 
     @override
     def _get_database_specific_session_args(self) -> dict[str, typing.Any]:
-        """Set Database specific session parameters.
-
-        Depending on the database in use, this method supplies
-        additional arguments while constructing sessions.
-
-        Return: a dictionary with additional arguments and values.
-        """
         # ADR-0027: the Unit of Work is one real database transaction. The engine
         # runs at READ COMMITTED (not AUTOCOMMIT), and autoflush lets a read see
         # the UoW's own pending writes, deferred within that transaction and
@@ -4022,14 +3734,6 @@ class MysqlDatabase(SADatabase):
     def _execute_database_specific_connection_statements(
         self, conn: typing.Any
     ) -> typing.Any:
-        """Execute connection statements depending on the database in use.
-        Overridden implementation for MySQL and MariaDB.
-
-        Arguments:
-        * conn: An active connection object to the database
-
-        Return: Updated connection object
-        """
         # Case sensitivity is a property of the column collation here, set at DDL
         # time, so there is no per-connection statement to run.
         return conn
@@ -4053,7 +3757,13 @@ operators = {
 
 
 class DefaultLookup(LookupPort):
-    """Base class with default implementation of expression construction"""
+    """The base SQLAlchemy lookup, which compares a model column with a value.
+
+    Args:
+        source: The column name, the left side of the comparison.
+        target: The value, the right side of the comparison.
+        database_model_cls: The model whose column ``source`` names.
+    """
 
     def __init__(
         self,
@@ -4062,141 +3772,137 @@ class DefaultLookup(LookupPort):
         *,
         database_model_cls: type[DatabaseModelPort] | None = None,
     ) -> None:
-        """Source is the column name (LHS) and target the value (RHS) of the
-        comparison."""
         self.source, self.target = source, target
         self.database_model_cls = database_model_cls
 
     def process_source(self) -> typing.Any:
-        """Return source with transformations, if any"""
+        """Return the model column ``source`` names."""
         source_col = getattr(self.database_model_cls, self.source)
         return source_col
 
     def process_target(self) -> typing.Any:
-        """Return target with transformations, if any.
+        """Return the right side of the comparison.
 
-        An :class:`~protean.utils.query.F` target is resolved to the referenced
-        column on the same table, so the comparison renders as a SQL
-        column-to-column predicate rather than a bind parameter.
+        An ``F`` target resolves to the column it names, so it renders as a
+        column-to-column predicate instead of a bind parameter.
         """
         if isinstance(self.target, F):
             return getattr(self.database_model_cls, self.target.name)
         return self.target
 
     def as_expression(self) -> typing.Any:
-        """The SQLAlchemy expression for this comparison."""
+        """Return the SQLAlchemy expression for this comparison."""
         lookup_func = getattr(self.process_source(), operators[self.lookup_name])
         return lookup_func(self.process_target())
 
 
 @SADatabase.register_lookup
 class Exact(DefaultLookup):
-    """Exact Match Query"""
+    """An exact match."""
 
     lookup_name = "exact"
 
 
 @SADatabase.register_lookup
 class IExact(DefaultLookup):
-    """Exact Case-Insensitive Match Query"""
+    """A case-insensitive exact match."""
 
     lookup_name = "iexact"
 
 
 @SADatabase.register_lookup
 class Contains(DefaultLookup):
-    """Exact Contains Query"""
+    """A case-sensitive substring match."""
 
     lookup_name = "contains"
 
 
 @SADatabase.register_lookup
 class IContains(DefaultLookup):
-    """Case-Insensitive Contains Query"""
+    """A case-insensitive substring match."""
 
     lookup_name = "icontains"
 
     @override
     def process_target(self) -> typing.Any:
-        """Return target in lowercase"""
+        """Return target in lowercase."""
         assert isinstance(self.target, str)
         return f"%{super().process_target()}%"
 
 
 @SADatabase.register_lookup
 class Startswith(DefaultLookup):
-    """Exact Contains Query"""
+    """Exact Contains Query."""
 
     lookup_name = "startswith"
 
 
 @SADatabase.register_lookup
 class Endswith(DefaultLookup):
-    """Exact Contains Query"""
+    """Exact Contains Query."""
 
     lookup_name = "endswith"
 
 
 @SADatabase.register_lookup
 class GreaterThan(DefaultLookup):
-    """Greater than Query"""
+    """A greater-than comparison."""
 
     lookup_name = "gt"
 
 
 @SADatabase.register_lookup
 class GreaterThanOrEqual(DefaultLookup):
-    """Greater than or Equal Query"""
+    """A greater-than-or-equal comparison."""
 
     lookup_name = "gte"
 
 
 @SADatabase.register_lookup
 class LessThan(DefaultLookup):
-    """Less than Query"""
+    """A less-than comparison."""
 
     lookup_name = "lt"
 
 
 @SADatabase.register_lookup
 class LessThanOrEqual(DefaultLookup):
-    """Less than or Equal Query"""
+    """A less-than-or-equal comparison."""
 
     lookup_name = "lte"
 
 
 @SADatabase.register_lookup
 class In(DefaultLookup):
-    """In Query"""
+    """A match against any value in a list or tuple."""
 
     lookup_name = "in"
 
     @override
     def process_target(self) -> typing.Any:
-        """Ensure target is a list or tuple"""
         assert isinstance(self.target, (list, tuple))
         return super().process_target()
 
 
 @SADatabase.register_lookup
 class Any(DefaultLookup):
-    """typing.Any Query"""
+    """A match when an array column holds the value."""
 
     lookup_name = "any"
 
 
 @SADatabase.register_lookup
 class Overlap(DefaultLookup):
-    """Overlap Query"""
+    """A match when an array column shares an element with the value."""
 
     lookup_name = "overlap"
 
 
 @SADatabase.register_lookup
 class IsNull(DefaultLookup):
-    """IS NULL / IS NOT NULL Query.
+    """A NULL test.
 
-    ``Q(field__isnull=True)`` emits ``field IS NULL``;
+    ``Q(field__isnull=True)`` emits ``field IS NULL``.
     ``Q(field__isnull=False)`` emits ``field IS NOT NULL``.
     """
 
@@ -4209,7 +3915,7 @@ class IsNull(DefaultLookup):
 
 
 class MSSQLStringLookupMixin:
-    """Mixin to add MSSQL case-sensitive collation support to string lookups"""
+    """A mixin that makes MSSQL string lookups case-sensitive."""
 
     if TYPE_CHECKING:
         # This mixin is only ever combined with ``DefaultLookup`` subclasses (see
@@ -4219,13 +3925,12 @@ class MSSQLStringLookupMixin:
         database_model_cls: type[DatabaseModelPort] | None
 
     def _is_string_type(self, column: typing.Any) -> bool:
-        """Check if the column type is a string-based type"""
+        """Return whether ``column`` has a string type, ``MSSQLJSON`` included."""
         if not hasattr(column, "type"):
             return False
 
         column_type = column.type
 
-        # Check for SQLAlchemy string types
         string_types = (
             sa_types.String,
             sa_types.Text,
@@ -4239,69 +3944,63 @@ class MSSQLStringLookupMixin:
             mssql.NTEXT,
         )
 
-        # Also check for our custom MSSQLJSON type which is string-based for collation purposes
+        # MSSQLJSON stores text, so the collation applies to it.
         if isinstance(column_type, MSSQLJSON):
             return True
 
         return isinstance(column_type, string_types)
 
     def process_source(self) -> typing.Any:
-        """Return source column with case-sensitive collation applied only for string types"""
+        """Return the source column, with a case-sensitive collation on strings."""
         source_col = getattr(self.database_model_cls, self.source)
 
-        # Only apply collation to string/text columns
         if self._is_string_type(source_col):
             return source_col.collate("Latin1_General_CS_AS")
 
-        # For non-string types, return the column as-is
         return source_col
 
 
 @MssqlDatabase.register_lookup
 class MSSQLExact(MSSQLStringLookupMixin, DefaultLookup):
-    """Case-sensitive exact match query for MSSQL using CS/BIN collation"""
+    """A case-sensitive exact match on MSSQL."""
 
     lookup_name = "exact"
 
     @override
     def as_expression(self) -> typing.Any:
-        """Build the expression with case-sensitive collation for string fields only"""
         return self.process_source() == self.process_target()
 
 
 @MssqlDatabase.register_lookup
 class MSSQLContains(MSSQLStringLookupMixin, DefaultLookup):
-    """Case-sensitive contains query for MSSQL using CS/BIN collation"""
+    """A case-sensitive substring match on MSSQL."""
 
     lookup_name = "contains"
 
     @override
     def as_expression(self) -> typing.Any:
-        """Build the contains expression with case-sensitive collation for string fields only"""
         return self.process_source().contains(self.process_target())
 
 
 @MssqlDatabase.register_lookup
 class MSSQLStartswith(MSSQLStringLookupMixin, DefaultLookup):
-    """Case-sensitive startswith query for MSSQL using CS/BIN collation"""
+    """A case-sensitive prefix match on MSSQL."""
 
     lookup_name = "startswith"
 
     @override
     def as_expression(self) -> typing.Any:
-        """Build the startswith expression with case-sensitive collation for string fields only"""
         return self.process_source().startswith(self.process_target())
 
 
 @MssqlDatabase.register_lookup
 class MSSQLEndswith(MSSQLStringLookupMixin, DefaultLookup):
-    """Case-sensitive endswith query for MSSQL using CS/BIN collation"""
+    """A case-sensitive suffix match on MSSQL."""
 
     lookup_name = "endswith"
 
     @override
     def as_expression(self) -> typing.Any:
-        """Build the endswith expression with case-sensitive collation for string fields only"""
         return self.process_source().endswith(self.process_target())
 
 

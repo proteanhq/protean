@@ -1,3 +1,5 @@
+"""The in-memory cache adapter."""
+
 import collections.abc
 import copy
 import math
@@ -24,6 +26,15 @@ if TYPE_CHECKING:
 
 
 class TTLDict(collections.abc.MutableMapping[str, Any]):
+    """A mapping whose entries expire after a time to live (TTL) in seconds.
+
+    Args:
+        default_ttl: Seconds an entry set with ``d[key] = value`` lives, or
+            ``None`` for no expiry.
+        *args: Initial entries, in any form ``dict()`` accepts.
+        **kwargs: Initial entries, in any form ``dict()`` accepts.
+    """
+
     def __init__(self, default_ttl: float | None, *args: Any, **kwargs: Any) -> None:
         self._default_ttl = default_ttl
         self._values: dict[str, tuple[float | None, Any]] = {}
@@ -37,11 +48,11 @@ class TTLDict(collections.abc.MutableMapping[str, Any]):
         )
 
     def set_ttl(self, key: str, ttl: float, now: float | None = None) -> None:
-        """Make `key` expire `ttl` seconds from `now`.
+        """Make `key` expire `ttl` seconds after `now`, or after the current time.
 
-        Does nothing if the key is absent or has expired. The check and the
-        write run under one lock, so a concurrent delete cannot raise
-        `KeyError` and an expired entry cannot come back.
+        Do nothing if the key is absent or has expired. The method holds one
+        lock while it checks the key and writes the expiry. A concurrent delete
+        cannot raise `KeyError`. An expired entry never gets a new expiry.
         """
         with self._lock:
             # Read the clock after taking the lock: a time read before a wait
@@ -54,11 +65,13 @@ class TTLDict(collections.abc.MutableMapping[str, Any]):
             self._values[key] = (now + ttl, value)
 
     def get_ttl_or_none(self, key: str) -> float | None:
-        """Remaining TTL for a key, or ``None`` when it is absent or expired.
+        """Return the seconds left before `key` expires.
 
-        The presence check, the eviction of a stale entry, and the read all run
-        under one lock, so a concurrent eviction between the check and the read
-        cannot turn a live-looking key into a `KeyError` or a stale reading.
+        Return ``None`` when the key is absent or expired. Return `math.inf`, as
+        the cache port specifies, for a key written with no TTL. The method
+        holds one lock while it checks the key, evicts a stale entry and reads
+        the expiry. A concurrent eviction cannot cause a `KeyError` or a stale
+        reading for a key that looked live.
         """
         with self._lock:
             if key not in self._values:
@@ -67,25 +80,23 @@ class TTLDict(collections.abc.MutableMapping[str, Any]):
             if self.is_expired(key, now=now, remove=True):
                 return None
             expire, _value = self._values[key]
-            # A `None` expiry is a never-expiring entry: one written with no
-            # TTL. Report it as `math.inf`, the port's shared answer.
             if expire is None:
                 return math.inf
             return expire - now
 
     def put(self, key: str, value: Any, ttl: float | None) -> None:
-        """Store `value` under `key`, expiring `ttl` seconds from now, or never
-        when `ttl` is `None`.
+        """Store `value` under `key`, to expire `ttl` seconds from now.
 
-        The value and its expiry are written in one step, so no reader sees the
-        new value with the old expiry.
+        A `ttl` of `None` means the entry never expires. The value and its
+        expiry are written in one step, so no reader sees the new value with
+        the old expiry.
         """
         with self._lock:
             expire = None if ttl is None else time.time() + ttl
             self._values[key] = (expire, value)
 
     def expire_at(self, key: str, timestamp: float) -> None:
-        """Set the key expire timestamp"""
+        """Make `key` expire at `timestamp`, in seconds since the epoch."""
         with self._lock:
             _expire, value = self._values[key]
             self._values[key] = (timestamp, value)
@@ -93,7 +104,10 @@ class TTLDict(collections.abc.MutableMapping[str, Any]):
     def is_expired(
         self, key: str, now: float | None = None, remove: bool = False
     ) -> bool:
-        """Check if key has expired"""
+        """Return whether `key` has expired at `now`, or at the current time.
+
+        With `remove`, delete the key when it has expired.
+        """
         with self._lock:
             if now is None:
                 now = time.time()
@@ -142,6 +156,8 @@ class TTLDict(collections.abc.MutableMapping[str, Any]):
 
 
 class MemoryCache(CacheTTLPort, CachePatternPort):
+    """Cache adapter that keeps its entries in process memory."""
+
     def __init__(self, name: str, domain: "Domain", config: Mapping[str, Any]) -> None:
         self.name = name
         self.domain = domain
@@ -153,23 +169,25 @@ class MemoryCache(CacheTTLPort, CachePatternPort):
     @property
     @override
     def capabilities(self) -> CacheCapabilities:
-        """Entries live in a `TTLDict` inside this adapter instance, so a
-        second adapter sees none of them and a new adapter starts empty."""
+        """Return `CacheCapabilities.LOCAL`, because each adapter holds its own entries.
+
+        A second adapter sees none of the entries. A new adapter starts empty.
+        """
         return CacheCapabilities.LOCAL
 
     @override
     def ping(self) -> bool:
-        """Always returns True for memory cache"""
+        """Return `True`, since the memory cache has no server to reach."""
         return True
 
     @override
     def health(self) -> CacheHealth:
-        """The memory cache has no connection pool."""
+        """Return a health record with no pool, since the memory cache has none."""
         return CacheHealth(pool=None)
 
     @override
     def get_connection(self) -> object:
-        """The dict that backs this cache."""
+        """Return the dict that backs this cache."""
         return self._db._values
 
     @override
@@ -178,14 +196,16 @@ class MemoryCache(CacheTTLPort, CachePatternPort):
 
     @override
     def get(self, key: str) -> CacheEntry | None:
-        # Copy on the way in and out, so a caller that changes a dict it
-        # passed to `put` or got from `get` does not change the stored entry.
+        """Return a copy of the value under `key`, or `None` if absent or expired."""
+        # `put` and `get` both copy the entry. A caller can change a dict it
+        # passed to `put` or got from `get`. The stored entry stays as it was.
         # The Redis adapter gets the same isolation from its JSON round trip.
         value: CacheEntry | None = self._db.get(key)
         return None if value is None else copy.deepcopy(value)
 
     @override
     def put(self, key: str, value: CacheEntry, ttl: float | None) -> None:
+        """Store a copy of `value` under `key`."""
         self._db.put(key, copy.deepcopy(value), ttl)
 
     @override
@@ -198,17 +218,16 @@ class MemoryCache(CacheTTLPort, CachePatternPort):
 
     @override
     def get_ttl(self, key: str) -> float | None:
-        # A never-added key and an expired-but-not-yet-evicted key both answer
-        # `None`, matching how `get` already treats them. The check and the read
-        # are one locked operation, so a concurrent eviction cannot reintroduce
-        # a `KeyError`.
+        """Return the seconds left before `key` expires.
+
+        Return `None` for a never-added key and for an unevicted expired key,
+        the same as `get`. Return `math.inf` for a key with no expiry.
+        """
         return self._db.get_ttl_or_none(key)
 
     def _matching(self, pattern: str) -> list[str]:
-        # Snapshot with list() so the matching runs outside the store's lock:
         # keys() is a lazy iterator that holds TTLDict's RLock for the whole
-        # traversal, so matching while iterating it would hold the lock across
-        # every fnmatch call.
+        # traversal. A list copy releases the lock before the fnmatch calls.
         key_list = list(self._db.keys())
         return [key for key in key_list if fnmatchcase(key, pattern)]
 
@@ -222,8 +241,8 @@ class MemoryCache(CacheTTLPort, CachePatternPort):
 
     @override
     def delete_matching(self, pattern: str) -> None:
-        # A key can expire between the scan and this delete, so use `pop` with
-        # a default.
+        # A key can expire between the scan and this delete, so `pop` takes a
+        # default.
         for key in self._matching(pattern):
             self._db.pop(key, None)
 

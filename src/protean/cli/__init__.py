@@ -1,19 +1,10 @@
-"""
-Module that contains the command line app.
+"""The ``protean`` command line app and its root options."""
 
-Why does this file exist, and why not put this in __main__?
-
-  You might be tempted to import things from __main__ later, but that will cause
-  problems: the code will get executed twice:
-
-  - When you run `python -mprotean` python will execute
-    ``__main__.py`` as a script. That means there won't be any
-    ``protean.__main__`` in ``sys.modules``.
-  - When you import __main__ it will get executed again (as a module) because
-    there's no ``protean.__main__`` in ``sys.modules``.
-
-  Also see (1) from http://click.pocoo.org/5/setuptools/#setuptools-integration
-"""
+# This module defines the app, and ``__main__.py`` imports it from here.
+# ``python -m protean`` runs
+# ``__main__.py`` as a script, so ``protean.__main__`` is missing from
+# ``sys.modules``. A later import of ``protean.__main__`` would run that code a
+# second time. See http://click.pocoo.org/5/setuptools/#setuptools-integration.
 
 import json
 import os
@@ -67,8 +58,6 @@ if TYPE_CHECKING:
 logger = get_logger(__name__)
 
 
-# Create the Typer app
-#   `no_args_is_help=True` will show the help message when no arguments are passed
 app = typer.Typer(no_args_is_help=True)
 
 app.command()(add)
@@ -101,6 +90,7 @@ _LOG_FORMATS = ("auto", "console", "json")
 
 
 def version_callback(value: bool) -> None:
+    """Print the Protean version and exit when ``--version`` is given."""
     if value:
         typer.echo(f"Protean {__version__}")
         raise typer.Exit()
@@ -136,15 +126,17 @@ def main(
         ),
     ] = None,
 ) -> None:
-    """Protean CLI"""
-    # Resolve effective logging configuration per the documented precedence:
-    #   1. --log-config PATH  →  dictConfig
-    #   2. --log-level / --log-format  →  configure_logging(level=..., format=...)
-    #   3. `server` and `observatory` then call Domain.configure_logging() on the
-    #      loaded domain, passing --log-level / --log-format as overrides so the
-    #      rest of [logging] still applies. --log-config skips that call.
-    #   4. Other commands: a flag puts handlers on the root, so Domain.init()
-    #      skips its auto-configuration. Without a flag, it defers to it.
+    """Protean CLI."""
+    # Logging precedence:
+    #   1. ``--log-config PATH`` applies a dictConfig.
+    #   2. ``--log-level`` and ``--log-format`` call ``configure_logging``.
+    #   3. ``server`` and ``observatory`` then call ``Domain.configure_logging()``
+    #      on the loaded domain, with ``--log-level`` and ``--log-format`` as
+    #      overrides. The rest of ``[logging]`` still applies. ``--log-config``
+    #      skips that call.
+    #   4. For other commands, a flag puts handlers on the root logger, so
+    #      ``Domain.init()`` skips its own logging setup. Without a flag,
+    #      ``Domain.init()`` sets up logging.
     ctx.ensure_object(dict)
 
     if log_config is not None:
@@ -224,14 +216,14 @@ def server(
         ),
     ] = False,
 ) -> None:
-    """Run Async Background Server"""
-
+    """Run the async background server."""
     parent_obj = getattr(ctx, "obj", None) or {}
     if not parent_obj.get(CTX_LOG_CONFIGURED):
-        # Bootstrap handlers so errors raised while the domain loads reach the
-        # console. Once the domain loads, its [logging] configuration replaces
-        # them (see apply_domain_logging below). The --reload path keeps these
-        # handlers in the outer process; its worker configures its own logging.
+        # These bootstrap handlers send errors raised while the domain loads to
+        # the console. Once the domain loads, ``apply_domain_logging`` replaces
+        # them with the domain's ``[logging]`` configuration. Under ``--reload``
+        # the outer process keeps these handlers. The worker configures its own
+        # logging.
         configure_logging(level=os.getenv("PROTEAN_LOG_LEVEL", "INFO"))
 
     with cli_exception_handler("server"):
@@ -274,16 +266,11 @@ def _run_with_reloader(
     Aborts when ``watchfiles`` is not installed, and exits with the reloader's
     exit code when it is not zero.
     """
-    # Development path: outer Reloader watches source files and
-    # restarts the inner Engine process on change.
     try:
         from protean.server.reloader import Reloader  # noqa: PLC0415
     except ModuleNotFoundError as exc:
-        # Only translate the missing-watchfiles case into the
-        # install hint. Any other ModuleNotFoundError almost
-        # certainly indicates a real bug inside the reloader (or
-        # one of its imports) and must be re-raised so it isn't
-        # masked.
+        # Any other missing module points to a bug inside the reloader or its
+        # imports. Re-raising it keeps the bug visible.
         if exc.name != "watchfiles":
             raise
         msg = (
@@ -308,7 +295,6 @@ def _run_with_reloader(
 
 
 def _derive_server_domain(domain: str) -> "Domain":
-    """Load the domain at *domain*, or print the error and abort."""
     try:
         derived_domain = derive_domain(domain)
     except NoDomainException as exc:
@@ -323,10 +309,6 @@ def _derive_server_domain(domain: str) -> "Domain":
 
 
 def _run_single_worker(derived_domain: "Domain", test_mode: bool) -> None:
-    """Run one engine in this process; exit with its code when it is not zero."""
-    # Single-worker path: no supervisor, zero overhead.
-    # Traverse and initialize domain — loads all aggregates, entities,
-    # services, and other domain elements.
     derived_domain.init()
 
     with derived_domain.domain_context():
@@ -345,13 +327,12 @@ def _run_supervisor(
     allow_event_store_multiworker: bool,
     parent_obj: dict[str, Any],
 ) -> None:
-    """Run *workers* engine processes under a supervisor.
+    """Run ``workers`` engine processes under a supervisor.
 
     Aborts when the domain has event-store subscriptions and the override flag
-    is not set. Exits with the supervisor's exit code when it is not zero.
+    is not set.
     """
-    # Multi-worker path: Supervisor spawns N independent Engine processes.
-    # Each worker derives and initializes the domain independently.
+    # Each worker process derives and initializes the domain on its own.
     from protean.server.supervisor import Supervisor  # noqa: PLC0415
 
     if not allow_event_store_multiworker:
@@ -387,12 +368,12 @@ def _refuse_event_store_subscriptions(
         event_store_subscription_handlers,
     )
 
-    # Refuse to start when the domain has event-store subscriptions,
-    # which are single-writer: multiple workers would double-process
-    # their events. Init in the parent (workers re-init independently)
-    # only to resolve subscription types for the guard, then close it so
-    # the parent holds no infrastructure connections while the workers
-    # run.
+    # Event-store subscriptions are single-writer, so several workers would
+    # process their events twice. The parent initializes the domain only to
+    # resolve subscription types for this check. Closing the domain afterwards
+    # leaves the parent with no infrastructure connections while the workers
+    # run. Each worker
+    # initializes the domain again on its own.
     offenders: list[str] = []
     try:
         derived_domain.init()
@@ -400,7 +381,7 @@ def _refuse_event_store_subscriptions(
             offenders = event_store_subscription_handlers(derived_domain)
         finally:
             derived_domain.close()
-    # The guard is best effort; workers report init errors; logged.
+    # The check is best effort. A worker reports the init error when it starts.
     except Exception:
         logger.debug(
             "Event-store single-writer guard skipped: domain '%s' could "

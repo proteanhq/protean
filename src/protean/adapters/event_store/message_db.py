@@ -1,3 +1,5 @@
+"""Event store adapter for Message DB."""
+
 from __future__ import annotations
 
 import logging
@@ -28,17 +30,14 @@ logger = logging.getLogger(__name__)
 def _superuser_connection(database_uri: str) -> psycopg2.extensions.connection:
     """Open a ``psycopg2`` connection to ``database_uri`` as ``postgres``.
 
-    Test-harness use only. Works only against the Postgres instance in the
-    configured Docker container: it connects as the ``postgres`` superuser, which
-    is assumed to have no password. Neither holds in production, so this must
-    never run there. Any change to the connection convention has to be made
-    here, the single place every superuser connection to the store goes through.
-    The caller closes the connection.
+    Test-harness use only. The ``postgres`` superuser has no password only in
+    the Docker container's database, so this must never run in production.
+    Every superuser connection to the store goes through this function. The
+    caller closes the connection.
     """
     parsed = urlparse(database_uri)
-    # ``parse_qsl`` tolerates odd query strings (a trailing ``&``, an empty
-    # segment, a segment with no ``=``) that a hand-rolled ``split`` would choke
-    # on, so a slightly different ``database_uri`` cannot break the connection.
+    # ``parse_qsl`` accepts a trailing ``&``, an empty segment and a segment
+    # with no ``=``, where a plain ``str.split`` fails on each.
     query_params = dict(parse_qsl(parsed.query))
     return psycopg2.connect(
         dbname=parsed.path[1:],
@@ -50,29 +49,23 @@ def _superuser_connection(database_uri: str) -> psycopg2.extensions.connection:
 
 
 def _truncate_message_store(database_uri: str) -> None:
-    """Empty the Message-DB store at ``database_uri``. Test-harness use only.
-
-    Connects through :func:`_superuser_connection`; see its docstring for the
-    Docker-only connection convention.
-    """
+    """Empty the Message DB store at ``database_uri``. Test-harness use only."""
     conn = _superuser_connection(database_uri)
     try:
         cursor = conn.cursor()
         cursor.execute("TRUNCATE message_store.messages RESTART IDENTITY;")
-        conn.commit()  # psycopg2 requires a commit even for a TRUNCATE
+        conn.commit()  # psycopg2 needs a commit even for a TRUNCATE.
         cursor.close()
     finally:
         conn.close()
 
 
 class MessageDBStore(EventStorePort):
-    """MessageDB event store adapter.
+    """Event store adapter for Message DB.
 
-    Connection pool parameters can be configured via config:
-        - max_connections: Maximum number of connections in the pool
+    The config key ``max_connections`` caps the connection pool.
     """
 
-    # Keys from config that are forwarded to MessageDB connection pool
     _POOL_KEYS = frozenset({"max_connections"})
 
     def __init__(self, name: str, domain: Domain, config: Mapping[str, Any]) -> None:
@@ -97,7 +90,7 @@ class MessageDBStore(EventStorePort):
 
     @override
     def get_connection(self) -> MessageDB:
-        """Return the MessageDB client, creating it on first use.
+        """Return the Message DB client, creating it on first use.
 
         Raises:
             ConfigurationError: When the client cannot connect to the database.
@@ -123,7 +116,6 @@ class MessageDBStore(EventStorePort):
         metadata: Mapping[str, Any] | None = None,
         expected_version: int | None = None,
     ) -> int:
-        """Write a message to the event store."""
         try:
             position: int = self.get_connection().write(
                 stream_name,
@@ -201,20 +193,17 @@ class MessageDBStore(EventStorePort):
 
     @override
     def stream_ids(self, category: str) -> list[str]:
-        """Return unique aggregate identifiers for a stream category.
-
-        Delegates to the MessageDB client which uses an efficient SQL
-        DISTINCT query, avoiding loading all messages into memory.
-        """
+        """Read the identifiers with one SQL ``DISTINCT`` query, without loading the messages."""
         identifiers: list[str] = self.get_connection().stream_identifiers(category)
         return identifiers
 
     @override
     def ping(self) -> bool:
-        """Run ``SELECT 1`` on a pooled connection. Never raises.
+        """Run ``SELECT 1`` on a pooled connection.
 
-        A pooled connection that the server dropped while it stayed up is
-        closed, and the check runs once more on a fresh connection.
+        When the query fails, close the connection and run the check once more
+        on a fresh connection. A server that stays up can still drop a pooled
+        connection. One failed query therefore does not mean the store is down.
         """
         try:
             pool = self.get_connection().connection_pool
@@ -246,18 +235,13 @@ class MessageDBStore(EventStorePort):
 
     @override
     def close(self) -> None:
-        """Close the event store and release all pooled connections."""
         if self._client is not None:
             self._client.connection_pool.closeall()
             self._client = None
 
     @override
     def clear(self) -> None:
-        """Empty the store's messages. Test-harness use only.
-
-        Delegates to :func:`_truncate_message_store`; see its docstring for the
-        Docker-only connection convention.
-        """
+        """Delete every message as the ``postgres`` superuser of the Docker database."""
         _truncate_message_store(self.domain.config["event_store"]["database_uri"])
 
 
@@ -286,10 +270,10 @@ _LAST_SQL = _SELECT_COLUMNS + "ORDER BY global_position DESC LIMIT %(batch_size)
 
 
 def _select_one(pool: ConnectionPool) -> bool:
-    """Run ``SELECT 1`` on one pooled connection.
+    """Run ``SELECT 1`` on one pooled connection and return whether it passed.
 
-    Returns False and closes the connection when the query fails. Raises when
-    the pool cannot hand out a connection.
+    A failed query closes the connection. Raises when the pool cannot hand out
+    a connection.
     """
     conn = pool.get_connection()
     try:

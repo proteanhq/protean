@@ -1,43 +1,4 @@
-"""CLI commands for documentation generation.
-
-Usage::
-
-    # Generate all docs from a live domain
-    protean docs generate --domain=my_app
-
-    # Generate from an IR JSON file
-    protean docs generate --ir=domain-ir.json
-
-    # Generate only cluster diagrams
-    protean docs generate --domain=my_app --type=clusters
-
-    # Generate raw Mermaid (no Markdown fences)
-    protean docs generate --domain=my_app --type=events --format=mermaid
-
-    # Generate the EventModeling slice timeline
-    protean docs generate --domain=my_app --type=event-model
-
-    # Generate the versioned llms.txt context pack (framework layer only)
-    protean docs generate --type=llms
-
-    # ...with the project overlay from a domain or IR file
-    protean docs generate --domain=my_app --type=llms
-
-    # Generate the versioned AGENTS.md negative-constraint pack (needs no source)
-    protean docs generate --type=agents
-
-    # Write output to a file
-    protean docs generate --domain=my_app --output=docs/architecture.md
-
-    # Check a committed llms.txt snapshot for drift (writes nothing, non-zero on drift)
-    protean docs generate --type=llms --domain=my_app --output=llms.txt --check
-
-    # Filter to a specific cluster
-    protean docs generate --domain=my_app --type=clusters --cluster=app.Order
-
-    # Run the mkdocs live preview server
-    protean docs preview
-"""
+"""CLI commands that generate and preview architecture documentation."""
 
 from __future__ import annotations
 
@@ -67,7 +28,7 @@ def callback() -> None:
 
 @app.command()
 def preview() -> None:
-    """Run a live preview server"""
+    """Run the mkdocs live preview server."""
     with contextlib.suppress(KeyboardInterrupt):
         subprocess.call(
             [
@@ -80,10 +41,6 @@ def preview() -> None:
             ]
         )
 
-
-# ---------------------------------------------------------------------------
-# ``protean docs generate``
-# ---------------------------------------------------------------------------
 
 _VALID_TYPES = (
     "clusters",
@@ -170,10 +127,8 @@ def generate(
     ] = False,
 ) -> None:
     """Generate architecture documentation from a Protean domain or IR file."""
-    # --- Validate inputs --------------------------------------------------
-    # --type=llms and --type=agents are the types that run with no source: llms
-    # emits the framework layer alone and agents emits the registry-derived
-    # constraint pack. Every other type still requires --domain or --ir.
+    # With no source, ``llms`` emits the framework layer alone. ``agents``
+    # builds its pack from the diagnostics registry and needs no source.
     if not domain and not ir and type not in ("llms", "agents"):
         print("[red]Error:[/red] provide either --domain or --ir")
         raise typer.Abort()
@@ -184,31 +139,25 @@ def generate(
 
     _validate_generate_args(type, format, cluster, annotations, check)
 
-    # --- Resolve the opt-in domain snapshot (llms only) -------------------
-    # The `[tool.protean.docs].domain_snapshot` key is docs-local tooling
-    # config, absent by default. When set, it fills in the domain and the
-    # output path that `--domain`/`--output` otherwise carry, so `--type=llms`
-    # and `--check` run with no repeated flags. An explicit flag always wins.
-    # A configured value is relative to the config file that declares it; a
-    # flag is relative to the current directory, as flags always are.
+    # ``[tool.protean.docs].domain_snapshot`` is an opt-in docs setting. It
+    # supplies the domain and the output path, so ``--type=llms`` and
+    # ``--check`` run with no repeated flags. An explicit ``--domain`` or
+    # ``--output`` takes precedence over the setting. A configured value is relative to the config
+    # file that declares it. A flag is relative to the current directory.
     snapshot = _load_domain_snapshot_config() if type == "llms" else None
     source_domain = domain or (snapshot["domain"] if snapshot else "")
     target_path = output or (snapshot["path"] if snapshot else "")
 
-    # --- Load IR ----------------------------------------------------------
-    # --type=llms and --type=agents run with no source. agents is derived only
-    # from the diagnostics registry, so its source is truly ignored: skip the
-    # IR load entirely, otherwise a broken --domain/--ir would abort the command
-    # before the registry-only pack is printed. llms loads a source when given
-    # (it adds a project overlay) and emits the framework layer alone without one.
+    # ``agents`` reads only the diagnostics registry, so the IR load skips it.
+    # A broken ``--domain`` or ``--ir`` would otherwise abort the command before
+    # the pack is printed. ``llms`` loads a source when one is given, for the
+    # project overlay.
     ir_data = _load_source_ir(type, ir, source_domain)
 
-    # --- Load annotations (event-model only) ------------------------------
-    # Loaded and validated here, before any generation or file write, so a
-    # malformed file aborts the command without leaving partial output.
+    # The annotations load before any generation or file write, so a malformed
+    # file aborts the command with no partial output.
     annotations_map = _resolve_annotations(type, annotations)
 
-    # --- Generate output --------------------------------------------------
     content = _generate_output(
         ir_data,
         doc_type=type,
@@ -279,14 +228,14 @@ def _load_source_ir(type: str, ir: str, source_domain: str) -> dict[str, Any] | 
 
 
 def _emit_generated(content: str, target_path: str, check: bool) -> None:
-    """Check the snapshot, or write *content* to a file or stdout.
+    """Check the snapshot, or write ``content`` to a file or stdout.
 
-    With *check* set, this never writes: it aborts when there is no snapshot
-    path, and otherwise :func:`_check_snapshot` exits with ``EXIT_OK`` on a
-    match and ``EXIT_FAILURE`` on drift. Without *check*, it writes *content*
-    to *target_path*, or to stdout when *target_path* is empty.
+    With ``check`` set, the function writes nothing. It aborts when
+    ``target_path`` is empty. Otherwise ``_check_snapshot`` exits with
+    ``EXIT_OK`` on a match and ``EXIT_FAILURE`` on drift. Without ``check``, the
+    function writes ``content`` to ``target_path``, or to stdout when
+    ``target_path`` is empty.
     """
-    # --- Drift check (llms only, writes nothing) --------------------------
     if check:
         if not target_path:
             print(
@@ -296,7 +245,6 @@ def _emit_generated(content: str, target_path: str, check: bool) -> None:
             raise typer.Abort()
         _check_snapshot(target_path, content)
 
-    # --- Emit output ------------------------------------------------------
     if target_path:
         _write_output(target_path, content)
         print(f"[green]Documentation written to {target_path}[/green]")
@@ -304,25 +252,21 @@ def _emit_generated(content: str, target_path: str, check: bool) -> None:
         typer.echo(content)
 
 
-# ---------------------------------------------------------------------------
-# Internal helpers
-# ---------------------------------------------------------------------------
-
-
 _ANNOTATIONS_FILENAME = "annotations.toml"
 _DEFAULT_ANNOTATIONS_PATH = Path(".protean") / _ANNOTATIONS_FILENAME
 
 
 def _resolve_annotations(doc_type: str, annotations_option: str) -> dict[str, Any]:
-    """Load the annotations file that applies to this run.
+    """Return the annotations for this run, or an empty mapping.
 
     Only ``--type=event-model`` reads annotations. An explicit
-    ``--annotations`` path must exist (a missing explicit path is a user
-    error). Without the option, the default ``.protean/annotations.toml`` is
-    read when it exists and silently skipped when it does not.
+    ``--annotations`` path must exist. Without the option, the function reads
+    ``.protean/annotations.toml`` if the file exists. A missing default file is
+    skipped with no message.
 
-    Aborts the command with a message naming the file on a missing explicit
-    path, a parse error, or an invalid entry shape.
+    Aborts the command with a message that names the file. The causes are a
+    missing explicit path, a file that does not parse and an entry with an
+    invalid shape.
     """
     if doc_type != "event-model":
         return {}
@@ -347,11 +291,15 @@ def _resolve_annotations(doc_type: str, annotations_option: str) -> dict[str, An
 def _load_annotations(path: Path) -> dict[str, Any]:
     """Parse and validate an annotations TOML file.
 
-    Returns a mapping of element FQN to its entry (``{"note": str}`` with an
-    optional ``"owner": str``). Raises :exc:`ValueError`, naming *path*, when
-    the file is unreadable, not valid UTF-8, not valid TOML, or holds an entry
-    that is not a table with a non-empty string ``note`` (and, when present, a
-    string ``owner``).
+    Returns:
+        A mapping of element FQN to its entry: ``{"note": str}`` with an
+        optional ``"owner": str``.
+
+    Raises:
+        ValueError: The file is unreadable, not valid UTF-8 or not valid TOML.
+            The ``annotations`` key is not a table. An entry is not a table
+            with a non-empty string ``note``. An entry's ``owner`` is not a
+            string. The message names ``path``.
     """
     try:
         raw = path.read_bytes()
@@ -402,26 +350,25 @@ def _generate_output(
     cluster_fqn: str,
     annotations: dict[str, Any] | None = None,
 ) -> str:
-    """Dispatch to the appropriate generator(s) and assemble the result.
+    """Run the generators for ``doc_type`` and join their output.
 
-    ``ir_data`` is always ``None`` for ``--type=agents``: it is derived from the
-    diagnostics registry alone, so ``generate`` skips the IR load even when a
-    source is given. It is ``None`` for ``--type=llms`` only when run with no
-    source. Every other type requires a source, so ``ir_data`` is a dict on
-    their paths.
+    ``ir_data`` is always ``None`` for ``agents``, which reads only the
+    diagnostics registry. For ``llms`` it is ``None`` only when no source was
+    given. Every other type requires a source, so ``ir_data`` is a dict for
+    those types.
     """
     sections: list[str] = []
 
-    # llms and agents are deliberately not part of the "all" bundle: each is a
-    # distinct pack view, and agents needs no IR at all.
+    # ``llms`` and ``agents`` stay out of the ``all`` bundle. Each is a separate
+    # pack, and ``agents`` needs no IR.
     if doc_type == "llms":
         return _generate_llms(ir_data)
 
     if doc_type == "agents":
         return _generate_agents()
 
-    # From here every type requires an IR; the guard above and the source
-    # validation in ``generate`` guarantee ir_data is a dict on these paths.
+    # The source check in ``generate`` makes ``ir_data`` a dict for every
+    # remaining type.
     assert ir_data is not None
 
     if doc_type in ("clusters", "all"):
@@ -436,8 +383,8 @@ def _generate_output(
     if doc_type in ("catalog", "all"):
         sections.append(_generate_catalog(ir_data))
 
-    # event-model is deliberately not part of the "all" bundle: it is a
-    # distinct slice-timeline view, not one more section of the combined docs.
+    # ``event-model`` stays out of the ``all`` bundle. It is a separate
+    # slice-timeline view.
     if doc_type == "event-model":
         sections.append(
             _generate_event_model(ir_data, output_format, annotations or {})
@@ -451,7 +398,6 @@ def _generate_clusters(
     output_format: str,
     cluster_fqn: str,
 ) -> str:
-    """Generate cluster diagrams."""
     from protean.ir.generators.clusters import generate_cluster_diagram  # noqa: PLC0415
 
     if cluster_fqn:
@@ -460,15 +406,14 @@ def _generate_clusters(
             return raw
         return mermaid_fence(raw, title="Aggregate Cluster")
 
-    # For --type=all or --type=clusters without --cluster filter.
     clusters = ir_data.get("clusters", {})
 
     if output_format == "mermaid":
-        # Raw Mermaid: emit a single combined classDiagram (multiple
-        # top-level classDiagram declarations are invalid Mermaid).
+        # Mermaid allows one top-level ``classDiagram``, so raw output combines
+        # every cluster into one diagram.
         return generate_cluster_diagram(ir_data)
 
-    # Markdown: one fenced diagram per cluster for readability.
+    # One fenced diagram per cluster keeps each Markdown diagram readable.
     if not clusters:
         raw = generate_cluster_diagram(ir_data)
         return mermaid_fence(raw, title="Aggregate Clusters")
@@ -483,11 +428,11 @@ def _generate_clusters(
 
 
 def _generate_events(ir_data: dict[str, Any], output_format: str) -> str:
-    """Generate event flow diagram(s).
+    """Return the event flow diagrams in ``output_format``.
 
-    In Markdown mode, splits into one diagram per cluster (linear flow)
-    plus a separate downstream consumers diagram.  In Mermaid mode,
-    emits a single combined diagram for backward compatibility.
+    Markdown output has one linear diagram per cluster and a separate
+    downstream consumers diagram. Mermaid output stays one combined diagram for
+    backward compatibility.
     """
     from protean.ir.generators.events import (  # noqa: PLC0415
         generate_cluster_event_flow,
@@ -515,11 +460,10 @@ def _generate_events(ir_data: dict[str, Any], output_format: str) -> str:
 
 
 def _generate_handlers(ir_data: dict[str, Any], output_format: str) -> str:
-    """Generate handler wiring diagram(s).
+    """Return the handler wiring diagrams in ``output_format``.
 
-    In Markdown mode, splits into one diagram per handler category.
-    In Mermaid mode, emits a single combined diagram for backward
-    compatibility.
+    Markdown output has one diagram per handler category. Mermaid output stays
+    one combined diagram for backward compatibility.
     """
     from protean.ir.generators.handlers import (  # noqa: PLC0415
         generate_event_handler_diagram,
@@ -533,7 +477,6 @@ def _generate_handlers(ir_data: dict[str, Any], output_format: str) -> str:
 
     sections = _command_handler_sections(ir_data)
 
-    # Event handlers, process managers, subscribers — one diagram each
     for title, gen in [
         ("Event Handlers", generate_event_handler_diagram),
         ("Process Managers", generate_process_manager_diagram),
@@ -587,18 +530,19 @@ def _generate_event_model(
     output_format: str,
     annotations: dict[str, Any],
 ) -> str:
-    """Generate the EventModeling slice timeline.
+    """Return the EventModeling slice timeline in ``output_format``.
 
-    In Markdown mode, each aggregate slice becomes a ``## Event Model:
-    <Aggregate>`` section that leads with the slice's structural
-    Given-When-Then, then shows any human notes keyed to the slice's
-    elements, then the diagram.  In Mermaid mode, emits a single combined
-    ``flowchart LR`` timeline of all slices, with no GWT or note prose (it
-    cannot go inside a raw flowchart).
+    In Markdown each aggregate slice becomes a ``## Event Model: <Aggregate>``
+    section. The section shows the slice's structural Given-When-Then first.
+    Any human notes keyed to the slice's elements follow, then the diagram.
+    Mermaid output is one combined ``flowchart LR`` timeline of all slices. A
+    raw flowchart cannot hold the Given-When-Then or the notes, so Mermaid
+    output leaves them out.
 
-    In both modes, annotations whose FQN matches no drawn element are appended
-    as an "Unmatched annotations" report. An empty *annotations* mapping adds
-    nothing, so the render stays byte-identical to the pre-annotation output.
+    Both formats end with an "Unmatched annotations" report. The report lists
+    each annotation whose FQN matches no drawn element. An empty ``annotations``
+    mapping adds nothing. The output then matches the output without
+    annotations byte for byte.
     """
     from protean.ir.generators.event_model import (  # noqa: PLC0415
         generate_event_model_sections,
@@ -617,14 +561,13 @@ def _generate_event_model(
 
     parts: list[str] = []
 
-    # One pass over the IR: the section renderer builds the consumer indexes
-    # once for the whole model instead of once per slice.
+    # One call builds the consumer indexes once for the whole model. A call per
+    # slice would rebuild them for each slice.
     for section in generate_event_model_sections(ir_data, annotations):
         cfqn = section.cluster_fqn
         name = cfqn.rsplit(".", 1)[-1] if "." in cfqn else cfqn
-        # The GWT is always a non-empty block for a cluster that exists, and
-        # a section is only produced for an existing cluster, so no empty-GWT
-        # guard is needed here.
+        # A section exists only for an existing cluster. Its Given-When-Then
+        # block is never empty.
         block = [f"## Event Model: {name}", section.gwt]
         if section.notes:
             block.append(section.notes)
@@ -636,19 +579,18 @@ def _generate_event_model(
 
 
 def _generate_catalog(ir_data: dict[str, Any]) -> str:
-    """Generate event/command catalog (always Markdown)."""
+    """Return the event and command catalog as Markdown."""
     from protean.ir.generators.catalog import generate_catalog  # noqa: PLC0415
 
     return generate_catalog(ir_data)
 
 
 def _generate_llms(ir_data: dict[str, Any] | None) -> str:
-    """Generate the versioned ``llms.txt`` context pack.
+    """Return the ``llms.txt`` context pack, stamped with the installed Protean version.
 
-    The framework layer is stamped with the installed Protean version. When an
-    IR was loaded (``--domain``/``--ir``), the project overlay is appended;
-    with no source, ``ir_data`` is ``None`` and only the framework layer is
-    emitted.
+    With an IR from ``--domain`` or ``--ir``, the pack ends with the project
+    overlay. With ``ir_data`` set to ``None``, the pack holds the framework
+    layer alone.
     """
     from protean.ir.generators.llms import generate_llms_txt  # noqa: PLC0415
 
@@ -656,11 +598,10 @@ def _generate_llms(ir_data: dict[str, Any] | None) -> str:
 
 
 def _generate_agents() -> str:
-    """Generate the versioned ``AGENTS.md`` negative-constraint pack.
+    """Return the ``AGENTS.md`` negative-constraint pack, stamped with the installed Protean version.
 
-    Derived only from the diagnostics registry and stamped with the installed
-    Protean version. It reads no IR, so it needs no ``--domain``/``--ir``; a
-    source, if given, is ignored.
+    The pack comes from the diagnostics registry alone. A ``--domain`` or
+    ``--ir`` source has no effect on it.
     """
     from protean.ir.generators.agents import generate_agents_md  # noqa: PLC0415
 
@@ -668,14 +609,12 @@ def _generate_agents() -> str:
 
 
 def _write_output(path: str, content: str) -> None:
-    """Write content to a file, creating parent directories as needed.
+    """Write ``content`` to ``path`` as UTF-8, creating parent directories.
 
-    ``newline=""`` turns newline translation off, so the bytes on disk are the
-    bytes that were rendered: a line feed stays a line feed on Windows too,
-    instead of becoming a carriage return plus line feed. The ``--check``
-    comparison is byte-exact, so the write and the compare have to agree on one
-    representation or a generate-then-check round trip would report drift on
-    Windows alone.
+    ``newline=""`` turns newline translation off, so the file holds the
+    rendered bytes. A line feed stays a line feed on Windows. The ``--check``
+    comparison is byte-exact. With translation on, a generate-then-check round
+    trip would report drift on Windows alone.
     """
     out_path = Path(path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -683,14 +622,11 @@ def _write_output(path: str, content: str) -> None:
 
 
 def _check_snapshot(path: str, fresh_content: str) -> None:
-    """Compare a committed llms snapshot against a fresh render, writing nothing.
+    """Exit ``EXIT_OK`` when the llms snapshot at ``path`` matches ``fresh_content``, else ``EXIT_FAILURE``.
 
-    Exits :data:`EXIT_OK` when the file matches the fresh render byte for byte,
-    and :data:`EXIT_FAILURE` when it differs or does not exist (a missing file
-    counts as drift). This is the ``black --check`` idiom and the exit-code
-    shape of ``protean dx check``. The comparison is byte-exact against the
-    UTF-8 encoding ``_write_output`` uses, so a snapshot written by
-    ``generate`` and then checked with no change matches.
+    A missing file counts as drift. The function writes nothing. The exit codes
+    follow ``black --check`` and ``protean dx check``. ``_write_output`` writes
+    the same UTF-8 bytes. An unchanged snapshot from ``generate`` matches.
     """
     committed = Path(path)
     fresh_bytes = fresh_content.encode("utf-8")
@@ -716,16 +652,14 @@ _DOCS_CONFIG_FILENAMES = (".domain.toml", "domain.toml", "pyproject.toml")
 
 
 def _find_docs_config_file() -> Path | None:
-    """Find the config file that carries the docs settings.
+    """Return the config file that holds the docs settings, or ``None``.
 
-    Walks the current directory and up to two parents, and in each directory
-    picks the first of ``.domain.toml``, ``domain.toml``, ``pyproject.toml``
-    that exists. The filenames and the walk are the ones
-    ``Config2.load_from_path`` uses, but the walk starts at the current
-    directory: the runtime starts at the domain's root path, and the docs key
-    has to be readable before any domain is loaded. So the key belongs in a
-    config file in the directory you run the command from, or one of its two
-    parents.
+    In each directory the search takes the first of ``.domain.toml``, ``domain.toml`` and
+    ``pyproject.toml`` that exists. ``Config2.load_from_path`` uses the same
+    file names and walk, starting at the domain's root path. The docs key must
+    be readable before any domain loads, so this walk starts at the current
+    directory. The key belongs in a config file in the directory the command
+    runs from, or in one of its two parents.
     """
     current = Path.cwd()
     for directory in (current, *list(current.parents)[:2]):
@@ -737,16 +671,16 @@ def _find_docs_config_file() -> Path | None:
 
 
 def _load_domain_snapshot_config() -> dict[str, str] | None:
-    """Read the opt-in ``[tool.protean.docs].domain_snapshot`` key.
+    """Return the opt-in ``domain_snapshot`` docs setting, or ``None``.
 
-    Returns ``{"path": ..., "domain": ...}`` when the key is set, or ``None``
-    when there is no config file or the key is absent. In a ``pyproject.toml``
-    the key lives under ``[tool.protean.docs]``; in a ``domain.toml`` or
-    ``.domain.toml`` it lives under ``[docs]``.
+    The setting is ``{"path": ..., "domain": ...}``. The function returns
+    ``None`` when no config file exists or the key is absent. A
+    ``pyproject.toml`` holds the key under ``[tool.protean.docs]``. A
+    ``domain.toml`` or ``.domain.toml`` holds it under ``[docs]``.
 
-    Both values are resolved against the directory of the file that declares
-    them, so ``path = "llms.txt"`` names the same snapshot from the project
-    root or a subdirectory.
+    Both values are relative to the directory of the file that declares them.
+    ``path = "llms.txt"`` names the same snapshot from the project root or a
+    subdirectory.
 
     Raises:
         typer.Abort: When the config file cannot be read or parsed, or when the
@@ -760,8 +694,8 @@ def _load_domain_snapshot_config() -> dict[str, str] | None:
     try:
         data = tomllib.loads(config_path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
-        # Nothing else loads this file when no flags are passed, so swallowing
-        # the error would silently render the framework alone.
+        # With no flags, no other code loads this file. If the function ignored
+        # the error, the pack would lack the project overlay and show no warning.
         print(f"[red]Error:[/red] could not read {config_path}: {exc}")
         raise typer.Abort() from exc
 

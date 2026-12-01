@@ -1,44 +1,4 @@
-"""CLI command for ``protean check`` — domain health validation.
-
-Usage::
-
-    # Rich output (default)
-    protean check --domain=my_app
-
-    # JSON output (CI-friendly)
-    protean check --domain=my_app --format=json
-
-    # SARIF 2.1.0 (GitHub Code Scanning / IDE problems panel)
-    protean check --domain=my_app --format=sarif
-
-    # GitHub Actions annotations (inline PR ::error/::warning/::notice)
-    protean check --domain=my_app --format=github-annotations
-
-    # Filter by severity level
-    protean check --domain=my_app --level=warning
-
-    # Quiet mode (counts only, for CI scripts)
-    protean check --domain=my_app --quiet
-
-Under ``--format json`` the result is the shared CLI envelope (see
-:mod:`protean.cli.result`): the check report under ``data``, the diagnostics
-list at the top level, and a coarse ``status``.
-
-Exit codes follow the CLI-wide convention. They are gated by the
-``[lint].level`` config key (default ``"warn"``), which sets the severity floor
-that fails CI; ``--level`` only affects display.
-
-    0 — nothing at or above the configured floor
-    1 — a findings failure: errors, or a warning/info at or above the floor
-        (the fine-grained severity moves into the envelope, not the code)
-    2 — a usage or environment error: a bad ``--domain``/``--level``/``--format``,
-        a domain that will not load, or a malformed ``[lint]`` config
-
-``[lint].level`` maps to the floor as:
-    "error" — only errors gate (warnings and info exit 0)
-    "warn"  — errors and warnings gate; info exits 0 (default, historical behavior)
-    "info"  — errors, warnings, and info all gate
-"""
+"""CLI command that validates a domain and reports its findings."""
 
 import importlib.util
 import json
@@ -67,23 +27,23 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# Valid ``--format`` values. An unknown format is a usage error (exit 2), not a
-# silent fall-through to the rich renderer.
+# An unknown ``--format`` is a usage error (exit 2). It never falls through to
+# the rich renderer.
 _FORMATS = frozenset({"rich", "json", "sarif", "github-annotations"})
 
-# Ordered from most severe to least — used for --level threshold filtering
+# A lower number is more severe. The ``--level`` filter compares against it.
 _LEVEL_ORDER = {"error": 0, "warning": 1, "info": 2}
 
-# Valid values for the ``[lint].level`` config key (the exit-code severity floor)
+# ``[lint].level`` sets the lowest severity that fails the run.
 _LINT_LEVELS = frozenset({"error", "warn", "info"})
 
-# Maps a check ``level`` to the SARIF 2.1.0 ``result.level`` vocabulary. SARIF has
-# no "warning"→"info" split; an info finding becomes ``note``. ``.get(level, "note")``
-# is used at call sites so an unexpected level degrades rather than raising.
+# SARIF 2.1.0 has no ``info`` level, so an info finding becomes ``note``. Call
+# sites use ``.get(level, "note")``, so an unexpected level maps to ``note``
+# and never raises.
 _SARIF_LEVEL = {"error": "error", "warning": "warning", "info": "note"}
 
-# Maps a check ``level`` to the GitHub Actions workflow-command verb. ``info``
-# becomes ``notice``. ``.get(level, "notice")`` is used at call sites.
+# GitHub Actions has no ``info`` workflow command, so an info finding becomes
+# ``notice``. Call sites use ``.get(level, "notice")``.
 _GHA_LEVEL = {"error": "error", "warning": "warning", "info": "notice"}
 
 # Pinned SARIF 2.1.0 schema URI (top-level ``$schema``).
@@ -130,10 +90,10 @@ def check(
     ] = False,
 ) -> None:
     """Validate a Protean domain and report errors, warnings, and diagnostics."""
-    # Route logs to stderr before ``derive_domain`` imports the domain module, so
-    # a stray import-time log cannot corrupt the machine payload on stdout. Skip
-    # if the CLI's --log-config/--log-level/--log-format callback already
-    # configured logging, so that configuration is not silently discarded.
+    # Logs go to stderr before ``derive_domain`` imports the domain module. An
+    # import-time log on stdout would break the machine payload. A logging setup
+    # from the root ``--log-config``, ``--log-level`` or ``--log-format`` flag
+    # stays in place.
     parent_obj = ctx.obj or {}
     route_logs_to_stderr(
         log_already_configured=bool(parent_obj.get(CTX_LOG_CONFIGURED))
@@ -172,19 +132,17 @@ def check(
             format, f"Error checking domain '{domain}': {type(exc).__name__}: {exc}"
         )
 
-    # Exit code and every machine format come from the UNFILTERED result;
-    # ``--level`` is a display filter that shapes only the human rich/quiet views
-    # (applied below). A machine consumer (the JSON envelope, SARIF, or the
-    # annotations) must never have findings silently dropped — it can filter for
-    # itself. This keeps the JSON envelope consistent with the exit code: a
-    # ``status="fail"`` always carries the diagnostics and counts that caused it.
+    # The exit code and every machine format use the unfiltered result.
+    # ``--level`` filters only the human rich and quiet views. A machine
+    # consumer (the JSON envelope, SARIF or the annotations) gets every finding
+    # and can filter for itself. A ``status="fail"`` envelope then always
+    # carries the diagnostics and counts that caused it.
     gates = _gates(result["counts"], lint_level)
 
     _emit_result(result, derived_domain, format, level, gates, quiet)
 
-    # Exit codes use UNFILTERED counts — ``--level`` only affects display, not
-    # the CI result. Any findings failure collapses to exit 1 (the severity
-    # detail lives in the envelope); usage/IO errors exit 2 on the paths above.
+    # Every findings failure exits 1, and the envelope carries the severity.
+    # Usage and IO errors exit 2 on the paths above.
     if gates:
         raise typer.Exit(code=EXIT_FAILURE)
 
@@ -195,11 +153,7 @@ def _lint_level(derived_domain: "Domain", format: str) -> str:
     Exits 2 through :func:`_fail_usage` when the table, the level or the
     suppressions are invalid.
     """
-    # ``[lint].level`` is the config-driven exit-code floor (default "warn",
-    # which reproduces the historical exit codes). Validate up front, mirroring
-    # the ``--level`` validation, so a typo fails fast with a clear message.
-    # Imported locally to keep ``protean --help`` from eagerly pulling in the
-    # heavy IR builder subsystem.
+    # The local import keeps ``protean --help`` from loading the IR builder.
     from protean.ir.builder import (  # noqa: PLC0415
         validate_lint_suppressions,
         validate_lint_table,
@@ -210,6 +164,8 @@ def _lint_level(derived_domain: "Domain", format: str) -> str:
     if lint_table_error:
         _fail_usage(format, f"Invalid config: {lint_table_error}")
 
+    # The table is validated up front, like ``--level``, so a typo fails at once
+    # with a clear message.
     lint_level = lint_config.get("level", "warn")
     if not isinstance(lint_level, str) or lint_level not in _LINT_LEVELS:
         _fail_usage(
@@ -217,9 +173,8 @@ def _lint_level(derived_domain: "Domain", format: str) -> str:
             f"Invalid [lint].level: {lint_level!r}. Use 'error', 'warn', or 'info'.",
         )
 
-    # ``[lint].suppressions`` is consumed by the IR builder; validate it here
-    # too so a config typo produces a clean CLI error instead of the builder's
-    # ``ConfigurationError`` traceback.
+    # The IR builder reads ``[lint].suppressions``. Without this check, a config
+    # typo would surface as the builder's ``ConfigurationError`` traceback.
     suppressions_error = validate_lint_suppressions(lint_config.get("suppressions", {}))
     if suppressions_error:
         _fail_usage(format, f"Invalid config: {suppressions_error}")
@@ -236,9 +191,8 @@ def _emit_result(
 ) -> None:
     """Write the check result to stdout in the requested format."""
     if format == "json":
-        # The shared CLI envelope: the check report under ``data``, the (full,
-        # unfiltered) diagnostics at the top level, and a coarse status that
-        # mirrors the exit code (``pass`` at 0, ``fail`` at 1).
+        # The envelope holds the full, unfiltered diagnostics at the top level.
+        # Its status matches the exit code: ``pass`` at 0, ``fail`` at 1.
         envelope = build_envelope(
             status="fail" if gates else "pass",
             data={k: result[k] for k in ("domain", "status", "counts", "errors")},
@@ -256,7 +210,6 @@ def _emit_result(
     elif format == "github-annotations":
         typer.echo(_format_github_annotations(result, derived_domain))
     else:
-        # Human views only: apply the ``--level`` display filter, then render.
         _filter_for_display(result, level, gates)
         if quiet:
             _print_quiet(result)
@@ -268,13 +221,8 @@ def _filter_for_display(result: dict[str, Any], level: str, gates: bool) -> None
     """Apply the ``--level`` severity threshold to ``result`` in place.
 
     Drops diagnostics below ``level`` and recomputes the warning and info counts
-    and the status to match. Use it only for the rich and quiet views.
-
-    Args:
-        result: The check result to filter.
-        level: The ``--level`` threshold.
-        gates: Whether the unfiltered counts fail the run. When it is true and
-            no findings remain after filtering, the status is ``"fail"``.
+    and the status to match. Use it only for the rich and quiet views. When
+    ``gates`` is true and no findings remain, the status is ``"fail"``.
     """
     threshold = _LEVEL_ORDER[level]
     result["diagnostics"] = [
@@ -303,13 +251,7 @@ def _filter_for_display(result: dict[str, Any], level: str, gates: bool) -> None
 
 
 def _gates(counts: dict[str, int], lint_level: str) -> bool:
-    """Whether the unfiltered counts fail CI at ``[lint].level``.
-
-    Errors always gate; ``"warn"`` also gates warnings; ``"info"`` gates any
-    finding; ``"error"`` gates on errors alone. This is the single findings
-    failure class (exit 1) — the old 1-error-vs-2-warning split collapsed, with
-    the severity moved into the envelope.
-    """
+    """Return whether the unfiltered counts fail the run at ``lint_level``."""
     if counts["errors"] > 0:
         return True
     if lint_level == "error":
@@ -320,11 +262,10 @@ def _gates(counts: dict[str, int], lint_level: str) -> bool:
 
 
 def _fail_usage(fmt: str, message: str) -> NoReturn:
-    """Emit a usage/environment error and exit with clean stdout.
+    """Report a usage or environment error and exit with clean stdout.
 
-    ``--format json`` is the only machine format that carries the error in the
-    envelope; every other format prints a red line to stderr. Delegates to the
-    shared :func:`~protean.cli.result.emit_usage_error`.
+    Under ``--format json`` the envelope carries the error. Every other format
+    prints a red line to stderr.
     """
     emit_usage_error(as_json=(fmt == "json"), message=message)
 
@@ -345,7 +286,6 @@ def _print_rich(result: dict[str, Any]) -> None:
     status = result["status"]
     counts = result["counts"]
 
-    # Status line
     status_style = {
         "pass": "[bold green]PASS[/bold green]",
         "info": "[bold cyan]INFO[/bold cyan]",
@@ -356,13 +296,11 @@ def _print_rich(result: dict[str, Any]) -> None:
 
     _print_counts(counts)
 
-    # Errors
     if result["errors"]:
         print(f"\n  [bold red]Errors ({counts['errors']}):[/bold red]")
         for err in result["errors"]:
             print(f"    [red]✗[/red] {escape(err['message'])}")
 
-    # Diagnostics — split by level for display
     warnings = [d for d in result["diagnostics"] if d.get("level") == "warning"]
     infos = [d for d in result["diagnostics"] if d.get("level") == "info"]
 
@@ -410,12 +348,12 @@ def _print_diagnostics(diagnostics: list[dict[str, Any]], marker: str) -> None:
 
 
 def _element_module_map(domain: Any) -> dict[str, str]:
-    """Build an FQN → defining-module map from the domain registry.
+    """Map each registered element's FQN to its defining module.
 
-    Rule diagnostics carry ``element`` as a fully-qualified name (``fqn(cls)``);
-    the registry keys elements by that same FQN. This mirrors how the IR builder
-    walks the registry, skipping ``internal`` records. Used to resolve a
-    diagnostic's element to a source file for SARIF/annotation locations.
+    A rule diagnostic names its ``element`` by FQN, and the registry keys
+    elements by the same FQN. The walk skips ``internal`` records, as the IR
+    builder does. SARIF and annotation output use the map to find the source
+    file of a diagnostic's element.
     """
     from protean.utils import fqn  # noqa: PLC0415
 
@@ -429,17 +367,19 @@ def _element_module_map(domain: Any) -> dict[str, str]:
 
 
 def _workspace_relative_uri(origin: str) -> str:
-    """Return a workspace-root-relative POSIX path for a resolved module origin.
+    """Return the module file ``origin`` as a POSIX path relative to the workspace root.
 
-    GitHub Code Scanning resolves SARIF ``artifactLocation.uri`` — and GitHub
-    Actions resolves an annotation's ``file=`` — against the workspace root
-    (``GITHUB_WORKSPACE``). An absolute filesystem path matches no file in the
-    checked-out PR, so the finding is dropped. Emit a path relative to
-    ``GITHUB_WORKSPACE`` when it is set (so a workflow step that ``cd``s into a
-    subdirectory before running ``protean check`` still maps to the repo root),
-    falling back to the current working directory otherwise. Uses ``/``
-    separators per the SARIF spec, and returns the absolute path only when a
-    relative path is impossible (e.g. a different drive on Windows).
+    GitHub Code Scanning resolves a SARIF ``artifactLocation.uri`` against the
+    workspace root (``GITHUB_WORKSPACE``). GitHub Actions resolves an
+    annotation's ``file=`` the same way. An absolute path matches no file in the
+    checked-out PR, so GitHub drops the finding. The base is
+    ``GITHUB_WORKSPACE`` when it is set. A workflow step can then change into a
+    subdirectory before ``protean check`` and still get paths from the repo
+    root.
+    Without the variable, the base is the current directory. The path uses
+    ``/`` separators, as the SARIF spec requires. The function returns the
+    absolute path only when no relative path exists, such as on a different
+    Windows drive.
     """
     base = os.environ.get("GITHUB_WORKSPACE") or None
     try:
@@ -452,13 +392,14 @@ def _workspace_relative_uri(origin: str) -> str:
 def _resolve_sarif_location(
     element_fqn: str, module_map: dict[str, str]
 ) -> dict[str, Any] | None:
-    """Resolve an element FQN to a SARIF ``location`` dict, or ``None``.
+    """Return the SARIF ``location`` dict for an element FQN, or ``None``.
 
-    Returns ``None`` (a location-less, run-level result — valid SARIF) whenever
-    the FQN is not a registered public element (validator errors and
-    domain-scoped diagnostics), or its module cannot be resolved to a file. Never
-    raises: any failure to resolve degrades to ``None``. The resolved path is
-    workspace-relative so it maps to the PR diff on GitHub.
+    ``None`` gives a run-level result with no location, which is valid SARIF.
+    The function returns ``None`` when the FQN is not a registered public
+    element, as for validator errors and domain-scoped diagnostics. It also
+    returns ``None`` when the module does not resolve to a file. It never
+    raises. The path is relative to the workspace, so it maps to the PR diff on
+    GitHub.
     """
     module = module_map.get(element_fqn)
     if not module:
@@ -466,9 +407,9 @@ def _resolve_sarif_location(
     try:
         spec = importlib.util.find_spec(module)
         origin = spec.origin if spec else None
-    # ``find_spec`` may import a not-yet-loaded parent package and re-run its
-    # ``__init__``, which can raise anything. A report should lose a location,
-    # not fail to render.
+    # ``find_spec`` can import a parent package that is not loaded yet. That
+    # import runs the package's ``__init__``, which can raise anything. The report then drops the
+    # location and still renders.
     except Exception as exc:  # noqa: BLE001 - find_spec runs user package code
         logger.debug("Cannot locate module %s: %r", module, exc)
         return None
@@ -484,12 +425,12 @@ def _resolve_sarif_location(
 def _format_sarif(result: dict[str, Any], domain: Any) -> dict[str, Any]:
     """Render a check result as a SARIF 2.1.0 document.
 
-    ``errors`` and ``diagnostics`` are mutually exclusive per run and carry
-    different shapes, so each list is handled separately: ``errors`` (validator
-    errors, or the IR-build error) become location-less ``error`` results with
-    no rule metadata; rule ``diagnostics`` carry their rule metadata and attempt
-    FQN-based location resolution. ``reportingDescriptor`` objects are
-    deduplicated by code across both lists (first occurrence wins).
+    A run has either ``errors`` or ``diagnostics``. The two lists have
+    different shapes. Each validator error or IR-build error becomes an
+    ``error`` result with no location and no rule metadata. Each rule
+    diagnostic carries its rule metadata and a location found by its element
+    FQN when one resolves. The function keeps one ``reportingDescriptor``
+    per code across both lists, the first it meets.
     """
     module_map = _element_module_map(domain)
     rules: dict[str, dict[str, Any]] = {}
@@ -518,8 +459,6 @@ def _format_sarif(result: dict[str, Any], domain: Any) -> dict[str, Any]:
             ),
         }
 
-    # Errors (validator or IR-build): no FQN, no rule metadata, always error,
-    # no location.
     for err in result.get("errors", []):
         code = err["code"]
         _descriptor(code, err.get("message", code), None, None)
@@ -532,7 +471,6 @@ def _format_sarif(result: dict[str, Any], domain: Any) -> dict[str, Any]:
             }
         )
 
-    # Rule diagnostics, each located by the FQN of the element it names.
     for diag in result.get("diagnostics", []):
         code = diag["code"]
         _descriptor(
@@ -568,22 +506,22 @@ def _format_sarif(result: dict[str, Any], domain: Any) -> dict[str, Any]:
 
 
 def _escape_annotation(text: str) -> str:
-    """Escape a GitHub Actions annotation message body.
+    r"""Escape a GitHub Actions annotation message body.
 
-    ``%`` is replaced first so the ``%`` introduced by the ``\\r``/``\\n``
-    replacements is not itself re-escaped (double-escaping).
+    ``%`` is escaped first, so the ``%`` in the ``\r`` and ``\n`` escapes is
+    not escaped a second time.
     """
     return text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
 
 
 def _escape_property(value: str) -> str:
-    """Escape a GitHub Actions annotation *property* value (e.g. ``file=``).
+    r"""Escape a GitHub Actions annotation property value, such as ``file=``.
 
-    Properties are delimited by ``,`` and the ``::`` message boundary, so a
-    property value carries two more escapes than a message body — ``:`` and
-    ``,`` — matching GitHub's own ``@actions/core`` toolkit. Without this a path
-    containing a comma (``src/orders,v2/model.py``) or a Windows drive colon
-    (``C:\\proj\\model.py``) mis-parses and corrupts the annotation.
+    GitHub separates properties with ``,`` and starts the message with ``::``.
+    The function therefore also escapes ``:`` and ``,`` in a property value.
+    GitHub's ``@actions/core`` toolkit does the same. Without these escapes,
+    GitHub misreads a path with a comma (``src/orders,v2/model.py``) or a
+    Windows drive colon (``C:\proj\model.py``), and the annotation breaks.
     """
     return _escape_annotation(value).replace(":", "%3A").replace(",", "%2C")
 
@@ -591,9 +529,9 @@ def _escape_property(value: str) -> str:
 def _format_github_annotations(result: dict[str, Any], domain: Any) -> str:
     """Render a check result as GitHub Actions workflow-command annotations.
 
-    One ``::error``/``::warning``/``::notice`` command per finding. Validator
-    ``errors`` emit ``::error`` with no ``file=`` (no resolvable FQN); rule
-    ``diagnostics`` include ``file=<path>`` when the element resolves to a file.
+    Each finding becomes one ``::error``, ``::warning`` or ``::notice`` command.
+    A validator error has no FQN, so its ``::error`` has no ``file=``. A rule
+    diagnostic carries ``file=<path>`` when its element resolves to a file.
     """
     module_map = _element_module_map(domain)
     lines: list[str] = []

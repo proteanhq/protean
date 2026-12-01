@@ -1,56 +1,11 @@
-"""Pre-commit hook entry points for downstream projects.
+"""Pre-commit hook entry points that check a downstream project's materialized IR."""
 
-These thin wrappers around existing CLI commands are designed to be invoked
-by the `pre-commit` framework.  Each function is registered as a console
-script in ``pyproject.toml`` and referenced from ``.pre-commit-hooks.yaml``.
-
-Downstream projects should use ``repo: local`` with ``language: system``
-so that the hooks run inside the project's own environment where user code
-is importable.  A remote ``repo:`` installs hooks in an isolated virtualenv
-that cannot import user domain modules.
-
-Usage (downstream ``.pre-commit-config.yaml``)::
-
-    repos:
-      - repo: local
-        hooks:
-          - id: protean-check-staleness
-            name: Check IR staleness
-            entry: uv run protean-check-staleness --domain=myapp.domain
-            language: system
-            pass_filenames: false
-            always_run: true
-          - id: protean-check-compat
-            name: Check IR compatibility
-            entry: uv run protean-check-compat --domain=myapp.domain
-            language: system
-            pass_filenames: false
-            always_run: true
-
-Multi-domain support (config-driven)::
-
-    # .protean/config.toml
-    [domains]
-    identity = "identity.domain"
-    catalogue = "catalogue.domain"
-
-    # .pre-commit-config.yaml — no --domain needed
-    repos:
-      - repo: local
-        hooks:
-          - id: protean-check-staleness
-            name: Check IR staleness
-            entry: uv run protean-check-staleness --fix
-            language: system
-            pass_filenames: false
-            always_run: true
-          - id: protean-check-compat
-            name: Check IR compatibility
-            entry: uv run protean-check-compat
-            language: system
-            pass_filenames: false
-            always_run: true
-"""
+# ``pyproject.toml`` registers each hook function as a console script.
+# ``.pre-commit-hooks.yaml`` refers to each script. A downstream project runs
+# the hooks with ``repo: local`` and ``language: system``. The hooks then run
+# in the project's own environment, where its domain modules import. For a
+# remote ``repo:``, pre-commit installs the hooks in an isolated virtualenv.
+# The domain modules do not import there.
 
 from __future__ import annotations
 
@@ -71,22 +26,17 @@ from protean.ir.diff import (
 from protean.ir.git import GitError
 from protean.ir.staleness import StalenessStatus, check_staleness
 
-# ---------------------------------------------------------------------------
-# Shared helpers
-# ---------------------------------------------------------------------------
-
 
 def _resolve_domains(
     args: argparse.Namespace,
     config: Any,
 ) -> list[tuple[str, Path]]:
-    """Return a list of ``(domain_module, protean_dir)`` pairs to check.
+    """Return the ``(domain_module, protean_dir)`` pairs to check.
 
-    Resolution order:
-    1. Explicit ``--domain`` argument → single entry.
-    2. ``[domains]`` section in config.toml → one entry per domain,
-       with each domain's IR stored under ``<base_dir>/<name>/``.
-    3. Neither → error.
+    An explicit ``--domain`` gives one pair. Otherwise the ``[domains]`` table
+    in ``config.toml`` gives one pair per domain, with each domain's IR under
+    ``<base_dir>/<name>/``. With neither, the function prints an error and
+    exits 1.
     """
     base_dir = Path(args.dir)
 
@@ -105,7 +55,7 @@ def _resolve_domains(
 
 
 def _load_live_ir(domain_path: str) -> dict[str, Any]:
-    """Load live IR from a domain module."""
+    """Return the live IR of the domain at ``domain_path``, or exit 1 with a printed error."""
     from protean.utils.domain_discovery import derive_domain  # noqa: PLC0415
 
     try:
@@ -126,18 +76,17 @@ def _load_live_ir(domain_path: str) -> dict[str, Any]:
         with stdout_to_stderr():
             domain.init()
             return domain.to_ir()
-    except Exception as exc:  # any IR failure becomes a printed error and exit 1
+    except Exception as exc:
         print(f"Error generating IR: {exc}", file=sys.stderr)
         raise SystemExit(1) from exc
 
 
 def _regenerate_ir(domain_module: str, protean_dir: Path) -> dict[str, Any]:
-    """Build live IR, write a canonical baseline to *protean_dir*/ir.json.
+    """Write the live IR as a canonical baseline to ``protean_dir/ir.json``, and return it.
 
-    The written baseline omits the volatile ``generated_at`` timestamp (see
-    :func:`protean.ir.constants.canonical_ir_json`) so regeneration produces a
-    diff only when the domain contract actually changes. Returns the full live
-    IR dict (with ``generated_at``) for the caller's inspection.
+    The baseline leaves out the volatile ``generated_at`` timestamp. A
+    regeneration then changes the file only when the domain contract changes.
+    The returned IR keeps ``generated_at``.
     """
     from protean.ir.builder import IRBuilder  # noqa: PLC0415
     from protean.ir.constants import canonical_ir_json  # noqa: PLC0415
@@ -158,7 +107,6 @@ def _regenerate_ir(domain_module: str, protean_dir: Path) -> dict[str, Any]:
 
 
 def _git_add(path: Path) -> None:
-    """Stage *path* with ``git add`` so it's included in the commit."""
     try:
         subprocess.run(
             ["git", "add", str(path)],
@@ -170,11 +118,6 @@ def _git_add(path: Path) -> None:
             f"Warning: could not stage {path}: {exc}",
             file=sys.stderr,
         )
-
-
-# ---------------------------------------------------------------------------
-# Staleness hook
-# ---------------------------------------------------------------------------
 
 
 def _build_staleness_parser() -> argparse.ArgumentParser:
@@ -217,7 +160,7 @@ def _check_staleness_single(
     fix: bool,
     config: Any,
 ) -> bool:
-    """Check staleness for a single domain.  Returns ``True`` if OK."""
+    """Return whether the IR of ``domain_module`` is fresh or was regenerated."""
     try:
         with stdout_to_stderr():
             result = check_staleness(domain_module, protean_dir, config=config)
@@ -231,7 +174,6 @@ def _check_staleness_single(
     if result.status == StalenessStatus.FRESH:
         return True
 
-    # Stale or no IR
     target_path = protean_dir / "ir.json"
 
     if fix:
@@ -250,7 +192,6 @@ def _check_staleness_single(
         )
         return True
 
-    # Report without fix
     if result.status == StalenessStatus.STALE:
         print(
             f"IR is stale for {domain_module}: the domain has changed since "
@@ -308,7 +249,6 @@ def check_staleness_hook() -> None:
         print(f"Error: Invalid .protean/config.toml: {exc}", file=sys.stderr)
         raise SystemExit(1) from exc
 
-    # If staleness checking is disabled, exit immediately
     if not config.staleness_enabled:
         raise SystemExit(0)
 
@@ -323,11 +263,6 @@ def check_staleness_hook() -> None:
             all_ok = False
 
     raise SystemExit(0 if all_ok else 1)
-
-
-# ---------------------------------------------------------------------------
-# Compat hook
-# ---------------------------------------------------------------------------
 
 
 def _build_compat_parser() -> argparse.ArgumentParser:
@@ -368,7 +303,11 @@ def _check_compat_single(
     base: str,
     config: Any,
 ) -> bool:
-    """Check compat for a single domain.  Returns ``True`` if OK (no block)."""
+    """Return whether the IR changes of ``domain_module`` let the commit pass.
+
+    A baseline that cannot be loaded or compared fails the check. Breaking
+    changes fail it unless ``strictness`` is ``"warn"``.
+    """
     from protean.ir.git import load_ir_from_commit  # noqa: PLC0415
 
     ir_path = PurePosixPath(protean_dir, "ir.json").as_posix()

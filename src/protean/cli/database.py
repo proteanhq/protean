@@ -1,4 +1,4 @@
-"""CLI commands for database lifecycle management."""
+"""The ``protean db`` commands for database tables and migrations."""
 
 import os
 from collections.abc import Callable
@@ -117,9 +117,9 @@ def _with_migrator(
 ) -> T:
     """Run ``action`` on the schema migrator of a checked provider.
 
-    ``provider`` names the provider; when it is None, the name is read from
-    the ``alembic.ini`` in ``directory``. A ``ConfigurationError`` or
-    ``NotSupportedError`` is printed and aborts the command.
+    When ``provider`` is None, the name comes from the ``alembic.ini`` in
+    ``directory``. A ``ConfigurationError`` or ``NotSupportedError`` is
+    printed and aborts the command.
     """
     try:
         with derived_domain.domain_context():
@@ -131,8 +131,8 @@ def _with_migrator(
             checked = migration_provider(derived_domain, name)
             return action(checked.schema_migrator(directory))
     except (ConfigurationError, NotSupportedError) as exc:
-        # typer.echo, not rich's print: rich would read "[sqlite]" in an
-        # install hint such as "protean[sqlite]" as markup and drop it.
+        # Rich's print would read "[sqlite]" in an install hint such as
+        # "protean[sqlite]" as markup and drop it.
         typer.echo(f"Error: {exc.args[0]}")
         raise typer.Abort() from exc
 
@@ -286,7 +286,11 @@ def check(
 
 
 def _differences(domain_path: str, directory: Path) -> list[str]:
-    """The differences ``check`` reports; every failure exits 2 on stderr."""
+    """Return the differences ``check`` reports.
+
+    The command exits 2 and writes the message to stderr when it cannot load
+    the domain, reach the database, or read or check the migrations.
+    """
     # ``load_domain`` and ``_with_migrator`` abort, which exits 1, the code
     # for a difference, so this loads the domain and the migrator itself.
     try:

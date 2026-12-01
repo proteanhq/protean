@@ -1,4 +1,4 @@
-"""Implementation of a dictionary based repository"""
+"""The memory database, which keeps records in Python dicts."""
 
 import contextlib
 import copy
@@ -54,16 +54,14 @@ if TYPE_CHECKING:
 
 
 class _ReverseCompare:
-    """Helper class to reverse comparison order for descending sorts"""
+    """A value wrapper that inverts every comparison, for a descending sort."""
 
     def __init__(self, value: typing.Any) -> None:
         self.value = value
 
     def __lt__(self, other: typing.Any) -> bool:
         if isinstance(other, _ReverseCompare):
-            # Both are reverse, so flip the comparison
             return bool(self.value > other.value)
-        # Comparing with non-reverse value should not happen in our context
         return bool(self.value > other)
 
     def __le__(self, other: typing.Any) -> bool:
@@ -97,7 +95,7 @@ class _ReverseCompare:
 
 
 class MemoryModel(BaseDatabaseModel, DatabaseModelPort):
-    """A model for the dictionary repository"""
+    """The database model for records in the in-memory store."""
 
     @classmethod
     @override
@@ -107,13 +105,11 @@ class MemoryModel(BaseDatabaseModel, DatabaseModelPort):
     @classmethod
     @override
     def from_entity(cls, entity: typing.Any) -> dict[str, typing.Any]:
-        """Convert the entity to a dictionary record"""
         return cls._entity_to_dict(entity)
 
 
 def _model_metaclass(database_model_cls: type[typing.Any]) -> type[typing.Any]:
-    """The metaclass for a class that derives from both ``MemoryModel`` and
-    ``database_model_cls``."""
+    """Return a metaclass for the bases ``MemoryModel`` and ``database_model_cls``."""
     memory_meta, user_meta = type(MemoryModel), type(database_model_cls)
     if issubclass(memory_meta, user_meta):
         return memory_meta
@@ -133,7 +129,6 @@ def _refuse_stale_versions(
         ExpectedVersionError: A record in ``checks`` no longer holds its
             expected version in ``live``.
     """
-    # Compare: every recorded version must still match the live store.
     for (schema, identifier), expected in checks.items():
         stored = live.get(schema, {}).get(identifier)
         stored_version = stored.get("_version") if stored is not None else None
@@ -159,12 +154,13 @@ def _refuse_stale_versions(
 def _record_committed_versions(
     live: dict[str, typing.Any], checks: dict[tuple[str, typing.Any], int]
 ) -> None:
-    """When OCC tracing is active, record a ``committed`` entry for each
-    checked record still in ``live``."""
+    """Record a ``committed`` entry for each checked record still in ``live``.
+
+    Does nothing unless OCC tracing is active.
+    """
     if occ_trace.is_active():
-        # Every checked record merged cleanly, so this writer committed.
-        # Read the stored version back from the live store after the merge
-        # (raw, still under the lock), rather than assuming ``base + 1``.
+        # Every checked record merged cleanly. The version is read back from
+        # the live store after the merge, raw and still under the lock.
         for (schema, identifier), expected in checks.items():
             merged = live.get(schema, {}).get(identifier)
             if merged is None:
@@ -198,23 +194,25 @@ class MemorySession:
     different records do not overwrite each other.
     """
 
-    # Heterogeneous session store:
-    #   ``data``           the deep-copied databases this session reads/writes
-    #   ``lock``           a reentrant lock shared per provider
-    #   ``counters``       auto-increment counters
-    #   ``ops``            pending changeset ``(schema, identifier)`` -> "write"
-    #                      | "delete"; last op per record wins
-    #   ``version_checks`` ``(schema, identifier)`` -> expected ``_version`` the
-    #                      live store must still hold for the commit to apply
-    #   ``if_absent``      ``(schema, identifier)`` -> a check that tells whether
-    #                      a live record holds the row's unique key; the commit
-    #                      drops a row ``DictDAO``'s ``*_if_absent`` members
-    #                      wrote when a record that holds its key was
-    #                      committed first
-    #   ``dropped``        ``(schema, identifier)`` of each row the latest
-    #                      commit dropped that way; a commit resets it
-    #   ``flush_held``     ``True`` while a passed :meth:`flush` holds ``lock``
-    #                      for this thread until commit, rollback or close
+    # Keys of the session store:
+    #
+    # - ``data``: the deep-copied databases this session reads and writes.
+    # - ``lock``: a reentrant lock shared per provider.
+    # - ``counters``: the auto-increment counters.
+    # - ``ops``: the pending changeset, ``(schema, identifier)`` -> "write" or
+    #   "delete". The last op per record wins.
+    # - ``version_checks``: ``(schema, identifier)`` -> the ``_version`` the
+    #   live store must still hold for the commit to apply.
+    # - ``created``: the ``(schema, identifier)`` of each record this session
+    #   inserted.
+    # - ``if_absent``: ``(schema, identifier)`` -> a check of whether a live
+    #   record holds the row's unique key. ``DictDAO``'s ``*_if_absent``
+    #   members write these rows. The commit drops such a row when another
+    #   session committed a record with its key first.
+    # - ``dropped``: the ``(schema, identifier)`` of each row the latest commit
+    #   dropped that way. Each commit resets it.
+    # - ``flush_held``: ``True`` while a passed :meth:`flush` holds ``lock`` for
+    #   this thread until commit, rollback or close.
     _db: dict[str, typing.Any]
 
     def __init__(
@@ -231,12 +229,12 @@ class MemorySession:
             )._db
         else:
             lock = self._provider._locks.setdefault(self._provider.name, RLock())
-            # Snapshot under the lock: ``commit`` now mutates the live store in
-            # place (a per-record merge, not a wholesale replacement), so an
-            # unlocked deepcopy could iterate a dict another thread's commit is
-            # resizing and raise "dictionary changed size during iteration". The
-            # lock is reentrant, so taking it here is safe even when the caller
-            # (e.g. a claim under ``claim_lock``) already holds it on this thread.
+            # ``commit`` merges into the live store in place. An unlocked
+            # deepcopy could iterate a dict while another thread's commit
+            # resizes it. The copy would then raise "dictionary changed size
+            # during iteration". The lock is reentrant. A caller that already
+            # holds it on this thread can call here, such as a claim under
+            # ``claim_lock``.
             with lock:
                 data = copy.deepcopy(self._provider._databases)
             self._db = {
@@ -260,11 +258,9 @@ class MemorySession:
     ) -> None:
         """Store ``record`` in the session copy and mark it for the commit merge.
 
-        The single entry point for creating/updating a record, so a mutation of
-        the session copy is always paired with the tracking ``commit`` needs.
-        ``is_new=True`` marks a record this session *created* (an insert), which
-        exempts it from the commit-time version check: it has no prior version in
-        the live store to match, so ``None`` there is expected, not a conflict.
+        ``is_new=True`` marks a record this session inserted.
+        :meth:`record_version_check` then skips the record, because the live
+        store holds no earlier version of it.
         """
         self._db["data"][schema][identifier] = record
         self._db["ops"][(schema, identifier)] = "write"
@@ -279,16 +275,14 @@ class MemorySession:
     def record_version_check(
         self, schema: str, identifier: typing.Any, expected_version: int
     ) -> None:
-        """Record the version the live store must still hold for a safe commit.
+        """Record the version the live store must still hold for the commit to apply.
 
-        Keeps the *first* expected version seen for a record (via
-        ``setdefault``): if the same aggregate is updated twice in one session,
-        the version the live store must match is the one it had when the session
-        started, not the intermediate version produced by the first update.
+        The first version recorded for a record wins. One session can update an
+        aggregate twice. The commit then compares the live store with the
+        aggregate's version at the start of the session.
 
-        A record this session created (then updated in the same session) is
-        skipped: it is not yet in the live store, so there is no prior version
-        to compare against — checking would spuriously conflict on the ``None``.
+        The method skips a record this session inserted. The live store holds
+        no earlier version of it.
         """
         if (schema, identifier) in self._db["created"]:
             return
@@ -302,19 +296,20 @@ class MemorySession:
             [dict[str, typing.Any], dict[typing.Any, typing.Any]], bool
         ],
     ) -> None:
-        """Make the commit drop the written record ``identifier`` when
-        ``key_taken`` finds a live record that holds its unique key.
+        """Make the commit drop the written record when ``key_taken`` returns true.
 
-        ``key_taken`` receives the record as this session last wrote it, and
-        the live records of ``schema`` that this session neither wrote nor
-        deleted.
+        ``key_taken`` receives two arguments. The first is the record as this
+        session last wrote it. The second is the live records of ``schema``
+        that this session neither wrote nor deleted. It returns whether a live record holds the record's unique key.
         """
         self._db["if_absent"][(schema, identifier)] = key_taken
 
     @property
     def dropped_rows(self) -> frozenset[tuple[str, typing.Any]]:
-        """The ``(schema, identifier)`` of each row that the latest
-        :meth:`commit` dropped because a live record held its unique key."""
+        """The ``(schema, identifier)`` of each row the latest :meth:`commit` dropped.
+
+        The commit drops a row when a live record holds its unique key.
+        """
         return frozenset(self._db["dropped"])
 
     def _clear_changeset(self) -> None:
@@ -324,9 +319,10 @@ class MemorySession:
         self._db["if_absent"].clear()
 
     def _drop_rows_whose_key_is_taken(self, live: dict[str, typing.Any]) -> None:
-        """Drop each row written by an ``*_if_absent`` member whose unique key a live
-        record now holds. Another session committed that record after this
-        session checked the key."""
+        """Drop each ``*_if_absent`` row whose unique key a live record now holds.
+
+        Another session committed that record after this session checked the key.
+        """
         ops = self._db["ops"]
         for (schema, identifier), key_taken in self._db["if_absent"].items():
             if ops.get((schema, identifier)) != "write":
@@ -342,12 +338,13 @@ class MemorySession:
                 self._db["dropped"].add((schema, identifier))
 
     def flush(self) -> None:
-        """Check the recorded versions and hold the provider lock until
-        :meth:`commit`, :meth:`rollback` or :meth:`close`.
+        """Check the recorded versions and hold the provider lock.
 
-        Changes nothing in the store. A Unit of Work calls it before it appends
-        events, so a stale write fails before any event is durable, and no
-        other session can commit between this check and :meth:`commit`.
+        The lock stays held until :meth:`commit`, :meth:`rollback` or
+        :meth:`close`. Changes nothing in the store. A Unit of Work calls it
+        before it appends events. A stale write then fails before any event is
+        durable. No other session can commit between this check and
+        :meth:`commit`.
 
         Raises:
             ExpectedVersionError: A recorded version is stale. The lock is
@@ -399,8 +396,8 @@ class MemorySession:
 
             self._drop_rows_whose_key_is_taken(live)
 
-            # Set: merge this session's changes into the live store record by
-            # record, so concurrent writes to other records are preserved.
+            # The merge goes record by record, so concurrent writes to other
+            # records survive.
             for (schema, identifier), op in self._db["ops"].items():
                 if op == "write":
                     live[schema][identifier] = data[schema][identifier]
@@ -413,13 +410,16 @@ class MemorySession:
             self._clear_changeset()
 
     def rollback(self) -> None:
-        # Changes live only in this session's ``data`` copy and its pending
-        # changeset until ``commit`` publishes them, so discarding the changeset
-        # (never applying it) is the rollback.
+        """Discard the pending changeset.
+
+        The lock a passed :meth:`flush` holds is released.
+        """
+        # Only ``commit`` writes the changes to the live store.
         self._clear_changeset()
         self._release_flush_hold()
 
     def close(self) -> None:
+        """Release the provider lock if a passed :meth:`flush` still holds it."""
         self._release_flush_hold()
 
 
@@ -431,18 +431,16 @@ class MemoryDatabase(BaseDatabase, RawQueryDatabasePort):
     @property
     @override
     def capabilities(self) -> DatabaseCapabilities:
-        """Basic storage, simulated transactions, real optimistic locking, bounded
-        deletes, and writes that skip a row whose unique key is taken.
+        """Include ``OPTIMISTIC_LOCKING``, which holds for concurrent writers too.
 
-        ``OPTIMISTIC_LOCKING`` is a genuine guarantee here, not just for the
-        sequential case: on the version-guarded write path (``repository.add``
-        and the DAO's ``update()``, both through ``save()``),
-        :meth:`MemorySession.commit` validates the aggregate version against the
-        live store under the provider lock, so two overlapping writers of the
-        same aggregate cannot both succeed — the stale one raises
+        The version-guarded write path is ``repository.add`` and the DAO's
+        ``update()``, both through ``save()``. On that path,
+        :meth:`MemorySession.commit` checks the aggregate version against the
+        live store under the provider lock. Of two overlapping writers of one
+        aggregate, the stale one raises
         :class:`~protean.exceptions.ExpectedVersionError`. The aggregate root is
-        the concurrency boundary, so independent child changes are guarded only
-        through the root's version; see ``docs/reference/guarantees.md``.
+        the concurrency boundary, so a change to a child entity is guarded only
+        through the root's version. See ``docs/reference/guarantees.md``.
         """
         return (
             DatabaseCapabilities.IN_MEMORY
@@ -455,57 +453,42 @@ class MemoryDatabase(BaseDatabase, RawQueryDatabasePort):
     ) -> None:
         super().__init__(name, domain, config)
 
-        # Global in-memory store of dict data.
         self._databases: dict[str, dict[typing.Any, typing.Any]] = defaultdict(dict)
-        # Reentrant so a method that already holds the lock (e.g. a claim) can
-        # call through to a standalone ``commit`` — which re-acquires it — in the
-        # same thread without deadlocking.
+        # A claim holds the lock and then commits its own session. That commit
+        # takes the lock again on the same thread. A reentrant lock lets the
+        # second acquire succeed with no deadlock.
         self._locks: dict[str, RLock] = defaultdict(RLock)
         self._counters: dict[str, count[int]] = defaultdict(count)
 
-        # A temporary cache of already constructed model classes
+        # Caches each built or decorated model class by the entity's qualified name.
         self._database_model_classes: dict[str, type[typing.Any]] = {}
 
     @override
     def get_session(self) -> MemorySession:
-        """Return a session object
-
-        For Dictionary Repo, a session translates to a copy of the
-        `database`. All transactions on the Provider's repositories
-        are committed on this copy of the database.
-        """
         return MemorySession(self)
 
     @override
     def get_connection(self, session_cls: typing.Any = None) -> MemorySession:
-        """Return the dictionary database object"""
+        """Return a new session over a fresh copy of the store."""
         return MemorySession(self, new_connection=True)
 
     @override
     def new_session(self) -> MemorySession:
-        """Return a session over a new copy of the store, for one standalone
-        operation."""
         return MemorySession(self, new_connection=True)
 
     @override
     def commit(self, session: SessionProtocol) -> None:
-        """Merge ``session``'s changes into the store.
-
-        Raises:
-            ExpectedVersionError: A row the session version-checked was
-                changed by another session's commit.
-        """
         session.commit()
 
     @override
     def rollback(self, session: SessionProtocol) -> None:
-        """Discard ``session``'s changes."""
         session.rollback()
 
     @override
     def flush(self, session: SessionProtocol) -> None:
-        """Check ``session``'s recorded versions and hold the provider lock
-        until the session commits, rolls back or closes.
+        """Check ``session``'s recorded versions and hold the provider lock.
+
+        The lock stays held until the session commits, rolls back or closes.
 
         Raises:
             ExpectedVersionError: A recorded version is stale.
@@ -514,12 +497,10 @@ class MemoryDatabase(BaseDatabase, RawQueryDatabasePort):
 
     @override
     def ping(self) -> bool:
-        """Always `True`: the store lives in this process."""
         return True
 
     @override
     def health(self) -> DatabaseHealth:
-        """A health record without a pool: the memory store keeps none."""
         return DatabaseHealth(pool=None)
 
     @override
@@ -529,7 +510,6 @@ class MemoryDatabase(BaseDatabase, RawQueryDatabasePort):
         self._locks = defaultdict(RLock)
         self._counters = defaultdict(count)
 
-        # Discard any active Unit of Work
         if current_uow and current_uow.in_progress:
             current_uow.rollback()
 
@@ -539,7 +519,6 @@ class MemoryDatabase(BaseDatabase, RawQueryDatabasePort):
         entity_cls: "type[BaseEntity | BaseProjection]",
         model_cls: type[BaseDatabaseModel] | None = None,
     ) -> type[DatabaseModelPort]:
-        """The memory model for `entity_cls`, decorating `model_cls` when given."""
         if model_cls is None:
             return self._build_model(entity_cls)
         return self._decorate_model(entity_cls, model_cls)
@@ -549,12 +528,9 @@ class MemoryDatabase(BaseDatabase, RawQueryDatabasePort):
     ) -> type[typing.Any]:
         cache_key = _fully_qualified_name(entity_cls)
 
-        # Return the model class if it was already seen/decorated
         if cache_key in self._database_model_classes:
             return self._database_model_classes[cache_key]
 
-        # If `database_model_cls` is already subclassed from MemoryModel,
-        #   this method call is a no-op
         if issubclass(database_model_cls, MemoryModel):
             return database_model_cls
         else:
@@ -570,7 +546,8 @@ class MemoryDatabase(BaseDatabase, RawQueryDatabasePort):
             # ``type()`` takes ``__module__`` from the calling frame, which is
             # ``abc`` because ``MemoryModel``'s metaclass is the Protocol one.
             custom_attrs.update({"meta_": meta_, "__module__": __name__})
-            # User class is in the MRO; custom methods/properties resolve via standard Python MRO
+            # The user class stays in the bases, so its methods and properties
+            # resolve through the MRO.
             metaclass = _model_metaclass(database_model_cls)
             decorated_database_database_model_cls: type[typing.Any] = metaclass(
                 database_model_cls.__name__,
@@ -578,7 +555,6 @@ class MemoryDatabase(BaseDatabase, RawQueryDatabasePort):
                 custom_attrs,
             )
 
-            # Memoize the constructed model class
             self._database_model_classes[cache_key] = (
                 decorated_database_database_model_cls
             )
@@ -586,11 +562,9 @@ class MemoryDatabase(BaseDatabase, RawQueryDatabasePort):
             return decorated_database_database_model_cls
 
     def _build_model(self, entity_cls: type[typing.Any]) -> type[typing.Any]:
-        """Return associated, fully-baked Model class"""
         database_model_cls = None
         cache_key = _fully_qualified_name(entity_cls)
 
-        # Return the model class if it was already seen/decorated
         if cache_key in self._database_model_classes:
             database_model_cls = self._database_model_classes[cache_key]
         else:
@@ -601,22 +575,18 @@ class MemoryDatabase(BaseDatabase, RawQueryDatabasePort):
                 "meta_": meta_,
                 "__module__": __name__,
             }
-            # Auto-generated model; no user-defined attributes to carry over
             database_model_cls = type(
                 entity_cls.__name__ + "Model", (MemoryModel,), attrs
             )
 
-            # Memoize the constructed model class
             self._database_model_classes[cache_key] = database_model_cls
 
-        # Set Entity Class as a class level attribute for the Model, to be able to reference later.
         return database_model_cls
 
     @override
     def dao_for(
         self, entity_cls: type[typing.Any], model_cls: type[typing.Any]
     ) -> "DictDAO":
-        """Return the adapter DAO for ``entity_cls``."""
         return DictDAO(self, entity_cls, model_cls)
 
     def _evaluate_lookup(
@@ -626,17 +596,17 @@ class MemoryDatabase(BaseDatabase, RawQueryDatabasePort):
         negated: bool,
         db: dict[typing.Any, typing.Any],
     ) -> dict[typing.Any, typing.Any]:
-        """Extract values from DB that match the given criteria.
+        """Return the records in ``db`` that match the lookup ``key`` against ``value``.
 
-        When ``value`` is an :class:`~protean.utils.query.F`, the right-hand
-        side is resolved per record to the referenced column, enabling
-        column-to-column comparisons (e.g. ``retry_count < max_retries``).
+        When ``value`` is an :class:`~protean.utils.query.F`, each record
+        compares with its own value of the named column, as in
+        ``retry_count < max_retries``.
         """
         results = {}
         stripped_key, lookup_name = split_lookup_key(key)
         # Every lookup registered on ``MemoryDatabase`` is a ``MemoryLookup``
-        # (they implement ``evaluate()``); ``get_lookup`` returns the wider
-        # ``type[LookupPort]``, so narrow to the concrete memory lookup here.
+        # with ``evaluate()``. ``get_lookup`` returns the wider
+        # ``type[LookupPort]``, so the cast narrows it.
         lookup_class = cast("type[MemoryLookup]", self.get_lookup(lookup_name))
         null_safe = getattr(lookup_class, "null_safe", False)
         target_is_column = isinstance(value, F)
@@ -663,16 +633,15 @@ class MemoryDatabase(BaseDatabase, RawQueryDatabasePort):
 
     @override
     def raw(self, query: typing.Any, data: typing.Any = None) -> list[typing.Any]:
-        """Run raw queries on the memory database.
+        """Return the records of every schema that match ``query``.
 
-        As an example of running ``raw`` queries on a Dict repository, we will run the query
-        on all possible schemas, and return all results.
+        ``query`` is a JSON object of equality criteria, such as
+        ``{"name": "John"}``. A record matches when it meets every criterion.
+        Single quotes in ``query`` are read as double quotes. ``data`` is
+        ignored.
 
-        For this stand-in repository, the query string is a json string that contains kwargs
-        criteria with straight-forward equality checks. Individual criteria are always AND-ed
-        and the result is always a subset of the full repository.
-
-        We will ignore the `data` parameter for this kind of repository.
+        Raises:
+            DatabaseError: ``query`` is not valid JSON.
         """
         assert isinstance(query, str)
 
@@ -682,7 +651,6 @@ class MemoryDatabase(BaseDatabase, RawQueryDatabasePort):
         for schema_name in conn._db["data"]:
             input_db = conn._db["data"][schema_name]
             try:
-                # Ensures that the string contains double quotes around keys and values
                 query = query.replace("'", '"')
                 criteria = json.loads(query)
             except json.JSONDecodeError as exc:
@@ -699,37 +667,27 @@ class MemoryDatabase(BaseDatabase, RawQueryDatabasePort):
 
 
 def _order_key_part(value: typing.Any, is_desc: bool) -> tuple[typing.Any, ...]:
-    """The sort key one ``order_by`` term gives ``value``.
+    """Return the sort key one ``order_by`` term gives ``value``.
 
     Nulls sort last in ascending order and first in descending order, the way
     a database ``ORDER BY`` places them.
     """
-    # Handle nulls consistently:
-    # - In ASC order: nulls come last
-    # - In DESC order: nulls come first
-    # We use tuples where the first element determines null vs non-null precedence
+    # The first element of the key ranks a null against a non-null value.
     if value is None:
         if is_desc:
-            # DESC: nulls should come first (smallest sort key)
             return (0,)
-        # ASC: nulls should come last (largest sort key)
         return (2,)
-    # Non-null values get precedence 1
     if is_desc:
-        # For DESC order, negate numeric values or reverse string comparison
         if isinstance(value, (int, float)):
             return (1, -value)
-        # For non-numeric values (strings, dates, etc.), use reverse comparison
-        # We'll wrap in a special class that reverses all comparisons
+        # A string or a date cannot be negated.
         return (1, _ReverseCompare(value))
-    # For ASC order, use value directly
     return (1, value)
 
 
 def _compound_sort_key(
     item: dict[str, typing.Any], order_by: Sequence[str]
 ) -> tuple[typing.Any, ...]:
-    """Create a compound sort key that matches database ORDER BY behavior"""
     key_parts: list[tuple[typing.Any, ...]] = []
 
     for o_key in order_by:
@@ -741,7 +699,13 @@ def _compound_sort_key(
 
 
 class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
-    """A repository for storing data in a dictionary"""
+    """The DAO that reads and writes one entity's records in the in-memory store.
+
+    Args:
+        provider: The database that holds the store.
+        entity_cls: The entity or aggregate whose records the DAO reads and writes.
+        database_model_cls: The model class for the records.
+    """
 
     provider: "MemoryDatabase"
 
@@ -761,7 +725,6 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
         return f"DictDAO <{self.entity_cls.__name__}>"
 
     def _identifier(self, model_obj: dict[str, typing.Any]) -> typing.Any:
-        """The identifier ``model_obj`` is stored under."""
         id_fld = id_field(self.entity_cls)
         assert id_fld is not None and id_fld.field_name is not None
         return model_obj[id_fld.field_name]
@@ -769,13 +732,13 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
     def _set_auto_fields(
         self, session: MemorySession, model_obj: dict[str, typing.Any]
     ) -> dict[str, typing.Any]:
-        """Set the values of the auto field using counter"""
+        """Fill each empty auto-increment field from its counter, starting at 1."""
         for field_name, field_obj in fields(self.entity_cls).items():
             is_auto_increment = getattr(field_obj, "increment", False)
             if is_auto_increment:
                 counter_key = f"{self.schema_name}_{field_name}"
                 if not (field_name in model_obj and model_obj[field_name] is not None):
-                    # Increment the counter and it should start from 1
+                    # ``count()`` starts at 0, and an auto-increment value starts at 1.
                     counter = next(session._db["counters"][counter_key])
                     if not counter:
                         counter = next(session._db["counters"][counter_key])
@@ -785,20 +748,19 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
         return model_obj
 
     def _storage_key(self, field_name: str) -> str:
-        """Map an index field name to the key it is stored under.
+        """Return the record key that an index field name is stored under.
 
-        Records are keyed by attribute name (``attribute_name`` already folds
-        in ``referenced_as``), while an :class:`~protean.core.index.Index`
-        declares field names. For scalar fields the two coincide; this resolves
-        the difference for value-object and association attributes.
+        Records are keyed by attribute name, which already includes
+        ``referenced_as``. An :class:`~protean.core.index.Index` declares field
+        names. The two differ for value-object and association attributes.
         """
         field_obj = fields(self.entity_cls).get(field_name)
-        # A field bound to an entity class always has ``attribute_name``
-        # populated (via ``__set_name__``); guard for the unbound ``None`` case
-        # by falling back to the passed-in name.
+        # Only an unbound field lacks ``attribute_name``, which
+        # ``__set_name__`` sets.
         if field_obj is not None and field_obj.attribute_name is not None:
             return field_obj.attribute_name
-        # Already an attribute name (e.g. a value-object shadow attribute).
+        # The name is already an attribute name, such as a value-object shadow
+        # attribute.
         return field_name
 
     def _unique_index_collision(
@@ -825,7 +787,6 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
             keys = [self._storage_key(f) for f in index.fields]
             values = [model_obj.get(k) for k in keys]
 
-            # NULLs are distinct: skip enforcement when any indexed value is NULL.
             if any(v is None for v in values):
                 continue
 
@@ -871,10 +832,11 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
     def _committed_rows(
         self, db: dict[str, typing.Any]
     ) -> dict[typing.Any, typing.Any]:
-        """The provider's committed rows of this schema that the session
-        whose store is ``db`` neither wrote nor deleted."""
-        # The session's own copy holds the rows it wrote or deleted, so the
-        # committed view leaves those rows out.
+        """Return the committed rows of this schema that the session did not change.
+
+        ``db`` is the session store. The method leaves out each row the session
+        wrote or deleted. ``db`` holds those rows.
+        """
         return {
             record_id: record
             for record_id, record in self.provider._databases.get(
@@ -886,13 +848,13 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
     def _key_taken(
         self, db: dict[str, typing.Any], model_obj: dict[str, typing.Any]
     ) -> bool:
-        """Whether a committed row or a row in the session copy ``db`` holds
-        a unique key of ``model_obj``.
+        """Return whether another row holds a unique key of ``model_obj``.
 
-        Reading the committed store also finds a row that another session
-        committed after this session started. A row in the session's copy
-        holds its key even when another session has since deleted it, because
-        ``insert`` and ``update`` check the key against that same copy.
+        The check reads the committed store and the session copy ``db``. The
+        committed store also shows rows committed by other sessions since this
+        session started. A row in the session copy holds its key even after
+        another session deletes it. ``insert`` and ``update`` check the key
+        against that same copy.
         """
         identifier = self._identifier(model_obj)
         return any(
@@ -903,8 +865,6 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
     def _drop_at_commit_if_key_taken(
         self, session: MemorySession, model_obj: dict[str, typing.Any]
     ) -> None:
-        """Make ``session``'s commit drop the row written for ``model_obj``
-        when another session commits a row with the same unique key first."""
 
         def staged_key_taken(
             record: dict[str, typing.Any], records: dict[typing.Any, typing.Any]
@@ -921,17 +881,16 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
 
     @override
     def insert_if_absent(self, session: SessionProtocol, model: typing.Any) -> bool:
-        """Write ``model`` as a new row unless another row holds one of its
-        unique keys.
+        """Check the unique keys and write ``model`` as a new row.
 
         The check and the write run under the provider lock. The check reads
         both the committed store and this session's copy of it, as
         :meth:`_key_taken` states.
 
-        Inside a Unit of Work the row is only staged. When another session
-        commits a row with the same key before this one commits, the commit
-        drops this row and keeps the other, and records the dropped row in the
-        session's ``dropped_rows``.
+        Inside a Unit of Work the row is only staged. Another session can
+        commit a row with the same key first. The commit then drops this row,
+        keeps the other, and records the dropped row in the session's
+        ``dropped_rows``.
         """
         memory_session = cast(MemorySession, session)
         with memory_session._db["lock"]:
@@ -949,8 +908,7 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
         *,
         expected_version: int | None = None,
     ) -> bool:
-        """Write ``model`` over its stored row unless another row holds one of
-        its unique keys, with the checks :meth:`insert_if_absent` states."""
+        """Check the unique keys and write ``model`` over its row, as :meth:`insert_if_absent` does."""
         memory_session = cast(MemorySession, session)
         with memory_session._db["lock"]:
             if self._key_taken(memory_session._db, model):
@@ -961,13 +919,10 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
 
     @override
     def insert(self, session: SessionProtocol, model: typing.Any) -> typing.Any:
-        """Write a record to the dict repository"""
         memory_session = cast(MemorySession, session)
 
-        # Update the value of the counters
         model_obj = self._set_auto_fields(memory_session, model)
 
-        # Add the entity to the repository
         identifier = self._identifier(model_obj)
         with memory_session._db["lock"]:
             self._check_unique_indexes(
@@ -998,15 +953,11 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
         is_and = (criteria.connector == criteria.AND) != negated
 
         if is_and:
-            # Trim database records over successive iterations
-            #   Whatever is left at the end satisfy all criteria (AND)
             input_db = db
             for child in criteria.children:
                 input_db = self._filter_child(child, input_db, child_negated)
             return input_db
 
-        # Grow database records over successive iterations
-        #   Whatever is left at the end satisfy any criteria (OR)
         input_db = {}
         for child in criteria.children:
             input_db = {**input_db, **self._filter_child(child, db, child_negated)}
@@ -1034,12 +985,11 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
         with_total: bool = True,
         fields: Sequence[str] | None = None,
     ) -> ResultSet:
-        """Read the repository and return results as per the filter.
+        """Return one page of the records that match ``criteria``, as whole records.
 
-        ``fields`` is accepted for interface parity. The in-memory store holds
-        whole records in process, so there is no per-column fetch cost to save;
-        the requested subset is selected when the caller builds ``Record``
-        objects via ``to_records``. Records are returned whole here.
+        The store keeps whole records in process, so selecting ``fields`` would
+        save no fetch cost. The caller selects the fields when it builds
+        ``Record`` objects with ``to_records``.
         """
         conn = cast(MemorySession, session)
 
@@ -1052,12 +1002,10 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
         else:
             items = list(conn._db["data"][self.schema_name].values())
 
-        # Sort the filtered results based on the order_by clause
-        # Use compound sorting to match database behavior
         if order_by:
             items = sorted(items, key=lambda item: _compound_sort_key(item, order_by))
 
-        # Apply offset always; when no limit is set, return the rest of the page
+        # A ``limit`` of 0 returns every record after ``offset``.
         returned = items[offset : offset + limit] if limit else items[offset:]
         result = ResultSet(
             offset=offset,
@@ -1076,29 +1024,20 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
         *,
         expected_version: int | None = None,
     ) -> typing.Any:
-        """Update the entity record in the dictionary.
-
-        When ``expected_version`` is set, the version check and write happen
-        atomically under the database lock.
-        """
         conn = cast(MemorySession, session)
         model_obj = model
         identifier = self._identifier(model_obj)
         with conn._db["lock"]:
-            # Check if object is present
             if identifier not in conn._db["data"][self.schema_name]:
                 raise ObjectNotFoundError(
                     f"`{self.__class__.__name__}` object with identifier {identifier} "
                     f"does not exist."
                 )
 
-            # Version check against this session's snapshot. This catches a
-            # stale write early (the common sequential case, where the snapshot
-            # already reflects a newer committed version). The authoritative
-            # check for the *concurrent* case runs again against the live store
-            # in ``MemorySession.commit`` — two writers that both pass here
-            # against their own snapshots are reconciled there, so the stale one
-            # still raises rather than silently losing its update.
+            # This check against the session snapshot catches a stale write
+            # early, in the sequential case. ``MemorySession.commit`` checks the
+            # live store again for the concurrent case. Of two writers that
+            # both pass here, the stale one raises there.
             if expected_version is not None:
                 stored = conn._db["data"][self.schema_name][identifier]
                 stored_version = stored.get("_version")
@@ -1112,8 +1051,8 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
                     self.schema_name, identifier, expected_version
                 )
 
-            # Reject updates that would collide with another row on a declared
-            # unique index, mirroring the relational adapters' DDL enforcement.
+            # The relational adapters enforce a unique index in the database.
+            # This check gives the same result.
             self._check_unique_indexes(
                 model_obj, conn._db["data"][self.schema_name], identifier
             )
@@ -1126,7 +1065,6 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
     def update_all(
         self, session: SessionProtocol, criteria: Q, values: Mapping[str, typing.Any]
     ) -> int:
-        """Update all objects satisfying the criteria"""
         conn = cast(MemorySession, session)
 
         items = self._filter_items(criteria, conn._db["data"][self.schema_name])
@@ -1143,34 +1081,27 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
 
     @override
     def claim_lock(self) -> RLock:
-        """The provider's lock, held by the portable claim, the bounded delete
-        and ``update_all``.
+        """Return the provider lock that serializes claims, bounded deletes and ``update_all``.
 
-        The memory adapter has no row-level locking, and its ``update_all`` is
-        not atomic across threads (it reads-then-writes). Holding the provider's
-        lock across the whole read-and-claim section serializes concurrent
-        claimers in-process, which is the strongest guarantee the single-process
-        memory store can offer. Called outside a Unit of Work, ``DAO.update_all``
-        holds the same lock from before its session copies the store until
-        the session commits, so no claim commits between its match and its
-        write. Inside a Unit of Work, the write commits with the Unit of Work,
-        after the lock is released.
+        The memory store has no row locks, and its ``update_all`` reads and
+        then writes. A claim holds this lock across its read and its write, so
+        claimers in one process run one at a time. Outside a Unit of Work,
+        ``DAO.update_all`` takes the lock before its session copies the store.
+        It holds the lock until the session commits. No claim can then commit between its
+        match and its write. Inside a Unit of Work, the write commits with the
+        Unit of Work, after the lock is released.
 
-        The lock is a reentrant ``RLock``: a session's write is committed
-        while the claim or ``update_all`` holds the lock, and
-        :meth:`MemorySession.commit` re-acquires the same lock on this thread
-        to run its compare-and-set, so it must nest without deadlocking.
+        The lock is reentrant. :meth:`MemorySession.commit` takes it again on
+        the same thread while a claim or ``update_all`` holds it.
         """
         return self.provider._locks[self.provider.name]
 
     @override
     def delete(self, session: SessionProtocol, model: typing.Any) -> typing.Any:
-        """Delete the entity record in the dictionary"""
         conn = cast(MemorySession, session)
         model_obj = model
         identifier = self._identifier(model_obj)
         with conn._db["lock"]:
-            # Check if object is present
             if identifier not in conn._db["data"][self.schema_name]:
                 raise ObjectNotFoundError(
                     f"`{self.entity_cls.__name__}` object with identifier {identifier} "
@@ -1183,7 +1114,6 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
 
     @override
     def count(self, session: SessionProtocol, criteria: Q) -> int:
-        """Count items matching ``criteria`` without materializing entities."""
         conn = cast(MemorySession, session)
 
         records = conn._db["data"].get(self.schema_name, {})
@@ -1199,18 +1129,17 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
         limit: int,
         order_by: str | None = None,
     ) -> int:
-        """Bounded delete for the in-memory adapter.
+        """Delete up to ``limit`` matching rows under the provider lock.
 
-        Holds the provider lock across the match-and-delete so a concurrent
-        writer cannot remove or insert rows between selecting the batch and
-        deleting it, the same guarantee :meth:`claim_lock` gives a claim.
+        No concurrent writer can remove or insert rows between the match and
+        the delete, as :meth:`claim_lock` guarantees for a claim.
         """
         conn = cast(MemorySession, session)
 
         with conn._db["lock"]:
             records = conn._db["data"].get(self.schema_name, {})
-            # No copy when there is no criteria: we only read keys/values here
-            # and delete from the live store below, all under the lock.
+            # Without criteria, ``matched`` is the store dict itself, with no
+            # copy. The keys are listed before the deletes, all under the lock.
             matched = (
                 self._filter_items(criteria, records) if criteria.children else records
             )
@@ -1231,22 +1160,19 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
 
     @override
     def delete_all(self, session: SessionProtocol, criteria: Q | None = None) -> int:
-        """Delete the dictionary object by its criteria"""
         conn = cast(MemorySession, session)
         items: dict[typing.Any, typing.Any] | list[typing.Any] = []
 
         if criteria:
-            # Delete the object from the dictionary and return the deletion count
             items = self._filter_items(criteria, conn._db["data"][self.schema_name])
 
-            # Delete all the matching identifiers
             with conn._db["lock"]:
                 for identifier in items:
                     conn.delete(self.schema_name, identifier)
         else:
-            # Delete every record one at a time (rather than dropping the whole
-            # schema) so the commit merge removes exactly what this session saw
-            # and does not clobber records another session inserted concurrently.
+            # Each record is deleted on its own. The commit merge then removes
+            # exactly the records this session saw. Dropping the whole schema
+            # would also remove records another session inserted concurrently.
             with conn._db["lock"]:
                 items = list(conn._db["data"].get(self.schema_name, {}))
                 for identifier in items:
@@ -1258,29 +1184,25 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
     def raw(
         self, session: SessionProtocol, query: typing.Any, data: typing.Any = None
     ) -> ResultSet:
-        """Run raw query on Repository.
-
-        For this stand-in repository, the query string is a json string that contains kwargs
-        criteria with straight-forward equality checks. Individual criteria are always AND-ed
-        and the result is always a subset of the full repository.
-
-        We will ignore the `data` parameter for this kind of repository.
-        """
+        """Run ``query`` through :meth:`MemoryDatabase.raw`."""
         items = self.provider.raw(query, data)
         return ResultSet(offset=1, limit=len(items), total=len(items), items=items)
 
     @override
     def has_table(self) -> bool:
-        """Always returns True for MemoryDatabase as it is always available"""
         return True
 
 
 class MemoryLookup(LookupPort):
-    """Base class for Memory provider lookups.
+    """The base class for the memory lookups.
 
-    Subclasses implement ``evaluate()`` which returns a boolean result
-    by comparing ``self.source`` (stored value) against ``self.target``
-    (filter value) directly — no string construction or eval().
+    A subclass implements ``evaluate()``, which compares ``source`` with
+    ``target`` in Python, with no string building and no ``eval()``.
+
+    Args:
+        source: The stored value.
+        target: The filter value.
+        database_model_cls: The model class of the queried records.
     """
 
     def __init__(
@@ -1320,13 +1242,13 @@ class MemoryLookup(LookupPort):
         return bool(source == target)
 
     def evaluate(self) -> bool:
-        """Evaluate the lookup comparison. Override in subclasses."""
+        """Return whether ``source`` matches ``target``."""
         raise NotImplementedError
 
 
 @MemoryDatabase.register_lookup
 class Exact(MemoryLookup):
-    """Exact Match Query"""
+    """Matches a stored value equal to the filter value."""
 
     lookup_name = "exact"
 
@@ -1337,7 +1259,7 @@ class Exact(MemoryLookup):
 
 @MemoryDatabase.register_lookup
 class IExact(MemoryLookup):
-    """Case-Insensitive Exact Match Query"""
+    """Matches a stored value equal to the filter value, ignoring case."""
 
     lookup_name = "iexact"
 
@@ -1348,7 +1270,7 @@ class IExact(MemoryLookup):
 
 @MemoryDatabase.register_lookup
 class Contains(MemoryLookup):
-    """Contains Query"""
+    """Matches a stored value that contains the filter value."""
 
     lookup_name = "contains"
 
@@ -1359,7 +1281,7 @@ class Contains(MemoryLookup):
 
 @MemoryDatabase.register_lookup
 class IContains(MemoryLookup):
-    """Case-Insensitive Contains Query"""
+    """Matches a stored value that contains the filter value, ignoring case."""
 
     lookup_name = "icontains"
 
@@ -1370,7 +1292,7 @@ class IContains(MemoryLookup):
 
 @MemoryDatabase.register_lookup
 class Startswith(MemoryLookup):
-    """Startswith Query"""
+    """Matches a stored value that starts with the filter value."""
 
     lookup_name = "startswith"
 
@@ -1381,7 +1303,7 @@ class Startswith(MemoryLookup):
 
 @MemoryDatabase.register_lookup
 class Endswith(MemoryLookup):
-    """Endswith Query"""
+    """Matches a stored value that ends with the filter value."""
 
     lookup_name = "endswith"
 
@@ -1392,7 +1314,7 @@ class Endswith(MemoryLookup):
 
 @MemoryDatabase.register_lookup
 class GreaterThan(MemoryLookup):
-    """Greater than Query"""
+    """Matches a stored value greater than the filter value."""
 
     lookup_name = "gt"
 
@@ -1404,7 +1326,7 @@ class GreaterThan(MemoryLookup):
 
 @MemoryDatabase.register_lookup
 class GreaterThanOrEqual(MemoryLookup):
-    """Greater than or Equal Query"""
+    """Matches a stored value greater than or equal to the filter value."""
 
     lookup_name = "gte"
 
@@ -1416,7 +1338,7 @@ class GreaterThanOrEqual(MemoryLookup):
 
 @MemoryDatabase.register_lookup
 class LessThan(MemoryLookup):
-    """Less than Query"""
+    """Matches a stored value less than the filter value."""
 
     lookup_name = "lt"
 
@@ -1428,7 +1350,7 @@ class LessThan(MemoryLookup):
 
 @MemoryDatabase.register_lookup
 class LessThanOrEqual(MemoryLookup):
-    """Less than or Equal Query"""
+    """Matches a stored value less than or equal to the filter value."""
 
     lookup_name = "lte"
 
@@ -1440,7 +1362,7 @@ class LessThanOrEqual(MemoryLookup):
 
 @MemoryDatabase.register_lookup
 class In(MemoryLookup):
-    """In Query"""
+    """Matches a stored value equal to the filter value or to an item of a filter list."""
 
     lookup_name = "in"
 
@@ -1454,7 +1376,7 @@ class In(MemoryLookup):
 
 @MemoryDatabase.register_lookup
 class Any(MemoryLookup):
-    """Any Query for Lists"""
+    """Matches when an item of the stored list equals an item of the filter list."""
 
     lookup_name = "any"
 
@@ -1466,22 +1388,19 @@ class Any(MemoryLookup):
         target = (
             self.target if isinstance(self.target, (list, tuple)) else [self.target]
         )
-        # Pairwise equality, not a set: list elements such as dicts (from
-        # ``List(content_type=dict)`` or serialized value objects) are not
-        # hashable, so membership must use equality, not hashing.
+        # List items such as dicts from ``List(content_type=dict)`` or
+        # serialized value objects are not hashable. The check therefore
+        # compares pairs by equality.
         return any(self._matches(x, t) for x in source for t in target)
 
 
 @MemoryDatabase.register_lookup
 class Overlap(Any):
-    """Array overlap query.
+    """Matches when the stored list shares at least one item with the filter list.
 
-    Matches when the source list shares at least one element with the target
-    list. For the in-memory store this is the same equality-based membership
-    test as :class:`Any` (which compares elements by equality, not hashing, so
-    unhashable items such as dicts are supported); the distinct name keeps
-    parity with the SQLAlchemy adapter, where ``overlap`` maps to the native
-    array ``&&`` operator.
+    It runs the same test as :class:`Any`. Unhashable items such as dicts
+    work. The separate name matches the SQLAlchemy adapter, where ``overlap``
+    maps to the native array ``&&`` operator.
     """
 
     lookup_name = "overlap"
@@ -1489,9 +1408,9 @@ class Overlap(Any):
 
 @MemoryDatabase.register_lookup
 class IsNull(MemoryLookup):
-    """IS NULL / IS NOT NULL Query.
+    """Matches ``IS NULL`` or ``IS NOT NULL``.
 
-    ``Q(field__isnull=True)`` matches rows where ``field`` is ``None``;
+    ``Q(field__isnull=True)`` matches rows where ``field`` is ``None``.
     ``Q(field__isnull=False)`` matches rows where ``field`` is not ``None``.
     """
 
@@ -1504,9 +1423,9 @@ class IsNull(MemoryLookup):
 
 
 def register() -> None:
-    """Register MemoryDatabase with Protean.
+    """Register the memory database as ``memory``.
 
-    MemoryDatabase is always available as it has no external dependencies.
+    The database needs no external package.
     """
     databases.register("memory", "protean.adapters.database.memory.MemoryDatabase")
 

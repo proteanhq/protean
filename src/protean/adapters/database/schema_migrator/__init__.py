@@ -1,10 +1,9 @@
-"""Schema migrations for the SQLAlchemy providers, run by Alembic.
+"""Schema migrations for the SQLAlchemy providers, run by Alembic."""
 
-This module imports nothing from Alembic, so ``write_migrations_folder`` works
-where Alembic is not installed. ``run_migrations`` uses Alembic only when an
-Alembic command has already imported it. The Alembic-backed ``SchemaMigrator``
-lives in ``alembic_migrator``.
-"""
+# This module imports nothing from Alembic. ``write_migrations_folder`` then
+# works where Alembic is not installed. ``run_migrations`` uses Alembic only
+# when an Alembic command has already imported it. ``alembic_migrator`` holds
+# the Alembic-backed ``SchemaMigrator``.
 
 from __future__ import annotations
 
@@ -58,7 +57,7 @@ def _template(name: str) -> str:
 
 
 def _root_option(directory: Path, project_root: Path) -> str:
-    """The ``protean_root`` value: ``project_root`` relative to the ini's folder."""
+    """Return the ``protean_root`` value: ``project_root`` relative to the ini's folder."""
     try:
         relative = os.path.relpath(project_root.resolve(), directory.resolve())
     except ValueError:
@@ -132,7 +131,11 @@ def _refuse_unusable(directory: Path) -> None:
 
 
 def _make_folder(path: Path, created: list[Path]) -> None:
-    """Create ``path`` and its missing parents; raise if ``path`` exists."""
+    """Create ``path`` and its missing parents.
+
+    Raises:
+        FileExistsError: ``path`` exists.
+    """
     if not path.parent.is_dir():
         _make_folder(path.parent, created)
     path.mkdir()
@@ -157,7 +160,7 @@ def _remove_created(created: list[Path]) -> None:
 
 
 def _migrations_provider_name(directory: Path) -> str:
-    """The name of the provider the migrations folder ``directory`` belongs to.
+    """Return the name of the provider that the migrations folder ``directory`` belongs to.
 
     Reads the ``protean_provider`` option that ``write_migrations_folder``
     records in ``alembic.ini``.
@@ -236,26 +239,27 @@ def run_migrations() -> None:
 
     Every ``env.py`` that ``write_migrations_folder`` writes calls this. A
     Protean command passes the provider in ``Config.attributes`` under
-    ``PROVIDER_ATTRIBUTE``. A plain ``alembic`` run passes none, so the
-    domain is loaded from the ``protean_domain`` option of ``alembic.ini``,
-    from the ``protean_root`` folder, and the provider is the one
+    ``PROVIDER_ATTRIBUTE``. A plain ``alembic`` run passes none. The function
+    then loads the domain that the ``protean_domain`` option of ``alembic.ini``
+    names, from the ``protean_root`` folder. The provider is the one that
     ``protean_provider`` names. The provider passes the same checks as in
     ``migration_provider``.
 
-    Migrations run on the provider's engine, or, in offline mode, render SQL
-    for the provider's database URL. The target metadata is the provider's
-    ``metadata``. When ``Config.attributes`` holds ``CHECK_ATTRIBUTE`` and the
-    run is online, no migration runs: the list of differences between the
-    database and the metadata is stored under that key, and nothing is
-    written to the database.
+    An online run applies migrations on the provider's engine. An offline run
+    renders SQL for the provider's database URL. Alembic's target metadata is
+    the provider's ``metadata``.
+
+    An online run with ``CHECK_ATTRIBUTE`` in ``Config.attributes`` is a check.
+    A check runs no migration and writes nothing to the database. It stores the
+    list of differences between the database and the metadata under that key.
 
     Does nothing when no Alembic command is running, and when called again
     from the thread that is running it.
 
     Raises:
-        ConfigurationError: ``alembic.ini`` names no domain or no provider, a
-            domain that cannot be loaded, or a provider that fails the checks
-            of ``migration_provider``; another thread is running it; or, in a
+        ConfigurationError: ``alembic.ini`` names no domain or no provider. The
+            domain cannot be loaded. The provider fails the checks of
+            ``migration_provider``. Another thread is running migrations. In a
             check, the database is not at the latest migration.
     """
     # Domain traversal imports every module beside the domain file and in its
@@ -321,7 +325,7 @@ def _working_directory(path: str | None) -> Iterator[None]:
 
 
 def _provider_from_ini(config: Any, offline: bool) -> SADatabase:
-    """The provider that ``alembic.ini`` names, from the domain it names.
+    """Return the provider that ``alembic.ini`` names, from the domain it names.
 
     When ``offline``, the domain opens no database connection.
     """
@@ -329,8 +333,8 @@ def _provider_from_ini(config: Any, offline: bool) -> SADatabase:
     if config.config_file_name is not None and config.file_config.has_section(
         "loggers"
     ):
-        # The parsed file, because a relative ``-c`` path no longer resolves
-        # once the run has changed to ``protean_root``.
+        # ``fileConfig`` gets the parsed file. A relative ``-c`` path no longer
+        # resolves once the run has changed to ``protean_root``.
         fileConfig(config.file_config, disable_existing_loggers=False)
 
     domain_path = _ini_option(config, "protean_domain")

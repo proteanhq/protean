@@ -1,10 +1,4 @@
-"""CLI commands for consume-side idempotency (the ProcessedMessage marker).
-
-Usage::
-
-    # Prune idempotency markers older than the retention window (run from cron).
-    protean idempotency cleanup --domain=my_domain
-"""
+"""The ``protean idempotency`` commands, for consume-side idempotency markers."""
 
 from __future__ import annotations
 
@@ -38,9 +32,10 @@ def cleanup(
 ) -> None:
     """Prune consume-side idempotency markers older than the retention window.
 
-    A marker is only useful while its event can still be redelivered, so older
-    markers are safe to delete. Defaults come from ``[consume_idempotency.cleanup]``
-    (7 days / 5000 rows per batch). Run periodically from a cron job.
+    A marker is useful only while its event can still be redelivered, so older
+    markers are safe to delete. The defaults come from
+    ``[consume_idempotency.cleanup]``: 7 days, and 5000 rows per batch. Run it
+    periodically, such as from a cron job.
     """
     derived_domain = load_domain(domain)
     deleted = cleanup_processed_messages(

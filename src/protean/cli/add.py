@@ -1,32 +1,4 @@
-"""CLI command for ``protean add`` — scaffold a new element slice.
-
-``add`` computes a :class:`~protean.scaffold.ChangePlan` for one element slice
-and, by default, writes it to disk. Pass ``--dry-run`` to preview the plan
-without touching the filesystem.
-
-Usage::
-
-    # Write the aggregate slice for `Order` into the current project
-    protean add aggregate Order
-
-    # Preview the plan without writing anything
-    protean add aggregate Order --dry-run
-
-    # Point at a project directory other than the current one
-    protean add aggregate Order --path ./my-project
-
-Only ``aggregate`` is supported for now; it emits one complete vertical slice: the
-package ``__init__.py``, the aggregate, its create command, its created event, the
-command handler that drives it, and a projector plus read-model projection that
-consume the created event (so ``protean verify`` on the applied slice is green).
-
-Apply is create-only: it never overwrites an existing file. If any target already
-exists, or a write fails partway, it exits ``1``. On a partway failure it rolls
-back what it wrote; if it cannot remove something (a permission error, say) the
-error names what is left on disk. An unsupported element type, an invalid name, a
-project the planner cannot resolve, or the contradictory ``--dry-run --apply``
-combination exits ``2`` (a usage error).
-"""
+"""The ``protean add`` command."""
 
 from typing import Annotated
 
@@ -40,13 +12,10 @@ from protean.scaffold import (
     render_preview,
 )
 
-# A usage error: a bad argument, a project that could not be resolved, or a
-# contradictory flag combination. Matches the CLI-wide convention (and Click's
-# own default) that 2 means "usage".
+# Exit code 2 means a usage error across the CLI, as in Click.
 _EXIT_USAGE = 2
 
-# An apply failure: a target already exists, or a write failed partway. A
-# different class from a usage error, so it exits 1, not 2.
+# An apply failure is not a usage error, so it exits 1.
 _EXIT_FAILURE = 1
 
 
@@ -82,9 +51,20 @@ def add(
         ),
     ] = False,
 ) -> None:
-    """Scaffold a new element slice, or preview the plan with ``--dry-run``."""
-    # --dry-run and --apply are contradictory: one previews, the other writes.
-    # Reject the combination as a usage error rather than silently favouring one.
+    """Scaffold a new element slice, or preview the plan with ``--dry-run``.
+
+    Only ``aggregate`` is supported. The slice holds the package
+    ``__init__.py``, the aggregate, its create command, its created event and
+    the command handler. It also holds a projector and a projection that
+    consume the created event. ``protean verify`` passes on the new slice.
+
+    The command does not overwrite an existing file. When a target exists, the
+    command exits 1. When a write fails partway, the command removes what it
+    wrote and exits 1. The error names anything it could not remove. An
+    unsupported element type, an invalid name, a project it cannot resolve, or
+    ``--dry-run`` with ``--apply`` exits 2.
+    """
+    # One flag previews and the other writes, so the pair is a usage error.
     if dry_run and apply:
         typer.echo("Error: --dry-run and --apply cannot be used together.")
         raise typer.Exit(code=_EXIT_USAGE)
@@ -92,10 +72,9 @@ def add(
     try:
         plan = plan_add_slice(path, element_type, name)
     except AddPlanError as exc:
-        # Every planning failure is a usage error: the arguments or the project
-        # layout are wrong. Print the message and exit 2. Use typer.echo, not
-        # rich's print: the preview and some messages carry bracketed tokens
-        # (e.g. `Annotated[str, Field(...)]`) that rich would parse as markup.
+        # Every planning failure comes from the arguments or the project layout.
+        # typer.echo prints bracketed tokens such as `Annotated[str, Field(...)]`
+        # as they are. Rich's print parses them as markup.
         typer.echo(f"Error: {exc}")
         raise typer.Exit(code=_EXIT_USAGE) from exc
 
@@ -106,9 +85,8 @@ def add(
     try:
         written = apply_plan(path, plan)
     except ApplyError as exc:
-        # An apply failure (a conflict or an I/O error) is a different class from
-        # a usage error, so it exits 1. On a mid-write failure the applier has
-        # rolled back what it wrote; its error names anything it could not remove.
+        # The applier has already rolled back a partial write, and its error
+        # names anything it could not remove.
         typer.echo(f"Error: {exc}")
         raise typer.Exit(code=_EXIT_FAILURE) from exc
 
@@ -116,7 +94,6 @@ def add(
 
 
 def _format_applied(written: tuple[str, ...]) -> str:
-    """Render the confirmation naming the files ``add`` wrote, in plan order."""
     count = len(written)
     noun = "file" if count == 1 else "files"
     lines = [f"Wrote {count} {noun}:"]

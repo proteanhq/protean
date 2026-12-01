@@ -1,3 +1,5 @@
+"""Cache adapter for Redis."""
+
 import json
 import logging
 import math
@@ -23,25 +25,25 @@ logger = logging.getLogger(__name__)
 
 
 def _milliseconds(ttl: float) -> int:
-    """`ttl` seconds as whole milliseconds, rounded up to at least 1.
+    """Convert `ttl` seconds to whole milliseconds, rounded up to at least 1.
 
-    Redis rejects a `PSETEX` of 0 ms, and a `PEXPIRE` of 0 ms deletes the key,
-    so a TTL under 1 ms must not truncate to 0.
+    Redis rejects a `PSETEX` of 0 ms, and a `PEXPIRE` of 0 ms deletes the key.
     """
     return max(1, math.ceil(ttl * 1000))
 
 
 class RedisCache(CacheTTLPort, CachePatternPort):
-    """Redis-backed cache adapter.
+    """Cache adapter that keeps its entries in a Redis server.
 
-    Connection pool parameters can be configured via config:
-        - max_connections: Maximum number of connections in the pool
-        - socket_timeout: Timeout for reading from a connection in seconds
-        - socket_connect_timeout: Timeout for connecting to Redis in seconds
-        - retry_on_timeout: Whether to retry on timeout (default: False)
+    These config keys go to the Redis connection pool:
+
+    - ``max_connections``: the most connections the pool opens.
+    - ``socket_timeout``: seconds to wait for a read.
+    - ``socket_connect_timeout``: seconds to wait for a connection.
+    - ``retry_on_timeout``: whether to retry a command that timed out.
+      Defaults to False.
     """
 
-    # Keys from config that are forwarded to Redis connection pool
     _POOL_KEYS = frozenset(
         {
             "max_connections",
@@ -51,9 +53,8 @@ class RedisCache(CacheTTLPort, CachePatternPort):
         }
     )
 
-    # A broad pattern can match a huge number of keys. Delete them in batches
-    # so no single DEL blocks Redis and the full key list never sits in memory
-    # at once.
+    # A broad pattern can match a huge number of keys. Batches keep any one DEL
+    # from blocking Redis and keep the full key list out of memory.
     _DELETE_BATCH_SIZE = 500
 
     def __init__(self, name: str, domain: "Domain", config: Mapping[str, Any]) -> None:
@@ -70,14 +71,12 @@ class RedisCache(CacheTTLPort, CachePatternPort):
 
     @property
     def _client(self) -> "redis.Redis[Any]":
-        """Return the live Redis client, raising if the cache has been closed."""
         if self.r is None:
             raise RuntimeError(f"Redis cache {self.name} connection is closed")
         return self.r
 
     @override
     def close(self) -> None:
-        """Close the Redis connection and release resources."""
         try:
             if self.r is not None:
                 self.r.close()
@@ -89,8 +88,6 @@ class RedisCache(CacheTTLPort, CachePatternPort):
     @property
     @override
     def capabilities(self) -> CacheCapabilities:
-        """Entries live in the Redis server, so every adapter built from the
-        same `URI` sees them, and they outlast the adapter that wrote them."""
         return CacheCapabilities.DISTRIBUTED
 
     @override
@@ -103,8 +100,7 @@ class RedisCache(CacheTTLPort, CachePatternPort):
 
     @override
     def health(self) -> CacheHealth:
-        """redis-py exposes no public counters for its connection pool, so the
-        record carries no pool."""
+        # redis-py exposes no public counters for its connection pool.
         return CacheHealth(pool=None)
 
     @override
@@ -136,13 +132,11 @@ class RedisCache(CacheTTLPort, CachePatternPort):
         # `SCAN` can return the same key more than once during a full iteration
         # (rehashing, concurrent writes), so dedupe before sorting.
         #
-        # The keys are `bytes` unless the `URI` sets `decode_responses`, which
-        # `from_url` passes through to the client. Sort the raw keys, then
-        # decode: UTF-8 byte order preserves Unicode code-point order, so the
-        # result is in the same order as the memory adapter's `str` sort. The
-        # `Cache` service writes every key as a `str`, so a key that does not
-        # decode was written by another client, and the `UnicodeDecodeError`
-        # propagates.
+        # The keys are `bytes` unless the `URI` sets `decode_responses`. UTF-8
+        # byte order follows Unicode code-point order, so sorting the raw keys
+        # and then decoding gives the memory adapter's `str` order. The `Cache`
+        # service writes every key as a `str`. A key that does not decode came
+        # from another client, and its `UnicodeDecodeError` propagates.
         raw_keys = sorted(set(self._client.scan_iter(match=pattern)))
         return [
             key.decode("utf-8") if isinstance(key, bytes) else key for key in raw_keys
@@ -150,8 +144,8 @@ class RedisCache(CacheTTLPort, CachePatternPort):
 
     @override
     def count_matching(self, pattern: str) -> int:
-        # `SCAN` can return the same key more than once, so dedupe before
-        # counting, or `count_matching` would disagree with `keys_matching`.
+        # `SCAN` can return the same key more than once, so dedupe to agree
+        # with `keys_matching`.
         return len(set(self._client.scan_iter(match=pattern)))
 
     @override
@@ -164,8 +158,8 @@ class RedisCache(CacheTTLPort, CachePatternPort):
             if len(batch) >= self._DELETE_BATCH_SIZE:
                 self._client.delete(*batch)
                 batch.clear()
-        # A pattern that matches nothing leaves `batch` empty, so no `DEL`
-        # runs. `delete()` with zero keys is what Redis rejects.
+        # Redis rejects a `DEL` with zero keys, which an empty last batch
+        # would send.
         if batch:
             self._client.delete(*batch)
 
@@ -174,7 +168,7 @@ class RedisCache(CacheTTLPort, CachePatternPort):
         """Remove every key in the configured Redis database with `FLUSHDB`.
 
         Cache keys carry no cache-specific namespace, so this also removes any
-        other data stored in the same database. Other databases on the server are left alone.
+        other data in the same database. Other databases on the server stay.
         """
         self._client.flushdb()
 
@@ -184,16 +178,13 @@ class RedisCache(CacheTTLPort, CachePatternPort):
 
     @override
     def get_ttl(self, key: str) -> float | None:
-        # `PTTL` answers milliseconds. Every other TTL on this port is seconds
-        # (`put`, `set_ttl`), and the memory cache returns seconds here too, so
-        # convert to keep one unit across adapters.
+        # `PTTL` returns milliseconds. The port and the memory cache use
+        # seconds, so convert.
         remaining_ms = self._client.pttl(key)
 
-        # Two of Redis' answers are not durations: `-2` means there is no such
-        # key and `-1` means the key exists with no expiry. Map them to the
-        # port's shared contract by exact value. Redis only ever answers `-2`,
-        # `-1`, or a non-negative duration, so any other negative is a broken
-        # client: raise instead of scaling it into a misleading near-zero TTL.
+        # Redis answers `-2` for a missing key and `-1` for a key with no
+        # expiry. It never answers another negative, so one comes from a broken
+        # client. Raising keeps it from turning into a misleading near-zero TTL.
         if remaining_ms == -2:
             return None
         if remaining_ms == -1:

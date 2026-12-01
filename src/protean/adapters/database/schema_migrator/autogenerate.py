@@ -1,11 +1,4 @@
-"""The Alembic options the migration runner passes to ``context.configure``.
-
-Autogenerate compares the provider's ``MetaData`` with the database. These
-options keep that comparison to the tables the provider owns, each matched by
-its schema and its name, and add the raw indexes autogenerate cannot see.
-``differences`` runs the same comparison for ``protean db check`` and reports
-it as text.
-"""
+"""Alembic hooks that limit autogenerate to the provider's tables and its raw indexes."""
 
 from __future__ import annotations
 
@@ -45,8 +38,11 @@ if TYPE_CHECKING:
 def configure_options(
     metadata: MetaData, dialect_name: str, connection: Connection | None
 ) -> dict[str, Any]:
-    """The keyword arguments for ``context.configure``, online or offline.
+    """Return the keyword arguments for ``context.configure``, online or offline.
 
+    The options limit the comparison to the tables the provider owns, each
+    matched by its schema and its name. The ``process_revision_directives``
+    hook adds the raw indexes, which autogenerate does not detect.
     ``connection`` is None in offline mode, where nothing is compared.
     """
     comparison = _Comparison(metadata, connection)
@@ -83,15 +79,15 @@ class _OwnedTables:
         self.schemas = {schema for schema, _ in self.tables}
 
     def normalized(self, schema: str | None) -> str | None:
-        """``schema`` as reflection names it."""
+        """Return ``schema`` in the form reflection reports it."""
         return None if schema == self.default_schema else schema
 
     def table(self, schema: str | None, name: str) -> Table | None:
-        """The owned table ``name`` in ``schema``, or None."""
+        """Return the owned table ``name`` in ``schema``, or None."""
         return self.tables.get((self.normalized(schema), name))
 
     def label(self, schema: str | None, name: str) -> str:
-        """``name``, qualified by its schema when that is not the provider's.
+        """Return ``name``, qualified by its schema when that is not the provider's.
 
         Offline, a table in the default schema has no schema name to show, so
         it is named alone.
@@ -163,16 +159,16 @@ class _Comparison:
 
 
 def differences(context: Any, metadata: MetaData) -> list[str]:
-    """The differences between the database and ``metadata``, one line each.
+    """Return one line per difference between the database and ``metadata``.
 
-    ``context`` is Alembic's environment context, configured online with
-    ``configure_options``. Each line is the operation, then the table, then
-    ``.<column>`` or ``.<index or constraint name>`` where there is one, such
-    as ``add_column order.discount``. A table in a schema other than the
-    provider's is named ``<schema>.<table>``. The lines are sorted. The comparison
-    drops the same differences ``migrate`` drops, and reports a named raw
-    index an existing table lacks as ``add_index``. Nothing is written to the
-    database.
+    ``protean db check`` reports these lines. ``context`` is Alembic's
+    environment context, configured online with ``configure_options``. Each
+    line is the operation, then the table, then ``.<column>`` or
+    ``.<index or constraint name>`` where there is one, such as
+    ``add_column order.discount``. A table in a schema other than the provider's is named
+    ``<schema>.<table>``. The lines are sorted. The comparison leaves out the
+    differences that a generated migration leaves out. It reports a named raw index that an
+    existing table lacks as ``add_index``. Nothing is written to the database.
 
     Raises:
         ConfigurationError: The database is not at the latest revision of the
@@ -194,7 +190,6 @@ def differences(context: Any, metadata: MetaData) -> list[str]:
 def _behind_head_hint(
     script: ScriptDirectory, database_heads: set[str], folder_heads: set[str]
 ) -> str:
-    """What to do about a database whose heads are not the folder's heads."""
     known = {revision.revision for revision in script.walk_revisions()}
     unknown = sorted(database_heads - known)
     if unknown:
@@ -211,7 +206,7 @@ def _behind_head_hint(
 
 
 def _compare(migration_context: MigrationContext, metadata: MetaData) -> list[str]:
-    """The sorted lines of ``differences``, without the check on the heads."""
+    """Return the sorted lines of ``differences``, without the check on the heads."""
     connection = migration_context.connection
     assert connection is not None
     owned = _OwnedTables(metadata, connection)
@@ -246,9 +241,10 @@ def _changes_primary_key_nullability(
 
 
 def _diff_line(diff: tuple[Any, ...], owned: _OwnedTables) -> str:
-    """``diff``, one entry of ``compare_metadata``, as ``<operation> <table>[.<name>]``.
+    """Return ``diff``, one entry of ``compare_metadata``, as one line.
 
-    The table is qualified by its schema when that is not the provider's.
+    The line reads ``<operation> <table>[.<name>]``. The table is qualified by
+    its schema when that is not the provider's.
     """
     operation, subject = diff[0], diff[1]
     if isinstance(subject, Table):
@@ -378,7 +374,7 @@ def _rebuild_indexes_after_copy(
 def _index_rebuild(
     connection: Connection, owned: _OwnedTables, schema: str | None, table_name: str
 ) -> list[Any]:
-    """The ops that drop and create again each index a copy of the table loses.
+    """Return the drop and create ops of each index lost in a table copy.
 
     Only the indexes the database holds are rebuilt. The others are created by
     the migration's own ops.
@@ -397,7 +393,7 @@ def _index_rebuild(
 def _stored_index_rebuild(
     connection: Connection, owned: _OwnedTables, schema: str | None, table_name: str
 ) -> list[Any]:
-    """The ops that drop and create again each index the database holds now.
+    """Return the drop and create ops of each current index of the table.
 
     Each index is created in the table's schema from its statement in
     ``sqlite_master``. An index SQLite creates for a constraint has no
@@ -416,7 +412,7 @@ _STORED_INDEX_PREFIX = re.compile(r"^CREATE\s+(?:UNIQUE\s+)?INDEX\s+", re.IGNORE
 
 
 def _in_schema(connection: Connection, sql: str, schema: str | None) -> str:
-    """``sql``, a stored ``CREATE INDEX`` statement, with its index in ``schema``."""
+    """Qualify the index of ``sql``, a stored ``CREATE INDEX``, with ``schema``."""
     # SQLite stores the statement without the schema, and an unqualified
     # CREATE INDEX finds its table in the first schema that has one of that
     # name, which can be the default schema's table.
@@ -427,7 +423,7 @@ def _in_schema(connection: Connection, sql: str, schema: str | None) -> str:
 
 
 def _execute_sql(sql: str) -> ops.ExecuteSQLOp:
-    """An op that runs ``sql`` verbatim."""
+    """Return an op that runs ``sql`` verbatim."""
     # Alembic runs a string through ``text()``, which reads a colon before a
     # word as a bind parameter, even inside a quoted literal. ``text()`` turns
     # each escaped colon back into a plain one.
@@ -452,7 +448,7 @@ def _qualified(connection: Connection, name: str, schema: str | None) -> str:
 
 
 def _copies_table(op: ops.ModifyTableOps) -> bool:
-    """Whether Alembic copies the SQLite table to apply ``op``.
+    """Return whether Alembic copies the SQLite table to apply ``op``.
 
     The same rule as Alembic's ``SQLiteImpl.requires_recreate_in_batch``: only
     a plain added column and an index change run without a copy.
@@ -472,7 +468,7 @@ def _copies_table(op: ops.ModifyTableOps) -> bool:
 
 
 def _lossy_indexes(table: Table) -> list[tuple[str, Any]]:
-    """The named indexes of ``table`` a SQLite copy loses, with the op creating each."""
+    """Return each named index of ``table`` a SQLite copy loses, with its create op."""
     lossy: list[tuple[str, Any]] = [
         (index.name, ops.CreateIndexOp.from_index(index))
         for index in sorted(table.indexes, key=lambda index: str(index.name))
@@ -511,7 +507,7 @@ def _missing_raw_indexes(
     owned: _OwnedTables,
     created: set[tuple[str | None, str]],
 ) -> list[tuple[Table, str, str]]:
-    """The table, name and DDL of each named raw index an existing table lacks.
+    """Return the table, name and DDL of each named raw index an existing table lacks.
 
     A table exists when the database has it in the table's schema and its
     schema and name are not in ``created``. A schema the database lacks has
@@ -543,7 +539,7 @@ def _missing_raw_indexes(
 def _index_names(
     connection: Connection, table_name: str, schema: str | None
 ) -> set[str]:
-    """The names of every index on a table, expression indexes included."""
+    """Return the names of every index on a table, expression indexes included."""
     if connection.dialect.name == "sqlite":
         # SQLAlchemy's SQLite reflection leaves expression indexes out.
         return {name for name, _ in _sqlite_indexes(connection, table_name, schema)}
@@ -557,7 +553,7 @@ def _index_names(
 def _stored_index_sql(
     connection: Connection, table_name: str, schema: str | None
 ) -> list[tuple[str, str]]:
-    """The name and ``CREATE INDEX`` statement of each SQLite index with one."""
+    """Return the name and ``CREATE INDEX`` statement of each SQLite index with one."""
     return sorted(
         (name, sql)
         for name, sql in _sqlite_indexes(connection, table_name, schema)

@@ -1,3 +1,5 @@
+"""The Redis broker, which keeps messages in Redis Streams."""
+
 import json
 import logging
 import re
@@ -39,7 +41,6 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# Constants
 DATA_FIELD = "data"
 STREAM_ID_START = "0"
 CONSUMER_GROUP_SEPARATOR = ":"
@@ -88,10 +89,10 @@ def _is_stream_id(dlq_id: str) -> bool:
 # record creation), so an internal key never collides with a partition stream.
 PARTITIONS_INDEX_SUFFIX = "__partitions__"  # {category}:__partitions__ (a Set)
 
-# Lua scripts backing partition ownership. Each pairs a lease check with the
-# stream operation so the two happen atomically — the fencing token of ADR-0028
-# decision 5. Redis runs a script to completion without interleaving other
-# commands, which is what makes "check the lease, then act" indivisible.
+# Lua scripts back partition ownership. Each runs a lease check and the stream
+# operation as one atomic step. This is the fencing token of ADR-0028, decision 5.
+# Redis runs a script to completion without interleaving other commands, so
+# "check the lease, then act" cannot be split.
 
 # Acquire an unheld lease at a fresh, monotonically increasing generation.
 # KEYS[1]=lease_key, KEYS[2]=generation_key; ARGV[1]=owner_id, ARGV[2]=ttl_ms.
@@ -113,7 +114,8 @@ end
 return 0
 """
 
-# Release a lease only if we still hold it. KEYS[1]=lease_key; ARGV[1]=fence.
+# Release a lease only while it still holds this fence token.
+# KEYS[1]=lease_key; ARGV[1]=fence.
 _LUA_RELEASE_LEASE = """
 if redis.call('GET', KEYS[1]) == ARGV[1] then
     redis.call('DEL', KEYS[1])
@@ -178,19 +180,20 @@ local function id_lt(a, b)
 end
 """
 
-# Race-safe cold-partition reap. KEYS[1]=index_set, KEYS[2..]=every physical
-# stream for the key (the main partition stream and, when priority lanes are on,
-# its backfill lane); ARGV[1]=key, ARGV[2]=min_idle_ms. A stream is shared by
-# every handler on the category (one consumer group each), and reaping deletes
-# it, so a stream that still has entries is reaped only when it is FULLY consumed
-# by every group: no group has pending entries AND every group's last-delivered
-# id has caught up to the stream's last entry (a group can be behind with zero
-# pending — never read, or acked all it read but with unread entries left — and
-# deleting then would silently lose its unread messages). It must also have been
-# idle for min_idle_ms. An empty stream has nothing to lose and is always
-# reapable. Removes the index entry and every stream, but deliberately leaves the
-# generation counter so a re-created partition keeps a monotonic generation (the
-# fence never goes backwards across a reap). Returns 1 if reaped, else 0.
+# Reaps a cold partition atomically. KEYS[1]=index_set, KEYS[2..]=every
+# physical stream for the key (the main partition stream and, when priority
+# lanes are on, its backfill lane). ARGV[1]=key, ARGV[2]=min_idle_ms.
+# Every handler on the category reads the same stream, with one consumer group
+# each. The reap deletes the stream. A stream that still has entries is reaped
+# only when every group has consumed it fully. No group may have pending
+# entries. Every group's last-delivered id must reach the stream's last
+# entry. A group can be behind with zero pending entries: it never read, or it
+# acknowledged all it read and unread entries remain. A delete would then lose
+# its unread messages. The stream must also have been idle for min_idle_ms. An
+# empty stream has nothing to lose and is always reapable. The script removes
+# the index entry and every stream. It keeps the generation counter, so a
+# re-created partition keeps a rising generation. The fence never goes
+# backwards across a reap. Returns 1 if reaped, else 0.
 _LUA_REAP_PARTITION = (
     _LUA_ID_LT
     + """
@@ -225,16 +228,17 @@ return 1
 )
 
 
-# Race-safe trim by consumer progress. KEYS[1]=stream. Each consumer group's
-# bound is its oldest pending entry when it has pending entries, else its
-# last-delivered id; the stream is trimmed with MINID ~ at the smallest bound.
-# MINID removes only ids strictly below the bound, so every entry some group has
-# not acknowledged survives. Reading the bound and trimming in one script stops a
-# group created between the two (which starts at the stream's beginning) from
-# losing entries. A missing stream or a stream with no group has no bound and is
+# Trims a stream atomically by consumer progress. KEYS[1]=stream. Each
+# consumer group's bound is its oldest pending entry when it has pending
+# entries, else its last-delivered id. The script trims the stream with MINID ~
+# at the smallest bound.
+# MINID removes only ids strictly below the bound. Every entry that some group
+# has not acknowledged stays. The script reads the bound and trims in one step.
+# A group created between the two steps starts at the stream's beginning, and
+# would otherwise lose entries. A missing stream or a stream with no group has no bound and is
 # not trimmed. A group at 0-0 needs no special case: MINID 0-0 removes nothing.
-# Any other XINFO error goes back to the caller as an error reply, so it is
-# logged. Returns the number of entries removed.
+# The script returns any other XINFO error to the caller as an error reply, and
+# the caller logs it. Returns the number of entries removed.
 _LUA_TRIM_BY_PROGRESS = (
     _LUA_ID_LT
     + """
@@ -271,21 +275,25 @@ class RedisBroker(
     PartitioningPort,
     StreamRetentionPort,
 ):
-    """Redis Streams as the Message Broker.
+    """A broker that keeps messages in Redis Streams and uses its consumer groups.
 
-    This broker leverages Redis Streams' native consumer group functionality
-    with built-in ack/nack support, providing true message queue semantics.
+    Args:
+        name: The key of this broker under ``brokers`` in the domain configuration.
+        domain: The domain whose configuration the broker belongs to.
+        config: The broker settings. ``URI`` is the Redis URL. The broker
+            passes these keys to the Redis connection pool:
 
-    Connection pool parameters can be configured in the broker's config:
-        - max_connections: Maximum number of connections in the pool (default: Redis client default)
-        - socket_timeout: Timeout for reading from a connection in seconds
-        - socket_connect_timeout: Timeout for connecting to Redis in seconds
-        - retry_on_timeout: Whether to retry on timeout (default: False)
+            - ``max_connections``: The most connections in the pool. Defaults
+              to the Redis client's default.
+            - ``socket_timeout``: Seconds to wait for a read from a connection.
+            - ``socket_connect_timeout``: Seconds to wait for a connection to
+              Redis.
+            - ``retry_on_timeout``: Whether to retry a call that timed out.
+              Defaults to ``False``.
     """
 
     broker_type = "redis"
 
-    # Config keys that are forwarded to Redis connection pool
     _POOL_KEYS = frozenset(
         {
             "max_connections",
@@ -310,14 +318,14 @@ class RedisBroker(
         self._connect()
         self._consumer_name = f"consumer-{int(time.time() * 1000)}"
         self._created_groups_set: set[str] = set()
-        self._group_creation_times: dict[str, float] = {}  # creation times
-        # Recently published streams, oldest first; the values are unused.
+        self._group_creation_times: dict[str, float] = {}
+        # Recently published streams, oldest first, as the keys of an ordered dict.
         self._published_streams: dict[str, None] = {}
 
-        # Partition-per-key Lua scripts (ADR-0028), registered once. redis-py's
-        # register_script only wraps the source (the SHA is derived from it, no
-        # server round-trip), so the Script objects survive reconnects; each call
-        # passes the current client explicitly.
+        # The partition-per-key Lua scripts (ADR-0028) are registered once.
+        # redis-py's register_script only wraps the source and derives the SHA
+        # from it, with no server round trip. The Script objects therefore
+        # survive reconnects. Each call passes the current client.
         self._lua_acquire_lease = self._client.register_script(_LUA_ACQUIRE_LEASE)
         self._lua_renew_lease = self._client.register_script(_LUA_RENEW_LEASE)
         self._lua_release_lease = self._client.register_script(_LUA_RELEASE_LEASE)
@@ -327,9 +335,9 @@ class RedisBroker(
         self._lua_autoclaim_justid = self._client.register_script(_LUA_AUTOCLAIM_JUSTID)
         self._lua_trim_by_progress = self._client.register_script(_LUA_TRIM_BY_PROGRESS)
 
-        # Add compatibility attributes for generic tests
-        # Redis Streams handle these differently but tests expect these attributes
-        self._max_retries = 3  # Default value for compatibility
+        # Redis Streams has no such settings. The generic broker tests expect
+        # these attributes.
+        self._max_retries = 3
         self._retry_delay = 1.0
         self._message_timeout = 300.0
         self._enable_dlq = False
@@ -345,11 +353,11 @@ class RedisBroker(
     def _client(self) -> "redis.Redis[Any]":
         """Return a live Redis client, reconnecting if the connection was closed.
 
-        ``close()`` sets ``redis_instance`` to ``None``; a straggler poll read or
-        a test-teardown ``clear`` running afterwards would otherwise raise
-        ``AttributeError: 'NoneType' object has no attribute ...``. Every
-        Redis call inside this broker goes through here so those paths revive
-        instead of crashing the subscription's poll loop.
+        ``close()`` sets ``redis_instance`` to ``None``. A late poll read or a
+        test-teardown ``clear`` after it would otherwise raise
+        ``AttributeError``. Every Redis call in this broker goes through this
+        property, so those paths reconnect and the subscription's poll loop
+        keeps running.
         """
         if self.redis_instance is None:
             logger.debug("broker.redis.reviving_closed_connection")
@@ -359,9 +367,6 @@ class RedisBroker(
     @property
     @override
     def capabilities(self) -> BrokerCapabilities:
-        """Redis Streams provide ordered messaging with native consumer groups,
-        blocking reads, dead-letter queues, partition-per-key streams
-        (ADR-0028) and stream trimming."""
         return (
             BrokerCapabilities.ORDERED_MESSAGING
             | BrokerCapabilities.BLOCKING_READ
@@ -372,12 +377,12 @@ class RedisBroker(
 
     @property
     def _created_groups(self) -> set[str]:
-        """Property to access created groups (allows for test monkeypatching)"""
+        """Return the cached group keys, through a property that tests can patch."""
         return self._created_groups_set
 
     @override
     def publish(self, stream: str, message: dict[str, Any]) -> str:
-        """Publish a message to Redis Stream using XADD"""
+        """Append ``message`` to ``stream`` as JSON with XADD and return the entry ID."""
         serialized_message = {DATA_FIELD: json.dumps(message or {})}
         redis_stream_id = self._client.xadd(stream, serialized_message)
         self._record_published_stream(stream)
@@ -445,7 +450,7 @@ class RedisBroker(
         return []
 
     def _deserialize_message(self, fields: dict[Any, Any]) -> dict[str, Any]:
-        """Deserialize the message from the fields"""
+        """Return the JSON message in the ``data`` field, or ``{}`` when it is missing or invalid."""
         data_field = self._extract_data_field(fields)
         if data_field is None:
             return {}
@@ -459,7 +464,6 @@ class RedisBroker(
             return {}
 
     def _extract_data_field(self, fields: dict[Any, Any]) -> Any:
-        """Extract the data field from Redis fields"""
         for key, value in fields.items():
             key_str = self._decode_if_bytes(key)
             if key_str == DATA_FIELD:
@@ -477,7 +481,6 @@ class RedisBroker(
         return self._decode_if_bytes(key_type) == "stream"
 
     def _decode_if_bytes(self, value: Any) -> str:
-        """Convert bytes to string if needed, otherwise return as string"""
         if isinstance(value, bytes):
             return value.decode()
         return str(value)
@@ -503,8 +506,6 @@ class RedisBroker(
 
         messages: list[BrokerMessage] = []
         try:
-            # Read all requested messages at once to maintain order
-            # First try to read new messages
             response = self._client.xreadgroup(
                 consumer_group,
                 self._consumer_name,
@@ -519,14 +520,13 @@ class RedisBroker(
                         message = self._deserialize_message(fields)
                         messages.append(BrokerMessage(redis_id_str, message))
 
-            # If we didn't get enough messages, try reading pending messages
             if len(messages) < limit:
                 self._read_older_pending(stream, consumer_group, messages, limit)
 
         except redis.ResponseError:
             logger.exception("broker.redis.read_failed")
 
-        return messages[:limit]  # Ensure we don't return more than requested
+        return messages[:limit]
 
     def _read_older_pending(
         self,
@@ -535,8 +535,9 @@ class RedisBroker(
         messages: list[BrokerMessage],
         limit: int,
     ) -> None:
-        """Append this consumer's pending entries to *messages*, up to
-        *limit* in all, leaving out the new entries already in it.
+        """Append this consumer's older pending entries to *messages*, up to *limit* in all.
+
+        Entries already in *messages* are left out.
 
         Raises:
             redis.ResponseError: When a Redis call fails.
@@ -567,7 +568,7 @@ class RedisBroker(
         if not (response and response[0][1]):
             return
 
-        seen_ids = {msg[0] for msg in messages}  # Avoid duplicates
+        seen_ids = {msg[0] for msg in messages}
         for message_id, fields in response[0][1]:
             if fields:
                 redis_id_str = self._decode_if_bytes(message_id)
@@ -616,24 +617,20 @@ class RedisBroker(
             # any other read failure.
             block = _block_for(timeout_ms)
 
-            # First, try to read pending messages (messages that were delivered but not ACKed)
-            # Use "0" to read pending messages for this consumer
             response = self._client.xreadgroup(
                 consumer_group,
                 consumer_name,
-                {stream: "0"},  # "0" means read pending messages
+                {stream: "0"},
                 count=limit,
                 # No BLOCK: Redis returns pending entries at once for an id
                 # other than ">".
             )
 
-            # If we got pending messages, return them. Pending messages might
-            # have None fields if they've been claimed.
+            # A pending entry that was claimed can have None fields.
             messages = _decode_reply(self, response, skip_empty=True)
             if messages:
                 return messages
 
-            # No pending messages, now read new messages, waiting up to ``block``
             response = self._client.xreadgroup(
                 consumer_group,
                 consumer_name,
@@ -652,12 +649,11 @@ class RedisBroker(
             logger.exception("broker.redis.read_blocking_failed")
             return []
         except Exception as e:
-            # A dropped/closed connection (e.g. "Connection closed by server"
-            # under CI load) surfaces here rather than via the service's
-            # read_blocking, which only sees exceptions this method re-raises.
-            # Proactively re-establish the connection so the next poll tick reads
-            # from a healthy socket instead of relying solely on pool internals
-            # to self-heal.
+            # A closed connection, such as "Connection closed by server" under
+            # CI load, raises here. The service's ``read_blocking`` sees only
+            # exceptions this method raises again, so this method reconnects.
+            # The next poll then reads from a working socket, and does not wait
+            # for the pool to recover on its own.
             if is_connection_error(e):
                 self.reconnect()
             logger.exception("broker.redis.read_blocking_failed")
@@ -696,7 +692,7 @@ class RedisBroker(
         """
         if not streams:
             # redis-py raises DataError on an empty streams dict before any
-            # call reaches the server; the handler below would log it.
+            # call reaches the server. The handler below would log it.
             return {}
 
         for stream in streams:
@@ -769,20 +765,17 @@ class RedisBroker(
 
     @override
     def ack(self, stream: str, message_id: str, consumer_group: str) -> bool:
-        """Acknowledge message using Redis Streams XACK
+        """Acknowledge a message with XACK.
 
-        Redis natively handles ACK state - once ACKed, a message is removed from
-        the pending list and cannot be ACKed again.
+        XACK removes the message from the pending list, so a second
+        acknowledgement returns ``False``.
         """
         try:
             # redis-stubs leaves xack without type annotations, so mypy --strict
-            # flags the call as untyped. Stub gap, not a defect in this code.
+            # flags the call as untyped.
             result = self._client.xack(  # type: ignore[no-untyped-call]
                 stream, consumer_group, message_id
             )
-            # result is the number of messages successfully acknowledged
-            # 0 means the message was not pending (already ACKed or doesn't exist)
-            # 1 means the message was successfully acknowledged
             return bool(result)
         except redis.ResponseError as e:
             logger.warning(f"Failed to ack message {message_id} in {stream}: {e}")
@@ -793,21 +786,18 @@ class RedisBroker(
 
     @override
     def nack(self, stream: str, message_id: str, consumer_group: str) -> bool:
-        """Negative acknowledge - message remains in pending list for reprocessing
+        """Leave a pending message in the pending list for redelivery.
 
-        In Redis Streams, NACK is implicit - a message stays pending until ACKed.
-        We just verify the message is indeed pending.
+        Redis Streams has no nack command. A message stays pending until it is
+        acknowledged, so this method only checks that the message is pending.
+        Returns ``False`` when it is not.
         """
         try:
-            # Ensure the consumer group exists first
             self.create_group(stream, consumer_group)
 
-            # Check if the message is actually pending
             if not self._is_message_pending(stream, consumer_group, message_id):
                 return False
 
-            # In Redis Streams, the message automatically remains pending
-            # No explicit NACK operation is needed
             logger.debug(
                 f"Message {message_id} in {stream} remains pending for reprocessing"
             )
@@ -820,7 +810,10 @@ class RedisBroker(
     def _is_message_pending(
         self, stream: str, consumer_group: str, identifier: str
     ) -> bool:
-        """Check if message is in pending list for the consumer group"""
+        """Return whether ``identifier`` is pending in the group.
+
+        A Redis error returns ``False``.
+        """
         try:
             pending_info = self._client.xpending_range(
                 stream, consumer_group, min=identifier, max=identifier, count=1
@@ -835,7 +828,6 @@ class RedisBroker(
             )
             return False
 
-        # Validate message info
         message_info = pending_info[0]
         message_id = self._decode_if_bytes(message_info["message_id"])
 
@@ -847,13 +839,8 @@ class RedisBroker(
 
         return True
 
-    # ------------------------------------------------------------------
-    # DLQ Management
-    # ------------------------------------------------------------------
-
     @override
     def dlq_list(self, dlq_streams: list[str], limit: int = 100) -> list[DLQEntry]:
-        """Return up to ``limit`` entries from ``dlq_streams``, newest failure first."""
         entries: list[DLQEntry] = []
         for dlq_stream in dlq_streams:
             # XRANGE returns an empty list for a stream that does not exist
@@ -868,7 +855,6 @@ class RedisBroker(
 
     @override
     def dlq_get(self, dlq_stream: str, dlq_id: str) -> DLQEntry | None:
-        """Return the entry ``dlq_id`` in ``dlq_stream``, or ``None`` if there is none."""
         if not _is_stream_id(dlq_id):
             return None
 
@@ -883,8 +869,7 @@ class RedisBroker(
 
     @override
     def dlq_replay(self, dlq_stream: str, dlq_id: str, target_stream: str) -> bool:
-        """Publish the entry ``dlq_id`` to ``target_stream`` without its
-        ``_dlq_metadata``, and delete it."""
+        """Republish the entry without its ``_dlq_metadata``, then delete it."""
         if not _is_stream_id(dlq_id):
             return False
 
@@ -896,7 +881,6 @@ class RedisBroker(
 
         redis_id, fields = raw_messages[0]
         message = self._deserialize_message(fields)
-        # Strip DLQ metadata before republishing
         message.pop("_dlq_metadata", None)
         self.publish(target_stream, message)
         self._client.xdel(dlq_stream, self._decode_if_bytes(redis_id))
@@ -905,8 +889,7 @@ class RedisBroker(
 
     @override
     def dlq_replay_all(self, dlq_stream: str, target_stream: str) -> int:
-        """Publish every entry in ``dlq_stream`` to ``target_stream`` without its
-        ``_dlq_metadata``, and delete it."""
+        """Republish every entry without its ``_dlq_metadata``, then delete it."""
         # XRANGE returns an empty list for a stream that does not exist
         raw_messages = self._client.xrange(dlq_stream)
 
@@ -931,7 +914,6 @@ class RedisBroker(
     def _parse_dlq_entry(
         self, dlq_stream: str, redis_id: bytes | str, fields: dict[Any, Any]
     ) -> DLQEntry | None:
-        """Parse a raw Redis DLQ message into a DLQEntry."""
         message = self._deserialize_message(fields)
         if not message:
             return None
@@ -942,9 +924,9 @@ class RedisBroker(
     def dlq_trim(self, dlq_stream: str, older_than: datetime) -> int:
         """Remove the entries in ``dlq_stream`` added before ``older_than``.
 
-        Redis stream IDs start with the time the entry was added, in
-        milliseconds, so XTRIM MINID removes every entry whose ID is lower
-        than that of ``older_than``. An entry added in the same millisecond as
+        Redis stream IDs start with the time Redis added the entry, in
+        milliseconds. XTRIM MINID then removes every entry with a lower ID than
+        ``older_than``. An entry added in the same millisecond as
         ``older_than`` is kept. Returns ``0`` when Redis rejects the trim.
 
         Raises:
@@ -975,13 +957,8 @@ class RedisBroker(
 
     @override
     def dlq_depth(self, dlq_stream: str) -> int:
-        """Return the number of messages in a DLQ stream."""
         # XLEN returns 0 for a stream that does not exist
         return self._client.xlen(dlq_stream)
-
-    # ------------------------------------------------------------------
-    # Stream Retention
-    # ------------------------------------------------------------------
 
     @override
     def trim(self, stream: str) -> int:
@@ -989,14 +966,14 @@ class RedisBroker(
 
         Each group's bound is the ID of its oldest pending entry when it has
         pending entries, and its ``last-delivered-id`` when it has none. The
-        trim removes entries below the smallest bound, so it never removes an
+        trim removes entries below the smallest bound. It never removes an
         entry a group has not read and acknowledged. A stream with no consumer
-        group is not trimmed, and a group that has never read blocks trimming
-        until it is deleted. Trimming is approximate (Redis's ``~``), so the
+        group is not trimmed. A group that has never read blocks trimming until
+        it is deleted. Trimming is approximate (Redis's ``~``), so the
         stream can stay a little above the bound.
 
         Returns:
-            The number of entries removed. ``0`` when nothing was removed or
+            The number of entries removed. ``0`` when the trim removes nothing or
             the stream does not exist. A Redis error reply (such as ``WRONGTYPE``
             or ``NOPERM``) is logged and returns ``0``.
 
@@ -1037,13 +1014,11 @@ class RedisBroker(
             )
             logger.debug(f"Created consumer group {consumer_group} for stream {stream}")
             self._created_groups_set.add(group_key)
-            # Track creation time for consistency
             if consumer_group not in self._group_creation_times:
                 self._group_creation_times[consumer_group] = time.time()
         except redis.ResponseError as e:
             if "BUSYGROUP" in str(e):
                 self._created_groups_set.add(group_key)
-                # Track creation time for existing groups too
                 if consumer_group not in self._group_creation_times:
                     self._group_creation_times[consumer_group] = time.time()
             else:
@@ -1060,18 +1035,13 @@ class RedisBroker(
     def remove_stale_consumers(
         self, stream: str, consumer_group: str, current_consumer: str
     ) -> int:
-        """Remove stale consumers from a consumer group.
+        """Delete the group's earlier consumers of this process that have no pending messages.
 
-        When an engine restarts with the same hostname and PID, old consumer
-        entries persist in Redis.  This method identifies consumers that share
-        the same ``{ClassName}-{hostname}-{pid}`` prefix as
-        *current_consumer* but have a different random-hex suffix, and
-        deletes them via ``XGROUP DELCONSUMER``.
-
-        Consumers with pending (un-ACKed) messages are skipped so they can
-        drain naturally.
-
-        Returns the number of stale consumers removed.
+        An engine that restarts with the same hostname and PID leaves its old
+        consumers in Redis. This method deletes each consumer that shares the
+        ``{ClassName}-{hostname}-{pid}`` prefix of *current_consumer* and has a
+        different random-hex suffix, with ``XGROUP DELCONSUMER``. A consumer
+        with pending messages is skipped and keeps them.
         """
         # Extract prefix: everything before the last "-" (the random hex)
         last_dash = current_consumer.rfind("-")
@@ -1081,7 +1051,7 @@ class RedisBroker(
 
         removed = 0
         try:
-            # redis-stubs leaves xinfo_consumers untyped (stub gap, not our bug).
+            # redis-stubs leaves xinfo_consumers untyped.
             consumers_info = self._client.xinfo_consumers(  # type: ignore[no-untyped-call]
                 stream, consumer_group
             )
@@ -1135,9 +1105,10 @@ class RedisBroker(
             except redis.RedisError as e:
                 if not claimed:
                     raise
-                # Earlier pages already moved entries to this consumer. Return
-                # them so they keep their place toward max_retries; a later
-                # start claims the rest.
+                # Earlier pages already claimed entries for this consumer. The
+                # method returns their delivery counts, so the subscription
+                # counts those deliveries toward max_retries. The next
+                # subscription start claims the remaining entries.
                 logger.warning(
                     f"Stopped claiming idle entries for {consumer_group} on "
                     f"{stream} after {len(claimed)}: {e}"
@@ -1159,10 +1130,10 @@ class RedisBroker(
         min_idle_ms: int,
         cursor: str,
     ) -> tuple[str, dict[str, int]] | None:
-        """Claim one page of idle entries; return the next cursor and the
-        claimed entries' delivery counts by id.
+        """Claim one page of idle entries.
 
-        Returns None when the group is missing, after creating it again.
+        Returns the next cursor and the claimed entries' delivery counts by id.
+        When the group is missing, creates it again and returns ``None``.
         """
         try:
             reply = self._lua_autoclaim_justid(
@@ -1213,15 +1184,17 @@ class RedisBroker(
         return groups
 
     def _get_streams_to_check(self) -> set[str]:
-        """Return the streams this broker created consumer groups on, and the
-        last ``_PUBLISHED_STREAMS_LIMIT`` streams it published to."""
+        """Return the streams this broker created groups on or recently published to.
+
+        The broker keeps the last ``_PUBLISHED_STREAMS_LIMIT`` streams it
+        published to.
+        """
         streams = set(self._published_streams)
 
-        # Group keys are
-        # ``{stream}:{group}`` and a partition stream name itself contains
-        # colons (``order:client-123``), so recover the stream by splitting off
-        # the LAST colon segment — the group name is a handler FQN (dotted, no
-        # colons), so the final segment is always the group (ADR-0028 decision 4).
+        # A group key is ``{stream}:{group}``, and a partition stream name
+        # contains colons (``order:client-123``). The group name is a dotted,
+        # fully qualified handler name with no colons, so the last colon segment
+        # is always the group (ADR-0028 decision 4).
         for group_key in self._created_groups:
             if CONSUMER_GROUP_SEPARATOR in group_key:
                 stream_name = group_key.rsplit(CONSUMER_GROUP_SEPARATOR, 1)[0]
@@ -1230,9 +1203,9 @@ class RedisBroker(
         return streams
 
     def _get_stream_info(self, stream: str) -> dict[str, Any] | None:
-        """Get info for a specific stream"""
+        """Return the stream's consumer groups by name, or ``None`` when there are none."""
         try:
-            # redis-stubs leaves xinfo_groups untyped (stub gap, not our bug).
+            # redis-stubs leaves xinfo_groups untyped.
             groups_info = self._client.xinfo_groups(stream)  # type: ignore[no-untyped-call]
             stream_info: dict[str, Any] = {}
 
@@ -1254,9 +1227,8 @@ class RedisBroker(
     def _extract_group_data(
         self, group_info: dict[Any, Any], stream: str
     ) -> tuple[str, dict[str, Any]] | None:
-        """Extract group data from Redis group info"""
+        """Return the group's name and details, or ``None`` when Redis gives no name."""
         try:
-            # Handle both bytes and string keys
             group_name = get_field_value(group_info, "name")
             pending_count = get_field_value(group_info, "pending", convert_to_int=True)
             last_delivered_id = get_field_value(group_info, "last-delivered-id")
@@ -1264,7 +1236,7 @@ class RedisBroker(
             if group_name is None:
                 return None
 
-            # redis-stubs leaves xinfo_consumers untyped (stub gap, not our bug).
+            # redis-stubs leaves xinfo_consumers untyped.
             consumers_info = self._client.xinfo_consumers(  # type: ignore[no-untyped-call]
                 stream, group_name
             )
@@ -1285,7 +1257,6 @@ class RedisBroker(
             return None
 
     def _extract_consumers_data(self, consumers_info: Any) -> list[ConsumerInfo]:
-        """Extract consumers data from Redis consumer info"""
         consumers: list[ConsumerInfo] = []
         for consumer_info in consumers_info:
             if not isinstance(consumer_info, dict):
@@ -1305,7 +1276,6 @@ class RedisBroker(
 
     @override
     def ping(self) -> bool:
-        """Test basic connectivity to Redis broker"""
         try:
             return self._client.ping()
         # ping() raises a plain ValueError for a malformed reply.
@@ -1314,7 +1284,6 @@ class RedisBroker(
             return False
 
     def _calculate_message_counts(self) -> dict[str, Any]:
-        """Calculate message counts across all streams"""
         try:
             streams_to_check = self._get_streams_to_check()
             total_messages = 0
@@ -1326,7 +1295,6 @@ class RedisBroker(
 
                 total_messages += self._client.xlen(stream)
 
-                # Pending messages across the stream's consumer groups
                 # redis-stubs leaves xinfo_groups untyped (stub gap).
                 groups_info = self._client.xinfo_groups(stream)  # type: ignore[no-untyped-call]
                 for group_info in groups_info:
@@ -1338,15 +1306,14 @@ class RedisBroker(
                             int(pending_count) if pending_count is not None else 0
                         )
 
-            # Failed messages would be those in DLQ or exceeded retry limits
-            # For now, we don't track failed messages separately
+            # The broker keeps no separate count of failed messages.
             failed_count = 0
 
             return {
                 "total_messages": total_messages,
-                "in_flight": total_pending,  # Redis uses pending list for unacknowledged messages
-                "failed": failed_count,  # Count nacked messages as failed
-                "dlq": 0,  # Redis Streams don't have explicit DLQ
+                "in_flight": total_pending,
+                "failed": failed_count,
+                "dlq": 0,
             }
 
         except redis.RedisError as e:
@@ -1354,7 +1321,6 @@ class RedisBroker(
             return {"total_messages": 0, "in_flight": 0, "failed": 0, "dlq": 0}
 
     def _calculate_streams_info(self) -> dict[str, Any]:
-        """Calculate streams information"""
         try:
             streams_to_check = self._get_streams_to_check()
             existing_streams = [
@@ -1367,14 +1333,12 @@ class RedisBroker(
             return {"count": 0, "names": []}
 
     def _calculate_consumer_groups_info(self) -> dict[str, Any]:
-        """Calculate consumer groups information"""
-        # Get all unique consumer group names across all streams
         consumer_groups = set()
         for group_key in self._created_groups:
             if CONSUMER_GROUP_SEPARATOR in group_key:
-                # Split off the LAST colon: the group name (a dotted handler
-                # FQN, no colons) is the final segment, while the stream part
-                # may itself carry colons for partition streams (ADR-0028).
+                # The group name, a dotted handler name with no colons, is the
+                # last colon segment. A partition stream name can itself contain
+                # colons (ADR-0028).
                 group_name = group_key.rsplit(CONSUMER_GROUP_SEPARATOR, 1)[1]
                 consumer_groups.add(group_name)
 
@@ -1390,14 +1354,11 @@ class RedisBroker(
         try:
             redis_info = self._client.info()
 
-            # Calculate message counts across all streams
             message_counts = self._calculate_message_counts()
 
-            # Calculate streams and consumer groups info
             streams_info = self._calculate_streams_info()
             consumer_groups_info = self._calculate_consumer_groups_info()
 
-            # Extract key Redis metrics
             stats: dict[str, Any] = {
                 "redis_version": redis_info.get("redis_version", "unknown"),
                 "connected_clients": redis_info.get("connected_clients", 0),
@@ -1424,7 +1385,6 @@ class RedisBroker(
                 "memory_estimate_bytes": redis_info.get("used_memory", 0),
             }
 
-            # Calculate hit rate if we have the data
             hits = stats["keyspace_hits"]
             misses = stats["keyspace_misses"]
             if hits + misses > 0:
@@ -1432,7 +1392,6 @@ class RedisBroker(
             else:
                 stats["hit_rate"] = 0.0
 
-            # Check for potential health issues
             healthy = True
             if redis_info.get("loading", 0) == 1:
                 healthy = False
@@ -1442,7 +1401,6 @@ class RedisBroker(
                 healthy = False
                 stats["warning"] = "Redis has rejected connections"
 
-            # Add configuration details (Redis has different config than manual brokers)
             stats["configuration"] = {
                 "broker_type": "redis_streams",
                 "consumer_name": self._consumer_name,
@@ -1499,7 +1457,6 @@ class RedisBroker(
 
         for attempt in range(max_attempts):
             try:
-                # Test current connection
                 if self._client.ping():
                     if attempt > 0:
                         logger.info(
@@ -1511,13 +1468,11 @@ class RedisBroker(
             except (redis.RedisError, OSError, ValueError) as e:
                 logger.debug(f"Redis connection attempt {attempt + 1} failed: {e}")
 
-            # Connection failed, try to reconnect (unless it's the last attempt)
             if attempt < max_attempts - 1:
                 try:
                     logger.info(
                         f"Redis connection failed, attempting to reconnect (attempt {attempt + 1}/{max_attempts})..."
                     )
-                    # Create a new Redis instance with the same connection info
                     self._connect()
                 # a failed reconnect moves on to the next attempt; logged
                 except Exception:
@@ -1539,7 +1494,6 @@ class RedisBroker(
 
     @override
     def close(self) -> None:
-        """Close the Redis connection and release resources."""
         try:
             if self.redis_instance is not None:
                 self.redis_instance.close()
@@ -1547,10 +1501,6 @@ class RedisBroker(
                 logger.debug("Closed Redis broker connection: %s", self.name)
         except Exception:  # closing must not raise during shutdown; logged
             logger.exception("Error closing Redis broker %s", self.name)
-
-    # ------------------------------------------------------------------
-    # Partition-per-key support (ADR-0028)
-    # ------------------------------------------------------------------
 
     def _partition_index_key(self, category: str) -> str:
         """Return the Redis Set key holding *category*'s live partition keys."""
@@ -1563,7 +1513,6 @@ class RedisBroker(
 
     @override
     def partition_keys(self, category: str) -> set[str]:
-        """Return the live partition keys recorded for *category*."""
         members = self._client.smembers(self._partition_index_key(category))
         return {self._decode_if_bytes(m) for m in members}
 
@@ -1571,11 +1520,11 @@ class RedisBroker(
     def reap_partition(
         self, category: str, key: str, min_idle_ms: int, backfill_suffix: str | None
     ) -> bool:
-        """Atomically reap a cold partition; see `PartitioningPort.reap_partition`."""
         index_key = self._partition_index_key(category)
         main_stream = f"{category}{CONSUMER_GROUP_SEPARATOR}{key}"
-        # When priority lanes are on, the key also has a backfill lane; reap only
-        # if both lanes are cold so a lane with unconsumed work is never stranded.
+        # With priority lanes on, the key also has a backfill lane. The script
+        # reaps the partition only when both lanes are idle and fully consumed.
+        # It never deletes a lane with unconsumed messages.
         streams = [main_stream]
         if backfill_suffix:
             streams.append(f"{main_stream}{CONSUMER_GROUP_SEPARATOR}{backfill_suffix}")
@@ -1586,17 +1535,19 @@ class RedisBroker(
         )
         reaped = bool(result)
         if reaped:
-            # Reap deleted the streams and with them every consumer group on them,
-            # so drop the now-stale group-cache entries; otherwise a re-created
-            # partition's ``create_group`` would no-op on a cache hit and the
-            # next read would fail NOGROUP.
+            # The reap deleted the streams and every consumer group on them. A
+            # stale cache entry would make ``create_group`` skip a re-created
+            # partition, and the next read would fail with NOGROUP.
             for stream in streams:
                 self._forget_stream_groups(stream)
         return reaped
 
     def _forget_stream_groups(self, stream: str) -> None:
-        """Drop cached consumer-group entries for *stream* (group cache key is
-        ``{stream}:{group}``; the group is the last colon-segment)."""
+        """Drop the cached group keys of *stream*.
+
+        A cached key is ``{stream}:{group}``. The group is the last colon
+        segment.
+        """
         stale = {
             group_key
             for group_key in self._created_groups_set
@@ -1608,7 +1559,6 @@ class RedisBroker(
     def acquire_partition_lease(
         self, lease_key: str, generation_key: str, owner_id: str, ttl_ms: int
     ) -> int | None:
-        """Acquire an unheld lease at a fresh generation, or return ``None``."""
         result = self._lua_acquire_lease(
             keys=[lease_key, generation_key],
             args=[owner_id, ttl_ms],
@@ -1620,7 +1570,6 @@ class RedisBroker(
     def renew_partition_lease(
         self, lease_key: str, fence_token: str, ttl_ms: int
     ) -> bool:
-        """Renew a held lease; ``False`` if the fence token no longer matches."""
         result = self._lua_renew_lease(
             keys=[lease_key], args=[fence_token, ttl_ms], client=self._client
         )
@@ -1628,7 +1577,6 @@ class RedisBroker(
 
     @override
     def release_partition_lease(self, lease_key: str, fence_token: str) -> bool:
-        """Release a held lease; ``False`` if we no longer hold it."""
         result = self._lua_release_lease(
             keys=[lease_key], args=[fence_token], client=self._client
         )
@@ -1645,7 +1593,6 @@ class RedisBroker(
         limit: int,
         new_messages: bool,
     ) -> list[BrokerMessage]:
-        """Fenced XREADGROUP; raises :class:`LeaseLostError` when the lease is lost."""
         self.create_group(stream, consumer_group)
         start_id = NEW_MESSAGES_MARK if new_messages else PENDING_MESSAGES_MARK
         try:
@@ -1656,15 +1603,16 @@ class RedisBroker(
             )
         except redis.ResponseError as e:
             # The fenced-read script returns exactly ``redis.error_reply('FENCED')``
-            # on a lost lease. Match it exactly so a real broker error whose text
-            # merely contains "FENCED" is not laundered into a lost-lease verdict.
+            # on a lost lease. A real broker error whose text contains "FENCED"
+            # then does not count as a lost lease.
             if str(e).strip() == "FENCED":
                 raise LeaseLostError(
                     f"Lease {lease_key} lost while reading {stream}"
                 ) from e
-            # The group can be gone even though our cache thinks it exists — e.g.
-            # the stream was reaped and re-created by another process. Rebuild it
-            # and retry once (mirrors the NOGROUP recovery in ``read_blocking``).
+            # The cache can still list a group that is gone. Another process
+            # may have reaped and re-created the stream. The code
+            # rebuilds the group and retries once, as ``read_blocking`` does on
+            # NOGROUP.
             if "NOGROUP" in str(e):
                 self._forget_stream_groups(stream)
                 self.create_group(stream, consumer_group)
@@ -1686,7 +1634,6 @@ class RedisBroker(
         lease_key: str,
         fence_token: str,
     ) -> bool:
-        """Fenced XACK; raises :class:`LeaseLostError` when the lease is lost."""
         result = self._lua_ack_fenced(
             keys=[lease_key, stream],
             args=[fence_token, consumer_group, message_id],
@@ -1706,13 +1653,13 @@ class RedisBroker(
         min_idle_ms: int,
         limit: int,
     ) -> list[BrokerMessage]:
-        """Reclaim a dead owner's pending entries into *consumer_name* via XAUTOCLAIM.
+        """Reclaim a dead owner's pending entries into *consumer_name* with XAUTOCLAIM.
 
-        A broker error is left to propagate rather than swallowed: reclaim is a
-        correctness precondition for the new owner (an un-reclaimed pending entry
-        would be processed out of order), so the partitioned consumer must see a
-        failure and give up the partition, not mistake a failed reclaim for
-        "nothing to reclaim".
+        A broker error other than a missing group propagates. The new owner
+        needs every pending entry, because an entry left unreclaimed would be
+        processed out of order. The partitioned consumer then releases the
+        partition. A missing group means nothing to reclaim. The method creates
+        the group again and returns the messages claimed so far.
         """
         self.create_group(stream, consumer_group)
         messages: list[BrokerMessage] = []
@@ -1729,10 +1676,7 @@ class RedisBroker(
                     count=limit,
                 )
             except redis.ResponseError as e:
-                # A missing group (e.g. stream reaped and re-created elsewhere)
-                # means there is nothing to reclaim: rebuild the group and return
-                # what we have. Any other broker error propagates — reclaim is a
-                # correctness precondition, not best-effort.
+                # Another process may have reaped and re-created the stream.
                 if "NOGROUP" in str(e):
                     self._forget_stream_groups(stream)
                     self.create_group(stream, consumer_group)
@@ -1745,17 +1689,17 @@ class RedisBroker(
                     message = self._deserialize_message(fields)
                     messages.append(BrokerMessage(redis_id_str, message))
             cursor = self._decode_if_bytes(next_cursor)
-            # A "0-0" cursor means the scan wrapped around — no more pending.
+            # A "0-0" cursor means the scan reached the end of the pending list.
             if cursor == STREAM_ID_START + "-0" or not claimed:
                 break
         return messages
 
     def _parse_fenced_read(self, result: Any) -> list[BrokerMessage]:
-        """Parse the raw XREADGROUP reply returned by the fenced-read Lua script.
+        """Return the messages in the fenced-read script's XREADGROUP reply.
 
-        A Lua reply is nested arrays with flat ``[field, value, ...]`` lists
-        (not the ``{field: value}`` dicts redis-py builds for a native call), so
-        the fields are zipped back into a dict before deserialization.
+        A Lua reply holds each entry's fields as a flat ``[field, value, ...]``
+        list. redis-py builds a ``{field: value}`` dict only for a native call,
+        so this method pairs the fields into a dict itself.
         """
         messages: list[BrokerMessage] = []
         if not result:
@@ -1779,7 +1723,11 @@ class RedisBroker(
 
     @override
     def clear(self) -> None:
-        """Clear the broker's configured Redis database for testing"""
+        """Flush the whole Redis database the broker uses.
+
+        The broker also empties its group and stream caches. A failure is
+        logged and not raised.
+        """
         try:
             self._client.flushdb()
             self._created_groups_set.clear()
@@ -1889,7 +1837,9 @@ def _decode_reply(
     broker: RedisBroker, response: Any, *, skip_empty: bool
 ) -> list[BrokerMessage]:
     """Return the messages of an XREADGROUP reply, in reply order.
-    ``skip_empty`` leaves out entries with no fields."""
+
+    ``skip_empty`` leaves out entries with no fields.
+    """
     messages = []
     for _stream_name, stream_messages in response or []:
         for message_id, fields in stream_messages:
@@ -1909,11 +1859,13 @@ def _retry_read_after_nogroup(
     limit: int,
     block: int | None,
 ) -> list[BrokerMessage]:
-    """Recreate the missing consumer group on ``stream`` and retry the
-    new-message read once. A failed retry is logged and returns no messages."""
-    # Consumer group doesn't exist: invalidate cache and recreate.
-    # Use a single retry to avoid infinite recursion if the group
-    # cannot be created (e.g. stream was flushed while engine runs).
+    """Recreate the consumer group on ``stream`` and retry the new-message read once.
+
+    A failed retry is logged and returns no messages.
+    """
+    # The read retries only once. Without that limit, a group that cannot be
+    # created would make the retries recurse without end. A flush of the stream
+    # while the engine runs is one such case.
     group_key = f"{stream}{CONSUMER_GROUP_SEPARATOR}{consumer_group}"
     broker._created_groups_set.discard(group_key)
     broker.create_group(stream, consumer_group)
@@ -1939,11 +1891,10 @@ def _retry_streams_after_nogroup(
     limit: int,
     block: int | None,
 ) -> dict[str, list[BrokerMessage]]:
-    """Recreate the consumer group on every stream and retry the new-message
-    read once. A failed retry is logged and returns an empty list per stream."""
-    # A group is missing on at least one stream (for example, the
-    # stream was flushed). Invalidate the cache for every stream,
-    # recreate the groups, and retry the new-message read once.
+    """Recreate the consumer group on every stream and retry the new-message read once.
+
+    A failed retry is logged and returns an empty list per stream.
+    """
     for stream in streams:
         group_key = f"{stream}{CONSUMER_GROUP_SEPARATOR}{consumer_group}"
         broker._created_groups_set.discard(group_key)
@@ -1984,7 +1935,6 @@ def _stale_consumer_name(
     if name is None or name == current_consumer_name:
         return None
 
-    # Same class-hostname-pid prefix but different random hex?
     name_last_dash = name.rfind("-")
     if name_last_dash == -1 or name[:name_last_dash] != current_prefix:
         return None
@@ -2003,7 +1953,9 @@ def _delete_consumer(
     broker: RedisBroker, stream: str, group_name: str, name: str
 ) -> bool:
     """Delete consumer ``name`` from the group and return whether it worked.
-    A failure is logged as a warning."""
+
+    A failure is logged as a warning.
+    """
     try:
         # redis-stubs leaves xgroup_delconsumer untyped (stub gap).
         broker._client.xgroup_delconsumer(  # type: ignore[no-untyped-call]
@@ -2016,16 +1968,14 @@ def _delete_consumer(
     return True
 
 
-# Self-registration function for entry point
 def register() -> None:
-    """Register Redis broker with Protean if redis is available."""
+    """Register the Redis broker as ``redis`` when the ``redis`` package is installed."""
     try:
         import redis  # noqa: F401, PLC0415
 
         brokers.register("redis", "protean.adapters.broker.redis.RedisBroker")
         logger.debug("Redis broker registered successfully")
     except ImportError as e:
-        # Redis not available, skip registration
         logger.debug(f"Redis broker not registered: redis package not available ({e})")
 
 

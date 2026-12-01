@@ -36,7 +36,12 @@ def _command_errors() -> Iterator[None]:
 
 
 class AlembicSchemaMigrator:
-    """Keeps one SQLAlchemy provider's schema history in an Alembic folder."""
+    """Schema migrator that keeps one SQLAlchemy provider's history in Alembic.
+
+    Args:
+        directory: The Alembic migrations folder.
+        provider: The provider whose schema the folder tracks.
+    """
 
     def __init__(self, directory: Path, provider: SADatabase) -> None:
         self.directory = directory
@@ -45,8 +50,9 @@ class AlembicSchemaMigrator:
     def init(self, domain_path: str) -> None:
         """Write the migrations folder for ``domain_path`` and this provider.
 
-        Raises ``ConfigurationError`` when the folder exists and is not empty,
-        and leaves it unchanged.
+        Raises:
+            ConfigurationError: The folder exists and is not empty. The folder
+                stays unchanged.
         """
         write_migrations_folder(self.directory, domain_path, self.provider.name)
 
@@ -61,7 +67,7 @@ class AlembicSchemaMigrator:
                 that is not at the latest revision.
         """
         config = self.alembic_config()
-        # The caller reports the file; ``quiet`` stops Alembic reporting it too.
+        # The caller reports the file, so ``quiet`` stops Alembic reporting it.
         config.cmd_opts = Namespace(quiet=True, x=None)
         with _command_errors():
             script = command.revision(config, message=message, autogenerate=True)
@@ -91,10 +97,10 @@ class AlembicSchemaMigrator:
             command.downgrade(self.alembic_config(), revision, sql=sql)
 
     def check(self) -> list[str]:
-        """The differences between the database and the table definitions.
+        """Return the differences between the database and the table definitions.
 
-        Returns one line per difference, as ``add_column order.discount``, or
-        an empty list when they agree. Writes nothing to the database.
+        Each line names one difference, as ``add_column order.discount``. An
+        empty list means they agree. Writes nothing to the database.
 
         Raises:
             ConfigurationError: The database is not at the latest migration,
@@ -134,10 +140,10 @@ class AlembicSchemaMigrator:
         return found
 
     def alembic_config(self) -> Config:
-        """Alembic's configuration for the folder, carrying this provider.
+        """Return Alembic's configuration for the folder, carrying this provider.
 
-        ``run_migrations`` uses the provider it carries instead of loading the
-        domain again from ``alembic.ini``.
+        The ``run_migrations`` function takes the provider from this
+        configuration and does not load the domain again from ``alembic.ini``.
         """
         config = Config(str(self.directory / "alembic.ini"))
         config.attributes[PROVIDER_ATTRIBUTE] = self.provider

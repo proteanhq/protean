@@ -1,3 +1,5 @@
+"""Broker adapter that queues messages in Redis lists."""
+
 import json
 import logging
 import time
@@ -22,15 +24,13 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# Constants
 CONSUMER_GROUP_SEPARATOR = ":"
 
 
 class RedisPubSubBroker(BrokerPort):
-    """Redis as the Message Broker for simple queuing.
+    """Broker adapter that queues messages in Redis lists.
 
-    This broker supports basic publish/subscribe with consumer groups
-    but does not support ack/nack or advanced message processing.
+    It supports publish and read with consumer groups, and has no ack or nack.
     """
 
     broker_type = "redis_pubsub"
@@ -38,24 +38,21 @@ class RedisPubSubBroker(BrokerPort):
     def __init__(self, name: str, domain: "Domain", config: Mapping[str, Any]) -> None:
         self.name = name
         self.domain = domain
-        # A copy: the broker never writes to the configuration it was given.
+        # The broker keeps its own copy and never writes to the caller's mapping.
         self.config: Mapping[str, Any] = dict(config)
 
         self.redis_instance = redis.Redis.from_url(str(self.config["URI"]))
 
-        # Simple storage for consumer groups
         self._consumer_groups: dict[str, dict[str, Any]] = {}
 
     @property
     @override
     def capabilities(self) -> BrokerCapabilities:
-        """Redis PubSub provides simple queuing with manual consumer groups."""
         return BrokerCapabilities.SIMPLE_QUEUING
 
     @override
     def publish(self, stream: str, message: dict[str, Any]) -> str:
-        """Publish a message to Redis list"""
-        # Always generate a new identifier
+        """Append ``message`` to the Redis list ``stream`` under a new UUID4."""
         identifier = str(uuid.uuid4())
 
         message_tuple = (identifier, message)
@@ -87,8 +84,8 @@ class RedisPubSubBroker(BrokerPort):
     ) -> list[BrokerMessage]:
         """Read up to ``limit`` messages the group has not received yet.
 
-        The broker keeps one read position per group and never redelivers, so
-        ``new_messages`` makes no difference here.
+        The broker keeps one read position per group and does not redeliver, so
+        ``new_messages`` has no effect.
         """
         self.create_group(stream, consumer_group)
 
@@ -104,7 +101,7 @@ class RedisPubSubBroker(BrokerPort):
 
     @override
     def ack(self, stream: str, message_id: str, consumer_group: str) -> bool:
-        """Acknowledge - not supported in simple queuing"""
+        """Log a warning and return ``False``, because this broker has no ack."""
         logger.warning(
             f"ACK not supported by {self.__class__.__name__} - message {message_id} cannot be acknowledged"
         )
@@ -112,7 +109,7 @@ class RedisPubSubBroker(BrokerPort):
 
     @override
     def nack(self, stream: str, message_id: str, consumer_group: str) -> bool:
-        """Negative acknowledge - not supported in simple queuing"""
+        """Log a warning and return ``False``, because this broker has no nack."""
         logger.warning(
             f"NACK not supported by {self.__class__.__name__} - message {message_id} cannot be nacked"
         )
@@ -120,7 +117,6 @@ class RedisPubSubBroker(BrokerPort):
 
     @override
     def create_group(self, stream: str, consumer_group: str) -> None:
-        """Create ``consumer_group`` on ``stream`` if it does not exist."""
         group_key = f"{stream}{CONSUMER_GROUP_SEPARATOR}{consumer_group}"
         if group_key not in self._consumer_groups:
             self._consumer_groups[group_key] = {
@@ -155,7 +151,6 @@ class RedisPubSubBroker(BrokerPort):
 
     @override
     def ping(self) -> bool:
-        """Test basic connectivity to Redis broker"""
         try:
             return self.redis_instance.ping()
         # ping() raises a plain ValueError for a malformed reply.
@@ -165,11 +160,7 @@ class RedisPubSubBroker(BrokerPort):
 
     @override
     def health(self) -> BrokerHealth:
-        """Return message counts, consumer groups and Redis server statistics.
-
-        A failure while reading the statistics is reported as unhealthy and
-        not raised.
-        """
+        """Return message counts, consumer groups and Redis server statistics."""
         try:
             redis_info = self.redis_instance.info()
 
@@ -182,7 +173,6 @@ class RedisPubSubBroker(BrokerPort):
             }
             healthy = True
 
-            # Calculate hit rate
             hits = details["keyspace_hits"]
             misses = details["keyspace_misses"]
             if hits + misses > 0:
@@ -190,7 +180,6 @@ class RedisPubSubBroker(BrokerPort):
             else:
                 details["hit_rate"] = 0.0
 
-            # Check for potential health issues
             if redis_info.get("loading", 0) == 1:
                 healthy = False
                 details["warning"] = "Redis is loading data from disk"
@@ -199,7 +188,6 @@ class RedisPubSubBroker(BrokerPort):
                 healthy = False
                 details["warning"] = "Redis has rejected connections"
 
-            # Add configuration details
             details["configuration"] = {
                 "broker_type": "redis_pubsub",
                 "native_consumer_groups": False,
@@ -235,7 +223,7 @@ class RedisPubSubBroker(BrokerPort):
             )
 
     def _calculate_message_counts(self) -> dict[str, int]:
-        """Calculate message counts across all streams"""
+        """Count the messages in the streams that have a consumer group."""
         try:
             streams: set[str] = set()
             for group_key in self._consumer_groups:
@@ -245,8 +233,8 @@ class RedisPubSubBroker(BrokerPort):
 
             total_messages = 0
             for stream in streams:
-                # TYPE answers "none" for a missing key; skip anything not a list.
-                # redis-stubs leaves type untyped (stub gap).
+                # TYPE answers "none" for a missing key, and LLEN fails on a key
+                # that is not a list. redis-stubs leaves `type` untyped.
                 key_type = self.redis_instance.type(stream)  # type: ignore[no-untyped-call]
                 if key_type not in (b"list", "list"):
                     continue
@@ -260,7 +248,6 @@ class RedisPubSubBroker(BrokerPort):
 
     @override
     def reconnect(self) -> bool:
-        """Check the connection to Redis and reconnect if it is broken."""
         max_attempts = 3
 
         for attempt in range(max_attempts):
@@ -275,13 +262,12 @@ class RedisPubSubBroker(BrokerPort):
             except (redis.RedisError, OSError, ValueError) as e:
                 logger.debug(f"Redis connection attempt {attempt + 1} failed: {e}")
 
-            # Connection failed, try to reconnect
             if attempt < max_attempts - 1:
                 try:
                     logger.info(
                         f"Redis connection failed, attempting to reconnect (attempt {attempt + 1}/{max_attempts})..."
                     )
-                    # from_url() does not connect; it raises ValueError for a bad URI.
+                    # from_url() does not connect. It raises ValueError for a bad URI.
                     self.redis_instance = redis.Redis.from_url(str(self.config["URI"]))
                 except ValueError as reconnect_error:
                     logger.error(
@@ -293,12 +279,11 @@ class RedisPubSubBroker(BrokerPort):
 
     @override
     def get_connection(self) -> "redis.Redis[Any]":
-        """Return the Redis client."""
         return self.redis_instance
 
     @override
     def clear(self) -> None:
-        """Clear the broker's configured Redis database for testing"""
+        """Run ``FLUSHDB`` on the broker's Redis database, removing other data too."""
         try:
             self.redis_instance.flushdb()
             self._consumer_groups.clear()
@@ -306,9 +291,11 @@ class RedisPubSubBroker(BrokerPort):
             logger.exception("broker.redis_pubsub.data_reset_failed")
 
 
-# Self-registration function for entry point
 def register() -> None:
-    """Register Redis PubSub broker with Protean if redis is available."""
+    """Register the broker as ``redis_pubsub`` when ``redis`` is installed.
+
+    The package entry point calls this function.
+    """
     try:
         import redis  # noqa: F401, PLC0415
 
@@ -317,7 +304,6 @@ def register() -> None:
         )
         logger.debug("Redis PubSub broker registered successfully")
     except ImportError as e:
-        # Redis not available, skip registration
         logger.debug(
             f"Redis PubSub broker not registered: redis package not available ({e})"
         )

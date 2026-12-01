@@ -1,28 +1,4 @@
-"""CLI commands for managing dead letter queues.
-
-Provides commands for listing, inspecting, replaying, and purging
-messages that failed processing and were moved to DLQ streams.
-
-Usage::
-
-    # List all DLQ messages
-    protean dlq list --domain=my_domain
-
-    # List DLQ messages for a specific subscription
-    protean dlq list --subscription=order --domain=my_domain
-
-    # Inspect a specific DLQ message
-    protean dlq inspect <dlq_id> --domain=my_domain
-
-    # Replay a single message
-    protean dlq replay <dlq_id> --subscription=order --domain=my_domain
-
-    # Replay all messages for a subscription
-    protean dlq replay-all --subscription=order --domain=my_domain
-
-    # Purge all DLQ messages for a subscription
-    protean dlq purge --subscription=order --domain=my_domain
-"""
+"""The ``protean dlq`` commands, which list, inspect, replay and purge DLQ messages."""
 
 from __future__ import annotations
 
@@ -50,13 +26,11 @@ def callback() -> None:
     """Manage dead letter queues."""
 
 
-# ---------------------------------------------------------------------------
-# Shared helpers
-# ---------------------------------------------------------------------------
-
-
 def _get_broker(domain: Domain) -> Broker:
-    """Retrieve the default broker from the domain."""
+    """Return the domain's default broker.
+
+    Aborts the command when there is none or it has no dead-letter queues.
+    """
     broker = domain.brokers.get("default")
     if broker is None:
         print("Error: No default broker configured in domain.")
@@ -68,9 +42,11 @@ def _get_broker(domain: Domain) -> Broker:
 
 
 def _resolve_dlq_streams(domain: Domain, subscription: str | None) -> list[str]:
-    """Resolve DLQ stream names, optionally filtered by subscription."""
+    """Return the DLQ streams of ``subscription``, or of every subscription.
+
+    Aborts the command when no subscription has that stream category.
+    """
     if subscription:
-        # Map subscription name to DLQ stream(s)
         infos = discover_subscriptions(domain)
         streams = []
         for info in infos:
@@ -86,23 +62,16 @@ def _resolve_dlq_streams(domain: Domain, subscription: str | None) -> list[str]:
 
 
 def _resolve_target_stream(subscription: str) -> str:
-    """Derive the target stream name from a subscription (stream category)."""
     return subscription
 
 
 def _format_time(raw: str | None) -> str:
-    """Format an ISO timestamp for display."""
     if not raw:
         return "-"
     try:
         return datetime.fromisoformat(raw).strftime("%Y-%m-%d %H:%M:%S")
     except (ValueError, TypeError):
         return raw
-
-
-# ---------------------------------------------------------------------------
-# Commands
-# ---------------------------------------------------------------------------
 
 
 @app.command(name="list")
@@ -192,7 +161,6 @@ def inspect(
         print(f"[bold]Failed At:[/bold]       {_format_time(entry.failed_at)}")
         print(f"[bold]Retry Count:[/bold]     {entry.retry_count}")
         print("\n[bold]Payload:[/bold]")
-        # Strip DLQ metadata from display payload for clarity
         display_payload = {
             k: v for k, v in entry.payload.items() if k != "_dlq_metadata"
         }

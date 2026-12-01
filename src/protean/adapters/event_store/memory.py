@@ -1,3 +1,5 @@
+"""Event store adapter that keeps its messages in process memory."""
+
 import copy
 import threading
 from collections.abc import Iterable, Iterator, Mapping
@@ -196,16 +198,16 @@ class MemoryEventStore(EventStorePort):
 
     @override
     def get_connection(self) -> list[RawMessage]:
-        """Return the live list of stored rows, in global-position order.
+        """Return the store's own list of rows, in global-position order.
 
-        A change to the list or to a row in it changes the store. Test seeding
-        use only; the per-stream index does not see rows appended here.
+        Changing the list or a row in it changes the store. Use it only to seed
+        test data. Stream reads skip a row appended to the list, because only
+        ``write_message`` updates the per-stream index.
         """
         return self._messages
 
     @override
     def clear(self) -> None:
-        """Delete every message. Test-harness use only."""
         with self._lock:
             self._messages.clear()
             self._streams.clear()

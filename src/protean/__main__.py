@@ -1,13 +1,4 @@
-"""
-Entrypoint module, in case you use `python -mprotean`.
-
-
-Why does this file exist, and why __main__? For more info, read:
-
-- https://www.python.org/dev/peps/pep-0338/
-- https://docs.python.org/2/using/cmdline.html#cmdoption-m
-- https://docs.python.org/3/using/cmdline.html#cmdoption-m
-"""
+"""Run the ``protean`` CLI with ``python -m protean``."""
 
 from protean.cli import app
 

@@ -1,4 +1,4 @@
-"""Package for Concrete Implementations of Protean repositories"""
+"""The registry of a domain's database providers and the repositories they serve."""
 
 import collections.abc
 import logging
@@ -94,6 +94,8 @@ def _accepted_database_types(element_cls: type[Any], known: set[str]) -> str:
 
 
 class Databases(collections.abc.MutableMapping[str, BaseDatabase]):
+    """The domain's database providers, keyed by provider name."""
+
     def __init__(self, domain: "Domain") -> None:
         self.domain = domain
         self._databases: dict[str, BaseDatabase] | None = None
@@ -101,11 +103,10 @@ class Databases(collections.abc.MutableMapping[str, BaseDatabase]):
         # the providers reads it to skip its own connection checks.
         self._connect = True
 
-        # Recognized Repositories are memoized within providers
-        # for subsequent calls. The outer key is the aggregate's fully
-        # qualified name, such as 'app.User'. The inner key is a database
-        # type, such as 'postgresql', or 'ALL' for a repository that serves
-        # every database.
+        # Repositories are cached here after the first lookup. The outer key is
+        # the aggregate's fully qualified name, such as 'app.User'. The inner
+        # key is a database type, such as 'postgresql', or 'ALL' for a
+        # repository that serves every database.
         self._repositories: dict[str, dict[str, type[BaseRepository]]] = defaultdict(
             dict
         )
@@ -149,13 +150,11 @@ class Databases(collections.abc.MutableMapping[str, BaseDatabase]):
     def _register_repository(
         self, part_of: type["OptionsMixin"], repository_cls: type[BaseRepository]
     ) -> None:
-        # When explicitly provided, `database_type` names the database type in
-        # use and locks the repository to it: a repository registered with
-        # `@domain.repository(part_of=Post, database_type="postgresql")` is used
-        # only when the provider is PostgreSQL.
-        #
-        # In the absence of an explicit database type, the repository is
-        # associated with "ALL" and is used for all databases.
+        # An explicit ``database_type`` locks the repository to that database
+        # type. A repository registered with
+        # ``@domain.repository(part_of=Post, database_type="postgresql")``
+        # serves only a PostgreSQL provider. Without an explicit type, the
+        # repository is filed under "ALL" and serves every database.
         database = repository_cls.meta_.database_type
 
         aggregate_name = _fully_qualified_name(part_of)
@@ -173,12 +172,9 @@ class Databases(collections.abc.MutableMapping[str, BaseDatabase]):
             logger.debug("All providers closed")
 
     def _initialize(self, connect: bool = True) -> None:
-        """Read config file and initialize providers.
-
-        Each provider is checked with ``ping`` unless ``connect`` is False.
-        """
-        # Close existing providers before re-initializing to prevent
-        # connection leaks (e.g., when domain.init() is called again).
+        """Build the providers from the domain's ``databases`` config."""
+        # A second ``domain.init()`` would otherwise leak the connections of the
+        # existing providers.
         self.close()
         self._connect = connect
 
@@ -194,7 +190,6 @@ class Databases(collections.abc.MutableMapping[str, BaseDatabase]):
                 provider_cls = database_registry.get(provider_type)
                 provider = provider_cls(provider_name, self.domain, config)
 
-                # Initialize a connection to check if everything is ok
                 if connect and not provider.ping():
                     raise ConfigurationError(
                         "Could not connect to database at "
@@ -208,17 +203,17 @@ class Databases(collections.abc.MutableMapping[str, BaseDatabase]):
     def validate_identity_capacity(self) -> None:
         """Refuse an identity a SQL provider cannot store.
 
-        Runs ``_refuse_unstorable_identity`` for every aggregate, entity and
-        projection whose provider is a SQLAlchemy provider. Models are built
-        lazily, so this makes ``Domain.init()`` report the problem before the
-        first repository call does.
+        Checks every aggregate, entity and projection whose provider is a
+        SQLAlchemy provider. Models are built lazily, so without this check the
+        first repository call would report the problem. ``Domain.init()`` runs
+        the check to report it earlier.
 
         Raises:
             ConfigurationError: An element on a SQLAlchemy provider would get
                 an identity its column cannot hold.
         """
         try:
-            # SQLAlchemy is an optional extra; without it no SQL provider exists.
+            # SQLAlchemy is an optional extra. Without it, no SQL provider exists.
             from protean.adapters.database.sqlalchemy import (  # noqa: PLC0415
                 SADatabase,
                 _refuse_unstorable_identity,
@@ -277,7 +272,11 @@ class Databases(collections.abc.MutableMapping[str, BaseDatabase]):
                 )
 
     def get_connection(self, provider_name: str = "default") -> Any:
-        """Fetch connection from Provider"""
+        """Return a connection from the provider named ``provider_name``.
+
+        Raises:
+            ConfigurationError: No provider is configured with that name.
+        """
         if self._databases is None:
             self._initialize()
 
@@ -292,7 +291,16 @@ class Databases(collections.abc.MutableMapping[str, BaseDatabase]):
         return self._databases[provider_name].get_connection()
 
     def repository_for(self, part_of: type["OptionsMixin"]) -> BaseRepository:
-        """Retrieve a Repository registered for the Aggregate"""
+        """Return a repository for ``part_of`` on its configured provider.
+
+        A repository registered for the provider's database type comes first.
+        Otherwise the repository registered for ``ALL`` serves. When no
+        repository serves ``ALL``, the first lookup builds a generic one.
+
+        Raises:
+            ConfigurationError: The provider that ``part_of`` names is not
+                configured.
+        """
         if self._databases is None:
             self._initialize()
 
@@ -310,25 +318,16 @@ class Databases(collections.abc.MutableMapping[str, BaseDatabase]):
 
         aggregate_name = _fully_qualified_name(part_of)
 
-        # One-time repository registration process for Aggregates
-        #
-        # We first cycle through repositories registered with the domain
-        # and cache them within providers. We also construct a generic
-        # repository dynamically that would work with the other providers.
         if aggregate_name not in self._repositories:
-            # First, register all explicitly-defined repositories
             for repository in self.domain.registry.repositories.values():
                 if repository.cls.meta_.part_of.__name__ == part_of.__name__:
                     self._register_repository(part_of, repository.cls)
 
-            # Next, check if a generic repository has been registered, otherwise construct
             if "ALL" not in self._repositories[aggregate_name]:
                 self._register_repository(part_of, self._construct_repository(part_of))
 
-        # If the aggregate is tied to a database, return the database-specific repository
         if database in self._repositories[aggregate_name]:
             repository_cls = self._repositories[aggregate_name][database]
-        # Else return the generic repository
         else:
             repository_cls = self._repositories[aggregate_name]["ALL"]
 

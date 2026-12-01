@@ -1,34 +1,4 @@
-"""CLI commands for Protean's developer-experience (``dx``) integration.
-
-``protean dx`` writes the agent-facing files that make a coding agent correct
-and productive with the installed framework version. The canonical set:
-``AGENTS.md`` (the canonical, cross-agent instructions), a one-line ``CLAUDE.md``
-bridge, and a ``.mcp.json`` registration that points a client at Protean's MCP
-server. The per-editor set: Cursor's ``.cursor/rules/protean.mdc`` rule file,
-Copilot's ``.github/copilot-instructions.md``, and opencode's ``opencode.json``
-config. Writes go through the idempotent managed-file writer
-(:mod:`protean.dx.managed_files`), so the framework owns a marked block (for
-``.mcp.json`` and ``opencode.json``, its own key-path; for the Cursor rule file,
-the whole file) and the user owns everything around it.
-
-Verbs::
-
-    protean dx install     # write the files (create or refresh the block)
-    protean dx refresh     # re-render what is installed, to that version
-    protean dx diff        # show what install would change; write nothing
-    protean dx check       # exit non-zero when a target has drifted; write nothing
-    protean dx build-plugin  # render the packaged skills into the plugin tree
-
-Both writing verbs are the same idempotent apply, and both leave the user's own
-edits alone; they differ in scope. ``install`` writes every target, so it is the
-verb that opts a project into ``.mcp.json`` and the per-editor files. ``refresh``
-writes the required baseline plus the optional targets already installed, so
-re-rendering after an upgrade never adds a file the user did not choose. ``check``
-is the CI gate and verifies the same scope ``refresh`` writes. ``diff`` is the
-read-only preview of every target. ``build-plugin`` renders the committed Claude
-Code plugin tree from the packaged skills; its ``--check`` is the drift guard for
-that tree (:mod:`protean.dx.plugin`).
-"""
+"""The ``protean dx`` commands for a project's agent files and the Claude Code plugin tree."""
 
 from __future__ import annotations
 
@@ -63,16 +33,18 @@ def callback() -> None:
 def install(path: Annotated[str, _PATH_OPTION] = ".") -> None:
     """Write the canonical files and the per-editor files.
 
-    The canonical set (AGENTS.md, the CLAUDE.md bridge, the .mcp.json
-    registration) and the per-editor set (the Cursor rule file, the Copilot
-    instructions, the opencode config). Creates a missing file and refreshes the
-    framework's managed region in an existing one, idempotently. An existing
-    ``.mcp.json`` or ``opencode.json`` keeps the user's other servers. A region
-    the user edited by hand is reported as a conflict and left untouched; the
-    command then exits non-zero.
+    The canonical files are AGENTS.md, the CLAUDE.md bridge and the .mcp.json
+    registration. The per-editor files are the Cursor rule file, the Copilot
+    instructions and the opencode config. The command creates a missing file
+    and refreshes Protean's managed region in an existing one, so a second run
+    is safe. Protean owns a marked block in each Markdown file, a key path in
+    ``.mcp.json`` and ``opencode.json``, and the whole Cursor rule file. An
+    existing ``.mcp.json`` or ``opencode.json`` keeps the user's other servers.
+    A region the user edited by hand is reported as a conflict and left as it
+    is. The command then exits non-zero.
 
-    ``install`` writes every target, so it is the verb that opts a project into
-    the optional files. ``refresh`` re-renders only what the project already has.
+    Run it to add ``.mcp.json`` and the per-editor files to a project.
+    ``refresh`` re-renders only the files the project already has.
     """
     _apply(path)
 
@@ -81,13 +53,11 @@ def install(path: Annotated[str, _PATH_OPTION] = ".") -> None:
 def refresh(path: Annotated[str, _PATH_OPTION] = ".") -> None:
     """Re-render the managed blocks to the installed framework version.
 
-    Run it after upgrading Protean to bring a project's managed regions up to the
-    new version. The same idempotent apply as ``install``, scoped to what the
-    project already has: the required baseline (AGENTS.md and the CLAUDE.md
-    bridge) plus every optional target present on disk or recorded in
-    ``.protean/dx-state.json``. So refreshing a project scaffolded by ``protean
-    new``, which carries only the baseline, does not create ``.mcp.json`` or the
-    per-editor files; ``install`` is the verb that adds those.
+    Run it after upgrading Protean. It makes the same writes as ``install`` to
+    the files the project already has: AGENTS.md, the CLAUDE.md bridge, and
+    each optional file on disk or recorded in ``.protean/dx-state.json``. A
+    project that ``protean new`` created has only AGENTS.md and the bridge. A
+    refresh of it adds no ``.mcp.json`` and no per-editor file.
     """
     _apply(path, only_installed_optional=True)
 
@@ -100,16 +70,14 @@ def diff(path: Annotated[str, _PATH_OPTION] = ".") -> None:
 
 @app.command()
 def check(path: Annotated[str, _PATH_OPTION] = ".") -> None:
-    """Exit non-zero when a target has drifted from the installed version.
+    """Exit non-zero when a file has drifted from the installed version.
 
-    Writes nothing. Verifies the same scope ``refresh`` writes: the required
-    baseline (AGENTS.md and the CLAUDE.md bridge) plus every optional target
-    already installed (``.mcp.json`` and the per-editor files, each verified only
-    once it is present on disk or recorded in ``.protean/dx-state.json``). A
-    verified target is drifted when it is missing, its managed region is stale, or
-    the user edited inside it (a conflict). An optional file the user never chose
-    is not counted. Wire this into CI to fail
-    when a project's agent files fall out of step with the framework.
+    The command writes nothing. It checks the files ``refresh`` writes:
+    AGENTS.md, the CLAUDE.md bridge, and each optional file on disk or recorded
+    in ``.protean/dx-state.json``. A file has drifted when it is missing, its
+    managed region is stale, or the user edited inside the region. Run it in CI
+    to fail a build when a project's agent files no longer match the installed
+    framework version.
     """
     _check(path)
 
@@ -137,12 +105,12 @@ def build_plugin(
 ) -> None:
     """Render the packaged skills into the Claude Code plugin tree.
 
-    Writes ``.claude-plugin/marketplace.json`` and the ``plugins/protean/`` tree
-    from the packaged pack, stamped to the installed framework version. ``--check``
-    is the drift guard: it re-renders in memory, compares byte-exact against the
-    committed tree, writes nothing, and exits ``1`` on any drift. The bare verb
-    (re)writes the tree so it matches the render exactly, pruning any file a
-    removed skill left behind.
+    The command writes ``.claude-plugin/marketplace.json`` and the
+    ``plugins/protean/`` tree, stamped with the installed framework version. It
+    rewrites the tree to match the render. It also deletes each file that a
+    removed skill left behind. With ``--check``, it renders in memory and compares the
+    result byte for byte with the committed tree. It then writes nothing, and
+    exits ``1`` on any drift.
     """
     if check:
         _check_plugin(output)
@@ -163,7 +131,7 @@ def _plugin_version() -> str:
 
 
 def _write_plugin_tree(output: str) -> None:
-    """Write the plugin tree under *output*; exit ``2`` when the target is unusable."""
+    """Write the plugin tree under ``output``, or exit ``2`` when the write fails."""
     from protean.dx.plugin import write_plugin  # noqa: PLC0415
 
     root = _project_root(output)
@@ -199,13 +167,12 @@ def _check_plugin(output: str) -> None:
 
 
 def _project_root(path: str) -> Path:
-    """Return *path* as the project root, or exit ``2`` unless it is a directory.
+    """Return ``path`` as the project root, or exit ``2`` when it is not a directory.
 
-    Anything that is not an existing directory (a regular file, or a missing or
-    mistyped path) would otherwise make every target read as absent, so the verbs
-    would disagree (``diff`` exits ``0``, ``check`` ``1``, ``install`` ``2`` when
-    ``apply_plan`` later fails). Reject it up front so all verbs answer the same
-    environment error, and a typo never silently writes into the wrong place.
+    Every command refuses such a path with the same error. A mistyped path
+    never receives a write. Without the check, each target would read as
+    absent. ``diff`` would then exit ``0``, ``check`` ``1`` and ``install``
+    ``2``.
     """
     root = Path(path)
     if not root.is_dir():
@@ -217,23 +184,20 @@ def _project_root(path: str) -> Path:
 def _render_managed_files() -> tuple[ManagedFile, ...]:
     """Build the managed files for the installed version, or exit ``2`` on failure.
 
-    Rendering reads the packaged pack and the diagnostics registry. A stripped or
-    unreadable pack (a zip-imported wheel with the data removed) fails here,
-    before any target is touched. Surface it as the same environment error
-    (exit ``2``, a clean line) a bad target gets, so a broken pack never escapes
-    as a raw traceback misclassified as exit ``1``.
+    A stripped or unreadable pack, such as a zip-imported wheel with the data
+    removed, fails here, before any write to a target.
     """
-    # Lazy imports keep `protean --help` from pulling in the dx substrate and the
-    # diagnostics registry on every CLI invocation.
+    # Importing here keeps ``protean --help`` from loading the dx package and
+    # the diagnostics registry.
     from protean.dx.pack import PACK_VERSION  # noqa: PLC0415
     from protean.dx.renderers import managed_files  # noqa: PLC0415
 
-    # Any render failure (an unreadable pack, a registry error, a body that fails
-    # ManagedBlock validation) is an environment error, so catch broadly and
-    # surface one clean line and exit 2 rather than a raw traceback.
+    # Every render failure is an environment error, such as an unreadable pack,
+    # a registry error or a body that fails ``ManagedBlock`` validation. Each one
+    # exits ``2`` with one line in place of a traceback.
     try:
         return managed_files(PACK_VERSION)
-    except Exception as exc:  # a broken pack exits 2 with one clean line
+    except Exception as exc:
         print(f"[red]error[/red] could not render the dx files: {escape(str(exc))}")
         raise typer.Exit(code=EXIT_USAGE) from exc
 
@@ -241,13 +205,10 @@ def _render_managed_files() -> tuple[ManagedFile, ...]:
 def _recorded_targets(root: Path) -> frozenset[str] | None:
     """Return the targets ``.protean/dx-state.json`` records, or ``None`` on error.
 
-    The scope both ``refresh`` and ``check`` work out reads the state file. A
-    corrupt or unreadable one is the same environment error (exit ``2``) the
-    per-file paths raise via their own ``load_state``. Report it once here and let
-    the caller stop. If it were swallowed, every optional target would read as
-    not-installed and be skipped without warning. ``load_state`` keeps a
-    ``ValueError`` contract for a corrupt or unreadable file and raises
-    ``ManagedFileError`` for a symlinked state path.
+    A corrupt or unreadable state file, or a symlinked state path, prints one
+    error line, and the caller then exits ``2``. Without this check, every
+    optional target would read as not installed and be skipped without a
+    warning.
     """
     from protean.dx import ManagedFileError, load_state  # noqa: PLC0415
 
@@ -259,14 +220,12 @@ def _recorded_targets(root: Path) -> frozenset[str] | None:
 
 
 def _in_scope(target: str, status: ApplyStatus, recorded: frozenset[str]) -> bool:
-    """Say whether *target* is in the installed scope ``refresh`` and ``check`` use.
+    """Return whether ``target`` is in the scope that ``refresh`` and ``check`` use.
 
-    In scope: the required baseline
-    (:data:`~protean.dx.renderers.REQUIRED_TARGETS`), and any optional target
-    already installed, meaning present on disk (*status* is anything but
-    ``CREATE``) or recorded in ``.protean/dx-state.json``. Out of scope: an
-    optional target the user never chose, so ``check`` does not count it as drift
-    and ``refresh`` does not write it. ``install`` is the verb that opts in.
+    The scope holds each target in :data:`~protean.dx.renderers.REQUIRED_TARGETS`
+    and each optional target already installed. An optional target is installed
+    when it is on disk or recorded in ``.protean/dx-state.json``. A target on
+    disk has a ``status`` other than ``CREATE``.
     """
     from protean.dx import ApplyStatus  # noqa: PLC0415
     from protean.dx.renderers import REQUIRED_TARGETS  # noqa: PLC0415
@@ -277,19 +236,15 @@ def _in_scope(target: str, status: ApplyStatus, recorded: frozenset[str]) -> boo
 
 
 def _apply(path: str, *, only_installed_optional: bool = False) -> None:
-    """Apply every managed file under *path*, reporting each target's outcome.
+    """Apply every managed file under ``path`` and print each target's outcome.
 
-    A conflict on one file is reported and the remaining files are still applied,
-    so a partial install completes what it safely can. Exits ``2`` when a target
-    is refused (unreadable or malformed, a refused symlink or out-of-root path,
-    or a corrupt state file) or the pack cannot render, ``1`` when any block
-    conflicts, ``0`` otherwise.
+    A conflict on one file does not stop the writes to the others. Exits ``2``
+    when the pack cannot render, the state file is corrupt, or a target is
+    refused. A refused target is unreadable, malformed, a symlink or outside
+    the root. Exits ``1`` when any block conflicts.
 
-    With *only_installed_optional*, write the required baseline plus only those
-    optional targets already installed, the same scope ``check`` verifies (see
-    :func:`_in_scope`). This is what ``refresh`` passes, so re-rendering a
-    baseline-only project to a new version does not opt it into ``.mcp.json`` and
-    every editor file. ``install`` leaves the flag off and writes every target.
+    ``refresh`` sets ``only_installed_optional``. The call then writes only the
+    scope that :func:`_in_scope` defines. ``install`` writes every target.
     """
     root = _project_root(path)
     had_conflict = False
@@ -332,11 +287,10 @@ def _apply_one(
     )
 
     if only_installed_optional:
-        # Decide scope from the same reader ``check`` uses, so ``refresh``
-        # writes exactly the set ``check`` verifies. ``diff_managed_file``
-        # runs the path checks and reports ``CREATE`` only for a target that
-        # is genuinely absent; a refused target is reported here instead of
-        # being skipped as uninstalled.
+        # ``check`` also reads the scope from ``diff_managed_file``. ``refresh``
+        # then writes the set that ``check`` verifies. ``diff_managed_file``
+        # raises for a refused target, and the error prints here. A refused
+        # target is never skipped as not installed.
         try:
             pending = diff_managed_file(root, managed_file)
         except ManagedFileError as exc:
@@ -399,12 +353,10 @@ def _scan(
         recorded = scoped
 
     for managed_file in _render_managed_files():
-        # Diff first, scope after. ``diff_managed_file`` is the one reader of the
-        # target: it runs the path checks (outside the root, a symlink anywhere on
-        # the way) and reports ``CREATE`` only for a target that is genuinely
-        # absent. Deciding scope from its result instead of a separate presence
-        # probe keeps ``check`` from stepping around those checks, and keeps the
-        # filesystem errors inside this one boundary.
+        # ``diff_managed_file`` runs the path checks, such as a path outside the
+        # root or a symlink in the path. It reports ``CREATE`` only for an
+        # absent target. ``check`` reads the scope from its result, so ``check``
+        # runs those path checks for every target.
         try:
             result = diff_managed_file(root, managed_file)
         except ManagedFileError as exc:
@@ -414,8 +366,6 @@ def _scan(
         if only_installed_optional and not _in_scope(
             managed_file.target, result.status, recorded
         ):
-            # An optional target the user never chose: absent on disk and not
-            # recorded in the state file. Not drift, so leave it out of the report.
             continue
         if result.status is not ApplyStatus.NO_CHANGE:
             drifted = True
@@ -433,8 +383,8 @@ def _print_pending(
     if show_diff:
         body = _unified_diff(root, result)
         if body:
-            # Print the diff plain: it is content, not a status line, and a
-            # stray bracket in it must not be read as rich markup.
+            # ``typer.echo`` skips rich markup, so a bracket in the diff prints
+            # as text.
             typer.echo(body)
 
 
@@ -465,12 +415,11 @@ def _unified_diff(root: Path, result: ApplyResult) -> str:
 
 
 def _diff(path: str) -> None:
-    """Print what applying each managed file would do, with a unified diff of the
-    pending change; mutate nothing.
+    """Print what applying each managed file would do, with a unified diff.
 
-    Exits ``2`` when a target is refused or the pack cannot render, ``0``
-    otherwise, including when there are pending changes: ``diff`` is a read-only
-    preview, so pending changes are the report, not a failure.
+    Writes nothing. Exits ``2`` when a target is refused or the pack cannot
+    render. The command exits ``0`` when changes are pending, because the
+    changes are the report.
     """
     had_error, _, _ = _scan(path, show_diff=True)
     if had_error:
@@ -489,11 +438,9 @@ def _check(path: str) -> None:
     if had_error:
         raise typer.Exit(code=EXIT_USAGE)
     if drifted:
-        # ``refresh`` is the fix: it writes exactly the scope ``check`` verifies,
-        # so it never adds an optional file the project does not have. A conflict
-        # is not fixed by re-applying at all: the writer refuses a hand-edited
-        # block. Point the user at resolving it first, so the next step is
-        # actionable for every drift type.
+        # ``refresh`` writes the scope that ``check`` verifies. It fixes drift
+        # and adds no file. It refuses a hand-edited block. The user resolves a
+        # conflict first.
         if had_conflict:
             print(
                 "[yellow]Drift detected.[/yellow] Resolve the conflicts above, then "
@@ -509,19 +456,10 @@ def _check(path: str) -> None:
 
 
 def _error_line(target: str, exc: Exception) -> str:
-    """Render one target's line for a filesystem error on apply/diff/check."""
     return f"[red]error[/red] {escape(target)}: {escape(str(exc))}"
 
 
 def _managed_region(managed_file: ManagedFile) -> str:
-    """Name the region *managed_file*'s merge mode owns, for a diagnostic line.
-
-    A managed-block target owns a marked block, named by its block id. A
-    whole-file target owns the whole file. A managed-JSON-keys target has no block
-    at all: it owns a key-path, so name the full path (``mcpServers.protean``)
-    instead of pointing the user at a Markdown region that does not exist in the
-    file.
-    """
     from protean.dx import ManagedBlock, ManagedWholeFile  # noqa: PLC0415
 
     if isinstance(managed_file, ManagedBlock):
@@ -536,11 +474,11 @@ def _managed_region(managed_file: ManagedFile) -> str:
 
 
 def _outside_region(managed_file: ManagedFile) -> str:
-    """Name where an edit outside the managed region sits, per merge mode.
+    """Return where an edit outside the managed region sits, by merge mode.
 
-    A whole-file target has no region outside itself. It reports outside drift
-    only when its state row records a file hash that differs from its slice hash,
-    and then the label names the file.
+    A whole-file target has no region outside itself. It reports an outside
+    edit only when its state row holds a file hash that differs from its slice
+    hash. The label then names the file.
     """
     from protean.dx import ManagedBlock, ManagedWholeFile  # noqa: PLC0415
 
@@ -592,11 +530,7 @@ def _pending_line(result: ApplyResult, managed_file: ManagedFile) -> str:
 
 
 def _conflict_hint(managed_file: ManagedFile) -> str:
-    """Explain a conflict on apply: the region was edited and the write was refused.
-
-    Names the region the target's merge mode owns, so a ``.mcp.json`` conflict
-    points at its key-path rather than at a managed block it does not have.
-    """
+    """Return the hint for a region edited by hand, whose write was refused."""
     return (
         f"{_managed_region(managed_file)} was edited by hand; "
         "resolve the edit and re-run"

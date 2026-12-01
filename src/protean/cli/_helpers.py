@@ -1,9 +1,7 @@
-"""Shared CLI helpers.
+"""Helpers shared by the ``protean`` CLI subcommands."""
 
-This module exists separately to avoid circular imports — ``cli/__init__.py``
-imports every subcommand module, so subcommand modules cannot import from
-``cli/__init__.py`` directly.
-"""
+# ``cli/__init__.py`` imports every subcommand module. If a subcommand imported
+# these helpers from ``cli/__init__.py``, the imports would be circular.
 
 import functools
 import os
@@ -31,15 +29,15 @@ if TYPE_CHECKING:
 
 logger = get_logger(__name__)
 
-# Key used to store CLI logging state in the Typer context.
-# Set by the root callback when a logging flag was given. Subcommands read it
-# to skip their own bootstrap logging setup.
+# Typer context key for the CLI logging state. The root callback sets it when a
+# logging flag was given. When a subcommand finds the key, it does not set up
+# logging at bootstrap.
 CTX_LOG_CONFIGURED = "_protean_log_configured"
 
-# Keys holding the root callback's logging flags, so ``server`` and
-# ``observatory`` can pass them to ``Domain.configure_logging()`` as overrides.
-# ``CTX_LOG_DICT_CONFIG`` holds the parsed ``--log-config`` dict, which
-# ``server`` also hands to its worker processes.
+# Typer context keys for the root callback's logging flags. ``server`` and
+# ``observatory`` pass them to ``Domain.configure_logging()`` as overrides.
+# ``CTX_LOG_DICT_CONFIG`` holds the parsed ``--log-config`` dict. ``server``
+# also hands this dict to its worker processes.
 CTX_LOG_LEVEL = "_protean_log_level"
 CTX_LOG_FORMAT = "_protean_log_format"
 CTX_LOG_DICT_CONFIG = "_protean_log_dict_config"
@@ -48,11 +46,11 @@ CTX_LOG_DICT_CONFIG = "_protean_log_dict_config"
 def apply_domain_logging(domain: "Domain", parent_obj: dict[str, Any]) -> None:
     """Apply the domain's ``[logging]`` configuration for a long-running command.
 
-    ``--log-level`` and ``--log-format`` from the root callback override the
-    level and format; the rest of ``[logging]`` still applies. Nothing is
-    applied when a ``--log-config`` file was given, or when
-    ``PROTEAN_NO_AUTO_LOGGING`` is ``1`` or ``true``, so logging the user set
-    up themselves stays in place.
+    The root callback's ``--log-level`` and ``--log-format`` override the level
+    and format. The rest of ``[logging]`` still applies. The function applies
+    nothing when a ``--log-config`` file was given or ``PROTEAN_NO_AUTO_LOGGING``
+    is ``1`` or ``true``. The function then leaves the user's own logging
+    configuration unchanged.
     """
     if parent_obj.get(CTX_LOG_DICT_CONFIG) is not None:
         return
@@ -69,11 +67,12 @@ def apply_domain_logging(domain: "Domain", parent_obj: dict[str, Any]) -> None:
 
 @contextmanager
 def cli_exception_handler(command: str) -> Iterator[None]:
-    """Context manager that logs unhandled exceptions from CLI commands.
+    """Log an unhandled exception from a CLI command, then re-raise it.
 
-    Wraps the command body in ``try/except Exception``, logs the failure
-    with ``logger.exception`` for structured output, and re-raises so
-    Typer produces a non-zero exit code.
+    ``logger.exception`` writes the failure as structured output. Typer exits
+    with a non-zero code when the handler re-raises. ``typer.Exit``,
+    ``typer.Abort``, ``SystemExit`` and ``KeyboardInterrupt`` pass through
+    without a log entry.
     """
     try:
         yield
@@ -105,16 +104,16 @@ def abort_for_missing_dependency(
         ImportError: ``exc`` unchanged, when every package the extra provides
             is importable.
     """
-    # Check each package with find_spec, not exc.name: a package that is
-    # installed but broken raises an ImportError naming itself, and keying off
-    # the name would tell the user to install a package they already have.
+    # A package can be installed and still fail to import. Python then raises
+    # an ImportError with the package's name. An install hint built from
+    # ``exc.name`` would name a package the user already has. ``find_spec``
+    # reports only the packages that are absent.
     missing = [pkg for pkg in FEATURE_EXTRA_MODULES[extra] if find_spec(pkg) is None]
     if not missing:
         raise exc
     msg = f"Error: {missing_dependency_message(missing[0], extra, feature)}"
-    # Use typer.echo, not rich's print: the message contains "protean[<extra>]",
-    # and rich would treat "[<extra>]" as a markup tag and strip it, printing a
-    # wrong (and unusable) install command.
+    # Rich's print would read "[<extra>]" in "protean[<extra>]" as a markup tag
+    # and strip it. The printed install command would then not work.
     typer.echo(msg)
     logger.error(msg)
     raise typer.Abort() from exc
@@ -123,20 +122,20 @@ def abort_for_missing_dependency(
 def load_domain(
     domain_path: str, *, as_json: bool = False, connect: bool = True
 ) -> "Domain":
-    """Load and initialize a domain from ``domain_path``, or abort cleanly.
+    """Load and initialize the domain at ``domain_path``, or abort.
 
-    Shared by the ``protean`` subcommands that operate on a domain (``outbox``
-    and others). Kept here — rather than copy-pasted into each subcommand
-    module — so the error handling stays identical across commands. On a
-    missing/undiscoverable domain it prints a clear message and raises
-    ``typer.Abort`` so Typer exits non-zero.
+    When the domain is missing or cannot be discovered, print a message and
+    raise ``typer.Abort``. Typer then exits non-zero.
 
-    Pass ``as_json=True`` from a command emitting the result envelope: a load
-    failure then becomes the shared ``status="error"`` envelope on stdout and
-    exit ``2``, so machine output stays exactly one JSON object.
-
-    With ``connect=False``, the domain is initialized without connecting to
-    its databases, for a command that only renders SQL.
+    Args:
+        domain_path: Where to find the domain, in any form ``derive_domain``
+            accepts.
+        as_json: Report a load or init failure as the shared
+            ``status="error"`` envelope on stdout and exit ``2``. With the
+            envelope, the command's machine output stays exactly one JSON
+            object. Pass it from a command that emits the result envelope.
+        connect: When ``False``, initialize the domain without connecting to
+            its databases. A command that only renders SQL passes ``False``.
     """
     try:
         with stdout_to_stderr():
@@ -158,11 +157,6 @@ def load_domain(
             else:
                 derived_domain._init(connect=False)
     except Exception as exc:
-        # Under ``--json`` an init failure (bad config, an adapter that will not
-        # connect) becomes the error envelope too, so the machine payload stays
-        # one JSON object. Without it, re-raise so the historical handling
-        # (logged and surfaced by ``handle_cli_exceptions``) is unchanged for
-        # every other caller.
         if as_json:
             msg = f"Error initialising Protean domain: {exc}"
             logger.error(msg)
@@ -174,7 +168,7 @@ def load_domain(
 def handle_cli_exceptions(
     command_name: str,
 ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
-    """Decorator that wraps a CLI command with structured exception logging.
+    """Wrap a CLI command so that ``cli_exception_handler`` logs its exceptions.
 
     Usage::
 

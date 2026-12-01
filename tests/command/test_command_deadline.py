@@ -1,5 +1,3 @@
-"""Tests for command timeout/deadline propagation and expiry rejection."""
-
 from datetime import UTC, datetime, timedelta, timezone
 from uuid import uuid4
 
@@ -45,7 +43,8 @@ class UserCommandHandlers(BaseCommandHandler):
     @handle(Register)
     def register(self, command: Register):
         handled.append(command.user_id)
-        # Dispatch a downstream command to verify deadline propagation.
+        # The propagation tests check that ``Activate`` inherits the deadline of
+        # ``Register``.
         current_domain.process(Activate(user_id=command.user_id), asynchronous=False)
 
     @handle(Activate)
@@ -53,7 +52,6 @@ class UserCommandHandlers(BaseCommandHandler):
         handled.append(("activate", command.user_id))
 
 
-# Handler that declares a default validity window for its command.
 PING_TIMEOUT_SECONDS = 120
 
 
@@ -94,7 +92,6 @@ class TestIsExpired:
         assert headers.is_expired() is True
 
     def test_naive_deadline_is_treated_as_utc(self):
-        # A naive past deadline is still expired.
         past = datetime.now(UTC).replace(tzinfo=None) - timedelta(seconds=5)
         assert MessageHeaders(deadline=past).is_expired() is True
 
@@ -109,7 +106,6 @@ class TestIsExpired:
     def test_naive_now_reference_is_treated_as_utc(self):
         deadline = datetime(2026, 1, 1, tzinfo=UTC)
         headers = MessageHeaders(deadline=deadline)
-        # Naive reference times are normalized to UTC, like deadlines.
         assert headers.is_expired(now=datetime(2025, 12, 31)) is False
         assert headers.is_expired(now=datetime(2026, 1, 2)) is True
 
@@ -133,27 +129,22 @@ class TestResolveDeadline:
         assert resolved.tzinfo is UTC
 
     def test_tz_aware_deadline_is_normalized_to_utc(self):
-        # A non-UTC tz-aware deadline is stored as UTC, preserving the instant.
-        tz = timezone(timedelta(hours=5, minutes=30))  # IST
+        tz = timezone(timedelta(hours=5, minutes=30))
         aware = datetime(2030, 1, 1, 17, 30, 0, tzinfo=tz)
         resolved = resolve_deadline(aware, None)
         assert resolved.tzinfo is UTC
-        assert resolved == aware  # same instant
+        assert resolved == aware
         assert resolved == datetime(2030, 1, 1, 12, 0, 0, tzinfo=UTC)
 
     def test_naive_now_reference_is_coerced_to_utc(self):
-        # A naive ``now`` (e.g. from a stub clock returning a naive datetime)
-        # must not leak into a naive deadline — the absolute deadline computed
-        # from a timeout stays tz-aware UTC.
+        # A stub clock can return a naive datetime for ``now``.
         naive_now = datetime(2030, 1, 1, 12, 0, 0)
         resolved = resolve_deadline(None, timedelta(seconds=30), now=naive_now)
         assert resolved.tzinfo is UTC
         assert resolved == datetime(2030, 1, 1, 12, 0, 30, tzinfo=UTC)
 
     def test_tz_aware_now_reference_is_normalized_to_utc(self):
-        # A non-UTC tz-aware ``now`` is converted to UTC before adding the
-        # timeout, preserving the instant.
-        tz = timezone(timedelta(hours=5, minutes=30))  # IST
+        tz = timezone(timedelta(hours=5, minutes=30))
         aware_now = datetime(2030, 1, 1, 17, 30, 0, tzinfo=tz)
         resolved = resolve_deadline(None, timedelta(seconds=30), now=aware_now)
         assert resolved.tzinfo is UTC
@@ -174,11 +165,11 @@ class TestResolveDeadline:
 
 class TestRaiseIfExpired:
     def test_no_headers_is_noop(self):
-        raise_if_expired(None, "Cmd")  # should not raise
+        raise_if_expired(None, "Cmd")
 
     def test_future_deadline_is_noop(self):
         headers = MessageHeaders(deadline=datetime.now(UTC) + timedelta(minutes=5))
-        raise_if_expired(headers, "Cmd")  # should not raise
+        raise_if_expired(headers, "Cmd")
 
     def test_expired_deadline_raises_with_context(self):
         deadline = datetime.now(UTC) - timedelta(seconds=1)
@@ -257,7 +248,7 @@ class TestSyncDeadlineEnforcement:
             test_domain.process(command, asynchronous=False, deadline=past)
 
         assert exc_info.value.command_type == Register.__type__
-        assert handled == []  # handler never ran
+        assert handled == []
 
     def test_non_expired_command_runs_normally(self, test_domain):
         identifier = str(uuid4())
@@ -275,20 +266,15 @@ class TestDeadlinePropagation:
         deadline = datetime.now(UTC) + timedelta(minutes=5)
         command = Register(user_id=identifier, email="john@example.com")
 
-        # Register handler dispatches Activate synchronously within its context.
         test_domain.process(command, asynchronous=False, deadline=deadline)
 
         activate_message = test_domain.event_store.read_last_message(
             f"test::user:command-{identifier}"
         )
-        # The last command written for this aggregate is Activate; it must
-        # carry the deadline inherited from Register.
         assert activate_message.metadata.headers.type == Activate.__type__
         assert activate_message.metadata.headers.deadline == deadline
 
     def test_context_deadline_is_inherited_when_no_explicit_deadline(self, test_domain):
-        # With a parent command in context carrying a deadline, a new command
-        # enriched without an explicit deadline inherits the context's deadline.
         context_deadline = datetime.now(UTC) + timedelta(minutes=10)
         parent = test_domain._command_processor.enrich(
             Register(user_id=str(uuid4()), email="parent@example.com"),
@@ -306,8 +292,6 @@ class TestDeadlinePropagation:
         assert child._metadata.headers.deadline == context_deadline
 
     def test_explicit_deadline_wins_over_context_deadline(self, test_domain):
-        # When the context carries a deadline AND the caller passes an explicit
-        # one, the explicit deadline wins for the new command.
         context_deadline = datetime.now(UTC) + timedelta(minutes=10)
         explicit = datetime.now(UTC) + timedelta(minutes=1)
         parent = test_domain._command_processor.enrich(
@@ -327,13 +311,8 @@ class TestDeadlinePropagation:
 
 
 class TestClockDrivenDeadline:
-    """The injected ``domain.clock`` — not wall-clock time — governs deadline
-    resolution and expiry, proving the seam is wired end-to-end
-    (``resolve_deadline`` -> ``raise_if_expired`` -> ``is_expired``).
-    """
-
-    # A fixed instant far in the future so real wall-clock time can never make
-    # these deadlines expire on its own — only the injected clock can.
+    # ``T0`` is far in the future, so only the injected clock can expire the
+    # deadlines in these tests.
     T0 = datetime(2030, 6, 1, 12, 0, 0, tzinfo=UTC)
 
     def test_timeout_deadline_is_measured_from_the_injected_clock(self, test_domain):
@@ -343,8 +322,8 @@ class TestClockDrivenDeadline:
         test_domain.process(command, timeout=timedelta(seconds=30))
 
         stored = test_domain.event_store.read("test::user:command")[0]
-        # Exact, not "close to": the frozen clock removes scheduling slack, so
-        # the deadline lands on the precise instant T0 + 30s.
+        # The frozen clock removes scheduling slack, so the deadline is exactly
+        # T0 plus 30 seconds.
         assert stored.metadata.headers.deadline == self.T0 + timedelta(seconds=30)
 
     def test_command_expires_when_clock_advances_past_deadline(self, test_domain):
@@ -353,19 +332,15 @@ class TestClockDrivenDeadline:
         deadline = self.T0 + timedelta(seconds=30)
         command = Register(user_id=str(uuid4()), email="john@example.com")
 
-        # Advance one second past the deadline. The real wall clock is years
-        # behind this instant, so only the injected clock can trigger expiry.
         clock.advance(timedelta(seconds=31))
 
         with pytest.raises(CommandExpiredError) as exc_info:
             test_domain.process(command, asynchronous=False, deadline=deadline)
 
         assert exc_info.value.command_type == Register.__type__
-        assert handled == []  # rejected before the handler ran
+        assert handled == []
 
     def test_command_runs_when_clock_is_before_deadline(self, test_domain):
-        # Negative branch: one second short of the deadline the command is not
-        # expired, so the synchronous handler runs normally.
         clock = FrozenClock(self.T0)
         test_domain.clock = clock
         deadline = self.T0 + timedelta(seconds=30)
@@ -408,7 +383,8 @@ class TestDefaultTimeout:
         stored = test_domain.event_store.read("test::user:command")[0]
         deadline = stored.metadata.headers.deadline
         assert deadline is not None
-        # ~now + 60s (allow scheduling slack)
+        # Real time passes between ``before`` and the write, so the check
+        # allows 5 seconds either way.
         assert timedelta(seconds=55) <= (deadline - before) <= timedelta(seconds=65)
 
     def test_handler_timeout_option_applies(self, test_domain):
@@ -427,7 +403,7 @@ class TestDefaultTimeout:
         )
 
     def test_handler_option_overrides_config_default(self, test_domain):
-        # Config sets 60s, but Ping's handler declares 120s — handler wins.
+        # Ping's handler declares 120 seconds, against 60 seconds in config.
         test_domain.config["command_default_timeout"] = 60
         before = datetime.now(UTC)
 
@@ -447,7 +423,8 @@ class TestDefaultTimeout:
         assert stored.metadata.headers.deadline == explicit
 
     def test_no_default_means_no_deadline(self, test_domain):
-        # Register's handler declares no timeout and config default is unset.
+        # Register's handler declares no timeout. The test sets no config
+        # default.
         test_domain.process(Register(user_id=str(uuid4()), email="a@b.com"))
 
         stored = test_domain.event_store.read("test::user:command")[0]

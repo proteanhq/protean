@@ -1,4 +1,4 @@
-"""Module containing repository implementation for Elasticsearch"""
+"""The Elasticsearch database provider, with its DAO, database model and lookups."""
 
 import decimal
 import functools
@@ -77,35 +77,30 @@ if typing.TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# Python type → elasticsearch_dsl field type mapping for auto-generated models.
-# These are sensible defaults; users override via custom @domain.model classes
-# for ES-specific tuning (analyzers, multi-fields, etc.).
+# A custom database model overrides these mappings to tune a field, such as
+# with an analyzer or a multi-field.
 _PYTHON_TYPE_TO_ES: dict[type, type[elasticsearch_dsl.Field]] = {
     str: Keyword,
     int: ESInteger,
     float: ESFloat,
-    # Decimals are string-encoded (lossless, exact-match) rather than mapped to
-    # a lossy float; users needing range queries can override with a custom model.
+    # A string keeps a decimal's exact value, which a float loses. A custom
+    # model can map the field for range queries.
     decimal.Decimal: Keyword,
     bool: ESBoolean,
 }
 
 
 def _resolve_python_type(field_obj: ResolvedField) -> _Any:
-    """Unwrap Optional/Union and generic aliases to get the base Python type."""
-    # Annotated `_Any` (matching the return): after unwrapping, `python_type`
-    # is reassigned to `typing.get_origin(...)`, whose type mypy widens beyond
-    # the initial `type | None`.
+    """Return the base Python type of a field, without its union or generic arguments."""
+    # Mypy widens the type of ``typing.get_origin(...)`` beyond ``type | None``.
     python_type: _Any = field_obj._python_type
     origin = typing.get_origin(python_type)
     if origin is types.UnionType or origin is typing.Union:
         args = [a for a in typing.get_args(python_type) if a is not type(None)]
         if args:
             python_type = args[0]
-            # Re-check origin for the unwrapped type (e.g. list[Any])
             origin = typing.get_origin(python_type)
 
-    # Resolve generic aliases like list[Any] → list, dict[str, Any] → dict
     if origin is not None:
         python_type = origin
 
@@ -113,17 +108,14 @@ def _resolve_python_type(field_obj: ResolvedField) -> _Any:
 
 
 def _es_field_mapping_for(field_obj: _Any) -> "elasticsearch_dsl.Field | None":
-    """Map a Protean field to an elasticsearch_dsl field type.
+    """Return the Elasticsearch field for a Protean field.
 
-    Returns a sensible default ES field, or None for fields that should use
-    Elasticsearch's dynamic mapping (List, Dict). For ES-specific tuning
-    (analyzers, multi-fields, etc.), users should define a custom @domain.model.
+    A list or dict field returns ``None``, and Elasticsearch maps it
+    dynamically.
     """
-    # ShadowField (flattened ValueObject attribute): delegate to inner field
     if isinstance(field_obj, _ShadowField):
         return _es_field_mapping_for(field_obj.field_obj)
 
-    # ResolvedField (Pydantic shim)
     if isinstance(field_obj, ResolvedField):
         if field_obj.identifier:
             return Keyword()
@@ -132,35 +124,29 @@ def _es_field_mapping_for(field_obj: _Any) -> "elasticsearch_dsl.Field | None":
 
         python_type = _resolve_python_type(field_obj)
 
-        # Date/datetime
         if python_type in (_datetime, _date):
             return ESDate()
 
-        # Dict / List → skip explicit mapping, let ES use dynamic mapping.
-        # ESObject(enabled=False) breaks serialization of plain values.
+        # ``ESObject(enabled=False)`` breaks the serialization of plain values.
         if python_type in (dict, list):
             return None
 
         return _PYTHON_TYPE_TO_ES.get(python_type, Keyword)()
 
-    # Reference field (FK shadow): always Keyword
     if isinstance(field_obj, _ReferenceField):
         return Keyword()
 
-    # ValueObjectList: nested objects
     if isinstance(field_obj, ValueObjectList):
         return ESNested()
 
-    # Fallback
     return Keyword()
 
 
 def _hits_total(response: _Any) -> int:
-    """Return the total hit count from an Elasticsearch DSL response.
+    """Return the total hit count of a search response.
 
-    ``response.hits`` is typed as ``List[Hit]`` by the elasticsearch stubs, but
-    Elasticsearch attaches a dynamic ``total`` (an ``AttrDict`` with a ``value``)
-    to it. This helper reads that untyped attribute in one place.
+    The elasticsearch stubs type ``response.hits`` as ``List[Hit]``, without
+    the ``total`` attribute that Elasticsearch adds to it.
     """
     return int(response.hits.total.value)
 
@@ -183,32 +169,29 @@ operators = {
 
 
 class ElasticsearchModel(Document, BaseDatabaseModel):
-    """A database model for the Elasticsearch index
+    """The database model for an Elasticsearch index.
 
-    It satisfies `DatabaseModelPort` structurally. Subclassing the Port raises
-    the metaclass conflict `TypeError`, because the metaclass of
-    `elasticsearch.dsl`'s `Document` and the Protocol metaclass are unrelated.
+    The class satisfies ``DatabaseModelPort`` structurally. Subclassing the
+    port raises a metaclass conflict ``TypeError``, because the metaclasses of
+    ``Document`` and ``Protocol`` are unrelated.
     """
 
-    # Precomputed set of field names needing a ``.keyword`` subfield for exact
-    # matching. Assigned dynamically on the decorated/constructed model class
-    # (see ``ESDatabase.model_for``).
+    # The fields that need a ``.keyword`` subfield for an exact match.
+    # ``ESDatabase.model_for`` sets it on each model class it builds.
     _keyword_fields: typing.ClassVar[set[str]]
 
     @classmethod
     @override
     def from_entity(cls, entity: _Any) -> "ElasticsearchModel":
-        """Convert the entity to a Elasticsearch record"""
         item_dict = cls._entity_to_dict(entity)
 
-        # Remap _version → entity_version to avoid conflict with ES _version metadata
+        # Elasticsearch reserves ``_version`` for its own metadata.
         if "_version" in item_dict:
             item_dict["entity_version"] = item_dict.pop("_version")
 
         model_obj = cls(**item_dict)
 
-        # Elasticsearch stores identity in a special field `meta.id`.
-        # Set `meta.id` to the identifier set in entity
+        # Elasticsearch stores the document identity in ``meta.id``.
         id_field_obj = id_field(cls.meta_.part_of)
         assert id_field_obj is not None
         id_field_name = id_field_obj.field_name
@@ -222,10 +205,8 @@ class ElasticsearchModel(Document, BaseDatabaseModel):
     @classmethod
     @override
     def to_entity(cls, item: "ElasticsearchModel") -> _Any:
-        """Convert the elasticsearch document to an entity"""
         item_dict: dict[str, _Any] = {}
 
-        # Convert the values in ES Model as a dictionary
         values = item.to_dict()
         for field_name in attributes(cls.meta_.part_of):
             item_dict[field_name] = values.get(field_name, None)
@@ -233,17 +214,15 @@ class ElasticsearchModel(Document, BaseDatabaseModel):
         assert item.meta is not None
         identifier = cls._identity_from_meta(item.meta.id)
 
-        # Elasticsearch stores identity in a special field `meta.id`.
-        # Extract identity from `meta.id` and set identifier
+        # Elasticsearch stores the document identity in ``meta.id``.
         id_field_obj = id_field(cls.meta_.part_of)
         assert id_field_obj is not None
         id_field_name = id_field_obj.field_name
         assert id_field_name is not None
         item_dict[id_field_name] = identifier
 
-        # Set version from document fields, only if `_version` attr is present
-        # We store the entity version as a regular field rather than using ES native versioning
-        # Use 'entity_version' to avoid conflict with Elasticsearch's _version metadata
+        # The entity version is the regular field ``entity_version``, because
+        # Elasticsearch reserves ``_version``.
         if hasattr(cls.meta_.part_of, "_version"):
             version_value = values.get("entity_version", -1)
             item_dict["_version"] = version_value
@@ -254,31 +233,26 @@ class ElasticsearchModel(Document, BaseDatabaseModel):
 
     @classmethod
     def _identity_from_meta(cls, meta_id: _Any) -> _Any:
-        """Return the Elasticsearch ``meta.id`` as the entity's identity.
+        """Return ``meta_id`` as the entity's identity.
 
-        A uuid identity is a string in Python (ADR-0021), and ``meta.id`` is
-        already stored as a string, so it is returned as-is rather than converted
-        to a native ``UUID`` (which would not be JSON-serializable). Kept as an
-        override point for an adapter with a different identity representation.
+        A uuid identity is a string in Python (ADR-0021), so ``meta.id`` needs
+        no conversion. A ``UUID`` object would not serialize to JSON. A subclass for another identity form overrides this
+        method.
         """
         return meta_id
 
     @classmethod
     @override
     def to_records(cls, items: list[_Any], fields: list[str]) -> list[Record]:
-        """Build read-only ``Record`` objects from Elasticsearch documents.
+        """Build read-only ``Record`` objects, with the identity read from ``meta.id``.
 
-        Like :meth:`to_entity`, identity is read from ``meta.id`` rather than a
-        stored field; all other projected fields are read from ``_source``.
-        Field metadata is resolved once and reused for every document.
+        Every other field comes from ``_source``.
         """
         attrs = attributes(cls.meta_.part_of)
         entity_name = cls.meta_.part_of.__name__
         id_field_obj = id_field(cls.meta_.part_of)
         id_attr = id_field_obj.attribute_name if id_field_obj else None
-        # Records are keyed by the projected attribute name. The source key
-        # honours ``referenced_as`` so remapped fields read the right document
-        # key, matching how ``from_entity`` writes them.
+        # ``from_entity`` writes a field under its ``referenced_as`` name.
         projected = [
             (
                 attr_name,
@@ -302,11 +276,7 @@ class ElasticsearchModel(Document, BaseDatabaseModel):
 
 
 class ESSession:
-    """A Session wrapper for Elasticsearch Database.
-
-    Elasticsearch does not support Transactions or Sessions, so this class is
-    essential a no-op, and acts as a passthrough for all transactions.
-    """
+    """A session whose methods do nothing, because Elasticsearch has no transactions."""
 
     def __init__(self, provider: "ESDatabase", new_connection: bool = False) -> None:
         self._provider = provider
@@ -331,7 +301,7 @@ def _search(
     offset: int,
     limit: int | None,
 ) -> Search:
-    """The ``Search`` for one page of ``model_cls`` documents matching ``q``.
+    """Return the ``Search`` for one page of ``model_cls`` documents that match ``q``.
 
     A ``None`` limit asks for 10000 documents starting at ``offset``. With
     Elasticsearch's default result window of 10000, any ``offset`` above 0
@@ -348,9 +318,6 @@ def _search(
     if limit is not None:
         s = s[offset : offset + limit]
     else:
-        # When limit is None, we want to return all results
-        # Elasticsearch has a default limit of 10 and max of 10000 by default
-        # We set a very large limit to effectively get all results
         s = s[offset : offset + 10000]
 
     return s
@@ -359,15 +326,9 @@ def _search(
 def _result_set(
     response: _Any, model_cls: _Any, offset: int, limit: int | None
 ) -> ResultSet:
-    """A ``ResultSet`` of ``model_cls`` objects built from a search response.
-
-    Each object carries its hit's document id and, when the response has one,
-    its version.
-    """
-    # Convert hits to ElasticsearchModel objects with proper metadata
+    """Return a ``ResultSet`` of ``model_cls`` objects built from a search response."""
     model_items = []
     for hit in response.hits:
-        # Create a model object from the hit data
         model_obj = model_cls(**hit.to_dict())
         model_obj.meta.id = hit.meta.id
         if hasattr(hit.meta, "version"):
@@ -383,21 +344,14 @@ def _result_set(
 
 
 def _document_field(field_name: str) -> str:
-    """The document field that stores the entity attribute ``field_name``.
-
-    ``_version`` is stored as ``entity_version`` (see ``from_entity``). Any
-    other name is returned unchanged.
-    """
+    """Return the document field that stores the entity attribute ``field_name``."""
     return "entity_version" if field_name == "_version" else field_name
 
 
 def _lookup_expression(
     dao: "ElasticsearchDAO", child: tuple[str, _Any], negated: bool
 ) -> _Any:
-    """The query expression for one ``(lookup key, value)`` criterion.
-
-    The expression is inverted when ``negated`` is true.
-    """
+    """Return the query expression for one ``(lookup key, value)`` criterion."""
     stripped_key, lookup_name = split_lookup_key(child[0])
     stripped_key = _document_field(stripped_key)
     # Every lookup registered on ``ESDatabase`` is a ``DefaultLookup``, which
@@ -420,18 +374,8 @@ def _lookup_expression(
 def _custom_index_options(
     database_model_cls: _Any, schema_name: str, config: TypingMapping[str, _Any]
 ) -> dict[str, _Any]:
-    """The inner ``Index`` options for a model built from a custom model.
-
-    The index name is the custom model's ``schema_name`` option, else the
-    name its own ``Index`` class sets, else ``schema_name``. The settings
-    come from the provider's ``SETTINGS`` when it has them.
-    """
     options = {}
 
-    # Set schema name intelligently
-    #   database_model_cls.meta_.schema_name - would come from custom model's options
-    #   database_model_cls._index._name - would come from custom model's `Index` inner class
-    #   schema_name - is derived
     index_name = (
         database_model_cls._index._name
         if hasattr(database_model_cls, "_index")
@@ -439,7 +383,6 @@ def _custom_index_options(
     )
     options["name"] = database_model_cls.meta_.schema_name or index_name or schema_name
 
-    # Gather adapter settings
     if config.get("SETTINGS"):
         options["settings"] = config["SETTINGS"]
 
@@ -447,17 +390,15 @@ def _custom_index_options(
 
 
 def _custom_model_mapping(entity_cls: _Any, custom_attrs: dict[str, _Any]) -> Mapping:
-    """The mapping for the entity attributes a custom model does not define.
+    """Return the mapping for the entity attributes a custom model does not define.
 
     A field the custom model defines keeps its own mapping. ``_version`` maps
     to ``entity_version``, unless the custom model defines that.
     """
-    # Auto-map entity attributes not explicitly defined in the custom model.
-    # User-defined ES fields take precedence.
     m = Mapping()
     entity_attributes = attributes(entity_cls)
     for attr_name, field_obj in entity_attributes.items():
-        # Skip _version — remapped to entity_version in from_entity()
+        # ``from_entity`` stores ``_version`` as ``entity_version``.
         if attr_name == "_version":
             continue
         if attr_name not in custom_attrs:
@@ -472,18 +413,17 @@ def _custom_model_mapping(entity_cls: _Any, custom_attrs: dict[str, _Any]) -> Ma
 
 
 class ElasticsearchDAO(DAOPort, BoundedDeletePort):
-    """DAO implementation for Elasticsearch.
+    """The DAO for Elasticsearch.
 
-    Elasticsearch has no transactions, so each member takes the session the
-    port requires, ignores it, and writes through the provider's client.
+    Elasticsearch has no transactions. Each method takes the session the port
+    requires, ignores it, and calls the provider's client.
     """
 
-    # Narrow the base ``type[DatabaseModelPort]`` to the concrete ES model class.
-    # ``ElasticsearchModel`` subclasses ``elasticsearch_dsl.Document``, which
-    # provides ``_index``, ``meta``, ``get`` and (dynamically) ``_keyword_fields``.
+    # Narrowed from ``type[DatabaseModelPort]``, so ``_index``, ``meta``,
+    # ``get`` and ``_keyword_fields`` type-check.
     database_model_cls: type["ElasticsearchModel"]
-    # ``ESDatabase.get_connection()`` returns a live ``Elasticsearch`` client;
-    # narrow from ``BaseDatabase`` so connection call sites resolve precisely.
+    # Narrowed from ``BaseDatabase``, so ``get_connection()`` returns the
+    # ``Elasticsearch`` client type.
     provider: "ESDatabase"
 
     def __init__(
@@ -502,7 +442,7 @@ class ElasticsearchDAO(DAOPort, BoundedDeletePort):
         return f"ElasticsearchDAO <{self.entity_cls.__name__}>"
 
     def _build_filters(self, criteria: Q) -> _Any:
-        """Recursively build the filters from the criteria object"""
+        """Return the Elasticsearch query for ``criteria`` and its nested nodes."""
         # A negated node negates each condition and each nested node as a whole.
         parts = [
             self._build_nested_filter(child, criteria.negated)
@@ -534,37 +474,27 @@ class ElasticsearchDAO(DAOPort, BoundedDeletePort):
         with_total: bool = True,
         fields: Sequence[str] | None = None,
     ) -> ResultSet:
-        """
-        Filter objects from the data store. Method must return a `ResultSet`
-        object.
+        """Return one page of matching documents, always with the total hit count.
 
-        ``with_total`` is accepted for interface parity; Elasticsearch returns
-        the hit count for free on every response, so the total is always
-        populated regardless of the flag.
-
-        When ``fields`` is set, ``_source`` filtering restricts the fields
-        returned per hit to the selected attributes (identity always comes
-        from ``meta.id``).
+        Elasticsearch returns the hit count on every response, so ``with_total``
+        has no effect. ``fields`` limits ``_source`` to the selected
+        attributes. The identity comes from ``meta.id``.
         """
         conn = self.provider.get_connection()
 
-        # Build the filters from the criteria
         q = elasticsearch_dsl.Q()
         if criteria.children:
             q = self._build_filters(criteria)
 
         s = _search(conn, self.database_model_cls, q, fields, order_by, offset, limit)
 
-        # Return the results
         try:
             result = _result_set(s.execute(), self.database_model_cls, offset, limit)
         except Exception as exc:
-            # Check if it's a sort field mapping error
             if "No mapping found for" in str(exc) and "in order to sort on" in str(exc):
                 logger.warning(
                     f"Sort field not found in mapping, retrying without sort: {exc}"
                 )
-                # Retry without sorting
                 try:
                     s_no_sort = _search(
                         conn, self.database_model_cls, q, fields, (), offset, limit
@@ -572,7 +502,6 @@ class ElasticsearchDAO(DAOPort, BoundedDeletePort):
                     result = _result_set(
                         s_no_sort.execute(), self.database_model_cls, offset, limit
                     )
-                # Any client error on the retry becomes DatabaseError; logged.
                 except Exception as retry_exc:
                     logger.exception("repository.elasticsearch.filter_retry_failed")
                     raise DatabaseError(
@@ -590,7 +519,6 @@ class ElasticsearchDAO(DAOPort, BoundedDeletePort):
 
     @override
     def insert(self, session: SessionProtocol, model: _Any) -> _Any:
-        """Create a new database model object from the entity"""
         conn = self.provider.get_connection()
 
         try:
@@ -599,7 +527,6 @@ class ElasticsearchDAO(DAOPort, BoundedDeletePort):
                 index=self.database_model_cls._index._name,
                 using=conn,
             )
-        # Any client error on save becomes DatabaseError; logged.
         except Exception as exc:
             logger.exception("repository.elasticsearch.create_failed")
             raise DatabaseError(
@@ -616,16 +543,17 @@ class ElasticsearchDAO(DAOPort, BoundedDeletePort):
         *,
         expected_version: int | None = None,
     ) -> _Any:
-        """Update a database model object in the data store and return it.
+        """Write ``model`` over its stored document and return it.
 
-        When ``expected_version`` is set, uses ES native ``if_seq_no`` /
-        ``if_primary_term`` for atomic optimistic concurrency control.
+        With ``expected_version``, Elasticsearch's ``if_seq_no`` and
+        ``if_primary_term`` make the version check atomic.
         """
         conn = self.provider.get_connection()
 
         identifier = model.meta.id
 
-        # Fetch the record to verify existence and capture seq_no/primary_term
+        # The read confirms the document exists and captures its ``seq_no`` and
+        # ``primary_term``.
         try:
             existing = self.database_model_cls.get(
                 id=identifier, using=conn, index=self.database_model_cls._index._name
@@ -637,9 +565,8 @@ class ElasticsearchDAO(DAOPort, BoundedDeletePort):
                 f"does not exist."
             ) from exc
 
-        # ``Document.get`` returns ``None`` (rather than raising) when
-        # Elasticsearch responds without ``found``. Treat it the same as a
-        # missing record so the OCC guard below never dereferences ``None``.
+        # ``Document.get`` returns ``None`` when the response has no ``found``,
+        # and the version check below must not read ``None``.
         if existing is None:
             raise ObjectNotFoundError(
                 f"`{self.entity_cls.__name__}` object with identifier {identifier} "
@@ -647,11 +574,8 @@ class ElasticsearchDAO(DAOPort, BoundedDeletePort):
             )
 
         if expected_version is not None:
-            # Fast-fail with a clear error message including version numbers.
-            # The ES native if_seq_no/if_primary_term guard below is the true
-            # atomic check, but its 409 response lacks version details.
-            # Note: _version is remapped to entity_version in ES to avoid
-            # conflict with ES's internal _version metadata field.
+            # The 409 from the atomic check below names no versions, so this
+            # check runs first to name them in the error.
             stored_version = getattr(existing, "entity_version", None)
             if stored_version != expected_version:
                 raise ExpectedVersionError(
@@ -666,20 +590,19 @@ class ElasticsearchDAO(DAOPort, BoundedDeletePort):
                 "index": self.database_model_cls._index._name,
                 "using": conn,
             }
-            # Use ES native OCC: if another write sneaked in between our
-            # GET and this SAVE, ES will reject it with a 409 Conflict.
+            # Elasticsearch rejects the save with a 409 when another write
+            # changes the document between the read and the save.
             if expected_version is not None:
                 save_kwargs["if_seq_no"] = existing.meta.seq_no
                 save_kwargs["if_primary_term"] = existing.meta.primary_term
 
             model.save(**save_kwargs)
         except ConflictError as exc:
-            # ES rejected the write because seq_no/primary_term changed
             raise ExpectedVersionError(
                 f"Wrong expected version: {expected_version} "
                 f"(Aggregate: {self.entity_cls.__name__}({identifier}))"
             ) from exc
-        except Exception as exc:  # any other client error becomes DatabaseError; logged
+        except Exception as exc:
             logger.exception("repository.elasticsearch.update_failed")
             raise DatabaseError(
                 f"Database error during update: {exc!s}", original_exception=exc
@@ -691,10 +614,8 @@ class ElasticsearchDAO(DAOPort, BoundedDeletePort):
     def update_all(
         self, session: SessionProtocol, criteria: Q, values: TypingMapping[str, _Any]
     ) -> int:
-        """Updates object directly in the data store and returns update count"""
         conn = self.provider.get_connection()
 
-        # Build the filters from the criteria
         q = elasticsearch_dsl.Q()
         if criteria and criteria.children:
             q = self._build_filters(criteria)
@@ -702,7 +623,6 @@ class ElasticsearchDAO(DAOPort, BoundedDeletePort):
         if not values:
             return 0
 
-        # Build the update script
         script_lines = []
         params = {}
         for attribute_name, field_value in values.items():
@@ -714,7 +634,6 @@ class ElasticsearchDAO(DAOPort, BoundedDeletePort):
         script = "; ".join(script_lines)
 
         try:
-            # Use update_by_query API
             response = conn.update_by_query(
                 index=self.database_model_cls._index._name,
                 body={
@@ -726,7 +645,7 @@ class ElasticsearchDAO(DAOPort, BoundedDeletePort):
 
             updated: int = response.get("updated", 0)
             return updated
-        except Exception as exc:  # any client error becomes DatabaseError; logged
+        except Exception as exc:
             logger.exception("repository.elasticsearch.update_all_failed")
             raise DatabaseError(
                 f"Database error during update_all: {exc!s}", original_exception=exc
@@ -734,7 +653,6 @@ class ElasticsearchDAO(DAOPort, BoundedDeletePort):
 
     @override
     def delete(self, session: SessionProtocol, model: _Any) -> _Any:
-        """Delete a Record from the Repository"""
         conn = self.provider.get_connection()
 
         try:
@@ -753,7 +671,7 @@ class ElasticsearchDAO(DAOPort, BoundedDeletePort):
                 f"`{self.entity_cls.__name__}` object with identifier {identifier} "
                 f"does not exist."
             ) from exc
-        except Exception as exc:  # any other client error becomes DatabaseError; logged
+        except Exception as exc:
             logger.exception("repository.elasticsearch.delete_failed")
             raise DatabaseError(
                 f"Database error during deletion: {exc!s}", original_exception=exc
@@ -763,10 +681,10 @@ class ElasticsearchDAO(DAOPort, BoundedDeletePort):
 
     @override
     def count(self, session: SessionProtocol, criteria: Q) -> int:
-        """Count documents matching ``criteria`` via the ``_count`` API.
+        """Return the count from the ``_count`` API.
 
-        Errors propagate as-is, consistent with the SQLAlchemy and Memory
-        ``count`` implementations (which do not wrap them).
+        A client error propagates unwrapped, as in the SQLAlchemy and memory
+        adapters.
         """
         conn = self.provider.get_connection()
 
@@ -786,7 +704,6 @@ class ElasticsearchDAO(DAOPort, BoundedDeletePort):
         limit: int,
         order_by: str | None = None,
     ) -> int:
-        """Bounded delete via ``delete_by_query`` with ``max_docs``."""
         conn = self.provider.get_connection()
 
         q = elasticsearch_dsl.Q()
@@ -802,11 +719,11 @@ class ElasticsearchDAO(DAOPort, BoundedDeletePort):
         try:
             response = s.delete()
 
-            # ``Search.delete`` does not refresh the index; do it explicitly so
-            # the deletion is visible to the next batch.
+            # ``Search.delete`` leaves the index unrefreshed. The refresh lets
+            # the next batch see the deletion.
             index = Index(name=self.entity_cls.meta_.schema_name, using=conn)
             index.refresh()
-        except Exception as exc:  # any client error becomes DatabaseError; logged
+        except Exception as exc:
             logger.exception("repository.elasticsearch.delete_top_failed")
             raise DatabaseError(
                 f"Database error during delete_top: {exc!s}", original_exception=exc
@@ -817,24 +734,22 @@ class ElasticsearchDAO(DAOPort, BoundedDeletePort):
 
     @override
     def delete_all(self, session: SessionProtocol, criteria: Q | None = None) -> int:
-        """Delete all records matching criteria from the Repository"""
         conn = self.provider.get_connection()
 
-        # Build the filters from the criteria
         q = elasticsearch_dsl.Q()
         if criteria and criteria.children:
             q = self._build_filters(criteria)
 
         s = Search(using=conn, index=self.database_model_cls._index._name).query(q)
 
-        # Return the results
         try:
             response = s.delete()
 
-            # `Search.delete` does not refresh index, so we have to manually refresh
+            # ``Search.delete`` leaves the index unrefreshed. The refresh hides
+            # the deleted documents from a later read.
             index = Index(name=self.entity_cls.meta_.schema_name, using=conn)
             index.refresh()
-        except Exception as exc:  # any client error becomes DatabaseError; logged
+        except Exception as exc:
             logger.exception("repository.elasticsearch.delete_all_failed")
             raise DatabaseError(
                 f"Database error during delete_all: {exc!s}", original_exception=exc
@@ -845,13 +760,8 @@ class ElasticsearchDAO(DAOPort, BoundedDeletePort):
 
     @override
     def has_table(self) -> bool:
-        """Check if the index exists in Elasticsearch.
-
-        Returns True if the index exists, False otherwise.
-        """
         conn = self.provider.get_connection()
-        # The v8 client returns a ``HeadApiResponse`` (truthy/falsy) rather than
-        # a plain ``bool``, so coerce to ``bool`` to honor the return contract.
+        # The client returns a ``HeadApiResponse``, which is truthy or falsy.
         return bool(conn.indices.exists(index=self.database_model_cls._index._name))
 
 
@@ -859,11 +769,10 @@ _DEFAULT_ES_PORT = 9200
 
 
 def _index_model(model_cls: type[DatabaseModelPort]) -> type[ElasticsearchModel]:
-    """`model_cls` typed as the `ElasticsearchModel` subclass it is.
+    """Return ``model_cls`` typed as an ``ElasticsearchModel`` subclass.
 
-    `ESDatabase.model_for` builds every model it returns from
-    `ElasticsearchModel`, so the narrowing holds for each element the provider
-    owns.
+    ``ESDatabase.model_for`` builds every model it returns from
+    ``ElasticsearchModel``. The cast holds for each element the provider owns.
     """
     return typing.cast("type[ElasticsearchModel]", model_cls)
 
@@ -873,9 +782,10 @@ def _normalize_host(host: str, scheme: str) -> str:
 
     A host without ``://`` gets ``scheme`` and, when it has no port, port 9200.
     An ``http://`` URL without a port also gets 9200, whatever the case of its
-    scheme. A URL with any other scheme is returned unchanged: the client gives
-    an ``https://`` URL without a port port 443. A port that is present is kept
-    as written, even one that is not a number, so the client rejects it.
+    scheme. A URL with any other scheme is returned unchanged: the client uses
+    port 443 for an ``https://`` URL without a port. A port that is present stays
+    as written, even one that is not a number. The client then rejects such a
+    port.
     """
     if "://" in host and not host.lower().startswith("http://"):
         return host
@@ -896,48 +806,51 @@ def _normalize_host(host: str, scheme: str) -> str:
 
 
 class ESDatabase(BaseDatabase, DatabasePort):
+    """The database provider for Elasticsearch.
+
+    Args:
+        name: The provider's name in the domain config.
+        domain: The domain the provider serves.
+        config: The provider's config. ``database_uri`` holds the ``hosts``
+            list, as a mapping or a JSON string. A string host without a
+            scheme takes ``https`` when ``USE_SSL`` is set and ``http``
+            otherwise. A host without a port takes port 9200.
+
+    Raises:
+        ConfigurationError: A host is not a URL with a scheme, a host name and
+            a numeric port.
+    """
+
     database_type = "elasticsearch"
 
     @property
     @override
     def capabilities(self) -> DatabaseCapabilities:
-        """Elasticsearch supports document storage, schema management and bounded deletes, but no transactions."""
         return DatabaseCapabilities.DOCUMENT_STORE | DatabaseCapabilities.BOUNDED_DELETE
 
     def __init__(
         self, name: str, domain: "Domain", config: TypingMapping[str, _Any]
     ) -> None:
-        """Initialize Provider with Connection/Adapter details"""
-
         super().__init__(name, domain, config)
 
-        # Use database_uri as is if it's a json, otherwise convert it to json
         database_uri = config["database_uri"]
         if isinstance(database_uri, str):
             database_uri = json.loads(database_uri)
 
-        # A temporary cache of already constructed model classes
         self._database_model_classes: dict[str, type[_Any]] = {}
 
-        # Create a persistent Elasticsearch client. The v8 client requires each
-        # host to be a full ``scheme://host:port`` URL and no longer accepts a
-        # ``use_ssl`` flag. To keep pre-v8 configuration working, string hosts
-        # are normalized here, using ``USE_SSL`` to pick the scheme and 9200 as
-        # the port (so ``localhost``, ``localhost:9200`` and ``http://es`` all
-        # connect, and ``USE_SSL`` keeps its meaning).
+        # The client needs each host as a full ``scheme://host:port`` URL and
+        # takes no ``use_ssl`` flag. ``_normalize_host`` turns ``localhost``,
+        # ``localhost:9200`` and ``http://es`` into full URLs.
         use_ssl = self.config.get("USE_SSL", False)
         scheme = "https" if use_ssl else "http"
         hosts = [
             _normalize_host(host, scheme) if isinstance(host, str) else host
             for host in database_uri["hosts"]
         ]
-        # The v8 client validates host URLs eagerly (scheme + host + port), so a
-        # malformed host raises here rather than at first use. Surface it as a
-        # ConfigurationError so misconfiguration is reported like any other bad
-        # provider config. The client's own message is left out, because for a
-        # URL it cannot parse it repeats the URL, credentials included. The
-        # exception chain is dropped for the same reason, since a logged
-        # traceback would print the client's message.
+        # The client checks each host URL at construction. For a URL it cannot
+        # parse, its message repeats the URL with the credentials. The error
+        # leaves out that message and the exception chain.
         try:
             self._client = Elasticsearch(
                 hosts,
@@ -950,9 +863,11 @@ class ESDatabase(BaseDatabase, DatabasePort):
             ) from None
 
     def namespaced_schema_name(self, schema_name: str) -> str:
-        # Prepend Namespace prefix if one has been provided
+        """Return ``schema_name`` after the ``NAMESPACE_PREFIX`` config value, if set.
+
+        The ``NAMESPACE_SEPARATOR`` config value joins the two, ``_`` by default.
+        """
         if self.config.get("NAMESPACE_PREFIX"):
-            # Use custom separator if provided
             separator = "_"
             if self.config.get("NAMESPACE_SEPARATOR"):
                 separator = self.config["NAMESPACE_SEPARATOR"]
@@ -967,19 +882,13 @@ class ESDatabase(BaseDatabase, DatabasePort):
         database_model_cls: _Any = None,
         custom_attrs: dict[str, _Any] | None = None,
     ) -> set[str]:
-        """Precompute which fields need a .keyword subfield for exact matching.
+        """Return the fields that need a ``.keyword`` subfield for an exact match.
 
-        With explicit mappings, only fields mapped as ``Text`` (from custom
-        @domain.model classes) need the ``.keyword`` suffix.  Auto-generated
-        models map strings to ``Keyword``, which supports exact matching
-        natively without a subfield.
-
-        Returns a set of field names that should use the .keyword subfield.
+        Only a ``Text`` field of a custom model needs one. A built model maps
+        each string to ``Keyword``, which matches exactly.
         """
         keyword_fields: set[str] = set()
 
-        # When a custom model provides explicit ES field definitions,
-        # detect which are Text-type (those need .keyword for exact match)
         if custom_attrs:
             for attr_name, attr_value in custom_attrs.items():
                 if isinstance(attr_value, elasticsearch_dsl.Text):
@@ -989,24 +898,10 @@ class ESDatabase(BaseDatabase, DatabasePort):
 
     @override
     def get_session(self) -> "ESSession":
-        """Establish a new session with the database.
-
-        Typically the session factory should be created once per application. Which is then
-        held on to and passed to different transactions.
-
-        In Protean's case, the session scope and the transaction scope match. Which means that a
-        new session is created when a transaction needs to be initiated (at the beginning of
-        request handling, for example) and terminated (after committing or rolling back) at the end
-        of the process. The session will be used as a component in Unit of Work Pattern, to handle
-        transactions reliably.
-
-        Sessions are made available to requests as part of a Context Manager.
-        """
         return ESSession(self)
 
     @override
     def new_session(self) -> "ESSession":
-        """A new pass-through session. Elasticsearch has no transactions."""
         return ESSession(self)
 
     @override
@@ -1019,22 +914,19 @@ class ESDatabase(BaseDatabase, DatabasePort):
 
     @override
     def get_connection(self) -> Elasticsearch:
-        """Get the connection object for the repository"""
         return self._client
 
     @override
     def ping(self) -> bool:
-        """Whether the Elasticsearch cluster answers a ping."""
         return bool(self._client.ping())
 
     @override
     def health(self) -> DatabaseHealth:
-        """A health record without a pool: the client reports no pool counters."""
+        """Return a health record with no pool, because the client reports no pool counters."""
         return DatabaseHealth(pool=None)
 
     @override
     def dao_for(self, entity_cls: _Any, model_cls: _Any) -> "ElasticsearchDAO":
-        """Return a DAO object configured with a live connection"""
         return ElasticsearchDAO(self, entity_cls, model_cls)
 
     @override
@@ -1043,7 +935,6 @@ class ESDatabase(BaseDatabase, DatabasePort):
         entity_cls: "type[BaseEntity | BaseProjection]",
         model_cls: type[BaseDatabaseModel] | None = None,
     ) -> type[DatabaseModelPort]:
-        """The Elasticsearch model for `entity_cls`, decorating `model_cls` when given."""
         if model_cls is None:
             return self._build_model(entity_cls)
         return self._decorate_model(entity_cls, model_cls)
@@ -1056,12 +947,9 @@ class ESDatabase(BaseDatabase, DatabasePort):
         )
         cache_key = _fully_qualified_name(entity_cls)
 
-        # Return the model class if it was already seen/decorated
         if cache_key in self._database_model_classes:
             return self._database_model_classes[cache_key]
 
-        # If `database_model_cls` is already subclassed from ElasticsearchModel,
-        #   this method call is a no-op
         if issubclass(database_model_cls, ElasticsearchModel):
             return database_model_cls
         else:
@@ -1071,24 +959,19 @@ class ESDatabase(BaseDatabase, DatabasePort):
                 if key not in ["Meta", "__module__", "__doc__", "__weakref__"]
             }
 
-            # Construct Inner Index class with options
             options = _custom_index_options(
                 database_model_cls, schema_name, self.config
             )
 
-            # Set options into `Index` inner class for ElasticsearchModel
             index_cls = type("Index", (object,), options)
 
-            # Add the Index class to the custom attributes
             custom_attrs.update({"Index": index_cls})
 
-            # Snapshot custom attrs before type() — the ES DSL Document
-            # metaclass mutates the dict, removing field entries.
+            # The ``Document`` metaclass removes the field entries from the dict
+            # that ``type()`` receives.
             custom_attrs_snapshot = dict(custom_attrs)
 
-            # ``type()`` produces an ``ElasticsearchModel`` subclass, but the
-            # type checker only sees a bare ``type``; narrow it so the ES
-            # ``_index`` / ``_keyword_fields`` attributes resolve below.
+            # The type checker sees the result of ``type()`` as a bare ``type``.
             decorated_database_database_model_cls = typing.cast(
                 "type[ElasticsearchModel]",
                 type(
@@ -1102,13 +985,11 @@ class ESDatabase(BaseDatabase, DatabasePort):
                 _custom_model_mapping(entity_cls, custom_attrs_snapshot)
             )
 
-            # Precompute and cache field type information for efficient lookup operations
             keyword_fields = self._compute_keyword_fields(
                 entity_cls, custom_attrs=custom_attrs_snapshot
             )
             decorated_database_database_model_cls._keyword_fields = keyword_fields
 
-            # Memoize the constructed model class
             self._database_model_classes[cache_key] = (
                 decorated_database_database_model_cls
             )
@@ -1116,19 +997,17 @@ class ESDatabase(BaseDatabase, DatabasePort):
             return decorated_database_database_model_cls
 
     def _build_model(self, entity_cls: _Any) -> type[_Any]:
-        """Return a fully-baked Model class for a given Entity class"""
+        """Build the model class for ``entity_cls`` from its fields, or return the cached one."""
         database_model_cls = None
         cache_key = _fully_qualified_name(entity_cls)
         schema_name = self.namespaced_schema_name(entity_cls.meta_.schema_name)
 
-        # Return the model class if it was already seen/decorated
         if cache_key in self._database_model_classes:
             database_model_cls = self._database_model_classes[cache_key]
         else:
             meta_ = Options()
             meta_.part_of = entity_cls
 
-            # Construct Inner Index class with options
             options = {}
             options["name"] = schema_name
             if self.config.get("SETTINGS"):
@@ -1138,49 +1017,39 @@ class ESDatabase(BaseDatabase, DatabasePort):
 
             attrs = {"meta_": meta_, "Index": index_cls}
 
-            # ``type()`` produces an ``ElasticsearchModel`` subclass, but the
-            # type checker only sees a bare ``type``; narrow it so the ES
-            # ``_index`` / ``_keyword_fields`` attributes resolve below.
+            # The type checker sees the result of ``type()`` as a bare ``type``.
             database_model_cls = typing.cast(
                 "type[ElasticsearchModel]",
                 type(entity_cls.__name__ + "Model", (ElasticsearchModel,), attrs),
             )
 
-            # Build explicit mapping from entity attributes
             m = Mapping()
             entity_attributes = attributes(entity_cls)
             for attr_name, field_obj in entity_attributes.items():
-                # Skip _version — it's remapped to entity_version in from_entity()
-                # to avoid conflict with ES's internal _version metadata
+                # ``from_entity`` stores ``_version`` as ``entity_version``.
                 if attr_name == "_version":
                     continue
                 es_field = _es_field_mapping_for(field_obj)
                 if es_field is not None:
                     m.field(attr_name, es_field)
 
-            # Map entity_version if the entity supports versioning
-            # (_version is stored as entity_version in ES)
             if hasattr(entity_cls, "_version"):
                 m.field("entity_version", ESInteger())
 
             database_model_cls._index.mapping(m)
 
-            # Precompute and cache field type information for efficient lookup operations
             keyword_fields = self._compute_keyword_fields(entity_cls)
             database_model_cls._keyword_fields = keyword_fields
 
-            # Memoize the constructed model class
             self._database_model_classes[cache_key] = database_model_cls
 
-        # Set Entity Class as a class level attribute for the Model, to be able to reference later.
         return database_model_cls
 
     @override
     def clear(self) -> None:
-        """Delete every document from the provider's indices, keeping the indices."""
+        """Delete every document from the provider's indices, and keep the indices."""
         conn = self.get_connection()
 
-        # Get all elements that have been registered with the domain
         elements = {
             **self.domain.registry.aggregates,
             **self.domain.registry.entities,
@@ -1189,34 +1058,23 @@ class ESDatabase(BaseDatabase, DatabasePort):
 
         for element_record in elements.values():
             cls = element_record.cls
-            # Skip elements this provider does not materialize as an index
-            # (event-sourced aggregates/entities, cache-backed projections, and
-            # elements owned by another provider). See BaseDatabase.owns().
             if not self.owns(cls):
                 continue
 
             repo = self.domain.repository_for(cls)
             database_model_cls = _index_model(repo._database_model)
             if conn.indices.exists(index=database_model_cls._index._name):
-                # Delete all documents from the index using delete_by_query with match_all
-                # This clears the data but keeps the index structure
                 conn.delete_by_query(
                     refresh=True,
                     index=database_model_cls._index._name,
                     body={"query": {"match_all": {}}},
                 )
 
-        # Discard any active Unit of Work
         if current_uow and current_uow.in_progress:
             current_uow.rollback()
 
     @override
     def close(self) -> None:
-        """Close the provider and clean up resources.
-
-        Closes the Elasticsearch client and its underlying connection pool
-        to free up network resources and prevent connection leaks.
-        """
         if hasattr(self, "_client") and self._client:
             self._client.close()
 
@@ -1225,9 +1083,8 @@ class ESDatabase(BaseDatabase, DatabasePort):
         """Create each missing index, with its mapping."""
         conn = self.get_connection()
 
-        # Loop through self.domain.registry._elements and extract the classes under
-        #   the keys 'AGGREGATE', 'ENTITY', and 'PROJECTION'
-        #   We don't use properties because we want to access even the internal elements
+        # ``_elements`` holds internal elements too, which the ``aggregates``,
+        # ``entities`` and ``projections`` properties leave out.
         elements = {}
 
         for element_type in ["AGGREGATE", "ENTITY", "PROJECTION"]:
@@ -1236,9 +1093,6 @@ class ESDatabase(BaseDatabase, DatabasePort):
 
         for element_record in elements.values():
             cls = element_record.cls
-            # Skip elements this provider does not materialize as an index
-            # (event-sourced aggregates/entities, cache-backed projections, and
-            # elements owned by another provider). See BaseDatabase.owns().
             if not self.owns(cls):
                 continue
 
@@ -1246,12 +1100,10 @@ class ESDatabase(BaseDatabase, DatabasePort):
                 current_domain.repository_for(cls)._database_model
             )
             if not database_model_cls._index.exists(using=conn):
-                # We use database_model_cls here to ensure the index is created along with mappings
                 database_model_cls.init(using=conn)
 
     @override
     def drop_schema(self) -> None:
-        """Delete the index of every element this provider owns."""
         conn = self.get_connection()
 
         elements = {
@@ -1261,9 +1113,6 @@ class ESDatabase(BaseDatabase, DatabasePort):
         }
         for element_record in elements.values():
             cls = element_record.cls
-            # Skip elements this provider does not materialize as an index
-            # (event-sourced aggregates/entities, cache-backed projections, and
-            # elements owned by another provider). See BaseDatabase.owns().
             if not self.owns(cls):
                 continue
 
@@ -1275,7 +1124,14 @@ class ESDatabase(BaseDatabase, DatabasePort):
 
 
 class DefaultLookup(LookupPort):
-    """Base class with default implementation of expression construction"""
+    """Base class for the Elasticsearch lookups.
+
+    Args:
+        source: The field name the query compares.
+        target: The value the field is compared with.
+        database_model_cls: The model class, whose ``_keyword_fields`` names
+            the fields that need a ``.keyword`` subfield.
+    """
 
     def __init__(
         self,
@@ -1288,8 +1144,7 @@ class DefaultLookup(LookupPort):
         self.database_model_cls = database_model_cls
 
     def as_expression(self) -> _Any:
-        """The Elasticsearch query for this comparison. Each lookup implements
-        it."""
+        """Return the Elasticsearch query for this comparison."""
         raise NotImplementedError
 
     def process_source(self) -> _Any:
@@ -1297,12 +1152,12 @@ class DefaultLookup(LookupPort):
         return self.source
 
     def process_target(self) -> _Any:
-        """Return target with transformations, if any.
+        """Return the target, with a ``UUID`` turned into a string.
 
-        Column-to-column comparisons via :class:`~protean.utils.query.F` would
-        require a Painless ``script`` query on Elasticsearch. That path is not
-        implemented, so an ``F`` target fails loudly rather than diverging
-        silently from the other adapters.
+        Raises:
+            NotImplementedError: The target is an :class:`~protean.utils.query.F`
+                expression. A column-to-column comparison needs a Painless
+                ``script`` query, which this adapter does not build.
         """
         if isinstance(self.target, F):
             raise NotImplementedError(
@@ -1318,33 +1173,26 @@ class DefaultLookup(LookupPort):
         return self.target
 
     def should_use_keyword_field(self, field_name: str) -> bool:
-        """Determine if a field should use the .keyword subfield for exact matching.
-
-        Uses precomputed field type information from the database model class for efficiency.
-        """
-        # The ES model class carries the precomputed ``_keyword_fields`` set.
+        """Return whether ``field_name`` needs the ``.keyword`` subfield for an exact match."""
         keyword_fields = getattr(self.database_model_cls, "_keyword_fields", None)
         if keyword_fields is not None:
             return field_name in keyword_fields
 
-        # Fallback: with explicit Keyword mappings, .keyword subfield is not needed
-        # (only Text fields from custom models need .keyword)
+        # A model without ``_keyword_fields`` maps strings to ``Keyword``.
         return False
 
 
 @ESDatabase.register_lookup
 class Exact(DefaultLookup):
-    """Exact Match Query"""
+    """A ``term`` query for an exact match."""
 
     lookup_name = "exact"
 
     @override
     def as_expression(self) -> _Any:
-        # For exact matching on text fields, we need to use the .keyword subfield
-        # which is automatically created by Elasticsearch for text fields
+        # Only the ``.keyword`` subfield of a text field matches exactly.
         field_name = self.process_source()
 
-        # Use cached field type information to determine if .keyword suffix is needed
         if not field_name.endswith(".keyword") and self.should_use_keyword_field(
             field_name
         ):
@@ -1355,7 +1203,7 @@ class Exact(DefaultLookup):
 
 @ESDatabase.register_lookup
 class IExact(DefaultLookup):
-    """Case-insensitive Exact Match Query"""
+    """A ``term`` query for a case-insensitive exact match."""
 
     lookup_name = "iexact"
 
@@ -1364,7 +1212,7 @@ class IExact(DefaultLookup):
         field_name = self.process_source()
         target_value = self.process_target()
 
-        # Use case_insensitive flag on term query (works on Keyword fields)
+        # ``case_insensitive`` works on ``Keyword`` fields.
         return query.Q(
             "term",
             **{field_name: {"value": target_value, "case_insensitive": True}},
@@ -1373,20 +1221,20 @@ class IExact(DefaultLookup):
 
 @ESDatabase.register_lookup
 class In(DefaultLookup):
+    """A ``terms`` query for a value in a list or tuple."""
+
     lookup_name = "in"
 
     @override
     def process_target(self) -> _Any:
-        """Ensure target is a list or tuple"""
         assert isinstance(self.target, (list, tuple))
         return super().process_target()
 
     @override
     def as_expression(self) -> _Any:
-        # For exact matching in lists, we need to use the .keyword subfield
+        # Only the ``.keyword`` subfield of a text field matches exactly.
         field_name = self.process_source()
 
-        # Use cached field type information to determine if .keyword suffix is needed
         if not field_name.endswith(".keyword") and self.should_use_keyword_field(
             field_name
         ):
@@ -1397,12 +1245,10 @@ class In(DefaultLookup):
 
 @ESDatabase.register_lookup
 class Any(In):
-    """Array membership lookup.
+    """A ``terms`` query for a field that holds any of the given values.
 
-    Matches documents where the (multivalued) field contains any of the given
-    values. Elasticsearch fields are natively multivalued, so this is the same
-    ``terms`` query as :class:`In`; the only difference is that ``any`` also
-    accepts a scalar target, normalised here to a single-element list.
+    An Elasticsearch field holds many values natively. The query is the one
+    :class:`In` builds. A scalar target becomes a one-element list.
     """
 
     lookup_name = "any"
@@ -1410,11 +1256,9 @@ class Any(In):
     @override
     def process_target(self) -> _Any:
         if not isinstance(self.target, (list, tuple)):
-            # Apply the base lookup's per-value handling to the scalar (reject
-            # ``F``, stringify ``UUID``) before wrapping it for the terms query,
-            # bypassing ``In``'s list/tuple assertion. ``self`` is provably a
-            # ``DefaultLookup`` (MRO: Any -> In -> DefaultLookup); pyright cannot
-            # verify ``Self`` here because this class shadows ``typing.Any``.
+            # The call skips the list check of ``In`` for a scalar. Pyright
+            # cannot check ``self`` here, because this class shadows
+            # ``typing.Any``.
             self.target = [
                 DefaultLookup.process_target(self)  # pyright: ignore[reportArgumentType]
             ]
@@ -1424,18 +1268,15 @@ class Any(In):
 
 @ESDatabase.register_lookup
 class Overlap(Any):
-    """Array overlap lookup.
-
-    Matches documents whose field shares at least one element with the given
-    list. On Elasticsearch this is identical to :class:`Any` (a ``terms``
-    query) because fields are natively multivalued.
-    """
+    """A ``terms`` query for a field that shares a value with the given list."""
 
     lookup_name = "overlap"
 
 
 @ESDatabase.register_lookup
 class GreaterThan(DefaultLookup):
+    """A ``range`` query for values above the target."""
+
     lookup_name = "gt"
 
     @override
@@ -1447,6 +1288,8 @@ class GreaterThan(DefaultLookup):
 
 @ESDatabase.register_lookup
 class GreaterThanOrEqual(DefaultLookup):
+    """A ``range`` query for values at or above the target."""
+
     lookup_name = "gte"
 
     @override
@@ -1458,6 +1301,8 @@ class GreaterThanOrEqual(DefaultLookup):
 
 @ESDatabase.register_lookup
 class LessThan(DefaultLookup):
+    """A ``range`` query for values below the target."""
+
     lookup_name = "lt"
 
     @override
@@ -1469,6 +1314,8 @@ class LessThan(DefaultLookup):
 
 @ESDatabase.register_lookup
 class LessThanOrEqual(DefaultLookup):
+    """A ``range`` query for values at or below the target."""
+
     lookup_name = "lte"
 
     @override
@@ -1480,16 +1327,15 @@ class LessThanOrEqual(DefaultLookup):
 
 @ESDatabase.register_lookup
 class Contains(DefaultLookup):
-    """Case-sensitive Contains Query"""
+    """A case-sensitive ``wildcard`` query for values that contain the target."""
 
     lookup_name = "contains"
 
     @override
     def as_expression(self) -> _Any:
-        # Wildcard queries work on keyword fields for exact case-sensitive matching
+        # A ``wildcard`` query matches case-sensitively on a keyword field.
         field_name = self.process_source()
 
-        # Use cached field type information to determine if .keyword suffix is needed
         if not field_name.endswith(".keyword") and self.should_use_keyword_field(
             field_name
         ):
@@ -1503,7 +1349,7 @@ class Contains(DefaultLookup):
 
 @ESDatabase.register_lookup
 class IContains(DefaultLookup):
-    """Case insensitive Contains Query"""
+    """A case-insensitive ``wildcard`` query for values that contain the target."""
 
     lookup_name = "icontains"
 
@@ -1522,14 +1368,15 @@ class IContains(DefaultLookup):
 
 @ESDatabase.register_lookup
 class Startswith(DefaultLookup):
+    """A ``wildcard`` query for values that start with the target."""
+
     lookup_name = "startswith"
 
     @override
     def as_expression(self) -> _Any:
-        # Wildcard queries work on keyword fields
+        # ``wildcard`` queries work on keyword fields.
         field_name = self.process_source()
 
-        # Use cached field type information to determine if .keyword suffix is needed
         if not field_name.endswith(".keyword") and self.should_use_keyword_field(
             field_name
         ):
@@ -1543,14 +1390,15 @@ class Startswith(DefaultLookup):
 
 @ESDatabase.register_lookup
 class Endswith(DefaultLookup):
+    """A ``wildcard`` query for values that end with the target."""
+
     lookup_name = "endswith"
 
     @override
     def as_expression(self) -> _Any:
-        # Wildcard queries work on keyword fields
+        # ``wildcard`` queries work on keyword fields.
         field_name = self.process_source()
 
-        # Use cached field type information to determine if .keyword suffix is needed
         if not field_name.endswith(".keyword") and self.should_use_keyword_field(
             field_name
         ):
@@ -1564,11 +1412,10 @@ class Endswith(DefaultLookup):
 
 @ESDatabase.register_lookup
 class IsNull(DefaultLookup):
-    """IS NULL / IS NOT NULL Query.
+    """An ``exists`` query for a missing or present field.
 
-    Translates to Elasticsearch's ``exists`` query: ``Q(field__isnull=False)``
-    matches documents where ``field`` is present, and ``Q(field__isnull=True)``
-    matches the negation.
+    ``Q(field__isnull=False)`` matches the documents that hold ``field``, and
+    ``Q(field__isnull=True)`` matches the rest.
     """
 
     lookup_name = "isnull"
@@ -1580,7 +1427,7 @@ class IsNull(DefaultLookup):
 
 
 def register() -> None:
-    """Register Elasticsearch provider with Protean if elasticsearch is available."""
+    """Register the Elasticsearch provider when ``elasticsearch`` is installed."""
     try:
         import elasticsearch  # noqa: F401, PLC0415
 

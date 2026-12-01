@@ -1,4 +1,5 @@
-# Adapters
+"""Adapters, re-exporting the in-memory adapters and the adapter containers."""
+
 from protean.adapters.broker.inline import InlineBroker
 from protean.adapters.cache.memory import MemoryCache
 from protean.adapters.database import Databases

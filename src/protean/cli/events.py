@@ -1,29 +1,4 @@
-"""CLI commands for inspecting the event store.
-
-Provides commands for reading events, viewing stream statistics,
-searching for events by type, viewing aggregate event histories,
-and tracing causation chains.
-
-Usage::
-
-    # Read events from a stream
-    protean events read "test::user-abc123" --domain=my_domain
-
-    # View stream statistics
-    protean events stats --domain=my_domain
-
-    # Search for events by type
-    protean events search --type=UserRegistered --domain=my_domain
-
-    # View aggregate event history
-    protean events history --aggregate=User --id=abc123 --domain=my_domain
-
-    # Trace causation chain (tree view)
-    protean events trace <correlation_id> --domain=my_domain
-
-    # Trace causation chain (flat table)
-    protean events trace <correlation_id> --flat --domain=my_domain
-"""
+"""CLI commands that read and search the event store and list the event catalog."""
 
 import json
 import logging
@@ -55,16 +30,10 @@ def callback() -> None:
     """Inspect and query the event store."""
 
 
-# ---------------------------------------------------------------------------
-# Shared helpers
-# ---------------------------------------------------------------------------
-
-
 def _resolve_aggregate(domain: "Domain", aggregate_name: str) -> Any:
-    """Resolve an aggregate class by name from the domain registry.
+    """Return the aggregate class named ``aggregate_name``, or print an error and return ``None``.
 
-    Returns the aggregate class (registry entries are untyped ``Any``) or
-    ``None`` when no aggregate matches the given name.
+    The registry entries are untyped, so the return type is ``Any``.
     """
     for record in domain.registry._elements[DomainObjects.AGGREGATE.value].values():
         if record.cls.__name__ == aggregate_name:
@@ -75,7 +44,6 @@ def _resolve_aggregate(domain: "Domain", aggregate_name: str) -> Any:
 
 
 def _format_time(raw_time: Any) -> str:
-    """Format a raw time value (datetime or ISO string) for display."""
     if raw_time is None:
         return "-"
     if isinstance(raw_time, datetime):
@@ -89,7 +57,6 @@ def _format_time(raw_time: Any) -> str:
 
 
 def _data_keys_summary(data: dict[str, Any] | None) -> str:
-    """Return a short summary of the data keys."""
     if not data:
         return "-"
     keys = list(data.keys())
@@ -100,7 +67,6 @@ def _data_keys_summary(data: dict[str, Any] | None) -> str:
 
 
 def _extract_trace_ids(msg: Mapping[str, Any]) -> tuple[str, str]:
-    """Extract correlation and causation IDs from message metadata."""
     metadata = msg.get("metadata")
     if not metadata or not isinstance(metadata, dict):
         return ("", "")
@@ -113,7 +79,6 @@ def _extract_trace_ids(msg: Mapping[str, Any]) -> tuple[str, str]:
 
 
 def _truncate_id(value: str, length: int = 8) -> str:
-    """Truncate an ID for display, appending '...' if shortened."""
     if len(value) > length:
         return value[:length] + "..."
     return value
@@ -126,7 +91,6 @@ def _build_events_table(
     show_stream: bool = False,
     show_trace: bool = False,
 ) -> Table:
-    """Build a Rich Table from a list of raw event dicts."""
     table = Table()
     table.add_column("Position", justify="right", style="cyan")
     table.add_column("Global Pos", justify="right", style="dim")
@@ -161,7 +125,6 @@ def _build_events_table(
 
 
 def _print_event_data(messages: Sequence[Mapping[str, Any]]) -> None:
-    """Print the full data payload for each message."""
     for msg in messages:
         event_type = msg.get("type", "<unknown>")
         position = msg.get("position", "?")
@@ -171,11 +134,9 @@ def _print_event_data(messages: Sequence[Mapping[str, Any]]) -> None:
 
 
 def _build_rich_tree(node: "CausationNode") -> RichTree:
-    """Build a Rich Tree from a CausationNode for CLI display."""
     kind_badge = "[bold cyan]CMD[/]" if node.kind == "COMMAND" else "[bold green]EVT[/]"
     time_str = f" @ {_format_time(node.time)}" if node.time else ""
 
-    # Handler attribution and timing
     handler_str = f" [yellow]→ {node.handler}[/]" if node.handler else ""
     duration_str = (
         f" [magenta]{node.duration_ms:.1f}ms[/]" if node.duration_ms is not None else ""
@@ -194,13 +155,7 @@ def _build_rich_tree(node: "CausationNode") -> RichTree:
 
 
 def _count_nodes(node: "CausationNode") -> int:
-    """Count all nodes in a CausationNode tree."""
     return 1 + sum(_count_nodes(c) for c in node.children)
-
-
-# ---------------------------------------------------------------------------
-# Commands
-# ---------------------------------------------------------------------------
 
 
 @app.command()
@@ -356,7 +311,6 @@ def search(
         stream = category if category else "$all"
         all_messages = store._read_raw(stream, limit=1_000_000)
 
-        # Filter by type: exact match if dots present, partial otherwise
         if "." in type_name:
             matched = [m for m in all_messages if m.get("type") == type_name]
         else:
@@ -419,7 +373,6 @@ def history(
             print(f"No events found for {aggregate} with identifier '{identifier}'")
             return
 
-        # Build timeline table
         table = Table(title=f"{aggregate} ({identifier})")
         table.add_column("Version", justify="right", style="cyan")
         table.add_column("Type", style="green")
@@ -449,7 +402,6 @@ def history(
         if show_data:
             _print_event_data(messages)
 
-        # Check for snapshot
         snapshot_stream = f"{stream_category}:snapshot-{identifier}"
         snapshot = store._get_last_stream_message(snapshot_stream)
         if snapshot:
@@ -482,7 +434,6 @@ def trace(
         store = derived_domain.event_store
 
         if flat:
-            # Flat table display (original behavior)
             all_messages = store._get_all_messages(limit=1_000_000)
 
             matched = [
@@ -505,7 +456,6 @@ def trace(
                 f"\nFound {len(matched)} event(s) for correlation ID '{correlation_id}'"
             )
         else:
-            # Tree display (default)
             root_node = derived_domain.event_store.build_causation_tree(correlation_id)
             if root_node is None:
                 print(f"No events found for correlation ID '{correlation_id}'")
@@ -521,18 +471,12 @@ def trace(
             )
 
 
-# ---------------------------------------------------------------------------
-# Catalog (IR-sourced event contract view)
-# ---------------------------------------------------------------------------
-
-
 def _format_deprecated(deprecated: Any) -> str:
     """Render an event's ``deprecated`` marker for the catalog table.
 
-    A missing marker (``None``) renders as ``-``; any *present* value — even an
-    empty dict — means the event is deprecated (``build_event_catalog`` passes
-    ``None`` when the IR omits the key, so ``{}`` only occurs for a declared but
-    detail-less deprecation).
+    Any value other than ``None``, even an empty dict, marks the event
+    deprecated. ``build_event_catalog`` passes ``None`` when the IR omits the
+    key. An empty dict therefore means a deprecation declared with no details.
     """
     if deprecated is None:
         return "-"
@@ -552,11 +496,10 @@ def _format_deprecated(deprecated: Any) -> str:
 def _format_upcaster_chain(edges: list[dict[str, Any]]) -> str:
     """Render an upcaster chain as ``v1→v2→v3``.
 
-    ``edges`` is a list of ``{from_version, to_version}`` dicts for one event.
-    A domain-sourced chain is contiguous and sorted, but a hand-authored ``--ir``
-    file may not be, so this is defensive: malformed edges (missing a version)
-    are skipped, edges are sorted, and a discontinuity is shown as ``…`` rather
-    than silently collapsed — never crashing on bad input.
+    ``edges`` holds the ``{from_version, to_version}`` dicts for one event. A
+    chain from a domain is contiguous and sorted. A hand-written ``--ir`` file
+    can break both rules. The function skips an edge that lacks a version and
+    sorts the rest. It shows a gap in the chain as ``…``.
     """
     pairs = sorted(
         (edge["from_version"], edge["to_version"])
@@ -570,7 +513,7 @@ def _format_upcaster_chain(edges: list[dict[str, Any]]) -> str:
     prev_to = pairs[0][0]
     for frm, to in pairs:
         if frm != prev_to:
-            parts.append("…")  # gap: versions between prev_to and frm have no upcaster
+            parts.append("…")  # No upcaster covers the versions between these two.
             parts.append(f"v{frm}")
         parts.append(f"v{to}")
         prev_to = to
@@ -578,7 +521,6 @@ def _format_upcaster_chain(edges: list[dict[str, Any]]) -> str:
 
 
 def _build_catalog_table(entries: list[dict[str, Any]]) -> Table:
-    """Build a Rich table of event catalog entries."""
     table = Table(title="Event Catalog")
     table.add_column("Event", style="green")
     table.add_column("Type", style="cyan")
@@ -615,13 +557,13 @@ def catalog(
 ) -> None:
     """List every event with version, deprecation, upcasters, and consumers.
 
-    Sourced from the domain IR (contracts), not the event store, so it works
-    from a live domain (``--domain``) or a serialized IR file (``--ir``). Use
-    ``protean schema generate --format all`` to emit the matching versioned
-    schema tree (JSON + Avro + Protobuf) — together they form the local
-    registry on-ramp.
+    The catalog reads the event contracts in the domain IR and never the event
+    store. It works from a live domain (``--domain``) or a serialized IR file
+    (``--ir``). ``protean schema generate --format all`` writes the matching
+    versioned schema tree in JSON, Avro and Protobuf. Together the catalog and
+    the schema tree give a local schema registry.
 
-    Under ``--json`` the catalog is the shared CLI result envelope, with the
+    Under ``--json`` the output is the shared CLI result envelope, with the
     event list under ``data.events``.
     """
     if as_json:

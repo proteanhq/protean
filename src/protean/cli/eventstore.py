@@ -1,41 +1,4 @@
-"""CLI commands for the event store.
-
-Provides ``verify`` (event-store integrity check) and a ``dlq`` group that
-manages the event-store dead-letter queue.
-
-``dlq`` covers the positions a subscription retried up to ``max_retries`` and
-then gave up on (``Exhausted`` records in each subscription's ``failed-*``
-stream). ``list`` enumerates those positions per subscription; ``inspect``
-re-reads the failing event so you can see what could not be processed;
-``replay`` re-drives one position through its handler; ``purge`` clears one with
-a terminal ``Purged`` marker.
-
-Usage::
-
-    # Check the event store's internal consistency
-    protean eventstore verify --domain=my_domain
-
-    # Machine-readable result (the shared CLI envelope)
-    protean eventstore verify --domain=my_domain --json
-
-    # Rich table of exhausted positions, grouped by subscription
-    protean eventstore dlq list --domain=my_domain
-
-    # Only one subscription (by stream category)
-    protean eventstore dlq list --subscription=order --domain=my_domain
-
-    # Re-read the failing event behind an exhausted position
-    protean eventstore dlq inspect 42 --domain=my_domain
-
-    # Re-drive an exhausted position through its handler
-    protean eventstore dlq replay 42 --domain=my_domain
-
-    # Clear an exhausted position with a terminal Purged marker
-    protean eventstore dlq purge 42 --domain=my_domain
-
-    # Machine-readable JSON (the shared CLI result envelope)
-    protean eventstore dlq list --domain=my_domain --json
-"""
+"""CLI commands that check the event store and manage its dead-letter queue."""
 
 from __future__ import annotations
 
@@ -90,14 +53,16 @@ def verify(
 ) -> None:
     """Check the event store's internal consistency (read-only).
 
-    Verifies per-stream position gaplessness, store-wide global_position
-    monotonicity, message-id uniqueness, and that no snapshot runs ahead of its
-    aggregate stream. Exits 0 when clean, 1 when any violation is found, and 2
-    when the command cannot connect to the event store or, under ``--json``,
-    when the domain cannot be loaded.
+    The check covers four rules. Each stream's positions have no gaps. The
+    store-wide ``global_position`` only rises. Each message id is unique. No
+    snapshot holds a version above the last position of its aggregate stream.
 
-    ``verify`` checks *internal* consistency only. Physical backup and restore
-    stay with the database and its own tooling.
+    The command exits 0 when every rule holds. It exits 1 when the check finds
+    a violation. It exits 2 when it cannot connect to the event store. Under
+    ``--json`` it also exits 2 when the domain cannot be loaded.
+
+    The check covers internal consistency only. The database's own tools run
+    physical backup and restore.
     """
     if as_json:
         # Route logs to stderr before the domain import so a stray import-time
@@ -112,8 +77,9 @@ def verify(
             report = derived_domain.event_store.verify()
         except ConfigurationError as exc:
             # The Message DB adapter opens its first connection inside
-            # verify(), so a connection error is raised here. The driver's
-            # message spans several lines; join it so stderr gets one line.
+            # ``verify()``. A connection error is raised from that call. The
+            # driver's message spans several lines. The join puts it on one
+            # stderr line.
             emit_usage_error(as_json=as_json, message=" ".join(str(exc).split()))
 
     if as_json:
@@ -159,18 +125,14 @@ def dlq_callback() -> None:
     """Manage event-store dead-letter (exhausted) positions."""
 
 
-# ---------------------------------------------------------------------------
-# Shared helpers
-# ---------------------------------------------------------------------------
-
-
 def _select_failed_streams(
     domain: Domain, subscription: str | None
 ) -> list[tuple[SubscriptionInfo, str]]:
-    """Return the (subscription, failed-stream) pairs, optionally filtered.
+    """Return the (subscription, failed stream) pairs, filtered by stream category.
 
-    ``subscription`` filters by stream category (the same value ``dlq``'s broker
-    commands accept). An unknown category is a usage error handled by the caller.
+    ``subscription`` is a stream category. The broker ``dlq`` commands accept
+    the same value. When it is ``None``, every pair is returned. The caller
+    reports an unknown category as a usage error.
     """
     pairs = collect_failed_streams(domain)
     if subscription:
@@ -181,20 +143,21 @@ def _select_failed_streams(
 def _read_failing_event(
     event_store: EventStore, record: Message, position: int
 ) -> Message | None:
-    """Re-read the event behind an exhausted ``record`` from the event store.
+    """Return the event that ``record`` failed on, or ``None``.
 
-    Prefers the enriched ``stream_name``/``stream_position`` on the record. A
-    record written before enrichment carries neither, so it falls back to the
-    origin category stream (on the record's ``domain.origin_stream``) read by
+    The read uses the ``stream_name`` and ``stream_position`` stored on the
+    record. A record written before those fields existed has neither. The read then
+    uses the origin category stream in the record's ``domain.origin_stream``, at
     the global ``position``.
 
-    Either read is checked against the record's global ``position``, which names
-    the message store-wide. Checking the per-stream ordinal instead would let two
-    different messages pass: store reads are inclusive (``>= position``), so a
-    read whose own message is gone returns the next one, and a restore that drops
-    a stream tail lets a later append reuse the dropped ordinal. A mismatch
-    counts as unreadable: ``inspect`` would otherwise print an unrelated event,
-    and ``replay`` would dispatch it and mark the requested position resolved.
+    The event read must carry the record's global ``position``, which names one
+    message across the store. A match on the per-stream position would accept a
+    different message in two cases. Store reads are inclusive (``>= position``).
+    When the requested message is gone, the read returns the next one. After a
+    restore drops the end of a stream, a later append can reuse a dropped
+    position. On a mismatch the function returns ``None``. Without the
+    check, ``inspect`` would print an unrelated event. ``replay`` would dispatch
+    that event and mark the requested position resolved.
     """
     stream_name = record.data.get("stream_name")
     stream_position = record.data.get("stream_position")
@@ -223,16 +186,16 @@ def _exhausted_owners(
     pairs: list[tuple[SubscriptionInfo, str]],
     position: int,
 ) -> list[tuple[SubscriptionInfo, str, Message]]:
-    """Return every (subscription, failed-stream, record) whose *latest* status for ``position`` is Exhausted.
+    """Return the owners whose latest status for ``position`` is Exhausted.
 
-    Different handlers on the same stream process the same events, so one global
-    position can be exhausted in more than one subscription's failed stream;
-    ``replay`` and ``purge`` act on a single handler's copy, so the caller uses
-    this to detect that ambiguity.
+    Each owner is a (subscription, failed stream, record) tuple. Handlers on the
+    same stream process the same events, so one global position can be exhausted
+    in more than one subscription's failed stream. ``replay`` and ``purge`` act
+    on one handler's copy. The caller uses the list to detect the ambiguity.
 
-    Folds last-status-wins (via ``exhausted_records``), so a position already
-    resolved or purged is not returned: acting on it again would re-run a
-    handler or re-mark a position the operator already cleared.
+    ``exhausted_records`` keeps only the last status of each position, so a
+    position already resolved or purged is left out. Acting on it again would
+    re-run a handler or re-mark a position the operator already cleared.
     """
     owners: list[tuple[SubscriptionInfo, str, Message]] = []
     for info, failed_stream in pairs:
@@ -249,14 +212,17 @@ def _resolve_exhausted_owner(
     handler: str | None,
     position: int,
 ) -> tuple[SubscriptionInfo, str, Message]:
-    """Resolve the single subscription that owns an exhausted ``position``, or abort.
+    """Return the one owner of the exhausted ``position``, or abort.
 
-    ``subscription`` filters by stream category and ``handler`` by the handler
-    identity ``list`` prints (its ``subscription_fqn``, or the shorter class
-    name). Aborts with a usage error when ``--subscription`` names no event-store
-    subscription, when no subscription lists the position as exhausted, or when
-    more than one still does after both filters (two handlers on one stream share
-    a category, so ``--handler`` is the one that separates them).
+    ``subscription`` filters by stream category. ``handler`` filters by the
+    handler identity that ``list`` prints: its ``subscription_fqn`` or its class
+    name. The function aborts with a usage error in these cases:
+
+    - ``subscription`` names no event-store subscription.
+    - ``handler`` names no event-store subscription.
+    - No subscription lists the position as exhausted.
+    - More than one subscription lists it after both filters. Two handlers on
+      one stream share a category, so only ``handler`` tells them apart.
     """
     pairs = _select_failed_streams(domain, subscription)
     if subscription and not pairs:
@@ -294,16 +260,14 @@ def _resolve_exhausted_owner(
 def _still_exhausted_or_abort(
     event_store: EventStore, failed_stream: str, position: int
 ) -> None:
-    """Re-read ``failed_stream`` and abort unless ``position`` is still Exhausted.
+    """Abort unless the latest status of ``position`` in ``failed_stream`` is Exhausted.
 
-    ``replay`` and ``purge`` resolve the owner before they prompt, and the
-    operator can sit on that prompt for a while. Another operator's replay or
-    purge can resolve or purge the same position in the meantime, so both
-    commands re-read the latest status here, immediately before they act, and
-    refuse a position that is no longer exhausted. The re-read and the action are
-    still two steps against an append-only stream, so this narrows the window
-    rather than closing it; closing it needs a conditional append the failed
-    streams do not have.
+    ``replay`` and ``purge`` resolve the owner before they prompt. The operator
+    can wait at the prompt for a while. In that time another operator's
+    replay or purge can clear the same position. Both commands call this check
+    right before they act. The check and the action are still two separate steps
+    on an append-only stream, so another operator can still act between them. A
+    full guard needs a conditional append, which the failed streams do not have.
     """
     if position not in exhausted_records(event_store, failed_stream):
         emit_usage_error(
@@ -329,17 +293,20 @@ def _expired_command_abort(position: int) -> NoReturn:
 def _unexpired_or_abort(event: Message, position: int) -> None:
     """Abort when ``event`` is a command whose deadline has passed.
 
-    The engine skips an expired command: the handler never runs, yet
+    The engine skips an expired command. Its handler never runs, but
     ``handle_message`` reports the message handled, so a replay would write a
-    ``Resolved`` record with nothing having run. ``replay_exhausted`` refuses an
-    expired command itself and returns ``ReplayOutcome.EXPIRED``, which
-    ``replay`` maps to the same message. ``replay`` also checks here twice, once
-    before the confirmation prompt so the operator hears about it early, and
-    again right before the dispatch. The engine re-checks the deadline after
-    ``replay_exhausted`` does, so a deadline that passes between those two
-    checks can still be skipped and recorded ``Resolved``. Closing that last gap
-    needs the engine to report a skipped dispatch apart from a successful one.
-    Events carry no deadline, so this is a no-op for them.
+    ``Resolved`` record with nothing run. ``replay_exhausted`` refuses an expired
+    command itself and returns ``ReplayOutcome.EXPIRED``. ``replay`` then aborts
+    with the same usage error this check raises.
+
+    ``replay`` calls this check twice. The first call comes before the
+    confirmation prompt, so the operator learns early. The second comes right
+    before the dispatch. The engine checks the deadline again after
+    ``replay_exhausted`` does. The deadline can pass between those two checks.
+    The engine then skips the handler. Replay still writes a ``Resolved``
+    record. A fix needs the
+    engine to report a skipped dispatch apart from a successful one. Events
+    carry no deadline, so an event always passes.
     """
     headers = event.metadata.headers if event.metadata else None
     if headers and headers.is_expired():
@@ -348,15 +315,13 @@ def _unexpired_or_abort(event: Message, position: int) -> None:
 
 @contextmanager
 def _redrive_engine(domain: Domain) -> Iterator[Engine]:
-    """Build an engine for ``replay``'s re-drive, then close its event loop.
+    """Yield an engine for ``replay`` and close its event loop on exit.
 
-    ``replay`` reuses the engine's already-wired subscriptions (a
-    ``CommandDispatcher`` for a command stream, the handler class otherwise) so
-    it can dispatch through the real handler. ``Engine()`` opens its own event
-    loop that ``asyncio.run`` never uses, so close it in every case; the
-    in-process CLI test runner would otherwise leak a loop per invocation. A
-    construction that fails closes its own loop (``Engine.__init__``), so it
-    needs no handling here.
+    ``replay`` dispatches through the engine's wired subscriptions: a
+    ``CommandDispatcher`` for a command stream, the handler class otherwise.
+    ``Engine()`` opens its own event loop. ``asyncio.run`` never uses that loop.
+    Without the close, the in-process CLI test runner would leak a loop on each
+    call. ``Engine.__init__`` closes its own loop when the construction fails.
     """
     from protean.server import Engine  # noqa: PLC0415
 
@@ -370,12 +335,11 @@ def _redrive_engine(domain: Domain) -> Iterator[Engine]:
 def _owner_subscription(
     engine: Engine, failed_stream: str
 ) -> EventStoreSubscription | None:
-    """Return the engine's event-store subscription writing to ``failed_stream``.
+    """Return the event-store subscription that writes ``failed_stream``, or ``None``.
 
-    Matches on the failed-positions stream name, the one string both the writer
-    (the subscription) and the reader (``collect_failed_streams``) derive, so a
-    command stream resolves to its ``CommandDispatcher`` subscription. Returns
-    ``None`` if no subscription owns the stream.
+    The match uses the failed-positions stream name. The subscription and
+    ``collect_failed_streams`` derive that name the same way. A command stream
+    therefore resolves to its ``CommandDispatcher`` subscription.
     """
     from protean.server.subscription.event_store_subscription import (  # noqa: PLC0415
         EventStoreSubscription,
@@ -395,15 +359,14 @@ def _routable_or_abort(
 ) -> None:
     """Abort unless ``owner_sub`` can route ``event`` to a handler.
 
-    A command stream is served by a ``CommandDispatcher``, which looks the
-    handler up by command type. When that lookup finds nothing, the dispatcher
-    only logs and the engine still reports the message handled, so a replay
-    would write a ``Resolved`` record with no handler having run. That happens
-    when the command's handler was removed or renamed while another handler
-    kept the category's dispatcher alive, and when the stored message can no
-    longer be deserialized. Check the lookup before dispatching. An event
-    handler, a projector, and a process manager route to themselves and have no
-    lookup to check.
+    A ``CommandDispatcher`` serves a command stream and looks the handler up by
+    command type. When the lookup finds nothing, the dispatcher only logs, and
+    the engine still reports the message handled. A replay would then write a
+    ``Resolved`` record with no handler run. The lookup fails in two cases. The
+    command's handler is gone or has a new name, and another handler keeps the
+    category's dispatcher. The stored message no longer deserializes. An event
+    handler, a projector and a process manager route to themselves, so they
+    pass without a lookup.
     """
     from protean.server.engine import CommandDispatcher  # noqa: PLC0415
 
@@ -422,11 +385,6 @@ def _routable_or_abort(
         )
 
 
-# ---------------------------------------------------------------------------
-# Commands
-# ---------------------------------------------------------------------------
-
-
 @dlq_app.command(name="list")
 @handle_cli_exceptions("eventstore dlq list")
 def list_dlq(
@@ -443,9 +401,9 @@ def list_dlq(
 ) -> None:
     """List exhausted positions, grouped by subscription.
 
-    Under ``--json`` the result is the shared CLI result envelope, with the
-    per-subscription list under ``data.subscriptions`` (each carrying
-    ``handler``, ``stream_category``, and ``exhausted`` positions).
+    Under ``--json`` the output is the shared CLI result envelope.
+    ``data.subscriptions`` holds one entry per subscription, with ``handler``,
+    ``stream_category`` and the ``exhausted`` positions.
     """
     if output_json:
         # Route logs to stderr before the domain import so a stray import-time
@@ -530,8 +488,8 @@ def inspect(
 ) -> None:
     """Re-read the failing event behind an exhausted position.
 
-    Under ``--json`` the result is the shared CLI result envelope, with
-    ``position``, ``type``, ``global_position``, and ``data`` under ``data``.
+    Under ``--json`` the output is the shared CLI result envelope, with
+    ``position``, ``type``, ``global_position`` and ``data`` under ``data``.
     """
     if output_json:
         route_logs_to_stderr(
@@ -595,15 +553,13 @@ def inspect(
 
 
 def _double_apply_line(info: SubscriptionInfo, event: Message, position: int) -> str:
-    """Describe replay's double-apply risk for the confirmation prompt.
+    """Return the replay side-effect warning for the confirmation prompt.
 
-    Every replay re-runs the handler and can apply its side effects again: replay
-    dispatches out-of-band and never consults the idempotency store, and an
-    exhausted command never recorded a success to deduplicate against anyway. The
-    line names the target (a command, an event handler, a projector, or a process
-    manager) so the operator knows what they are re-running, and calls out an
-    idempotency key where one is present, since it is the only lever the operator
-    has to make the re-run idempotent.
+    Every replay re-runs the handler and can apply its side effects again.
+    Replay dispatches outside the subscription's normal flow and never reads the
+    idempotency store. An exhausted command also has no recorded success for
+    deduplication. An idempotency key is the operator's only means to make a
+    command re-run idempotent.
     """
     headers = event.metadata.headers if event.metadata else None
     idempotency_key = headers.idempotency_key if headers else None
@@ -658,17 +614,18 @@ def replay(
 ) -> None:
     """Re-drive one exhausted position through its handler.
 
-    Dispatches the failing event to its handler once. On success the position is
-    marked resolved, stops being listed as exhausted, and the command exits 0. On
-    a repeat failure the position is reopened and the command exits 1; the
-    handler's reason is in the logs. A running server retries a reopened position
-    only after its next restart. The subscription read cursor is never moved.
+    Dispatches the failing event to its handler once. On success the command
+    marks the position resolved, drops it from the exhausted list and exits 0.
+    On a repeat failure the command reopens the position and exits 1. The logs
+    hold the handler's reason. A running server retries a reopened position only
+    after its next restart. The subscription read cursor never moves.
 
-    Replay re-runs the handler's side effects, so it asks for confirmation first
-    and names what it will re-run. Pass ``--yes`` to skip the prompt. Replay
-    refuses a position that another replay or purge cleared while the prompt was
-    open, a command whose deadline has passed, and a command whose handler is no
-    longer registered.
+    Replay re-runs the handler's side effects. It names what it will re-run and
+    asks for confirmation first. Replay refuses these positions:
+
+    - A position that another replay or purge cleared while the prompt was open.
+    - A command whose deadline has passed.
+    - A command whose handler is no longer registered.
     """
     from protean.server.subscription.event_store_subscription import (  # noqa: PLC0415
         ReplayOutcome,
@@ -727,8 +684,8 @@ def replay(
     if outcome == ReplayOutcome.RESOLVED:
         print(f"Replayed position {position}: handler succeeded, position resolved.")
         return
-    # Reopened: the handler failed again. Exit non-zero so a script can tell a
-    # reopen from a resolution; the failure reason is in the engine logs.
+    # The non-zero exit lets a script tell a reopen from a resolution. The engine
+    # logs hold the failure reason.
     print(
         f"Replayed position {position}: handler failed again, position reopened. "
         f"A running server retries it after its next restart."
@@ -757,13 +714,12 @@ def purge(
 ) -> None:
     """Clear an exhausted position by appending a terminal Purged marker.
 
-    The ``failed-*`` streams are append-only, so purge keeps the record history
-    and writes a new ``Purged`` record after the ``Exhausted`` one. The position
-    stops being listed as exhausted and a later rebuild does not re-track it.
-    Purge does not re-run the handler, so it needs no engine. Pass ``--yes`` to
-    skip the prompt. The position's latest status is re-read right before the
-    marker is appended, so a position another replay or purge cleared while the
-    prompt was open is refused.
+    The ``failed-*`` streams are append-only. Purge keeps the record history and
+    writes a ``Purged`` record after the ``Exhausted`` one. The position leaves
+    the exhausted list. A later rebuild does not track it again. Purge does not
+    re-run the handler, so it needs no engine. Purge re-reads the position's
+    latest status right before it appends the marker. Another replay or purge
+    can clear the position while the prompt is open. Purge then refuses it.
     """
     from protean.server.subscription.event_store_subscription import (  # noqa: PLC0415
         FailedPositionStatus,

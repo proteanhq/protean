@@ -1,26 +1,7 @@
-"""Reusable deprecation machinery for Protean.
+"""Deprecation warning classes, and the helpers and registry that Protean code uses.
 
-Every deprecation in ``protean.*`` must, per ADR-0004 (Tier 1), emit a
-``DeprecationWarning`` that names a specific removal version. This module is the
-single place that machinery lives, so the policy cannot drift site by site:
-
-- A base :class:`ProteanDeprecationWarning` plus one subclass per removal
-  version (mirroring Django's ``RemovedInDjangoXXWarning`` classes). The
-  per-version class makes filtering trivial: a downstream project can promote a
-  specific window to an error with the pytest ``filterwarnings`` entry
-  ``error::protean._deprecation.RemovedInProtean019Warning``. (Python's ``-W``
-  flag cannot do this: it resolves the category before ``protean`` is importable.)
-- :func:`warn_deprecated` — emit a consistently formatted warning from inside a
-  deprecated code path (e.g. a conditional branch).
-- :func:`deprecated` — a decorator for a whole function/method that is going
-  away; it warns on every call and otherwise delegates unchanged.
-- :func:`external_stacklevel`: compute the ``stacklevel`` that attributes a
-  warning to the first frame outside Protean, for warn sites reached through a
-  variable number of framework frames (e.g. element registration).
-
-This module is internal (underscore-prefixed): the warning *classes* are a
-stable reference point for warning filters, but the helpers are for framework
-code, not application code.
+The module is internal. The warning class names stay stable, so a warning
+filter in application code can name them.
 """
 
 import functools
@@ -38,7 +19,14 @@ _R = TypeVar("_R")
 
 
 class ProteanDeprecationWarning(DeprecationWarning):
-    """Base class for every deprecation warning emitted by Protean."""
+    """Base class for every deprecation warning Protean emits.
+
+    Each removal version has its own subclass. A project can turn the warnings
+    of one version into errors with the pytest ``filterwarnings`` entry
+    ``error::protean._deprecation.RemovedInProtean019Warning``. Python's ``-W``
+    flag cannot select such a class. It resolves the category before
+    ``protean`` is importable.
+    """
 
 
 class RemovedInProtean017Warning(ProteanDeprecationWarning):
@@ -57,9 +45,8 @@ class RemovedInProtean10Warning(ProteanDeprecationWarning):
     """Marks API deprecated during the 0.x series and removed at v1.0.0."""
 
 
-# Canonical ``X.Y.Z`` removal version → its warning class. A deprecation must
-# cite a version that has a dedicated class; adding a new removal window means
-# adding a subclass here so warning filtering keeps working per-window.
+# Each removal version needs its own subclass in this map, so a warning filter
+# can target the warnings of one version.
 _REMOVAL_WARNINGS: dict[str, type[ProteanDeprecationWarning]] = {
     "0.17.0": RemovedInProtean017Warning,
     "0.19.0": RemovedInProtean019Warning,
@@ -69,12 +56,6 @@ _REMOVAL_WARNINGS: dict[str, type[ProteanDeprecationWarning]] = {
 
 
 def _warning_for_removal(removal: str) -> type[ProteanDeprecationWarning]:
-    """Resolve a canonical removal version to its warning class.
-
-    Raises ``ValueError`` for an unknown version so a typo or a missing subclass
-    fails loudly at authoring time rather than silently degrading to the base
-    class (which would break per-version warning filtering).
-    """
     try:
         return _REMOVAL_WARNINGS[removal]
     except KeyError:
@@ -93,25 +74,24 @@ def warn_deprecated(
     alternative: str | None = None,
     stacklevel: int = 2,
 ) -> None:
-    """Emit a consistently formatted Protean deprecation warning.
+    """Emit a Protean deprecation warning with the standard message.
 
     Args:
-        subject: What is deprecated, phrased as it should read at the start of
-            the sentence (e.g. ``"--debug"`` or ``"old_helper()"``).
-        removal: Canonical ``X.Y.Z`` version the API is removed in, or ``None``
-            when no removal is scheduled yet. A recognized version selects its
-            per-version warning class. ``None`` or an unrecognized version uses
-            the base :class:`ProteanDeprecationWarning`; the version is not
-            rejected. The
-            message ends with "Will be removed in v<removal>." whenever
-            ``removal`` is given, recognized or not.
-        alternative: An optional complete sentence telling the caller what to do
-            instead (e.g. ``"Use --log-level DEBUG instead."``).
-        stacklevel: Which frame the warning is attributed to, counted from the
-            caller of ``warn_deprecated``, as with ``warnings.warn``. The
-            default ``2`` points at the caller of the deprecated function, for
-            a call made from a decorator wrapper or a shared helper. Pass ``1``
-            when calling this directly in the body of the deprecated code.
+        subject: What is deprecated, as it reads at the start of a sentence,
+            such as ``"--debug"`` or ``"old_helper()"``.
+        removal: The ``X.Y.Z`` version that removes the API. ``None`` means
+            no removal is scheduled. A version with its own warning class
+            selects that class. ``None`` or an unknown version selects
+            :class:`ProteanDeprecationWarning`, and the call does not raise.
+            The message ends with "Will be removed in v<removal>." whenever
+            ``removal`` is given, known or not.
+        alternative: A full sentence that tells the caller what to use
+            instead, such as ``"Use --log-level DEBUG instead."``.
+        stacklevel: The frame the warning points at, counted from the caller
+            of this function as in ``warnings.warn``. The default ``2`` points
+            at the caller of the deprecated function when a decorator wrapper
+            or a shared helper makes the call. Pass ``1`` from the body of the
+            deprecated code.
     """
     parts = [f"{subject} is deprecated."]
     if alternative:
@@ -119,9 +99,8 @@ def warn_deprecated(
     if removal:
         parts.append(f"Will be removed in v{removal}.")
 
-    # An unknown version falls back to the base class instead of raising, so
-    # emitting a deprecation never crashes the live deprecated code path.
-    # ``@deprecated`` validates the version eagerly at import instead.
+    # The base class covers an unknown version, so a warning never raises inside
+    # the deprecated code path. ``@deprecated`` checks the version at import.
     category: type[ProteanDeprecationWarning] = (
         _REMOVAL_WARNINGS.get(removal, ProteanDeprecationWarning)
         if removal
@@ -130,8 +109,8 @@ def warn_deprecated(
     warnings.warn(
         " ".join(parts),
         category,
-        # +1 accounts for this helper's own frame so the caller's ``stacklevel``
-        # has the same meaning it would when calling ``warnings.warn`` directly.
+        # Adding this function's own frame makes ``stacklevel`` count as it does
+        # in ``warnings.warn``.
         stacklevel=stacklevel + 1,
     )
 
@@ -143,14 +122,13 @@ def _is_protean_module(name: object) -> bool:
 def external_stacklevel() -> int:
     """Return a ``stacklevel`` that points at the first frame outside Protean.
 
-    The count starts at the caller of this function, which is how
-    :func:`warn_deprecated` and :func:`warn_from_registry` count their
-    ``stacklevel``. Pass the result straight to either of them.
-
-    A frame counts as Protean when its module is ``protean`` or sits under
-    ``protean.``, so a user package such as ``protean_app`` counts as user code.
-    If every frame is Protean, the result points past the top of the stack and
-    ``warnings.warn`` attributes the warning to ``sys``.
+    The count starts at the caller of this function. :func:`warn_deprecated`
+    and :func:`warn_from_registry` count ``stacklevel`` the same way. Either of
+    them takes the result as it is. A frame is Protean code when its module is
+    ``protean`` or a module under ``protean.``. A user package such as
+    ``protean_app`` is user code.
+    When every frame is Protean code, the result points past the top of the
+    stack and ``warnings.warn`` attributes the warning to ``sys``.
     """
     # A fixed ``stacklevel`` fails here because entry points reach the warn
     # site through different numbers of framework frames: the direct call
@@ -170,15 +148,15 @@ def deprecated(
     alternative: str | None = None,
     subject: str | None = None,
 ) -> Callable[[Callable[_P, _R]], Callable[_P, _R]]:
-    """Decorate a deprecated function/method: warn on every call, then delegate.
+    """Return a decorator that warns on every call and then calls the function.
 
     Args:
-        removal: Canonical ``X.Y.Z`` version the callable is removed in.
-        alternative: An optional complete sentence telling the caller what to do
+        removal: The ``X.Y.Z`` version that removes the function.
+        alternative: A full sentence that tells the caller what to use
             instead.
-        subject: What the warning calls the deprecated API. Defaults to
-            ``"<func name>()"``. Pass the qualified name for a method, so the
-            caller can tell which object it belongs to.
+        subject: The name the warning gives the deprecated API. Defaults to
+            ``"<function name>()"``. Pass the qualified name for a method. The
+            caller then sees which class the method belongs to.
 
     Raises:
         ValueError: At decoration time, when ``removal`` has no warning class.
@@ -188,7 +166,8 @@ def deprecated(
         @deprecated(removal="0.19.0", alternative="Use new_helper() instead.")
         def old_helper(value): ...
     """
-    _warning_for_removal(removal)  # fail fast on an unknown version
+    # The lookup raises at import for an unknown version, before any call.
+    _warning_for_removal(removal)
 
     def decorator(func: Callable[_P, _R]) -> Callable[_P, _R]:
         @functools.wraps(func)
@@ -205,41 +184,24 @@ def deprecated(
     return decorator
 
 
-# ---------------------------------------------------------------------------
-# Deprecation registry
-# ---------------------------------------------------------------------------
-# The single source of truth for every active framework-API deprecation. Each
-# framework-API warn site routes through :func:`warn_from_registry` /
-# :func:`deprecated_from_registry`, which read the removal version and "what to
-# do instead" clause from the entry here, so a framework deprecation cannot start
-# warning without first being registered. (A source-scan test in
-# ``tests/ir/test_deprecation_coverage_audit.py`` enforces that no module calls
-# the low-level ``warn_deprecated`` / ``@deprecated`` primitives directly; the
-# one allowlisted exception is a user-*declared* deprecated event, whose removal
-# comes from the user's event meta rather than this registry.) ``protean check``
-# reads the same table to audit that every ``detection="check"`` deprecation has
-# a rule that can see it statically, and every ``detection="runtime"`` one
-# records why it cannot.
-
-
 @dataclass(frozen=True)
 class Deprecation:
-    """One active deprecation and how ``protean check`` can (or cannot) see it.
+    """One active deprecation, and whether ``protean check`` can detect its use.
 
-    ``detection`` is one of two values:
+    ``detection`` takes one of two values:
 
-    - ``"check"``: a static ``protean check`` rule detects the usage on a
-      built domain. ``check_code`` is the diagnostic code that rule emits (e.g.
-      ``"DEPRECATED_OPTION"``), and ``detection_hint`` is a token that appears
-      in that diagnostic's message (e.g. ``"pickled"``). The hint tells apart
-      entries that share a code. ``reason`` must be unset.
-    - ``"runtime"``: the usage has no static site, so only the per-version
-      ``DeprecationWarning`` catches it. ``reason`` records why ``check``
-      cannot see it. ``check_code`` and ``detection_hint`` must be unset.
+    - ``"check"``: a ``protean check`` rule detects the use on a built domain.
+      ``check_code`` is the diagnostic code the rule emits, such as
+      ``"DEPRECATED_OPTION"``. ``detection_hint`` is a token in the
+      diagnostic's message, such as ``"pickled"``, and it tells apart entries
+      that share a code. ``reason`` stays unset.
+    - ``"runtime"``: the use has no static site, so only the per-version
+      ``DeprecationWarning`` detects it. ``reason`` records why ``protean
+      check`` cannot see it. ``check_code`` and ``detection_hint`` stay unset.
 
     Raises:
-        ValueError: When ``removal`` has no warning class, ``detection`` is
-            neither value, or the fields do not match the ``detection`` value.
+        ValueError: When ``removal`` has no warning class, ``detection`` has
+            another value, or the fields do not match the ``detection`` value.
     """
 
     slug: str
@@ -253,8 +215,7 @@ class Deprecation:
     reason: str | None = None
 
     def __post_init__(self) -> None:
-        # A registered removal version must resolve to a warning class, the same
-        # eager check ``@deprecated`` makes, so a typo fails at import.
+        # A typo in the removal version raises at import, as in ``@deprecated``.
         _warning_for_removal(self.removal)
         if self.detection not in ("check", "runtime"):
             raise ValueError(
@@ -262,10 +223,6 @@ class Deprecation:
                 f"expected 'check' or 'runtime'."
             )
         if self.detection == "check":
-            # A check entry is proven by a specific rule: it must name both the
-            # diagnostic code that rule emits and a token in that message, and it
-            # must not carry a runtime ``reason`` (a mixed entry is a mistake, not
-            # a valid either/or — reject it here rather than trusting the audit).
             if not self.detection_hint:
                 raise ValueError(
                     f"Deprecation {self.slug!r} is detection='check' but has no "
@@ -282,7 +239,7 @@ class Deprecation:
                     f"carries a runtime `reason`; a check entry is proven by its "
                     f"rule, not a reason."
                 )
-        else:  # runtime
+        else:
             if not self.reason:
                 raise ValueError(
                     f"Deprecation {self.slug!r} is detection='runtime' but records "
@@ -296,6 +253,16 @@ class Deprecation:
                 )
 
 
+# Every framework deprecation has an entry in this table.
+# :func:`warn_from_registry` and :func:`deprecated_from_registry` read the
+# removal version and the alternative from the entry. A framework warning
+# therefore cannot exist without an entry.
+# ``tests/ir/test_deprecation_coverage_audit.py`` fails when a module calls
+# ``warn_deprecated`` or ``@deprecated`` directly. The one exception is an event
+# the user declares deprecated. Its removal version comes from the event's meta.
+# ``protean check`` reads this table. It confirms that a rule detects each
+# ``"check"`` entry. It also confirms that each ``"runtime"`` entry records a
+# reason.
 DEPRECATIONS: dict[str, Deprecation] = {
     entry.slug: entry
     for entry in (
@@ -536,18 +503,13 @@ DEPRECATIONS: dict[str, Deprecation] = {
 
 
 def warn_from_registry(slug: str, subject: str, *, stacklevel: int = 2) -> None:
-    """Emit a deprecation warning for a registered deprecation.
+    """Emit the warning for the registered deprecation ``slug``.
 
-    The removal version and "what to do instead" clause come from
-    ``DEPRECATIONS[slug]``, so a warning cannot exist without a registry entry
-    (a missing slug raises ``KeyError`` at the call site). ``subject`` stays at
-    the call site because several sites build it dynamically (e.g. the
-    per-name ``protean.utils.<name>`` subject).
-
-    ``stacklevel`` has the same meaning as in :func:`warn_deprecated` — it is
-    counted from the caller of *this* function, and the extra frame this wrapper
-    adds is accounted for internally, so attribution is unchanged from calling
-    :func:`warn_deprecated` directly.
+    The removal version and the alternative come from ``DEPRECATIONS[slug]``.
+    A slug with no entry raises ``KeyError``. The caller passes
+    ``subject``, because several call sites build it at run time, such as the
+    ``protean.utils.<name>`` subject. ``stacklevel`` counts from the caller of
+    this function, as in :func:`warn_deprecated`.
     """
     entry = DEPRECATIONS[slug]
     warn_deprecated(
@@ -561,16 +523,15 @@ def warn_from_registry(slug: str, subject: str, *, stacklevel: int = 2) -> None:
 def deprecated_from_registry(
     slug: str,
 ) -> Callable[[Callable[_P, _R]], Callable[_P, _R]]:
-    """``@deprecated`` for a registered deprecation, sourcing its removal version
-    and alternative from ``DEPRECATIONS[slug]`` (a missing slug raises
-    ``KeyError`` at import, so a decorated deprecation cannot skip the registry).
+    """Return :func:`deprecated` set up from the registered deprecation ``slug``.
+
+    The removal version, the alternative and the subject come from
+    ``DEPRECATIONS[slug]``. A slug with no entry raises ``KeyError`` at import.
     """
     entry = DEPRECATIONS[slug]
     return deprecated(
         removal=entry.removal,
         alternative=entry.alternative,
-        # The registry already carries the name the docs use, so take the
-        # warning's subject from there rather than re-deriving a barer one from
-        # the function name.
+        # The entry's name matches the docs and says more than the function name.
         subject=entry.name.replace("`", ""),
     )

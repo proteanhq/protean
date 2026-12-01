@@ -1,19 +1,4 @@
-"""The SQL event store on a SQLite file or a PostgreSQL database.
-
-With ``database_uri`` the store has its own database. Without it, the store
-shares the ``default`` database provider's engine, and inside a Unit of Work
-its writes join the Unit of Work's transaction.
-
-PostgreSQL lock key
--------------------
-A write to category ``<category>`` in schema ``<schema>`` takes
-``pg_advisory_xact_lock(<key>)``, where ``<key>`` is Message DB's ``hash_64``
-of ``"<schema>.messages:<category>"``: the first 16 hex digits of the text's
-MD5 digest, read as a signed 64-bit integer. The key format is a stable
-contract. During a rolling deploy, writers of two Protean versions run at
-once, and their writes to one category wait for each other only when both
-compute the same key.
-"""
+"""The SQL event store on a SQLite file or a PostgreSQL database."""
 
 from __future__ import annotations
 
@@ -143,7 +128,12 @@ _SQLITE_STREAM_POSITION_VIOLATION = (
 def _lock_key(schema: str, category: str) -> int:
     """Return the PostgreSQL advisory lock key of ``category`` in ``schema``.
 
-    See the module docstring for the format.
+    A write to the category takes ``pg_advisory_xact_lock(<key>)``. The key is
+    Message DB's ``hash_64`` of ``"<schema>.messages:<category>"``: the first
+    16 hex digits of the text's MD5 digest, read as a signed 64-bit integer.
+    The key format is a stable contract. During a rolling deploy, writers of
+    two Protean versions run at once, and their writes to one category wait
+    for each other only when both compute the same key.
     """
     digest = hashlib.md5(
         f"{schema}.messages:{category}".encode(), usedforsecurity=False
@@ -252,10 +242,9 @@ def _shared_provider(
 
 
 def _check_connection_isolation_level(subject: str, engine: Engine) -> None:
-    """Raise ``ConfigurationError`` unless ``engine``'s connections run a safe
-    PostgreSQL isolation level.
+    """Raise ``ConfigurationError`` unless ``engine``'s connections run a safe level.
 
-    The level is read from a connection, so a level set in ``connect_args``,
+    The PostgreSQL isolation level is read from a connection, so a level set in ``connect_args``,
     on the role or on the server is checked too.
     """
     with engine.connect() as conn:
@@ -468,7 +457,8 @@ def _raw_message(row: Row[Any], global_position: int | None = None) -> RawMessag
 class SqlEventStore(EventStorePort):
     """An event store on a SQLite file or a PostgreSQL database.
 
-    Events live in ``messages`` and snapshots in ``snapshots``.
+    The store writes events to the ``messages`` table and snapshots to the
+    ``snapshots`` table.
 
     With ``database_uri``, the store has its own database, which the URL's
     scheme selects, ``sqlite`` or ``postgresql``. Each write commits on its
@@ -477,21 +467,21 @@ class SqlEventStore(EventStorePort):
     Without ``database_uri``, the store shares the engine of the ``default``
     database provider, which must be a SQLAlchemy provider on a SQLite file or
     PostgreSQL. The tables go in that provider's schema. Inside a Unit of
-    Work, the store holds each appended message and ``write_message`` returns
-    ``None``. At commit, after the Unit of Work passes its aggregate events to
-    the store, which holds them too, and before the outbox rows are saved, the
-    store writes every held message on the Unit of Work's session for
-    ``default``, so the messages commit or roll back with it.
+    Work, the store holds each appended message. ``write_message`` then
+    returns ``None``. The Unit of Work passes its aggregate events to the store
+    at commit, and the store holds them too. The store then writes every held
+    message on the Unit of Work's session for ``default``, before the outbox
+    rows are saved. The messages commit or roll back with that session.
     Snapshot writes and reads inside a Unit of Work run on that session too.
     Outside a Unit of Work, each write commits in its own transaction. On a
     shared SQLite file, every transaction starts with ``BEGIN IMMEDIATE``.
 
     A write takes the category lock, reads the stream's last position, checks
     the expected version and inserts, in one transaction. On PostgreSQL the
-    lock is ``pg_advisory_xact_lock`` with the key the module docstring
-    defines, and the held messages of a Unit of Work take their category
-    locks in key order. On SQLite the write lock ``BEGIN IMMEDIATE`` takes is
-    the lock.
+    lock is ``pg_advisory_xact_lock`` on the category's key. The store takes
+    the category locks of a Unit of Work's held messages in key order. On
+    SQLite, the database write lock from ``BEGIN IMMEDIATE`` is the category
+    lock.
 
     Raises:
         ConfigurationError: At construction, when ``database_uri`` is not
@@ -579,10 +569,6 @@ class SqlEventStore(EventStorePort):
             EventStoreCapabilities.PRODUCTION | EventStoreCapabilities.SCHEMA_MANAGEMENT
         )
 
-    # ------------------------------------------------------------------
-    # Unit of Work
-    # ------------------------------------------------------------------
-
     def _active_uow(self) -> UnitOfWork | None:
         """Return the Unit of Work whose transaction a shared store joins."""
         if not self._shared:
@@ -655,8 +641,7 @@ class SqlEventStore(EventStorePort):
         held.messages.append(message)
 
     def _write_held(self, uow: UnitOfWork, held: _Held) -> None:
-        """Write ``held``'s messages on ``uow``'s connection, in the order
-        produced.
+        """Write ``held``'s messages on ``uow``'s connection, in the order produced.
 
         Runs as ``uow``'s pre-commit callback, so an exception fails the
         commit and rolls back every session.
@@ -685,12 +670,11 @@ class SqlEventStore(EventStorePort):
             self._insert(conn, message)
 
     def _on_commit_callback_entered(self) -> None:
-        """Run when a Unit of Work's commit starts to write the held messages,
-        before any lock is taken. Tests patch it. It does nothing."""
+        """Do nothing, as a hook that tests patch.
 
-    # ------------------------------------------------------------------
-    # Writes
-    # ------------------------------------------------------------------
+        A Unit of Work's commit calls it when it starts to write the held
+        messages, before it takes any lock.
+        """
 
     @override
     def write_message(
@@ -740,8 +724,9 @@ class SqlEventStore(EventStorePort):
             self._on_lock_taken()
 
     def _insert(self, conn: Connection, message: _Append) -> int:
-        """Check ``message``'s expected version, insert it and return its
-        position. The caller holds its category lock.
+        """Check ``message``'s expected version, insert it and return its position.
+
+        The caller holds the category lock of ``message``.
 
         Raises:
             ExpectedVersionError: The expected version is not the stream's
@@ -852,10 +837,6 @@ class SqlEventStore(EventStorePort):
                 f"{-1 if current is None else current})"
             )
         return int(position)
-
-    # ------------------------------------------------------------------
-    # Reads
-    # ------------------------------------------------------------------
 
     @override
     def get_stream_messages(
@@ -987,17 +968,12 @@ class SqlEventStore(EventStorePort):
         # ``global_position`` is 0, below the first event's 1.
         return None if row is None else _raw_message(row, global_position=0)
 
-    # ------------------------------------------------------------------
-    # Lifecycle
-    # ------------------------------------------------------------------
-
     @override
     def ping(self) -> bool:
-        """Run ``SELECT 1``. Never raises."""
         try:
             with self._engine.connect() as conn:
                 conn.execute(text("SELECT 1"))
-        except Exception:  # an unreachable database reports False; logged
+        except Exception:
             # Health checks call this on every poll, so an outage logs at
             # debug instead of a warning per poll.
             logger.debug("SQL event store ping failed", exc_info=True)
@@ -1012,8 +988,7 @@ class SqlEventStore(EventStorePort):
 
     @override
     def get_connection(self) -> Engine:
-        """Return the store's SQLAlchemy engine, the ``default`` provider's
-        when the store shares it."""
+        """Return the SQLAlchemy engine, the ``default`` provider's on a shared store."""
         return self._engine
 
     @override
@@ -1028,7 +1003,10 @@ class SqlEventStore(EventStorePort):
 
     @override
     def clear(self) -> None:
-        """Delete every row and restart the global position at 1. Test use only."""
+        """Delete every message and snapshot.
+
+        The global position starts again at 1.
+        """
         with self._write_engine.begin() as conn:
             if self._backend == "postgresql":
                 preparer = self._engine.dialect.identifier_preparer
