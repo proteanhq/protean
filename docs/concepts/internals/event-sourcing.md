@@ -249,10 +249,13 @@ events that occurred after the snapshot.
 
 ### Manual Snapshots
 
-Manual snapshot creation bypasses the threshold and always produces a fresh
-snapshot by replaying the entire event stream. On a stream that
+Manual snapshot creation bypasses the threshold and produces a fresh snapshot
+by replaying the entire event stream. On a stream that
 [`protean eventstore prune`](../../reference/cli/data/eventstore.md#protean-eventstore-prune)
-has trimmed, it raises `ObjectNotFoundError` and keeps the existing snapshot:
+has trimmed, it keeps the existing snapshot. `create_snapshot` raises
+`ObjectNotFoundError` for such a stream. `create_snapshots` and
+`create_all_snapshots` log a warning, skip the stream and leave it out of the
+count:
 
 ??? example "The domain this example uses"
 

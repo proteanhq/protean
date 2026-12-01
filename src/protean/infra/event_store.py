@@ -118,7 +118,8 @@ def _log_snapshot_discarded(
     """Log a warning that a stored snapshot no longer fits the aggregate's schema.
 
     The load then replays every event of the aggregate. ``protean snapshot
-    create`` rebuilds the snapshot.
+    create`` rebuilds the snapshot. On a pruned stream both raise
+    ``ObjectNotFoundError``.
     """
     log_snapshot_event(
         SNAPSHOT_EVENT_DISCARDED,
@@ -702,8 +703,9 @@ class EventStore:
                 # renamed, removed, or newly required), so it no longer
                 # constructs. A snapshot is a rebuildable cache over the
                 # authoritative event stream, so discard it, log a warning, and
-                # fall back to a full replay below. Treating it as absent also
-                # lets the threshold check rewrite a fresh snapshot.
+                # fall back to a full replay below, which raises on a pruned
+                # stream. Treating it as absent also lets the threshold check
+                # rewrite a fresh snapshot.
                 _log_snapshot_discarded(part_of, identifier, exc)
                 snapshot_message = None
             else:
