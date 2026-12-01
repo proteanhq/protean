@@ -90,16 +90,6 @@ class Ledger:
 """
 
 
-PRODUCT_WITH_SHARED_EVENT_STORE = """
-domain.config["event_store"] = {"provider": "sql"}
-
-
-@domain.aggregate
-class Product:
-    name = String(max_length=50)
-"""
-
-
 def sqlite_url(path: Path) -> str:
     return f"sqlite:///{path}"
 
@@ -272,8 +262,13 @@ class TestMigrateFindsNoChange:
 
 
 class TestASharedSqlEventStore:
+    @pytest.fixture
+    def project(self, project) -> MigrationsProject:
+        project.event_store = {"provider": "sql"}
+        return project
+
     def test_migrate_and_upgrade_create_the_store_tables(self, project, database):
-        start_at_head(project, PRODUCT_WITH_SHARED_EVENT_STORE)
+        start_at_head(project, PRODUCT)
 
         assert {"product", "messages", "snapshots"} <= table_names(sqlite_url(database))
         assert "The database matches the table definitions." in (
@@ -283,7 +278,7 @@ class TestASharedSqlEventStore:
         assert "No changes detected; no migration written." in result.output
 
     def test_the_migration_renders_the_json_columns_with_the_sa_prefix(self, project):
-        project.write(PRODUCT_WITH_SHARED_EVENT_STORE)
+        project.write(PRODUCT)
         project.run_ok("init")
         project.run_ok("migrate", "-m", "initial")
 
