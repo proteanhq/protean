@@ -103,6 +103,36 @@ class TestCommandHandlerSetup:
         ):
             test_domain.init(traverse=False)
 
+    def test_retried_init_rejects_the_same_method_again(self, test_domain):
+        # ``a_create`` is wired before ``b_rename`` is rejected, so the first
+        # init leaves a filled handler map behind.
+        class OtherAggregate(BaseAggregate):
+            value: String()
+
+        class RenameOther(BaseCommand):
+            value: String()
+
+        class AccountCommandHandler(BaseCommandHandler):
+            @handle(CreateAccount)
+            def a_create(self, command: CreateAccount) -> None:
+                pass
+
+            @handle(RenameOther)
+            def b_rename(self, command: RenameOther) -> None:
+                pass
+
+        test_domain.register(Account)
+        test_domain.register(OtherAggregate)
+        test_domain.register(CreateAccount, part_of=Account)
+        test_domain.register(RenameOther, part_of=OtherAggregate)
+        test_domain.register(AccountCommandHandler, part_of=Account)
+
+        for _ in range(2):
+            with pytest.raises(
+                IncorrectUsageError, match="not associated with the same aggregate"
+            ):
+                test_domain.init(traverse=False)
+
 
 # ─── Event Handler Setup ────────────────────────────────────────────────
 
@@ -185,6 +215,38 @@ class TestProjectorSetup:
 
         with pytest.raises(IncorrectUsageError, match="not associated with an event"):
             test_domain.init(traverse=False)
+
+    def test_retried_init_rejects_the_same_method_again(self, test_domain):
+        # ``a_on_created`` is wired before ``b_on_command`` is rejected, so the
+        # first init leaves a filled handler map behind.
+        class AccountProjection(BaseProjection):
+            name: String()
+            account_id: Identifier(identifier=True)
+
+        class MixedProjector(BaseProjector):
+            @handle(AccountCreated)
+            def a_on_created(self, event: AccountCreated) -> None:
+                pass
+
+            @handle(CreateAccount)
+            def b_on_command(self, command: CreateAccount) -> None:
+                pass
+
+        test_domain.register(Account)
+        test_domain.register(AccountCreated, part_of=Account)
+        test_domain.register(CreateAccount, part_of=Account)
+        test_domain.register(AccountProjection)
+        test_domain.register(
+            MixedProjector,
+            projector_for=AccountProjection,
+            aggregates=[Account],
+        )
+
+        for _ in range(2):
+            with pytest.raises(
+                IncorrectUsageError, match="not associated with an event"
+            ):
+                test_domain.init(traverse=False)
 
 
 # ─── Process Manager Setup ──────────────────────────────────────────────
@@ -308,6 +370,44 @@ class TestQueryHandlerSetup:
             IncorrectUsageError, match="not associated with the same projection"
         ):
             test_domain.init(traverse=False)
+
+    def test_retried_init_rejects_the_same_method_again(self, test_domain):
+        # ``a_get`` is wired before ``b_get_other`` is rejected, so the first
+        # init leaves a filled handler map behind.
+        class Projection1(BaseProjection):
+            name: String()
+            p1_id: Identifier(identifier=True)
+
+        class Projection2(BaseProjection):
+            value: String()
+            p2_id: Identifier(identifier=True)
+
+        class GetFromP1(BaseQuery):
+            some_id: Identifier()
+
+        class GetFromP2(BaseQuery):
+            some_id: Identifier()
+
+        class MixedQueryHandler(BaseQueryHandler):
+            @read(GetFromP1)
+            def a_get(self, query: GetFromP1):
+                pass
+
+            @read(GetFromP2)
+            def b_get_other(self, query: GetFromP2):
+                pass
+
+        test_domain.register(Projection1)
+        test_domain.register(Projection2)
+        test_domain.register(GetFromP1, part_of=Projection1)
+        test_domain.register(GetFromP2, part_of=Projection2)
+        test_domain.register(MixedQueryHandler, part_of=Projection1)
+
+        for _ in range(2):
+            with pytest.raises(
+                IncorrectUsageError, match="not associated with the same projection"
+            ):
+                test_domain.init(traverse=False)
 
     def test_duplicate_query_handler_raises_error(self, test_domain):
         class AccountProjection(BaseProjection):

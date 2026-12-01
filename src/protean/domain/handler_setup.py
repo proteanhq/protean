@@ -105,7 +105,7 @@ class HandlerConfigurator:
 
     def setup_command_handlers(self) -> None:
         """Discover ``@handle``-decorated methods in command handlers and
-        build the handler map.
+        rebuild each handler map for this domain.
 
         Validates:
         - Target is a ``BaseCommand`` subclass
@@ -115,8 +115,7 @@ class HandlerConfigurator:
         """
         registry = self._domain._domain_registry
         for element in registry._elements[DomainObjects.COMMAND_HANDLER.value].values():
-            if element.cls._handlers:  # Protect against re-registration
-                continue
+            element.cls._handlers.clear()
 
             for method_name, method in _discover_handler_methods(element.cls):
                 target_cls = self._validate_command_handler_method(
@@ -172,13 +171,15 @@ class HandlerConfigurator:
 
     def setup_event_handlers(self) -> None:
         """Discover ``@handle``-decorated methods in event handlers and
-        build the handler map.
+        rebuild each handler map for this domain.
 
         Supports both typed events and the ``$any`` wildcard target.
         Multiple handlers per event type are allowed.
         """
         registry = self._domain._domain_registry
         for element in registry._elements[DomainObjects.EVENT_HANDLER.value].values():
+            element.cls._handlers.clear()
+
             for _method_name, method in _discover_handler_methods(element.cls):
                 if method._target_cls == "$any":
                     # Only one $any handler per event handler class
@@ -197,15 +198,14 @@ class HandlerConfigurator:
     # ------------------------------------------------------------------
 
     def setup_projectors(self) -> None:
-        """Discover ``@handle``-decorated methods in projectors and build
-        the handler map.
+        """Discover ``@handle``-decorated methods in projectors and rebuild
+        each handler map for this domain.
 
         Validates that each handler method targets an event class.
         """
         registry = self._domain._domain_registry
         for element in registry._elements[DomainObjects.PROJECTOR.value].values():
-            if element.cls._handlers:  # Protect against re-registration
-                continue
+            element.cls._handlers.clear()
 
             for method_name, method in _discover_handler_methods(element.cls):
                 if not inspect.isclass(method._target_cls) or not issubclass(
@@ -235,10 +235,8 @@ class HandlerConfigurator:
         registry = self._domain._domain_registry
         for element in registry._elements[DomainObjects.PROCESS_MANAGER.value].values():
             pm_cls = element.cls
-
-            # Build handler map
-            if not pm_cls._handlers:  # Protect against re-registration
-                self._wire_process_manager_handlers(pm_cls)
+            pm_cls._handlers.clear()
+            self._wire_process_manager_handlers(pm_cls)
 
             # Generate and register transition event
             self._register_transition_event(pm_cls, _generate_pm_transition_event)
@@ -338,8 +336,8 @@ class HandlerConfigurator:
             element.cls.__type__ = type_string
 
     def setup_query_handlers(self) -> None:
-        """Discover ``@read``-decorated methods in query handlers and build
-        the handler map.
+        """Discover ``@read``-decorated methods in query handlers and rebuild
+        each handler map for this domain.
 
         Validates:
         - Target is a ``BaseQuery`` subclass
@@ -350,8 +348,7 @@ class HandlerConfigurator:
 
         registry = self._domain._domain_registry
         for element in registry._elements[DomainObjects.QUERY_HANDLER.value].values():
-            if element.cls._handlers:  # Protect against re-registration
-                continue
+            element.cls._handlers.clear()
 
             for method_name, method in _discover_handler_methods(element.cls):
                 target_cls = self._validate_query_handler_method(
@@ -458,11 +455,9 @@ class HandlerConfigurator:
         if not key:
             return
         for _, method in _discover_handler_methods(pm_cls):
-            target = method._target_cls
-            # A retried ``init()`` after a failed one skips handler wiring,
-            # which is where a non-event target is rejected.
-            if not (inspect.isclass(target) and issubclass(target, BaseEvent)):
-                continue
+            # ``setup_process_managers`` runs earlier in ``_prepare`` and rejects
+            # a non-event target.
+            target = cast("type[BaseEvent]", method._target_cls)
             field = self._correlate_field(getattr(method, "_correlate", None))
             if field is None:
                 raise IncorrectUsageError(
