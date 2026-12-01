@@ -9,6 +9,7 @@ from collections.abc import Iterator
 from typing import TYPE_CHECKING, Any
 
 from alembic.autogenerate import compare_metadata
+from alembic.autogenerate.render import _repr_type
 from alembic.operations import ops
 from sqlalchemy import (
     Column,
@@ -76,9 +77,17 @@ def render_item(type_: str, obj: Any, autogen_context: AutogenContext) -> str | 
         autogen_context.imports.add("from sqlalchemy.dialects import postgresql")
     prefix = autogen_context.opts["sqlalchemy_module_prefix"] or ""
     text_type = repr(obj.astext_type)
-    return "postgresql." + repr(obj).replace(
+    rendered = "postgresql." + repr(obj).replace(
         f"astext_type={text_type}", f"astext_type={prefix}{text_type}"
     )
+    # Alembic hands this hook the whole type before it expands the variants,
+    # and ``repr`` leaves them out, so the hook renders them itself.
+    for dialect in sorted(obj._variant_mapping):
+        variant = _repr_type(
+            obj._variant_mapping[dialect], autogen_context, _skip_variants=True
+        )
+        rendered += f".with_variant({variant}, {dialect!r})"
+    return rendered
 
 
 class _OwnedTables:
