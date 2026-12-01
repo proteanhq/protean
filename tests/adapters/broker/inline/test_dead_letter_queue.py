@@ -5,10 +5,13 @@ The broker keeps a dead-lettered message as an ordinary message on
 writes, so every ``DeadLetterQueuePort`` member reads and changes that stream.
 """
 
+import threading
+from collections import defaultdict
 from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
+from protean.adapters.broker import inline
 from tests.shared import FrozenClock
 
 STREAM = "test_stream"
@@ -505,3 +508,110 @@ class TestAGroupReadingTheDLQStream:
         retrieved = broker.get_next(DLQ_STREAM, reader)
         assert retrieved is not None
         assert retrieved[1]["n"] == 3
+
+
+class _Worker:
+    """Run ``target`` in a thread and keep its return value or exception."""
+
+    def __init__(self, target):
+        self.result = None
+        self.error = None
+        self._thread = threading.Thread(target=self._run, args=(target,))
+
+    def _run(self, target):
+        try:
+            self.result = target()
+        except BaseException as exc:
+            self.error = exc
+
+    def start(self):
+        self._thread.start()
+
+    def join(self, timeout):
+        self._thread.join(timeout)
+
+    def finish(self):
+        """Wait for the thread, fail on a hang, and re-raise its exception."""
+        self._thread.join(5)
+        assert not self._thread.is_alive(), "the thread did not finish"
+        if self.error is not None:
+            raise self.error
+        return self.result
+
+
+class TestTrimInAWorkerThread:
+    """A trim in one thread and a replay or publish in another do not interleave."""
+
+    CUTOFF = START + timedelta(minutes=30)
+
+    def test_a_replay_during_a_trim_keeps_the_fresh_entry(self, broker, monkeypatch):
+        expired_id = broker.publish(
+            DLQ_STREAM, _engine_entry("expired", START.isoformat())
+        )
+        fresh_id = broker.publish(
+            DLQ_STREAM,
+            _engine_entry("fresh", (START + timedelta(hours=1)).isoformat()),
+        )
+        paused = threading.Event()
+        resume = threading.Event()
+        original = inline._failed_before
+        calls = []
+
+        def pause_after_the_second_entry(message, older_than):
+            result = original(message, older_than)
+            calls.append(message)
+            if len(calls) == 2:
+                paused.set()
+                assert resume.wait(5)
+            return result
+
+        monkeypatch.setattr(inline, "_failed_before", pause_after_the_second_entry)
+
+        trim = _Worker(lambda: broker.dlq_trim(DLQ_STREAM, self.CUTOFF))
+        trim.start()
+        assert paused.wait(5)
+        replay = _Worker(lambda: broker.dlq_replay(DLQ_STREAM, expired_id, STREAM))
+        replay.start()
+        replay.join(0.2)
+        resume.set()
+
+        assert trim.finish() == 1
+        assert replay.finish() is False
+        assert [entry.dlq_id for entry in broker.dlq_list([DLQ_STREAM])] == [fresh_id]
+        assert broker._adapter._messages.get(STREAM, []) == []
+
+    def test_a_publish_during_a_trim_is_kept(self, broker):
+        broker.publish(DLQ_STREAM, _engine_entry("expired", START.isoformat()))
+        paused = threading.Event()
+        resume = threading.Event()
+
+        class PauseOnTheFirstStore(defaultdict):
+            held = False
+
+            def __setitem__(self, key, value):
+                if key == DLQ_STREAM and not self.held:
+                    type(self).held = True
+                    paused.set()
+                    assert resume.wait(5)
+                super().__setitem__(key, value)
+
+        messages = PauseOnTheFirstStore(list)
+        messages.update(broker._adapter._messages)
+        broker._adapter._messages = messages
+
+        trim = _Worker(lambda: broker.dlq_trim(DLQ_STREAM, self.CUTOFF))
+        trim.start()
+        assert paused.wait(5)
+        publish = _Worker(
+            lambda: broker.publish(
+                DLQ_STREAM,
+                _engine_entry("new", (START + timedelta(hours=1)).isoformat()),
+            )
+        )
+        publish.start()
+        publish.join(0.2)
+        resume.set()
+
+        assert trim.finish() == 1
+        new_id = publish.finish()
+        assert [entry.dlq_id for entry in broker.dlq_list([DLQ_STREAM])] == [new_id]
