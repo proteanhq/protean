@@ -33,6 +33,7 @@ from protean.core.value_object import _project_resolved_field, value_object_from
 from protean.exceptions import (
     ConfigurationError,
     IncorrectUsageError,
+    InvalidOperationError,
     NotSupportedError,
     ValidationError,
 )
@@ -283,6 +284,10 @@ class BaseAggregate(BaseEntity):
         Enriches the event with metadata (identity, stream, sequence,
         checksum) and appends it to ``self._events``.
 
+        Raises ``InvalidOperationError`` when the identifier is
+        database-assigned (``increment=True``) and not yet set, and appends
+        no event.
+
         On an event-sourced aggregate, the event's ``@apply`` handler then
         runs. If any step raises (an enricher, the handler, or an invariant
         check around it), ``_events``, ``_version`` and ``_event_position``
@@ -307,6 +312,8 @@ class BaseAggregate(BaseEntity):
 
         id_field_name = getattr(self.__class__, _ID_FIELD_NAME, None)
         identifier = getattr(self, id_field_name) if id_field_name else None
+        if identifier is None and id_field_name:
+            self._require_assigned_identity(id_field_name)
 
         if event.__class__.meta_.is_fact_event:
             stream = f"{self.meta_.stream_category}-fact-{identifier}"
@@ -321,6 +328,19 @@ class BaseAggregate(BaseEntity):
         except BaseException:
             self._rewind_events(mark)
             raise
+
+    def _require_assigned_identity(self, id_field_name: str) -> None:
+        """Raise ``InvalidOperationError`` when the database has yet to assign
+        the identifier, because the event's stream name needs it."""
+        if not getattr(fields(self).get(id_field_name), "increment", False):
+            return
+        raise InvalidOperationError(
+            f"`{self.__class__.__name__}` cannot raise an event before its first"
+            f" save: the database assigns its identifier `{id_field_name}` when"
+            " the aggregate is first saved. Raise the event after"
+            " `repository.add()`, or generate the identifier (for example, a"
+            " UUID) instead."
+        )
 
     def _event_mark(self) -> tuple[int, int, int]:
         """Record the event bookkeeping so ``_rewind_events`` can go back to it."""
