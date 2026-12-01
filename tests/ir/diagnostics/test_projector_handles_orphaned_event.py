@@ -43,7 +43,7 @@ class TestProjectorHandlesOrphanedEvent:
         # appears only in materialized IR loaded from an older or hand-edited
         # source, so the test adds the ghost type to the handler map.
         method = next(iter(OrderViewProjector._handlers[OrderPlaced.__type__]))
-        OrderViewProjector._handlers["Orphan.RemovedEvent.v1"].add(method)
+        OrderViewProjector._handlers["Orphan.RemovedEvent.v1"] = {method}
 
         ir = IRBuilder(domain).build()
 

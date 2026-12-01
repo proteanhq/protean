@@ -47,7 +47,7 @@ class TestCommandHandlerCrossCluster:
         # the state the diagnostic guards, so the test adds the foreign command
         # type to the handler map.
         method = next(iter(OrderCommandHandler._handlers[PlaceOrder.__type__]))
-        OrderCommandHandler._handlers[DispatchShipment.__type__].add(method)
+        OrderCommandHandler._handlers[DispatchShipment.__type__] = {method}
 
         ir = IRBuilder(domain).build()
 
@@ -111,7 +111,7 @@ class TestCommandHandlerCrossCluster:
 
         # Inject a command type owned by no registered cluster.
         method = next(iter(OrderCommandHandler._handlers[PlaceOrder.__type__]))
-        OrderCommandHandler._handlers["Ghost.Unknown.v1"].add(method)
+        OrderCommandHandler._handlers["Ghost.Unknown.v1"] = {method}
 
         ir = IRBuilder(domain).build()
 

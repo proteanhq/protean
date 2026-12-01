@@ -87,8 +87,8 @@ def _decode_stream_id(stream_id: bytes | str) -> str:
 def _extract_handled_messages(handler_cls: type) -> list[str]:
     """Extract handled message type names from a handler class.
 
-    Reads ``_handlers`` dict (a defaultdict(set) mapping __type__ strings
-    to sets of handler methods). Skips the ``$any`` catch-all key.
+    Reads the ``_handlers`` dict, which maps __type__ strings to sets of
+    handler methods. Skips the ``$any`` catch-all key.
     Returns short class names extracted from __type__ strings
     (e.g. ``"MyApp.OrderPlaced.v1"`` → ``"OrderPlaced"``).
     """

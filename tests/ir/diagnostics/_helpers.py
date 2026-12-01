@@ -270,7 +270,7 @@ def _build_flow_fitness_domain() -> Domain:
     # register) only exists in materialized IR — inject it so the enrichment
     # sweep covers the PROJECTOR_HANDLES_ORPHANED_EVENT emit site.
     method = next(iter(OrderViewProjector._handlers[OrderPlaced.__type__]))
-    OrderViewProjector._handlers["EnrichFlowFitness.RemovedEvent.v1"].add(method)
+    OrderViewProjector._handlers["EnrichFlowFitness.RemovedEvent.v1"] = {method}
 
     return domain
 
@@ -400,7 +400,7 @@ def _all_builtin_diagnostics() -> list[dict]:
 
     xc_domain.init(traverse=False)
     method = next(iter(OrderCommandHandler._handlers[PlaceOrder.__type__]))
-    OrderCommandHandler._handlers[DispatchShipment.__type__].add(method)
+    OrderCommandHandler._handlers[DispatchShipment.__type__] = {method}
     diagnostics += IRBuilder(xc_domain).build()["diagnostics"]
 
     # Naming conventions — one domain emits all three info-level naming codes.

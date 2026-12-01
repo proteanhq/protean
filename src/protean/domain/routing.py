@@ -116,7 +116,7 @@ class MessageRouter:
         handler_classes = self._command_streams.get(stream_category, set())
         command_type = command.__class__.__type__
         for handler_cls in handler_classes:
-            if handler_cls._handlers.get(command_type):
+            if command_type in handler_cls._handlers:
                 return handler_cls
 
         return None

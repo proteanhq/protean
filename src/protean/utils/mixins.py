@@ -3,7 +3,6 @@ import importlib
 import logging
 import sys
 import time
-from collections import defaultdict
 from collections.abc import Callable, Collection
 from datetime import timedelta
 from typing import Any, ClassVar, TypeVar, cast
@@ -734,7 +733,7 @@ class HandlerMixin:
     # class attribute on each concrete handler base (CommandHandler, EventHandler,
     # QueryHandler); ``_handlers`` is populated per-subclass in ``__init_subclass__``.
     element_type: ClassVar[DomainObjects]
-    _handlers: defaultdict[Any, set[Callable[..., Any]]]
+    _handlers: dict[Any, set[Callable[..., Any]]]
 
     @override
     def __init_subclass__(cls, **kwargs: Any) -> None:
@@ -747,7 +746,10 @@ class HandlerMixin:
         #   were initialized in __init__, the same collection object
         #   would be made available across all subclasses,
         #   defeating its purpose.
-        cls._handlers = defaultdict(set)
+        #
+        # A plain dict, so a read for an unhandled type adds no key that
+        # routing and validation would treat as registered.
+        cls._handlers = {}
 
     @classmethod
     def _handle(cls, item: Message | BaseCommand | BaseEvent | BaseQuery[Any]) -> Any:
@@ -760,7 +762,11 @@ class HandlerMixin:
         item = item.to_domain_object() if isinstance(item, Message) else item
 
         # Use specific handlers if available, or fallback on `$any` if defined
-        handlers = cls._handlers[item.__class__.__type__] or cls._handlers["$any"]
+        handlers = (
+            cls._handlers.get(item.__class__.__type__)
+            or cls._handlers.get("$any")
+            or ()
+        )
 
         # Resolve handler type label for the span
         handler_type = cls.element_type.value if cls.element_type else "unknown"
