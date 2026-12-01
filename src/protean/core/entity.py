@@ -1,4 +1,4 @@
-"""Entity module providing the base class for entity domain elements."""
+"""The entity base class, its factory, and the ``invariant`` decorators."""
 
 import copy
 import functools
@@ -88,14 +88,14 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# Thread-local stack used to pass init context (descriptor kwargs, shadow
+# A thread-local stack passes the init context (descriptor kwargs, shadow
 # kwargs, owner, root) from ``__init__`` to ``model_post_init`` across the
-# Pydantic ``super().__init__()`` boundary.  Pydantic clears ``__dict__``
-# during validation, so we cannot stash data on the instance directly.
+# Pydantic ``super().__init__()`` call. Pydantic clears ``__dict__`` during
+# validation and would erase data stored on the instance.
 _init_context: threading.local = threading.local()
 
-# Descriptor types that should bypass Pydantic's __setattr__ and be routed
-# through the Python descriptor protocol via object.__setattr__().
+# Descriptor types that bypass Pydantic's ``__setattr__``.
+# ``object.__setattr__()`` routes them through the descriptor protocol.
 _DESCRIPTOR_TYPES = (
     Association,
     Reference,
@@ -250,8 +250,6 @@ class _FieldsCacheDescriptor:
 
 
 class _EntityState:
-    """Store entity instance state."""
-
     def __init__(self) -> None:
         self._new = True
         self._changed = False
@@ -281,7 +279,7 @@ class _EntityState:
         self._changed = False
 
     mark_retrieved = (
-        mark_saved  # Alias as placeholder so that future change wont affect interface
+        mark_saved  # A separate name lets retrieval diverge from saving later.
     )
 
     def mark_changed(self) -> None:
@@ -295,9 +293,6 @@ class _EntityState:
     fields_cache = _FieldsCacheDescriptor()
 
 
-# ---------------------------------------------------------------------------
-# BaseEntity
-# ---------------------------------------------------------------------------
 # Entities are constructed by keyword only (pydantic's ``__init__`` takes
 # ``**data``), so field order does not matter to a type checker.
 @dataclass_transform(
@@ -305,8 +300,7 @@ class _EntityState:
     field_specifiers=(FieldSpec, HasMany, HasOne, Reference, ValueObject),
 )
 class BaseEntity(Element, BaseModel, OptionsMixin):
-    """Base class for entities, domain objects with a unique identity that
-    live within an aggregate.
+    """Base class for entities, domain objects with a unique identity inside an aggregate.
 
     Entities are mutable. Two entities are equal when they have the same
     identifier, whatever their other attribute values. Assigning a field
@@ -328,15 +322,18 @@ class BaseEntity(Element, BaseModel, OptionsMixin):
     | ``database`` | ``str`` | The ``[databases.*]`` entry that persists it (default: ``"default"``). |
     | ``schema_name`` | ``str`` | The storage table/collection name. |
     | ``auto_add_id_field`` | ``bool`` | Whether to auto-inject an ``id`` field (default: ``True``). |
+
+    Args:
+        *args: Dicts of field values. Keyword arguments override their values.
+        **kwargs: Field values.
     """
 
     element_type: ClassVar[str] = DomainObjects.ENTITY
 
     if TYPE_CHECKING:
-        # Assigned per-subclass in ``__init_subclass__`` via
-        # ``setattr(cls, "_invariants", defaultdict(dict))``; declared here only
-        # so static checkers see the attribute. Keyed by invariant stage
-        # ("pre"/"post") → {method_name: method}.
+        # Declared for static checkers only. ``__init_subclass__`` assigns each
+        # subclass its own dict, which maps an invariant stage ("pre" or "post")
+        # to the methods by name.
         _invariants: ClassVar[defaultdict[str, dict[str, Callable[..., Any]]]]
 
     model_config = ConfigDict(
@@ -349,8 +346,8 @@ class BaseEntity(Element, BaseModel, OptionsMixin):
             ValueObject,
             ValueObjectList,
             FieldSpec,
-            # Allow plain class constants (e.g. REGEXP = r"...") without
-            # requiring ClassVar annotations — mirrors pre-Pydantic behavior.
+            # A plain class constant such as ``REGEXP = r"..."`` needs no
+            # ``ClassVar`` annotation.
             str,
             int,
             float,
@@ -363,7 +360,6 @@ class BaseEntity(Element, BaseModel, OptionsMixin):
         ),
     )
 
-    # Internal state (PrivateAttr — excluded from model_dump/schema)
     _initialized: bool = PrivateAttr(default=False)
     _state: _EntityState = PrivateAttr(default_factory=_EntityState)
     _root: Any = PrivateAttr(default=None)
@@ -408,36 +404,32 @@ class BaseEntity(Element, BaseModel, OptionsMixin):
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
 
-        # Initialize invariant storage
         cls._invariants = defaultdict(dict)
-        # Set empty __container_fields__ as placeholder (populated later by __pydantic_init_subclass__)
         setattr(cls, _FIELDS, {})
 
-        # Resolve FieldSpec declarations BEFORE auto-id injection, so that
-        # FieldSpec identifiers (e.g. ``id = Identifier()``) are visible
-        # to ``_maybe_inject_auto_id()``.
+        # ``_maybe_inject_auto_id()`` has to see FieldSpec identifiers such as
+        # ``id = Identifier()``, so they resolve first.
         cls._resolve_fieldspecs()
 
-        # Auto-inject `id` field for concrete aggregate/entity subclasses.
-        # This runs BEFORE Pydantic's complete_model_class(), so the injected
-        # annotation is picked up by Pydantic's model field processing.
+        # Pydantic's ``complete_model_class()`` runs after this hook and builds
+        # a model field from the injected ``id`` annotation.
         cls._maybe_inject_auto_id()
 
     @classmethod
     def _resolve_fieldspecs(cls) -> None:
-        # Migrate annotation-style descriptors to the class namespace.
-        #
-        # Python puts ``field: Descriptor()`` values into ``__annotations__``
-        # (not ``vars(cls)``).  Pydantic and our ``__pydantic_init_subclass__``
-        # scan ``vars(cls)`` for descriptors, so they must live there.
-        # We also explicitly trigger ``__set_name__`` because ``setattr``
-        # does NOT invoke it (only class-body execution does).
-        #
-        # In the typed-annotation style (``entries: list[Entry] =
-        # HasMany(Entry)``) the descriptor is already in ``vars(cls)``, but
-        # the type annotation stays behind. Pydantic would then build a model
-        # field from that annotation, which shadows the descriptor and makes
-        # the field required, so the annotation is dropped here too.
+        """Move annotation-style descriptors into the class namespace, then resolve FieldSpecs.
+
+        Python puts the value of ``field: Descriptor()`` into
+        ``__annotations__``. Pydantic and ``__pydantic_init_subclass__`` scan
+        ``vars(cls)`` for descriptors, so the method moves them there. It calls
+        ``__set_name__`` itself, because ``setattr`` does not call it.
+
+        In the typed-annotation style (``entries: list[Entry] =
+        HasMany(Entry)``), the descriptor is already in ``vars(cls)``. The type
+        annotation stays in ``__annotations__``. Pydantic would build a
+        required model field from it in place of the descriptor, so the method
+        drops the annotation too.
+        """
         own_annots: dict[str, Any] = inspect.get_annotations(cls)
         namespace = vars(cls)
         to_remove: list[str] = []
@@ -459,14 +451,13 @@ class BaseEntity(Element, BaseModel, OptionsMixin):
 
     @classmethod
     def _maybe_inject_auto_id(cls) -> None:
-        """Inject an ``id`` field if no identifier field is declared.
+        """Inject an ``id`` field when the class declares no identifier field.
 
-        Only fires for direct Pydantic BaseEntity/BaseAggregate subclasses.
-        Skips:
-        - The framework base classes themselves (BaseEntity, BaseAggregate).
-        - Classes created by ``_prepare_pydantic_namespace`` (marked with
-          ``__auto_id_handled__``), where id injection is already handled
-          and respects the ``auto_add_id_field`` option.
+        The method runs for classes that subclass ``BaseEntity`` or
+        ``BaseAggregate`` directly. It skips the two base classes, and classes
+        that ``_prepare_pydantic_namespace`` marks with
+        ``__auto_id_handled__``. Those classes inject ``id`` themselves and
+        follow the ``auto_add_id_field`` option.
         """
         if _is_auto_id_exempt(cls):
             return
@@ -486,15 +477,12 @@ class BaseEntity(Element, BaseModel, OptionsMixin):
     @classmethod
     @override
     def __pydantic_init_subclass__(cls, **kwargs: Any) -> None:
-        """Called by Pydantic AFTER model_fields are fully populated."""
         super().__pydantic_init_subclass__(**kwargs)
 
-        # Build __container_fields__ bridge from Pydantic model_fields
         fields_dict: dict[str, Any] = {}
         for fname, finfo in cls.model_fields.items():
             fields_dict[fname] = ResolvedField(fname, finfo, finfo.annotation)
 
-        # Add association and VO descriptors from the full MRO
         for klass in cls.__mro__:
             for name, attr in vars(klass).items():
                 if (
@@ -507,13 +495,11 @@ class BaseEntity(Element, BaseModel, OptionsMixin):
 
         setattr(cls, _FIELDS, fields_dict)
 
-        # Track identity field
         if not cls.meta_.abstract:
             cls.__track_id_field()
 
     @classmethod
     def __track_id_field(cls) -> None:
-        """Find the field marked ``identifier=True`` and record its name."""
         id_fields = [
             field
             for _, field in getattr(cls, _FIELDS, {}).items()
@@ -550,17 +536,18 @@ class BaseEntity(Element, BaseModel, OptionsMixin):
         return None
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
-        # Pop internal kwargs that should not reach Pydantic
         owner = kwargs.pop("_owner", None)
         root = kwargs.pop("_root", None)
-        # _version is a PrivateAttr; accept it in kwargs for backward
-        # compatibility (e.g. repository hydration) but set it after init.
+        # ``_version`` is a private attribute. ``kwargs`` accepts it for
+        # backward compatibility, as in repository hydration, and
+        # ``model_post_init`` sets it after init.
         _version_value = kwargs.pop("_version", None)
 
-        # Pop association/VO descriptor kwargs and shadow field kwargs before
-        # Pydantic init.  Shadow fields (e.g. order_id, billing_address_street)
-        # are set dynamically during domain resolution and must not be passed
-        # to Pydantic's __init__ which rejects them with extra="forbid".
+        # Pydantic's ``__init__`` rejects shadow fields (``order_id``,
+        # ``billing_address_street``) under ``extra="forbid"``. Domain
+        # resolution sets them. ``_split_init_values`` takes them out of
+        # ``kwargs`` before Pydantic init, with the association and value
+        # object descriptor values.
         entity_cls = type(self)
         values = _split_init_values(
             args,
@@ -571,14 +558,11 @@ class BaseEntity(Element, BaseModel, OptionsMixin):
         descriptor_kwargs = values.descriptor_kwargs
         shadow_kwargs = values.shadow_kwargs
 
-        # Collect all validation errors (Pydantic + descriptors) before raising
         collected_errors: dict[str, list[str]] = {}
         collected_codes: list[str] = []
 
-        # Push init context onto the thread-local stack so that
-        # model_post_init (called by Pydantic inside super().__init__())
-        # can retrieve descriptor/shadow kwargs.  Pydantic wipes __dict__
-        # during validation, so we cannot stash data on the instance.
+        # ``model_post_init`` runs inside ``super().__init__()`` and reads the
+        # descriptor and shadow kwargs from this stack.
         stack: list[dict[str, Any]] = getattr(_init_context, "stack", [])
         depth_before_init = len(stack)
         stack.append(
@@ -607,14 +591,15 @@ class BaseEntity(Element, BaseModel, OptionsMixin):
                 collected_codes,
             )
         finally:
-            # ``model_post_init`` pops this call's entry on a successful init.
-            # When construction raises before it runs (Pydantic field validation
-            # fails, or an abstract class is rejected), the entry is left behind,
-            # and a caller that catches the error in a loop (the snapshot loader
-            # reloading a stale aggregate) leaks one entry per attempt. Truncate
-            # to the pre-push depth so this call's entry is balanced for any
-            # construction exception, without popping a parent or double-popping
-            # one ``model_post_init`` already removed.
+            # ``model_post_init`` pops this call's entry when init succeeds.
+            # Init can raise before ``model_post_init`` runs: Pydantic field
+            # validation fails, or an abstract class is rejected. The entry then
+            # stays on the stack. The snapshot loader catches such errors in a
+            # loop when it reloads a stale aggregate, and it would leak one
+            # entry per attempt. Truncating to the depth before the push
+            # removes this call's entry on any construction error, and leaves a
+            # parent's entry in place. A pop would remove a parent's entry when
+            # ``model_post_init`` has already popped this one.
             del stack[depth_before_init:]
 
         _add_missing_required_errors(
@@ -632,7 +617,6 @@ class BaseEntity(Element, BaseModel, OptionsMixin):
                 f" and cannot be instantiated"
             )
 
-        # Pop init context from the thread-local stack (pushed by __init__)
         ctx = _pop_init_context(_init_context)
         descriptor_kwargs: dict[str, Any] = ctx["descriptor_kwargs"]
         shadow_kwargs: dict[str, Any] = ctx["shadow_kwargs"]
@@ -647,13 +631,12 @@ class BaseEntity(Element, BaseModel, OptionsMixin):
         )
         _assign_descriptor_values(self, field_values, failures)
         # A ``HasMany`` or ``HasOne`` setter links the given children to this
-        # entity, so run the setters only once every field value has passed:
-        # a failed construction must leave the caller's children unchanged.
+        # entity. The setters run only after every field value passes. A failed
+        # construction then leaves the caller's children unchanged.
         if not failures:
             _assign_descriptor_values(self, association_values, failures)
         _raise_descriptor_failures(self, failures, descriptor_kwargs, shadow_kwargs)
 
-        # Discover invariants from MRO
         self._discover_invariants()
 
         self.defaults()
@@ -666,27 +649,19 @@ class BaseEntity(Element, BaseModel, OptionsMixin):
         self._initialized = True
 
     def _discover_invariants(self) -> None:
-        """Scan class MRO for @invariant decorated methods and register them."""
         for klass in type(self).__mro__:
             for name, attr in vars(klass).items():
                 if callable(attr) and hasattr(attr, "_invariant"):
                     self._invariants[attr._invariant][name] = attr
 
     def defaults(self) -> None:
-        """Placeholder for defaults.
+        """Set defaults that depend on other attribute values.
 
-        Override in subclass when an attribute's default depends on other attribute values.
+        A subclass overrides this method. The base method does nothing.
         """
 
-    # ------------------------------------------------------------------
-    # Data update (used by DAO.update)
-    # ------------------------------------------------------------------
     def _update_data(self, *data_dict: dict[str, Any], **kwargs: Any) -> None:
-        """Process and update entity values, collecting validation errors.
-
-        :param data_dict: Dictionaries of values to be updated
-        :param kwargs: keyword arguments with key-value pairs to be updated
-        """
+        """Assign the values in ``data_dict`` and ``kwargs``, and raise one ``ValidationError`` for all failures."""
         errors: dict[str, list[str]] = {}
         codes: list[str] = []
 
@@ -700,25 +675,21 @@ class BaseEntity(Element, BaseModel, OptionsMixin):
             logger.error(f"Errors on Update: {errors}")
             raise ValidationError(errors, codes=codes)
 
-    # ------------------------------------------------------------------
-    # Invariant checks
-    # ------------------------------------------------------------------
     def _run_invariants(
         self,
         stage: str,
         return_errors: bool = False,
         fired_codes: list[str] | None = None,
     ) -> dict[str, list[str]] | None:
-        """Run invariants for a given stage. Collect and return/raise errors.
+        """Run the invariants of ``stage`` on this entity and its associated entities.
 
-        Also recursively walks associations (HasMany, HasOne) to run child-entity
-        invariants, mirroring the legacy behavior.
+        With ``return_errors=True``, the method returns the error messages by
+        field. Otherwise it raises ``ValidationError`` when an invariant fails.
 
-        ``fired_codes`` accumulates the diagnostic code of every invariant that
-        fails, at this level and recursively in child entities, so the top-level
-        raise (here, or after construction in ``model_post_init``) can attach
-        them all. A caller aggregating
-        with ``return_errors=True`` passes its own list; the internal raise below
+        ``fired_codes`` collects the diagnostic code of every failing invariant,
+        here and in child entities. The top-level raise, here or in
+        ``model_post_init`` after construction, attaches them all. A caller
+        that passes ``return_errors=True`` passes its own list. The raise here
         builds one when none is given.
         """
         if self._disable_invariant_checks:
@@ -755,11 +726,10 @@ class BaseEntity(Element, BaseModel, OptionsMixin):
         failed_invariants: list[str],
         errors: dict[str, list[str]],
     ) -> None:
-        """Log an ``invariant_failed`` WARNING on ``protean.security`` for each
-        failed invariant.
+        """Log an ``invariant_failed`` WARNING on ``protean.security`` for each failed invariant.
 
-        Logs only while a message is being handled (``g.message_in_context``
-        is set). Outside a handler it logs nothing.
+        The method logs only while a message is being handled
+        (``g.message_in_context`` is set).
         """
         # Imported here to break a circular import: ``domain/__init__.py`` ->
         # ``adapters`` -> ``core.projection`` -> ``core.entity``.
@@ -789,7 +759,6 @@ class BaseEntity(Element, BaseModel, OptionsMixin):
     def _precheck(
         self, return_errors: bool = False, fired_codes: list[str] | None = None
     ) -> dict[str, list[str]] | None:
-        """Invariant checks performed before entity changes."""
         return self._run_invariants(
             "pre", return_errors=return_errors, fired_codes=fired_codes
         )
@@ -797,22 +766,17 @@ class BaseEntity(Element, BaseModel, OptionsMixin):
     def _postcheck(
         self, return_errors: bool = False, fired_codes: list[str] | None = None
     ) -> dict[str, list[str]] | None:
-        """Invariant checks performed after initialization and attribute changes."""
         return self._run_invariants(
             "post", return_errors=return_errors, fired_codes=fired_codes
         )
 
-    # ------------------------------------------------------------------
-    # Status transition validation
-    # ------------------------------------------------------------------
     def _validate_status_transition(self, field_name: str, new_value: Any) -> None:
-        """Validate that a status field transition is legal.
+        """Raise ``ValidationError`` when the transitions map of ``field_name`` forbids ``new_value``.
 
-        Called from ``__setattr__`` when invariant checks are active.
-        Skipped during ``atomic_change`` (deferred to ``__exit__``),
-        ``from_events`` replay, and initial construction.
+        ``__setattr__`` calls it while invariant checks are active. The check
+        is skipped inside ``atomic_change`` (deferred to ``__exit__``), during
+        ``from_events`` replay, and during construction.
         """
-
         fields_dict = getattr(self.__class__, _FIELDS, {})
         field_obj = fields_dict.get(field_name)
         if field_obj is None or not isinstance(field_obj, ResolvedField):
@@ -823,13 +787,13 @@ class BaseEntity(Element, BaseModel, OptionsMixin):
 
         current_value = getattr(self, field_name, None)
 
-        # Normalize to string values
         target = new_value.value if isinstance(new_value, Enum) else new_value
         current = (
             current_value.value if isinstance(current_value, Enum) else current_value
         )
 
-        # None -> any value is allowed (initial assignment / reconstitution)
+        # A field without a value accepts any value, as on first assignment or
+        # reconstitution.
         if current is None:
             return
 
@@ -862,18 +826,16 @@ class BaseEntity(Element, BaseModel, OptionsMixin):
             raise ValidationError({field_name: [msg]})
 
     def can_transition_to(self, field_name: str, target_value: Any) -> bool:
-        """Check whether a status field can transition to the given value.
+        """Return whether the status field ``field_name`` can move to ``target_value``.
 
-        Returns ``True`` if the transition is valid, ``False`` otherwise.
-        Always returns ``True`` for non-status fields or status fields
-        without a transitions map.
+        The method returns ``True`` for a field that is not a status field or
+        has no transitions map.
 
         Example::
 
             if order.can_transition_to("status", OrderStatus.SHIPPED):
                 order.ship(tracking_number="ABC123")
         """
-
         fields_dict = getattr(self.__class__, _FIELDS, {})
         field_obj = fields_dict.get(field_name)
         if field_obj is None or not isinstance(field_obj, ResolvedField):
@@ -896,9 +858,6 @@ class BaseEntity(Element, BaseModel, OptionsMixin):
 
         return target in transitions[current]
 
-    # ------------------------------------------------------------------
-    # Mutation with validation + invariant checks
-    # ------------------------------------------------------------------
     def _snapshot_assignment(self, target: "BaseEntity") -> list[_EntitySnapshot]:
         """Snapshot this entity before a plain, value object or ``Reference`` write.
 
@@ -970,52 +929,45 @@ class BaseEntity(Element, BaseModel, OptionsMixin):
     def __setattr__(self, name: str, value: Any) -> None:
         # During event replay only, drop an assignment to a reserved (removed)
         # field name. A retained ``@apply`` handler for a retired event can
-        # still target a name whose field is gone; replay must tolerate it. The
-        # live ``raise_`` path never sets ``_replaying``, so a live write to a
-        # removed field still falls through to ``extra="forbid"`` and raises. A
-        # name that is neither a field nor reserved also falls through and
-        # raises, so a typo in a retained handler stays an error. Calls to the
-        # ``add_``/``remove_`` helpers of a reserved name are dropped in
-        # ``BaseAggregate.__getattr__``.
+        # still target a removed field. The live ``raise_`` path never sets
+        # ``_replaying``, so a live write to a removed field still raises under
+        # ``extra="forbid"``. A name that is neither a field nor reserved raises
+        # too. A typo in a retained handler then stays an error.
+        # ``BaseAggregate.__getattr__`` drops calls to the ``add_`` and
+        # ``remove_`` helpers of a reserved name.
         if _drops_reserved_on_replay(self, name):
             return
 
         if name in self.__class__.model_fields and getattr(self, "_initialized", False):
             target, snapshots = _precheck_model_field(self, name, value)
 
-            # Delegate to Pydantic (validates via validate_assignment)
             try:
                 super().__setattr__(name, value)
             except PydanticValidationError as e:
                 raise validation_error_from_pydantic(e) from e
 
-            # Post-check invariants. A failure undoes this one assignment.
+            # A failed post-check undoes this one assignment.
             with _undo_on_failure(snapshots):
                 target._postcheck()
 
-            # Mark entity state as changed
             self._state.mark_changed()
         elif getattr(self, "_initialized", False) and (
             (descriptor := self._get_class_descriptor(type(self), name)) is not None
         ):
             _set_descriptor_field(self, name, descriptor, value)
         elif name.startswith(("add_", "remove_", "get_one_from_", "filter_")):
-            # Association pseudo-methods set during model_post_init
+            # ``model_post_init`` sets the association helper methods here.
             object.__setattr__(self, name, value)
         elif _is_shadow_field_write(self, name):
             _set_shadow_field(self, name, value)
         else:
             super().__setattr__(name, value)
 
-    # ------------------------------------------------------------------
-    # Hierarchy management
-    # ------------------------------------------------------------------
     def _set_root_and_owner(self, root: Any, owner: Any) -> None:
-        """Set the root and owner entities.
+        """Set the root and owner of this entity, and the root of every child below it.
 
-        Recursively descends into child entities to propagate the aggregate
-        root reference.  Uses ``getattr`` so that descriptor-managed values
-        (stored in ``state_.fields_cache``) are reached correctly.
+        ``getattr`` reaches the child values that descriptors keep in
+        ``state_.fields_cache``.
         """
         self._root = root
         self._owner = owner
@@ -1030,14 +982,11 @@ class BaseEntity(Element, BaseModel, OptionsMixin):
                 if item is not None:
                     item._set_root_and_owner(root, self)
 
-    # ------------------------------------------------------------------
-    # Event raising (delegates to aggregate root)
-    # ------------------------------------------------------------------
     def raise_(self, event: Any) -> None:
         """Raise an event in the aggregate cluster.
 
-        The event is always registered on the aggregate root, irrespective
-        of where it is raised in the entity cluster.
+        The event is always registered on the aggregate root, wherever in the
+        cluster it is raised. BaseAggregate overrides this method.
         """
         if event.meta_.part_of != self._root.__class__:
             raise ConfigurationError(
@@ -1045,12 +994,8 @@ class BaseEntity(Element, BaseModel, OptionsMixin):
                 f" aggregate `{self._root.__class__.__name__}`"
             )
 
-        # Delegate to the root aggregate's raise_ (BaseAggregate overrides this)
         self._root.raise_(event)
 
-    # ------------------------------------------------------------------
-    # Identity-based equality
-    # ------------------------------------------------------------------
     @override
     def __eq__(self, other: object) -> bool:
         if type(other) is not type(self):
@@ -1069,14 +1014,12 @@ class BaseEntity(Element, BaseModel, OptionsMixin):
             return id(self)
         return hash(getattr(self, id_field_name))
 
-    # ------------------------------------------------------------------
-    # Serialization
-    # ------------------------------------------------------------------
     def to_dict(self) -> dict[str, Any]:
-        """Return entity data as a dictionary.
+        """Return the entity's data as a dictionary.
 
-        Reference fields are skipped (they are navigation, not data).
-        ValueObject fields are included only when non-None.
+        The dictionary leaves out ``Reference`` fields, which hold navigation.
+        It includes a ``ValueObject`` field only when its value is not
+        ``None``.
         """
         result: dict[str, Any] = {}
         for fname, field_obj in getattr(self, _FIELDS, {}).items():
@@ -1086,13 +1029,12 @@ class BaseEntity(Element, BaseModel, OptionsMixin):
             value = getattr(self, fname, None)
 
             if isinstance(field_obj, ValueObject):
-                # Present, not truthy: ``as_dict`` returns ``None`` only
-                # when the VO is ``None``, so an all-default VO is still included.
+                # ``as_dict`` returns ``None`` only when the value object is
+                # ``None``, so a value object with all defaults is included.
                 dict_value = field_obj.as_dict(value)
                 if dict_value is not None:
                     result[fname] = dict_value
             elif isinstance(field_obj, Association):
-                # HasOne/HasMany: delegate to descriptor's as_dict
                 result[fname] = field_obj.as_dict(value)
             else:
                 result[fname] = field_obj.as_dict(value)
@@ -1100,22 +1042,20 @@ class BaseEntity(Element, BaseModel, OptionsMixin):
 
     @classmethod
     def from_value_object(cls, vo: "BaseValueObject") -> Self:
-        """Construct an entity instance from a value object.
+        """Build an entity from a value object.
 
-        This is the inverse of ``value_object_from_entity()`` -- it converts
-        a VO payload (typically carried in a command or event) back into an
-        entity instance::
+        The method reverses ``value_object_from_entity()``. It turns a value
+        object payload, usually carried in a command or event, back into an
+        entity::
 
             items = [OrderItem.from_value_object(item) for item in command.items]
 
-        ``None`` values on identifier/unique fields are stripped so that
-        auto-generated identity fields receive their default rather than
-        failing validation.  Explicit ``None`` on other fields is preserved.
+        A ``None`` on an identifier or unique field is dropped, so an
+        auto-generated identity field gets its default and passes validation.
+        An explicit ``None`` on any other field is kept.
         """
         data = vo.to_dict()
 
-        # Strip None only for identifier/unique fields so auto-generated
-        # identity defaults kick in, while preserving intentional Nones.
         id_or_unique = set()
         for fname, field_obj in getattr(cls, _FIELDS, {}).items():
             if isinstance(field_obj, ResolvedField) and (
@@ -1129,7 +1069,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin):
 
     @property
     def state_(self) -> _EntityState:
-        """Access entity lifecycle state."""
+        """Lifecycle state of the entity: new, persisted, changed or destroyed."""
         return self._state
 
     @state_.setter
@@ -1138,16 +1078,13 @@ class BaseEntity(Element, BaseModel, OptionsMixin):
 
     @override
     def __deepcopy__(self, memo: dict[int, Any] | None = None) -> "BaseEntity":
-        """Deep copy that handles circular _root/_owner references.
-
-        Pydantic's default __deepcopy__ recurses infinitely when
-        __pydantic_private__ contains back-references to the entity
-        itself (e.g. _root and _owner on aggregate roots).
-        """
+        """Copy the entity deeply, keeping its circular ``_root`` and ``_owner`` references."""
+        # Pydantic's default ``__deepcopy__`` recurses without end on a back
+        # reference in ``__pydantic_private__``. ``_root`` and ``_owner`` on an
+        # aggregate root are such references.
         if memo is None:
             memo = {}
 
-        # Short-circuit if we've already been copied (prevents infinite loop)
         existing: BaseEntity | None = memo.get(id(self))
         if existing is not None:
             return existing
@@ -1156,7 +1093,6 @@ class BaseEntity(Element, BaseModel, OptionsMixin):
         new_obj = cls.__new__(cls)
         memo[id(self)] = new_obj
 
-        # Deep-copy __dict__ (Pydantic model fields and extras)
         object.__setattr__(new_obj, "__dict__", copy.deepcopy(self.__dict__, memo))
         object.__setattr__(
             new_obj,
@@ -1169,7 +1105,6 @@ class BaseEntity(Element, BaseModel, OptionsMixin):
             copy.copy(self.__pydantic_fields_set__),
         )
 
-        # Deep-copy __pydantic_private__, with memo to break cycles
         private = getattr(self, "__pydantic_private__", None)
         if private is None:
             object.__setattr__(new_obj, "__pydantic_private__", None)
@@ -1198,11 +1133,8 @@ class BaseEntity(Element, BaseModel, OptionsMixin):
         return f"{self.__class__.__name__} object"
 
 
-# ---------------------------------------------------------------------------
-# BaseEntity helpers
-# ---------------------------------------------------------------------------
-# These are module-level functions so a user subclass that defines a method
-# with the same name cannot replace them.
+# A user subclass cannot replace these module-level functions with a method of
+# the same name.
 
 
 def _is_auto_id_exempt(cls: type[BaseEntity]) -> bool:
@@ -1217,7 +1149,6 @@ def _is_auto_id_exempt(cls: type[BaseEntity]) -> bool:
 
 
 def _field_info_is_identifier(value: Any) -> bool:
-    """Return ``True`` when ``value`` is a ``FieldInfo`` marked ``identifier``."""
     if not isinstance(value, FieldInfo):
         return False
     extra = value.json_schema_extra
@@ -1225,7 +1156,6 @@ def _field_info_is_identifier(value: Any) -> bool:
 
 
 def _class_attrs_declare_identifier(cls: type[BaseEntity]) -> bool:
-    """Return ``True`` when a class-level ``FieldInfo`` declares an identifier."""
     return any(_field_info_is_identifier(value) for value in vars(cls).values())
 
 
@@ -1237,16 +1167,15 @@ def _annotation_declares_identifier(annot_value: Any) -> bool:
     if isinstance(annot_value, str):
         double_quoted = '"identifier": True' in annot_value
         return double_quoted or "'identifier': True" in annot_value
-    # Handle resolved Annotated types (no from __future__). A plain class is
-    # free to carry an unrelated ``__metadata__`` attribute, so ask
-    # ``get_origin`` rather than sniffing for the attribute.
+    # A module without ``from __future__ import annotations`` gives a resolved
+    # ``Annotated`` type. A plain class can carry an unrelated
+    # ``__metadata__`` attribute, so the check calls ``get_origin``.
     if get_origin(annot_value) is Annotated:
         return any(_field_info_is_identifier(m) for m in annot_value.__metadata__)
     return False
 
 
 def _ancestors_declare_identifier(cls: type[BaseEntity]) -> bool:
-    """Return ``True`` when an inherited ``__container_fields__`` has an identifier."""
     return any(
         getattr(fobj, "identifier", False)
         for parent in cls.__mro__[1:]
@@ -1255,7 +1184,6 @@ def _ancestors_declare_identifier(cls: type[BaseEntity]) -> bool:
 
 
 def _inject_auto_id(cls: type[BaseEntity], own_annots: dict[str, Any]) -> None:
-    """Add an auto-generated ``id`` identifier field to ``cls``."""
     annots = dict(own_annots)
     annots["id"] = Annotated[str | int | UUID, BeforeValidator(_coerce_uuid_to_str)]
     cls.__annotations__ = annots
@@ -1282,7 +1210,6 @@ class _InitValues(NamedTuple):
 
 
 def _value_object_shadow_names(field_obj: ValueObject) -> set[str]:
-    """Return the shadow attribute names of a ``ValueObject`` field."""
     return {
         sf.attribute_name
         for sf in field_obj.embedded_fields.values()
@@ -1293,8 +1220,8 @@ def _value_object_shadow_names(field_obj: ValueObject) -> set[str]:
 def _shadow_field_names(entity_cls: type[BaseEntity]) -> set[str]:
     """Return the shadow field names of the ``Reference`` and ``ValueObject`` fields.
 
-    Only these names are taken out of the ``__init__`` values, so a truly
-    unknown keyword still reaches Pydantic, which rejects it.
+    Only these names are taken out of the ``__init__`` values. An unknown
+    keyword still reaches Pydantic, which rejects it.
     """
     names: set[str] = set()
     for fobj in getattr(entity_cls, _FIELDS, {}).values():
@@ -1313,7 +1240,6 @@ def _separate_init_kwargs(
     is_descriptor: Callable[[str], bool],
     into: _InitValues,
 ) -> None:
-    """Pop shadow field and descriptor keys from ``values`` into ``into``."""
     for name in list(values):
         if name in shadow_names:
             into.shadow_kwargs[name] = values.pop(name)
@@ -1338,7 +1264,6 @@ def _split_init_values(
     if not templates:
         return values
 
-    # Support template dict pattern: Entity({"key": "val"}, key2="val2")
     merged: dict[str, Any] = {}
     for template in templates:
         _ensure_template_dict(template)
@@ -1405,10 +1330,6 @@ def _merge_validation_error(
 def _split_association_values(
     entity_cls: type[BaseEntity], descriptor_kwargs: dict[str, Any]
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Split ``descriptor_kwargs`` into field values and association values.
-
-    Association values are those of ``HasMany`` and ``HasOne`` fields.
-    """
     field_values: dict[str, Any] = {}
     association_values: dict[str, Any] = {}
     for name, value in descriptor_kwargs.items():
@@ -1527,7 +1448,6 @@ def _apply_hierarchy(entity: BaseEntity, ctx: dict[str, Any]) -> None:
         entity._owner = owner
     if root is not None:
         entity._root = root
-    # Restore _version if provided (e.g. during repository hydration)
     if version_value is not None:
         entity._version = version_value
 
@@ -1549,8 +1469,8 @@ def _value_object_kwargs_from_shadows(
     """
     vo_kwargs: dict[str, Any] = {}
     for embedded_field in field_obj.embedded_fields.values():
-        # ``embedded_fields`` yields fully-bound fields, so both names are
-        # always set; the asserts only narrow the types.
+        # ``embedded_fields`` yields bound fields, so both names are set. The
+        # asserts narrow the types.
         assert embedded_field.attribute_name is not None
         assert embedded_field.field_name is not None
         if embedded_field.attribute_name in shadow_kwargs:
@@ -1579,8 +1499,8 @@ def _rebuild_value_objects(
     for field_name, vo_cls, vo_kwargs in _shadow_value_object_kwargs(
         instance, descriptor_kwargs, shadow_kwargs
     ):
-        # Identity, not truthiness: an already-set all-default VO is
-        # falsy but present and must not be clobbered by a shadow rebuild.
+        # A value object already set with all defaults is falsy, so the check
+        # compares with ``None``. A shadow rebuild must not replace it.
         if getattr(instance, field_name, None) is not None:
             continue
         try:
@@ -1596,25 +1516,25 @@ def _shadow_value_object_kwargs(
     descriptor_kwargs: dict[str, Any],
     shadow_kwargs: dict[str, Any],
 ) -> list[tuple[str, type[Any], dict[str, Any]]]:
-    """Return ``(field name, value object class, kwargs)`` for each value object
-    that can be rebuilt from ``shadow_kwargs``.
+    """List the value objects that can be rebuilt from ``shadow_kwargs``.
 
-    A value object is listed only when it was not passed itself and at least
-    one of its shadow values is not ``None``.
+    Each entry is ``(field name, value object class, kwargs)``. A value object
+    is listed only when it was not passed itself and at least one of its
+    shadow values is not ``None``.
     """
     rebuilds: list[tuple[str, type[Any], dict[str, Any]]] = []
     for field_name, base_field_obj in value_object_fields(class_or_instance).items():
-        # ``value_object_fields`` filters on ``isinstance(_, ValueObject)``,
-        # so every entry is a ``ValueObject`` at runtime; narrow the
-        # base-typed reflection return so the VO-only attributes resolve.
+        # ``value_object_fields`` filters on ``isinstance(_, ValueObject)``, so
+        # every entry is a ``ValueObject`` at run time. The cast narrows the
+        # base-typed return so the value-object-only attributes resolve.
         field_obj = cast(ValueObject, base_field_obj)
         if field_name in descriptor_kwargs:
             continue
         vo_kwargs = _value_object_kwargs_from_shadows(field_obj, shadow_kwargs)
         if any(v is not None for v in vo_kwargs.values()):
-            # ``value_object_cls`` is a resolved class at this point; the
-            # property in ``fields/embedded.py`` widens it to
-            # ``type[BaseValueObject] | str``, so narrow before calling.
+            # ``value_object_cls`` is a resolved class here. The property in
+            # ``fields/embedded.py`` widens it to ``type[BaseValueObject] |
+            # str``, so the assert narrows it.
             vo_cls = field_obj.value_object_cls
             assert not isinstance(vo_cls, str)
             rebuilds.append((field_name, vo_cls, vo_kwargs))
@@ -1649,7 +1569,7 @@ def _attach_association_methods(entity: BaseEntity) -> None:
     ``filter_*``.
     """
     for field_name, assoc_obj in association_fields(entity).items():
-        getattr(entity, field_name)  # Initialize/refresh associations
+        getattr(entity, field_name)  # Reading the attribute loads the association.
 
         if isinstance(assoc_obj, HasMany):
             setattr(
@@ -1689,8 +1609,6 @@ def _collect_setattr_errors(
     errors: dict[str, list[str]],
     codes: list[str],
 ) -> None:
-    """Assign each of ``values`` to ``entity``, adding failures to ``errors``
-    and their codes to ``codes``."""
     for field_name, val in values.items():
         try:
             setattr(entity, field_name, val)
@@ -1773,21 +1691,17 @@ def _precheck_model_field(
     Returns the entity whose invariants guard the write (the aggregate root,
     or ``entity`` itself) and the snapshots that undo the write.
     """
-    # Prevent mutation of identifier fields once set
     id_field_name = getattr(entity.__class__, _ID_FIELD_NAME, None)
     if name == id_field_name:
         existing = getattr(entity, name, None)
         if existing is not None and value != existing:
             raise InvalidOperationError("Identifiers cannot be changed once set")
 
-    # Determine the target for invariant checks: aggregate root or self
     target = entity._root if entity._root is not None else entity
 
-    # Status transition validation (only when invariant checks are active)
     if not target._disable_invariant_checks:
         entity._validate_status_transition(name, value)
 
-    # Pre-check invariants
     target._precheck()
 
     return target, entity._snapshot_assignment(target)
@@ -1837,30 +1751,26 @@ def _set_shadow_field(entity: BaseEntity, name: str, value: Any) -> None:
         entity._state.mark_changed()
 
 
-# ---------------------------------------------------------------------------
-# Factory
-# ---------------------------------------------------------------------------
 _T = TypeVar("_T")
 
 
 def entity_factory(element_cls: type[_T], domain: Any, **opts: Any) -> type[_T]:
-    """Factory method to create an entity class.
+    """Build an entity class from ``element_cls`` and the decorator options.
 
-    This method is used to create an entity class. It is called during domain registration.
+    Domain registration calls it. A negative ``limit`` becomes ``None``. A
+    concrete entity gets a ``Reference`` to its ``part_of`` element unless it
+    declares one. The returned class records its ``@invariant`` methods.
     """
-    # If opts has a `limit` key and it is negative, set it to None
     if "limit" in opts and opts["limit"] is not None and opts["limit"] < 0:
         opts["limit"] = None
 
-    # Always route to Pydantic base
     base_cls = BaseEntity
 
-    # Derive the entity class from the base entity class
     element_cls = _derive_element_class(element_cls, base_cls, **opts)
 
-    # ``_derive_element_class`` returns a ``BaseEntity`` subclass; narrow so the
-    # entity-only surface (``meta_``, ``_invariants``, ``declared_fields``) is
-    # visible to static checkers. Mirrors ``value_object_factory``.
+    # ``_derive_element_class`` returns a ``BaseEntity`` subclass. The cast
+    # makes the entity-only surface (``meta_``, ``_invariants``,
+    # ``declared_fields``) visible to static checkers.
     entity_cls = cast(type[BaseEntity], element_cls)
 
     if not entity_cls.meta_.part_of:
@@ -1870,7 +1780,6 @@ def entity_factory(element_cls: type[_T], domain: Any, **opts: Any) -> type[_T]:
 
     _check_part_of_kind(entity_cls)
 
-    # Set up reference fields for entities with part_of
     if not entity_cls.meta_.abstract:
         _ensure_part_of_reference(entity_cls)
         _bind_reference_shadows(entity_cls)
@@ -1904,7 +1813,7 @@ def _ensure_part_of_reference(entity_cls: type[BaseEntity]) -> None:
     field_name = _reference_field_name(entity_cls.meta_.part_of)
     setattr(entity_cls, field_name, reference_field)
 
-    # Set the name of the field on itself
+    # ``setattr`` does not call ``__set_name__``.
     reference_field.__set_name__(entity_cls, field_name)
 
     field_objects = getattr(entity_cls, _FIELDS)
@@ -1940,8 +1849,6 @@ _INVARIANT_STAGE_CODES: dict[str, DiagnosticCode] = {
 
 
 def _invariant_code(method: Callable[..., Any], stage: str) -> str:
-    """The diagnostic code for a fired invariant: the author's ``code=`` when
-    the invariant declared one, else the framework default for the stage."""
     custom = getattr(method, "_invariant_code", None)
     if custom is not None:
         return str(custom)
@@ -1956,14 +1863,16 @@ def _mark_invariant(
         return func(*args, **kwargs)
 
     setattr(wrapper, "_invariant", stage)
-    # An empty code is treated as none given, so a falsy string falls back to the
-    # stage default instead of masquerading as a real code.
+    # An empty code counts as none given, so the failure carries the stage
+    # default.
     if code:
         setattr(wrapper, "_invariant_code", code)
     return wrapper
 
 
 class invariant:
+    """Decorators that mark a method as a pre or post invariant."""
+
     @staticmethod
     def pre(
         func: Callable[..., Any] | None = None,
@@ -1972,10 +1881,10 @@ class invariant:
     ) -> Callable[..., Any]:
         """Mark a method as a pre-condition invariant.
 
-        Use bare as ``@invariant.pre``, or pass ``code`` to stamp a specific
-        diagnostic code on the failure: ``@invariant.pre(code=...)``. Without
-        it, an aggregate, entity, or domain-service failure carries the default
-        ``INVARIANT_PRE_FAILED``.
+        Use it bare as ``@invariant.pre``, or pass ``code`` to set the
+        diagnostic code of a failure: ``@invariant.pre(code=...)``. Without
+        ``code``, a failure in an aggregate, entity or domain service carries
+        the default ``INVARIANT_PRE_FAILED``.
         """
 
         def decorate(f: Callable[..., Any]) -> Callable[..., Any]:
@@ -1991,11 +1900,11 @@ class invariant:
     ) -> Callable[..., Any]:
         """Mark a method as a post-condition invariant.
 
-        Use bare as ``@invariant.post``, or pass ``code`` to stamp a specific
-        diagnostic code on the failure: ``@invariant.post(code=...)``. Without
-        it, an aggregate, entity, or domain-service failure carries the default
-        ``INVARIANT_POST_FAILED``, and a value object carries
-        ``VALUE_OBJECT_INVARIANT_FAILED``.
+        Use it bare as ``@invariant.post``, or pass ``code`` to set the
+        diagnostic code of a failure: ``@invariant.post(code=...)``. Without
+        ``code``, a failure in an aggregate, entity or domain service carries
+        the default ``INVARIANT_POST_FAILED``. A failure in a value object
+        carries ``VALUE_OBJECT_INVARIANT_FAILED``.
         """
 
         def decorate(f: Callable[..., Any]) -> Callable[..., Any]:

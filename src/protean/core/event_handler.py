@@ -1,61 +1,4 @@
-"""Event Handler module for processing domain events.
-
-This module provides the base class for event handlers, which are responsible
-for reacting to domain events. Event handlers can be configured with subscription
-settings to control how they consume messages.
-
-Example:
-    Basic event handler associated with an aggregate::
-
-        @domain.event_handler(part_of=Order)
-        class OrderEventHandler(BaseEventHandler):
-            @handle(OrderPlaced)
-            def handle_order_placed(self, event: OrderPlaced) -> None:
-                # Handle the event
-                pass
-
-    Event handler with subscription configuration::
-
-        from protean.server.subscription.profiles import (
-            SubscriptionProfile,
-            SubscriptionType,
-        )
-
-        @domain.event_handler(
-            part_of=Order,
-            subscription_profile=SubscriptionProfile.PRODUCTION,
-        )
-        class OrderEventHandler(BaseEventHandler):
-            @handle(OrderPlaced)
-            def handle_order_placed(self, event: OrderPlaced) -> None:
-                pass
-
-    Projection builder with EVENT_STORE subscription::
-
-        @domain.event_handler(
-            stream_category="$all",
-            subscription_type=SubscriptionType.EVENT_STORE,
-            subscription_profile=SubscriptionProfile.PROJECTION,
-        )
-        class ProjectionBuilder(BaseEventHandler):
-            @handle(OrderPlaced)
-            def handle_order_placed(self, event: OrderPlaced) -> None:
-                # Build projection
-                pass
-
-    Custom subscription configuration overrides::
-
-        @domain.event_handler(
-            part_of=Order,
-            subscription_profile=SubscriptionProfile.PRODUCTION,
-            subscription_config={
-                "messages_per_tick": 50,
-                "max_retries": 5,
-            },
-        )
-        class CustomOrderHandler(BaseEventHandler):
-            pass
-"""
+"""The event handler base class and the factory that registers an event handler."""
 
 import logging
 from typing import Any, ClassVar, Self, TypeVar
@@ -73,8 +16,9 @@ logger = logging.getLogger(__name__)
 class BaseEventHandler(Element, HandlerMixin, OptionsMixin):
     """Base class for event handlers, which process domain events.
 
-    Handlers run in the server engine. When ``event_processing`` is ``"sync"``,
-    they run instead when the Unit of Work commits, before it returns.
+    The server engine runs event handlers, except when ``event_processing`` is
+    ``"sync"``. The Unit of Work then runs them as it commits, before the commit
+    returns.
 
     **Meta Options**
 
@@ -82,12 +26,12 @@ class BaseEventHandler(Element, HandlerMixin, OptionsMixin):
     |--------|------|-------------|
     | ``part_of`` | ``type`` | The aggregate this handler is associated with. |
     | ``source_stream`` | ``str`` | Optional filter on the category of the stream that triggered an event. A value without ``::`` gets the domain prefix. |
-    | ``stream_category`` | ``str`` | The stream category to subscribe to. Defaults to aggregate's category. A value without ``::`` gets the domain prefix (``all_orders`` becomes ``<domain>::all_orders``); ``$all`` stays as written. |
-    | ``sequential_by`` | ``str`` | Partition key field name for per-key sequential processing. |
+    | ``stream_category`` | ``str`` | The stream category to subscribe to. Defaults to aggregate's category. A value without ``::`` gets the domain prefix (``all_orders`` becomes ``<domain>::all_orders``). ``$all`` stays as written. |
+    | ``sequential_by`` | ``str`` | A direct attribute on every handled event. The publisher routes each event to a partition stream for its value of that attribute. Two events with the same value never run concurrently (ADR-0028). Registration checks that the field exists, that each category has one key, and that the broker supports partitions. ``None`` turns partitioning off. |
     | ``subscription_type`` | ``SubscriptionType`` or ``str`` | The subscription type (STREAM or EVENT_STORE), as the enum member or its name. |
     | ``subscription_profile`` | ``SubscriptionProfile`` or ``str`` | A built-in profile (PRODUCTION, FAST, BATCH, DEBUG, PROJECTION) as the enum member or its name, or a custom profile name from ``[server.profiles]``. |
     | ``subscription_config`` | ``dict`` | Custom configuration overrides that take precedence over profile defaults. |
-    | ``retries`` | ``int`` | Maximum retries when the handler fails with a transient exception. Overrides the domain's ``server.transient_retry`` setting; ``None`` uses that setting. |
+    | ``retries`` | ``int`` | Maximum retries when the handler fails with a transient exception. Overrides the domain's ``server.transient_retry`` setting. ``None`` uses that setting. |
     | ``backoff`` | ``str`` | Delay strategy between transient retries: ``"exponential"``, ``"linear"`` or ``"fixed"``. ``None`` uses the domain setting. |
     | ``retry_exceptions`` | ``tuple`` | Exception types treated as transient, as classes or dotted paths. ``None`` uses the domain setting. |
     | ``suppress_checks`` | ``tuple`` | Diagnostic codes ``protean check`` should not report for this handler. |
@@ -107,6 +51,18 @@ class BaseEventHandler(Element, HandlerMixin, OptionsMixin):
             @handle(OrderPlaced)
             def handle_order_placed(self, event):
                 pass
+
+    A handler that reads every stream from the event store::
+
+        @domain.event_handler(
+            stream_category="$all",
+            subscription_type=SubscriptionType.EVENT_STORE,
+            subscription_profile=SubscriptionProfile.PROJECTION,
+        )
+        class ProjectionBuilder(BaseEventHandler):
+            @handle(OrderPlaced)
+            def handle_order_placed(self, event):
+                pass
     """
 
     element_type = DomainObjects.EVENT_HANDLER
@@ -120,13 +76,12 @@ class BaseEventHandler(Element, HandlerMixin, OptionsMixin):
     _default_options: ClassVar[list[tuple[str, Any]]] = [
         ("part_of", None),
         ("source_stream", None),
-        # ``stream_category`` is derived from ``part_of``. When ``part_of`` is a
-        # string reference, the aggregate is not yet resolved, so its
-        # stream_category cannot be derived here; the ElementResolver fills it
-        # in once the reference is resolved. This default is only consulted when
-        # ``stream_category`` is unset, by which point ``part_of`` has already
-        # been resolved onto ``meta_``. A class that is not an aggregate is
-        # skipped here so that the factory can reject it with a clear message.
+        # A string ``part_of`` is not resolved at class creation.
+        # ``ElementResolver`` fills in ``stream_category`` once it resolves the
+        # reference. Protean reads this default only when ``stream_category``
+        # is unset. By then ``part_of`` is resolved onto ``meta_``. The default
+        # skips a class that is not an aggregate. The factory then raises an
+        # ``IncorrectUsageError`` that names the kinds ``part_of`` accepts.
         (
             "stream_category",
             DerivedDefault(
@@ -140,26 +95,13 @@ class BaseEventHandler(Element, HandlerMixin, OptionsMixin):
                 )
             ),
         ),
-        # Transient-failure retry policy. ``retries`` (int) sets the max
-        # retry attempts on transient exceptions and overrides the
-        # domain-level ``server.transient_retry`` config; ``None`` defers to
-        # it. ``backoff`` selects the delay strategy ("exponential" |
-        # "linear" | "fixed"). ``retry_exceptions`` overrides which
-        # exception types are treated as transient (classes or dotted paths).
         ("retries", None),
         ("backoff", None),
         ("retry_exceptions", None),
-        # Partition-per-key sequential processing (ADR-0028). When set, its
-        # value is the name of a direct attribute on every event this handler
-        # handles; the publisher routes each event to a per-key partition stream
-        # so two different events sharing that key are never processed
-        # concurrently. Validated at registration (field existence, one key per
-        # category, broker capability). ``None`` disables partitioning.
         ("sequential_by", None),
-        # Subscription configuration options
-        ("subscription_type", None),  # SubscriptionType or its name; None = default
-        ("subscription_profile", None),  # SubscriptionProfile or name; None = default
-        ("subscription_config", {}),  # Dict of custom config overrides
+        ("subscription_type", None),
+        ("subscription_profile", None),
+        ("subscription_config", {}),
         ("suppress_checks", ()),
     ]
 
@@ -168,14 +110,17 @@ _T = TypeVar("_T", bound=OptionsMixin)
 
 
 def _in_domain(category: str | None, domain: Any) -> str | None:
-    """Return ``category`` with the domain prefix, unless it is unset, ``$all``
-    or already contains ``::``."""
     if category and category != "$all" and "::" not in category:
         return f"{domain.normalized_name}::{category}"
     return category
 
 
 def event_handler_factory(element_cls: type[_T], domain: Any, **opts: Any) -> type[_T]:
+    """Build an event handler class from ``element_cls`` and the decorator options.
+
+    A ``stream_category`` or ``source_stream`` without ``::`` gets the domain's
+    prefix.
+    """
     element_cls = _derive_element_class(element_cls, BaseEventHandler, **opts)
 
     if not (element_cls.meta_.part_of or element_cls.meta_.stream_category):

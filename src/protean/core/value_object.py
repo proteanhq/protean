@@ -1,4 +1,4 @@
-"""Value Object module providing the base class for immutable value objects."""
+"""The value object base class, its factory, and the projection of an entity into a value object."""
 
 import contextlib
 import inspect
@@ -50,10 +50,10 @@ from protean.utils.reflection import fields as get_fields
 
 logger = logging.getLogger(__name__)
 
-# Core-schema leaf types whose validated value is always the matching built-in
-# (Pydantic casts subclasses such as ``IntEnum`` members to plain ``int``), and
-# whose ``hash`` agrees with ``==`` for every value, including across types
-# (``hash(1) == hash(Decimal("1.0"))``).
+# Core schema leaf types whose ``hash`` agrees with ``==`` for every value,
+# across types too (``hash(1) == hash(Decimal("1.0"))``). The validated value
+# of each is always the matching built-in type. Pydantic casts a subclass such
+# as an ``IntEnum`` member to a plain ``int``.
 _VALUE_HASHED_SCHEMA_TYPES: frozenset[str] = frozenset(
     {
         "none",
@@ -75,9 +75,9 @@ _VALUE_HASHED_LITERAL_TYPES: frozenset[type] = frozenset(
     {type(None), str, bytes, bool, int, float}
 )
 
-# Modules whose after-validators return a value of the type they were given
-# (sanitizing, timezone normalization, running the field's own validators). A
-# user's ``AfterValidator`` may build any type, so it bounds nothing.
+# Modules whose after-validators return a value of the type they were given.
+# These validators sanitize, normalize time zones, and run the field's own
+# validators. A user's ``AfterValidator`` can return any type.
 _TYPE_PRESERVING_VALIDATOR_MODULES: frozenset[str] = frozenset(
     {"protean.fields.spec", "protean.utils"}
 )
@@ -88,15 +88,15 @@ def _schema_hashes_by_value(
     definitions: Mapping[str, Mapping[str, Any]],
     resolving: frozenset[str] = frozenset(),
 ) -> bool:
-    """Whether every value Pydantic's core *schema* can produce has a hash that
-    agrees with ``==``.
+    """Return whether every value the core ``schema`` produces hashes in agreement with ``==``.
 
-    The schema decides, not the value: equal values a field accepts may differ
-    in hashability, so hashing whatever arrives would give equal value objects
-    different hashes. Any schema type not named here (containers, ``any``,
-    enums, plain and wrap validators, custom types, and the ``lax-or-strict``
-    and ``json-or-python`` pairs Pydantic builds around instance checks) does
-    not bound its output and returns ``False``.
+    Equal values that one field accepts can differ in hashability. Hashing
+    whatever value arrives would then give equal value objects different
+    hashes.
+    A schema type not named here does not bound its output and returns
+    ``False``. These types include containers, ``any``, enums, plain and wrap
+    validators, custom types, and the ``lax-or-strict`` and ``json-or-python``
+    pairs that Pydantic builds around instance checks.
     """
     kind = schema["type"]
     if kind in _VALUE_HASHED_SCHEMA_TYPES:
@@ -110,7 +110,7 @@ def _schema_hashes_by_value(
             type(value) in _VALUE_HASHED_LITERAL_TYPES for value in schema["expected"]
         )
     if kind == "model":
-        # A nested value object hashes consistently with its own ``==``.
+        # A nested value object's hash agrees with its own ``==``.
         return issubclass(schema["cls"], BaseValueObject)
     if kind == "definition-ref":
         ref = schema["schema_ref"]
@@ -125,11 +125,6 @@ def _wrapper_schema_hashes_by_value(
     definitions: Mapping[str, Mapping[str, Any]],
     resolving: frozenset[str],
 ) -> bool:
-    """``_schema_hashes_by_value`` for a schema that wraps one inner schema.
-
-    An after-validator bounds its output only when its module is in
-    ``_TYPE_PRESERVING_VALIDATOR_MODULES``.
-    """
     if schema["type"] == "function-after":
         function = schema["function"]["function"]
         if (
@@ -145,7 +140,6 @@ def _union_schema_hashes_by_value(
     definitions: Mapping[str, Mapping[str, Any]],
     resolving: frozenset[str],
 ) -> bool:
-    """``_schema_hashes_by_value`` for a union: true when every choice is."""
     if schema["type"] == "tagged-union":
         choices = list(schema["choices"].values())
     else:
@@ -159,7 +153,7 @@ def _union_schema_hashes_by_value(
 
 
 def _value_hashed_field_names(model_schema: Mapping[str, Any]) -> frozenset[str]:
-    """Names of the fields in a model's core schema that are hashed by value."""
+    """Return the names of the fields in a model's core schema that hash by value."""
     definitions: dict[str, Mapping[str, Any]] = {}
     node = model_schema
     # Model validators and shared definitions wrap the ``model-fields`` node.
@@ -180,8 +174,6 @@ def _value_hashed_field_names(model_schema: Mapping[str, Any]) -> frozenset[str]
 
 
 def _validate_vo_fieldspec(name: str, value: FieldSpec) -> None:
-    """Raise ``IncorrectUsageError`` when a value object field is unique, an
-    identifier, or a status field with transitions."""
     if value.unique:
         raise IncorrectUsageError(
             f"Value Objects cannot contain fields marked 'unique' (field '{name}')"
@@ -198,12 +190,6 @@ def _validate_vo_fieldspec(name: str, value: FieldSpec) -> None:
 
 
 def _reject_vo_field_constraints(cls: type) -> None:
-    """Raise ``IncorrectUsageError`` when ``cls`` declares a field a value
-    object cannot hold.
-
-    Checks both assignment-style declarations in ``vars(cls)`` and
-    annotation-style ones. An association or reference is rejected too.
-    """
     for name, value in list(vars(cls).items()):
         if isinstance(value, FieldSpec):
             _validate_vo_fieldspec(name, value)
@@ -219,11 +205,6 @@ def _reject_vo_field_constraints(cls: type) -> None:
 
 
 def _vo_descriptor_annotation(descriptor: ValueObjectDescriptor) -> Any:
-    """The Pydantic annotation for a ``ValueObject()`` descriptor.
-
-    A descriptor is optional unless it sets ``required``; an optional one
-    becomes ``VO | None`` with a ``None`` default.
-    """
     vo_cls = descriptor.value_object_cls
     if getattr(descriptor, "required", False):
         return vo_cls
@@ -231,39 +212,39 @@ def _vo_descriptor_annotation(descriptor: ValueObjectDescriptor) -> Any:
     return Annotated[cast(Any, vo_cls) | None, pf]
 
 
-# ---------------------------------------------------------------------------
-# BaseValueObject
-# ---------------------------------------------------------------------------
 class BaseValueObject(Element, BaseModel, OptionsMixin):
-    """Base class for value objects -- immutable domain elements without identity,
-    defined entirely by their attributes.
+    """Base class for value objects, immutable domain elements without identity.
 
-    Two value objects with the same attribute values are considered equal.
-    Value objects are always embedded within aggregates or entities and cannot
-    exist independently. They become immutable after construction -- any attempt
-    to modify an attribute raises ``IncorrectUsageError``.
+    A value object is defined by its attribute values. Two value objects with
+    the same attribute values are equal. Value objects are always embedded in
+    aggregates or entities and cannot exist on their own. Setting an attribute
+    after construction raises ``IncorrectUsageError``.
 
-    Fields are declared using standard Python type annotations with optional
-    ``Field`` constraints. Value objects cannot contain ``identifier`` or
-    ``unique`` fields, and cannot have associations (``HasOne``, ``HasMany``).
+    Fields are declared with Python type annotations and optional ``Field``
+    constraints. A value object cannot hold an ``identifier`` or ``unique``
+    field, or an association (``HasOne``, ``HasMany``).
 
-    Supports ``@invariant.post`` decorators for validation rules that are
-    checked after construction.
+    Methods decorated with ``@invariant.post`` hold validation rules, checked
+    after construction.
+
+    Args:
+        *args: Dicts of field values. Keyword arguments override their values.
+        **kwargs: Field values.
     """
 
     element_type: ClassVar[str] = DomainObjects.VALUE_OBJECT
 
     if TYPE_CHECKING:
-        # Assigned per-subclass in ``__init_subclass__`` via
-        # ``setattr(cls, "_invariants", defaultdict(dict))``; declared here only
-        # so static checkers see the attribute. Keyed by invariant stage
-        # ("post") -> {method_name: method}.
+        # Declared for static checkers only. ``__init_subclass__`` assigns each
+        # subclass its own dict, which maps the invariant stage ("post") to the
+        # methods by name.
         _invariants: ClassVar[defaultdict[str, dict[str, Callable[..., Any]]]]
-        # Fields hashed by value, cached by ``_value_hashed_fields``.
+        # ``_value_hashed_fields`` caches the fields hashed by value here.
         __value_hashed_fields__: ClassVar[frozenset[str]]
 
-    # Defaults pass through the field schema like assigned values, so the
-    # schema bounds every stored value and ``__hash__`` can rely on it.
+    # ``validate_default`` passes defaults through the field schema like
+    # assigned values. The schema then bounds every stored value, and
+    # ``__hash__`` relies on that.
     model_config = ConfigDict(
         extra="forbid",
         validate_default=True,
@@ -301,33 +282,29 @@ class BaseValueObject(Element, BaseModel, OptionsMixin):
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
 
-        # Initialize invariant storage (model_fields is NOT yet populated here)
         cls._invariants = defaultdict(dict)
-        # Set empty __container_fields__ as placeholder
         setattr(cls, _FIELDS, {})
 
-        # Resolve FieldSpec declarations before Pydantic processes annotations
+        # Pydantic reads the annotations after this hook returns.
         cls._resolve_fieldspecs()
 
     @classmethod
     def _resolve_fieldspecs(cls) -> None:
-        # Validate VO constraints BEFORE resolving FieldSpecs
+        """Turn ``ValueObject()`` descriptors and FieldSpec declarations into Pydantic annotations."""
+        # ``resolve_fieldspecs`` removes the FieldSpec declarations that this
+        # check reads.
         _reject_vo_field_constraints(cls)
 
-        # Handle ValueObject() descriptors — convert to Pydantic annotations
         own_annots = inspect.get_annotations(cls)
         processed: set[str] = set()
 
-        # 1. Assignment style: descriptor in vars(cls)
         for name, value in list(vars(cls).items()):
             if isinstance(value, ValueObjectDescriptor):
-                # Remove the descriptor from the class namespace
                 with contextlib.suppress(AttributeError):
                     delattr(cls, name)
                 own_annots[name] = _vo_descriptor_annotation(value)
                 processed.add(name)
 
-        # 2. Annotation style: descriptor in __annotations__
         for name, value in list(own_annots.items()):
             if name not in processed and isinstance(value, ValueObjectDescriptor):
                 own_annots[name] = _vo_descriptor_annotation(value)
@@ -339,18 +316,14 @@ class BaseValueObject(Element, BaseModel, OptionsMixin):
     @classmethod
     @override
     def __pydantic_init_subclass__(cls, **kwargs: Any) -> None:
-        """Called by Pydantic AFTER model_fields are fully populated."""
         super().__pydantic_init_subclass__(**kwargs)
 
-        # Build __container_fields__ bridge from Pydantic model_fields
         fields_dict: dict[str, ResolvedField] = {}
         for fname, finfo in cls.model_fields.items():
             fields_dict[fname] = ResolvedField(fname, finfo, finfo.annotation)
         setattr(cls, _FIELDS, fields_dict)
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
-        # Support template dict pattern: VO({"key": "val"}, key2="val2")
-        # Keyword args take precedence over template dict values.
         if args:
             merged: dict[str, Any] = {}
             for template in args:
@@ -371,7 +344,8 @@ class BaseValueObject(Element, BaseModel, OptionsMixin):
                 f" and cannot be instantiated"
             )
 
-        # Discover invariants from MRO (supports VOs used without domain registration)
+        # ``value_object_factory`` records the invariants at registration. A
+        # value object class used without registration needs this scan.
         self._discover_invariants()
 
         self.defaults()
@@ -388,7 +362,6 @@ class BaseValueObject(Element, BaseModel, OptionsMixin):
         object.__setattr__(self, "_initialized", True)
 
     def _discover_invariants(self) -> None:
-        """Scan class MRO for @invariant decorated methods and register them."""
         for klass in type(self).__mro__:
             for name, attr in vars(klass).items():
                 if callable(attr) and hasattr(attr, "_invariant"):
@@ -404,18 +377,20 @@ class BaseValueObject(Element, BaseModel, OptionsMixin):
             )
 
     def defaults(self) -> None:
-        """Placeholder for defaults. Override in subclass when
-        an attribute's default depends on other attribute values."""
+        """Set defaults that depend on other attribute values.
+
+        A subclass overrides this method. The base method does nothing.
+        """
 
     def _run_invariants(
         self, stage: str, fired_codes: list[str] | None = None
     ) -> dict[str, list[str]]:
-        """Run invariants for a given stage. Return errors dict or empty.
+        """Run the invariants of ``stage`` and return their error messages by field.
 
-        ``fired_codes``, when given, accumulates the diagnostic code of every
-        invariant that fails so the caller can attach them to the raised
-        ``ValidationError``. A value object validates only post-invariants, so a
-        failure without an author-supplied ``code=`` carries the default
+        When ``fired_codes`` is given, the method appends to it the diagnostic
+        code of each failing invariant, for the caller to attach to the raised
+        ``ValidationError``. A value object runs only post invariants. A failing
+        invariant without an author-supplied ``code=`` adds
         ``VALUE_OBJECT_INVARIANT_FAILED``.
         """
         errors: dict[str, list[str]] = defaultdict(list)
@@ -431,8 +406,8 @@ class BaseValueObject(Element, BaseModel, OptionsMixin):
                     if custom is not None
                     else DiagnosticCode.VALUE_OBJECT_INVARIANT_FAILED.value
                 )
-                # Invariant failures always carry a field-keyed message dict;
-                # narrow from the exception's broader ``str | list | dict`` type.
+                # An invariant failure always carries messages keyed by field.
+                # The cast narrows the broader ``str | list | dict`` type.
                 err_messages = cast("dict[str, list[str]]", err.messages)
                 for field_name in err_messages:
                     errors[field_name].extend(err_messages[field_name])
@@ -440,18 +415,14 @@ class BaseValueObject(Element, BaseModel, OptionsMixin):
         return dict(errors) if errors else {}
 
     def replace(self, **kwargs: Any) -> Self:
-        """Return a new value object with specified fields replaced.
+        """Return a new value object with the given fields replaced.
 
-        Similar to ``dataclasses.replace()``: copies all current field values,
-        overlays the provided *kwargs*, and constructs a new instance of the
-        same class.  Invariants are re-validated on the new instance.
-
-        Passing ``field=None`` explicitly sets the field to ``None`` (it does
-        not keep the old value).  Only omitted fields retain their original
-        values.
-
-        Raises ``IncorrectUsageError`` if any key in *kwargs* is not a
-        declared field.
+        Like ``dataclasses.replace()``, the method copies the current field
+        values, overlays ``kwargs`` and builds a new instance of the same class.
+        The invariants run again on the new instance. Passing ``field=None``
+        sets the field to ``None``. Only omitted fields keep their values. A key
+        in ``kwargs`` that is not a declared field raises
+        ``IncorrectUsageError``.
         """
         fields = getattr(self, _FIELDS, {})
         unknown = set(kwargs) - set(fields)
@@ -468,7 +439,7 @@ class BaseValueObject(Element, BaseModel, OptionsMixin):
         return type(self)(**new_data)
 
     def to_dict(self) -> dict[str, Any]:
-        """Return data as a dictionary."""
+        """Return the field values as a dictionary."""
         result: dict[str, Any] = {}
         for fname, shim in getattr(self, _FIELDS, {}).items():
             result[fname] = shim.as_dict(getattr(self, fname, None))
@@ -478,15 +449,14 @@ class BaseValueObject(Element, BaseModel, OptionsMixin):
     def __eq__(self, other: object) -> bool:
         if type(other) is not type(self):
             return False
-        # The exact-type guard above guarantees ``other`` is the same
-        # ``BaseValueObject`` subclass, which static checkers narrow for us.
+        # The exact-type check narrows ``other`` for static checkers.
         return self._field_values() == other._field_values()
 
     @override
     def __hash__(self) -> int:
-        # Fields of other types (lists, dicts, custom types) add a constant:
-        # their equal values can be unhashable, or hash differently from each
-        # other. The value-hashed fields still spread the hashes.
+        # A field whose type is not hashed by value (a list, a dict, a custom
+        # type) adds a constant. Its equal values can be unhashable or hash
+        # differently. The fields hashed by value still spread the hashes.
         hashed = type(self)._value_hashed_fields()
         return hash(
             tuple(
@@ -497,9 +467,10 @@ class BaseValueObject(Element, BaseModel, OptionsMixin):
 
     @classmethod
     def _value_hashed_fields(cls) -> frozenset[str]:
-        # Read on first hash, not at class creation: a model with unresolved
-        # forward references has no core schema until Pydantic rebuilds it.
-        # ``cls.__dict__`` keeps a subclass from reusing its parent's answer.
+        # Pydantic builds no core schema for a model with unresolved forward
+        # references until it rebuilds the model. The first hash reads the
+        # schema for that reason.
+        # ``cls.__dict__`` keeps a subclass from reusing its parent's names.
         cached: frozenset[str] | None = cls.__dict__.get("__value_hashed_fields__")
         if cached is None:
             cached = _value_hashed_field_names(cls.__pydantic_core_schema__)
@@ -507,8 +478,8 @@ class BaseValueObject(Element, BaseModel, OptionsMixin):
         return cached
 
     def _field_values(self) -> tuple[Any, ...]:
-        # Compare raw values, not ``to_dict()`` output: serialization keeps a
-        # Decimal's scale, so ``9.99`` and ``9.9900`` would differ as strings.
+        # Equality compares raw values. ``to_dict()`` keeps a Decimal's scale,
+        # so ``9.99`` and ``9.9900`` would differ as strings.
         return tuple(getattr(self, fname, None) for fname in getattr(self, _FIELDS, {}))
 
     @override
@@ -529,25 +500,26 @@ class BaseValueObject(Element, BaseModel, OptionsMixin):
         )
 
 
-# ---------------------------------------------------------------------------
-# Factory
-# ---------------------------------------------------------------------------
 _T = TypeVar("_T")
 
 
 def value_object_factory(element_cls: type[_T], domain: Any, **opts: Any) -> type[_T]:
-    # Always route to Pydantic base
+    """Build a value object class from ``element_cls`` and the decorator options.
+
+    The returned class records its ``@invariant`` methods.
+    """
     base_cls = BaseValueObject
 
     element_cls = _derive_element_class(element_cls, base_cls, **opts)
 
-    # ``_derive_element_class`` returns a ``BaseValueObject`` subclass; narrow so the
-    # ``_invariants`` registry is visible to static checkers.
+    # ``_derive_element_class`` returns a ``BaseValueObject`` subclass. The cast
+    # makes the ``_invariants`` registry visible to static checkers.
     vo_cls = cast(type[BaseValueObject], element_cls)
 
     _check_part_of_kind(vo_cls)
 
-    # Discover invariant methods using MRO scan (avoids inspect.getmembers deprecation warnings)
+    # A scan of the MRO avoids the deprecation warnings that
+    # ``inspect.getmembers`` emits.
     for klass in vo_cls.__mro__:
         for method_name, method in vars(klass).items():
             if (
@@ -560,9 +532,6 @@ def value_object_factory(element_cls: type[_T], domain: Any, **opts: Any) -> typ
     return element_cls
 
 
-# ---------------------------------------------------------------------------
-# Entity → Value Object projection
-# ---------------------------------------------------------------------------
 def _project_association(
     key: str,
     value: HasOne | HasMany,
@@ -571,15 +540,15 @@ def _project_association(
 ) -> Any:
     """Project a ``HasOne`` or ``HasMany`` field onto a value object field.
 
-    The associated entity becomes a value object of its own. Adds the field's
-    annotation and default to ``annotations`` and ``namespace`` and returns the
-    descriptor the projected class records for it.
+    The associated entity becomes a value object of its own. The function adds
+    the field's annotation and default to ``annotations`` and ``namespace``.
+    It returns the descriptor that the projected class records for the field.
     """
-    # ``to_cls`` is ``str | type`` (lazy string ref or resolved class), but by
-    # the time an entity is projected into a VO the target is a resolved class.
+    # ``to_cls`` is ``str | type``: a lazy string reference or a resolved
+    # class. By the time an entity is projected, the target is resolved.
     child_vo_cls = value_object_from_entity(cast("type[Any]", value.to_cls))
     # The Protean mypy plugin types ``ValueObject(X)`` as ``X | None``, which
-    # holds for a field declared in a class body. Here the call builds the
+    # holds for a field declared in a class body. This call builds the
     # descriptor itself.
     vo_descriptor = cast(
         "ValueObjectField", ValueObjectField(value_object_cls=child_vo_cls)
@@ -590,14 +559,13 @@ def _project_association(
         namespace[key] = None
         return vo_descriptor
 
-    # ``ValueObjectList.__init__`` has an untyped ``content_type``
-    # parameter that defaults to ``str``, so pyright infers ``type[str]``.
-    # A ValueObject descriptor is a documented, runtime-accepted value
-    # for lists of value objects; the constructor validates it explicitly.
+    # ``ValueObjectList.__init__`` has an untyped ``content_type`` parameter
+    # that defaults to ``str``, so pyright infers ``type[str]``. A ValueObject
+    # descriptor is a documented value for a list of value objects. The
+    # constructor validates it.
     list_descriptor = ValueObjectList(content_type=vo_descriptor)  # pyright: ignore[reportArgumentType]
-    # ``child_vo_cls`` is a runtime-built VO class; mypy cannot model a
-    # generic subscripted by a local variable (treats it as a type-alias
-    # attempt). The runtime construction is valid.
+    # ``child_vo_cls`` is built at run time. Mypy cannot model a generic
+    # subscripted by a local variable and reads it as a type alias attempt.
     annotations[key] = list[child_vo_cls]  # type: ignore[valid-type]
     namespace[key] = PydanticField(default_factory=list)
     return list_descriptor
@@ -627,11 +595,10 @@ def _project_resolved_field(
 ) -> None:
     """Project a plain field with its annotation and default."""
     # A custom field (built by ``Custom``) needs its Pydantic metadata and its
-    # kind marker carried onto the projected field;
-    # ``custom_field_declaration`` builds both. Without the metadata the
-    # projection fails at schema build time; without the marker the projected
-    # field is classified ``standard`` and a live custom instance reaches the
-    # adapter.
+    # kind marker on the projected field, and ``custom_field_declaration``
+    # builds both. Without the metadata, the projection fails when Pydantic
+    # builds the schema. Without the marker, the projected field is classified
+    # ``standard`` and a live custom instance reaches the adapter.
     if value.field_kind == "custom":
         annotations[key], namespace[key] = custom_field_declaration(finfo)
         return
@@ -647,8 +614,10 @@ def _make_identity_fields_optional(
     annotations: dict[str, Any],
     namespace: dict[str, Any],
 ) -> None:
-    """Make projected identifier and unique fields optional with a ``None``
-    default, because they are identity concerns, not value concerns."""
+    """Make projected identifier and unique fields optional with a ``None`` default.
+
+    Identifier and unique fields carry identity, which a value object lacks.
+    """
     container_fields = get_fields(entity_cls)
     for key in list(annotations.keys()):
         field_obj = container_fields.get(key)
@@ -670,18 +639,15 @@ def value_object_from_entity(
     name: str | None = None,
     exclude: set[str] | None = None,
 ) -> type[BaseValueObject]:
-    """Create a ``BaseValueObject`` subclass whose fields mirror *entity_cls*.
+    """Create a value object class whose fields mirror ``entity_cls``.
 
-    This eliminates the boilerplate of manually duplicating an entity's fields
-    into a value object for use in commands and events.
+    Commands and events use the class to carry an entity's fields without a
+    hand-copied field list.
 
     Args:
-        entity_cls: The entity (or aggregate) class to project.
-        name: Override the generated class name (default: ``{EntityName}ValueObject``).
-        exclude: Field names to omit from the generated value object.
-
-    Returns:
-        A new ``BaseValueObject`` subclass.
+        entity_cls: The entity or aggregate class to project.
+        name: The generated class name. Defaults to ``{EntityName}ValueObject``.
+        exclude: Field names to leave out of the value object.
     """
     exclude = exclude or set()
     vo_name = name or f"{entity_cls.__name__}ValueObject"
@@ -714,7 +680,6 @@ def value_object_from_entity(
     ns = {"__annotations__": annotations, **namespace}
     value_object_cls = type(vo_name, (BaseValueObject,), ns)
 
-    # Inject association descriptors into __container_fields__
     cf = getattr(value_object_cls, _FIELDS, {})
     cf.update(association_descriptors)
     setattr(value_object_cls, _FIELDS, cf)

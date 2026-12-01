@@ -1,11 +1,4 @@
-"""Run an interactive Python shell in the context of a given
-Protean domain.  The domain will populate the default
-namespace of this shell according to its configuration.
-
-This is useful for executing small snippets of code
-without having to manually configure the application.
-
-"""
+"""The `protean shell` command."""
 
 import sys
 import typing
@@ -26,8 +19,10 @@ def shell(
     domain: Annotated[str, typer.Option()] = ".",
     traverse: Annotated[bool, typer.Option()] = False,
 ) -> None:
-    # `ipython` is optional (protean[shell]). Import it before loading the domain
-    # so a missing extra fails with an install hint rather than a raw traceback.
+    """Open an IPython shell with the domain and its elements in the namespace."""
+    # IPython comes with the optional protean[shell] extra. The command imports it
+    # before it loads the domain. The command then exits with an install hint
+    # before any domain work.
     try:
         from IPython.terminal.embed import (  # noqa: PLC0415, T100  # protean shell embeds IPython on purpose
             InteractiveShellEmbed,
@@ -58,7 +53,8 @@ def shell(
             f"    location: {sys.executable}\n"
             f"Domain: {domain_instance.name}\n"
         )
-        # The shell embeds IPython on purpose. It is not a leftover debugger call.
+        # The shell embeds IPython on purpose, so the debugger-call rule (T100) is
+        # silenced.
         ipshell = InteractiveShellEmbed(  # type: ignore[no-untyped-call]  # noqa: T100  # IPython ships no py.typed
             banner1=banner, user_ns=ctx
         )

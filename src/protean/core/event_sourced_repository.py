@@ -1,3 +1,5 @@
+"""The event-sourced repository base class and the factory that registers one."""
+
 import logging
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, ClassVar, Self, TypeVar, cast
@@ -37,6 +39,17 @@ def _commit_or_roll_back(uow: UnitOfWork) -> None:
 
 
 class BaseEventSourcedRepository(Element, OptionsMixin):
+    """Base class for repositories of event-sourced aggregates.
+
+    An event-sourced repository loads an aggregate from its event stream.
+    ``add()`` hands the aggregate's events to the Unit of Work, which appends
+    them to the event store on commit. ``part_of`` must name an event-sourced
+    aggregate.
+
+    Args:
+        domain: The domain whose event store the repository uses.
+    """
+
     element_type = DomainObjects.EVENT_SOURCED_REPOSITORY
 
     _default_options: ClassVar[list[tuple[str, Any]]] = [
@@ -46,7 +59,6 @@ class BaseEventSourcedRepository(Element, OptionsMixin):
 
     @override
     def __new__(cls, *args: Any, **kwargs: Any) -> Self:
-        # Prevent instantiation of `BaseEventSourcedRepository itself`
         if cls is BaseEventSourcedRepository:
             raise NotSupportedError("BaseEventSourcedRepository cannot be instantiated")
         return super().__new__(cls)
@@ -55,6 +67,13 @@ class BaseEventSourcedRepository(Element, OptionsMixin):
         self._domain = domain
 
     def add(self, aggregate: BaseAggregate) -> None:
+        """Track ``aggregate`` so that the Unit of Work appends its events on commit.
+
+        An aggregate without events is left out. Outside a Unit of Work,
+        ``add()`` starts one and commits it before returning. When the
+        aggregate declares fact events, ``add()`` first raises one with the
+        aggregate's state.
+        """
         tracer = self._domain.tracer
 
         with tracer.start_as_current_span(
@@ -74,7 +93,7 @@ class BaseEventSourcedRepository(Element, OptionsMixin):
 
             try:
                 self._do_add(aggregate)
-            except Exception as exc:  # marks the span as failed, then re-raises
+            except Exception as exc:
                 set_span_error(span, exc)
                 raise
 
@@ -82,36 +101,30 @@ class BaseEventSourcedRepository(Element, OptionsMixin):
         if aggregate is None:
             raise IncorrectUsageError("Aggregate object to persist is invalid")
 
-        # Proceed only if aggregate has events
         if len(aggregate._events) > 0:
-            # `add` is typically invoked in handler methods in Command Handlers and Event Handlers, which are
-            #   enclosed in a UoW automatically. Therefore, if there is a UoW in progress, we can assume
-            #   that it is the active session. If not, we will start a new UoW and commit it after the operation
-            #   is complete.
+            # Command and event handlers run inside a Unit of Work, so one in
+            # progress is the active session. A call outside one gets its own
+            # Unit of Work, committed below.
             own_current_uow: UnitOfWork | None = None
             if not (current_uow and current_uow.in_progress):
                 own_current_uow = UnitOfWork()
                 own_current_uow.start()
 
-            # Either the in-progress ``current_uow`` is used, or a fresh one was
-            # started just above; ``uow`` is therefore never ``None`` here.
+            # ``uow`` is never None. Without a Unit of Work in progress, the
+            # code above starts ``own_current_uow``.
             uow = current_uow or own_current_uow
             assert uow is not None
 
-            # If Aggregate has signed up Fact Events, raise them now
             if aggregate.meta_.fact_events:
                 payload = aggregate.to_dict()
 
-                # Remove internal attributes not needed for the Fact Event
                 payload.pop("_version", None)
 
-                # Construct and raise the Fact Event
                 fact_event_obj = aggregate._fact_event_cls(**payload)
                 aggregate.raise_(fact_event_obj)
 
             uow._add_to_identity_map(aggregate, saved=True)
 
-            # If we started a UnitOfWork, commit it now
             if own_current_uow:
                 _commit_or_roll_back(own_current_uow)
 
@@ -122,35 +135,29 @@ class BaseEventSourcedRepository(Element, OptionsMixin):
         at_version: int | None = None,
         as_of: datetime | None = None,
     ) -> Any:
-        """Retrieve a fully-formed Aggregate from a stream of Events.
+        """Load an aggregate from its event stream.
 
-        By default, returns the aggregate at its latest version. Pass
-        ``at_version`` or ``as_of`` to perform a *temporal query* and
-        reconstitute the aggregate at a historical point.
-
-        Temporal aggregates are read-only. Calling ``raise_()`` on one raises
+        ``get()`` returns the latest version. With ``at_version`` or ``as_of``,
+        ``get()`` runs a temporal query. A temporal query rebuilds the aggregate
+        at an earlier point. The two arguments are mutually exclusive. A
+        temporal aggregate is read-only, and calling ``raise_()`` on it raises
         ``IncorrectUsageError``.
 
-        If the aggregate was already loaded in the current UnitOfWork, ``get``
-        returns that same object. Temporal queries always load from the event
-        store.
+        When the current Unit of Work already holds the aggregate, ``get()``
+        returns that same object. A temporal query always loads from the
+        event store.
 
         Args:
-            identifier: Aggregate identifier.
-            at_version: Reconstitute to this exact version (0-indexed).
-                Version 0 is the state after the first event.
-            as_of: Reconstitute the aggregate as of this timestamp.
-                Only events written on or before ``as_of`` are applied.
+            identifier: The aggregate's identifier.
+            at_version: The version to rebuild, counted from 0. Version 0 is
+                the state after the first event.
+            as_of: The timestamp to rebuild at. Only events written on or
+                before ``as_of`` apply.
 
         Raises:
-            IncorrectUsageError: When both ``at_version`` and ``as_of`` are
-                provided (they are mutually exclusive), or when no event
-                store is configured.
-            ObjectNotFoundError: When no stream with *identifier* is found,
-                or the requested version/time has no events.
-
-        Returns:
-            The fully-loaded aggregate object.
+            ObjectNotFoundError: When no stream with ``identifier`` exists, or
+                the requested version or time has no events.
+            IncorrectUsageError: When the domain has no event store configured.
         """
         tracer = self._domain.tracer
 
@@ -168,7 +175,7 @@ class BaseEventSourcedRepository(Element, OptionsMixin):
 
             try:
                 return self._do_get(identifier, at_version=at_version, as_of=as_of)
-            except Exception as exc:  # marks the span as failed, then re-raises
+            except Exception as exc:
                 set_span_error(span, exc)
                 raise
 
@@ -179,28 +186,12 @@ class BaseEventSourcedRepository(Element, OptionsMixin):
         at_version: int | None = None,
         as_of: datetime | None = None,
     ) -> Any | None:
-        """Retrieve an Aggregate from a stream of Events, same as ``get()``,
-        but return ``None`` instead of raising ``ObjectNotFoundError``.
+        """Load an aggregate as ``get()`` does, and return None when it is not found.
 
-        Takes the same arguments as ``get()`` and follows the same rules:
-        the identity map inside a UnitOfWork, and temporal queries with
-        ``at_version`` or ``as_of`` that return a read-only aggregate.
-
-        Args:
-            identifier: Aggregate identifier.
-            at_version: Reconstitute to this exact version (0-indexed).
-                Version 0 is the state after the first event.
-            as_of: Reconstitute the aggregate as of this timestamp.
-                Only events written on or before ``as_of`` are applied.
-
-        Raises:
-            IncorrectUsageError: When both ``at_version`` and ``as_of`` are
-                provided, or when no event store is configured.
-
-        Returns:
-            The fully-loaded aggregate object, or ``None`` when no stream
-            with *identifier* is found, or the requested version/time has
-            no events. Every other error propagates.
+        It takes the same arguments as ``get()``. It follows the rules of
+        ``get()`` for the Unit of Work and for temporal queries. It returns
+        None when no stream with ``identifier`` exists, or the requested
+        version or time has no events. Every other error propagates.
         """
         tracer = self._domain.tracer
 
@@ -220,7 +211,7 @@ class BaseEventSourcedRepository(Element, OptionsMixin):
                 return self._do_get(identifier, at_version=at_version, as_of=as_of)
             except ObjectNotFoundError:
                 return None
-            except Exception as exc:  # marks the span as failed, then re-raises
+            except Exception as exc:
                 set_span_error(span, exc)
                 raise
 
@@ -231,7 +222,6 @@ class BaseEventSourcedRepository(Element, OptionsMixin):
         at_version: int | None = None,
         as_of: datetime | None = None,
     ) -> Any:
-        """Internal get logic shared by ``get()`` and ``get_or_none()``."""
         if at_version is not None and as_of is not None:
             raise IncorrectUsageError(
                 "Cannot specify both `at_version` and `as_of`; "
@@ -240,7 +230,6 @@ class BaseEventSourcedRepository(Element, OptionsMixin):
 
         is_temporal = at_version is not None or as_of is not None
 
-        # Temporal queries always bypass the identity map.
         if not is_temporal and current_uow:
             tracked = current_uow._tracked_instance(self.meta_.part_of, identifier)
             if tracked is not None:
@@ -279,10 +268,11 @@ _T = TypeVar("_T")
 def event_sourced_repository_factory(
     element_cls: type[_T], domain: Any, **opts: Any
 ) -> type[_T]:
+    """Build an event-sourced repository class from ``element_cls`` and the decorator options."""
     element_cls = _derive_element_class(element_cls, BaseEventSourcedRepository, **opts)
 
-    # `meta_` is injected by the element metaclass and is not visible on the
-    # unbound TypeVar; narrow to the concrete base to access it.
+    # The element metaclass injects ``meta_``, which the unbound TypeVar does
+    # not show. The cast lets mypy and pyright see it.
     repository_cls = cast("type[BaseEventSourcedRepository]", element_cls)
 
     if not repository_cls.meta_.part_of:
@@ -300,6 +290,7 @@ def event_sourced_repository_factory(
 
 
 def check_event_sourced_part_of(repository_cls: Any) -> None:
+    """Raise ``IncorrectUsageError`` when ``part_of`` is not an event-sourced aggregate."""
     if not repository_cls.meta_.part_of.meta_.is_event_sourced:
         raise IncorrectUsageError(
             f"Repository `{repository_cls.__name__}` can only be associated with an Event Sourced Aggregate"

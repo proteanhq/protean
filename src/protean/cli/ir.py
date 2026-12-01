@@ -1,30 +1,4 @@
-"""CLI commands for the domain IR (Intermediate Representation).
-
-Usage::
-
-    # Show full IR as JSON
-    protean ir show --domain=my_domain
-
-    # Show IR summary with element counts
-    protean ir show --domain=my_domain --format=summary
-
-    # Diff two IR snapshots
-    protean ir diff --left=baseline.json --right=current.json
-
-    # Diff live domain against a saved baseline
-    protean ir diff --domain=my_app --right=baseline.json
-
-    # Auto-baseline: diff live domain against .protean/ir.json
-    protean ir diff --domain=my_app
-
-    # Diff live domain against IR from a git commit
-    protean ir diff --domain=my_app --base=HEAD
-    protean ir diff --domain=my_app --base=main
-
-    # Check whether the materialized IR is fresh or stale
-    protean ir check --domain=my_domain
-    protean ir check --domain=my_domain --dir=.protean --format=json
-"""
+"""The ``protean ir`` commands, which show, compare and check the domain's IR."""
 
 import json
 from dataclasses import asdict
@@ -174,17 +148,15 @@ def diff(
         ),
     ] = "text",
 ) -> None:
-    """Compare two IR snapshots and show differences.
+    """Compare two IR snapshots and show the differences.
 
     Modes of operation:
-
-    \b
     1. Explicit files:  --left baseline.json --right current.json
     2. Domain vs file:  --domain my_app --right current.json
     3. Auto-baseline:   --domain my_app  (loads .protean/ir.json as baseline)
     4. Git baseline:    --domain my_app --base HEAD
 
-    Exit codes (CI-friendly):
+    Exit codes:
       0: no changes detected, or breaking changes under strictness=warn,
          or compatibility checking disabled (strictness=off)
       1: breaking changes found
@@ -250,7 +222,7 @@ def _validate_diff_args(
 
 
 def _load_compat_config(protean_dir: str) -> CompatConfig:
-    """Load ``config.toml`` from *protean_dir*, or exit 2 if it is invalid."""
+    """Load ``config.toml`` from ``protean_dir``, or exit 2 if it is invalid."""
     try:
         return load_config(protean_dir)
     # OSError: before Python 3.14, the existence check raises PermissionError
@@ -266,26 +238,21 @@ def _load_diff_irs(
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Load the baseline and current IR for the mode the options select."""
     if base:
-        # Mode 4: git baseline — load IR from a commit
         baseline_ir = _load_ir_from_git(base, protean_dir)
         current_ir = load_domain_ir(domain, usage_exit=True)
     elif domain and not right:
-        # Mode 3: auto-baseline — load .protean/ir.json as baseline
         baseline_ir = _load_auto_baseline(protean_dir)
         current_ir = load_domain_ir(domain, usage_exit=True)
     elif domain and right:
-        # Mode 2: domain (left) vs file (right)
         baseline_ir = load_domain_ir(domain, usage_exit=True)
         current_ir = load_ir_file(right, usage_exit=True)
     else:
-        # Mode 1: explicit files
         baseline_ir = load_ir_file(left, usage_exit=True)
         current_ir = load_ir_file(right, usage_exit=True)
     return baseline_ir, current_ir
 
 
 def _drop_excluded(report: CompatibilityReport, config: CompatConfig) -> None:
-    """Remove the changes to elements the config excludes from *report*."""
     if config.exclude:
         report.breaking_changes = [
             c for c in report.breaking_changes if not config.is_excluded(c.element_fqn)
@@ -304,14 +271,11 @@ def _echo_diff(
 ) -> None:
     """Write the diff to stdout in the requested format."""
     if format == "json":
-        # Attach the classified report (never rendered in JSON before) plus the
-        # Avro verdict, as an additive `compatibility` block.
         result["compatibility"] = _compatibility_block(report)
         typer.echo(json.dumps(result, indent=2, sort_keys=True))
     elif format == "event-model":
-        # Render the same diff in slice vocabulary. Every loader mode sets
-        # baseline_ir and current_ir, so both snapshots are available and
-        # the renderer can judge each side by the side it lives on.
+        # Every loader mode sets both IRs. The renderer checks each change
+        # against the IR it comes from.
         typer.echo(_render_event_model(result, baseline_ir, current_ir))
     else:
         typer.echo(_render_text(result, report), nl=False)
@@ -333,7 +297,8 @@ def _exit_for_diff(
             raise typer.Exit(code=EXIT_OK)
         raise typer.Exit(code=EXIT_FAILURE)
     elif summary.get("has_breaking_changes", False):
-        # Contract-level breaking changes from diff (not in report)
+        # Contract breaking changes come from the diff summary, and ``report``
+        # does not hold them.
         if config.strictness == "warn":
             raise typer.Exit(code=EXIT_OK)
         raise typer.Exit(code=EXIT_FAILURE)
@@ -358,8 +323,8 @@ def _compare(
         )
     except _IR_SHAPE_ERRORS as exc:
         # Each loader checks only that an IR is a JSON object. An object of
-        # the wrong shape (a list where a mapping belongs) fails here, and
-        # that is an input error, not a breaking change.
+        # the wrong shape, such as a list where a mapping belongs, fails here,
+        # and the command reports it as an input error.
         _abort_ir_shape(exc)
     return result, report
 
@@ -386,8 +351,8 @@ def _render_text(result: dict[str, Any], report: CompatibilityReport) -> str:
     try:
         with get_console().capture() as capture:
             _print_diff_text(result, report)
-            # Only when the (exclusion-filtered) report has classified changes — a
-            # vacuous FULL beside no schema changes is noise.
+            # With no classified change left after exclusions, the verdict is
+            # always FULL and carries no information.
             if report.breaking_changes or report.safe_changes:
                 _print_avro_verdict(report)
     except _IR_SHAPE_ERRORS as exc:
@@ -441,13 +406,8 @@ def _load_auto_baseline(protean_dir: str) -> dict[str, Any]:
     return ir_dict
 
 
-# ------------------------------------------------------------------
-# Text formatting for diff output
-# ------------------------------------------------------------------
-
 _CONSOLE = Console()
 
-# Colour for each Avro verdict in the text output.
 _VERDICT_COLOR = {
     "FULL": "green",
     "BACKWARD": "yellow",
@@ -457,12 +417,12 @@ _VERDICT_COLOR = {
 
 
 def _compatibility_block(report: CompatibilityReport) -> dict[str, Any]:
-    """Serializable compatibility summary for ``--format=json``.
+    """Return the ``compatibility`` block of the ``--format=json`` output.
 
-    ``avro_verdict`` is the whole-domain intersection; ``avro_verdicts`` breaks
-    it down per element (Avro compatibility is per-subject). The
-    ``breaking_changes`` / ``safe_changes`` here are the classified report
-    entries — distinct from the contract-channel ``contracts.breaking_changes``.
+    ``avro_verdict`` is the verdict for the whole domain, and ``avro_verdicts``
+    gives it per element, because Avro compatibility is per subject.
+    ``breaking_changes`` and ``safe_changes`` are the classified report
+    entries, separate from the contract diff's ``contracts.breaking_changes``.
     """
     return {
         "avro_verdict": report.avro_verdict,
@@ -478,8 +438,8 @@ def _print_avro_verdict(report: CompatibilityReport) -> None:
     color = _VERDICT_COLOR.get(verdict, "white")
     print(f"\n[bold]Avro compatibility:[/bold] [{color}]{verdict}[/{color}]")
     if verdict == "FULL" and report.is_breaking:
-        # A FULL payload verdict can still sit beside breaking changes that are
-        # Avro-neutral (e.g. a public→internal visibility flip).
+        # A FULL payload verdict can come with breaking changes that Avro
+        # ignores, such as a visibility change from public to internal.
         print(
             "  [dim](payload-compatible, but breaking changes are present; "
             "see above)[/dim]"
@@ -491,10 +451,10 @@ def _print_avro_verdict(report: CompatibilityReport) -> None:
 def _print_diff_text(
     result: dict[str, Any], report: CompatibilityReport | None = None
 ) -> None:
-    """Print a rich-formatted text diff to the terminal.
+    """Print the diff as rich text.
 
-    *report* is the classification over every persisted element. Without it the
-    only breaking changes named here are the published-event contract ones.
+    ``report`` is the classification over every persisted element. Without it,
+    the only breaking changes printed are those to published-event contracts.
     """
     summary = result.get("summary", {})
 
@@ -504,17 +464,13 @@ def _print_diff_text(
 
     _print_diff_header(summary)
 
-    # Breaking changes (prominent). Two sources. The published-event contract
-    # diff, and the classified report over every persisted element. The second
-    # matters because a change can be breaking for a reason Avro has no opinion
-    # about: moving an event-sourced aggregate's stream category does not touch a
-    # payload byte, so the verdict stays FULL and the "breaks FORWARD/BACKWARD"
-    # lines never mention it. Before this it appeared nowhere in the text output
-    # while still setting the exit code, so the command said "breaking changes
-    # are present — see above" with nothing above naming one.
-    #
-    # Both sources see a field break on a published event, worded differently,
-    # so the break prints once, with the contract message.
+    # Breaking changes come from the published-event contract diff and from
+    # the classified report over every persisted element. Avro does not see
+    # every break. Moving an event-sourced aggregate's stream category changes
+    # no payload byte, so the Avro verdict stays FULL and its "breaks
+    # FORWARD/BACKWARD" lines never name the move. The classified report lists
+    # it. Both sources report a field break on a published event, worded
+    # differently, so the break prints once, with the contract message.
     messages = breaking_change_messages(result, report)
     if messages:
         print(f"\n[bold red]Breaking Changes ({len(messages)}):[/bold red]")
@@ -546,27 +502,22 @@ def _print_diff_header(summary: dict[str, Any]) -> None:
 
 
 def _print_element_sections(result: dict[str, Any]) -> None:
-    """Print the cluster, projection, unplaced value object and flow changes,
-    each under its heading."""
-    # Clusters
     clusters = result.get("clusters", {})
     if clusters:
         print("\n[bold]Clusters[/bold]")
         _print_section_changes(clusters)
 
-    # Projections
     projections = result.get("projections", {})
     if projections:
         print("\n[bold]Projections[/bold]")
         _print_section_changes(projections)
 
-    # Value objects that no cluster places
+    # This section lists value objects that belong to no cluster.
     value_objects = result.get("value_objects", {})
     if value_objects:
         print("\n[bold]Value Objects[/bold]")
         _print_section_changes(value_objects)
 
-    # Flows
     flows = result.get("flows", {})
     if flows:
         print("\n[bold]Flows[/bold]")
@@ -604,7 +555,6 @@ def _print_diagnostic_changes(diagnostics: dict[str, Any]) -> None:
 
 def _print_config_changes(result: dict[str, Any]) -> None:
     """Print the domain config and enricher changes."""
-    # Domain config
     domain_diff = result.get("domain", {})
     domain_changed = domain_diff.get("changed", {})
     if domain_changed:
@@ -613,7 +563,7 @@ def _print_config_changes(result: dict[str, Any]) -> None:
             left, right = escape(str(vals["left"])), escape(str(vals["right"]))
             print(f"  [yellow]~ {key}: {left} → {right}[/yellow]")
 
-    # Enrichers, per kind, in registration order
+    # Each kind lists its enrichers in registration order.
     enrichers_changed = result.get("enrichers", {}).get("changed", {})
     if enrichers_changed:
         print("\n[bold]Enrichers[/bold]")
@@ -627,7 +577,6 @@ def _print_section_changes(
     section: dict[str, Any],
     indent: int = 2,
 ) -> None:
-    """Print added/removed/changed for a keyed section."""
     pad = " " * indent
 
     for fqn, info in sorted(section.get("added", {}).items()):
@@ -655,14 +604,12 @@ def _print_element_changes(
     """Print field-level and attribute-level changes for an element."""
     pad = " " * indent
 
-    # Aggregate-level changes within a cluster
     if "aggregate" in changes:
         print(f"{pad}[dim]aggregate:[/dim]")
         _print_element_changes(changes["aggregate"], indent + 2)
 
     _print_field_changes(changes.get("fields") or {}, pad)
 
-    # Options
     options = changes.get("options", {})
     for key, vals in sorted(options.get("changed", {}).items()):
         print(f"{pad}[yellow]~ option {key}: {vals['left']} → {vals['right']}[/yellow]")
@@ -670,7 +617,6 @@ def _print_element_changes(
     _print_handler_changes(changes.get("handlers") or {}, pad)
     _print_invariant_changes(changes.get("invariants", {}), pad)
 
-    # Sub-sections (entities, commands, events, etc. within a cluster)
     for sub in (
         "entities",
         "value_objects",
@@ -758,10 +704,10 @@ def check(
     """Check whether the materialized IR is fresh or stale.
 
     Exit codes:
-      0 — IR is fresh (matches live domain)
-      1 — IR is stale (domain has changed)
-      2 — No materialized IR found in the given directory
-      3 — Schema version mismatch (baseline built against a different schema version)
+      0: IR is fresh (matches live domain)
+      1: IR is stale (domain has changed)
+      2: no materialized IR found in the given directory
+      3: schema version mismatch (baseline built against a different schema version)
     """
     if format not in ("text", "json"):
         print(
@@ -781,7 +727,6 @@ def check(
     except NoDomainException as exc:
         print(f"[red]Error:[/red] {exc.args[0]}")
         raise typer.Exit(code=2) from exc
-    # any check failure becomes a printed error and exit code 2
     except Exception as exc:
         print(f"[red]Error:[/red] {exc}")
         raise typer.Exit(code=2) from exc
@@ -799,7 +744,6 @@ def check(
     else:
         _print_check_text(result, dir)
 
-    # Map status → exit code
     _exit_codes = {
         StalenessStatus.FRESH: 0,
         StalenessStatus.STALE: 1,
@@ -810,7 +754,6 @@ def check(
 
 
 def _print_check_text(result: StalenessResult, protean_dir: str = ".protean") -> None:
-    """Print a human-readable staleness check result."""
     if result.status == StalenessStatus.FRESH:
         print("[green]IR is fresh.[/green]")
         if result.domain_checksum:
@@ -847,9 +790,9 @@ def _print_stale(result: StalenessResult) -> None:
 
 def _print_version_mismatch(result: StalenessResult) -> None:
     """Print the schema-version mismatch between the baseline and the current schema."""
-    # stored_version comes from the on-disk baseline; escape it so a stray
-    # rich-markup tag in a corrupt file cannot raise MarkupError here (this
-    # runs outside check()'s try/except).
+    # ``stored_version`` comes from the file on disk. A rich-markup tag in a
+    # corrupt file would raise ``MarkupError``, and this runs outside the
+    # ``try`` block in ``check()``.
     stored = escape(result.stored_version or "?")
     current = escape(result.current_version or "?")
     print(
@@ -866,13 +809,12 @@ def _print_version_mismatch(result: StalenessResult) -> None:
 
 
 def _print_summary(ir: dict[str, Any]) -> None:
-    """Print a human-readable summary of the IR."""
+    """Print the IR's element counts, clusters and diagnostics as text."""
     print(f"\n[bold]Domain:[/bold] {ir['domain']['name']}")
     print(f"[bold]IR Version:[/bold] {ir['ir_version']}")
     print(f"[bold]Checksum:[/bold] {ir['checksum']}")
     print()
 
-    # Element counts
     table = Table(title="Element Counts")
     table.add_column("Element Type", style="cyan")
     table.add_column("Count", justify="right", style="green")
@@ -882,7 +824,6 @@ def _print_summary(ir: dict[str, Any]) -> None:
 
     print(table)
 
-    # Cluster summary
     clusters = ir.get("clusters", {})
     if clusters:
         print(f"\n[bold]Clusters:[/bold] {len(clusters)}")
@@ -898,7 +839,6 @@ def _print_summary(ir: dict[str, Any]) -> None:
                 f"{cmd_count} commands, {evt_count} events"
             )
 
-    # Diagnostics
     diagnostics = ir.get("diagnostics", [])
     if diagnostics:
         print(f"\n[bold yellow]Diagnostics:[/bold yellow] {len(diagnostics)}")

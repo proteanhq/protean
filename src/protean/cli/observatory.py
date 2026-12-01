@@ -1,4 +1,4 @@
-"""CLI command for running the Protean Observatory observability server."""
+"""The `protean observatory` command."""
 
 import os
 from typing import Annotated
@@ -41,9 +41,7 @@ def observatory(
     ] = "Protean Observatory",
 ) -> None:
     """Run the Observatory observability dashboard."""
-    # The Observatory runs on the optional FastAPI/uvicorn stack
-    # (protean[server]); a missing extra fails with an install hint instead of a
-    # raw ModuleNotFoundError from deep inside the server package.
+    # FastAPI and uvicorn come with the optional protean[server] extra.
     try:
         from protean.server.observatory import Observatory  # noqa: PLC0415
     except ImportError as exc:
@@ -51,8 +49,8 @@ def observatory(
 
     parent_obj = getattr(ctx, "obj", None) or {}
     if not parent_obj.get(CTX_LOG_CONFIGURED):
-        # Bootstrap handlers so errors raised while the domains load reach the
-        # console. The first domain's [logging] replaces them once all load.
+        # Bootstrap handlers send an error raised during domain loading to the
+        # console. The first domain's [logging] replaces them once all domains load.
         configure_logging(level=os.getenv("PROTEAN_LOG_LEVEL", "INFO"))
 
     if not domain:
@@ -72,9 +70,9 @@ def observatory(
         assert derived is not None
         domains.append(derived)
 
-    # Logging is process-wide, so the first domain's [logging] wins. Apply it
-    # after every domain loads, so a load failure in a later domain still
-    # reports through the bootstrap handlers.
+    # Logging is process-wide, and the first domain's [logging] sets it for all
+    # domains. It is applied after every domain loads. A load failure in a later
+    # domain then still reports through the bootstrap handlers.
     apply_domain_logging(domains[0], parent_obj)
     for derived in domains:
         derived.init()

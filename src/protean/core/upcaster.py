@@ -1,16 +1,4 @@
-"""Event Upcaster module for schema evolution.
-
-Upcasters transform raw event data from an old schema version to a newer one,
-allowing stored events to be deserialized even after the event class evolves.
-
-Example::
-
-    @domain.upcaster(event_type=OrderPlaced, from_version=1, to_version=2)
-    class UpcastOrderPlacedV1ToV2(BaseUpcaster):
-        def upcast(self, data: dict) -> dict:
-            data["currency"] = "USD"
-            return data
-"""
+"""The upcaster base class and the factory that registers an upcaster."""
 
 import logging
 from abc import abstractmethod
@@ -27,11 +15,12 @@ logger = logging.getLogger(__name__)
 
 
 class BaseUpcaster(Element, OptionsMixin):
-    """Base class for event upcasters.
+    """Base class for upcasters, which convert stored event payloads to a newer schema.
 
-    Subclasses must implement ``upcast()`` which receives the raw event
-    payload dict (as stored in the event store) and returns a transformed
-    dict compatible with the target version's schema.
+    A subclass implements ``upcast()``. It takes the raw event payload as the
+    event store holds it. It returns a payload that fits the schema of
+    ``to_version``. Protean can then deserialize events stored before the event
+    class changed.
 
     **Meta Options**
 
@@ -40,6 +29,14 @@ class BaseUpcaster(Element, OptionsMixin):
     | ``event_type`` | ``type`` | The event class this upcaster targets (current version). |
     | ``from_version`` | ``int`` | Source version number (e.g. ``1``). |
     | ``to_version`` | ``int`` | Target version number (e.g. ``2``). |
+
+    Example::
+
+        @domain.upcaster(event_type=OrderPlaced, from_version=1, to_version=2)
+        class UpcastOrderPlacedV1ToV2(BaseUpcaster):
+            def upcast(self, data: dict) -> dict:
+                data["currency"] = "USD"
+                return data
     """
 
     element_type: ClassVar[str] = DomainObjects.UPCASTER
@@ -58,13 +55,10 @@ class BaseUpcaster(Element, OptionsMixin):
 
     @abstractmethod
     def upcast(self, data: dict[str, Any]) -> dict[str, Any]:
-        """Transform event data from ``from_version`` to ``to_version``.
+        """Return the event payload ``data`` converted to the schema of ``to_version``.
 
         Args:
-            data: The raw event payload dictionary as stored.
-
-        Returns:
-            The transformed payload dictionary compatible with ``to_version``.
+            data: The raw event payload at ``from_version``, as the event store holds it.
         """
         ...
 
@@ -73,10 +67,9 @@ _T = TypeVar("_T", bound=OptionsMixin)
 
 
 def upcaster_factory(element_cls: type[_T], domain: Any, **opts: Any) -> type[_T]:
-    """Validate and derive an upcaster class from *element_cls*."""
+    """Build an upcaster class from ``element_cls`` and the decorator options."""
     element_cls = _derive_element_class(element_cls, BaseUpcaster, **opts)
 
-    # --- Validate required options ---
     if not element_cls.meta_.event_type:
         raise IncorrectUsageError(
             f"Upcaster `{element_cls.__name__}` must specify `event_type`"
@@ -92,9 +85,9 @@ def upcaster_factory(element_cls: type[_T], domain: Any, **opts: Any) -> type[_T
             f"Upcaster `{element_cls.__name__}` must specify `to_version`"
         )
 
-    # event_type must be a BaseEvent subclass or a string forward reference. A
-    # string is resolved by name when the chain is built (see
-    # TypeManager._populate_chain); an unregistered name fails cleanly there.
+    # A string ``event_type`` is a forward reference to an event class.
+    # ``TypeManager._populate_chain`` resolves it by name when it builds the
+    # chain, and raises ``ConfigurationError`` there for an unregistered name.
     event_type = element_cls.meta_.event_type
     if not isinstance(event_type, str) and not (
         isinstance(event_type, type) and issubclass(event_type, BaseEvent)
@@ -104,7 +97,6 @@ def upcaster_factory(element_cls: type[_T], domain: Any, **opts: Any) -> type[_T
             f"or a string reference to one, got `{event_type}`"
         )
 
-    # from_version and to_version must be positive integers
     for attr in ("from_version", "to_version"):
         val = getattr(element_cls.meta_, attr)
         if not isinstance(val, int) or val < 1:
@@ -113,7 +105,6 @@ def upcaster_factory(element_cls: type[_T], domain: Any, **opts: Any) -> type[_T
                 f"integer, got `{val!r}`"
             )
 
-    # from_version and to_version must differ
     if element_cls.meta_.from_version == element_cls.meta_.to_version:
         raise IncorrectUsageError(
             f"Upcaster `{element_cls.__name__}`: "

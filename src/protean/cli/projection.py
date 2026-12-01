@@ -1,17 +1,4 @@
-"""CLI commands for projection management.
-
-Provides the ``protean projection rebuild`` command for reconstructing
-projections by replaying events from the event store through their
-associated projectors.
-
-Usage::
-
-    # Rebuild a specific projection
-    protean projection rebuild --domain=my_domain --projection=Balances
-
-    # Rebuild all projections
-    protean projection rebuild --domain=my_domain
-"""
+"""The ``protean projection`` commands, which rebuild projections and report their status."""
 
 import json
 from typing import TYPE_CHECKING, Annotated
@@ -55,14 +42,12 @@ def rebuild(
 ) -> None:
     """Rebuild projections by replaying events from the event store.
 
-    Truncates projection data and replays all events through the
-    associated projectors. Upcasters are applied automatically.
+    Truncates projection data and replays all events through the associated
+    projectors, with upcasters applied. Without --projection, rebuilds every
+    projection.
 
-    Without options, rebuilds ALL projections.
-    Use --projection to target a specific projection class.
-
-    Warning: ensure the server is stopped before rebuilding projections
-    to avoid conflicts with concurrent event processing.
+    Stop the server first, so that it does not process events during the
+    rebuild.
     """
     derived_domain = load_domain(domain)
     with derived_domain.domain_context():
@@ -75,10 +60,6 @@ def rebuild(
 def _resolve_projection(
     domain: "Domain", projection_name: str
 ) -> "type[BaseProjection] | None":
-    """Resolve a projection class by name from the domain registry.
-
-    Returns the class or None (with error printed).
-    """
     for record in domain.registry._elements[DomainObjects.PROJECTION.value].values():
         projection_cls: type[BaseProjection] = record.cls
         if projection_cls.__name__ == projection_name:
@@ -93,7 +74,6 @@ def _rebuild_single(
     projection_name: str,
     batch_size: int,
 ) -> None:
-    """Rebuild a single projection."""
     projection_cls = _resolve_projection(domain, projection_name)
     if projection_cls is None:
         raise typer.Abort()
@@ -115,7 +95,6 @@ def _rebuild_single(
 
 
 def _rebuild_all(domain: "Domain", batch_size: int) -> None:
-    """Rebuild all projections in the domain."""
     results = domain.rebuild_all_projections(batch_size)
     if not results:
         print("No projections found in domain.")
@@ -136,7 +115,6 @@ def _rebuild_all(domain: "Domain", batch_size: int) -> None:
 
 
 def _status_style(status: str) -> str:
-    """Return a Rich markup colour for a status string."""
     if status == "ok":
         return "[green]ok[/green]"
     if status == "lagging":
@@ -154,18 +132,18 @@ def status(
         typer.Option("--json", help="Output raw JSON instead of a table"),
     ] = False,
 ) -> None:
-    """Show staleness, lag, and row count for every projection.
+    """Show staleness, lag and row count for every projection.
 
-    For each projection (read model) this reports how far behind it is in time
-    (``staleness``) and in events (``lag``) across all the projectors that feed it,
-    plus its current row count. Does not require the server to be running.
+    Staleness is how far a projection is behind in time. Lag is how far it is
+    behind in events. Both cover all the projectors that feed it. The server
+    need not be running.
 
-    Under ``--json`` the result is the shared CLI result envelope, with the
-    per-projection list under ``data.projections``.
+    With --json, prints the CLI result envelope, with the per-projection list
+    under data.projections.
     """
     if output_json:
-        # Route logs to stderr before the domain import so a stray import-time
-        # log cannot corrupt the machine payload on stdout.
+        # This runs before the domain import, so an import-time log line
+        # cannot corrupt the JSON on stdout.
         route_logs_to_stderr(
             log_already_configured=bool((ctx.obj or {}).get(CTX_LOG_CONFIGURED))
         )
@@ -197,7 +175,6 @@ def status(
 
 
 def _print_table(domain_name: str, statuses: list["ProjectionStatus"]) -> None:
-    """Print one row per projection with its staleness, lag, rows and status."""
     table = Table(title=f"Projections: {domain_name}")
     table.add_column("Projection", style="bold")
     table.add_column("Projectors")
@@ -228,7 +205,6 @@ def _print_table(domain_name: str, statuses: list["ProjectionStatus"]) -> None:
 
 
 def _print_summary(statuses: list["ProjectionStatus"]) -> None:
-    """Print the projection count and the non-zero counts per status."""
     total = len(statuses)
     ok_count = sum(1 for s in statuses if s.status == "ok")
     lagging_count = sum(1 for s in statuses if s.status == "lagging")

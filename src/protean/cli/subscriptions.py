@@ -1,17 +1,4 @@
-"""CLI commands for monitoring subscription lag.
-
-Provides a ``status`` command that displays lag, pending, and DLQ depth
-for every subscription (event handlers, command handlers, projectors,
-process managers, broker subscribers, and outbox processors).
-
-Usage::
-
-    # Rich table output
-    protean subscriptions status --domain=my_domain
-
-    # Machine-readable JSON
-    protean subscriptions status --domain=my_domain --json
-"""
+"""The `protean subscriptions` commands for subscription lag and health."""
 
 import json
 from typing import TYPE_CHECKING, Annotated
@@ -35,7 +22,6 @@ def callback() -> None:
 
 
 def _status_style(status: str) -> str:
-    """Return a Rich markup colour for a status string."""
     if status == "ok":
         return "[green]ok[/green]"
     if status == "lagging":
@@ -55,12 +41,14 @@ def status(
 ) -> None:
     """Show subscription lag status for all handlers.
 
-    Under ``--json`` the result is the shared CLI result envelope, with the
-    per-subscription list under ``data.subscriptions``.
+    The status covers lag, pending messages and DLQ depth for event handlers,
+    command handlers, projectors, process managers, broker subscribers and
+    outbox processors. With ``--json``, the command prints the shared CLI result
+    envelope, with the per-subscription list under ``data.subscriptions``.
     """
     if output_json:
-        # Route logs to stderr before the domain import so a stray import-time
-        # log cannot corrupt the machine payload on stdout.
+        # Logs move to stderr before the domain import, so an import-time log
+        # cannot corrupt the JSON payload on stdout.
         route_logs_to_stderr(
             log_already_configured=bool((ctx.obj or {}).get(CTX_LOG_CONFIGURED))
         )
@@ -92,7 +80,6 @@ def status(
 
 
 def _print_table(domain_name: str, statuses: list["SubscriptionStatus"]) -> None:
-    """Print one row per subscription with its lag, pending, DLQ and status."""
     table = Table(title=f"Subscriptions: {domain_name}")
     table.add_column("Handler", style="bold")
     table.add_column("Type")
@@ -126,7 +113,6 @@ def _print_table(domain_name: str, statuses: list["SubscriptionStatus"]) -> None
 
 
 def _print_summary(statuses: list["SubscriptionStatus"]) -> None:
-    """Print the subscription count, the non-zero counts per status and the total lag."""
     total = len(statuses)
     ok_count = sum(1 for s in statuses if s.status == "ok")
     lagging_count = sum(1 for s in statuses if s.status == "lagging")

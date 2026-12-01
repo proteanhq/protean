@@ -1,13 +1,12 @@
-"""CLI command for ``protean verify`` — one command for init + check + tests.
+"""The `protean verify` command, which runs init, check and tests with one verdict.
 
-``verify`` composes the three things a developer runs by hand to confirm a
-project is healthy, into a single command with one verdict and a stable exit
-code:
+``verify`` runs the three steps a developer runs by hand to confirm a project
+is healthy. It gives one verdict and a stable exit code:
 
-1. **Init** — discover the domain and initialize it (``Domain.init``).
-2. **Check** — run the domain health validation (``Domain.check``), the same
-   engine behind ``protean check``.
-3. **Tests** — run the project's own ``pytest`` suite in the project directory.
+1. **Init** discovers the domain and initializes it (``Domain.init``).
+2. **Check** runs the domain health validation (``Domain.check``), which
+   ``protean check`` also runs.
+3. **Tests** runs the project's own ``pytest`` suite in the project directory.
 
 Usage::
 
@@ -25,50 +24,48 @@ Usage::
 
 All three stages run under one environment, named by ``--env`` (default
 ``test``). ``verify`` sets ``PROTEAN_ENV`` to it before the domain is imported,
-so init and check load that config overlay, and passes the same value to the
-pytest child. A ``PROTEAN_ENV`` exported in the shell does not change the
-config any stage loads, and the caller's value is restored when ``run_verify``
-returns. The shell's value still picks the default log level and format,
-because ``verify`` sets up logging before the stages run.
+so init and check load that config overlay. The pytest child gets the same
+value. A ``PROTEAN_ENV`` exported in the shell does not change the config any
+stage loads. ``run_verify`` restores the caller's value when it returns.
+``verify`` sets up logging before the stages run. The shell's value thus still
+picks the default log level and format.
 
-Under ``--json`` the result is the shared CLI envelope (see
-:mod:`protean.cli.result`): the verdict and per-stage tree under ``data``, the
-check-stage diagnostics at the top level, and a coarse ``status``.
+With ``--json``, the command prints the shared CLI envelope (see
+:mod:`protean.cli.result`). The verdict and per-stage tree go under ``data``.
+The check-stage diagnostics go at the top level. ``status`` is ``"pass"``,
+``"fail"`` or ``"error"``.
 
-Exit codes follow the CLI-wide convention (see :mod:`protean.cli.result`), with
-the stage classes pinned. Ordered by precedence:
+Exit codes follow the CLI-wide convention in :mod:`protean.cli.result`, and
+each stage has a fixed code. In order of precedence:
 
-    0 — all green: init, check, and tests all pass
-    2 — a usage error: the domain was not found, ``--path`` is not a
-        directory, or ``--env`` is blank (Click also exits ``2`` for a
-        malformed command line)
-    3 — the domain was found but failed to initialize
-    4 — check failed (a malformed ``[lint]`` config, or findings at or above
-        the ``[lint].level`` floor)
-    5 — tests failed
+    0: init, check and tests all pass
+    2: a usage error. The domain was not found, ``--path`` is not a
+       directory, or ``--env`` is blank.
+    3: the domain was found but failed to initialize
+    4: check failed (a malformed ``[lint]`` config, or findings at or above
+       the ``[lint].level`` floor)
+    5: tests failed
 
-A malformed command line (an unknown flag, a missing option value) is rejected
-by the argument parser *before* ``verify`` runs and also exits ``2`` — Click's
-convention, which the usage class here matches. The contract above applies once
-``verify`` itself starts running.
+Click's argument parser rejects a malformed command line (an unknown flag, a
+missing option value) before ``verify`` runs. It exits ``2``, the same code as
+a usage error. The codes above apply once ``verify`` itself starts running.
 
-The check stage honours ``[lint].level`` (default ``"warn"``), the same
-severity floor ``protean check`` uses: ``"error"`` gates on errors only,
-``"warn"`` also gates on warnings, ``"info"`` gates on any finding. It also
-validates the ``[lint]`` config the way ``protean check`` does — ``verify``
-calls ``Domain.check`` directly, whose IR build swallows the ``ConfigurationError``
-a bad ``[lint]`` block raises, so without this validation a malformed config
-would read as a false green. Unlike ``check`` and the other commands, ``verify``
-does not use the ``handle_cli_exceptions`` decorator — it owns its exit-code
-contract, so it catches load/init failures itself and maps them to the codes
-above.
+The check stage honours ``[lint].level`` (default ``"warn"``), the severity
+floor ``protean check`` uses. ``"error"`` gates on errors only, ``"warn"`` also
+gates on warnings, and ``"info"`` gates on any finding. The stage also
+validates the ``[lint]`` config the way ``protean check`` does. ``verify``
+calls ``Domain.check`` directly, whose IR build swallows the
+``ConfigurationError`` a bad ``[lint]`` block raises, so without this
+validation a malformed config would read as a false green.
 
-The compute is split from the emit. :func:`run_verify` runs the three stages and
-returns a :class:`VerifyResult` (the stage tree, verdict, and mapped exit code)
-without printing or raising ``typer.Exit``. The ``verify`` command is the thin
-wrapper that emits the result (human table or JSON envelope) and exits. A caller
-that composes verify into a larger flow (``protean new --from-model``) calls
-``run_verify`` and maps ``result.exit_code`` itself.
+``verify`` owns its exit-code contract, so it skips the
+``handle_cli_exceptions`` decorator that ``check`` and the other commands use.
+It catches load and init failures itself and maps them to the codes above.
+
+:func:`run_verify` runs the three stages and returns a :class:`VerifyResult`
+without printing or raising ``typer.Exit``. The ``verify`` command prints the
+result as a table or a JSON envelope and exits. A caller such as ``protean new
+--from-model`` calls ``run_verify`` and maps ``result.exit_code`` itself.
 """
 
 import json
@@ -93,9 +90,8 @@ from protean.cli.result import (
 from protean.exceptions import NoDomainException
 from protean.utils.domain_discovery import derive_domain
 
-# Exit codes — the settled contract (see module docstring). Usage is 2 (the
-# CLI-wide convention and Click's own default); the stage classes shift up by
-# one so 2 is reserved for usage.
+# Usage takes 2, the CLI-wide convention and Click's default, so the stage
+# classes start at 3.
 _EXIT_OK = 0
 _EXIT_USAGE = 2
 _EXIT_INIT = 3
@@ -105,21 +101,20 @@ _EXIT_TESTS = 5
 # Error lines write to stderr so ``--json`` keeps stdout to the envelope alone.
 _ERR_CONSOLE = Console(stderr=True)
 
-# pytest returns 5 when it collected no tests. ``verify`` treats that as a pass
-# for the tests stage: a project may legitimately have no tests yet, and the
-# domain was still initialized and checked. The returncode is recorded in the
-# envelope so a consumer can tell "no tests" apart from "tests passed".
+# pytest returns 5 when it collected no tests. The tests stage counts that as a
+# pass, because a project may have no tests yet, and init and check still ran.
+# The envelope records the returncode, so a consumer can tell "no tests" from
+# "tests passed".
 _PYTEST_NO_TESTS = 5
 
-# Best-effort parse of pytest's summary line ("2 passed", "1 failed, 3 passed").
-# The subprocess returncode — not these counts — is authoritative for pass/fail.
-# The counts are read from the final summary line only: earlier output (a
-# failure message such as "port 15432 failed", a ``-ra`` skip reason) can carry
-# the same "<N> passed" / "<N> failed" text. The line may sit inside a ``=====``
-# banner and end with an "(h:mm:ss)" or "(1 day, h:mm:ss)" suffix on long runs.
-# The body must follow pytest's stats grammar ("<N> <word>, ..." or "no tests
-# ran"), so a later line such as "Finished in 3s" printed by a plugin is not
-# taken for the summary.
+# A best-effort parse of pytest's summary line ("2 passed", "1 failed, 3
+# passed"). The tests stage takes pass or fail from the subprocess returncode.
+# Only the final summary line counts, because earlier output (a failure message
+# such as "port 15432 failed", a ``-ra`` skip reason) can carry the same "<N>
+# passed" or "<N> failed" text. The line may sit inside a ``=====`` banner and
+# end with an "(h:mm:ss)" or "(1 day, h:mm:ss)" suffix on long runs. The body
+# must follow pytest's stats grammar ("<N> <word>, ..." or "no tests ran"), so a
+# later plugin line such as "Finished in 3s" never matches.
 _SUMMARY_RE = re.compile(
     r"^=*\s*(?P<body>\d+ [a-z]+(?:, \d+ [a-z]+)*|no tests ran)"
     r" in \d+(?:\.\d+)?s(?:\s*\([^)]*\))?\s*=*$"
@@ -131,30 +126,25 @@ _ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
 
 _STAGES = ("init", "check", "tests")
 
-# Valid values for the ``[lint].level`` config key (the check-stage severity
-# floor). Mirrors ``check.py``'s ``_LINT_LEVELS``.
+# ``check.py`` holds the same set of ``[lint].level`` values in ``_LINT_LEVELS``.
 _LINT_LEVELS = frozenset({"error", "warn", "info"})
 
 
 @dataclass
 class VerifyResult:
-    """The outcome of a verify run, computed but not yet printed.
-
-    :func:`run_verify` returns this. The ``verify`` command turns it into console
-    output and an exit code.
+    """Outcome of a verify run, which the ``verify`` command prints and exits with.
 
     Attributes:
-        stages: The per-stage tree (init/check/tests) that the envelope and the
+        stages: The per-stage tree (init, check, tests) that the envelope and the
             human table read.
-        exit_code: The code the command exits with (0/2/3/4/5).
+        exit_code: The code the command exits with (0, 2, 3, 4 or 5).
         status: The envelope status: ``"pass"`` when all stages pass, ``"fail"``
-            for a detected failure, ``"error"`` for a usage error caught before
-            any stage ran.
-        tests_output: The raw pytest output, used only by the human table.
-        error_line: The red line the command prints to stderr, empty when there
-            is none.
+            for a detected failure, and ``"error"`` for a usage error caught
+            before any stage ran.
+        tests_output: The raw pytest output, which only the human table uses.
+        error_line: The red line the command prints to stderr, or empty.
         envelope_error: The ``data.error`` value: the usage-error message when no
-            stage carries it, empty otherwise.
+            stage carries it, otherwise empty.
     """
 
     stages: dict[str, dict[str, Any]]
@@ -184,24 +174,23 @@ def run_verify(domain: str, path: str, env: str = "test") -> VerifyResult:
     loaded then. A different project whose module has the same dotted name gets
     the first project's domain. The tests stage still runs under ``env``.
     """
-    # Every stage starts "skipped"; a failure before it runs leaves it that way
-    # so the envelope always carries all three keys.
+    # Every stage starts as "skipped", so the envelope carries all three keys
+    # after an early failure too.
     stages: dict[str, dict[str, Any]] = {
         stage: {"status": "skipped"} for stage in _STAGES
     }
 
-    # ``--path`` is handed to ``subprocess.run(cwd=...)`` for the tests stage;
-    # a missing directory (or a file) would otherwise crash there with an
-    # uncaught ``FileNotFoundError``/``NotADirectoryError`` — and in ``--json``
-    # mode corrupt the envelope with a traceback. Reject it up front as a usage
-    # error, before doing any init work.
+    # The tests stage passes ``--path`` to ``subprocess.run(cwd=...)``. A missing
+    # directory or a file raises ``FileNotFoundError`` or ``NotADirectoryError``
+    # there. Under ``--json``, the traceback would corrupt the envelope. The path
+    # check runs first, as a usage error, before any init work.
     if not os.path.isdir(path):
         msg = f"--path is not a directory: {path}"
         return _early_result(stages, _EXIT_USAGE, msg)
 
     # A blank name selects no config overlay, yet on the command line it looks
-    # like a choice was made. Surrounding spaces would match no overlay name,
-    # so they are dropped.
+    # like a choice. Surrounding spaces match no overlay name, so strip() drops
+    # them.
     env = env.strip()
     if not env:
         return _early_result(stages, _EXIT_USAGE, "--env must not be blank")
@@ -223,8 +212,6 @@ def run_verify(domain: str, path: str, env: str = "test") -> VerifyResult:
 def _run_stages(
     stages: dict[str, dict[str, Any]], domain: str, path: str, env: str
 ) -> VerifyResult:
-    """Run init, check and tests in order and map the outcome to a result."""
-    # --- Init stage -------------------------------------------------------
     try:
         with stdout_to_stderr():
             derived_domain = derive_domain(domain)
@@ -232,11 +219,11 @@ def _run_stages(
         msg = f"Error loading Protean domain: {exc.args[0]}"
         stages["init"] = {"status": "fail", "error": msg}
         # ``locate_domain`` (domain_discovery.py) raises ``NoDomainException``
-        # both when the module can't be found at all, and when it *is* found
-        # but an ``ImportError`` happens while importing it — it wraps the
-        # latter with a "While importing ..." prefix. Only the former is a
-        # usage error (bad ``--domain``); the latter means the domain was
-        # found but failed to load, so it gets the init-failure code instead.
+        # when it cannot find the module. It raises the same exception, with a
+        # "While importing ..." prefix, when importing the module raises
+        # ``ImportError``. Only the
+        # first is a usage error (a bad ``--domain``). The second means the
+        # domain was found but failed to load, so it gets the init-failure code.
         exit_code = (
             _EXIT_INIT
             if str(exc.args[0]).startswith("While importing ")
@@ -244,20 +231,20 @@ def _run_stages(
         )
         return _early_result(stages, exit_code, msg)
     except Exception as exc:  # noqa: BLE001 - CLI boundary: importing user code can raise anything
-        # ``derive_domain`` wraps the domain-not-found and most import-error
-        # cases in ``NoDomainException`` (caught above), but a domain module
-        # that raises during import — a ``SyntaxError``, or any exception its
-        # own top-level code throws — comes through as that exception, not
-        # ``NoDomainException``. Treat it as an init failure (3), the same
-        # code a domain that imports fine but blows up in ``.init()`` gets,
-        # rather than letting it crash out as an unhandled traceback.
+        # ``derive_domain`` wraps domain-not-found and most import errors in
+        # ``NoDomainException``. Any other exception a domain module raises during
+        # import, such as a ``SyntaxError`` or an exception from its own top-level
+        # code, propagates unchanged. The command exits 3 for it. A domain whose
+        # ``.init()`` raises gets the same init-failure code. No unhandled
+        # traceback reaches the user.
         msg = f"Domain failed to initialize: {exc}"
         stages["init"] = {"status": "fail", "error": msg}
         return _early_result(stages, _EXIT_INIT, msg)
 
-    # ``derive_domain`` returns ``None`` (rather than raising) when the path is
-    # empty and ``PROTEAN_DOMAIN`` is unset — e.g. ``-d ""`` or ``-d "$PROTEAN_DOMAIN"``
-    # with the var unset. Treat it as domain-not-found, not an ``AssertionError``.
+    # ``derive_domain`` returns ``None`` when the path is empty and
+    # ``PROTEAN_DOMAIN`` is unset, as with ``-d ""``, or ``-d "$PROTEAN_DOMAIN"``
+    # with the variable unset. It counts as domain-not-found, so the command
+    # needs no assert here.
     if derived_domain is None:
         msg = "No domain found. Provide --domain or set PROTEAN_DOMAIN."
         stages["init"] = {"status": "fail", "error": msg}
@@ -273,19 +260,15 @@ def _run_stages(
 
     stages["init"] = {"status": "pass", "error": None}
 
-    # --- Check stage ------------------------------------------------------
     check_failed, stages["check"] = _run_check(derived_domain)
 
-    # --- Tests stage ------------------------------------------------------
-    # Run tests even when check failed, so the envelope carries every stage's
-    # result; exit precedence (check before tests) is applied below.
+    # Tests run even when check failed, so the envelope carries every stage's
+    # result. The exit code below still puts check before tests.
     tests_stage, tests_output = _run_tests(path, env)
     stages["tests"] = tests_stage
 
     status: EnvelopeStatus = "pass" if _verdict(stages) == "pass" else "fail"
 
-    # --- Verdict + exit code ----------------------------------------------
-    # Precedence: check (4) before tests (5), 0 when both pass.
     if check_failed:
         exit_code = _EXIT_CHECK
     elif tests_stage["status"] == "fail":
@@ -304,12 +287,13 @@ def _run_stages(
 def _early_result(
     stages: dict[str, dict[str, Any]], code: int, error_line: str
 ) -> VerifyResult:
-    """Build the result for an early exit: a usage or init failure caught before
-    check and tests run. Mirrors what ``verify`` did inline before the core split:
-    the envelope status follows the exit-code class (usage → ``"error"``, a
-    detected failure → ``"fail"``), and the error line lands at ``data.error`` only
-    when no stage already carries it (the up-front ``--path`` check), so it is not
-    duplicated with ``data.stages.init.error``."""
+    """Build the result of a usage or init failure caught before check and tests run.
+
+    The envelope status follows the exit-code class: ``"error"`` for usage and
+    ``"fail"`` for a detected failure. The error line goes to ``data.error`` only
+    when no stage carries it, as with the up-front ``--path`` check. It thus
+    never appears twice with ``data.stages.init.error``.
+    """
     status: EnvelopeStatus = "error" if code == _EXIT_USAGE else "fail"
     envelope_error = error_line if stages["init"]["status"] == "skipped" else ""
     return VerifyResult(
@@ -353,11 +337,10 @@ def verify(
         ),
     ] = False,
 ) -> None:
-    """Initialize a domain, run check, and run its tests — one verdict."""
-    # Route logs to stderr before ``derive_domain`` imports the domain module, so
-    # a stray import-time log cannot corrupt the JSON envelope on stdout. Skip if
-    # the CLI's --log-config/--log-level/--log-format callback already configured
-    # logging, so that configuration is not silently discarded.
+    """Initialize a domain, run check and run its tests, with one verdict."""
+    # Logs move to stderr before ``derive_domain`` imports the domain module. An
+    # import-time log then cannot corrupt the JSON envelope on stdout. A
+    # configuration from --log-config, --log-level or --log-format stays in place.
     from protean.cli._helpers import CTX_LOG_CONFIGURED  # noqa: PLC0415
 
     parent_obj = ctx.obj or {}
@@ -367,7 +350,7 @@ def verify(
 
     result = run_verify(domain, path, env)
 
-    # The red error line goes to stderr so ``--json`` stdout stays a single
+    # The red error line goes to stderr, so stdout under ``--json`` stays one
     # parseable object.
     if not json_output and result.error_line:
         _ERR_CONSOLE.print(f"[red]{escape(result.error_line)}[/red]")
@@ -390,9 +373,10 @@ def _validate_lint_level(lint_config: dict[str, Any]) -> str | None:
 
 
 def _check_gates(counts: dict[str, Any], lint_level: str) -> bool:
-    """Whether a check result gates, honouring ``[lint].level`` — same rule as
-    ``protean check``: errors always gate; ``"warn"`` also gates warnings;
-    ``"info"`` gates any finding; ``"error"`` gates on errors alone."""
+    """Return whether a check result gates under ``[lint].level``.
+
+    ``protean check`` uses the same rule.
+    """
     if counts["errors"] > 0:
         return True
     if lint_level == "error":
@@ -403,9 +387,12 @@ def _check_gates(counts: dict[str, Any], lint_level: str) -> bool:
 
 
 def _config_error_stage(message: str, code: str) -> dict[str, Any]:
-    """A check-stage dict that carries a single fatal error (bad config or a
-    ``check()`` crash), shaped like a real check result so the envelope keys and
-    the human renderer are unchanged."""
+    """Build a check-stage dict that carries one fatal error.
+
+    The error is a bad config or a ``check()`` crash. The dict has the shape of
+    a real check result, so the envelope keys and the human renderer stay the
+    same.
+    """
     return {
         "status": "fail",
         "counts": {"errors": 1, "warnings": 0, "infos": 0},
@@ -415,27 +402,27 @@ def _config_error_stage(message: str, code: str) -> dict[str, Any]:
 
 
 def _run_check(domain: Any) -> tuple[bool, dict[str, Any]]:
-    """Validate the ``[lint]`` config, run ``Domain.check``, and decide whether
-    check gates. Returns ``(check_failed, stage_dict)``.
+    """Validate the ``[lint]`` config, run ``Domain.check`` and decide if check gates.
 
-    ``Domain.check()`` does not validate ``[lint].level``, and it reports a
-    malformed ``[lint]`` value only by raising ``ConfigurationError``. Run the
-    same validation ``protean check`` runs, up front, so every
-    bad ``[lint]`` value (a non-table ``[lint]``, an invalid ``level``, a bad
-    ``suppressions`` count) surfaces as an ``INVALID_LINT_CONFIG`` check-stage
-    error (exit 4).
+    ``Domain.check()`` does not validate ``[lint].level``. It reports a malformed
+    ``[lint]`` value only by raising ``ConfigurationError``. This function first
+    runs the validation ``protean check`` runs. Every bad ``[lint]`` value (a
+    non-table ``[lint]``, an invalid ``level``, a bad ``suppressions`` count)
+    then becomes an ``INVALID_LINT_CONFIG`` check-stage error (exit 4).
+
+    Returns:
+        ``(check_failed, stage_dict)``.
     """
-    # Imported locally to keep ``protean --help`` from eagerly pulling in the
-    # heavy IR builder subsystem (mirrors ``check.py``).
+    # The local import keeps ``protean --help`` from loading the IR builder, as
+    # in ``check.py``.
     from protean.ir.builder import (  # noqa: PLC0415
         validate_lint_suppressions,
         validate_lint_table,
     )
 
     lint_config = domain.config.get("lint", {})
-    # Order matters: the table check must run first — if ``[lint]`` is not a
-    # table, reading ``level``/``suppressions`` off it would raise. ``or``
-    # short-circuits, so the later reads never touch a non-dict.
+    # The table check runs first, because reading ``level`` or ``suppressions``
+    # off a non-table ``[lint]`` would raise.
     config_error = validate_lint_table(lint_config) or _validate_lint_level(lint_config)
     if config_error is None:
         config_error = validate_lint_suppressions(lint_config.get("suppressions", {}))
@@ -446,10 +433,10 @@ def _run_check(domain: Any) -> tuple[bool, dict[str, Any]]:
         with stdout_to_stderr():
             result = domain.check()
     except Exception as exc:  # noqa: BLE001 - CLI boundary: a crash must exit 4, not dump a traceback
-        # Defensive: ``check()`` re-runs ``_prepare(traverse=True, validate=False)``
-        # and builds the IR, neither wrapped here. init already succeeded above,
-        # so no concrete trigger is known — but a crash must surface as the
-        # contracted exit 4, not a traceback.
+        # ``check()`` re-runs ``_prepare(traverse=True, validate=False)`` and
+        # builds the IR, and neither is wrapped here. No trigger is known, because
+        # init already succeeded. A crash must still exit 4, as the exit codes in
+        # the module docstring state.
         return True, _config_error_stage(f"Domain check failed: {exc}", "CHECK_FAILED")
 
     lint_level = lint_config.get("level", "warn")
@@ -484,26 +471,27 @@ def _parse_counts(stdout: str) -> tuple[int, int]:
 
 
 def _run_tests(path: str, env: str) -> tuple[dict[str, Any], str]:
-    """Run the project's pytest suite in ``path`` under ``env`` and summarize the
-    outcome.
+    """Run the project's pytest suite in ``path`` under ``env``.
 
-    Returns the envelope stage dict plus the raw pytest output (kept out of the
-    envelope, used only for the human table).
+    Returns:
+        The stage result for the envelope, and the raw pytest output. The output
+        stays out of the envelope, and only the human table uses it.
     """
     child_env = dict(os.environ)
-    # Env hygiene, mirroring the scaffold-test harness: drop VIRTUAL_ENV so a
-    # leaked value cannot point the child at a different source tree than
-    # ``sys.executable``, and drop PROTEAN_DEBUG so a value exported in the
-    # parent shell does not leak into the project's own test run. The child
-    # gets the environment verify chose for all stages; the Protean pytest
-    # plugin only ``setdefault``s PROTEAN_ENV, so this value wins over its
-    # ``--protean-env`` option.
+    # The child environment matches the one the scaffold-test harness builds.
+    # Dropping VIRTUAL_ENV stops a leaked value from pointing the child at a
+    # source tree other than the one of ``sys.executable``. Dropping
+    # PROTEAN_DEBUG keeps a value exported in the parent shell out of the
+    # project's own test run. PROTEAN_ENV is the environment verify chose for all
+    # stages. The Protean pytest plugin only
+    # ``setdefault``s PROTEAN_ENV, so this value wins over its ``--protean-env``
+    # option.
     for var in ("VIRTUAL_ENV", "PROTEAN_DEBUG"):
         child_env.pop(var, None)
     child_env["PROTEAN_ENV"] = env
-    # A src-layout project that has not been installed still needs its ``src``
-    # on the path for its own tests to import the package — the common state
-    # right after ``protean new``. Prepend it when present; harmless otherwise.
+    # Right after ``protean new``, a src-layout project is usually not installed.
+    # Its tests then need ``src`` on the path to import the package. The
+    # prepended path does no harm to an installed project.
     src = os.path.join(path, "src")
     if os.path.isdir(src):
         existing = child_env.get("PYTHONPATH", "")
@@ -517,8 +505,8 @@ def _run_tests(path: str, env: str) -> tuple[dict[str, Any], str]:
         cwd=path,
         capture_output=True,
         text=True,
-        # Decode leniently: under a non-UTF-8 locale, pytest output with
-        # non-decodable bytes would otherwise raise ``UnicodeDecodeError`` here.
+        # Under a non-UTF-8 locale, strict decoding of pytest output with
+        # non-decodable bytes raises ``UnicodeDecodeError`` here.
         errors="replace",
         env=child_env,
         check=False,
@@ -526,13 +514,13 @@ def _run_tests(path: str, env: str) -> tuple[dict[str, Any], str]:
     output = completed.stdout + completed.stderr
     returncode = completed.returncode
 
-    # pytest writes its summary to stdout; stderr is appended after it in
-    # ``output``, so parsing only stdout keeps a trailing stderr line from
-    # being mistaken for the summary.
+    # pytest writes its summary to stdout. The code builds ``output`` as stdout
+    # followed by stderr.
+    # Parsing stdout alone keeps a trailing stderr line from passing as the
+    # summary.
     passed, failed = _parse_counts(completed.stdout)
 
-    # returncode is authoritative: 0 = passed, 5 = no tests collected (a pass),
-    # anything else = failure. A missed count parse never flips this.
+    # A missed count parse never changes the status.
     status = "pass" if returncode in (_EXIT_OK, _PYTEST_NO_TESTS) else "fail"
 
     return (
@@ -547,22 +535,21 @@ def _run_tests(path: str, env: str) -> tuple[dict[str, Any], str]:
 
 
 def _verdict(stages: dict[str, dict[str, Any]]) -> str:
-    """Overall verdict — "pass" only when every stage passed."""
     return "pass" if all(stages[s]["status"] == "pass" for s in _STAGES) else "fail"
 
 
 def _envelope(
     stages: dict[str, dict[str, Any]], status: EnvelopeStatus, error: str = ""
 ) -> dict[str, Any]:
-    """Build the shared CLI envelope from the accumulated stage results.
+    """Build the shared CLI envelope from the stage results.
 
-    The verdict and per-stage tree go under ``data``; the check-stage
-    diagnostics surface at the top level (empty when check never ran).
-    ``status`` is the coarse verdict: ``"pass"`` all green, ``"fail"`` a stage
-    the command detected as failing, ``"error"`` a usage error it could not run
-    past. ``error`` — set only for a usage error caught before any stage
-    ran — lands at ``data.error`` (mirrors ``check``'s usage-error shape), so
-    the message survives in ``--json`` output even though no stage carries it.
+    The verdict and per-stage tree go under ``data``. The check-stage
+    diagnostics go at the top level, empty when check never ran. ``status`` is
+    the coarse verdict: ``"pass"`` when all stages pass, ``"fail"`` for a stage
+    the command detected as failing, and ``"error"`` for a usage error it could
+    not run past. ``error`` is set only for a usage error caught before any stage
+    ran. It goes to ``data.error``, as in the usage-error shape of ``check``. The
+    message then stays in ``--json`` output when no stage carries it.
     """
     diagnostics = stages["check"].get("diagnostics", [])
     data: dict[str, Any] = {"verdict": _verdict(stages), "stages": stages}
@@ -578,7 +565,6 @@ def _emit(
     status: EnvelopeStatus,
     error: str = "",
 ) -> None:
-    """Print either the JSON envelope or the human table."""
     if json_output:
         envelope = _envelope(stages, status, error=error)
         typer.echo(json.dumps(envelope, indent=2, sort_keys=True))
@@ -587,7 +573,7 @@ def _emit(
 
 
 def _render(stages: dict[str, dict[str, Any]], tests_output: str) -> None:
-    """Print a compact per-stage table and an overall verdict line."""
+    """Print a per-stage table and an overall verdict line."""
     label = {
         "pass": "[bold green]PASS[/bold green]",
         "fail": "[bold red]FAIL[/bold red]",
@@ -599,8 +585,8 @@ def _render(stages: dict[str, dict[str, Any]], tests_output: str) -> None:
         detail = _stage_detail(stage, stages[stage])
         print(f"    {stage:<7} {label.get(status, status)}{detail}")
 
-    # Surface the check diagnostics and the tail of the pytest output so the
-    # human table is actionable, not just a set of PASS/FAIL labels.
+    # The check diagnostics and the tail of the pytest output show why a stage
+    # failed.
     _render_check_detail(stages["check"])
     if stages["tests"]["status"] == "fail":
         _render_pytest_tail(tests_output)
@@ -611,7 +597,7 @@ def _render(stages: dict[str, dict[str, Any]], tests_output: str) -> None:
 
 
 def _stage_detail(stage: str, data: dict[str, Any]) -> str:
-    """One-line summary appended to a stage's row."""
+    """Return the one-line summary for a stage's row."""
     if stage == "check" and "counts" in data:
         counts = data["counts"]
         return (
@@ -629,10 +615,10 @@ def _stage_detail(stage: str, data: dict[str, Any]) -> str:
 
 
 def _render_pytest_tail(tests_output: str) -> None:
-    """Print the last lines of the pytest output, the reason the tests stage failed.
+    """Print the last lines of the pytest output, which show why the tests stage failed.
 
-    Shared by ``verify``'s human table and ``protean new --from-model``, so a
-    failed build shows the pytest tail in both. Empty output prints nothing.
+    ``verify``'s human table and ``protean new --from-model`` both call it, so a
+    failed build shows the pytest tail in both.
     """
     if not tests_output.strip():
         return
@@ -642,12 +628,12 @@ def _render_pytest_tail(tests_output: str) -> None:
 
 
 def _render_check_detail(check: dict[str, Any]) -> None:
-    """Print the check errors and diagnostics (the reason check gated).
+    """Print the check errors and diagnostics, which explain a check failure.
 
     Messages are arbitrary text (a config error naming ``[lint].suppressions``,
-    a rule message with a class name in brackets), so escape them before the
-    ``rich`` print — otherwise a bracketed token like ``[lint]`` is parsed as
-    markup and silently dropped from the output.
+    a rule message with a class name in brackets). Each is escaped before the
+    ``rich`` print, because ``rich`` parses a bracketed token such as ``[lint]``
+    as markup and drops it from the output.
     """
     for err in check.get("errors", []):
         print(f"    [red]✗ {escape(err['message'])}[/red]")

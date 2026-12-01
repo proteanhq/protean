@@ -1,3 +1,5 @@
+"""The database model base class and the factory that registers a database model."""
+
 from abc import abstractmethod
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, ClassVar, Self, TypeVar, cast
@@ -21,20 +23,20 @@ if TYPE_CHECKING:
 
 
 class BaseDatabaseModel(Element, OptionsMixin):
-    """Base class for database models, which map an aggregate, entity or
-    projection to the schema of one kind of database.
+    """Base class for database models.
 
-    Protean generates a default database model for every aggregate. Declare
-    one with ``@domain.database_model`` only to change the mapping, for
-    example the table name or adapter-specific field types. See the custom
-    database models guide.
+    A database model maps an aggregate, entity or projection to the schema of
+    one kind of database. Protean generates a default database model for every
+    aggregate. Declare one with ``@domain.database_model`` only to change the
+    mapping, for example the table name or adapter-specific field types.
 
     A subclass must implement ``from_entity()``. The default ``to_entity()``
     maps each attribute back by name, using ``referenced_as`` when it is set.
-    Override ``to_entity()`` only when the storage needs special handling.
+    Override ``to_entity()`` only when the storage needs its own conversion,
+    as Elasticsearch does for ``meta.id``.
 
-    A concrete subclass satisfies ``DatabaseModelPort``, which lists the class
-    methods the framework calls on an adapter's model class.
+    A concrete subclass satisfies ``DatabaseModelPort``. The port lists the
+    class methods the framework calls on an adapter's model class.
 
     **Meta Options**
 
@@ -64,13 +66,10 @@ class BaseDatabaseModel(Element, OptionsMixin):
 
     @classmethod
     def derive_schema_name(cls) -> str:
-        """Derive the storage table/collection name.
+        """Return the storage table or collection name.
 
-        Uses ``meta_.schema_name`` if explicitly set, otherwise falls back
-        to the schema name of the associated aggregate or entity.
-
-        Returns:
-            str: The resolved schema name.
+        The name is ``meta_.schema_name`` when it is set, and the schema name of
+        the ``part_of`` element otherwise.
         """
         if hasattr(cls.meta_, "schema_name") and cls.meta_.schema_name:
             return cast(str, cls.meta_.schema_name)
@@ -79,58 +78,42 @@ class BaseDatabaseModel(Element, OptionsMixin):
 
     @classmethod
     def _entity_to_dict(cls, entity: Any) -> dict[str, Any]:
-        """Extract attribute values from an entity into a plain dict.
+        """Return the entity's attribute values keyed by storage name.
 
-        Handles ``referenced_as`` remapping and flattened value-object
-        shadow fields.  Subclass ``from_entity()`` can call this and
-        post-process as needed.
+        A subclass's ``from_entity()`` can call it and post-process the dict.
         """
         return _entity_to_dict(cls, entity)
 
     @classmethod
     @abstractmethod
     def from_entity(cls, entity: Any) -> Any:
-        """Convert a domain entity/aggregate into a database model instance.
-
-        Implementors should extract field values from the domain object and
-        map them to the database-specific representation.
-
-        Args:
-            entity (BaseEntity): The domain entity or aggregate to convert.
-
-        Returns:
-            The database model instance ready for persistence.
-        """
+        """Convert an entity or aggregate into a database model instance."""
 
     @classmethod
     def _get_value(cls, item: Any, key: str) -> Any:
-        """Extract a single value from a storage record by key.
+        """Read the value at ``key`` from a storage record.
 
         ``to_entity()``, ``to_records()`` and the unique-key check in
-        ``DAO.save_if_absent()`` read each value through it.
-        Override in adapter subclasses for storage-specific access patterns.
-        The default uses ``getattr()``, which works for object-based records
-        (e.g. SQLAlchemy ORM instances).
+        ``DAO.save_if_absent()`` read each value through it. The default uses
+        ``getattr()``, which suits object records such as SQLAlchemy ORM
+        instances. An adapter with another record shape overrides it.
         """
         return getattr(item, key)
 
     @classmethod
     def to_entity(cls, item: Any) -> "BaseEntity":
-        """Convert a database record back into a domain entity/aggregate.
+        """Convert a storage record into an instance of the ``part_of`` element.
 
-        Iterates entity attributes, applies ``referenced_as`` remapping,
-        and reconstructs the domain object.  Adapters with storage-specific
-        reconstruction needs (e.g. Elasticsearch ``meta.id`` extraction)
-        should override this method entirely.
+        An adapter that needs storage-specific handling, such as reading the
+        Elasticsearch ``meta.id``, overrides the whole method.
         """
         item_dict: dict[str, Any] = {}
         for attr_name, attr_obj in attributes(cls.meta_.part_of).items():
             referenced_as = attr_obj.referenced_as
             if referenced_as:
-                # ``field_name`` is always populated for a registered field
-                # (set by ``Field.__set_name__``); the ``or attr_name`` fallback
-                # only satisfies the ``str | None`` type and is never taken at
-                # runtime for fields returned by ``attributes()``.
+                # ``Field.__set_name__`` sets ``field_name`` on every field
+                # ``attributes()`` returns. The ``or attr_name`` fallback only
+                # satisfies the ``str | None`` type.
                 field_name = attr_obj.field_name or attr_name
                 item_dict[field_name] = cls._get_value(item, referenced_as)
             else:
@@ -139,34 +122,32 @@ class BaseDatabaseModel(Element, OptionsMixin):
 
     @classmethod
     def to_records(cls, items: list[Any], fields: list[str]) -> list[Record]:
-        """Build read-only [`Record`][protean.core.queryset.Record] objects
-        from storage records, holding only the selected fields.
+        """Build read-only ``Record`` objects that hold only the selected fields.
 
-        [`QuerySet.only`][protean.core.queryset.QuerySet.only] uses this. It
-        builds no domain entities, so no validation or invariant runs.
-        Adapters with storage-specific record access override this method.
+        [`QuerySet.only`][protean.core.queryset.QuerySet.only] calls it. It
+        builds no domain entities, so no validation or invariant runs. An
+        adapter with storage-specific record access overrides it.
 
         Args:
             items: The raw storage records the adapter's ``filter`` returned.
-            fields: Attribute names to read from each record. Each record is
-                keyed by these names.
+            fields: Attribute names to read. Each ``Record`` is keyed by these
+                names.
 
         Returns:
             One ``Record`` per item, in the order of ``items``.
         """
         attrs = attributes(cls.meta_.part_of)
         entity_name = cls.meta_.part_of.__name__
-        # Records are keyed by the attribute name the caller selected (what
-        # they passed to ``only()``); the value is read from the storage key,
-        # honouring ``referenced_as``. Resolve both once for the batch.
+        # Each pair holds the key ``only()`` selected and the storage name to
+        # read, resolved once for the whole batch.
         resolved = [
             (attr_name, attrs[attr_name].referenced_as or attr_name)
             for attr_name in fields
         ]
-        # A uuid identity is a string in Python (ADR-0021). This read-optimized
-        # path bypasses entity construction (and its identity coercion), so an
-        # adapter that returns a native UUID for the id column (e.g. SQLAlchemy's
-        # GUID type) would surface one here; coerce the identity field itself.
+        # A uuid identity is a string in Python (ADR-0021). This path skips
+        # entity construction and its identity coercion. An adapter that
+        # returns a native UUID for the id column, such as SQLAlchemy's GUID
+        # type, would return one here.
         id_f = id_field(cls.meta_.part_of)
         id_name = id_f.field_name if id_f is not None else None
         records = []
@@ -184,51 +165,41 @@ class BaseDatabaseModel(Element, OptionsMixin):
 def _entity_to_dict(
     model_cls: type["BaseDatabaseModel"], entity: Any
 ) -> dict[str, Any]:
-    """Extract attribute values from an entity into a plain dict.
+    """Return the entity's attribute values keyed by storage name.
 
-    Handles ``referenced_as`` remapping and flattened value-object shadow
-    fields.  This is the shared implementation used by all adapter-specific
-    ``from_entity()`` methods.
-
-    Args:
-        model_cls: A database model class with ``meta_.part_of`` pointing
-            to the domain entity/aggregate class.
-        entity: The domain entity or aggregate instance.
-
-    Returns:
-        A dict mapping storage-level attribute names to their values.
+    A field with ``referenced_as`` is keyed by that name. An embedded value
+    object adds its flattened shadow fields. Every adapter's ``from_entity()``
+    uses it.
     """
     item_dict: dict[str, Any] = {}
     for attr_obj in attributes(model_cls.meta_.part_of).values():
-        # ``field_name`` / ``attribute_name`` are always populated for a
-        # registered field (set by ``Field.__set_name__``). ``attributes()``
-        # returns fully-bound fields, so these asserts hold for every field;
-        # they fail loudly rather than silently writing a ``""`` key if the
-        # invariant is ever violated.
+        # ``Field.__set_name__`` sets both names on every field ``attributes()``
+        # returns. The asserts fail loudly instead of writing a ``""`` key if
+        # that ever breaks.
         assert attr_obj.field_name is not None
         assert attr_obj.attribute_name is not None
         field_name = attr_obj.field_name
         attribute_name = attr_obj.attribute_name
         referenced_as = attr_obj.referenced_as
         if referenced_as:
-            # Use None default: shadow fields for a None ValueObject are
-            # removed from __dict__ by _set_embedded_values, and they are
-            # not Pydantic model fields, so bare getattr would raise
-            # AttributeError via Pydantic's __getattr__.
+            # ``_set_embedded_values`` removes the shadow fields of a None
+            # value object from ``__dict__``. They are not Pydantic model
+            # fields, so a bare ``getattr`` would raise ``AttributeError``
+            # through Pydantic's ``__getattr__``.
             value = getattr(entity, field_name, None)
             key = referenced_as
         else:
             value = getattr(entity, attribute_name, None)
             key = attribute_name
 
-        # A custom field (built by ``Custom``) holds an instance of a type the
-        # store knows nothing about: SQLAlchemy maps it to a string column and
-        # Elasticsearch indexes it raw, so the driver rejects the object on
-        # write. Serialize it here, at the boundary every adapter's
-        # ``from_entity`` goes through, so every adapter stores the same plain
-        # value. ``to_entity`` hands that value back to the field's parser. This
-        # covers a custom field inside an embedded value object too, because its
-        # shadow attribute carries the real field.
+        # A ``Custom`` field holds an instance of an application-defined type.
+        # SQLAlchemy maps it to a string column and Elasticsearch indexes it
+        # raw, so the driver rejects the object on write. Every adapter's
+        # ``from_entity`` calls this function. Serializing the value here makes
+        # every adapter store the same plain value. ``to_entity`` hands that
+        # value back to the field's parser. The shadow attribute of an embedded
+        # value object carries the real field, so this covers a custom field
+        # inside one too.
         item_dict[key] = serialize_custom_value(attr_obj, value)
     return item_dict
 
@@ -268,11 +239,11 @@ _T = TypeVar("_T")
 
 
 def database_model_factory(element_cls: type[_T], domain: Any, **opts: Any) -> type[_T]:
+    """Build a database model class from ``element_cls`` and the decorator options."""
     element_cls = _derive_element_class(element_cls, BaseDatabaseModel, **opts)
 
-    # The derived class is always a ``BaseDatabaseModel`` subclass at runtime;
-    # narrow the unbound ``type[_T]`` typevar so the injected class attribute
-    # (``meta_``) is visible to both type checkers.
+    # The derived class is always a ``BaseDatabaseModel`` subclass at runtime.
+    # The cast lets mypy and pyright see ``meta_``.
     model_cls = cast("type[BaseDatabaseModel]", element_cls)
 
     if not model_cls.meta_.part_of:

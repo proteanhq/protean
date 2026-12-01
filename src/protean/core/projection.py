@@ -1,4 +1,4 @@
-"""Projection Functionality and Classes"""
+"""The projection base class and the factory that registers a projection."""
 
 import inspect
 import logging
@@ -46,18 +46,18 @@ from protean.utils.reflection import _FIELDS, _ID_FIELD_NAME
 
 logger = logging.getLogger(__name__)
 
-# Thread-local stack used to pass init context (shadow kwargs) from
-# __init__ to model_post_init across the Pydantic super().__init__() boundary.
-# Pydantic clears __dict__ during validation, so we cannot stash data on the
-# instance directly.
+# A thread-local stack carries the init context (shadow kwargs) from
+# ``__init__`` to ``model_post_init``. Pydantic's ``super().__init__()`` runs
+# between the two and clears ``__dict__``. The instance therefore cannot hold
+# the context.
 _projection_init_context: threading.local = threading.local()
 
 
 def _vo_shadow_field_names(projection_cls: type[Any]) -> set[str]:
     """Return the shadow field names of the projection's ``ValueObject`` fields.
 
-    Only these names are taken out of the ``__init__`` values, so a truly
-    unknown keyword still reaches Pydantic, which rejects it.
+    ``__init__`` takes only these names out of its values. An unknown keyword
+    still reaches Pydantic, which rejects it.
     """
     names: set[str] = set()
     for fobj in getattr(projection_cls, _FIELDS, {}).values():
@@ -66,14 +66,10 @@ def _vo_shadow_field_names(projection_cls: type[Any]) -> set[str]:
     return names
 
 
-# ---------------------------------------------------------------------------
-# BaseProjection
-# ---------------------------------------------------------------------------
 class BaseProjection(Element, BaseModel, OptionsMixin):
-    """Base class for projections: read-optimized views that projectors keep
-    up to date from domain events.
+    """Base class for projections, read-optimized views that projectors update from events.
 
-    Projections are mutable, and two projections are equal when their
+    Projections are mutable. Two projections are equal when their
     identifiers are equal. They accept basic field types and ``ValueObject``
     fields. ``Reference``, ``HasOne`` and ``HasMany`` fields are not allowed.
     Every projection must have at least one field marked ``identifier=True``.
@@ -89,6 +85,16 @@ class BaseProjection(Element, BaseModel, OptionsMixin):
     | ``schema_name`` | ``str`` | The storage table/collection name. |
     | ``order_by`` | ``tuple`` | Default ordering for queries. |
     | ``limit`` | ``int`` | Default query result limit (default: ``100``). |
+    | ``externally_populated`` | ``bool`` | A subscriber or event handler fills the projection, instead of a ``@projector`` in this domain. Turns off the ``PROJECTION_WITHOUT_PROJECTOR`` check (default: ``False``). |
+
+    Args:
+        *args: Template dicts of field values. A keyword argument overrides a
+            template value.
+        **kwargs: Field values for the projection.
+
+    Raises:
+        ValidationError: A field value fails validation, or a required field
+            has no value.
 
     Example::
 
@@ -124,7 +130,6 @@ class BaseProjection(Element, BaseModel, OptionsMixin):
         ),
     )
 
-    # Internal state (PrivateAttr — excluded from model_dump/schema)
     _initialized: bool = PrivateAttr(default=False)
     _state: _EntityState = PrivateAttr(default_factory=_EntityState)
 
@@ -137,9 +142,6 @@ class BaseProjection(Element, BaseModel, OptionsMixin):
     _default_options: ClassVar[list[tuple[str, Any]]] = [
         ("abstract", False),
         ("cache", None),
-        # When True, the projection is populated by a subscriber or event
-        # handler (the anti-corruption-layer / cross-domain pattern) rather
-        # than a co-located @projector. Suppresses PROJECTION_WITHOUT_PROJECTOR.
         ("externally_populated", False),
         ("indexes", ()),
         ("order_by", ()),
@@ -157,27 +159,24 @@ class BaseProjection(Element, BaseModel, OptionsMixin):
     @override
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
-        # Set empty __container_fields__ as placeholder
         setattr(cls, _FIELDS, {})
 
         # Resolve FieldSpec declarations before Pydantic processes annotations
         cls._resolve_fieldspecs()
-
-        # Validate that only basic field types are used (no descriptors)
         cls.__validate_for_basic_field_types()
 
     @classmethod
     def _resolve_fieldspecs(cls) -> None:
-        # Migrate annotation-style ValueObject descriptors to the class namespace.
-        # Python puts ``field: ValueObject(Email)`` values into __annotations__
-        # (not vars(cls)).  Pydantic and __pydantic_init_subclass__ scan vars(cls)
-        # for descriptors, so they must live there.  We also explicitly trigger
-        # __set_name__ because setattr does NOT invoke it.
+        # Python puts the value of ``field: ValueObject(Email)`` into
+        # ``__annotations__``, outside ``vars(cls)``. Pydantic and
+        # ``__pydantic_init_subclass__`` look for descriptors in ``vars(cls)``,
+        # so the loop moves them there. ``setattr`` does not call
+        # ``__set_name__``, so the loop calls it.
         #
         # In the typed-annotation style (``total: Money | None =
-        # ValueObject(Money)``) the descriptor is already in vars(cls), but the
-        # type annotation stays behind. Pydantic would then build a plain model
-        # field from it that shadows the descriptor, so drop it here too.
+        # ValueObject(Money)``) the descriptor is already in ``vars(cls)``, but
+        # the annotation stays. Pydantic would build a plain model field from
+        # it that shadows the descriptor, so the loop drops that annotation too.
         own_annots = inspect.get_annotations(cls)
         namespace = vars(cls)
         to_remove: list[str] = []
@@ -198,10 +197,9 @@ class BaseProjection(Element, BaseModel, OptionsMixin):
 
     @classmethod
     def __validate_for_basic_field_types(cls) -> None:
-        """Reject Reference and Association descriptors.
+        """Raise ``IncorrectUsageError`` for a ``Reference``, ``HasOne`` or ``HasMany`` field.
 
-        ValueObject descriptors are allowed; they are handled via shadow
-        fields for flat persistence storage.
+        A ``ValueObject`` field is allowed, because its shadow fields store it flat.
         """
         for field_name, field_obj in vars(cls).items():
             if isinstance(field_obj, (Reference, Association)):
@@ -213,10 +211,8 @@ class BaseProjection(Element, BaseModel, OptionsMixin):
     @classmethod
     @override
     def __pydantic_init_subclass__(cls, **kwargs: Any) -> None:
-        """Called by Pydantic AFTER model_fields are fully populated."""
         super().__pydantic_init_subclass__(**kwargs)
 
-        # Build __container_fields__ bridge from Pydantic model_fields
         fields_dict: dict[str, ResolvedField | ValueObject] = {}
         for fname, finfo in cls.model_fields.items():
             fields_dict[fname] = ResolvedField(fname, finfo, finfo.annotation)
@@ -230,7 +226,6 @@ class BaseProjection(Element, BaseModel, OptionsMixin):
 
         setattr(cls, _FIELDS, fields_dict)
 
-        # Track identity field
         if not cls.meta_.abstract:
             cls.__track_id_field()
 
@@ -250,24 +245,23 @@ class BaseProjection(Element, BaseModel, OptionsMixin):
 
     @staticmethod
     def _is_vo_descriptor(klass: type, name: str) -> bool:
-        """Check if *name* is a ValueObject descriptor on *klass*'s MRO."""
         for mro_cls in klass.__mro__:
             if name in vars(mro_cls) and isinstance(vars(mro_cls)[name], ValueObject):
                 return True
         return False
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
-        # Check abstract before Pydantic validation to give a clear error
-        # (abstract classes may lack fields, causing misleading Pydantic errors)
+        # Check ``abstract`` before Pydantic validates. An abstract class can
+        # lack fields, and Pydantic would then raise a misleading error.
         if self.meta_.abstract is True:
             raise NotSupportedError(
                 f"{self.__class__.__name__} class has been marked abstract"
                 f" and cannot be instantiated"
             )
 
-        # Pop VO descriptor kwargs and shadow field kwargs before Pydantic init.
-        # Shadow fields (e.g. address_street, address_city) are dynamically
-        # generated and must not reach Pydantic's __init__ (extra="forbid").
+        # Protean generates shadow fields such as ``address_street``. They and
+        # the ``ValueObject`` values must not reach Pydantic's ``__init__``,
+        # because ``extra="forbid"`` rejects them.
         projection_cls = type(self)
         values = _split_init_values(
             args,
@@ -276,9 +270,6 @@ class BaseProjection(Element, BaseModel, OptionsMixin):
             lambda name: self._is_vo_descriptor(projection_cls, name),
         )
 
-        # Push context onto thread-local stack for model_post_init to retrieve.
-        # Pydantic clears __dict__ during super().__init__(), so we cannot
-        # stash data on the instance.
         stack: list[dict[str, Any]] = getattr(_projection_init_context, "stack", [])
         depth_before_init = len(stack)
         stack.append(
@@ -289,8 +280,8 @@ class BaseProjection(Element, BaseModel, OptionsMixin):
         )
         _projection_init_context.stack = stack
 
-        # Collect validation errors (Pydantic + required value objects)
-        # before raising.
+        # Raise the Pydantic errors and the missing required value objects
+        # together.
         collected_errors: dict[str, list[str]] = {}
         collected_codes: list[str] = []
 
@@ -318,7 +309,6 @@ class BaseProjection(Element, BaseModel, OptionsMixin):
 
     @override
     def model_post_init(self, context: Any, /) -> None:
-        # Pop init context from the thread-local stack (pushed by __init__)
         ctx = _pop_init_context(_projection_init_context)
         descriptor_kwargs: dict[str, Any] = ctx["descriptor_kwargs"]
         shadow_kwargs: dict[str, Any] = ctx["shadow_kwargs"]
@@ -335,19 +325,15 @@ class BaseProjection(Element, BaseModel, OptionsMixin):
         self._initialized = True
 
     def defaults(self) -> None:
-        """Placeholder for defaults.
+        """Set defaults that depend on other attribute values.
 
-        Override in subclass when an attribute's default depends on other
-        attribute values.
+        Protean calls it at the end of initialization. The base method does
+        nothing. Override it in a subclass.
         """
 
-    # ------------------------------------------------------------------
-    # Mutation with Pydantic error conversion + state tracking
-    # ------------------------------------------------------------------
     @override
     def __setattr__(self, name: str, value: Any) -> None:
         if name in self.__class__.model_fields and getattr(self, "_initialized", False):
-            # Prevent mutation of identifier fields once set
             id_field_name = getattr(self.__class__, _ID_FIELD_NAME, None)
             if name == id_field_name:
                 existing = getattr(self, name, None)
@@ -366,16 +352,13 @@ class BaseProjection(Element, BaseModel, OptionsMixin):
         elif getattr(self, "_initialized", False) and self._is_vo_descriptor(
             type(self), name
         ):
-            # ValueObject descriptor: use object.__setattr__ to trigger
-            # the descriptor protocol directly (bypassing Pydantic).
+            # ``object.__setattr__`` runs the ``ValueObject`` descriptor and
+            # bypasses Pydantic.
             object.__setattr__(self, name, value)
             self._state.mark_changed()
         else:
             super().__setattr__(name, value)
 
-    # ------------------------------------------------------------------
-    # Identity-based equality
-    # ------------------------------------------------------------------
     @override
     def __eq__(self, other: object) -> bool:
         if type(other) is not type(self):
@@ -394,15 +377,8 @@ class BaseProjection(Element, BaseModel, OptionsMixin):
             return id(self)
         return hash(getattr(self, id_field_name))
 
-    # ------------------------------------------------------------------
-    # Serialization
-    # ------------------------------------------------------------------
     def to_dict(self) -> dict[str, Any]:
-        """Return projection data as a dictionary.
-
-        ValueObject fields are serialized via the descriptor's
-        ``as_dict()`` method.
-        """
+        """Return the field values as a dict, with ``ValueObject`` fields in their ``as_dict()`` form."""
         result: dict[str, Any] = {}
         for fname, shim in getattr(self, _FIELDS, {}).items():
             value = getattr(self, fname, None)
@@ -411,7 +387,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin):
 
     @property
     def state_(self) -> _EntityState:
-        """Access projection lifecycle state."""
+        """Return the projection's lifecycle state."""
         return self._state
 
     @state_.setter
@@ -430,30 +406,23 @@ class BaseProjection(Element, BaseModel, OptionsMixin):
         )
 
 
-# ---------------------------------------------------------------------------
-# Factory
-# ---------------------------------------------------------------------------
 _T = TypeVar("_T")
 
 
 def projection_factory(element_cls: type[_T], domain: Any, **opts: Any) -> type[_T]:
-    """Factory method to create a projection class.
+    """Build a projection class from ``element_cls`` and the decorator options.
 
-    This method is used to create a projection class. It is called during
-    domain registration.
+    A negative ``limit`` becomes ``None``. A ``cache`` option clears ``database``.
     """
-    # If opts has a `limit` key and it is negative, set it to None
     if "limit" in opts and opts["limit"] is not None and opts["limit"] < 0:
         opts["limit"] = None
 
-    # Always route to Pydantic base
     base_cls = BaseProjection
 
-    # Derive the projection class from the base projection class
     element_cls = _derive_element_class(element_cls, base_cls, **opts)
 
-    # ``_derive_element_class`` returns a ``BaseProjection`` subclass; narrow so
-    # the projection-only surface (``meta_``) is visible to the type checker.
+    # ``_derive_element_class`` returns a ``BaseProjection`` subclass. The cast
+    # shows ``meta_`` to the type checker.
     projection_cls = cast(type[BaseProjection], element_cls)
 
     if not projection_cls.meta_.abstract and not hasattr(
@@ -463,13 +432,11 @@ def projection_factory(element_cls: type[_T], domain: Any, **opts: Any) -> type[
             f"Projection `{projection_cls.__name__}` needs to have at least one identifier"
         )
 
-    # If the projection has neither database nor cache provider, raise an error
     if not (projection_cls.meta_.database or projection_cls.meta_.cache):
         raise NotSupportedError(
             f"{projection_cls.__name__} projection needs to have either a database or a cache provider"
         )
 
-    # A cache, when specified, overrides the provider
     if projection_cls.meta_.cache:
         projection_cls.meta_.database = None
 

@@ -1,8 +1,4 @@
-"""Query Functionality and Classes.
-
-Queries are lightweight, immutable DTOs representing read intents against
-projections -- the read-side counterpart of commands.
-"""
+"""The query base class and the factory that registers a query."""
 
 import contextlib
 import inspect
@@ -33,24 +29,17 @@ from protean.utils.container import Element, OptionsMixin
 from protean.utils.eventing import _annotate_value_object_fields
 from protean.utils.reflection import _FIELDS
 
-# TResult records the type a query's handler returns. It is a phantom type
-# parameter: it never appears in a field and has no runtime effect. Declaring a
-# query as ``BaseQuery[OrderSummary]`` lets ``domain.dispatch`` resolve the
-# result type statically. It defaults to ``Any`` (PEP 696), so a bare
-# ``BaseQuery`` subclass is ``BaseQuery[Any]`` to a type checker: dispatch keeps
-# returning ``Any`` for untyped queries, and a checker running
-# ``disallow_any_generics`` does not ask users to spell the parameter out.
-# ``TypeVar`` comes from ``typing_extensions`` because parameter defaults only
-# reached ``typing.TypeVar`` in Python 3.13.
+# A phantom type parameter for the type a query's handler returns. It appears
+# in no field and has no runtime effect. ``BaseQuery[OrderSummary]`` lets
+# ``domain.dispatch`` resolve the result type statically. The ``Any`` default
+# (PEP 696) makes a bare ``BaseQuery`` subclass ``BaseQuery[Any]``, so a checker
+# running ``disallow_any_generics`` does not ask users to spell the parameter.
+# ``typing.TypeVar`` takes a default only from Python 3.13.
 TResult = TypeVar("TResult", default=Any)
 
 
-# ---------------------------------------------------------------------------
-# BaseQuery
-# ---------------------------------------------------------------------------
 class BaseQuery(Element, BaseModel, OptionsMixin, Generic[TResult]):
-    """Base class for queries: immutable objects that carry a request to read
-    a projection.
+    """Base class for queries, immutable objects that carry a request to read a projection.
 
     Name a query with a descriptive verb, such as ``GetOrdersByCustomer``. A
     query handler processes it. Setting a field after construction raises
@@ -61,21 +50,33 @@ class BaseQuery(Element, BaseModel, OptionsMixin, Generic[TResult]):
     A query may declare the type its handler returns by subscripting the base:
     ``class GetOrderSummary(BaseQuery[OrderSummary])``. ``domain.dispatch`` then
     returns ``OrderSummary`` to a type checker. A bare ``BaseQuery`` subclass
-    dispatches to ``Any``. See the Query Handlers guide for a walk-through.
+    dispatches to ``Any``.
 
     **Meta Options**
 
     | Option | Type | Description |
     |--------|------|-------------|
     | ``part_of`` | ``type`` | The projection class this query targets. Required. |
+
+    Args:
+        *args: Template dicts of field values. Keyword arguments take
+            precedence over template values.
+        **kwargs: Field values for the query.
+
+    Raises:
+        ValidationError: When a field value fails validation.
+
+    Example::
+
+        GetOrdersByCustomer(customer_id="abc", status="pending")
+        GetOrdersByCustomer({"customer_id": "abc"}, page=2)
     """
 
     element_type: ClassVar[str] = DomainObjects.QUERY
 
     if TYPE_CHECKING:
-        # Assigned at registration via ``setattr(cls, "__type__", ...)`` in
-        # protean.domain (set_query_type) — a str type string; declared here
-        # only so static checkers see the attribute.
+        # Declared for static checkers only. ``set_query_type`` in
+        # ``protean.domain`` assigns the type string at registration.
         __type__: ClassVar[str]
 
     model_config = ConfigDict(
@@ -115,32 +116,29 @@ class BaseQuery(Element, BaseModel, OptionsMixin, Generic[TResult]):
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
 
-        # Initialize invariant storage
         setattr(cls, "_invariants", defaultdict(dict))
-        # Set empty __container_fields__ as placeholder
+        # ``__pydantic_init_subclass__`` fills this in once Pydantic has built
+        # ``model_fields``.
         setattr(cls, _FIELDS, {})
 
-        # Convert ValueObject descriptors to direct type annotations
-        # (queries don't need shadow fields — VOs serialize as nested dicts)
         cls._convert_vo_descriptors()
 
-        # Resolve FieldSpec declarations before Pydantic processes annotations
+        # Pydantic reads the annotations after this hook returns. The
+        # ``FieldSpec`` declarations must resolve before that.
         cls._resolve_fieldspecs()
 
-        # Validate that only basic field types are used (no associations/references)
         cls.__validate_for_basic_field_types()
 
     @classmethod
     def _convert_vo_descriptors(cls) -> None:
-        """Convert ValueObject descriptors to direct type annotations.
+        """Replace ``ValueObject`` field descriptors with plain type annotations.
 
-        Queries don't need shadow fields — VOs serialize as nested dicts.
-        This converts ``email = ValueObject(Email)`` to the equivalent of
-        ``email: Email | None = None``.
+        Both ``email = ValueObject(Email)`` and ``email: ValueObject(Email)``
+        become the equivalent of ``email: Email | None = None``. A query needs
+        no shadow fields, because a value object serializes as a nested dict.
         """
         own_annots = inspect.get_annotations(cls)
 
-        # 1. Assignment style: ``budget = ValueObject(Money)``
         assigned = {
             name: value
             for name, value in vars(cls).items()
@@ -148,18 +146,15 @@ class BaseQuery(Element, BaseModel, OptionsMixin, Generic[TResult]):
         }
         defaults_to_set = _annotate_value_object_fields(own_annots, assigned)
 
-        # 2. Annotation style: ``budget: ValueObject(Money)``
         defaults_to_set.update(
             _annotate_value_object_fields(own_annots, dict(own_annots))
         )
 
-        # Remove descriptors from namespace
         for name in assigned:
-            # Already removed by a parent __init_subclass__
+            # A parent class's ``__init_subclass__`` may have removed it already.
             with contextlib.suppress(AttributeError):
                 delattr(cls, name)
 
-        # Set defaults for optional VO fields
         for name, default in defaults_to_set.items():
             setattr(cls, name, default)
 
@@ -171,7 +166,6 @@ class BaseQuery(Element, BaseModel, OptionsMixin, Generic[TResult]):
 
     @classmethod
     def __validate_for_basic_field_types(cls) -> None:
-        """Reject association/reference field descriptors in Queries."""
         for field_name, field_obj in vars(cls).items():
             if isinstance(field_obj, (Association, Reference)):
                 raise IncorrectUsageError(
@@ -183,39 +177,15 @@ class BaseQuery(Element, BaseModel, OptionsMixin, Generic[TResult]):
     @classmethod
     @override
     def __pydantic_init_subclass__(cls, **kwargs: Any) -> None:
-        """Called by Pydantic AFTER model_fields are fully populated."""
         super().__pydantic_init_subclass__(**kwargs)
 
-        # Build __container_fields__ bridge from Pydantic model_fields
+        # ``model_fields`` is complete only from this hook on.
         fields_dict: dict[str, ResolvedField] = {}
         for fname, finfo in cls.model_fields.items():
             fields_dict[fname] = ResolvedField(fname, finfo, finfo.annotation)
         setattr(cls, _FIELDS, fields_dict)
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
-        """Create a new query instance.
-
-        Accepts keyword arguments matching the declared fields.  Optionally,
-        a ``dict`` can be passed as a positional argument to serve as a
-        template — keyword arguments take precedence over template values.
-
-        Args:
-            *args (dict): Optional template dictionaries for field values.
-            **kwargs (Any): Field values for the query.
-
-        Raises:
-            ValidationError: If field validation fails.
-
-        Example::
-
-            # Keyword arguments
-            GetOrdersByCustomer(customer_id="abc", status="pending")
-
-            # Template dict pattern
-            GetOrdersByCustomer({"customer_id": "abc"}, page=2)
-        """
-        # Support template dict pattern: Query({"key": "val"}, key2="val2")
-        # Keyword args take precedence over template dict values.
         if args:
             merged: dict[str, Any] = {}
             for template in args:
@@ -242,7 +212,7 @@ class BaseQuery(Element, BaseModel, OptionsMixin, Generic[TResult]):
 
     @property
     def payload(self) -> dict[str, Any]:
-        """Return the payload of the query."""
+        """Field values of the query in serialized form, keyed by field name."""
         return {
             fname: shim.as_dict(getattr(self, fname, None))
             for fname, shim in getattr(self, _FIELDS, {}).items()
@@ -259,24 +229,21 @@ class BaseQuery(Element, BaseModel, OptionsMixin, Generic[TResult]):
         return hash(json.dumps(self.payload, sort_keys=True))
 
     def to_dict(self) -> dict[str, Any]:
-        """Return data as a dictionary."""
+        """Return a copy of ``payload``."""
         return self.payload.copy()
 
 
-# ---------------------------------------------------------------------------
-# Factory
-# ---------------------------------------------------------------------------
 _T = TypeVar("_T")
 
 
 def query_factory(element_cls: type[_T], domain: Any, **opts: Any) -> type[_T]:
+    """Build a query class from ``element_cls`` and the decorator options."""
     base_cls = BaseQuery
 
     element_cls = _derive_element_class(element_cls, base_cls, **opts)
 
-    # `_derive_element_class` returns a subclass of ``base_cls`` (here
-    # ``BaseQuery``); narrow to expose ``meta_`` to the type checkers. The
-    # unbounded ``_T`` return contract is preserved via ``element_cls`` below.
+    # The cast exposes ``meta_`` to type checkers. The function returns
+    # ``element_cls`` to keep the unbounded ``_T`` return type.
     query_cls = cast("type[BaseQuery[Any]]", element_cls)
 
     if not query_cls.meta_.part_of and not query_cls.meta_.abstract:

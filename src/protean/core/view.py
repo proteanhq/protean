@@ -1,9 +1,4 @@
-"""Read-only facade for querying projections.
-
-``ReadView`` wraps the underlying repository (database-backed) or cache
-(cache-backed) and exposes only read operations.  Obtain an instance via
-``domain.view_for(ProjectionClass)``.
-"""
+"""The read-only view that queries a projection."""
 
 import logging
 from typing import TYPE_CHECKING, Any, Generic, cast
@@ -29,17 +24,18 @@ _ProjectionT = TypeVar("_ProjectionT", bound="BaseProjection", default=Any)
 
 
 class ReadView(Generic[_ProjectionT]):
-    """Read-only facade for querying projections.
+    """A read-only view of one projection, from ``domain.view_for(ProjectionClass)``.
 
-    Exposes ``get()``, ``query`` (``ReadOnlyQuerySet``), ``find_by()``,
-    ``count()``, and ``exists()`` — but no ``add()``, ``update()``,
-    ``delete()``, or ``_dao`` access.
+    The view offers ``get()``, ``query``, ``find_by()``, ``count()`` and
+    ``exists()``. It has no ``add()``, ``update()``, ``delete()`` or ``_dao``.
 
-    For **database-backed** projections every method works.  For
-    **cache-backed** projections only ``get()``, ``count()``, and
-    ``exists()`` are available; ``query`` and ``find_by()`` raise
-    ``NotSupportedError`` because cache stores are key-value backends
-    and do not support field-based filtering.
+    On a database-backed projection every method works. On a cache-backed
+    projection, ``query`` and ``find_by()`` raise ``NotSupportedError``. A cache
+    is a key-value store and cannot filter by field.
+
+    Args:
+        domain: The domain that registers the projection.
+        projection_cls: The projection class to read.
     """
 
     def __init__(
@@ -56,25 +52,18 @@ class ReadView(Generic[_ProjectionT]):
         backend = "cache" if self._is_cache_backed else "database"
         return f"<ReadView for {self._projection_cls.__name__} ({backend})>"
 
-    # ── Internal helpers ─────────────────────────────────────
-
     def _repo(self) -> "BaseRepository":
-        """Return the repository for a database-backed projection."""
         return self._domain.databases.repository_for(self._projection_cls)
 
     def _cache(self) -> "Cache":
-        """Return the cache service for a cache-backed projection."""
         return self._domain.caches.cache_for(self._projection_cls)
-
-    # ── Public read API ──────────────────────────────────────
 
     @property
     def query(self) -> "ReadOnlyQuerySet":
-        """Return a ``ReadOnlyQuerySet`` for fluent filtering, ordering,
-        and pagination.
+        """Return a ``ReadOnlyQuerySet`` that filters, orders and paginates the records.
 
-        Only available for database-backed projections.  Cache-backed
-        projections raise ``NotSupportedError``.
+        Raises:
+            NotSupportedError: The projection is cache-backed.
         """
         if self._is_cache_backed:
             raise NotSupportedError(
@@ -94,9 +83,10 @@ class ReadView(Generic[_ProjectionT]):
         )
 
     def get(self, identifier: Any) -> _ProjectionT:
-        """Retrieve a single projection record by its identifier.
+        """Return the projection record with ``identifier``.
 
-        Raises ``ObjectNotFoundError`` if the record does not exist.
+        Raises:
+            ObjectNotFoundError: No record has ``identifier``.
         """
         if self._is_cache_backed:
             cache = self._cache()
@@ -108,17 +98,17 @@ class ReadView(Generic[_ProjectionT]):
                 )
             return cast(_ProjectionT, result)
         else:
-            # ``DAO.get`` is typed to return ``BaseEntity``; for a
-            # projection-backed repository it returns the projection instance.
+            # ``DAO.get`` is typed to return ``BaseEntity``. For a projection's
+            # repository, it returns the projection instance.
             return cast(_ProjectionT, self._repo()._dao.get(identifier))
 
     def find_by(self, **kwargs: Any) -> _ProjectionT:
-        """Find a single projection record matching the given criteria.
+        """Return the one projection record that matches the field values in ``kwargs``.
 
-        Returns exactly one record.  Raises ``ObjectNotFoundError`` if
-        none match and ``TooManyObjectsError`` if more than one matches.
-
-        Only available for database-backed projections.
+        Raises:
+            ObjectNotFoundError: No record matches.
+            TooManyObjectsError: More than one record matches.
+            NotSupportedError: The projection is cache-backed.
         """
         if self._is_cache_backed:
             raise NotSupportedError(
@@ -126,8 +116,8 @@ class ReadView(Generic[_ProjectionT]):
                 f"projection `{self._projection_cls.__name__}`. "
                 f"Use get() for key-based lookups."
             )
-        # ``DAO.find_by`` is typed to return ``BaseEntity``; for a
-        # projection-backed repository it returns the projection instance.
+        # ``DAO.find_by`` is typed to return ``BaseEntity``. For a projection's
+        # repository, it returns the projection instance.
         return cast(_ProjectionT, self._repo()._dao.find_by(**kwargs))
 
     def count(self) -> int:

@@ -1,4 +1,4 @@
-"""Aggregate module providing the base class for aggregate root entities."""
+"""The aggregate base class, its factory, the ``atomic_change`` block and the ``@apply`` decorator."""
 
 import functools
 import inspect
@@ -66,16 +66,14 @@ logger = logging.getLogger(__name__)
 
 
 def _dropped_helper(*args: Any, **kwargs: Any) -> None:
-    """Stand-in for the ``add_``/``remove_`` helper of a reserved association
-    during replay. It accepts any arguments and does nothing."""
+    """Accept any arguments and do nothing, in place of a reserved association's helper during replay."""
     return
 
 
 def _next_event_identity(
     aggregate: "BaseAggregate", event: Any, stream: str
 ) -> tuple[str, str]:
-    """Return the ``(message id, sequence id)`` pair for an event the aggregate
-    raises.
+    """Return the ``(message id, sequence id)`` pair for an event the aggregate raises.
 
     On an event-sourced aggregate, a non-fact event first moves ``_version``
     up by one, and both ids come from the new version. Otherwise both ids
@@ -152,10 +150,10 @@ def _run_event_enrichers(
 
 
 class BaseAggregate(BaseEntity):
-    """Base class for aggregate roots. An aggregate owns a cluster of domain
-    objects, enforces their consistency rules and marks a transaction boundary.
+    """Base class for aggregate roots, which own a cluster of domain objects.
 
-    An aggregate has everything an entity has (fields, identity, invariants).
+    An aggregate enforces the consistency rules of its cluster and marks a
+    transaction boundary. It has everything an entity has (fields, identity, invariants).
     It adds a version for optimistic concurrency, ``raise_()`` for domain
     events, and ``from_events()`` to rebuild an event-sourced aggregate. The
     Aggregates guide covers usage.
@@ -174,35 +172,36 @@ class BaseAggregate(BaseEntity):
     | ``indexes`` | ``tuple`` | ``Index`` declarations for the persistence layer (default: ``()``). |
     | ``limit`` | ``int`` | Default query result limit (default: ``100``). |
     | ``suppress_checks`` | ``tuple`` | Diagnostic codes ``protean check`` should not report for this aggregate. |
-    | ``reserved`` | ``tuple[str, ...]`` | Field names that once existed and must never be reused. Removing a field from an event-sourced aggregate is safe only when its name is reserved. During replay, an assignment to a reserved name is dropped, and so is a call to its ``add_<name>``/``remove_<name>`` helper. Child entities those calls would have added are dropped with them. |
+    | ``reserved`` | ``tuple[str, ...]`` | Field names that once existed and must never be reused. Removing a field from an event-sourced aggregate is safe only when its name is reserved. During replay, an assignment to a reserved name is dropped, and so is a call to its ``add_<name>``/``remove_<name>`` helper. Replay also drops the child entities those calls would have added. |
+
+    Args:
+        *args: Dicts of field values. Keyword arguments override their values.
+        **kwargs: Field values.
     """
 
     element_type: ClassVar[str] = DomainObjects.AGGREGATE
 
-    # Version tracking (PrivateAttr)
     _version: int = PrivateAttr(default=-1)
     _next_version: int = PrivateAttr(default=0)
     _event_position: int = PrivateAttr(default=-1)
 
-    # Temporal query marker — set when aggregate is loaded via
-    # ``repo.get(id, at_version=...)`` or ``repo.get(id, as_of=...)``.
-    # Temporal aggregates are read-only: ``raise_()`` will refuse new events.
+    # ``repo.get(id, at_version=...)`` and ``repo.get(id, as_of=...)`` set this
+    # marker. A temporal aggregate is read-only. ``raise_()`` refuses new
+    # events on it.
     _is_temporal: bool = PrivateAttr(default=False)
 
-    # Event sourcing maps (ClassVar — populated by factory)
+    # The factory fills these event-sourcing maps.
     _projections: ClassVar[defaultdict[str, set[Any]]] = defaultdict(set)
     _events_cls_map: ClassVar[dict[str, Any]] = {}
 
-    # Deprecated option names supplied at registration (e.g. the
-    # ``is_event_sourced`` alias). Set by ``aggregate_factory`` and read by the
-    # IR builder to emit ``DEPRECATED_OPTION`` diagnostics. Empty by default.
+    # Deprecated option names given at registration, such as the
+    # ``is_event_sourced`` alias. ``aggregate_factory`` sets them. The IR
+    # builder reads them to emit ``DEPRECATED_OPTION`` diagnostics.
     _deprecated_options_used: ClassVar[tuple[str, ...]] = ()
 
     if TYPE_CHECKING:
-        # Assigned per-subclass by the fact-event factory via
-        # ``setattr(element_cls, "_fact_event_cls", event_cls)`` when the
-        # aggregate opts into fact events; declared here only so static
-        # checkers see the attribute.
+        # Declared for static checkers only. The fact event factory sets it on
+        # each aggregate that opts into fact events.
         _fact_event_cls: ClassVar[type[BaseEvent]]
 
     @override
@@ -238,18 +237,17 @@ class BaseAggregate(BaseEntity):
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
 
-        # Event-Sourcing: per-subclass projection map and events class map
+        # Each subclass gets its own event-sourcing maps. It would otherwise
+        # share the base class's dicts.
         cls._projections = defaultdict(set)
         cls._events_cls_map = {}
 
     @classmethod
     @override
     def __pydantic_init_subclass__(cls, **kwargs: Any) -> None:
-        """Called by Pydantic AFTER model_fields are fully populated.
+        """Add ``_version`` to ``__container_fields__``, so the repository persists and reloads it.
 
-        Extends the parent hook to inject ``_version`` into
-        ``__container_fields__`` so that it is persisted and round-tripped
-        through the repository layer (needed for optimistic concurrency).
+        Optimistic concurrency needs the version.
         """
         super().__pydantic_init_subclass__(**kwargs)
 
@@ -258,9 +256,9 @@ class BaseAggregate(BaseEntity):
         setattr(cls, _FIELDS, fields_dict)
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
-        # Pop _version before Pydantic init (it's a PrivateAttr,
-        # and extra="forbid" would reject it). Restore after construction.
-        # Check both kwargs and positional dict args (template dict pattern).
+        # ``_version`` is a private attribute, and ``extra="forbid"`` would
+        # reject it. This method removes it from the kwargs and template dicts
+        # before Pydantic init.
         version = kwargs.pop("_version", None)
         if version is None:
             for arg in args:
@@ -272,13 +270,10 @@ class BaseAggregate(BaseEntity):
 
         super().__init__(*args, **kwargs)
 
-        # Restore _version from kwargs or default
         self._version = version
 
-        # Set self as root and owner
         self._set_root_and_owner(self, self)
 
-        # Increment version and set next version
         self._next_version = self._version + 1
 
     @override
@@ -296,27 +291,23 @@ class BaseAggregate(BaseEntity):
         undoes the field changes the handler made. When the handler raises
         its own error, its field changes stay.
         """
-        # Guard: temporal aggregates are read-only
         if self._is_temporal:
             raise IncorrectUsageError(
                 "Cannot raise events on a temporally-loaded aggregate. "
                 "Temporal aggregates are read-only."
             )
 
-        # Verify that event is associated with this aggregate
         if event.meta_.part_of != self.__class__:
             raise ConfigurationError(
                 f"Event `{event.__class__.__name__}` is not associated with"
                 f" aggregate `{self.__class__.__name__}`"
             )
 
-        # Warn once per type when a deprecated event is raised.
         self._warn_if_deprecated(event.__class__)
 
         id_field_name = getattr(self.__class__, _ID_FIELD_NAME, None)
         identifier = getattr(self, id_field_name) if id_field_name else None
 
-        # Set Fact Event stream to be `<aggregate_stream_name>-fact`
         if event.__class__.meta_.is_fact_event:
             stream = f"{self.meta_.stream_category}-fact-{identifier}"
         else:
@@ -382,23 +373,20 @@ class BaseAggregate(BaseEntity):
             self._event_position = self._event_position + 1
         self._events.append(event_with_metadata)
 
-        # For ES aggregates, apply the event handler to mutate state in-place.
-        # This makes @apply the single source of truth for state changes —
-        # the same code path used during live processing and event replay.
-        # We use atomic_change so that invariants are checked before and
-        # after the handler runs, preserving the "always valid" guarantee.
+        # On an event-sourced aggregate, the ``@apply`` handler changes state in
+        # place. ``@apply`` is then the one place that changes state, on the
+        # live path and in event replay. ``atomic_change`` checks the
+        # invariants before and after the handler. This keeps the aggregate
+        # valid.
         if self.meta_.is_event_sourced and not event.__class__.meta_.is_fact_event:
             with atomic_change(self):
                 self._apply_handler(event_with_metadata)
 
     @staticmethod
     def _warn_if_deprecated(event_cls: type[BaseEvent]) -> None:
-        """Emit a raise-time deprecation warning for a deprecated event.
+        """Warn once per event type per domain when a deprecated event is raised.
 
-        Routes through `protean._deprecation.warn_deprecated`. Fires at
-        most once per event type per domain (tracked on the domain, which is
-        fresh per run) to avoid log spam when the event is raised many times.
-        Names the ``superseded_by`` replacement when one is declared.
+        The domain records the warned types. Each run builds a new domain.
         """
         deprecated = event_cls.meta_.deprecated
         if not deprecated:
@@ -427,13 +415,12 @@ class BaseAggregate(BaseEntity):
         )
 
     def _apply_handler(self, event: Any) -> None:
-        """Invoke @apply handler(s) for an event without version management.
+        """Run the ``@apply`` handlers for ``event`` without changing ``_version``.
 
-        Extracted from ``_apply()`` so that ``raise_()`` can call handlers
-        during the live path without double-incrementing ``_version``.
-
-        Every event raised by an ES aggregate MUST have a corresponding
-        ``@apply`` handler. There is no silent fallback.
+        ``raise_()`` calls it on the live path. ``_apply()`` would increment
+        ``_version`` a second time there. Every event an event-sourced
+        aggregate raises needs an ``@apply`` handler, and a missing one raises
+        ``IncorrectUsageError``.
         """
         event_name = fqn(event.__class__)
 
@@ -509,23 +496,21 @@ class BaseAggregate(BaseEntity):
 
     @classmethod
     def _create_for_reconstitution(cls) -> typing.Self:
-        """Create a blank aggregate for event replay, bypassing field validation.
+        """Create a blank aggregate for event replay, without field validation.
 
-        Uses ``__new__`` to skip ``__init__`` entirely (no Pydantic validation,
-        no required field checks).  Sets up internal plumbing so that
-        ``@apply`` handlers can mutate fields via normal ``__setattr__``.
-
-        Follows the same pattern as ``BaseEntity.__deepcopy__`` (entity.py).
+        The method calls ``__new__`` and skips ``__init__``. Neither Pydantic
+        validation nor the required-field checks run. It sets up the
+        internal state that lets ``@apply`` handlers change fields through
+        ``__setattr__``. The Pydantic internals are set up the same way as in
+        ``BaseEntity.__deepcopy__``, so a change to one needs the same change in
+        the other.
         """
-
         aggregate = cls.__new__(cls)
 
-        # --- Pydantic internals (same pattern as __deepcopy__) ---
         object.__setattr__(aggregate, "__dict__", {})
         object.__setattr__(aggregate, "__pydantic_extra__", None)
         object.__setattr__(aggregate, "__pydantic_fields_set__", set())
 
-        # --- Private attributes with defaults ---
         private = {
             "_version": -1,
             "_next_version": 0,
@@ -537,9 +522,9 @@ class BaseAggregate(BaseEntity):
             "_owner": None,
             "_temp_cache": AssociationCache(),
             "_events": [],
-            "_disable_invariant_checks": True,  # Suppress during replay
+            "_disable_invariant_checks": True,  # Replay runs without checks.
             "_atomic_snapshots": [],
-            "_replaying": False,  # Set True per-event by `_apply`
+            "_replaying": False,  # ``_apply`` sets it for each event.
             "_invariants": defaultdict(dict),
         }
         object.__setattr__(aggregate, "__pydantic_private__", private)
@@ -547,31 +532,27 @@ class BaseAggregate(BaseEntity):
         aggregate._root = aggregate
         aggregate._owner = aggregate
 
-        # --- Initialize all model fields to None ---
         for fname in cls.model_fields:
             aggregate.__dict__[fname] = None  # pyright: ignore[reportIndexIssue]
 
-        # --- Initialize VO shadow fields ---
-        # ``value_object_fields`` filters on ``ValueObject`` at runtime, so each
-        # field carries ``get_shadow_fields``; narrow the generic ``Field`` type.
+        # ``value_object_fields`` returns only ``ValueObject`` fields. The cast
+        # narrows the generic ``Field`` type to reach ``get_shadow_fields``.
         for vo_field in value_object_fields(cls).values():
             for _, shadow_field in cast(ValueObject, vo_field).get_shadow_fields():
-                # ``attribute_name`` is ``str | None`` on the base field but is
-                # always resolved to a concrete name by reconstitution time.
+                # ``attribute_name`` is ``str | None`` on the base field, and
+                # it is always resolved by the time of reconstitution.
                 assert shadow_field.attribute_name is not None
                 aggregate.__dict__[shadow_field.attribute_name] = None  # pyright: ignore[reportIndexIssue]
 
-        # --- Initialize Reference shadow fields ---
-        # ``reference_fields`` filters on ``Reference`` at runtime, so each field
-        # carries ``get_shadow_field``; narrow the generic ``Field`` type.
+        # ``reference_fields`` returns only ``Reference`` fields. The cast
+        # narrows the generic ``Field`` type to reach ``get_shadow_field``.
         for ref_field in reference_fields(cls).values():
             shadow_name, _ = cast(Reference, ref_field).get_shadow_field()
-            # ``shadow_name`` is ``str | None`` but always resolved for a bound
-            # reference field, so this assert never fires at runtime.
+            # ``shadow_name`` is ``str | None``, and a bound reference field
+            # always resolves it, so this assert never fires at run time.
             assert shadow_name is not None
             aggregate.__dict__[shadow_name] = None  # pyright: ignore[reportIndexIssue]
 
-        # --- Setup association pseudo-methods (add_*, remove_*, etc.) ---
         for field_name, field_obj in association_fields(cls).items():
             if isinstance(field_obj, HasMany):
                 setattr(
@@ -597,7 +578,6 @@ class BaseAggregate(BaseEntity):
                     partial(field_obj.filter, aggregate),
                 )
 
-        # --- Discover invariants from MRO ---
         aggregate._discover_invariants()
 
         aggregate._initialized = True
@@ -605,22 +585,18 @@ class BaseAggregate(BaseEntity):
 
     @classmethod
     def _create_new(cls, **identity_kwargs: Any) -> typing.Self:
-        """Create a new ES aggregate with auto-generated identity.
+        """Create a new event-sourced aggregate that holds only its identity.
 
-        Used by factory methods.  All state beyond identity will be
-        established by the creation event's ``@apply`` handler via
-        ``raise_()``.
-
-        This avoids the need to pass every required field to the constructor
-        just to satisfy Pydantic validation. Only identity is needed::
+        Factory methods call it. The creation event's ``@apply`` handler sets
+        the rest of the state through ``raise_()``, so the constructor does
+        not need every required field::
 
             order = Order._create_new()
             order.raise_(OrderCreated(order_id=str(order.id), ...))
         """
         aggregate = cls._create_for_reconstitution()
-        aggregate._disable_invariant_checks = False  # Enable for live path
+        aggregate._disable_invariant_checks = False  # A new aggregate runs its checks.
 
-        # Set identity — either from kwargs or auto-generate
         id_field_name = getattr(cls, _ID_FIELD_NAME)
         if id_field_name in identity_kwargs:
             aggregate.__dict__[id_field_name] = identity_kwargs[id_field_name]  # pyright: ignore[reportIndexIssue]
@@ -631,15 +607,13 @@ class BaseAggregate(BaseEntity):
 
     @classmethod
     def from_events(cls, events: list[Any]) -> typing.Self:
-        """Event-Sourcing: reconstruct an aggregate from a list of events.
+        """Rebuild an event-sourced aggregate from its events.
 
-        Creates a blank aggregate via ``_create_for_reconstitution()`` and
-        applies all events uniformly through ``_apply()``.  The first event's
-        ``@apply`` handler must set ALL fields including identity.
+        The first event's ``@apply`` handler must set every field, including
+        the identity.
 
         Raises:
-            IncorrectUsageError: If ``events`` is empty. An aggregate cannot
-                be reconstructed without at least one event.
+            IncorrectUsageError: ``events`` is empty.
         """
         if not events:
             raise IncorrectUsageError(
@@ -655,46 +629,37 @@ class BaseAggregate(BaseEntity):
         return aggregate
 
 
-# ---------------------------------------------------------------------------
-# Fact Event Conversion
-# ---------------------------------------------------------------------------
 def element_to_fact_event(element_cls: type[Any]) -> Any:
-    """Convert an Element to a Fact Event.
+    """Build the fact event class of an aggregate, or a value object field for an entity.
 
-    This is a helper function to convert an Element to a Fact Event. Fact Events are used to
-    store the state of an Aggregate Element at a point in time. This function is used during
-    domain initialization to detect aggregates that have registered for fact events generation.
-
-    Associations are converted to Value Objects:
-    1. A `HasOne` association is replaced with a Value Object.
-    2. A `HasMany` association is replaced with a List of Value Objects.
-
-    The target class of associations is constructed as the Value Object.
+    A fact event stores the state of an aggregate at a point in time. Domain
+    initialization calls this function for each aggregate registered for
+    fact events. A ``HasOne`` association becomes a value object built from
+    its target class, and a ``HasMany`` association becomes a list of them.
     """
     return _pydantic_element_to_fact_event(element_cls)
 
 
 def _pydantic_element_to_fact_event(element_cls: type[Any]) -> Any:
-    """Pydantic path: create fact events using Pydantic annotations and BaseModel.
+    """Return a ``ValueObject`` field for an entity, or a new fact event class for an aggregate.
 
-    Returns either a ``ValueObject`` field descriptor (entity path) or a
-    dynamically-built ``type[BaseEvent]`` (aggregate path).  Typed ``Any``
-    because both branches flow through the untyped ``ValueObject`` field
-    factory / dynamic ``type()`` construction.
+    For an aggregate, the function also stores the class on
+    ``_fact_event_cls``. The return type is ``Any`` because both branches go
+    through the untyped ``ValueObject`` field factory or a dynamic ``type()``
+    call.
     """
     if element_cls.element_type == DomainObjects.ENTITY:
-        # Entity → Value Object: delegate to the shared utility
         vo_cls = value_object_from_entity(element_cls)
         return ValueObject(value_object_cls=vo_cls)
 
-    # Aggregate → Fact Event
     annotations: dict[str, Any] = {}
     namespace: dict[str, Any] = {}
     association_descriptors: dict[str, ValueObject | ValueObjectList] = {}
     model_field_info = getattr(element_cls, "model_fields", {})
 
     for key, value in fields(element_cls).items():
-        # Skip internal fields (e.g. _version) — Pydantic treats _ prefix as private
+        # Pydantic treats a ``_`` prefix as private, so internal fields such as
+        # ``_version`` stay out.
         if isinstance(value, Reference) or key.startswith("_"):
             continue
 
@@ -704,19 +669,17 @@ def _pydantic_element_to_fact_event(element_cls: type[Any]) -> Any:
             )
 
         elif isinstance(value, ValueObject):
-            # Legacy-style VO descriptor in a Pydantic element. ``value_object_cls``
-            # is typed ``type[BaseValueObject] | str`` because it carries a
-            # string reference during registration; it is the resolved class
-            # at fact-event build time.
+            # ``value_object_cls`` is typed ``type[BaseValueObject] | str``,
+            # because it holds a string reference during registration. Fact
+            # events are built after resolution, so it holds the class.
             assert not isinstance(value.value_object_cls, str)
             annotations[key] = value.value_object_cls | None
             namespace[key] = None
             association_descriptors[key] = value
 
         elif isinstance(value, ResolvedField):
-            # Regular Pydantic model field. Every built-in field has a native
-            # schema, so its metadata (length bounds, sanitize) is
-            # intentionally left off the fact event field.
+            # A built-in field has a native schema, so the fact event field
+            # leaves off its metadata (length bounds, sanitize).
             finfo = model_field_info.get(key)
             if finfo:
                 _project_resolved_field(key, value, finfo, annotations, namespace)
@@ -728,15 +691,12 @@ def _pydantic_element_to_fact_event(element_cls: type[Any]) -> Any:
         ns,
     )
 
-    # Inject association descriptors into __container_fields__
     cf = getattr(event_cls, _FIELDS, {})
     cf.update(association_descriptors)
     setattr(event_cls, _FIELDS, cf)
 
-    # Store the fact event class as part of the aggregate itself
     element_cls._fact_event_cls = event_cls
 
-    # Return the fact event class to be registered with the domain
     return event_cls
 
 
@@ -748,13 +708,13 @@ def _fact_event_association(
 ) -> ValueObject | ValueObjectList:
     """Add a fact event field for a ``HasOne`` or ``HasMany`` association.
 
-    The associated entity becomes a value object. Adds the field's annotation
-    and default to ``annotations`` and ``namespace`` and returns the
-    descriptor the fact event records for it.
+    The function turns the associated entity into a value object. It adds the
+    field's annotation and default to ``annotations`` and ``namespace``. It
+    returns the descriptor that the fact event records for the field.
     """
-    # ``to_cls`` is typed ``str | type`` because associations carry a string
-    # reference during registration; by the time fact events are built
-    # (domain init, post-resolution) it is always the resolved target class.
+    # ``to_cls`` is typed ``str | type``, because an association holds a string
+    # reference during registration. Fact events are built at domain init,
+    # after resolution, so it holds the target class.
     assert not isinstance(value.to_cls, str)
     result = element_to_fact_event(value.to_cls)
     vo_descriptor = (
@@ -772,8 +732,8 @@ def _fact_event_association(
         return vo_descriptor
 
     list_descriptor = ValueObjectList(content_type=vo_descriptor)
-    # Dynamic generic alias built from a runtime-derived VO class for
-    # Pydantic's annotations; mypy cannot treat a variable as a type here.
+    # ``vo_cls`` is derived at run time, and mypy cannot treat a variable as a
+    # type in this generic alias.
     annotations[key] = list[vo_cls]  # type: ignore[valid-type]
     namespace[key] = PydanticField(default_factory=list)
     return list_descriptor
@@ -783,42 +743,40 @@ _T = TypeVar("_T")
 
 
 def aggregate_factory(element_cls: type[_T], domain: Any, **opts: Any) -> type[_T]:
-    """Factory method to create an aggregate class.
+    """Build an aggregate class from ``element_cls`` and the decorator options.
 
-    This method is used to create an aggregate class. It is called during domain registration.
+    Domain registration calls it. The returned class records its
+    ``@invariant`` and ``@apply`` methods, and its stream category gets the
+    ``<domain name>::`` prefix.
     """
     alias_used = _normalize_aggregate_opts(opts)
 
-    # Always route to Pydantic base
     base_cls = BaseAggregate
 
-    # Derive the aggregate class from the base aggregate class
     element_cls = _derive_element_class(element_cls, base_cls, **opts)
 
-    # The derived class is always a ``BaseAggregate`` subclass at runtime;
-    # narrow the unbound ``type[_T]`` typevar so the injected class attributes
-    # (``_invariants``, ``meta_``, ``_projections``, ``_events_cls_map``) are
-    # visible to both type checkers.
+    # The derived class is always a ``BaseAggregate`` subclass at run time.
+    # The cast makes the injected class attributes (``_invariants``,
+    # ``meta_``, ``_projections``, ``_events_cls_map``) visible to both type
+    # checkers.
     aggregate_cls = cast("type[BaseAggregate]", element_cls)
 
-    # Record the deprecated alias usage for the `DEPRECATED_OPTION` check
-    # diagnostic. Set on the derived class (which `derive_element_class` may
-    # have rebuilt) so the IR builder can read it off the registry. Always
-    # assign — the same class object can be re-registered (e.g. shared across
-    # bounded contexts) with the canonical spelling, and a stale marker would
-    # make `check()` falsely flag already-migrated code.
+    # The IR builder reads this marker off the registry for the
+    # ``DEPRECATED_OPTION`` diagnostic. ``_derive_element_class`` may have
+    # rebuilt the class, so the marker goes on the derived class. A class
+    # object can be registered again with the canonical spelling, for example
+    # when bounded contexts share it. The marker is always assigned, because a
+    # stale marker would make ``check()`` flag migrated code.
     aggregate_cls._deprecated_options_used = ("is_event_sourced",) if alias_used else ()
 
     _normalize_reserved_names(aggregate_cls)
 
     _register_invariants(aggregate_cls)
 
-    # Set stream category to be `domain_name::aggregate_name`
     aggregate_cls.meta_.stream_category = (
         f"{domain.normalized_name}::{aggregate_cls.meta_.stream_category}"
     )
 
-    # Event-Sourcing Functionality
     _register_apply_handlers(aggregate_cls)
 
     return element_cls
@@ -829,15 +787,13 @@ def _normalize_aggregate_opts(opts: dict[str, Any]) -> bool:
 
     Returns whether the deprecated ``is_event_sourced`` alias was used.
     """
-    # If opts has a `limit` key and it is negative, set it to None
     if "limit" in opts and opts["limit"] is not None and opts["limit"] < 0:
         opts["limit"] = None
 
-    # Normalize the `event_sourced` boolean option. The internal storage key is
-    # `is_event_sourced`; `event_sourced` is the canonical user-facing spelling
-    # and `is_event_sourced` is a deprecated alias. Both the `@domain.aggregate`
-    # decorator and `domain.register` route through this factory, so both
-    # entry points get the alias handling.
+    # The internal storage key is ``is_event_sourced``. ``event_sourced`` is the
+    # canonical spelling for users. ``is_event_sourced`` is a deprecated alias.
+    # The ``@domain.aggregate`` decorator and ``domain.register`` both
+    # route through this factory, so both get the alias handling.
     alias_used = "is_event_sourced" in opts
     if alias_used:
         warn_from_registry(
@@ -846,11 +802,12 @@ def _normalize_aggregate_opts(opts: dict[str, Any]) -> bool:
             stacklevel=external_stacklevel(),
         )
     if "event_sourced" in opts:
-        # Canonical wins if both are supplied.
+        # When both are given, the method keeps the ``event_sourced`` value.
         opts["is_event_sourced"] = opts.pop("event_sourced")
     if "is_event_sourced" in opts:
-        # Coerce to the documented `bool` contract so a value like `None` does
-        # not leak onto `meta_`/the IR wire node (and suppress the default).
+        # The option is documented as a ``bool``. A value like ``None`` would
+        # otherwise reach ``meta_`` and the IR wire node, and suppress the
+        # default.
         opts["is_event_sourced"] = bool(opts["is_event_sourced"])
 
     return alias_used
@@ -863,11 +820,9 @@ def _normalize_reserved_names(aggregate_cls: type["BaseAggregate"]) -> None:
         IncorrectUsageError: When a reserved name is not a string, cannot be a
             field name, or is declared as a live field.
     """
-    # Normalize the `reserved` option to a tuple of field names and forbid
-    # reusing any of them for a live field. `reserved` names fields that once
-    # existed and must never be declared again; replay drops assignments to
-    # them and calls to their `add_`/`remove_` helpers (see `_apply`,
-    # `BaseEntity.__setattr__` and `BaseAggregate.__getattr__`).
+    # Replay drops assignments to reserved names and calls to their ``add_``
+    # and ``remove_`` helpers (see ``_apply``, ``BaseEntity.__setattr__`` and
+    # ``BaseAggregate.__getattr__``).
     reserved = aggregate_cls.meta_.reserved
     if isinstance(reserved, str):
         reserved = (reserved,)
@@ -875,9 +830,9 @@ def _normalize_reserved_names(aggregate_cls: type["BaseAggregate"]) -> None:
         try:
             reserved = tuple(reserved)
         except TypeError:
-            # A scalar like `reserved=123` or `reserved=None` is not iterable.
-            # Wrap it so the string check below reports it the same way as a
-            # non-string element, instead of leaking a raw `TypeError`.
+            # A scalar such as ``reserved=123`` or ``reserved=None`` is not
+            # iterable. Wrapped, it fails the string check below like a
+            # non-string element, and no raw ``TypeError`` escapes.
             reserved = (reserved,)
     if not all(isinstance(name, str) for name in reserved):
         raise IncorrectUsageError(
@@ -886,10 +841,11 @@ def _normalize_reserved_names(aggregate_cls: type["BaseAggregate"]) -> None:
         )
 
     # A reserved name stands for a field that once existed, so it has to look
-    # like a field name. An empty or private name never can, and reserving a
-    # private one would make `__setattr__` swallow writes to Protean's own
-    # internals: reserving `_replaying` would drop the `finally` reset in
-    # `_apply` and leave the aggregate stuck in replay mode forever.
+    # like a field name. An empty or private name never can. Reserving a
+    # private name would make ``__setattr__`` drop writes to Protean's own
+    # internals. For example, reserving ``_replaying`` would drop the
+    # ``finally`` reset in ``_apply``, and the aggregate would stay in replay
+    # mode.
     unusable = [
         name for name in reserved if name.startswith("_") or not name.isidentifier()
     ]
@@ -902,10 +858,10 @@ def _normalize_reserved_names(aggregate_cls: type["BaseAggregate"]) -> None:
 
     aggregate_cls.meta_.reserved = reserved
 
-    # Scan `declared_fields`, not `model_fields`: value-object and association
-    # fields (HasMany/HasOne/Reference) live only in the former, so scanning
-    # `model_fields` would miss them and let a live VO or association silently
-    # collide with a reserved name (dropped on every replay).
+    # Only ``declared_fields`` holds the value object and association fields
+    # (``HasMany``, ``HasOne``, ``Reference``). A scan of ``model_fields``
+    # would miss them. A live value object or association could then share a
+    # reserved name and be dropped on every replay.
     collisions = [name for name in declared_fields(aggregate_cls) if name in reserved]
     if collisions:
         raise IncorrectUsageError(
@@ -942,17 +898,20 @@ def _register_apply_handlers(aggregate_cls: type["BaseAggregate"]) -> None:
 
 
 class atomic_change:
-    """Context manager to temporarily disable invariant checks on aggregate.
+    """Context manager that turns off invariant checks on an aggregate inside the block.
 
-    Also validates each status field's overall start-to-end transition on
-    exit, so batched mutations (and ``@apply`` handlers in ES aggregates) are
-    validated as a single logical transition.
+    On exit, the block checks each status field's transition from its value
+    at entry to its value at exit. Batched changes, and the ``@apply``
+    handlers of an event-sourced aggregate, then count as one transition.
 
     When the checks on exit fail, the aggregate, its child entities, and the
     children linked inside the block go back to their state from block entry.
     Events raised inside the block are discarded, and ``_version`` and
     ``_event_position`` go back to their values from block entry.
     An exception raised by the block body does not undo the block's changes.
+
+    Args:
+        aggregate: The aggregate whose invariant checks the block turns off.
     """
 
     #: Whether entering the block runs the aggregate's ``@invariant.pre`` checks.
@@ -990,12 +949,10 @@ class atomic_change:
         exc_val: BaseException | None,
         exc_tb: TracebackType | None,
     ) -> None:
-        # Re-enable invariant checks for this block's own exit validation
+        # The exit checks below need invariant checks on.
         self.aggregate._disable_invariant_checks = False
         self.aggregate._atomic_snapshots.pop()
 
-        # Validate status transitions (start -> end) before post-invariants.
-        # Only validate when no exception is being propagated.
         # Only a failed check on exit undoes the block. An exception raised by
         # the block body leaves its changes in place.
         try:
@@ -1013,7 +970,7 @@ class atomic_change:
             self.aggregate._disable_invariant_checks = self._checks_were_disabled
 
     def _validate_status_transitions(self) -> None:
-        """Validate start-to-end status transitions within the atomic block."""
+        """Raise ``ValidationError`` when a status field's change from block entry to exit is not allowed."""
         fields_dict = getattr(self.aggregate.__class__, _FIELDS, {})
         # The first entry snapshot is the aggregate's own, taken on entry.
         start_values = self._entity_snapshots[0].values
@@ -1063,22 +1020,32 @@ class atomic_change:
 
 
 class _pre_persist_change(atomic_change):
-    """The block ``DAO.save`` runs each pre-persist hook in.
+    """An ``atomic_change`` block for one pre-persist hook of ``DAO.save``.
 
     An ``auto_now`` stamp or an enricher's audit field is not a business
-    change, so the ``@invariant.pre`` checks, which guard a business change
-    against the current state, do not run on entry. The exit checks run as in
+    change. The ``@invariant.pre`` checks guard a business change against the
+    current state, so they do not run on entry. The exit checks run as in
     ``atomic_change``. When they fail, or when the hook itself raises, the
-    hook's writes are undone. A ``ValidationError`` gets ``location`` naming
-    the hook, because the aggregate was valid before the hook ran. One the
-    hook raised keeps a ``location`` it already has.
+    hook's writes are undone.
 
-    When the hook raises, the exit checks are skipped, so a check on its
-    half-finished writes cannot hide the hook's own exception.
+    The aggregate was valid before the hook ran, so a ``ValidationError`` gets
+    a ``location`` that names the hook. The hook's own ``ValidationError``
+    keeps any ``location`` it already has.
 
-    With ``defer_checks``, used inside a caller's own ``atomic_change`` block,
-    a raising hook is still undone, but the exit checks do not run. The
-    caller's block checks the final state on its exit.
+    When the hook raises, the exit checks are skipped. A check on the hook's
+    half-finished writes could otherwise hide the hook's own exception.
+
+    Args:
+        aggregate: The aggregate that the hook writes to.
+        location: The name of the hook, used as the error ``location``.
+        writes_only: The one entity the hook writes to. The ``auto_now`` stamp
+            writes fields of one entity. The block then snapshots only the
+            aggregate and that entity. Without ``writes_only``, the block
+            snapshots the whole tree, because an enricher can change any
+            child.
+        defer_checks: Set inside a caller's own ``atomic_change`` block. The
+            block undoes a raising hook and skips the exit checks. The
+            caller's block checks the final state on its exit.
     """
 
     _run_precheck = False
@@ -1091,12 +1058,6 @@ class _pre_persist_change(atomic_change):
         writes_only: BaseEntity | None = None,
         defer_checks: bool = False,
     ) -> None:
-        """``writes_only`` names the one entity the hook writes to.
-
-        The ``auto_now`` stamp writes fields of a single entity, so the block
-        snapshots only the aggregate and that entity. Without it the whole
-        tree is snapshotted, since an enricher can change any child.
-        """
         super().__init__(aggregate)
         self._location = location
         self._writes_only = writes_only
@@ -1142,17 +1103,15 @@ _F = TypeVar("_F", bound=typing.Callable[..., None])
 
 
 def apply(fn: _F) -> _F:
-    """Decorator to mark event-application methods on Event-Sourced Aggregates.
+    """Mark a method that applies one event type to an event-sourced aggregate.
 
-    Each ``@apply`` method handles one event type and mutates aggregate state
-    accordingly.  The method must accept a single argument annotated with the
-    event class::
+    The method changes the aggregate's state for its event. It must take a
+    single argument annotated with the event class::
 
         @apply
         def deposited(self, event: Deposited) -> None:
             self.balance += event.amount
     """
-
     if len(typing.get_type_hints(fn)) > 2:
         raise IncorrectUsageError(
             f"Handler method `{fn.__name__}` has incorrect number of arguments"

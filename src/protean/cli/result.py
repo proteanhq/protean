@@ -1,49 +1,9 @@
-"""The shared CLI result envelope, its versioned schema, and the exit-code convention.
+"""The CLI result envelope, its JSON Schema and the exit-code convention.
 
-A Protean command that emits machine-readable output under ``--json`` (or
-``--format json``) wraps its result in one stable envelope::
-
-    {
-      "version": "0.1.0",
-      "status": "pass" | "fail" | "error",
-      "data": { ... command-specific detail ... },
-      "diagnostics": [ ... diagnostic records ... ]
-    }
-
-so an agent can consume it uniformly. ``status`` is the coarse verdict that maps
-to the exit-code class: ``"pass"`` (exit ``0``), ``"fail"`` (a failure the
-command is designed to detect), ``"error"`` (a usage or environment error it
-could not run past). The fine-grained detail — a command's own status, counts,
-or stage tree — lives under ``data``; ``diagnostics`` carries the diagnostic
-records (the :mod:`protean.ir.diagnostics` shape, plain dicts at runtime).
-
-``check``, ``verify``, ``events catalog``, ``subscriptions status``, and
-``projection status`` emit this envelope today. ``ir diff`` follows the
-exit-code convention below (``3`` is its "non-breaking changes only" class) but
-keeps its own ``--format json`` shape, off the envelope. ``upgrade-check``
-follows the exit-code convention too (``1`` for warning findings) and keeps its
-``--format json`` output a plain list of findings, off the envelope. ``ir check``
-also prints ``--format json`` but is not yet converged onto either. That is a
-separate follow-on. Do not read this module as a claim that it already
-conforms.
-
-The envelope is a guarded contract, not just a shape: it ships a pinned,
-versioned JSON Schema at :data:`SCHEMA_PATH`, mirroring the IR precedent at
-``src/protean/ir/schema/v0.1.0/schema.json``. Conformance tests assert each
-converged command's ``--json`` output validates against it.
-
-The exit-code convention ``check`` and ``verify`` follow (and the shape a new
-command should adopt when it converges), with command-specific classes
-documented per command:
-
-    0 — success.
-    1 — the command ran and reports a failure it is designed to detect (the
-        severity/stage detail is in the envelope, not the code).
-    2 — a usage or environment error it could not run past (a bad option, no or
-        unloadable domain, malformed config, IO). This is Click's own default
-        for a bad command line, so untouched commands inherit it for free.
-    >=3 — command-specific failure classes, documented per command (``verify``
-        pins ``3`` init, ``4`` check, ``5`` tests).
+Three commands print JSON outside the envelope. ``ir diff`` and
+``upgrade-check`` follow the exit-code convention and print their own
+``--format json`` shapes.
+``ir check`` follows neither the envelope nor the exit-code convention.
 """
 
 from __future__ import annotations
@@ -65,14 +25,19 @@ ENVELOPE_VERSION = "0.1.0"
 _CLI_DIR = Path(__file__).parent
 SCHEMA_PATH = _CLI_DIR / "schema" / f"v{ENVELOPE_VERSION}" / "envelope.schema.json"
 
-# The CLI-wide exit-code convention (see the module docstring). The
-# command-specific classes (``verify``'s 3/4/5) are named in that command.
+# The CLI exit-code convention. ``EXIT_FAILURE`` means the command ran and
+# found a failure it is designed to detect. The envelope carries the detail.
+# ``EXIT_USAGE`` means a usage or environment error the command could not run
+# past: a bad option, a missing or unloadable domain, malformed config or IO.
+# Click also exits with 2 for a bad command line. A command that never sets
+# the code still follows the convention. Codes 3 and up are command-specific.
+# Each command documents its own, such as ``verify``'s 3, 4 and 5.
 EXIT_OK = 0
 EXIT_FAILURE = 1
 EXIT_USAGE = 2
 
-# The envelope's coarse verdict — the exit-code class, not the fine-grained
-# severity (which lives under ``data``).
+# The envelope's coarse verdict, which maps to an exit-code class. A
+# command's fine-grained severity goes under ``data``.
 EnvelopeStatus = Literal["pass", "fail", "error"]
 
 # Usage/environment errors write to stderr so ``--json`` keeps stdout to the
@@ -81,13 +46,11 @@ _ERR_CONSOLE = Console(stderr=True)
 
 
 def emit_usage_error(*, as_json: bool, message: str) -> NoReturn:
-    """Emit a usage/environment error and exit :data:`EXIT_USAGE` with clean stdout.
+    """Report a usage or environment error and exit with :data:`EXIT_USAGE`.
 
-    Under ``--json`` the error is the shared envelope (``status="error"``, the
-    message under ``data.error``) on stdout and nothing else, so a ``| jq`` stays
-    parseable; otherwise a red line goes to stderr. ``escape`` keeps a bracketed
-    token in the message (``[lint]``) from being parsed as rich markup and
-    dropped. Shared by every command that emits the envelope.
+    With ``as_json``, stdout gets only the envelope, with ``status="error"`` and
+    the message under ``data.error``, so a pipe into ``jq`` still parses.
+    Otherwise a red line goes to stderr.
     """
     if as_json:
         typer.echo(
@@ -98,32 +61,32 @@ def emit_usage_error(*, as_json: bool, message: str) -> NoReturn:
             )
         )
     else:
-        # soft_wrap leaves wrapping to the terminal, so the error stays one
-        # line for a script reading stderr.
+        # ``escape`` keeps a bracketed token such as ``[lint]`` from being read
+        # as rich markup and dropped. ``soft_wrap`` leaves wrapping to the
+        # terminal, so the error stays one line for a script reading stderr.
         _ERR_CONSOLE.print(f"[red]{escape(message)}[/red]", soft_wrap=True)
     raise typer.Exit(code=EXIT_USAGE)
 
 
 def route_logs_to_stderr(log_already_configured: bool = False) -> None:
-    """Route all Protean logging to stderr, before the domain is imported.
+    """Send all Protean logging to stderr.
 
-    A command that emits a machine payload on stdout must call this before it
-    loads the domain. Every log line after the call, including those a domain
-    module emits at import time, goes to stderr.
+    A command that writes a machine payload to stdout calls this before it
+    loads the domain. Every later log line goes to stderr, including a line a
+    domain module logs at import time.
 
     Args:
-        log_already_configured: Pass ``True`` when the CLI's
-            ``--log-config``/``--log-level``/``--log-format`` callback already
-            configured logging (the ``CTX_LOG_CONFIGURED`` flag on
-            ``ctx.obj``). The call then does nothing and that configuration
-            stays in place.
+        log_already_configured: ``True`` when the CLI's ``--log-config``,
+            ``--log-level`` or ``--log-format`` callback has configured
+            logging. The ``CTX_LOG_CONFIGURED`` flag on ``ctx.obj`` records
+            this. The call then leaves that configuration in place.
     """
     if log_already_configured:
         # configure_logging() rebuilds the root logger's handlers, so calling it
         # again would discard the configuration the CLI callback set up.
         return
-    # Local import: keep ``protean --help`` from eagerly pulling in the
-    # logging subsystem for commands that never emit a machine payload.
+    # The import is local, so ``protean --help`` and commands without a
+    # machine payload do not load the logging subsystem.
     from protean.utils.logging import configure_logging  # noqa: PLC0415
 
     # Unconfigured structlog prints to stdout, so an import-time log line would
@@ -134,33 +97,33 @@ def route_logs_to_stderr(log_already_configured: bool = False) -> None:
 
 # ``redirect_stdout`` swaps a process-global. The MCP server runs sync tools in
 # worker threads, and two overlapping blocks would each restore the stream the
-# other saved, leaving ``sys.stdout`` on stderr. Re-entrant, so a block nested in
-# the same thread still works.
+# other saved, leaving ``sys.stdout`` on stderr. The lock is re-entrant, so a
+# block nested in the same thread still works.
 _STDOUT_REDIRECT_LOCK = threading.RLock()
 
 
 @contextlib.contextmanager
 def stdout_to_stderr() -> Iterator[None]:
-    """Send everything written to ``sys.stdout`` to ``sys.stderr`` while the block runs.
+    """Send writes to ``sys.stdout`` to ``sys.stderr`` while the block runs.
 
-    Wrap each call that imports a domain's modules or runs its code, such as
+    Wrap each call that imports or runs domain code, such as
     ``derive_domain``, ``Domain.init``, ``Domain.check``, ``Domain.to_ir`` and
-    ``check_staleness``, so a ``print()`` or an unconfigured log line in a domain
-    module does not reach a command's stdout payload. A write that bypasses
-    ``sys.stdout`` (``os.write(1, ...)`` or ``sys.__stdout__``) is not caught.
-    ``sys.stdout`` is restored when the block exits, including when the body
-    raises, so an error handler outside the block writes to its usual stream.
-    Blocks in different threads run one at a time.
+    ``check_staleness``. A ``print()`` or an unconfigured log line in a domain
+    module then stays out of the command's stdout payload. A write that
+    bypasses ``sys.stdout``, such as ``os.write(1, ...)`` or a write to
+    ``sys.__stdout__``, still reaches stdout. ``sys.stdout`` is restored when
+    the block exits, including when the body raises. Blocks in different
+    threads run one at a time.
     """
-    # Read sys.stderr at entry, not at import: Click's CliRunner swaps it per
-    # invocation.
+    # ``sys.stderr`` is read at entry because Click's ``CliRunner`` replaces it
+    # for each invocation.
     with _STDOUT_REDIRECT_LOCK, contextlib.redirect_stdout(sys.stderr):
         yield
 
 
 def load_envelope_schema() -> dict[str, Any]:
-    """Load and return the CLI result-envelope JSON Schema as a Python dict."""
-    # json.loads is untyped (returns Any); annotate the local to hold the
+    """Return the JSON Schema of the result envelope."""
+    # ``json.loads`` returns ``Any``, and the annotation narrows it to the
     # declared return type.
     schema: dict[str, Any] = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
     return schema
@@ -172,16 +135,24 @@ def build_envelope(
     data: dict[str, Any],
     diagnostics: list[dict[str, Any]],
 ) -> dict[str, Any]:
-    """Build one result envelope from a command's status, detail, and diagnostics.
+    """Build the result envelope a command prints under ``--json``.
 
-    ``status`` is the coarse verdict (``"pass"``/``"fail"``/``"error"``);
-    ``data`` is the command's own detail; ``diagnostics`` is the diagnostic list
-    (empty when the command has none). The returned dict carries exactly the four
-    contract keys and validates against :data:`SCHEMA_PATH`. The caller's
-    ``diagnostics`` *list* is copied (shallow) so appending to or clearing it
-    does not reach into the envelope; the diagnostic dicts and ``data`` are stored
-    by reference. Every caller serializes the envelope immediately, so the shared
-    references are never mutated in practice.
+    The envelope has exactly four keys: ``version``, ``status``, ``data`` and
+    ``diagnostics``. It validates against :data:`SCHEMA_PATH`. The
+    conformance tests validate the ``--json`` output of each command that
+    prints the envelope. The function copies the ``diagnostics`` list, so a later
+    change to the caller's list does not reach the envelope. It stores
+    ``data`` and the diagnostic dicts by reference. That is safe because every
+    caller serializes the envelope at once.
+
+    Args:
+        status: ``"pass"`` for exit 0, ``"fail"`` for a failure the command is
+            designed to detect, or ``"error"`` for a usage or environment
+            error it could not run past.
+        data: The command's own detail, such as its status, counts or stage
+            tree.
+        diagnostics: Diagnostic records in the :mod:`protean.ir.diagnostics`
+            shape, as plain dicts. Empty when the command has none.
     """
     return {
         "version": ENVELOPE_VERSION,

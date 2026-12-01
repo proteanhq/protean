@@ -1,3 +1,5 @@
+"""The projector base class, the factory that registers a projector, and ``on``."""
+
 from typing import Any, ClassVar, Self, TypeVar
 
 from typing_extensions import override
@@ -9,8 +11,7 @@ from protean.utils.mixins import HandlerMixin, handle
 
 
 class BaseProjector(Element, HandlerMixin, OptionsMixin):
-    """Base class for projectors, which keep a projection up to date from
-    domain events.
+    """Base class for projectors, which keep a projection up to date from domain events.
 
     A projector names its projection with ``projector_for`` and can listen to
     events from several aggregates. The ``@handle`` decorator, or its alias
@@ -24,15 +25,15 @@ class BaseProjector(Element, HandlerMixin, OptionsMixin):
     |--------|------|-------------|
     | ``projector_for`` | ``type`` | The projection class this projector maintains. Required. |
     | ``aggregates`` | ``list`` | Aggregate classes whose events this projector listens to. |
-    | ``stream_categories`` | ``list`` | Explicit stream categories to subscribe to. Overrides ``aggregates``. A value without ``::`` gets the domain prefix; ``$all`` stays as written. |
-    | ``retries`` | ``int`` | Max retry attempts on transient exceptions. Overrides ``server.transient_retry``; ``None`` defers to it. |
+    | ``stream_categories`` | ``list`` | Explicit stream categories to subscribe to. Overrides ``aggregates``. A value without ``::`` gets the domain prefix. ``$all`` stays as written. |
+    | ``retries`` | ``int`` | Max retry attempts on transient exceptions. Overrides ``server.transient_retry``. ``None`` defers to it. |
     | ``backoff`` | ``str`` | Retry delay strategy: ``"exponential"``, ``"linear"``, or ``"fixed"``. |
     | ``retry_exceptions`` | ``list`` | Exception types (classes or dotted paths) treated as transient for retry. |
-    | ``sequential_by`` | ``str`` | Partition key field name for per-key sequential processing (ADR-0028). |
+    | ``sequential_by`` | ``str`` | A direct attribute on every handled event. Protean partitions each handled stream category by it, for per-key sequential processing (ADR-0028). ``None`` turns partitioning off. |
     | ``subscription_type`` | ``str`` | ``"stream"`` or ``"event_store"``. ``None`` uses the domain default. |
     | ``subscription_profile`` | ``str`` | Named subscription profile, such as ``"projection"``. |
     | ``subscription_config`` | ``dict`` | Custom subscription settings that override the profile. |
-    | ``idempotent`` | ``bool`` | Record a delivery marker per event so a redelivered event is applied once. |
+    | ``idempotent`` | ``bool`` | Each handler method records a ``(message_id, handler)`` marker in the same unit of work as its writes, so a redelivered event is applied once on a transactional database (ADR-0017). |
     | ``suppress_checks`` | ``tuple`` | Diagnostic codes ``protean check`` should not report for this projector. |
 
     Example::
@@ -59,15 +60,8 @@ class BaseProjector(Element, HandlerMixin, OptionsMixin):
     element_type = DomainObjects.PROJECTOR
 
     _default_options: ClassVar[list[tuple[str, Any]]] = [
-        # ``projector_for`` resolves to ``None`` whenever this default is
-        # consulted (a concrete value is already on ``meta_`` and skips it).
         ("projector_for", None),
-        # Use aggregates if specified, otherwise default to empty list.
         ("aggregates", []),
-        # Use stream categories if specified. Otherwise, if aggregates are
-        # specified, gather stream categories from each aggregate; if neither
-        # is specified, default to an empty list. This default is only
-        # consulted when ``stream_categories`` is unset.
         (
             "stream_categories",
             DerivedDefault(
@@ -77,30 +71,13 @@ class BaseProjector(Element, HandlerMixin, OptionsMixin):
                 ]
             ),
         ),
-        # Transient-failure retry policy (parity with event handlers and
-        # command handlers). ``retries`` (int) sets the max retry attempts
-        # on transient exceptions and overrides the domain-level
-        # ``server.transient_retry`` config; ``None`` defers to it.
-        # ``backoff`` selects the delay strategy ("exponential" | "linear"
-        # | "fixed"). ``retry_exceptions`` overrides which exception types
-        # are treated as transient (classes or dotted paths). The shared
-        # handler wrapper (``protean.utils.mixins``) already consumes these.
         ("retries", None),
         ("backoff", None),
         ("retry_exceptions", None),
-        # Partition-per-key sequential processing (ADR-0028), with the same
-        # meaning as on event handlers: the name of a direct attribute on
-        # every event this projector handles. Each handled event's stream
-        # category is partitioned by that key. ``None`` disables partitioning.
         ("sequential_by", None),
-        # Subscription configuration options (parity with event handlers and PMs)
         ("subscription_type", None),
         ("subscription_profile", None),
         ("subscription_config", {}),
-        # Consume-side idempotency: when True, each handler method records a
-        # (message_id, handler) marker in the same UnitOfWork as its
-        # read-model write, so a redelivered event is applied exactly once
-        # on a transactional provider. See ADR-0017.
         ("idempotent", False),
         ("suppress_checks", ()),
     ]
@@ -116,6 +93,10 @@ _T = TypeVar("_T", bound=OptionsMixin)
 
 
 def projector_factory(element_cls: type[_T], domain: Any, **opts: Any) -> type[_T]:
+    """Build a projector class from ``element_cls`` and the decorator options.
+
+    A stream category without ``::`` gets the domain's prefix.
+    """
     element_cls = _derive_element_class(element_cls, BaseProjector, **opts)
 
     if not element_cls.meta_.projector_for:
@@ -123,7 +104,6 @@ def projector_factory(element_cls: type[_T], domain: Any, **opts: Any) -> type[_
             f"Projector `{element_cls.__name__}` needs to be associated with a Projection"
         )
 
-    # Throw error if neither aggregates nor stream categories are specified
     if not (element_cls.meta_.aggregates or element_cls.meta_.stream_categories):
         raise IncorrectUsageError(
             f"Projector `{element_cls.__name__}` needs to be associated with at least one Aggregate or Stream Category"
@@ -142,5 +122,4 @@ def projector_factory(element_cls: type[_T], domain: Any, **opts: Any) -> type[_
     return element_cls
 
 
-# `on` is a shortcut for `handle` in the context of projectors
 on = handle

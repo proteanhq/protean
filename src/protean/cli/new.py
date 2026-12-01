@@ -1,3 +1,5 @@
+"""The ``protean new`` command, which creates a Protean project."""
+
 import os
 import shutil
 import subprocess
@@ -16,26 +18,18 @@ console = Console()
 
 
 def run_project_setup(project_directory: str) -> None:
-    """Run post-generation setup for the new project.
+    """Install dependencies, initialize git and install pre-commit hooks in a new project.
 
-    This method handles:
-    - Installing dependencies with uv
-    - Initializing git repository
-    - Installing pre-commit hooks
-    - Setting activation script permissions
-    - Displaying quick start instructions
-
-    Args:
-        project_directory: Path to the newly created project directory
+    On success, makes the activation scripts executable and prints the next
+    steps and quick-start commands. A missing ``uv`` or a failed setup command
+    prints a message and leaves the rest of the setup to the user.
     """
     console.print("\n🚀 Setting up your Protean project...", style="bold green")
 
-    # Change to project directory for setup commands
     original_dir = os.getcwd()
     os.chdir(project_directory)
 
     try:
-        # Find uv executable
         uv_path = shutil.which("uv")
         if not uv_path:
             console.print(
@@ -57,8 +51,8 @@ def run_project_setup(project_directory: str) -> None:
         console.print(f"\n⚠️  Setup encountered an error: {e}", style="bold red")
         console.print("You can complete the setup manually.", style="yellow")
     finally:
-        # Return to original directory for now
-        # (can't change parent shell's directory from subprocess)
+        # A process cannot change its parent shell's directory, so the printed
+        # next steps tell the user to ``cd`` into the project.
         os.chdir(original_dir)
 
 
@@ -90,7 +84,6 @@ def _install_pre_commit() -> None:
         else os.path.join(".venv", "Scripts", "pre-commit")
     )
     if os.path.exists(pre_commit_path):
-        # Run pre-commit install with the venv environment
         subprocess.run([pre_commit_path, "install"], check=True)
     else:
         console.print(
@@ -101,13 +94,12 @@ def _install_pre_commit() -> None:
 def _activation_command() -> str:
     """Return the command that activates ``.venv`` for this OS and ``SHELL``."""
     shell = os.environ.get("SHELL", "").lower()
-    if os.name == "nt":  # Windows
+    if os.name == "nt":
         return ".venv\\Scripts\\activate"
     if "fish" in shell:
         return "source .venv/bin/activate.fish"
     if "csh" in shell or "tcsh" in shell:
         return "source .venv/bin/activate.csh"
-    # Default to bash/zsh
     return "source .venv/bin/activate"
 
 
@@ -129,9 +121,8 @@ def _print_quick_start() -> None:
     shell. Prints the heading and the "This will:" lines even when the template
     has no scripts.
     """
-    # The activation scripts are created by the template in scripts/ folder
-    # Make sure they have the right permissions
-    # Since we're already in the project directory, use relative paths
+    # The paths are relative because ``run_project_setup`` has changed into
+    # the project directory.
     activate_sh = "scripts/activate.sh"
     activate_bat = "scripts/activate.bat"
     activate_fish = "scripts/activate.fish"
@@ -141,10 +132,8 @@ def _print_quick_start() -> None:
     if os.path.exists(activate_fish):
         os.chmod(activate_fish, 0o755)
 
-    # Detect user's shell
     shell = os.environ.get("SHELL", "")
 
-    # Show quick start based on OS and shell
     console.print("\n💡 Quick Start:", style="cyan bold")
     if os.name == "nt" and os.path.exists(activate_bat):
         console.print(f"  {activate_bat}", style="bold green")
@@ -170,11 +159,9 @@ def _run_from_model(
 
     Creates the project with the example slice off, writes the model's slice into
     it, runs ``verify`` in-process, and prints the verdict. It does not run
-    ``uv sync``, ``git init``, or pre-commit.
-
-    Args:
-        log_already_configured: True when the CLI's logging options already set
-            up logging, so it is kept as configured.
+    ``uv sync``, ``git init``, or pre-commit. ``log_already_configured`` is
+    True when the CLI's logging options have set up logging. That setup then
+    stays in place.
 
     Returns:
         The code the ``new`` command exits with:
@@ -190,11 +177,10 @@ def _run_from_model(
         - the verify code otherwise: 0 on pass, its failure code on fail.
 
     Raises:
-        typer.Exit: The ``[scaffold]`` extra is not installed.
+        typer.Exit: When the ``[scaffold]`` extra is not installed.
     """
-    # Local imports keep ``protean --help`` from pulling the parser, the slice
-    # generator, and the IR stack in on every CLI start (the same reason
-    # ``verify`` and ``check`` import their heavy machinery lazily).
+    # Local imports keep ``protean --help`` from loading the parser, the slice
+    # generator and the IR stack on every CLI start.
     from protean.cli.result import route_logs_to_stderr  # noqa: PLC0415
     from protean.cli.verify import (  # noqa: PLC0415
         _render_check_detail,
@@ -216,10 +202,9 @@ def _run_from_model(
         generate_slice_plan,
     )
 
-    # 1. Read and parse the model before anything is written, so a missing or
-    #    unreadable file or a model the grammar rejects aborts here, so no
-    #    directory is left behind. A non-UTF-8 file raises ``UnicodeDecodeError``,
-    #    which is a ``ValueError`` (not an ``OSError``), so catch it too.
+    # The model is read and parsed before anything is written. A bad file then
+    # leaves no directory behind. A non-UTF-8 file raises ``UnicodeDecodeError``,
+    # a ``ValueError`` subclass, so the handler names it beside ``OSError``.
     try:
         model_text = Path(model_file).read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as exc:
@@ -228,16 +213,15 @@ def _run_from_model(
     try:
         fragment_mapping = parse_model(model_text)
     except ModelParseError as exc:
-        # ``ModelParseError`` stringifies as "line N: <message>", so this carries
-        # the line number the violation is reported at.
+        # ``ModelParseError`` reads as "line N: <message>", so the error carries
+        # the line number.
         typer.echo(f"Error: {exc}")
         return 2
 
-    # 2. Create the project with the example slice off, so the generated slice's
-    #    paths are clear, so ``apply_plan`` (create-only) does not hit a target
-    #    that already exists. ``create_project`` validates the name, the output
-    #    folder, and the target up front and raises before writing anything, so a
-    #    caught failure here leaves no directory behind.
+    # ``apply_plan`` only creates files. With the example slice off, none of
+    # its targets exist yet. ``create_project`` checks the name, the output
+    # folder and the target before it writes anything. A caught failure
+    # therefore leaves no directory behind.
     try:
         create_project(
             project_name,
@@ -254,12 +238,10 @@ def _run_from_model(
 
     project_directory = os.path.join(output_folder, project_name)
 
-    # 3-6. Promote the parsed model to a slice and write it into the new project.
-    #    The parser is looser than the generator (it does not cross-check a
-    #    command's or event's fields against the aggregate), so a model that
-    #    parses can still be rejected here. The plan does not add rollback, so
-    #    surface a one-line error and say the directory was left in place, rather
-    #    than crashing with a traceback.
+    # The parser does not check a command's or event's fields against the
+    # aggregate. The generator does, and can reject a model that parses.
+    # Nothing rolls the project back, so the error says the directory was left
+    # in place.
     try:
         fragment = SliceFragment.from_mapping(fragment_mapping)
         package, domain_var = _resolve_project(project_directory)
@@ -270,14 +252,12 @@ def _run_from_model(
         typer.echo(f"The project directory {project_directory!r} was left in place.")
         return 1
 
-    # 7. Verify the new project in-process and report the verdict. ``run_verify``
-    #    imports the generated package by its dotted name, so a package that has
-    #    the same name as a module this process already imported (a project named
-    #    ``protean``, ``json``, ``typer``) resolves to the cached module instead
-    #    of the new code, and the verdict would describe that module rather than
-    #    the project just built. Say so instead of reporting a wrong verdict. A
-    #    fresh process does not help for a name the CLI itself imports, so the
-    #    way out is a different project name.
+    # ``run_verify`` imports the generated package by its dotted name. When the
+    # package name matches a module this process already imported, such as
+    # ``protean``, ``json`` or ``typer``, Python returns the cached module. The
+    # verdict would then describe that module. For a name the CLI itself
+    # imports, a fresh process has the same clash. The user has to pick a
+    # different project name.
     if package in sys.modules:
         typer.echo(
             f"Error: the project package {package!r} has the same name as a module "
@@ -287,18 +267,14 @@ def _run_from_model(
         typer.echo(f"The project directory {project_directory!r} was left in place.")
         return 1
 
-    # ``run_verify`` returns the result instead of exiting, so map its code to
-    # this command's exit. Route logs to stderr first: ``run_verify`` imports the
-    # generated domain, whose import-time logs would otherwise land on stdout.
-    # Skip that when the CLI's --log-config/--log-level/--log-format callback
-    # already configured logging, so that configuration is not discarded.
+    # ``run_verify`` imports the generated domain. This call sends logs to
+    # stderr first, so the domain's import-time logs stay off stdout.
     route_logs_to_stderr(log_already_configured=log_already_configured)
     domain_path = os.path.join(project_directory, "src", package, "domain.py")
-    # ``derive_domain`` gives ``PROTEAN_DOMAIN`` precedence over the path it is
-    # handed, so a value left in the environment would have verify initialize an
-    # unrelated domain and report a verdict about the wrong project. Drop it for
-    # the call (the tests stage inherits this environment, so the project's own
-    # pytest run is covered too) and put it back afterwards.
+    # ``derive_domain`` uses ``PROTEAN_DOMAIN`` when it is set and ignores the
+    # path it gets. A value left in the environment would make verify report
+    # on an unrelated domain. The tests stage inherits this environment, so
+    # the project's own pytest run is covered too.
     previous_protean_domain = os.environ.pop("PROTEAN_DOMAIN", None)
     try:
         # A freshly built project is verified under the test environment,
@@ -312,16 +288,15 @@ def _run_from_model(
 
     verdict = "PASS" if result.exit_code == 0 else "FAIL"
     console.print(f"\n  Protean verify: [bold]{verdict}[/bold]")
-    # A usage or init failure carries its reason on ``error_line`` and leaves the
-    # stage detail below empty, so print it first — otherwise a failed build
-    # reports only "FAIL" and "init fail".
+    # A usage or init failure carries its reason on ``error_line`` and leaves
+    # the stage detail empty. Without this line, a failed build would report
+    # only "FAIL" and "init fail".
     if result.error_line:
         console.print(f"    [red]{escape(result.error_line)}[/red]")
     for stage, info in result.stages.items():
         console.print(f"    {stage:<7} {info['status']}")
-    # On a failure, print the check diagnostics and the pytest tail, the same
-    # detail ``protean verify`` shows, so the user can act on the failure instead
-    # of seeing only "FAIL".
+    # A failure prints the check diagnostics and the pytest tail, the same
+    # detail ``protean verify`` shows.
     if result.exit_code != 0:
         _render_check_detail(result.stages.get("check", {}))
         if result.stages.get("tests", {}).get("status") == "fail":
@@ -351,15 +326,18 @@ def new(
         ),
     ] = None,
 ) -> None:
-    # ``--from-model`` is its own pipeline (parse, create, generate, apply,
-    # verify). It composes the callable cores and skips post-generation setup, so
-    # it does not use the flags below (``--data``, ``--dry-run``, ``--skip-setup``).
-    # It does honour ``--force``, threading it into ``create_project`` so an
-    # existing target can be overwritten the same way a plain ``new`` does.
+    """Create a Protean project from the project template.
+
+    Unless --skip-setup is given, the command then installs dependencies with
+    uv, initializes git and installs the pre-commit hooks.
+
+    With --from-model, builds the project from a text event-model file and
+    runs protean verify on it. That path skips the setup and ignores --data,
+    --dry-run and --skip-setup. It honours --force.
+    """
     if from_model is not None:
-        # Thread the CLI callback's "logging is already configured" flag through,
-        # so ``--log-config``/``--log-level``/``--log-format`` survive the
-        # stderr-routing call this path makes before it imports the new domain.
+        # The flag keeps a logging setup from ``--log-config``, ``--log-level``
+        # or ``--log-format`` in place when this path routes logs to stderr.
         parent_obj = ctx.obj or {}
         raise typer.Exit(
             code=_run_from_model(
@@ -374,18 +352,14 @@ def new(
     if data is None:
         data = []
 
-    # Parse the CLI's ``-d key=value`` strings into the plain dict the core
-    # takes. The core injects ``project_name`` itself.
+    # ``create_project`` adds ``project_name`` to the data itself.
     data_dict = {}
     for value in data:
         k, v = value.split("=", 1)
         data_dict[k] = v
 
-    # The core owns the file-producing work (name validation, target resolution,
-    # --force clear, copier render, manifest, AGENTS.md) and imports copier as
-    # its first statement. Translate an absent [scaffold] extra into an install
-    # hint here; the core raises before it clears any directory, so a lean
-    # install never wipes an existing target.
+    # ``create_project`` imports copier first. Without the ``[scaffold]``
+    # extra, it raises ``ImportError`` before it clears any directory.
     try:
         planned = create_project(
             project_name,
@@ -398,14 +372,11 @@ def new(
     except ImportError as exc:
         abort_for_missing_dependency("scaffold", "'protean new'", exc)
 
-    # Under --dry-run nothing was written; echo the files that would be created
-    # so the user still sees the plan.
     if dry_run:
         for path in planned:
             typer.echo(path)
         return
 
-    # Run post-generation setup unless skipped.
     project_directory = os.path.join(output_folder, project_name)
     if not skip_setup:
         run_project_setup(project_directory)

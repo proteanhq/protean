@@ -1,48 +1,4 @@
-"""Command Handler module for processing domain commands.
-
-This module provides the base class for command handlers, which are responsible
-for processing domain commands and coordinating state changes. Command handlers
-can be configured with subscription settings to control how they consume messages.
-
-Example:
-    Basic command handler associated with an aggregate::
-
-        @domain.command_handler(part_of=Order)
-        class OrderCommandHandler(BaseCommandHandler):
-            @handle(PlaceOrder)
-            def handle_place_order(self, command: PlaceOrder) -> None:
-                # Handle the command
-                pass
-
-    Command handler with subscription configuration::
-
-        from protean.server.subscription.profiles import (
-            SubscriptionProfile,
-            SubscriptionType,
-        )
-
-        @domain.command_handler(
-            part_of=Order,
-            subscription_profile=SubscriptionProfile.PRODUCTION,
-        )
-        class OrderCommandHandler(BaseCommandHandler):
-            @handle(PlaceOrder)
-            def handle_place_order(self, command: PlaceOrder) -> None:
-                pass
-
-    Custom subscription configuration overrides::
-
-        @domain.command_handler(
-            part_of=Order,
-            subscription_profile=SubscriptionProfile.PRODUCTION,
-            subscription_config={
-                "messages_per_tick": 50,
-                "max_retries": 5,
-            },
-        )
-        class CustomOrderCommandHandler(BaseCommandHandler):
-            pass
-"""
+"""The command handler base class and the factory that registers a command handler."""
 
 from typing import Any, ClassVar, Self, TypeVar
 
@@ -55,12 +11,11 @@ from protean.utils.mixins import HandlerMixin
 
 
 class BaseCommandHandler(Element, HandlerMixin, OptionsMixin):
-    """Base class for command handlers. A command handler receives the commands
-    for one aggregate and changes the aggregate's state.
+    """Base class for command handlers, which process the commands for one aggregate.
 
-    Each method marked ``@handle(SomeCommand)`` processes one command class.
-    Subscription options control how the server reads the handler's commands.
-    The Command Handlers guide covers usage.
+    Each method marked ``@handle(SomeCommand)`` processes one command class and
+    changes the aggregate's state. Subscription options control how the server
+    reads the handler's commands.
 
     **Meta Options**
 
@@ -68,7 +23,11 @@ class BaseCommandHandler(Element, HandlerMixin, OptionsMixin):
     |--------|------|-------------|
     | ``part_of`` | ``type`` | The aggregate this handler is associated with. Required. |
     | ``stream_category`` | ``str`` | Read-only. Derived from the associated aggregate's stream category. |
-    | ``sequential_by`` | ``str`` | Name of a command attribute. Commands with the same value for it are processed one at a time, in order. |
+    | ``timeout`` | seconds or ``timedelta`` | Default validity window for commands routed to this handler. Overrides the domain-level ``command_default_timeout``. A deadline or timeout passed to ``domain.process()`` overrides it. Default ``None``, no window. |
+    | ``retries`` | ``int`` | Maximum retry attempts on a transient exception. Overrides the domain-level ``server.transient_retry`` config. Default ``None``, which uses that config. |
+    | ``backoff`` | ``str`` | Delay strategy between retries: ``"exponential"``, ``"linear"`` or ``"fixed"``. |
+    | ``retry_exceptions`` | ``list`` | Exception classes or dotted paths treated as transient, in place of the default set. |
+    | ``sequential_by`` | ``str`` | Name of a direct attribute on every command the handler handles. Commands with the same value for it are processed one at a time, in order. Registration checks that each command has the attribute, that the stream category has one key, and that the broker supports it. Default ``None``, no partitioning. |
     | ``subscription_type`` | ``SubscriptionType`` or ``str`` | The subscription type (STREAM or EVENT_STORE), as the enum member or its name. |
     | ``subscription_profile`` | ``SubscriptionProfile`` or ``str`` | A built-in profile (PRODUCTION, FAST, BATCH, DEBUG, PROJECTION) as the enum member or its name, or a custom profile name from ``[server.profiles]``. |
     | ``subscription_config`` | ``dict`` | Custom configuration overrides that take precedence over profile defaults. |
@@ -99,35 +58,16 @@ class BaseCommandHandler(Element, HandlerMixin, OptionsMixin):
     element_type = DomainObjects.COMMAND_HANDLER
 
     _default_options: ClassVar[list[tuple[str, Any]]] = [
-        # ``part_of`` is only consulted by ``_set_defaults`` when unset on the
-        # class, at which point it resolves to ``None`` (mirrors the derivation
-        # ``getattr(cls.meta_, "part_of", None)``). A concrete value, when
-        # supplied, is already on ``meta_`` and takes precedence.
         ("part_of", None),
-        ("stream_category", None),  # Will be set by command_handler_factory
-        # Default validity window for commands routed to this handler, in
-        # seconds (or a timedelta). Overrides the domain-level
-        # ``command_default_timeout``; overridden by an explicit
-        # deadline/timeout on ``domain.process()``. ``None`` = no default.
+        ("stream_category", None),
         ("timeout", None),
-        # Transient-failure retry policy. ``retries`` (int) sets the max
-        # retry attempts on transient exceptions and overrides the
-        # domain-level ``server.transient_retry`` config; ``None`` defers to
-        # it. ``backoff`` selects the delay strategy ("exponential" |
-        # "linear" | "fixed"). ``retry_exceptions`` overrides which
-        # exception types are treated as transient (classes or dotted paths).
         ("retries", None),
         ("backoff", None),
         ("retry_exceptions", None),
-        # Partition-per-key sequential processing (ADR-0028). When set, its
-        # value is the name of a direct attribute on every command this handler
-        # handles. Validated at registration (field existence, one key per
-        # category, broker capability). ``None`` disables partitioning.
         ("sequential_by", None),
-        # Subscription configuration options
-        ("subscription_type", None),  # SubscriptionType or its name; None = default
-        ("subscription_profile", None),  # SubscriptionProfile or name; None = default
-        ("subscription_config", {}),  # Dict of custom config overrides
+        ("subscription_type", None),
+        ("subscription_profile", None),
+        ("subscription_config", {}),
         ("suppress_checks", ()),
     ]
 
@@ -142,13 +82,11 @@ _T = TypeVar("_T", bound=OptionsMixin)
 
 
 def derive_command_stream_category(aggregate_cls: Any) -> str:
-    """Derive a command handler's stream category from its aggregate.
+    """Return the command stream category of ``aggregate_cls``, ``<stream category>:command``.
 
-    Command handlers subscribe to the aggregate's command stream, named
-    ``<aggregate stream category>:command``. This is the single source of
-    truth for that convention; it is applied eagerly by
-    ``command_handler_factory`` for class references and by the
-    ``ElementResolver`` once a string ``part_of`` reference is resolved.
+    ``command_handler_factory`` applies it to a class ``part_of`` at
+    registration, and ``ElementResolver`` applies it once it resolves a string
+    ``part_of``.
     """
     return f"{aggregate_cls.meta_.stream_category}:command"
 
@@ -156,6 +94,7 @@ def derive_command_stream_category(aggregate_cls: Any) -> str:
 def command_handler_factory(
     element_cls: type[_T], domain: Any, **opts: Any
 ) -> type[_T]:
+    """Build a command handler class from ``element_cls`` and the decorator options."""
     element_cls = _derive_element_class(element_cls, BaseCommandHandler, **opts)
 
     if not (element_cls.meta_.part_of):
@@ -165,10 +104,9 @@ def command_handler_factory(
 
     _check_part_of_kind(element_cls)
 
-    # Always derive stream_category from the aggregate - cannot be overridden.
-    # When ``part_of`` is a string reference, the aggregate is not yet
-    # resolved; the ElementResolver derives stream_category once the
-    # reference is resolved.
+    # ``stream_category`` always comes from the aggregate, over any value
+    # passed. For a string ``part_of``, ``ElementResolver`` sets it once it
+    # resolves the aggregate.
     if not isinstance(element_cls.meta_.part_of, str):
         element_cls.meta_.stream_category = derive_command_stream_category(
             element_cls.meta_.part_of

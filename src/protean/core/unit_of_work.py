@@ -1,3 +1,5 @@
+"""The Unit of Work and the steps of its commit."""
+
 import logging
 from collections import defaultdict
 from collections.abc import Callable, Iterator
@@ -36,11 +38,10 @@ if TYPE_CHECKING:
 
 
 class _UoWStack(Protocol):
-    """Typed view of the context stack methods this module relies on.
+    """Typed view of the context stack methods this module calls.
 
-    ``protean.utils.globals`` now supplies a stdlib ``contextvars``-backed
-    stack, but this protocol keeps the call sites in this module precisely
-    typed without leaking the implementation type.
+    It types the call sites without exposing the ``contextvars``-backed stack
+    class of ``protean.utils.globals``.
     """
 
     @property
@@ -51,19 +52,17 @@ class _UoWStack(Protocol):
     def pop(self) -> "UnitOfWork | None": ...
 
 
-# Typed handle onto the process-wide UnitOfWork context stack.
 _uow_stack = cast(_UoWStack, _uow_context_stack)
 
 
 def run_after_commit(callback: Callable[[], None]) -> None:
     """Run ``callback`` once the active transaction's writes are durable.
 
-    With no UnitOfWork active, the callback runs now. Otherwise it waits for the
-    outermost UnitOfWork (a nested one is never on the stack) to commit, and is
-    dropped if that transaction rolls back. A callback registered while a
-    UnitOfWork is active that raises an ``Exception`` is logged and does not
-    fail the commit. With no UnitOfWork
-    active, its exception propagates to the caller.
+    With no UnitOfWork active, the callback runs at once, and its exception
+    propagates to the caller. Otherwise it waits for the outermost UnitOfWork
+    (a nested one is never on the stack) to commit, and is dropped if that
+    transaction rolls back. A waiting callback that raises an ``Exception`` is
+    logged and does not fail the commit.
     """
     outermost = _uow_stack.top
     if outermost is None:
@@ -78,7 +77,7 @@ logger = logging.getLogger(__name__)
 class UnitOfWork:
     """Transaction boundary for persistence operations.
 
-    One UnitOfWork is one database transaction (see ADR-0027). Use it as a
+    One UnitOfWork is one database transaction (ADR-0027). Use it as a
     context manager. The changes made inside the block commit together when the
     block ends, and roll back together when it raises::
 
@@ -88,38 +87,38 @@ class UnitOfWork:
             order.confirm()
             repo.add(order)
 
-    Command handlers and the ``@use_case`` decorator wrap their execution in a
-    UnitOfWork automatically, so explicit usage is typically only needed in
-    application services or scripts.
+    Command handlers and the ``@use_case`` decorator run inside a UnitOfWork
+    of their own, so an explicit one usually appears only in application
+    services and scripts.
 
     A UnitOfWork started while another is active on the same context joins the
     outermost one. Every write, read and event goes to the outermost
     UnitOfWork, and only that one commits or rolls back. A rollback in a nested
-    UnitOfWork rolls back the whole transaction. There are no savepoints, and
-    an inner UnitOfWork cannot commit on its own. If the outermost UnitOfWork
-    then tries to commit, it rolls back and raises: the exception that failed
+    UnitOfWork rolls back the whole transaction. There are no savepoints. An
+    inner UnitOfWork cannot commit on its own. A commit of the outermost
+    UnitOfWork then rolls back and raises. It raises the exception that failed
     the nested UnitOfWork, or ``TransactionError`` when the nested one called
     ``rollback()`` without an exception. To coordinate several aggregates, use
-    domain events. Events reach the outbox in the same commit,
-    so they are delivered only when the transaction commits (see ADR-0015).
+    domain events. Events reach the outbox in the same commit. The outbox
+    delivers them only after the transaction commits (ADR-0015).
 
     Within one transaction, a second read of an aggregate returns the instance
     already loaded. On commit, the events raised on aggregates saved through
     ``add()`` are written to the outbox and dispatched to brokers and the event
     store. Events raised on an aggregate that was only read are not persisted.
 
-    In a domain with ``command_processing = "sync"``, a command processed with
-    ``domain.process(command, asynchronous=True)`` inside the block is stored
-    at once and handled after the block commits, in its own UnitOfWork. A
-    ``sql`` event store that shares the ``default`` database stores it at the
-    commit instead, so a rollback discards it. The deferred commands run in
-    the order they were processed, after the sync event handlers of this
-    commit. When this UnitOfWork commits inside a sync
-    event handler, its events wait for the dispatch already running, so its
-    deferred commands run before their handlers. A command that a sync event
-    handler defers belongs to the handler's own UnitOfWork, so it runs before
-    the deferred commands of the UnitOfWork that raised the event. A rollback
-    means they never run.
+    In a domain with ``command_processing = "sync"``,
+    ``domain.process(command, asynchronous=True)`` inside the block stores the
+    command at once. The command is handled after the block commits, in its
+    own UnitOfWork. A ``sql`` event store that shares the ``default`` database
+    stores it at the commit instead. A rollback then discards it. The deferred
+    commands run in the order they were processed, after the sync event
+    handlers of this commit. When this UnitOfWork commits inside a sync event
+    handler, its events wait for the dispatch already running. Its deferred
+    commands then run before the handlers of those events. A command that a
+    sync event handler defers belongs to the handler's own UnitOfWork. It runs
+    before the deferred commands of the UnitOfWork that raised the event. A
+    rollback means they never run.
     """
 
     def __init__(self) -> None:
@@ -145,12 +144,12 @@ class UnitOfWork:
         # transaction writes to once another domain's context is pushed.
         self._started_in: Domain | None = None
 
-        # A UnitOfWork started while another is already active on this context is
-        # a participant in the outer transaction (see ``start``). ``_nested`` marks
-        # it; ``_rollback_only`` is set on the outermost UoW when a participant
-        # rolls back, dooming the whole transaction. ``_rollback_cause`` keeps the
-        # first exception that failed a participant, so the outermost commit can
-        # raise it instead of the caller losing it.
+        # ``_nested`` marks a UnitOfWork started while another is active on this
+        # context. Such a UnitOfWork joins the outer transaction (see
+        # ``start``). A nested rollback sets ``_rollback_only`` on the outermost
+        # UnitOfWork, and the whole transaction then rolls back.
+        # ``_rollback_cause`` keeps the first exception that failed a nested
+        # UnitOfWork. The outermost commit raises it for the caller.
         self._nested = False
         self._rollback_only = False
         self._rollback_cause: BaseException | None = None
@@ -186,10 +185,10 @@ class UnitOfWork:
 
     @property
     def in_progress(self) -> bool:
+        """Whether this UnitOfWork has started and not yet committed or rolled back."""
         return self._in_progress
 
     def __enter__(self) -> Self:
-        # Initiate a new session as part of self
         self.start()
         return self
 
@@ -199,7 +198,7 @@ class UnitOfWork:
         exc_val: BaseException | None,
         exc_tb: TracebackType | None,
     ) -> bool | None:
-        if exc_type is not None:  # something blew up inside the block
+        if exc_type is not None:
             # An explicit commit or rollback inside the block may have ended the
             # transaction already. A second rollback would raise
             # InvalidOperationError and hide the exception in flight. A
@@ -211,18 +210,18 @@ class UnitOfWork:
                     if outermost is not None and outermost._rollback_cause is None:
                         outermost._rollback_cause = exc_val
                 self.rollback()
-            return False  # re-raise the original exception
+            return False
 
         try:
-            self.commit()  # happy path
-        except Exception:  # a failed commit rolls back, then re-raises
+            self.commit()
+        except Exception:
             # A doomed commit has already rolled back. A second rollback would
             # raise InvalidOperationError and hide the real error.
             if self._in_progress:
                 self.rollback()
             raise
         finally:
-            self._reset()  # close sessions, clear state
+            self._reset()
 
         return None
 
@@ -236,8 +235,6 @@ class UnitOfWork:
     def _tracked_instance(
         self, aggregate_cls: "type[BaseAggregate]", identifier: Any
     ) -> "BaseAggregate | None":
-        """The instance of ``aggregate_cls`` with ``identifier`` already
-        tracked in this transaction, if there is one."""
         provider_map = self._identity_map.get(aggregate_cls.meta_.database, {})
         return provider_map.get((aggregate_cls, identifier))
 
@@ -249,15 +246,14 @@ class UnitOfWork:
             self._saved.add((provider_name, *key))
 
     def _items_to_commit(self) -> list[tuple[str, Any]]:
-        """The instances whose events this transaction commits, each with the
-        name of its provider.
+        """Return the instances whose events this transaction commits, with their providers.
 
         An aggregate counts only once ``add()`` has saved it in this
-        transaction, so a read alone does not persist what was raised on it.
-        A state-based aggregate's field changes are saved only through
-        ``add()``, so saving its events without it would store an event
-        without the change it records. An event-sourced aggregate's events
-        are its state, and ``add()`` is where its fact event is raised.
+        transaction. A read alone does not persist the events raised on it.
+        ``add()`` alone saves a state-based aggregate's field changes. Saving
+        its events without ``add()`` would store an event without the change
+        it records. An event-sourced aggregate's events are its state.
+        ``add()`` raises its fact event.
         """
         return [
             (provider_name, item)
@@ -267,7 +263,6 @@ class UnitOfWork:
         ]
 
     def _gather_events(self) -> defaultdict[str, list[Any]]:
-        """Gather all events from the instances tracked in this transaction"""
         all_events: defaultdict[str, list[Any]] = defaultdict(list)
         for provider, item in self._items_to_commit():
             if item._events:
@@ -275,13 +270,10 @@ class UnitOfWork:
         return all_events
 
     def _clear_events_from_items(self) -> None:
-        """Clear events from the instances tracked in this transaction"""
         for _, item in self._items_to_commit():
             item._events = []
 
     def _state_based_items(self) -> list[tuple[str, Any]]:
-        """Aggregates saved in this transaction whose versions the DAO
-        manages, each with the name of its provider."""
         return [
             (provider_name, item)
             for provider_name, identity_map in self._identity_map.items()
@@ -290,9 +282,11 @@ class UnitOfWork:
         ]
 
     def _advance_next_versions(self, provider_name: str) -> None:
-        """Move each aggregate saved through ``provider_name`` past the version
-        just committed, so a later save of the same instance writes a new
-        version and its events get new ids, as they would after a reload."""
+        """Move each aggregate saved through ``provider_name`` past the committed version.
+
+        A later save of the same instance then writes a new version, and its
+        events get new ids, as they would after a reload.
+        """
         for item_provider, item in self._state_based_items():
             if item_provider == provider_name:
                 item._next_version = item._version + 1
@@ -330,12 +324,10 @@ class UnitOfWork:
         outermost UnitOfWork, and this one's ``commit`` and ``rollback`` defer
         to it.
         """
-        # Recompute nesting on every start: a UnitOfWork instance can be reused, so
-        # a stale ``_nested``/``_rollback_only``/``_rollback_cause`` from a prior
-        # use must not leak into this one. (A UoW previously used as nested, then
-        # reused as the outermost, would otherwise keep ``_nested=True`` and no-op
-        # its commit, silently losing the transaction and leaving itself on the
-        # context stack.)
+        # A UnitOfWork can be reused. Every start sets these flags again.
+        # Without the reset, a UnitOfWork used as nested and then reused as the
+        # outermost would keep ``_nested=True``. Its commit would then drop the
+        # transaction, and the UnitOfWork would stay on the context stack.
         self._nested = _uow_stack.top is not None
         self._rollback_only = False
         self._rollback_cause = None
@@ -348,7 +340,6 @@ class UnitOfWork:
         self._transaction = object()
         self._started_in = _quiet_find_domain()
 
-        # Log transaction capability warnings for each configured provider
         for provider_name, provider in self.domain.databases.items():
             if DatabaseCapabilities.TRANSACTIONS not in provider.capabilities:
                 if DatabaseCapabilities.SIMULATED_TRANSACTIONS in provider.capabilities:
@@ -375,7 +366,6 @@ class UnitOfWork:
         """Commit all changes, persist outbox messages, and dispatch events.
 
         Raises:
-            InvalidOperationError: If the UnitOfWork is not in progress.
             ExpectedVersionError: On optimistic concurrency conflict.
             TransactionError: If the underlying database commit fails, or if a
                 nested UnitOfWork called ``rollback()`` without an exception.
@@ -385,23 +375,19 @@ class UnitOfWork:
             BaseException: The exception that failed a nested UnitOfWork, when
                 one did. The transaction is rolled back first.
         """
-        # Raise error if there the Unit Of Work is not active
         logger.debug("uow.committing", extra={"uow_id": id(self)})
         if not self._in_progress:
             raise InvalidOperationError("UnitOfWork is not in progress")
 
         if self._nested:
-            # A participant in an outer UnitOfWork: the outermost UoW owns the real
-            # commit, so there is nothing to commit or dispatch here. Reset our own
-            # state (it is empty, since a nested UoW routes everything to the
-            # outermost) for symmetry with the non-nested path and safe reuse.
+            # The outermost UnitOfWork commits for a nested one. A nested
+            # UnitOfWork holds no state, and the reset keeps its reuse safe.
             self._reset()
             return
 
         if self._rollback_only:
-            # A nested participant rolled back, dooming the whole transaction. Roll
-            # back instead of committing; nothing is persisted or dispatched.
-            # Read the cause first: ``rollback()`` clears it.
+            # A nested UnitOfWork rolled back. Nothing is persisted or
+            # dispatched. ``rollback()`` clears the cause, so it is read first.
             cause = self._rollback_cause
             self.rollback()
             if cause is not None:
@@ -418,7 +404,6 @@ class UnitOfWork:
             record_exception=False,
             set_status_on_exception=False,
         ) as span:
-            # Propagate correlation and causation IDs from the message being processed
             msg = g.get("message_in_context")
             if msg is not None and hasattr(msg, "metadata") and msg.metadata:
                 domain_meta = getattr(msg.metadata, "domain", None)
@@ -459,28 +444,23 @@ class UnitOfWork:
                 logger.exception("uow.after_commit_callback_failed")
 
     def _do_commit(self, span: Any) -> None:
-        """Internal commit logic wrapped by the ``protean.uow.commit`` span."""
-        # Gather all events from identity map using helper method
         all_events = self._gather_events()
 
         _record_events_raised(all_events)
 
-        # Compute event count for span attribute
         total_events = sum(len(events) for events in all_events.values())
         span.set_attribute("protean.uow.event_count", total_events)
 
         _warn_multiple_aggregate_types(self)
 
-        # Build the outbox rows for this transaction. They are built here, and
-        # their pre-persist hooks (timestamp stamping) run here, so a raising
-        # hook fails the commit before anything is appended.
-        # The rows are saved after the event-store append below.
+        # Building the rows runs their pre-persist hooks, which stamp
+        # timestamps. A raising hook then fails the commit before anything is
+        # appended. The rows are saved after the event-store append below.
         outbox_rows = _build_outbox_rows(self, all_events)
 
-        # Record final session count after all lazy sessions have been initialised
+        # Building the outbox rows can open sessions, so the count comes after.
         span.set_attribute("protean.uow.session_count", len(self._sessions))
 
-        # Process each provider session separately
         try:
             # Append events to the event store FIRST, while this UnitOfWork is
             # still the active context. An event store that writes outside this
@@ -517,7 +497,6 @@ class UnitOfWork:
 
             self._run_post_commit_work(span, all_events)
 
-            # Clear events from items in identity map
             self._clear_events_from_items()
 
             _record_commit_success(self, total_events)
@@ -529,22 +508,19 @@ class UnitOfWork:
             # it a second time.
             raise
         except ExpectedVersionError as exc:
-            # An adapter may detect an optimistic-concurrency conflict on this
-            # commit's own write and raise ExpectedVersionError itself. The
-            # in-memory provider does this in its compare-and-set commit, and
-            # the memory, Message DB and sql event stores on a wrong expected
-            # version. That is a concurrency conflict, not a generic
-            # transaction failure, so propagate it unchanged for the
-            # version-retry machinery. ``SADatabase.flush`` and ``commit``
-            # translate SQLAlchemy's version conflict to it the same way.
-            # Without this, the generic handler would wrap it in
-            # TransactionError.
+            # Some adapters raise ExpectedVersionError on this commit's own
+            # write. The in-memory provider raises it in its compare-and-set
+            # commit. The memory, Message DB and sql event stores raise it on a
+            # wrong expected version. ``SADatabase.flush`` and
+            # ``SADatabase.commit`` translate SQLAlchemy's version conflict to
+            # it. This clause passes it unchanged to the version retry. The
+            # generic handler below would wrap it in TransactionError.
             logger.exception("uow.commit_failed")
             set_span_error(span, exc)
             raise
         except ConfigurationError as exc:
-            # Configuration errors can be raised if events are misconfigured
-            #   We just re-raise it for the client to handle.
+            # A misconfigured event raises ConfigurationError, which reaches
+            # the caller unwrapped.
             set_span_error(span, exc)
             raise
         except Exception as exc:
@@ -557,14 +533,15 @@ class UnitOfWork:
     def _run_post_commit_work(
         self, span: Any, all_events: defaultdict[str, list[Any]]
     ) -> None:
-        """Run the after-commit callbacks, publish to brokers, dispatch events
-        under sync event processing, then run the deferred commands.
+        """Run the work that follows a durable commit.
+
+        The after-commit callbacks run first, then the broker publishing, the
+        event dispatch under sync event processing, and the deferred commands.
 
         Raises:
             TransactionError: If an event handler or a deferred command failed.
-            Exception: The failure of a publish, unchanged, when every
-                deferred command then ran without failing. The events are not
-                dispatched.
+            Exception: A publish failure, unchanged, when no deferred command
+                failed. The events are not dispatched.
         """
         self._run_after_commit()
         try:
@@ -583,34 +560,30 @@ class UnitOfWork:
         self._run_post_commit_handlers(span, all_events)
 
     def _publish_messages(self) -> None:
-        """Dispatch this commit's messages to their designated broker."""
         for stream, message, broker_name in self._messages_to_dispatch:
             if broker_name and broker_name in self.domain.brokers:
                 self.domain.brokers[broker_name].publish(stream, message)
             else:
-                # No specific broker designated; publish to default
                 self.domain.brokers["default"].publish(stream, message)
 
     def _run_post_commit_handlers(
         self, span: Any, all_events: defaultdict[str, list[Any]]
     ) -> None:
-        """Dispatch this commit's events under sync event processing, then run
-        the deferred commands.
+        """Dispatch events under sync event processing, then run the deferred commands.
 
         Raises:
-            TransactionError: If an event handler or a deferred command failed,
-                with that failure (or an ``ExceptionGroup`` of several) as its
-                cause. The rest still ran.
+            TransactionError: When an event handler or a deferred command
+                fails. Its cause is the failure, or an ``ExceptionGroup`` of
+                several. The rest still run.
         """
         failures: list[Exception] = []
 
-        # Consume all events produced in this session — breadth-first.
-        # Events are enqueued and drained (not dispatched re-entrantly) so
-        # that each handler's UnitOfWork, including a process manager's
-        # transition, commits fully before the next handler runs. A nested
-        # commit (a handler that raises further events) enqueues onto the
-        # same chain-scoped queue; only the outermost drain runs it. See
-        # ADR-0016.
+        # Events are dispatched breadth-first from a queue, never re-entrantly.
+        # Each handler's UnitOfWork, including a process manager's transition,
+        # then commits fully before the next handler runs. A handler that
+        # raises more events commits a nested UnitOfWork, which adds them to
+        # the same chain-scoped queue. Only the outermost dispatch loop runs
+        # them (ADR-0016).
         if current_domain.config["event_processing"] == Processing.SYNC.value:
             try:
                 dispatch_events_sync(
@@ -624,8 +597,7 @@ class UnitOfWork:
         self._raise_post_commit_failures(span, all_events, failures)
 
     def _run_deferred_commands(self) -> list[Exception]:
-        """Run every deferred command once, in the order deferred, and return
-        the failures."""
+        """Run every deferred command once, in order, and return the failures."""
         # Take the list first, so a second ``commit()`` after a failed one does
         # not run a command again.
         commands, self._deferred_commands = self._deferred_commands, []
@@ -698,20 +670,18 @@ class UnitOfWork:
         )
 
     def _reset(self) -> None:
-        # Remove all scoped sessions — this calls close() on the underlying
-        # session (releasing connections back to the pool) AND discards the
-        # session from the scoped registry, preventing stale session reuse.
+        # ``remove()`` closes a scoped session and drops it from the registry.
+        # The close returns its connection to the pool. The drop keeps a later
+        # call from reusing the session.
         for session in self._sessions.values():
-            # ``remove()`` is an optional part of the session contract: scoped
-            # registries (SQLAlchemy) expose it to discard the session, plain
-            # sessions only expose ``close()``.
+            # Only a scoped session, such as SQLAlchemy's, has ``remove()``. A
+            # plain session has only ``close()``.
             remove = getattr(session, "remove", None)
             if remove is not None:
                 remove()
             else:
                 session.close()
 
-        # Reset all state
         self._sessions = {}
         self._messages_to_dispatch = []
         self._identity_map = defaultdict(dict)
@@ -723,22 +693,16 @@ class UnitOfWork:
         self._in_progress = False
 
     def rollback(self) -> None:
-        """Roll back all changes and close sessions.
-
-        Raises:
-            InvalidOperationError: If the UnitOfWork is not in progress.
-        """
-        # Raise error if the Unit Of Work is not active
+        """Roll back all changes and close sessions."""
         if not self._in_progress:
             raise InvalidOperationError("UnitOfWork is not in progress")
 
         if self._nested:
-            # A participant cannot roll back only its own work (there are no
-            # savepoints), so it dooms the whole transaction: mark the outermost
-            # UoW rollback-only. The real session rollback happens when that
-            # outermost UoW exits (its commit sees the flag, or an exception
-            # propagating out of the block drives its rollback directly). Reset our
-            # own (empty) state for symmetry with the non-nested path.
+            # With no savepoints, a nested UnitOfWork cannot roll back only its
+            # own work. It marks the outermost UnitOfWork rollback-only instead.
+            # The outermost UnitOfWork rolls the sessions back when it exits.
+            # Its commit sees the flag, or an exception leaving its block calls
+            # its rollback.
             outermost = _uow_stack.top
             if outermost is not None:
                 outermost._rollback_only = True
@@ -751,9 +715,9 @@ class UnitOfWork:
         if has_domain_context():
             g._access_log_uow_outcome = "rolled_back"
 
-        # Exit from Unit of Work. Guarded on identity so a double-pop (when the
-        # relational commit failed after _do_commit already popped this UoW)
-        # cannot pop a parent UnitOfWork off the stack.
+        # ``_commit_sessions`` pops this UnitOfWork before the relational
+        # commit. If that commit fails, the identity check keeps this second
+        # pop from removing a parent UnitOfWork.
         if _uow_stack.top is self:
             _uow_stack.pop()
 
@@ -768,7 +732,7 @@ class UnitOfWork:
                 self.domain.databases[provider_name].rollback(session)
 
             logger.debug("uow.rollback_successful")
-        except Exception:  # a failed rollback still resets the UoW; logged
+        except Exception:
             logger.exception("uow.rollback_failed")
 
         self._reset()
@@ -789,7 +753,7 @@ class UnitOfWork:
     def get_session(
         self, provider_name: str, *, domain: "Domain | None" = None
     ) -> "SessionProtocol":
-        """Get session for provider, initializing one if it doesn't exist.
+        """Return the session for ``provider_name``, opening one on first use.
 
         A new session comes from ``domain``'s provider, or from the active
         domain's when ``domain`` is None.
@@ -847,6 +811,11 @@ class UnitOfWork:
     def register_message(
         self, stream: str, message: dict[str, Any], broker_name: str | None = None
     ) -> None:
+        """Queue ``message`` for publishing on ``stream`` after the commit.
+
+        The message goes to the ``broker_name`` broker, or to ``default`` when
+        ``broker_name`` is None or names no broker of the domain.
+        """
         self._messages_to_dispatch.append((stream, message, broker_name))
 
 
@@ -866,9 +835,8 @@ def _record_events_raised(all_events: defaultdict[str, list[Any]]) -> None:
 
 def _warn_multiple_aggregate_types(uow: UnitOfWork) -> None:
     """Log a warning when more than one aggregate class raised events in ``uow``."""
-    # DDD prescribes one aggregate per transaction; modifying multiple
-    # aggregates is a design smell (consider using domain events for
-    # cross-aggregate coordination instead).
+    # In DDD, a transaction changes one aggregate. Domain events carry
+    # changes to other aggregates.
     aggregate_classes_with_events: set[type] = set()
     for _, item in uow._items_to_commit():
         if item._events:
@@ -906,8 +874,8 @@ def _build_outbox_rows(
         backfill_suffix_from_config,
     )
 
-    # Read the processing priority from the current context.
-    # This is set by domain.process() or by a processing_priority() context manager.
+    # ``domain.process()`` or a ``processing_priority()`` block sets the
+    # priority of the current context.
     priority = current_priority()
 
     if not uow.domain.has_outbox:
@@ -932,10 +900,9 @@ def _build_outbox_rows(
         backfill_suffix=backfill_suffix_from_config(uow.domain.config),
     )
 
-    # Iterate over providers that have events (not over sessions) because
-    # event-sourced aggregates are added to the identity map without
-    # opening a database session — their state lives in the event store,
-    # not in a relational table.
+    # The loop runs over providers with events, because an event-sourced
+    # aggregate joins the identity map without opening a session. The event
+    # store holds its state.
     outbox_rows: list[tuple[OutboxRepository, Outbox]] = []
     # ``_gather_events`` adds a provider only when it has events.
     for provider_name, events in all_events.items():
@@ -950,19 +917,18 @@ def _provider_outbox_rows(
     settings: _OutboxSettings,
 ) -> list[tuple["OutboxRepository", "Outbox"]]:
     """Build the outbox rows for one provider's events, in event order."""
-    # Ensure a database session exists for this provider.
-    # For event-sourced aggregates no DAO call was made during
-    # persistence, so the session may not have been created yet.
+    # An event-sourced aggregate makes no DAO call, so its provider may have
+    # no session yet.
     if provider_name not in uow._sessions:
         uow._initialize_session(provider_name)
 
     outbox_repo = uow.domain._get_outbox_repo(provider_name)
 
-    # Each event's position within this provider's part of the
-    # commit, written to ``sequence_number`` so rows of equal
-    # priority and equal ``created_at`` still claim in event order.
-    # Each provider has its own outbox table, so the count starts
-    # at 0 per provider; an event's external rows share its number.
+    # ``sequence_number`` holds each event's position in this provider's part
+    # of the commit. Rows with equal priority and equal ``created_at`` then
+    # claim in event order. Each provider has its own outbox table, so the
+    # count starts at 0 per provider. An event's rows for external brokers
+    # share its number.
     rows: list[tuple[OutboxRepository, Outbox]] = []
     for sequence_number, event in enumerate(events):
         for outbox_message in _outbox_rows_for_event(
@@ -976,15 +942,14 @@ def _provider_outbox_rows(
 def _outbox_rows_for_event(
     uow: UnitOfWork, event: Any, sequence_number: int, settings: _OutboxSettings
 ) -> Iterator["Outbox"]:
-    """Yield the internal outbox row for ``event``, then one row per external
-    broker when the event is published.
+    """Yield the internal outbox row for ``event``, then one per external broker.
 
-    Every row carries the same message, trace and partition fields. Each
-    row has its own ``id`` and ``created_at``, and its own ``target_broker``.
+    Only a published event gets external rows. Every row carries the same
+    message, trace and partition fields. Each row has its own ``id`` and
+    ``created_at``, and its own ``target_broker``.
     """
     from protean.utils.outbox import Outbox  # noqa: PLC0415
 
-    # Extract trace context for outbox denormalized fields
     correlation_id = None
     causation_id = None
     stream_category = None
@@ -993,18 +958,16 @@ def _outbox_rows_for_event(
         causation_id = event._metadata.domain.causation_id
         stream_category = event._metadata.domain.stream_category
 
-    # Partition key for per-key sequential routing (ADR-0028).
-    # Extracted and validated here, synchronously in the caller's
-    # transaction: a bad value fails the caller's operation now
-    # and never enters the outbox (decision 3). Non-partitioned
-    # categories leave it None.
+    # The engine routes events by partition key for per-key sequential
+    # processing. The key is validated here, in the caller's transaction, so a
+    # bad value fails the caller's operation and never enters the outbox
+    # (ADR-0028). A category without partitioning leaves it None.
     partition_key = uow._extract_partition_key(
         event, settings.partition_keys, settings.backfill_suffix
     )
 
-    # Internal outbox row (always created). External outbox rows for
-    # published events, one per external broker: each row is processed
-    # independently by its own OutboxProcessor instance.
+    # A published event also gets a row for each external broker. A separate
+    # OutboxProcessor processes each of those rows.
     target_brokers = [settings.internal_broker]
     if settings.external_brokers and getattr(event.__class__.meta_, "published", False):
         target_brokers.extend(settings.external_brokers)
@@ -1078,16 +1041,15 @@ def _commit_sessions(uow: UnitOfWork) -> None:
     for provider_name in uow._identity_map.keys() - uow._sessions.keys():
         uow._advance_next_versions(provider_name)
 
-    # Commit the relational session (aggregate state + outbox rows).
-    # Advance versions as each provider commits: if a later provider
-    # fails, the rollback must not rewind aggregates whose write is
-    # already durable.
+    # Versions advance as each provider commits. When a later provider fails,
+    # the rollback does not rewind the aggregates whose write is already
+    # durable.
     #
-    # ``default`` commits first. A sql event store that shares it enlists it
-    # last, at the pre-commit append, and its events must be durable before
-    # another provider's rows, as an event store that writes outside the
-    # transaction makes them. Reconciliation rebuilds outbox rows from
-    # events, never events from rows.
+    # ``default`` commits first. A sql event store that shares ``default``
+    # enlists it last, at the pre-commit append. Its events must still be
+    # durable before the rows of other providers, as they are with an event
+    # store that writes outside the transaction. Reconciliation rebuilds
+    # outbox rows from events, and never events from rows.
     ordered = sorted(uow._sessions.items(), key=lambda item: item[0] != "default")
     for provider_name, session in ordered:
         uow.domain.databases[provider_name].commit(session)
@@ -1100,7 +1062,6 @@ def _record_commit_success(uow: UnitOfWork, total_events: int) -> None:
     """Record the commit metrics and the access log outcome of a committed ``uow``."""
     from protean.domain.context import has_domain_context  # noqa: PLC0415
 
-    # Record OTel metrics for successful commit
     metrics = get_domain_metrics(uow.domain)
     metrics.uow_commits.add(1)
     metrics.uow_events_per_commit.record(total_events)

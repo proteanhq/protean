@@ -1,3 +1,5 @@
+"""The subscriber base class and the factory that registers a subscriber."""
+
 import logging
 from abc import abstractmethod
 from collections.abc import Mapping
@@ -13,12 +15,12 @@ logger = logging.getLogger(__name__)
 
 
 class BaseSubscriber(Element, OptionsMixin):
-    """Base class for subscribers that consume messages from external message
-    brokers and act as an anti-corruption layer at the domain boundary.
+    """Base class for subscribers, which consume messages from an external broker.
 
-    Subscribers listen to named broker streams, receive raw ``dict`` payloads
-    (not typed domain events), and translate external data into domain
-    operations. Implement the ``__call__`` method to process incoming messages.
+    A subscriber is an anti-corruption layer at the domain boundary. It listens
+    to a named broker stream and receives raw ``dict`` payloads instead of typed
+    domain events. A subclass implements ``__call__`` to translate each payload
+    into domain operations.
 
     **Meta Options**
 
@@ -42,8 +44,9 @@ class BaseSubscriber(Element, OptionsMixin):
         ("broker", "default"),
         ("stream", None),
         ("suppress_checks", ()),
-        # Consume-side idempotency: the marker is written to ``database`` in
-        # the same UnitOfWork as the subscriber's writes. See ADR-0017.
+        # With ``idempotent`` set, Protean writes the delivery marker to
+        # ``database`` in the same unit of work as the subscriber's writes
+        # (ADR-0017).
         ("idempotent", False),
         ("database", "default"),
     ]
@@ -52,24 +55,22 @@ class BaseSubscriber(Element, OptionsMixin):
 
     @abstractmethod
     def __call__(self, payload: dict[str, Any]) -> None:
-        """Placeholder method for receiving notifications on event"""
+        """Translate one payload from the broker stream into domain operations."""
 
     @classmethod
     def handle_error(cls, exc: Exception, message: dict[str, Any]) -> None:
-        """Handle an exception raised while the engine processed a broker message.
+        """Run custom error handling after a broker message fails to process.
 
-        Override it to add custom error handling, such as logging more detail
-        or cleaning up. The engine logs the failure, calls this method, and
-        then moves on to the next message. The default does nothing. An
-        exception raised here is logged and not propagated, so it does not
-        stop the engine.
+        The engine logs the failure, calls this method, and then moves on to
+        the next message. The default does nothing. Override it to log more
+        detail or to clean up. The engine logs an exception raised here and
+        does not propagate it, so it does not stop the engine.
 
         Args:
-            exc: The exception raised by the subscriber's ``__call__``, or
-                the ``InsufficientDataError`` raised before the call when the
-                subscriber is idempotent and the payload's id is unusable.
-            message: The message payload being processed when the exception
-                occurred.
+            exc: The exception raised by ``__call__``. For an idempotent
+                subscriber, it can also be the ``InsufficientDataError`` raised
+                before the call when the payload's id is unusable.
+            message: The payload being processed when the exception occurred.
         """
 
 
@@ -77,6 +78,7 @@ _T = TypeVar("_T", bound=OptionsMixin)
 
 
 def subscriber_factory(element_cls: type[_T], domain: Any, **opts: Any) -> type[_T]:
+    """Build a subscriber class from ``element_cls`` and the decorator options."""
     element_cls = _derive_element_class(element_cls, BaseSubscriber, **opts)
 
     if not element_cls.meta_.stream:

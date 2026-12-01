@@ -1,3 +1,5 @@
+"""The repository base class and the factory that registers a repository."""
+
 import logging
 from collections.abc import Iterator, Mapping
 from functools import lru_cache
@@ -40,14 +42,17 @@ class BaseRepository(Element, OptionsMixin):
     """Base class for repositories, which load and persist aggregates.
 
     ``add()``, ``get()`` and ``get_or_none()`` persist and load an aggregate
-    together with its child entities, and take part in the active Unit of
+    together with its child entities. They take part in the active Unit of
     Work. A custom repository adds domain-named query methods built on
     ``query``, ``find()``, ``find_by()`` and ``exists()``. A method that
     overrides ``add()`` or ``get()`` should call the parent method first.
 
     A user-defined repository can only be ``part_of`` an aggregate.
-    Repositories have no delete or remove method; see the Repositories concept
-    page for the reason.
+    Repositories have no delete or remove method.
+
+    Args:
+        domain: The domain the repository belongs to.
+        provider: The database provider that stores the aggregate.
     """
 
     element_type = DomainObjects.REPOSITORY
@@ -62,7 +67,6 @@ class BaseRepository(Element, OptionsMixin):
 
     @override
     def __new__(cls, *args: Any, **kwargs: Any) -> Self:
-        # Prevent instantiation of `BaseRepository itself`
         if cls is BaseRepository:
             raise NotSupportedError("BaseRepository cannot be instantiated")
         return super().__new__(cls)
@@ -74,10 +78,10 @@ class BaseRepository(Element, OptionsMixin):
     @property
     @lru_cache
     def _database_model(self) -> type[DatabaseModelPort]:
-        """Retrieve Database Model class connected to Entity"""
-        # Look up custom models registered for this entity, keyed by database type.
-        # Prefer a model targeting this provider's database type; fall back to a
-        # generic model (database_type=None) if no type-specific one exists.
+        """Return the database model class for ``part_of`` on this provider."""
+        # A model registered for the provider's database type takes precedence
+        # over a generic model. A generic model is registered under
+        # ``database_type=None``.
         entity_models = self._domain._database_models.get(
             _fully_qualified_name(self.meta_.part_of), {}
         )
@@ -92,27 +96,26 @@ class BaseRepository(Element, OptionsMixin):
     def _dao(self) -> DAO:
         """Return the Data Access Object for this repository's aggregate.
 
-        Internal. Application code should use ``query``, ``find_by()``,
-        ``find()`` and ``exists()``. Direct use is for infrastructure work such
-        as hard deletion and test teardown.
+        Application code uses ``query``, ``find_by()``, ``find()`` and
+        ``exists()``. Infrastructure work such as hard deletion and test
+        teardown uses the DAO directly.
         """
-        # Fixate on Model class at the domain level because an explicit model may have been registered
+        # The domain-level model keeps an explicitly registered database model
+        # in use.
         adapter = self._provider.dao_for(self.meta_.part_of, self._database_model)
         return DAO(self._domain, self._provider, adapter)
 
     def _delete_in_batches(self, criteria: Q, batch_size: int) -> int:
-        """Delete all rows matching ``criteria`` in bounded batches of ``batch_size``.
+        """Delete rows matching ``criteria`` in batches and return the total deleted.
 
-        Loops `DAO.delete_top` until a batch deletes fewer than
-        ``batch_size`` rows (the matched set is drained), returning the total
-        deleted. When called outside a Unit of Work each batch commits before
-        the next begins, so a large backlog is cleared without one long-held
-        lock or an oversized transaction. Shared by the outbox and consume-side
-        idempotency cleanup paths.
+        Outside a Unit of Work, each batch commits before the next begins. A
+        large backlog then clears without one long-held lock or one large
+        transaction. The outbox and the consume-side idempotency
+        cleanup use it.
         """
-        # Guard the loop invariant: ``delete_top(limit<=0)`` returns 0, and
-        # ``0 < batch_size`` is False for a non-positive batch_size, so the loop
-        # would never terminate. A user-facing ``--batch-size`` reaches here.
+        # ``delete_top`` returns 0 for a limit below 1, and ``0 < batch_size``
+        # is then False, so the loop would never end. The user sets
+        # ``batch_size`` through the ``--batch-size`` option.
         if batch_size < 1:
             raise ValueError("batch_size must be at least 1")
 
@@ -126,9 +129,9 @@ class BaseRepository(Element, OptionsMixin):
 
     @property
     def query(self) -> "QuerySet":
-        """Return a QuerySet for fluent filtering on the aggregate's data store.
+        """Return a ``QuerySet`` that filters the aggregate's data store.
 
-        Use this inside custom repository methods instead of ``self._dao.query``::
+        Custom repository methods use it in place of ``self._dao.query``::
 
             @domain.repository(part_of=Person)
             class PersonRepository:
@@ -138,10 +141,11 @@ class BaseRepository(Element, OptionsMixin):
         return self._dao.query
 
     def find_by(self, **kwargs: Any) -> Any:
-        """Find a single aggregate matching the given criteria.
+        """Return the one aggregate that matches the keyword criteria.
 
-        Raises ``ObjectNotFoundError`` if no match is found.
-        Raises ``TooManyObjectsError`` if multiple matches are found.
+        Raises:
+            ObjectNotFoundError: When no aggregate matches.
+            TooManyObjectsError: When more than one aggregate matches.
 
         Example::
 
@@ -155,11 +159,10 @@ class BaseRepository(Element, OptionsMixin):
         return item
 
     def find(self, criteria: Q) -> "ResultSet":
-        """Find all aggregates matching a Q criteria expression.
+        """Return a ``ResultSet`` of the aggregates that match ``criteria``.
 
-        Returns a `ResultSet` containing
-        the matching aggregates. Accepts composable ``Q`` objects, making
-        it easy to build reusable, domain-named query functions::
+        ``Q`` objects compose, so a domain-named function can return a
+        reusable criteria expression::
 
             from protean.utils.query import Q
 
@@ -172,12 +175,10 @@ class BaseRepository(Element, OptionsMixin):
         return self.query.filter(criteria).all()
 
     def exists(self, criteria: Q) -> bool:
-        """Check if any aggregate matches the given Q criteria.
+        """Return whether any aggregate matches ``criteria``.
 
-        Returns ``True`` when at least one aggregate satisfies the
-        criteria, ``False`` otherwise. It runs the same query as ``find``
-        and checks how many rows came back, so it reads the matching
-        aggregates rather than asking the database for existence alone::
+        It runs the same query as ``find()`` and counts the returned rows.
+        Every matching aggregate is read from the database::
 
             if repo.exists(Q(email="john@example.com")):
                 raise ValueError("Email already taken")
@@ -194,7 +195,6 @@ class BaseRepository(Element, OptionsMixin):
         Returns:
             The item passed in.
         """
-        # Increment access log repo save counter
         if has_domain_context():
             g._access_log_repo_saves = getattr(g, "_access_log_repo_saves", 0) + 1
 
@@ -210,49 +210,43 @@ class BaseRepository(Element, OptionsMixin):
 
             try:
                 return self._do_add(item)
-            except Exception as exc:  # marks the span as failed, then re-raises
+            except Exception as exc:
                 set_span_error(span, exc)
                 raise
 
     def _do_add(self, item: Any) -> Any:
-        """Internal add logic wrapped by the ``protean.repository.add`` span."""
-        # `add` is typically invoked in handler methods in Command Handlers and Event Handlers, which are
-        #   enclosed in a UoW automatically. Therefore, if there is a UoW in progress, we can assume
-        #   that it is the active session. If not, we will start a new UoW and commit it after the operation
-        #   is complete.
+        # Command and event handlers run inside a Unit of Work, so one in
+        # progress is the active session. A call outside one gets its own Unit
+        # of Work, committed below.
         own_current_uow = None
         if not (current_uow and current_uow.in_progress):
             own_current_uow = UnitOfWork()
             own_current_uow.start()
 
         try:
-            # Persist the aggregate/projection FIRST so that it exists in the data
-            # store before any child entities that hold a foreign-key reference to
-            # it.  This is required for databases that enforce FK constraints
-            # immediately (MSSQL, MySQL/InnoDB, SQLite with PRAGMA foreign_keys).
+            # The root is saved before its child entities, because MSSQL, MySQL
+            # with InnoDB and SQLite with ``PRAGMA foreign_keys`` check a
+            # child's foreign key on insert.
             root_persisted = _save_root(self, item)
 
-            # Now sync child entities (HasMany/HasOne) — the parent row exists, so
-            # child inserts referencing it will satisfy FK constraints.
             if has_association_fields(item):
-                # Under an active UoW the save above is only buffered (no flush),
-                # so force the root row to materialize in the transaction before
-                # child inserts. Without FK metadata on the generated models, the
-                # ORM cannot order parent-before-child at commit-time flush itself.
+                # Under an active Unit of Work the save above is only buffered.
+                # The flush writes the root row before the child inserts. The
+                # generated models carry no foreign-key metadata, so the ORM
+                # cannot order the inserts itself at commit.
                 if root_persisted:
                     self._dao.flush()
                 self._sync_children(item)
 
-            # If we started a UnitOfWork, commit it now
             if own_current_uow:
                 own_current_uow.commit()
         except Exception:
-            # A save/flush here can raise (e.g. ``ExpectedVersionError`` on a
-            # concurrent conflict, now reachable for child-only changes). If we
-            # started the UnitOfWork, roll it back so a standalone ``add`` does
-            # not leave a dangling in-progress UoW (and, on SQLAlchemy, a session
-            # needing rollback) for the next operation. A caller-supplied UoW is
-            # left for the caller's own ``with`` block to unwind.
+            # A save or flush can raise, such as ``ExpectedVersionError`` on a
+            # concurrent conflict, which a change to a child alone can cause.
+            # The rollback keeps a standalone ``add`` from leaving its Unit of
+            # Work in progress for the next operation. On SQLAlchemy, it also
+            # keeps the session from needing a rollback. A caller's Unit of Work is left
+            # for the caller's ``with`` block to unwind.
             if own_current_uow and own_current_uow.in_progress:
                 own_current_uow.rollback()
             raise
@@ -260,36 +254,23 @@ class BaseRepository(Element, OptionsMixin):
         return item
 
     def _persist_child(self, child_cls: type[Any], item: Any) -> None:
-        """Persist a child entity through its repository's DAO.
-
-        This is an internal helper used by ``_sync_children`` to keep the
-        child-persistence plumbing in one place.  Application code should
-        never need to call this directly.
-        """
         self._domain.repository_for(child_cls)._dao.save(item)
 
     def _remove_child(self, child_cls: type[Any], item: Any) -> None:
-        """Delete a child entity through its repository's DAO.
-
-        Internal counterpart to ``_persist_child`` for removals.
-        """
         self._domain.repository_for(child_cls)._dao.delete(item)
 
     def _has_changed_child(self, entity: Any) -> bool:
-        """Return ``True`` if a descendant entity has been directly changed.
+        """Return whether a child entity at any depth was edited directly.
 
-        The aggregate root is the optimistic-concurrency boundary, so a change
-        confined to a child (at any depth) with no change to a root field must
-        still re-save the root to advance its ``_version``. This mirrors the
-        direct-update detection in `_sync_children`: a child whose own
-        attribute was edited carries ``state_.is_changed``, and the recursion
-        walks nested children the same way ``_sync_children`` does. Structural
-        ``add_``/``remove_`` changes to a collection are excluded for two distinct
-        reasons: a freshly *added* child is new, so ``mark_changed`` no-ops and its
-        ``is_changed`` stays ``False``; a *removed* child is no longer in the
-        collection this walks (it lives in the association's temp cache until the
-        sync). Those are handled separately and do not race the way concurrent
-        edits of the same existing data do.
+        The aggregate root carries the version for optimistic concurrency. A
+        change confined to a child still re-saves the root to advance its
+        ``_version``. A child whose own attribute was edited carries
+        ``state_.is_changed``. An ``add_`` or ``remove_`` on a collection does
+        not count. An added child is new, so ``mark_changed`` does nothing and
+        ``is_changed`` stays False. The association's temp cache holds a
+        removed child until the sync, and the walk covers only the collection.
+        The sync writes both, and they do not race the way concurrent edits of
+        the same data do.
         """
         return any(
             child.state_.is_changed or self._has_changed_child(child)
@@ -297,47 +278,35 @@ class BaseRepository(Element, OptionsMixin):
         )
 
     def _sync_children(self, entity: Any) -> None:
-        """Recursively sync child entities to the persistence store.
+        """Write the changes to child entities at every depth.
 
-        Cache clearing is deferred until all DAO operations complete successfully.
-        This ensures that if a mid-sync failure triggers a DB rollback, the in-memory
-        temp_cache remains consistent and a retry of ``repo.add()`` will re-attempt
-        all child operations.
+        The association temp caches are cleared only after every DAO operation
+        succeeds. When a failure mid-sync rolls back the database, the caches
+        still hold the changes, and a retry of ``repo.add()`` writes them all
+        again.
         """
-        # If there are HasMany fields in the aggregate, sync child objects added/removed,
-        #   but not yet persisted to the database.
-        #
-        # The details of in-transit child objects are maintained as part of the `has_many_field` itself
-        #   in a variable called `_temp_cache`
-
-        # Collect cache clear operations to execute after all DAO operations succeed
         cache_clears: list[tuple[Any, str]] = []
 
         for field_name, field in association_fields(entity).items():
             if isinstance(field, HasMany):
                 _sync_has_many(self, entity, field_name, field)
-                # Defer cache clearing until all DAO operations succeed
                 cache_clears.append((entity, field_name))
                 _sync_grandchildren(self, entity, field_name, field)
             else:
                 # ``HasOne`` and ``HasMany`` are the only association fields.
                 assert isinstance(field, HasOne)
                 if _sync_has_one(self, entity, field_name, field):
-                    # Defer cache clearing until all DAO operations succeed
                     cache_clears.append((entity, field_name))
                 _sync_grandchildren(self, entity, field_name, field)
 
-        # Clear all caches atomically after all DAO operations completed successfully
         _clear_caches(cache_clears)
 
     def _prewarm_associations(self, aggregate: Any) -> None:
-        """Eagerly load all association fields into the field cache.
+        """Load every association field of ``aggregate`` into the field cache.
 
-        In DDD, loading an aggregate should return the complete aggregate
-        boundary.  This method triggers the descriptor ``__get__`` on each
-        HasMany / HasOne field, which fetches child entities from the data
-        store and caches them so that subsequent access does not incur an
-        additional database round-trip.
+        Loading an aggregate returns the whole aggregate boundary. Reading each
+        ``HasMany`` and ``HasOne`` descriptor fetches the child entities once
+        and caches them, so a later read makes no database round-trip.
         """
         if not has_association_fields(aggregate):
             return
@@ -345,19 +314,11 @@ class BaseRepository(Element, OptionsMixin):
             getattr(aggregate, field_name)
 
     def get(self, identifier: Any) -> Any:
-        """This is a utility method to fetch data from the persistence store by its key identifier. All child objects,
-        including enclosed entities, are returned as part of this call.
+        """Load the aggregate with ``identifier``, together with its child entities.
 
-        Returns the fetched object.
-
-        All other data filtering capabilities can be implemented by using the
-        ``query`` of the underlying ``DAO`` service.
-
-        Filter methods are typically implemented as domain-contextual queries, like `find_adults()`,
-        `find_residents_of_area(zipcode)`, etc. It is also possible to make use of more complicated,
-        domain-friendly design patterns like the `Specification` pattern.
+        Raises:
+            ObjectNotFoundError: When no aggregate has ``identifier``.
         """
-        # Increment access log repo load counter
         if has_domain_context():
             g._access_log_repo_loads = getattr(g, "_access_log_repo_loads", 0) + 1
 
@@ -375,22 +336,17 @@ class BaseRepository(Element, OptionsMixin):
                 item = self._dao.get(identifier)
                 self._prewarm_associations(item)
                 return item
-            except Exception as exc:  # marks the span as failed, then re-raises
+            except Exception as exc:
                 set_span_error(span, exc)
                 raise
 
     def get_or_none(self, identifier: Any) -> Any | None:
-        """Fetch data from the persistence store by its key identifier, same as `get()`,
-        but return `None` instead of raising `ObjectNotFoundError` when nothing matches.
+        """Load an aggregate as ``get()`` does, and return None when none matches.
 
-        On a hit, the returned object has all child objects, including enclosed entities,
-        pre-warmed exactly as `get()` does. On a miss, this method returns `None` and never
-        raises `ObjectNotFoundError`. Any other error (for example `TooManyObjectsError`, or
-        a provider/connection error) still propagates.
-
-        Use `get()` instead when a missing identifier should be treated as a hard failure.
+        It never raises ``ObjectNotFoundError``. Every other error, such as
+        ``TooManyObjectsError`` or a provider or connection error, propagates.
+        Use ``get()`` when a missing identifier is a failure.
         """
-        # Increment access log repo load counter
         if has_domain_context():
             g._access_log_repo_loads = getattr(g, "_access_log_repo_loads", 0) + 1
 
@@ -410,7 +366,7 @@ class BaseRepository(Element, OptionsMixin):
                 return item
             except ObjectNotFoundError:
                 return None
-            except Exception as exc:  # marks the span as failed, then re-raises
+            except Exception as exc:
                 set_span_error(span, exc)
                 raise
 
@@ -431,10 +387,10 @@ def _save_root(repo: BaseRepository, item: Any) -> bool:
         return True
 
     if item.element_type == DomainObjects.AGGREGATE and item._events:
-        # Aggregate has pending events but no own-field changes (e.g., events
-        # raised by child entities).  We still need to persist the aggregate so
-        # that _version is incremented, and track it in the identity map so that
-        # _gather_events picks up these events on commit.
+        # Events raised by child entities leave the aggregate's own fields
+        # unchanged. The save increments ``_version`` and tracks the aggregate
+        # in the identity map. ``_gather_events`` collects its events from
+        # there on commit.
         repo._dao.save(item)
         return True
 
@@ -448,11 +404,9 @@ def _raise_fact_event(item: Any) -> None:
 
     payload = item.to_dict()
 
-    # Remove internal attributes from the payload, as they are not needed for the Fact Event
     payload.pop("state_", None)
     payload.pop("_version", None)
 
-    # Construct and raise the Fact Event
     fact_event = item._fact_event_cls(**payload)
     item.raise_(fact_event)
 
@@ -482,12 +436,10 @@ def _sync_has_many(
     if cache is None:
         cache = HasManyChanges()
 
-    # First, handle direct updates to underlying child objects
-    #   These are ones whose attributes have been changed directly
-    #   instead of being routed via `add`/`remove`
+    # The cache does not hold a child edited in place, without ``add`` or
+    # ``remove``.
     for item in getattr(entity, field_name):
-        # If the item was changed directly AND added via `add`, then
-        #   we give preference to the object in the cache
+        # A child that ``cache.updated`` also holds is written from the cache.
         if item.state_.is_changed and item not in cache.updated:
             repo._persist_child(child_cls, item)
 
@@ -515,15 +467,11 @@ def _sync_has_one(
     if cache is None:
         cache = HasOneChanges()
 
-    # First, handle direct updates to underlying child objects
-    #   These are ones whose attributes have been changed directly
-    #   instead of being routed via `add`/`remove`
     item = getattr(entity, field_name)
     if item is not None and item.state_.is_changed:
         repo._persist_child(child_cls, item)
         return False
 
-    # Or a new instance has been assigned
     if not cache.change:
         return False
 
@@ -542,10 +490,8 @@ def _sync_has_one_change(
             # The object was replaced, so delete the old record
             repo._remove_child(child_cls, cache.old_value)
         else:
-            # The same object was updated.
-            # Explicitly mark changed: the entity's is_changed flag may
-            # have been cleared (e.g. by a prior save) even though
-            # HasOne.__set__ recorded the mutation in _temp_cache.
+            # A prior save can clear the entity's ``is_changed`` flag after
+            # ``HasOne.__set__`` recorded the change in ``_temp_cache``.
             item.state_.mark_changed()
 
         repo._persist_child(child_cls, item)
@@ -560,14 +506,11 @@ def _sync_grandchildren(
 
     Does nothing when the child class has no association fields.
     """
-    # Recurse AFTER persisting children at this level so that the child
-    # row exists before any grandchild insert that holds an FK to it.
-    # This gives top-down insert ordering: parent → child → grandchild.
     if not has_association_fields(cast("type[Any]", field.to_cls)):
         return
 
-    # Flush this level's child inserts so their rows exist in the
-    # transaction before grandchild inserts reference them.
+    # The flush writes this level's child rows in the transaction before any
+    # grandchild insert refers to them.
     repo._dao.flush()
     if isinstance(field, HasMany):
         for item in getattr(entity, field_name):
@@ -588,15 +531,15 @@ _T = TypeVar("_T")
 
 
 def repository_factory(element_cls: type[_T], domain: Any, **opts: Any) -> type[_T]:
-    # Pop internal flag before passing opts to _derive_element_class,
-    # which validates that all options are known element options.
+    """Build a repository class from ``element_cls`` and the decorator options."""
+    # ``_derive_element_class`` refuses unknown options, so the internal flag
+    # is popped first.
     auto_constructed = opts.pop("_auto_constructed", False)
 
     element_cls = _derive_element_class(element_cls, BaseRepository, **opts)
 
-    # The derived class is always a ``BaseRepository`` subclass at runtime;
-    # narrow the unbound ``type[_T]`` typevar so the injected ``meta_``
-    # class attribute is visible to both type checkers.
+    # The derived class is always a ``BaseRepository`` subclass at runtime.
+    # The cast lets mypy and pyright see ``meta_``.
     repository_cls = cast("type[BaseRepository]", element_cls)
 
     if not repository_cls.meta_.part_of:
@@ -604,12 +547,11 @@ def repository_factory(element_cls: type[_T], domain: Any, **opts: Any) -> type[
             f"Repository `{repository_cls.__name__}` should be associated with an Aggregate"
         )
 
-    # Enforce that user-defined repositories can only be associated with Aggregates.
-    # Auto-constructed repositories (for child entities, projections) are created
-    # internally and bypass this check. When ``part_of`` is a string reference,
-    # the check is deferred: the ElementResolver only resolves it against
-    # registered aggregates, so a non-aggregate target surfaces as an
-    # unresolved reference during validation.
+    # Protean builds the repositories of child entities and projections
+    # itself, so only a user-defined repository must name an aggregate. A
+    # string ``part_of`` skips the check here. The ``ElementResolver`` matches
+    # it only against registered aggregates. Validation then reports a
+    # non-aggregate target as an unresolved reference.
     if (
         not auto_constructed
         and not isinstance(repository_cls.meta_.part_of, str)

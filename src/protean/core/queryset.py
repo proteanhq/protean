@@ -1,4 +1,4 @@
-"""QuerySet Implementation"""
+"""The ``QuerySet`` that builds and runs queries, and the ``ResultSet`` and ``Record`` it returns."""
 
 import copy
 import logging
@@ -29,15 +29,28 @@ class QuerySet:
 
     ``filter()``, ``exclude()``, ``order_by()``, ``limit()``, ``offset()`` and
     ``only()`` each return a new QuerySet and fetch nothing. The query runs
-    when you call ``all()``, which returns a ``ResultSet``, or when you call
-    ``len()``, ``bool()`` or ``list()`` on the QuerySet, iterate over it, or
-    slice it.
+    when you call ``all()``, which returns a ``ResultSet``. It also runs when
+    you call ``len()``, ``bool()`` or ``list()`` on the QuerySet, iterate over
+    it, or slice it.
 
     The QuerySet keeps a non-empty result of its last run, and iterating or
     slicing again reuses it. An empty result is not kept, so the query runs
     again. When the Unit of Work transaction has changed since that run, the
     query runs again. ``all()`` always runs the query again, so
     call it to see changes made since the last run.
+
+    Args:
+        owner_dao: The DAO that runs the query.
+        domain: The domain that registers ``entity_cls``.
+        entity_cls: The aggregate or entity class to query.
+        criteria: The filter conditions. Defaults to no condition.
+        offset: The number of records to skip.
+        limit: The most records to fetch. Defaults to the ``limit`` option of
+            ``entity_cls``.
+        order_by: The attribute names to sort by. A leading ``-`` sorts in
+            descending order.
+        only_fields: The attribute names to fetch. ``None`` fetches full
+            entities.
     """
 
     def __init__(
@@ -47,13 +60,10 @@ class QuerySet:
         entity_cls: type["BaseEntity"],
         criteria: Q | None = None,
         offset: int = 0,
-        limit: int | None = None,  # No limit by default
+        limit: int | None = None,
         order_by: list[str] | str | None = None,
         only_fields: list[str] | None = None,
     ) -> None:
-        """Initialize either with empty preferences (when invoked on an Entity)
-        or carry forward filters and preferences when chained
-        """
         self._owner_dao = owner_dao
         self._domain = domain
         self._entity_cls = entity_cls
@@ -64,19 +74,14 @@ class QuerySet:
         self._refill_cache: Callable[[], ResultSet] | None = None
         self._offset = offset or 0
 
-        # Field selection set via ``only()``. ``None`` means "fetch full
-        # rows and materialize entities"; a list means "fetch only these
-        # attributes and return read-only ``Record`` objects". Stored as
-        # attribute (column) names so adapters can consume it directly.
+        # ``only()`` sets the field selection. ``None`` fetches full rows and
+        # builds entities. A list fetches only those attributes and returns
+        # read-only ``Record`` objects. The list holds attribute (column)
+        # names, so adapters use it as it is.
         self._only_fields: list[str] | None = only_fields
 
-        # If an explicit limit is not provided, use the limit from the entity class
         self._limit = limit or entity_cls.meta_.limit
 
-        # `order_by` could be empty, or a string or a list.
-        #   Initialize empty list if `order_by` is None
-        #   Convert string to list if `order_by` is a String
-        #   Safe-cast list to a list if `order_by` is already a list
         self._order_by: list[str]
         if order_by:
             self._order_by = [order_by] if isinstance(order_by, str) else order_by
@@ -84,9 +89,6 @@ class QuerySet:
             self._order_by = []
 
     def _clone(self) -> Self:
-        """
-        Return a copy of the current QuerySet.
-        """
         clone = self.__class__(
             self._owner_dao,
             self._domain,
@@ -99,88 +101,70 @@ class QuerySet:
         )
         return clone
 
-    #########################
-    # Query support methods #
-    #########################
-
     def _add_q(self, q_object: Q) -> None:
-        """Add a Q-object to the current filter."""
         self._criteria = self._criteria._combine(q_object, q_object.connector)
 
     def filter(self, *args: Any, **kwargs: Any) -> Self:
-        """
-        Return a new QuerySet instance with the args ANDed to the existing
-        set.
-        """
+        """Return a new QuerySet with the given conditions joined to the existing ones by AND."""
         return self._filter_or_exclude(False, *args, **kwargs)
 
     def exclude(self, *args: Any, **kwargs: Any) -> Self:
-        """
-        Return a new QuerySet instance that drops every record matching any
-        of the given conditions.
+        """Return a new QuerySet that drops every record matching any of the given conditions.
 
-        Each keyword and each positional ``Q`` is negated on its own and the
-        results are ANDed to the existing set, so ``exclude(a=1, b=2)`` keeps
+        Each keyword and each positional ``Q`` is negated on its own. The negated
+        conditions join the existing ones by AND. ``exclude(a=1, b=2)`` keeps
         ``NOT a=1 AND NOT b=2``. A positional ``Q`` with several conditions is
-        negated as a whole: ``exclude(Q(a=1, b=2))`` drops only the records
-        that match both. An empty ``Q`` drops nothing.
+        negated as a whole. ``exclude(Q(a=1, b=2))`` drops only the records that
+        match both. An empty ``Q`` drops nothing.
         """
         return self._filter_or_exclude(True, *args, **kwargs)
 
     def _filter_or_exclude(self, negate: bool, *args: Any, **kwargs: Any) -> Self:
         clone = self._clone()
 
-        # Parse kwarg keys and replace field names with referenced_as if present
-        #   This way, the domain and filtering logic will always refer to a field by its field name,
-        #   but the database will use the referenced_as attribute name.
+        # The domain refers to a field by its field name. The database uses its
+        # ``referenced_as`` attribute name. Each key's field name therefore
+        # becomes the attribute name.
         new_kwargs = {}
         for key, value in kwargs.items():
-            # Extract the field name in the composite key (e.g. `name` from `name__contains`)
             extracted_key_name, lookup_name = split_lookup_key(key)
             # Resolve the lookup now so an unknown one fails at filter time.
             self._owner_dao.provider.get_lookup(lookup_name)
 
-            # Get the attribute name of the field
-            # We want to support both field name and attribute name in the query,
-            #   so we look for the key name in both fields and attributes.
-            #
-            # If we don't find it in either, we raise an error.
             field_obj = self._resolve_field(extracted_key_name)
             attr_name = field_obj.attribute_name
             # A field returned from a registered entity always has its
             # ``attribute_name`` populated (set during ``__set_name__``).
             assert attr_name is not None
 
-            # Replace the field name in the composite key with the attribute name
             new_key_name = key.replace(extracted_key_name, attr_name)
-            # Add the new key and value to the new kwargs. A custom field is
-            # stored as whatever its ``as_dict`` returns, so a filter carrying a
-            # live instance is serialized the same way; otherwise the criterion
-            # compares against, or binds to the driver, an object the store never
-            # saw. Plain values (a raw primitive, an ``__isnull`` flag) pass
-            # through untouched, and an ``__in`` list is serialized item by item.
+            # The store holds a custom field as its ``as_dict()`` value. A filter
+            # value that is a live instance goes through the same serialization.
+            # Without it, the criterion would compare an object that the store
+            # never saw, or pass that object to the database driver. A plain
+            # value, such as a raw primitive or an ``__isnull`` flag, passes
+            # through unchanged, and an ``__in`` list is serialized item by item.
             new_kwargs[new_key_name] = serialize_custom_value(field_obj, value)
 
-        # ``exclude(a=1, b=2)`` drops a record that matches either condition,
-        # so it negates each condition. ``~Q(a=1, b=2)`` negates them as a whole.
-        # An empty ``Q`` holds no condition; a negated node would negate it
-        # whole and match no record, so it is left out.
+        # ``exclude(a=1, b=2)`` drops a record that matches either condition.
+        # It therefore negates each condition on its own. ``~Q(a=1, b=2)``
+        # negates them as a whole. A negated empty ``Q`` would match no record,
+        # so the code leaves an empty ``Q`` out.
         conditions = [arg for arg in args if not (isinstance(arg, Q) and not arg)]
         clone._add_q(Q(*conditions, _negated=negate, **new_kwargs))
         return clone
 
     def limit(self, limit: int | None) -> Self:
-        """Limit number of records"""
+        """Return a new QuerySet that fetches at most ``limit`` records, or all with ``None``."""
         clone = self._clone()
 
-        # Assign limit if it is an integer or None
         if isinstance(limit, int) or limit is None:
             clone._limit = limit
 
         return clone
 
     def offset(self, offset: int) -> Self:
-        """Fetch results after `offset` value"""
+        """Return a new QuerySet that skips the first ``offset`` records."""
         clone = self._clone()
 
         if isinstance(offset, int):
@@ -189,21 +173,19 @@ class QuerySet:
         return clone
 
     def order_by(self, order_by: list[str] | str) -> Self:
-        """Update order_by setting for filter set"""
+        """Return a new QuerySet sorted by the given fields after any existing sort fields.
+
+        A leading ``-`` sorts a field in descending order. Field names and
+        attribute names both work.
+        """
         clone = self._clone()
 
         if isinstance(order_by, str):
             order_by = [order_by]
 
-        # Get the attribute name of the field
-        # We want to support both field name and attribute name in the query,
-        #   so we look for the key name in both fields and attributes.
-        #
-        # If we don't find it in either, we raise an error.
         new_order_by = []
 
         for key in order_by:
-            # If the key starts with a minus sign, it is a descending order
             reverse = False
             if key.startswith("-"):
                 reverse = True
@@ -248,7 +230,6 @@ class QuerySet:
         """
         clone = self._clone()
 
-        # No arguments clears the selection (last call wins).
         if not field_names:
             clone._only_fields = None
             return clone
@@ -259,9 +240,8 @@ class QuerySet:
         def _add(name: str) -> None:
             attr_name = self._resolve_attribute_name(name)
 
-            # Only persisted attributes (real columns) can be projected.
-            # Associations and other non-persisted fields have no column to
-            # fetch and would make the selection meaningless.
+            # An association or another non-persisted field has no column to
+            # fetch.
             if attr_name not in entity_attributes:
                 raise NotSupportedError(
                     f"`.only()` cannot project '{name}' on "
@@ -274,8 +254,8 @@ class QuerySet:
         # The identifier is always included so every Record is addressable.
         id_field_obj = id_field(self._entity_cls)
         if id_field_obj is not None:
-            # A registered identity field always has its ``field_name`` populated
-            # (set during ``__set_name__``); ``None`` only occurs on an unbound Field.
+            # A registered identity field gets its ``field_name`` from
+            # ``__set_name__``. Only an unbound field has ``None``.
             assert id_field_obj.field_name is not None
             _add(id_field_obj.field_name)
 
@@ -286,12 +266,10 @@ class QuerySet:
         return clone
 
     def _resolve_field(self, name: str) -> Any:
-        """Resolve a field or attribute name to the field object behind it.
+        """Return the field object for a field name or an attribute name.
 
-        Accepts both field names and attribute names, mirroring the lookup used
-        by ``filter`` and ``order_by``.
-
-        :raises KeyError: if ``name`` is neither a field nor an attribute.
+        Raises:
+            KeyError: ``name`` is neither a field nor an attribute.
         """
         entity_fields = fields(self._entity_cls)
         if name in entity_fields:
@@ -307,24 +285,24 @@ class QuerySet:
         )
 
     def _resolve_attribute_name(self, name: str) -> str:
-        """Resolve a field or attribute name to its persisted attribute name.
+        """Return the persisted attribute name for a field name or an attribute name.
 
-        :raises KeyError: if ``name`` is neither a field nor an attribute.
+        Raises:
+            KeyError: ``name`` is neither a field nor an attribute.
         """
         attr_name: str | None = self._resolve_field(name).attribute_name
 
-        # A field returned from a registered entity's ``fields()``/``attributes()``
-        # always has its ``attribute_name`` populated (set during ``__set_name__``);
-        # it is only ``None`` on an unbound Field instance, which cannot occur here.
+        # Every field from a registered entity's ``fields()`` or
+        # ``attributes()`` gets its ``attribute_name`` from ``__set_name__``.
+        # Only an unbound field has ``None``. This code never receives one.
         assert attr_name is not None
         return attr_name
 
     def _reject_if_projected(self, action: str) -> None:
-        """Guard mutating operations against a projected query.
+        """Raise ``NotSupportedError`` when the QuerySet has an ``only()`` selection.
 
-        Projections yield read-only ``Record`` objects rather than entities, so a
-        mutation has nothing valid to act on. Raise rather than silently
-        operating on the wrong type.
+        A selection yields read-only ``Record`` objects, so a mutation has no
+        entity to act on.
         """
         if self._only_fields is not None:
             raise NotSupportedError(
@@ -334,23 +312,15 @@ class QuerySet:
             )
 
     def all(self, with_total: bool = True) -> "ResultSet":
-        """Primary method to fetch data based on filters
+        """Run the query and return the matching records.
 
-        Also trigged when the QuerySet is evaluated by calling one of the following methods:
-            * len()
-            * bool()
-            * list()
-            * Iteration
-            * Slicing
-
-        When ``with_total`` is ``False`` the adapter may skip any expensive
-        total-count computation (e.g. SQL's separate ``COUNT`` query); use this
-        when only ``ResultSet.items`` is needed and ``ResultSet.total`` can be
-        disregarded.
+        Args:
+            with_total: ``False`` lets the adapter skip the total count, such as
+                the separate SQL ``COUNT`` query. When only ``ResultSet.items``
+                is needed, pass ``False``.
         """
         logger.debug(f"Query `{self.__class__.__name__}` objects with filters {self}")
 
-        # Destroy any cached results
         self._result_cache = None
 
         results = self._owner_dao.fetch(
@@ -365,11 +335,10 @@ class QuerySet:
         return results
 
     def count(self) -> int:
-        """Return the count of records matching the current criteria.
+        """Return the number of records that match the criteria.
 
-        Issues a single ``SELECT COUNT(*)`` (or adapter equivalent) without
-        projecting columns or materializing entities. Ignores ``offset``,
-        ``limit``, and ``order_by`` since they do not affect the row count.
+        The adapter runs one ``SELECT COUNT(*)`` or its equivalent and builds no
+        entities. ``offset``, ``limit`` and ``order_by`` do not apply.
         """
         return self._owner_dao.count(self._criteria)
 
@@ -414,10 +383,10 @@ class QuerySet:
     def raw(self, query: Any, data: Any = None) -> "ResultSet":
         """Run a raw query on the database and return the matching entities.
 
-        The query goes to the database as it is, unchecked. Any error from the
+        Protean sends the query to the database without checking it. Any error from the
         adapter or the database is raised unchanged. The bundled adapters
-        ignore ``data``; use the provider's ``raw()`` to bind values to
-        placeholders.
+        ignore ``data``. To bind values to placeholders, use the provider's
+        ``raw()``.
 
         ``order_by``, ``offset``, ``limit`` and any ``only()`` selection do not
         apply. The result always holds full entities, never ``Record``
@@ -439,16 +408,19 @@ class QuerySet:
         return results
 
     def delete(self) -> int:
-        """Deletes matching objects from the Repository
+        """Delete every matching object from the repository.
 
-        Does not throw error if no objects are matched.
+        No match raises no error.
 
-        Returns the number of objects matched (which may not be equal to the number of objects
-            deleted if objects rows already have the new value).
+        Returns:
+            The number of objects matched (which may not be equal to the number
+            of objects deleted if objects rows already have the new value).
+
+        Raises:
+            NotSupportedError: The QuerySet has an ``only()`` selection.
         """
         self._reject_if_projected("delete")
 
-        # Fetch Model class and connected repository from Domain
         deleted_item_count = 0
 
         items = self.all()
@@ -459,12 +431,7 @@ class QuerySet:
 
         return deleted_item_count
 
-    ###############################
-    # Python Magic method support #
-    ###############################
-
     def _active_uow(self) -> "UnitOfWork | None":
-        """The Unit of Work this QuerySet's DAO reads through, if any."""
         return None if self._owner_dao.is_standalone else _find_uow()
 
     def _cache(self, results: "ResultSet", refill: Callable[[], "ResultSet"]) -> None:
@@ -503,52 +470,42 @@ class QuerySet:
         return copy.deepcopy(active_data, memo)
 
     def __iter__(self) -> Any:
-        """Return results on iteration"""
         return iter(self._data)
 
     def __len__(self) -> int:
-        """Return length of results"""
         return self._data.total
 
     def __bool__(self) -> bool:
-        """Return True if query results have items"""
         return bool(self._data)
 
     @override
     def __repr__(self) -> str:
-        """Support friendly print of query criteria"""
         return f"<{self.__class__.__name__}: entity: {self._entity_cls}, criteria: {self._criteria.deconstruct()}, offset: {self._offset}, limit: {self._limit}, order_by: {self._order_by}>"
 
     def __getitem__(self, k: Any) -> Any:
-        """Support slicing of results"""
         return self._data.items[k]
 
     def __contains__(self, k: Any) -> bool:
-        """Support `in` operations"""
         return k.id in [item.id for item in self._data.items]
-
-    #########################
-    # Result properties #
-    #########################
 
     @property
     def total(self) -> int:
-        """Return the total number of records"""
+        """Return the number of records that match, before ``offset`` and ``limit`` apply."""
         return self._data.total
 
     @property
     def items(self) -> list[Any]:
-        """Return result values"""
+        """Return the fetched records."""
         return self._data.items
 
     @property
     def first(self) -> Any | None:
-        """Return the first result"""
+        """Return the first fetched record, or ``None`` when there is none."""
         return self._data.first
 
     @property
     def last(self) -> Any | None:
-        """Return the last result"""
+        """Return the last fetched record, or ``None`` when there is none."""
         return self._data.last
 
     @property
@@ -563,27 +520,27 @@ class QuerySet:
 
     @property
     def page(self) -> int:
-        """Return the current page number"""
+        """Return the current page number, counted from 1."""
         return self._data.page
 
     @property
     def page_size(self) -> int | None:
-        """Return the page size"""
+        """Return the most records per page, or ``None`` when there is no limit."""
         return self._data.page_size
 
     @property
     def total_pages(self) -> int:
-        """Return the total number of pages"""
+        """Return the number of pages: 0 when nothing matches, and 1 when there is no limit."""
         return self._data.total_pages
 
 
 class ReadOnlyQuerySet(QuerySet):
-    """A QuerySet that blocks all mutation operations.
+    """A QuerySet that refuses every mutation.
 
-    Used by ``domain.view_for().query`` to enforce CQRS read-only access
-    on projections. All read operations (filter, exclude, order_by,
-    limit, offset, all, raw) work unchanged. Mutation methods raise
-    ``NotSupportedError``.
+    ``domain.view_for().query`` returns one, so a projection stays read-only on
+    the query side. The read operations (``filter``, ``exclude``,
+    ``order_by``, ``limit``, ``offset``, ``all`` and ``raw``) work unchanged.
+    ``update()`` and ``delete()`` raise ``NotSupportedError``.
     """
 
     @override
@@ -602,61 +559,53 @@ class ReadOnlyQuerySet(QuerySet):
 
 
 class ResultSet:
-    """This is an internal helper class returned by DAO query operations.
+    """The results of a DAO query, with pagination details.
 
-    The purpose of this class is to prevent DAO-specific data structures from leaking into the domain layer.
-    It can help check whether results exist, traverse the results, fetch the total number of items and also provide
-    basic pagination support.
+    DAO query operations return a ``ResultSet``, so the adapter's own data
+    structures stay out of the domain layer.
+
+    Args:
+        offset: The number of records skipped, counted from zero.
+        limit: The most records fetched. ``None`` means no limit.
+        total: The number of records that match the query.
+        items: The fetched records.
     """
 
     def __init__(
         self, offset: int, limit: int | None, total: int, items: list[Any]
     ) -> None:
-        # the current offset (zero indexed)
         self.offset = offset
-        # the number of items to be fetched (None means unlimited)
         self.limit = limit
-        # the total number of items matching the query
         self.total = total
-        # the results
         self.items = items
 
     @property
     def has_prev(self) -> bool:
-        """Is ``True`` if this page has items and starts after the first item (offset > 0)."""
+        """``True`` when this page has items and starts after the first item (``offset > 0``)."""
         return bool(self.items) and self.offset > 0
 
     @property
     def has_next(self) -> bool:
-        """Is ``True`` if more pages exist beyond the current one."""
+        """``True`` when more pages exist after the current one."""
         if self.limit is None:
             return False
         return (self.offset + self.limit) < self.total
 
     @property
     def page(self) -> int:
-        """Current page number (1-indexed).
-
-        Returns 1 when ``limit`` is ``None`` (unlimited).
-        """
+        """The current page number, counted from 1. It is 1 when ``limit`` is ``None``."""
         if not self.limit:
             return 1
         return self.offset // self.limit + 1
 
     @property
     def page_size(self) -> int | None:
-        """Number of items per page. Alias for ``limit``.
-
-        Returns ``None`` when no limit is set (unlimited results).
-        """
+        """The number of items per page, the same as ``limit``. ``None`` means no limit."""
         return self.limit
 
     @property
     def total_pages(self) -> int:
-        """Total number of pages for the full result set.
-
-        Returns 0 when there are no results, 1 when ``limit`` is ``None``.
-        """
+        """The number of pages: 0 when nothing matches, and 1 when ``limit`` is ``None``."""
         if self.total == 0:
             return 0
         if not self.limit:
@@ -665,28 +614,25 @@ class ResultSet:
 
     @property
     def first(self) -> Any | None:
-        """Return the first item from results."""
+        """The first item, or ``None`` when there are no items."""
         if self.items:
             return self.items[0]
         return None
 
     @property
     def last(self) -> Any | None:
-        """Return the last item from results."""
+        """The last item, or ``None`` when there are no items."""
         if self.items:
             return self.items[-1]
         return None
 
     def __bool__(self) -> bool:
-        """Returns ``True`` when the resultset is not empty."""
         return bool(self.items)
 
     def __iter__(self) -> Iterator[Any]:
-        """Returns an iterable on items, to support traversal."""
         return iter(self.items)
 
     def __len__(self) -> int:
-        """Returns number of items in the resultset."""
         return len(self.items)
 
     @override
@@ -694,7 +640,7 @@ class ResultSet:
         return f"<ResultSet: {len(self.items)} items>"
 
     def to_dict(self) -> dict[str, Any]:
-        """Return the resultset as a dictionary."""
+        """Return the items and their pagination details as a dict."""
         return {
             "offset": self.offset,
             "limit": self.limit,
@@ -709,28 +655,31 @@ class ResultSet:
 
 
 class Record:
-    """A read-only selection of fields from a single result.
+    """A read-only selection of fields from one result.
 
-    Returned by [`QuerySet.only`][protean.core.queryset.QuerySet.only] instead of a fully materialized domain
-    entity. A ``Record`` is intentionally **inert**: it is not a domain entity, it
-    carries no behavior, runs no invariants, and cannot be persisted. It exists
-    purely to carry a subset of column values on read-optimized paths (counts,
-    cleanups, statistics) without the cost, or the validity guarantees, of a
-    full entity. This keeps the domain model airtight: field selection never
-    produces a partially-valid aggregate.
+    [`QuerySet.only`][protean.core.queryset.QuerySet.only] returns records
+    instead of domain entities. A ``Record`` is not a domain entity. It has no
+    behavior, runs no invariants and cannot be persisted. It carries a subset
+    of column values on read-optimized paths, such as counts, cleanups and
+    statistics. It avoids the cost of a full entity and gives none of an
+    entity's validity guarantees. ``only()`` returns no aggregate, so it cannot
+    produce a partly valid one.
 
-    Access selected values by attribute (``record.status``) or item
+    Read a selected value by attribute (``record.status``) or by key
     (``record["status"]``). Reading a field that was not selected raises
-    `AttributeError` / `KeyError` rather than returning a silent
-    ``None``, so an unselected field is never mistaken for a null value.
+    ``AttributeError`` or ``KeyError``. A field that was not selected therefore
+    never reads as ``None``.
+
+    Args:
+        entity_name: The name of the entity class the record comes from.
+        data: The selected values by attribute name.
     """
 
-    # Records compare by value but are deliberately unhashable: they are
-    # mutable-shaped data carriers, not identities, and should not be used as
-    # dict keys or set members (use the entity for that).
-    # ``__hash__ = None`` is the documented Python idiom for making a class
-    # unhashable, but the type system models ``object.__hash__`` as
-    # non-Optional, so both checkers flag the assignment. Genuine false-positive.
+    # Records compare by value and are unhashable. A record carries data and
+    # has no identity, so it does not belong in a dict key or a set. Use the
+    # entity there. ``__hash__ = None`` is the Python idiom for an unhashable
+    # class. The type checkers model ``object.__hash__`` as non-optional and
+    # flag the assignment.
     __hash__ = None  # type: ignore[assignment]
 
     __slots__ = ("_data", "_entity_name")
@@ -765,15 +714,16 @@ class Record:
         return key in self._data
 
     def keys(self) -> KeysView[str]:
-        """Return the projected field names."""
+        """Return the selected field names."""
         return self._data.keys()
 
     def to_dict(self) -> dict[str, Any]:
-        """Return the projected values as a plain dict."""
+        """Return the selected values as a plain dict."""
         return dict(self._data)
 
-    # Explicit pickle/copy hooks so that read-only ``__setattr__`` does not
-    # break ``copy.deepcopy`` (used when a QuerySet hands out cached results).
+    # A QuerySet returns copies of its cached results through
+    # ``copy.deepcopy``. The read-only ``__setattr__`` would make that copy
+    # fail, so these pickle hooks set the slots directly.
     @override
     def __getstate__(self) -> dict[str, Any]:
         return {"_entity_name": self._entity_name, "_data": self._data}

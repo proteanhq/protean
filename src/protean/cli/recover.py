@@ -1,27 +1,12 @@
-"""CLI command for recovering after an event-store restore.
-
-Usage::
-
-    # Flag beyond-head checkpoints and stale recovery-tracking entries
-    protean recover --verify-checkpoints --domain=my_domain
-
-    # Machine-readable JSON
-    protean recover --verify-checkpoints --domain=my_domain --json
-
-    # Reset each beyond-head checkpoint and clear each stale recovery entry
-    protean recover --verify-checkpoints --reset-beyond-head --domain=my_domain
+"""The `protean recover` command for checkpoints that an event-store restore left stale.
 
 Restoring an event store from a backup can leave a subscription's checkpoint
-ahead of the stream it consumes: the checkpoint stream was backed up after the
-category stream, so it names a position the restored store no longer holds. Such
-a subscription would skip every event between the head and the stale checkpoint.
-The same restore can leave an event-store subscription's recovery pass tracking
-failed positions whose message the restored store no longer holds, which it would
-re-read and retry forever. ``--verify-checkpoints`` reports both so an operator
-can reset them before starting the engine. ``--reset-beyond-head`` snaps each
-beyond-head checkpoint back to the stream head and clears each stale
-recovery-tracking entry. Without it, no run modifies any checkpoint or
-recovery-tracking stream.
+ahead of the stream it consumes. The checkpoint stream was backed up after the
+category stream. It names a position the restored store no longer holds. The
+subscription would then skip every event between the head and the stale
+checkpoint. After the same restore, the recovery pass of an event-store
+subscription can track failed positions whose message is gone from the store.
+The pass would re-read and retry them forever.
 """
 
 from __future__ import annotations
@@ -57,13 +42,12 @@ logger = get_logger(__name__)
 
 
 def _parse_position(position: str | None) -> int | None:
-    """Parse a stored position string to an int, or ``None`` if it cannot.
+    """Parse a stored position string to an int, or return ``None`` when it cannot.
 
-    Event-store positions are numeric strings (``"-1"``, ``"42"``), but this
-    command runs against restored or foreign stores, so a position can be
-    missing (``None`` from ``_unknown_status``) or non-numeric (``"5.0"``,
-    ``""``, ``"abc"``). Either way it cannot be compared, so treat it as
-    unknown instead of raising.
+    Event-store positions are numeric strings (``"-1"``, ``"42"``). This command
+    runs against restored or foreign stores, so a position can be missing
+    (``None`` from ``_unknown_status``) or non-numeric (``"5.0"``, ``""``,
+    ``"abc"``). Neither can be compared, so the caller treats it as unknown.
     """
     if position is None:
         return None
@@ -76,18 +60,19 @@ def _parse_position(position: str | None) -> int | None:
 def _beyond_head(status: SubscriptionStatus) -> bool | None:
     """Return whether this event-store checkpoint points past the stream head.
 
-    ``True`` when the recorded checkpoint is strictly ahead of the head (the
-    restore left it stale), ``False`` when it is caught up or behind. ``None``
-    when either position is missing or unparseable (an unreachable store returns
-    ``_unknown_status`` with ``None`` positions, and a foreign store can hold a
-    non-numeric position), so the caller can report it as unknown rather than
-    parse ``int(None)`` or crash on ``int("abc")``.
+    The check is the unclamped inverse of the lag formula ``lag = max(0, head -
+    current)``. That formula clamps a beyond-head checkpoint to ``lag == 0`` and
+    hides the case this command exists to find. A fresh subscription carries
+    ``current_position == "-1"`` (no checkpoint written yet), which reads as
+    consistent against any real head ``>= 0``.
 
-    This is the un-clamped inverse of the lag formula ``lag = max(0, head -
-    current)``, which clamps a beyond-head checkpoint to ``lag == 0`` and hides
-    exactly the case this command exists to find. A fresh subscription carries
-    ``current_position == "-1"`` (no checkpoint written yet); against any real
-    head ``>= 0`` that reads as consistent.
+    Returns:
+        ``True`` when the recorded checkpoint is strictly ahead of the head (the
+        restore left it stale), and ``False`` when it is caught up or behind.
+        ``None`` when either position is missing or unparseable, so the caller
+        can report it as unknown. An unreachable store returns
+        ``_unknown_status`` with ``None`` positions. A foreign store can hold a
+        non-numeric position.
     """
     current = _parse_position(status.current_position)
     head = _parse_position(status.head_position)
@@ -100,9 +85,9 @@ def _verdict(status: SubscriptionStatus) -> str:
     """Map an event-store subscription to a verdict token.
 
     ``"beyond_head"`` when its checkpoint points past the head, ``"consistent"``
-    when it is caught up or behind, ``"unknown"`` when either position is missing
-    or unparseable. The token drives both the human table and the JSON payload so
-    they cannot disagree.
+    when it is caught up or behind, and ``"unknown"`` when either position is
+    missing or unparseable. The human table and the JSON payload both read the
+    token, so they cannot disagree.
     """
     beyond = _beyond_head(status)
     if beyond is None:
@@ -115,16 +100,18 @@ def _perform_resets(
     statuses: list[SubscriptionStatus],
     verdicts: list[str],
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """Snap every beyond-head checkpoint back to its stream head.
+    """Move each beyond-head checkpoint back to its stream head.
 
-    Resets only the ``beyond_head`` subscriptions; a ``consistent`` one needs no
-    reset and an ``unknown`` one was never verified, so neither is touched.
-    Returns two lists: the resets that succeeded (each naming the subscription,
-    its stale checkpoint, and the head it was snapped to) and the resets that
-    failed (each naming the subscription and the error). A write that fails is
-    recorded and the loop moves on, so one unreachable checkpoint does not strand
-    the rest. Each successful write is durable on its own, and re-running the
-    command finds fewer beyond-head checkpoints.
+    Only the ``beyond_head`` subscriptions change. A ``consistent`` one needs no
+    reset, and an ``unknown`` one was never verified. The loop records a failed
+    write and continues with the next subscription. One unreachable checkpoint
+    thus does not stop the others. Each successful write is durable on its own.
+    A re-run of the command finds fewer beyond-head checkpoints.
+
+    Returns:
+        Two lists. The first holds the resets that succeeded, each with the
+        subscription, its stale checkpoint and the new head position. The second
+        holds the resets that failed, each with the subscription and the error.
     """
     from protean.server.subscription_status import (  # noqa: PLC0415
         reset_checkpoint_to_head,
@@ -138,9 +125,8 @@ def _perform_resets(
         try:
             new_position = reset_checkpoint_to_head(domain, status)
         except Exception as exc:
-            # A write can fail (store down, IO error). Record it and carry on so
-            # the reachable checkpoints still get reset; the run reports the
-            # failure and exits non-zero.
+            # A write can fail when the store is down or on an IO error. The run
+            # reports the failure and exits non-zero.
             logger.exception(
                 "recover.reset_failed",
                 subscription=status.name,
@@ -171,16 +157,18 @@ def _perform_recovery_resets(
     domain: Domain,
     findings: list[RecoveryCheckpointStatus],
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """Clear the stale recovery-tracking entries from each finding.
+    """Clear the stale recovery-tracking entries of each finding.
 
-    Each finding here is a ``"stale"`` one, so its ``stale_positions`` are the
-    ones whose message the restored store no longer holds. Returns two lists: the
-    resets that succeeded (each naming the subscription and the positions cleared)
-    and the resets that failed (each naming the subscription and the error). A
-    write that fails is recorded and the loop
-    moves on, so one unreachable checkpoint does not strand the rest. Each
-    successful write is durable on its own, and re-running the command finds
-    fewer stale entries.
+    Each finding here is ``"stale"``. Its ``stale_positions`` name messages the
+    restored store no longer holds. The loop records a failed write and continues
+    with the next finding. One unreachable checkpoint thus does not stop the
+    others. Each successful write is durable on its own. A re-run of the command
+    finds fewer stale entries.
+
+    Returns:
+        Two lists. The first holds the resets that succeeded, each with the
+        subscription and the positions cleared. The second holds the resets that
+        failed, each with the subscription and the error.
     """
     from protean.server.subscription_status import (  # noqa: PLC0415
         reset_recovery_checkpoint,
@@ -192,9 +180,8 @@ def _perform_recovery_resets(
         try:
             cleared = reset_recovery_checkpoint(domain, finding)
         except Exception as exc:
-            # A write can fail (store down, IO error). Record it and carry on so
-            # the reachable checkpoints still get pruned; the run reports the
-            # failure and exits non-zero.
+            # A write can fail when the store is down or on an IO error. The run
+            # reports the failure and exits non-zero.
             logger.exception(
                 "recover.recovery_reset_failed",
                 subscription=finding.name,
@@ -270,16 +257,14 @@ def recover(
     reference page lists its fields.
     """
     if reset_beyond_head and not verify_checkpoints:
-        # The reset acts on what the verification pass finds, so it cannot run on
-        # its own. Fail as a usage error rather than silently doing nothing.
+        # The reset acts on what the verification pass finds. Without the pass it
+        # would do nothing.
         emit_usage_error(
             as_json=output_json,
             message="--reset-beyond-head requires --verify-checkpoints.",
         )
 
     if not verify_checkpoints:
-        # Verification is the entry action; the reset builds on it. Without the
-        # flag there is nothing to do, so print the hint and exit cleanly.
         print(
             "Nothing to do. Pass --verify-checkpoints to report checkpoints "
             "past the restored head and stale recovery-tracking entries."
@@ -287,8 +272,8 @@ def recover(
         return
 
     if output_json:
-        # Route logs to stderr before the domain import so a stray import-time
-        # log cannot corrupt the machine payload on stdout.
+        # Logs move to stderr before the domain import, so an import-time log
+        # cannot corrupt the JSON payload on stdout.
         route_logs_to_stderr(
             log_already_configured=bool((ctx.obj or {}).get(CTX_LOG_CONFIGURED))
         )
@@ -350,17 +335,17 @@ def _verify(derived_domain: Domain, reset_beyond_head: bool) -> _Run:
     with derived_domain.domain_context():
         statuses = collect_subscription_statuses(derived_domain)
 
-    # Only event-store subscriptions track checkpoints; broker and stream
-    # subscriptions do not, so "beyond the restored head" does not apply.
+    # Broker and stream subscriptions track no checkpoints, so "beyond the
+    # restored head" applies only to event-store subscriptions.
     event_store_statuses = [s for s in statuses if s.subscription_type == "event_store"]
     verdicts = [_verdict(s) for s in event_store_statuses]
 
-    # A second class of restore damage: a subscription's recovery pass tracks
-    # failed positions whose message the restore removed (a rolled-back category,
-    # or a removed specific aggregate stream that can sit below the category
-    # head), which it would re-read and retry forever. This is read-only. A
-    # finding is either a stale entry ("stale") or a subscription whose recovery
-    # streams could not be read ("unknown"), reported so it is not silently passed
+    # A restore also damages recovery tracking. A subscription's recovery pass can track
+    # failed positions whose message the restore removed. The cause is a rolled-back
+    # category, or a removed specific aggregate stream that can sit below the category
+    # head. The pass would re-read and retry them forever. The collection is read-only.
+    # A finding is a stale entry ("stale") or a subscription whose recovery streams
+    # could not be read ("unknown"). The report names an unknown one, so it never passes
     # as clean.
     recovery_findings = collect_recovery_checkpoint_statuses(
         derived_domain, event_store_statuses
@@ -374,9 +359,9 @@ def _verify(derived_domain: Domain, reset_beyond_head: bool) -> _Run:
         recovery_unknown=[f for f in recovery_findings if f.verdict == "unknown"],
     )
 
-    # Only --reset-beyond-head writes; a plain --verify-checkpoints run never
-    # modifies a checkpoint or a recovery-tracking stream. Only the stale findings
-    # are reset; an unknown one has nothing reconstructed to rewrite.
+    # Only --reset-beyond-head writes, so a plain --verify-checkpoints run never
+    # changes a checkpoint or a recovery-tracking stream. Only the stale findings
+    # are reset, because an unknown one has nothing reconstructed to rewrite.
     if reset_beyond_head:
         run.resets, run.reset_failures = _perform_resets(
             derived_domain, event_store_statuses, verdicts
@@ -390,13 +375,13 @@ def _verify(derived_domain: Domain, reset_beyond_head: bool) -> _Run:
 def _outcome(run: _Run) -> tuple[EnvelopeStatus, int]:
     """Return the envelope status and exit code for a finished run.
 
-    - a reset write failure (checkpoint or recovery) is an environment error
-      -> "error", exit 2;
-    - a plain verify run flags a beyond-head checkpoint or a stale
-      recovery-tracking entry -> "fail", exit 1 (with --reset-beyond-head those
-      are cleared, so they do not fail); an unknown recovery finding does not
-      fail, matching how an unknown checkpoint is handled;
-    - otherwise the run passes -> exit 0.
+    - A reset write failure (checkpoint or recovery) is an environment error:
+      ``"error"``, exit 2.
+    - A plain verify run that flags a beyond-head checkpoint or a stale
+      recovery-tracking entry fails: ``"fail"``, exit 1. With
+      --reset-beyond-head the reset clears them, so they do not fail. An unknown
+      recovery finding does not fail, the same as an unknown checkpoint.
+    - Any other run passes: ``"pass"``, exit 0.
     """
     if run.reset_failures or run.recovery_reset_failures:
         return "error", EXIT_USAGE
@@ -427,15 +412,15 @@ def _json_data(run: _Run) -> dict[str, Any]:
         "unknown": run.verdicts.count("unknown"),
     }
     data: dict[str, Any] = {"subscriptions": subscriptions, "summary": summary}
-    # Only widen the payload under --reset-beyond-head so a plain
-    # --verify-checkpoints --json run keeps its exact documented shape.
+    # The reset keys appear only under --reset-beyond-head, so a plain
+    # --verify-checkpoints --json run keeps its documented shape.
     if run.reset_beyond_head:
         summary["reset"] = len(run.resets)
         summary["reset_failed"] = len(run.reset_failures)
         data["reset"] = run.resets
         data["reset_failures"] = run.reset_failures
-    # Only widen the payload with recovery-tracking keys when there is a
-    # finding, so a run with no recovery finding keeps its exact shape.
+    # The recovery-tracking keys appear only with a finding, so a run with no
+    # recovery finding keeps its shape.
     if run.recovery_findings:
         _add_recovery_json(run, data, summary)
     return data
@@ -501,11 +486,9 @@ def _print_table(domain_name: str, run: _Run) -> None:
 
 def _unverified_text(unknown: int) -> str:
     """Return the note on checkpoints that could not be verified, or ``""``."""
-    # An unknown row was never actually verified, so a summary that folds it into
-    # "consistent" would state a falsehood in the exact scenario this command
-    # guards. Report the counts apart, and name both causes: the store may be
-    # offline (no position recorded) or the stored position may not be numeric.
-    # Unknown is not a violation, so it does not change the exit code.
+    # An unknown row was never verified, so the summary never counts it as
+    # "consistent". An unknown row is no violation, so the exit code stays the
+    # same.
     if not unknown:
         return ""
     return (
@@ -516,10 +499,10 @@ def _unverified_text(unknown: int) -> str:
 
 def _recovery_unverified_text(recovery_unknown: list[RecoveryCheckpointStatus]) -> str:
     """Return the note naming each unreadable recovery-tracking subscription, or ``""``."""
-    # A subscription whose recovery tracking could not be read is reported apart,
-    # so it is never read as "no stale entry". Like an unknown checkpoint, it does
-    # not change the exit code. Name each one, so with more than one an operator
-    # can tell which handler and category to look at.
+    # Each subscription whose recovery tracking could not be read gets its own
+    # line. With several, an operator can tell which handler and category to
+    # inspect. No reader takes such a subscription for "no stale entry". Like an
+    # unknown checkpoint, it leaves the exit code as is.
     if not recovery_unknown:
         return ""
     lines = [
@@ -536,8 +519,8 @@ def _recovery_unverified_text(recovery_unknown: list[RecoveryCheckpointStatus]) 
 def _print_text_report(run: _Run, exit_code: int) -> None:
     """Print the text summary under the table.
 
-    Raises ``typer.Exit`` with ``exit_code`` after a reset run or a run that
-    found a violation; returns for a run that found none.
+    After a reset run or a run that found a violation, it raises ``typer.Exit``
+    with ``exit_code``. A run that found none returns.
     """
     beyond = run.verdicts.count("beyond_head")
     unknown = run.verdicts.count("unknown")
@@ -556,9 +539,7 @@ def _print_text_report(run: _Run, exit_code: int) -> None:
         raise typer.Exit(code=exit_code)
 
     if unknown or run.recovery_unknown:
-        # No violation, but some subscription could not be verified. Report the
-        # consistent count, then name what could not be checked (a checkpoint or a
-        # recovery stream) so it is never read as clean.
+        # A run with an unverified subscription must never read as clean.
         print(
             f"\n[green]{run.verdicts.count('consistent')} checkpoint(s) consistent "
             f"with the stream head.[/green]{unverified}"
@@ -574,7 +555,6 @@ def _print_text_report(run: _Run, exit_code: int) -> None:
 
 
 def _print_unverified(unverified: str, recovery_unverified: str) -> None:
-    """Print the notes on what could not be verified, skipping empty ones."""
     if unverified:
         print(unverified.strip())
     if recovery_unverified:
@@ -594,10 +574,10 @@ def _print_checkpoint_resets(run: _Run) -> None:
                 f"{r['previous_position']} -> {r['new_position']}"
             )
     elif not run.reset_failures and not run.recovery_stale:
-        # Genuinely nothing beyond head in either lane. Say so only when no
-        # reset was even attempted. A failed checkpoint reset is reported just
-        # below, and a found stale recovery entry by `_print_recovery_resets`,
-        # so "none to reset" would contradict them.
+        # The message prints only when the run attempted no checkpoint reset and
+        # found no stale recovery entry. A failed checkpoint reset prints just
+        # below. A stale recovery entry prints in `_print_recovery_resets`. "None
+        # to reset" would contradict either one.
         print("\n[green]No beyond-head checkpoints to reset.[/green]")
     if run.reset_failures:
         print(

@@ -1,20 +1,4 @@
-"""CLI commands for the transactional outbox.
-
-Usage::
-
-    # Create outbox rows for events durable in the event store that are missing
-    # their outbox row (recovers the ADR-0015 crash window).
-    protean outbox reconcile --domain=my_domain
-
-    # List the partition keys an abandoned row halts, and the rows waiting
-    # behind each.
-    protean outbox halted --domain=my_domain
-    protean outbox halted --domain=my_domain --json
-
-    # Release a halted key: publish the abandoned row again, or skip it.
-    protean outbox retry <id> --domain=my_domain
-    protean outbox discard <id> --reason "payload rejected by the broker" --domain=my_domain
-"""
+"""The ``protean outbox`` commands, which repair, inspect and release transactional outbox rows."""
 
 from __future__ import annotations
 
@@ -133,14 +117,13 @@ def reconcile(
 ) -> None:
     """Create outbox rows for events in the event store that are missing them.
 
-    Recovers the ADR-0015 crash window: an event appended to the event store
-    (the durable anchor) whose relational outbox commit did not land, so the
-    event is durable but would never be published. Only events of
-    event-sourced aggregates are repaired. On a transactional provider a
-    state-based aggregate's row commits or rolls back with its outbox rows, so
-    its event with no row reports a change that was never saved. On a provider
-    without transactions, such as Elasticsearch, a state-based aggregate's lost
-    outbox row is not repaired either.
+    An event can reach the event store while its outbox row fails to commit.
+    That event is then never published. Only events of event-sourced
+    aggregates are repaired. On a transactional provider, a state-based
+    aggregate's row commits or rolls back with its outbox rows. When such an
+    event has no outbox row, the change it describes was never saved. On a
+    provider without transactions, such as Elasticsearch, a lost outbox row
+    of a state-based aggregate is not repaired either.
     """
     derived_domain = load_domain(domain)
     with derived_domain.domain_context():
@@ -191,8 +174,8 @@ def halted(
     shared CLI result envelope, with the list under ``data.halted``.
     """
     if output_json:
-        # Route logs to stderr before the domain import so a stray import-time
-        # log cannot corrupt the machine payload on stdout.
+        # This runs before the domain import, so an import-time log line
+        # cannot corrupt the JSON on stdout.
         route_logs_to_stderr(
             log_already_configured=bool((ctx.obj or {}).get(CTX_LOG_CONFIGURED))
         )

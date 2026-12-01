@@ -1,4 +1,4 @@
-"""CLI command for running the Protean MCP server."""
+"""The `protean mcp` command."""
 
 from typing import Annotated
 
@@ -39,26 +39,24 @@ def mcp(
     ] = "127.0.0.1",
     port: Annotated[int, typer.Option(help="Port to bind to for --http")] = 8000,
 ) -> None:
-    """Run the Protean MCP server, exposing framework tools to a coding agent.
+    """Run the Protean MCP server, which gives a coding agent the framework's tools.
 
-    Serves validate, check, introspect, explain, and scaffold over the Model
-    Context Protocol, each answered from the installed framework. Runs on stdio
-    by default so an MCP client can launch it directly; pass --http to serve over
-    streamable HTTP instead.
+    The server offers validate, check, introspect, explain and scaffold over the
+    Model Context Protocol. The installed framework answers each tool call. The
+    server runs on stdio by default, so an MCP client can launch it directly.
+    Pass --http to serve over streamable HTTP.
     """
-    # On stdio, stdout is the JSON-RPC protocol channel. Route logging to stderr
-    # before any tool call imports a domain module, so a stray import-time log (or
-    # a log during check/init) cannot land on stdout and corrupt a frame. Skip if
-    # the CLI's --log-config/--log-level/--log-format callback already configured
-    # logging, so that configuration is not silently discarded.
+    # On stdio, stdout carries the JSON-RPC frames. Logging moves to stderr before
+    # any tool call imports a domain module. A log at import, check or init then
+    # cannot corrupt a frame. A configuration from --log-config, --log-level or
+    # --log-format stays in place.
     parent_obj = ctx.obj or {}
     route_logs_to_stderr(
         log_already_configured=bool(parent_obj.get(CTX_LOG_CONFIGURED))
     )
 
-    # The server runs on the optional MCP SDK (protean[mcp]); a missing extra
-    # fails with an install hint instead of a raw ModuleNotFoundError from the
-    # SDK. The import stays lazy so `protean --help` never pulls the SDK in.
+    # The MCP SDK comes with the optional protean[mcp] extra. The import stays
+    # lazy so `protean --help` never loads the SDK.
     try:
         from protean.mcp.server import build_server  # noqa: PLC0415
     except ImportError as exc:
