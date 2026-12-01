@@ -85,7 +85,10 @@ Key behaviors:
 
 2. **Snapshot awareness**: `at_version` uses existing snapshots when
    the snapshot version is at or below the requested version. `as_of`
-   skips snapshots entirely and replays from position 0.
+   skips snapshots entirely and replays from position 0. A stream trimmed by
+   [`protean eventstore prune`](../reference/cli/data/eventstore.md#protean-eventstore-prune)
+   is the exception. There, `at_version` below the snapshot raises
+   `ObjectNotFoundError`, and `as_of` starts from the snapshot.
 
 3. **Mutual exclusivity**: You cannot specify both `at_version` and
    `as_of` in the same call. They represent different dimensions of

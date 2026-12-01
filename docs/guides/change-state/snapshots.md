@@ -101,6 +101,13 @@ protean snapshot create --domain=myapp
 - **`as_of=datetime`**: Ignores snapshots entirely and filters events
   by timestamp, since snapshots don't carry per-event timestamps.
 
+A stream that
+[`protean eventstore prune`](../../reference/cli/data/eventstore.md#protean-eventstore-prune)
+has trimmed no longer starts at position 0. On such a stream, `at_version`
+raises `ObjectNotFoundError` for a version below the snapshot. `as_of` loads
+the version of the last event written by the given time from the snapshot,
+and raises `ObjectNotFoundError` for a time before the first kept event.
+
 No new snapshots are created during temporal queries.
 
 ---

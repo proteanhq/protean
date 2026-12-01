@@ -95,6 +95,15 @@ state:
   a snapshot's creation time does not correspond to any particular aggregate
   state timestamp.
 
+A stream that
+[`protean eventstore prune`](../../reference/cli/data/eventstore.md#protean-eventstore-prune)
+has trimmed no longer starts at position 0, so neither rule above holds for it:
+
+- **`at_version`** below the snapshot's version raises `ObjectNotFoundError`.
+- **`as_of`** loads the version of the last event written by the given time,
+  starting from the snapshot. A time before the first kept event raises
+  `ObjectNotFoundError`.
+
 ## Identity map bypass
 
 Temporal queries always bypass the Unit of Work's identity map. The identity

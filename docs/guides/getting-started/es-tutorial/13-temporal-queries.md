@@ -59,6 +59,12 @@ Temporal queries work with snapshots:
 - **`as_of`**: Snapshots are not used (they may contain events after
   the target timestamp). Events are replayed from the beginning.
 
+A stream trimmed by
+[`protean eventstore prune`](../../../reference/cli/data/eventstore.md#protean-eventstore-prune)
+behaves differently. Its early events are gone, so `at_version` below the
+snapshot raises `ObjectNotFoundError`. `as_of` then starts from the snapshot,
+and raises `ObjectNotFoundError` for a time before the first kept event.
+
 ## Exploring Event History with the CLI
 
 The `protean events history` command shows the complete timeline for

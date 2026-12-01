@@ -289,6 +289,15 @@ accepts two optional keyword arguments for this purpose:
   queries since a snapshot's creation time does not correspond to a specific
   aggregate state timestamp.
 
+A stream that
+[`protean eventstore prune`](../../reference/cli/data/eventstore.md#protean-eventstore-prune)
+has trimmed no longer starts at position 0. On such a stream, an `at_version`
+load below the snapshot's version raises `ObjectNotFoundError`. An `as_of`
+load finds the last event written by the given time and loads that version
+the way `at_version` does, starting from the snapshot. It raises
+`ObjectNotFoundError` when the time falls before the first event the stream
+keeps.
+
 Temporal aggregates are marked as read-only: they have `_is_temporal = True`
 and `raise_()` will refuse to accept new events with an `IncorrectUsageError`.
 Temporal queries also bypass the Unit of Work's identity map to ensure
