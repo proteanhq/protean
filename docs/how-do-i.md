@@ -253,6 +253,7 @@ need by what you're trying to accomplish.
 | Inspect events in the event store               | [`protean events`](./reference/cli/data/events.md) |
 | Check event-store integrity                     | [`protean eventstore verify`](./reference/cli/data/eventstore.md) |
 | Print the SQL for the event store's tables      | [`protean eventstore ddl`](./reference/cli/data/eventstore.md#protean-eventstore-ddl) |
+| Delete event-store events that snapshots cover  | [`protean eventstore prune`](./reference/cli/data/eventstore.md#protean-eventstore-prune) |
 | Generate JSON Schemas for domain elements       | [Schema Generation](./guides/compose-a-domain/schema-generation.md) |
 | Render index DDL to `.sql` files                | [`protean schema render`](./reference/cli/schema.md#protean-schema-render) |
 | View the event history of an aggregate          | [`protean events history`](./reference/cli/data/events.md) |
