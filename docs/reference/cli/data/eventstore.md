@@ -228,18 +228,17 @@ transaction.
 After a prune, the store keeps the snapshot and the events after it. A load of
 the current state reads the snapshot and those events, so it returns the same
 aggregate as before. With `--stream`, the command also deletes the events after
-the snapshot that rules 2 to 4 allow. When it deletes the event right after the
-snapshot, a later load of that stream raises `ObjectNotFoundError`.
+the snapshot that rules 2 to 4 allow. A later load of the current state then
+raises `ObjectNotFoundError` when an event it would replay was deleted.
 
-A load with `at_version` raises `ObjectNotFoundError` when the command deleted
-an event at or below that version. A load with `as_of` loads the version of the last kept
-event written by that time, as `at_version` does. It raises
-`ObjectNotFoundError` in three cases:
+A load with `at_version` starts from the snapshot when the snapshot's version
+is at or below `at_version`, and from position 0 otherwise. It raises
+`ObjectNotFoundError` when an event it would replay was deleted.
 
-- No kept event was written by that time.
-- The event after that kept event was deleted, so the version at that time is
-  unknown.
-- That kept event's version is below the snapshot's.
+A load with `as_of` finds the last kept event written by that time and loads
+its version as an `at_version` load does. It also raises `ObjectNotFoundError`
+when no kept event was written by that time, or when the event after that kept
+event was deleted, because the version at that time is then unknown.
 
 A later `protean projection rebuild`
 replays only the events the store keeps. `protean eventstore verify` reports a
