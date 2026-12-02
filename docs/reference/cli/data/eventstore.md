@@ -1,8 +1,9 @@
 # `protean eventstore`
 
 The `protean eventstore` command group inspects and maintains the event store.
-`verify` runs a read-only integrity check, and `ddl` prints the SQL that
-creates the `sql` event store's tables.
+`verify` runs a read-only integrity check, `ddl` prints the SQL that
+creates the `sql` event store's tables, and `prune` deletes the events of the
+`sql` event store that snapshots cover and every subscription has read.
 
 All commands accept a `--domain` option to specify the domain module path
 (defaults to the current directory).
@@ -13,6 +14,7 @@ All commands accept a `--domain` option to specify the domain module path
 |---------|-------------|
 | `protean eventstore verify` | Check the event store's internal consistency |
 | `protean eventstore ddl` | Print the SQL that creates the `sql` event store's tables |
+| `protean eventstore prune` | Delete the `sql` event store's events that snapshots cover and every subscription has read |
 
 ## `protean eventstore verify`
 
@@ -34,6 +36,8 @@ It checks these invariants:
   array, string or number, so `verify` reports such a row as
   `malformed_message`. An empty object is a valid body.
 - **Position is gapless.** Each stream's `position` runs from 0 without gaps.
+  A stream that [`prune`](#protean-eventstore-prune) has trimmed breaks this
+  invariant.
 - **Global position is strictly increasing.** `global_position` increases
   store-wide across every message.
 - **Message ids are unique.** No message id appears twice.
@@ -178,6 +182,127 @@ CREATE TABLE events.messages (
 The command exits 2 when the domain's event store is not the `sql` provider,
 and when `--schema` is given with the `sqlite` dialect, because SQLite has no
 schemas.
+
+## `protean eventstore prune`
+
+Deletes events from the [`sql` event store](../../adapters/eventstore/sql.md)
+to keep its `messages` table small. The command deletes an event only when
+every rule below allows it:
+
+1. The latest snapshot of the event's stream covers the event. The event's
+   `position` is at or below the snapshot's `_version`. A stream keeps every
+   event when it has no snapshot, when its snapshot has no integer `_version`,
+   or when the `_version` is past the stream's newest position.
+2. Every event-store subscription on the event's category, and every
+   subscription on `$all`, has stored a read position at or past the event's
+   `global_position`. A subscription whose position is missing or unreadable,
+   or whose status is unknown, blocks its category. On `$all`, such a
+   subscription blocks every category.
+3. No subscription recorded the event's `global_position` as Failed or
+   Exhausted. The dead-letter queue commands still find the event.
+4. The event is not the newest event of its stream. The next write to the
+   stream keeps its expected version.
+
+The command reads the subscriptions the domain registers: event handlers,
+command handlers, projectors and process managers. Only a subscription whose
+type is `event_store` counts. A `stream` subscription reads a Redis stream, so
+it limits nothing. With `server.default_subscription_type = "stream"`, a handler
+counts only when its `Meta` or `server.subscriptions` entry sets the
+`event_store` type or a profile that uses it, such as `projection`. A `position-*` stream that no
+registered subscription writes limits nothing either.
+
+The command reads only the loaded domain's subscriptions. A handler in another
+domain or service that reads the same store, and a subscription registered
+after the prune, read the kept events and never see the deleted ones. They
+raise no error.
+
+The `position-*`, `recovery-*` and `failed-*` streams that record each
+subscription's progress have no snapshot, so the command keeps them whole.
+Trimming those streams is separate work
+([#2148](https://github.com/proteanhq/protean/issues/2148)).
+
+Before it deletes, the command prints the events it would delete per category
+and asks for confirmation:
+
+```console
+$ protean eventstore prune --domain=shop.py
+Events to delete:
+  shop::order: 33
+Total: 33
+Once these events are deleted, a load that needs one of them raises ObjectNotFoundError, such as an at_version or as_of before the stream's snapshot.
+A $all subscription that reads from before these events waits gap_timeout_seconds at each deleted position.
+Delete these events? [y/N]: y
+Deleted events:
+  shop::order: 33
+Total: 33
+```
+
+The command applies the rules again when it deletes, so it also deletes the
+events that became eligible after it printed the counts, such as the events a
+new snapshot covers.
+
+The command deletes in batches of 1000 events. Each batch commits in its own
+transaction. Before the first batch, it runs two queries per stream with a
+snapshot and holds every global position it will delete in memory.
+
+After a prune, the store keeps the snapshot and the events after it. A load of
+the current state reads the snapshot and those events, so it returns the same
+aggregate as before. With `--stream`, the command also deletes the events after
+the snapshot that rules 2 to 4 allow. A later load of the current state then
+raises `ObjectNotFoundError` when an event it would replay was deleted. The
+prompt says so when `--stream` is given.
+
+A load also replays from position 0 when the snapshot no longer constructs
+against the aggregate's schema. On a pruned stream that load raises
+`ObjectNotFoundError`, so a schema change that breaks the snapshot makes the
+aggregate unloadable until the snapshot constructs again.
+
+A load that reads a snapshot while another process writes a newer snapshot
+and prunes the stream can find the events after the older snapshot deleted.
+That load raises `ObjectNotFoundError`, and a retry reads the newer snapshot.
+
+A load with `at_version` starts from the snapshot when the snapshot's version
+is at or below `at_version`, and from position 0 otherwise. It raises
+`ObjectNotFoundError` when an event it would replay was deleted.
+
+A load with `as_of` finds the last kept event written by that time and loads
+its version as an `at_version` load does. It also raises `ObjectNotFoundError`
+when no kept event was written by that time, or when the event after that kept
+event was deleted, because the version at that time is then unknown.
+
+A later `protean projection rebuild` replays only the events the store keeps,
+so the rebuilt projection holds only the state those events build. A `$all`
+subscription that starts after a prune, as a new handler or after a position
+reset, waits `gap_timeout_seconds` (5 by default) at each deleted global
+position and then logs "Abandoning gap" for it. It steps over one deleted
+position per wait, so at the default 100,000 deleted events hold it for about
+6 days.
+
+`protean eventstore verify` reports a `position_gap` for each run of missing
+positions in a pruned stream and exits 1. A stream that keeps a Failed event
+between deleted events gets more than one.
+
+**Options**
+
+| Option | Description | Default |
+|--------|-------------|---------|
+| `--domain` | Domain module path | `.` (current directory) |
+| `--category` | Prune only the streams of this category, such as `shop::order` | Every category |
+| `--stream` | Prune only this stream. Rule 1 then covers every event of the stream, with or without a snapshot | Every stream with a snapshot |
+| `--dry-run` | Print the counts and delete nothing | Off |
+| `--yes`, `-y` | Delete without the confirmation prompt | Off |
+
+The command exits 2 in these cases:
+
+- The domain's event store is not the `sql` provider.
+- `--stream` names a `position-*`, `recovery-*` or `failed-*` stream.
+- `--stream` names a process manager's stream. A process manager counts the
+  events of its stream to find the expected version of its next write, so a
+  pruned stream would fail that write.
+- `--category` holds a `-`, or `--stream` is not in `--category`.
+
+When it cannot read a subscription's failed records, it exits 1 and deletes
+nothing.
 
 ## Backup and restore
 

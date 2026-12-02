@@ -36,7 +36,9 @@ All commands accept a `--domain` option to specify the domain module path
 
 Rebuilds projections by truncating existing data and replaying all events
 from the event store through the associated projectors. Upcasters are
-applied automatically during replay.
+applied automatically during replay. On the `sql` event store,
+[`protean eventstore prune`](eventstore.md#protean-eventstore-prune) deletes
+old events, and a rebuild after a prune replays only the events left.
 
 ### Rebuild a specific projection
 

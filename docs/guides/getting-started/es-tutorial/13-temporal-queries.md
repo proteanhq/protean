@@ -57,7 +57,11 @@ Temporal queries work with snapshots:
   Protean loads the snapshot and replays only the events between the
   snapshot and the target.
 - **`as_of`**: Snapshots are not used (they may contain events after
-  the target timestamp). Events are replayed from the beginning.
+  the target timestamp). Events are replayed from the beginning. A stream
+  that
+  [`protean eventstore prune`](../../../reference/cli/data/eventstore.md#protean-eventstore-prune)
+  has trimmed is the exception. There, `as_of` loads the version of the last
+  kept event written by the target time, as `at_version` does.
 
 ## Exploring Event History with the CLI
 

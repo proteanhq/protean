@@ -67,7 +67,8 @@ class EventStoreCapabilities(Flag):
 class RawMessage(TypedDict):
     """One row as an event store returns it.
 
-    ``position`` is the row's place in its stream, from 0 with no gaps.
+    ``position`` is the row's place in its stream, from 0 with no gaps until
+    ``protean eventstore prune`` deletes rows from the stream.
     ``global_position`` is its place in the whole store and may have gaps. A
     snapshot row has ``type == "SNAPSHOT"`` and ``metadata`` of ``None``.
     """

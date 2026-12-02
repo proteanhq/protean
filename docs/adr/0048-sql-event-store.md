@@ -169,8 +169,9 @@ who may update or delete rows.
 cannot apply:
 
 - Within a stream, it deletes only events before the latest snapshot, so an
-  event-sourced aggregate still loads. It deletes a whole stream only when the
-  operator asks for that stream.
+  event-sourced aggregate still loads. When the
+  operator names a stream, it also deletes the events after the snapshot.
+  It keeps each stream's newest event in both cases.
 - It deletes only events every subscription has read, according to the
   subscriptions' stored positions. A deleted row ahead of a `$all` subscription
   would leave a gap, and the subscription would wait `gap_timeout_seconds`

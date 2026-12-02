@@ -313,6 +313,9 @@ protean projection rebuild --domain=my_app.ordering --projection=OrderSummary
 ```
 
 A rebuild replays every event, starting from the first one in the event store.
+On the `sql` event store,
+[`protean eventstore prune`](../reference/cli/data/eventstore.md#protean-eventstore-prune)
+may have deleted old events, and a rebuild replays only the events left.
 If you added an event four months ago but never registered an upcaster for its
 old schema, the rebuild will fail (or worse, silently skip events). If a
 projector handler has a bug that only manifests with old event data, the

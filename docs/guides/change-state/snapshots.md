@@ -20,7 +20,11 @@ events since the last snapshot.
 
 Snapshots are an optimization. They are never the source of truth. The event
 stream is authoritative. You can delete all snapshots and rebuild them at any
-time.
+time, unless
+[`protean eventstore prune`](../../reference/cli/data/eventstore.md#protean-eventstore-prune)
+has deleted the events a snapshot covers. On a pruned stream the snapshot holds
+the only record of those events. Without it, a load raises
+`ObjectNotFoundError` and `protean snapshot create` cannot rebuild it.
 
 ---
 
@@ -33,7 +37,9 @@ schema. Protean can then no longer construct the aggregate from that snapshot.
 
 Protean handles this on load. It reads the snapshot first. When the snapshot no
 longer constructs the aggregate, Protean discards the snapshot and rebuilds the
-aggregate from the event stream, the authoritative record. Once the replayed
+aggregate from the event stream, the authoritative record. On a pruned stream
+the early events are gone, so the load raises `ObjectNotFoundError` instead.
+Once the replayed
 event count reaches the threshold, a fresh snapshot in the current schema
 replaces the stale one, so later loads are fast again.
 
@@ -41,8 +47,9 @@ In two cases, Protean discards and logs a stale snapshot again on each load
 without writing a fresh one. The first is an `at_version` query whose requested
 version is at or above the snapshot version. The second is an aggregate holding
 fewer events than the threshold. Rebuild with `protean snapshot create` or
-`domain.create_snapshots(YourAggregate)` to stop the repeat. An `as_of` query
-never reads snapshots, so it neither uses nor discards them.
+`domain.create_snapshots(YourAggregate)` to stop the repeat. On a stream that
+holds every position from 0, an `as_of` query never reads snapshots, so it neither
+uses nor discards them.
 
 Each discard is logged as a WARNING on the
 [`protean.snapshot`](../../reference/logging.md#proteansnapshot) channel, with
@@ -98,8 +105,12 @@ protean snapshot create --domain=myapp
 
 - **`at_version=N`**: Uses the snapshot if the snapshot version is
   <= N, then applies remaining events up to version N.
-- **`as_of=datetime`**: Ignores snapshots entirely and filters events
-  by timestamp, since snapshots don't carry per-event timestamps.
+- **`as_of=datetime`**: Filters events by timestamp. On a stream that
+  holds every position from 0, it ignores snapshots, since snapshots don't carry
+  per-event timestamps. On a stream that
+  [`protean eventstore prune`](../../reference/cli/data/eventstore.md#protean-eventstore-prune)
+  has trimmed, it loads the version of the last kept event written by that
+  time, as `at_version` does.
 
 No new snapshots are created during temporal queries.
 

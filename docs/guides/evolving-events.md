@@ -140,8 +140,10 @@ full mechanism.
     aggregate state, so changing an event's schema leaves the snapshot usable as
     long as the aggregate's own fields still construct from it. When they no
     longer do, Protean discards the snapshot on load and rebuilds the aggregate
-    by replaying its event stream. See [Snapshots and schema
-    changes](change-state/snapshots.md#snapshots-and-schema-changes).
+    by replaying its event stream. On a stream that
+    [`protean eventstore prune`](../reference/cli/data/eventstore.md#protean-eventstore-prune)
+    has trimmed, the load raises `ObjectNotFoundError` instead. See [Snapshots
+    and schema changes](change-state/snapshots.md#snapshots-and-schema-changes).
 
 ## Deprecate and supersede an old event
 
