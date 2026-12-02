@@ -14,7 +14,11 @@ from typing import TYPE_CHECKING, Any, NoReturn
 import typer
 from rich import print
 
-from protean.cli.result import emit_usage_error, stdout_to_stderr
+from protean.cli.result import (
+    describe_exception,
+    emit_usage_error,
+    stdout_to_stderr,
+)
 from protean.exceptions import NoDomainException
 from protean.utils.dependencies import (
     FEATURE_EXTRA_MODULES,
@@ -125,7 +129,9 @@ def load_domain(
     """Load and initialize the domain at ``domain_path``, or abort.
 
     When the domain is missing or cannot be discovered, print a message and
-    raise ``typer.Abort``. Typer then exits non-zero.
+    raise ``typer.Abort``. Typer then exits non-zero. Any other error that the
+    domain module raises at import propagates unchanged, unless ``as_json``
+    reports it.
 
     Args:
         domain_path: Where to find the domain, in any form ``derive_domain``
@@ -147,6 +153,15 @@ def load_domain(
             emit_usage_error(as_json=True, message=msg)
         print(msg)
         raise typer.Abort() from exc
+    except Exception as exc:
+        # At import, discovery converts only ImportError to NoDomainException.
+        # Any other error at import, such as a SyntaxError or a RuntimeError,
+        # also means the domain did not load.
+        if as_json:
+            msg = f"Error loading Protean domain: {describe_exception(exc)}"
+            logger.error(msg)
+            emit_usage_error(as_json=True, message=msg)
+        raise
 
     assert derived_domain is not None
 

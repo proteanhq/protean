@@ -16,6 +16,15 @@ from tests.shared import change_working_directory_to
 
 runner = CliRunner()
 
+# Raises a RuntimeError at import, which discovery does not wrap.
+RAISING_DOMAIN = str(
+    Path(__file__).resolve().parents[1] / "support/domains/test40/domain40.py"
+)
+# Raises an exception whose __str__ raises.
+UNPRINTABLE_DOMAIN = str(
+    Path(__file__).resolve().parents[1] / "support/domains/test42/domain42.py"
+)
+
 
 class TestProjectionRebuildSingle:
     @pytest.fixture(autouse=True)
@@ -351,3 +360,35 @@ class TestProjectionStatus:
         assert env["status"] == "error"
         assert "Error loading Protean domain" in env["data"]["error"]
         assert "[red]" not in result.stdout
+
+    def test_json_import_error_is_envelope(self):
+        result = runner.invoke(
+            app, ["projection", "status", "--domain", RAISING_DOMAIN, "--json"]
+        )
+
+        assert result.exit_code == EXIT_USAGE
+        env = assert_envelope(result.stdout)
+        assert env["status"] == "error"
+        assert (
+            "Error loading Protean domain: RuntimeError: "
+            "domain40 intentionally fails to import" in env["data"]["error"]
+        )
+
+    def test_json_import_error_with_unprintable_message_is_envelope(self):
+        result = runner.invoke(
+            app, ["projection", "status", "--domain", UNPRINTABLE_DOMAIN, "--json"]
+        )
+
+        assert result.exit_code == EXIT_USAGE
+        env = assert_envelope(result.stdout)
+        assert env["data"]["error"] == (
+            "Error loading Protean domain: UnprintableError"
+        )
+
+    def test_import_error_without_json_exits_1(self):
+        result = runner.invoke(
+            app, ["projection", "status", "--domain", RAISING_DOMAIN]
+        )
+
+        assert result.exit_code == 1
+        assert "domain40 intentionally fails to import" in result.output

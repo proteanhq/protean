@@ -15,6 +15,7 @@ from protean.cli._helpers import CTX_LOG_CONFIGURED, handle_cli_exceptions
 from protean.cli.result import (
     EXIT_FAILURE,
     build_envelope,
+    describe_exception,
     emit_usage_error,
     route_logs_to_stderr,
     stdout_to_stderr,
@@ -117,6 +118,11 @@ def check(
     except NoDomainException as exc:
         msg = f"Error loading Protean domain: {exc.args[0]}"
         _fail_usage(format, msg)
+    except Exception as exc:  # noqa: BLE001 - CLI boundary: importing user code can raise anything
+        # At import, discovery converts only ImportError to NoDomainException.
+        # Any other error at import, such as a SyntaxError or a RuntimeError,
+        # also means the domain did not load.
+        _fail_usage(format, f"Error loading Protean domain: {describe_exception(exc)}")
 
     assert derived_domain is not None
 
@@ -129,7 +135,7 @@ def check(
     # can raise. Report it as one line, never a traceback.
     except Exception as exc:  # noqa: BLE001 - CLI boundary: check runs user code
         _fail_usage(
-            format, f"Error checking domain '{domain}': {type(exc).__name__}: {exc}"
+            format, f"Error checking domain '{domain}': {describe_exception(exc)}"
         )
 
     # The exit code and every machine format use the unfiltered result.

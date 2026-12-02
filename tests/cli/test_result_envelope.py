@@ -16,6 +16,7 @@ from protean.cli.result import (
     EXIT_OK,
     EXIT_USAGE,
     build_envelope,
+    describe_exception,
     load_envelope_schema,
     stdout_to_stderr,
 )
@@ -53,6 +54,22 @@ def _sole_json_object(stdout: str) -> dict:
     )
     assert isinstance(obj, dict), f"stdout was not a JSON object: {stdout!r}"
     return obj
+
+
+class _UnprintableError(Exception):
+    def __str__(self) -> str:
+        raise ValueError("__str__ fails")
+
+
+class TestDescribeException:
+    def test_names_the_type_and_message(self):
+        assert describe_exception(RuntimeError("boom")) == "RuntimeError: boom"
+
+    def test_names_only_the_type_for_an_empty_message(self):
+        assert describe_exception(RuntimeError()) == "RuntimeError"
+
+    def test_names_only_the_type_when_str_raises(self):
+        assert describe_exception(_UnprintableError()) == "_UnprintableError"
 
 
 class TestEnvelopeHelpers:

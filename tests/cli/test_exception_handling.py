@@ -77,8 +77,11 @@ class TestCliExceptionHandler:
 
     def test_check_command_logs_exception_on_failure(self):
         with (
+            # A load error exits 2 inside ``check``, so the error comes from
+            # the step after the load.
+            patch("protean.cli.check.derive_domain"),
             patch(
-                "protean.cli.check.derive_domain",
+                "protean.cli.check._lint_level",
                 side_effect=RuntimeError("check boom"),
             ),
             patch("protean.cli._helpers.logger") as mock_logger,
