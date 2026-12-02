@@ -49,6 +49,16 @@ class TestReplacingAHasOneChildBeforeTheFirstSave:
         stored = _stored_metas(test_domain, post)
         assert [(meta.id, meta.likes) for meta in stored] == [(second.id, 2)]
 
+    def test_assigning_the_same_child_back_stores_it(self, test_domain):
+        meta = PostMeta(likes=1)
+        post = _new_post(post_meta=meta)
+        post.post_meta = meta
+
+        test_domain.repository_for(Post).add(post)
+
+        stored = _stored_metas(test_domain, post)
+        assert [(m.id, m.likes) for m in stored] == [(meta.id, 1)]
+
     def test_assigning_none_stores_no_child(self, test_domain):
         post = _new_post(post_meta=PostMeta(likes=1))
         post.post_meta = None

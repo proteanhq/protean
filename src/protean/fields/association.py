@@ -383,8 +383,8 @@ class HasOne(Association):
     ``DELETED``. The repository reads this record to decide what to persist. Replacing or
     removing a stored child also records that child, so the save deletes it. A later
     replacement keeps the recorded stored child.
-    Assigning the same unchanged child back records no change, whether or not it
-    was stored.
+    Assigning a stored, unchanged child back records no change. Assigning an
+    unsaved child back keeps its pending ``ADDED``.
 
     Removing a child also removes the entities linked under it. The aggregate checks
     its invariants after the assignment.
@@ -748,19 +748,20 @@ def _link_has_one_child(field: HasOne, instance: Any, value: Any) -> None:
         setattr(value, linked_reference, instance)
 
 
+def _stored_old_child(cache: HasOneChanges, current_value: Any) -> Any:
+    # ``old_value`` holds only a stored child, because the save deletes it. A child
+    # that was never stored has no record to delete.
+    if cache.old_value is not None:
+        return cache.old_value
+    if current_value is not None and current_value.state_.is_persisted:
+        return current_value
+    return None
+
+
 def _record_has_one_change(
     cache: HasOneChanges, current_value: Any, value: Any
 ) -> None:
-    # ``old_value`` holds only a stored child, because the save deletes it. A child
-    # that was never stored has no record to delete.
-    stored_old = cache.old_value
-    if (
-        stored_old is None
-        and current_value is not None
-        and current_value.state_.is_persisted
-    ):
-        stored_old = current_value
-
+    stored_old = _stored_old_child(cache, current_value)
     value_id = _identity_or_none(value)
     if value is None:
         cache.change = "DELETED" if stored_old is not None else None
@@ -773,9 +774,16 @@ def _record_has_one_change(
         cache.change = "UPDATED"
         cache.old_value = stored_old
     elif current_value is not None and _identity_or_none(current_value) == value_id:
-        cache.change = "UPDATED" if value.state_.is_changed else None
+        _record_unsaved_child_assigned_back(cache, value)
     else:
         cache.change = "ADDED"
+
+
+def _record_unsaved_child_assigned_back(cache: HasOneChanges, value: Any) -> None:
+    # A child that was never stored keeps its pending ``ADDED``, or the save would
+    # drop it.
+    if cache.change != "ADDED":
+        cache.change = "UPDATED" if value.state_.is_changed else None
 
 
 def _link_has_many_child(

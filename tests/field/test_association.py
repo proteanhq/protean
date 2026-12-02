@@ -67,8 +67,8 @@ class TestAssociationProperties:
 # Tests: HasOne __set__ update and no-op branches
 # ---------------------------------------------------------------------------
 class TestHasOneSetEdgeCases:
-    def test_has_one_set_same_entity_no_change(self, test_domain):
-        """Assigning same unchanged entity is a No-Op."""
+    def test_has_one_set_same_unsaved_entity_keeps_added(self, test_domain):
+        """Assigning an unsaved child back to its field keeps its pending ADDED."""
         test_domain.register(Blog)
         test_domain.register(BlogMeta, part_of=Blog)
         test_domain.register(BlogPost, part_of=Blog)
@@ -76,11 +76,12 @@ class TestHasOneSetEdgeCases:
 
         meta = BlogMeta(description="About blog")
         blog = Blog(title="My Blog", meta=meta)
+        assert blog._temp_cache["meta"].change == "ADDED"
 
-        # Re-assign same entity (no state change) -> No-Op
         blog.meta = meta
-        cache = blog._temp_cache.get("meta")
-        assert cache is None or cache.change is None
+
+        assert blog._temp_cache["meta"].change == "ADDED"
+        assert blog._temp_cache["meta"].old_value is None
 
     def test_has_one_set_same_stored_unchanged_entity_no_change(self, test_domain):
         """Assigning a stored, unchanged child back to its field records no change."""
