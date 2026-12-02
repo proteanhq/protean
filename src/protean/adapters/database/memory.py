@@ -727,7 +727,7 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
     def _identifier(self, model_obj: dict[str, typing.Any]) -> typing.Any:
         id_fld = id_field(self.entity_cls)
         assert id_fld is not None and id_fld.field_name is not None
-        return model_obj[id_fld.field_name]
+        return model_obj[self._storage_key(id_fld.field_name)]
 
     def _set_auto_fields(
         self, session: MemorySession, model_obj: dict[str, typing.Any]

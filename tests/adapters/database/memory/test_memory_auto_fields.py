@@ -27,6 +27,11 @@ class ReferencedAutoEntity(BaseAggregate):
     seq: Auto(increment=True, referenced_as="seq_no")
 
 
+class ReferencedAutoIdentifierEntity(BaseAggregate):
+    ticket_no: Auto(identifier=True, increment=True, referenced_as="tno")
+    name: String(max_length=100)
+
+
 class NoAutoEntity(BaseAggregate):
     name: String(max_length=100)
 
@@ -43,6 +48,7 @@ def register_elements(test_domain):
     test_domain.register(AutoIdentifierEntity)
     test_domain.register(UniqueAutoEntity)
     test_domain.register(ReferencedAutoEntity)
+    test_domain.register(ReferencedAutoIdentifierEntity)
     test_domain.register(NoAutoEntity)
     test_domain.register(MultipleAutoEntity)
 
@@ -367,3 +373,21 @@ def test_auto_field_with_referenced_as_skips_an_explicit_number(test_domain):
     dao = repo._dao
     stored = dao.provider._databases[dao.schema_name].values()
     assert all("seq" not in record for record in stored)
+
+
+def test_auto_identifier_with_referenced_as_is_stored_and_updated(test_domain):
+    repo = test_domain.repository_for(ReferencedAutoIdentifierEntity)
+    first = ReferencedAutoIdentifierEntity(name="first")
+    repo.add(first)
+    repo.add(ReferencedAutoIdentifierEntity(name="second"))
+
+    assert first.ticket_no == 1
+    assert repo.get(2).name == "second"
+
+    first.name = "renamed"
+    repo.add(first)
+
+    assert repo.get(1).name == "renamed"
+    dao = repo._dao
+    stored = dao.provider._databases[dao.schema_name]
+    assert sorted(record["tno"] for record in stored.values()) == [1, 2]
