@@ -383,7 +383,8 @@ class HasOne(Association):
     ``DELETED``. The repository reads this record to decide what to persist. Replacing or
     removing a stored child also records that child, so the save deletes it. A later
     replacement keeps the recorded stored child.
-    Assigning the same unchanged entity records no change.
+    Assigning the same unchanged child back records no change, whether or not it
+    was stored.
 
     Removing a child also removes the entities linked under it. The aggregate checks
     its invariants after the assignment.
