@@ -16,6 +16,11 @@ from tests.shared import change_working_directory_to
 
 runner = CliRunner()
 
+# Raises a RuntimeError at import, which discovery does not wrap.
+RAISING_DOMAIN = str(
+    Path(__file__).resolve().parents[1] / "support/domains/test40/domain40.py"
+)
+
 
 class TestProjectionRebuildSingle:
     @pytest.fixture(autouse=True)
@@ -350,42 +355,25 @@ class TestProjectionStatus:
         env = assert_envelope(result.stdout)
         assert env["status"] == "error"
         assert "Error loading Protean domain" in env["data"]["error"]
+        assert "[red]" not in result.stdout
 
-    def _write_raising_domain(self, tmp_path, name):
-        path = tmp_path / f"{name}.py"
-        path.write_text(
-            "from protean import Domain\n"
-            'domain = Domain(name="Boom")\n'
-            'raise RuntimeError("config missing")\n'
+    def test_json_import_error_is_envelope(self):
+        result = runner.invoke(
+            app, ["projection", "status", "--domain", RAISING_DOMAIN, "--json"]
         )
-        return str(path)
-
-    def test_json_import_error_is_envelope(self, tmp_path):
-        name = "boom_projection_json"
-        path = self._write_raising_domain(tmp_path, name)
-        try:
-            result = runner.invoke(
-                app, ["projection", "status", "--domain", path, "--json"]
-            )
-        finally:
-            sys.modules.pop(name, None)
 
         assert result.exit_code == EXIT_USAGE
         env = assert_envelope(result.stdout)
         assert env["status"] == "error"
         assert (
-            "Error loading Protean domain: RuntimeError: config missing"
-            in env["data"]["error"]
+            "Error loading Protean domain: RuntimeError: "
+            "domain40 intentionally fails to import" in env["data"]["error"]
         )
 
-    def test_import_error_without_json_exits_1(self, tmp_path):
-        name = "boom_projection_plain"
-        path = self._write_raising_domain(tmp_path, name)
-        try:
-            result = runner.invoke(app, ["projection", "status", "--domain", path])
-        finally:
-            sys.modules.pop(name, None)
+    def test_import_error_without_json_exits_1(self):
+        result = runner.invoke(
+            app, ["projection", "status", "--domain", RAISING_DOMAIN]
+        )
 
         assert result.exit_code == 1
-        assert "config missing" in result.output
-        assert "[red]" not in result.stdout
+        assert "domain40 intentionally fails to import" in result.output

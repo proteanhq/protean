@@ -24,6 +24,14 @@ from protean.utils import fqn
 
 runner = CliRunner()
 
+# Raises a RuntimeError at import, which discovery does not wrap.
+RAISING_DOMAIN = str(
+    Path(__file__).resolve().parents[1] / "support/domains/test40/domain40.py"
+)
+RAISING_DOMAIN_ERROR = (
+    "Error loading Protean domain: RuntimeError: domain40 intentionally fails to import"
+)
+
 
 @pytest.mark.no_test_domain
 class TestCheckCleanDomain:
@@ -63,22 +71,12 @@ class TestCheckDomainLoadFailure:
         assert "Error" in result.output
 
     @pytest.fixture
-    def raising_domain(self, tmp_path, request):
-        # A module name unique to each test, so one failed import cannot
-        # mask another.
-        name = f"boom_check_{request.node.callspec.id.replace('-', '_')}"
-        path = tmp_path / f"{name}.py"
-        path.write_text(
-            "from protean import Domain\n"
-            'domain = Domain(name="Boom")\n'
-            'raise RuntimeError("config missing")\n'
-        )
+    def raising_domain(self):
         original_path = sys.path[:]
         cwd = Path.cwd()
-        yield str(path)
+        yield RAISING_DOMAIN
         sys.path[:] = original_path
         os.chdir(cwd)
-        sys.modules.pop(name, None)
 
     @pytest.mark.parametrize("fmt", ["rich", "json", "sarif", "github-annotations"])
     def test_import_error_other_than_importerror_exits_2(self, raising_domain, fmt):
@@ -90,16 +88,10 @@ class TestCheckDomainLoadFailure:
         if fmt == "json":
             data = json.loads(result.stdout)
             assert data["status"] == "error"
-            assert (
-                "Error loading Protean domain: RuntimeError: config missing"
-                in data["data"]["error"]
-            )
+            assert RAISING_DOMAIN_ERROR in data["data"]["error"]
         else:
             assert result.stdout == ""
-            assert (
-                "Error loading Protean domain: RuntimeError: config missing"
-                in result.stderr
-            )
+            assert RAISING_DOMAIN_ERROR in result.stderr
 
 
 @pytest.mark.no_test_domain

@@ -58,23 +58,19 @@ def test_abort_reraises_when_every_package_is_importable(capsys):
     assert "pip install" not in capsys.readouterr().out
 
 
+# Raises a RuntimeError at import, which discovery does not wrap.
+RAISING_DOMAIN = str(
+    Path(__file__).resolve().parents[1] / "support/domains/test40/domain40.py"
+)
+
+
 @pytest.fixture
-def raising_domain(tmp_path, request):
-    # A module name unique to each test, so one failed import cannot mask
-    # another.
-    name = f"boom_helpers_{request.node.name}"
-    path = tmp_path / f"{name}.py"
-    path.write_text(
-        "from protean import Domain\n"
-        'domain = Domain(name="Boom")\n'
-        'raise RuntimeError("config missing")\n'
-    )
+def raising_domain():
     original_path = sys.path[:]
     cwd = Path.cwd()
-    yield str(path)
+    yield RAISING_DOMAIN
     sys.path[:] = original_path
     os.chdir(cwd)
-    sys.modules.pop(name, None)
 
 
 def test_load_domain_reports_an_import_error_as_envelope_under_json(
@@ -90,13 +86,13 @@ def test_load_domain_reports_an_import_error_as_envelope_under_json(
     env = assert_envelope(out[out.index("{") :])
     assert env["status"] == "error"
     assert (
-        "Error loading Protean domain: RuntimeError: config missing"
-        in env["data"]["error"]
+        "Error loading Protean domain: RuntimeError: "
+        "domain40 intentionally fails to import" in env["data"]["error"]
     )
 
 
 def test_load_domain_reraises_an_import_error_without_json(raising_domain, capsys):
-    with pytest.raises(RuntimeError, match="config missing"):
+    with pytest.raises(RuntimeError, match="domain40 intentionally fails to import"):
         load_domain(raising_domain)
 
     assert capsys.readouterr().out == ""
