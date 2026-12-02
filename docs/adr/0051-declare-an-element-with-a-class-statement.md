@@ -189,8 +189,9 @@ registry maps it.
       register them.
     - `init()` after `close()` holds the domain's classes and its folder again.
     - A value object outside every domain's folder with no `part_of` serves every
-      domain whose elements name it in a field. Each such domain registers it
-      at `init()`. Code can build it when no domain has registered it.
+      domain whose elements name its class in a field. A string reference does
+      not name it, because a string carries no module. Each such domain
+      registers it at `init()`. Code can build it when no domain has registered it.
 
     Registration writes domain values on the class, and a class shared by two
     live domains sends one domain's messages to the other with no error.
@@ -317,7 +318,7 @@ registry maps it.
     - A domain uses another domain's event through `register_external_event()`
       (decision 9).
     - A value object outside every domain's folder with no `part_of` serves
-      every domain that uses it in a field (decision 7).
+      every domain whose elements name its class in a field (decision 7).
     - An abstract base outside every domain's folder with no `domain=` serves
       every domain that subclasses it, as a mixin does. No domain holds an
       abstract class, so it carries no domain's values.
