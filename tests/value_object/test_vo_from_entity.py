@@ -327,6 +327,16 @@ class TestUnresolvedAssociationTarget:
         assert "Journal.entry" in message
         assert "'Entry'" in message
 
+    def test_excluded_string_target_does_not_raise(self):
+        class Diary(BaseAggregate):
+            title: String()
+            page = HasOne("Page")
+
+        VO = value_object_from_entity(Diary, exclude={"page"})
+
+        assert "page" not in VO.model_fields
+        assert VO(title="Mine").title == "Mine"
+
     def test_string_targets_project_after_domain_init(self, test_domain):
         class Ledger(BaseAggregate):
             title: String()
