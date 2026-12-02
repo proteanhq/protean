@@ -142,8 +142,9 @@ registry maps it.
       the domain's aggregates.
     - Building a concrete class that no domain holds raises "not registered in a
       domain", and the message names the domain's folder and `register(cls)`.
-      A value object outside every domain's folder with no `part_of` is the
-      exception: it builds with no domain.
+      Two kinds build with no domain: a value object outside every domain's
+      folder with no `part_of`, and an event class that a live domain mapped
+      with `register_external_event()`.
 
     These paths serve a library class that cannot import the application's
     domain, and a test domain. The end-of-`init()` check covers only the
