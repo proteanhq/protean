@@ -383,8 +383,9 @@ class HasOne(Association):
     ``DELETED``. The repository reads this record to decide what to persist. Replacing or
     removing a stored child also records that child, so the save deletes it. A later
     replacement keeps the recorded stored child.
-    Assigning a stored, unchanged child back records no change. Assigning an
-    unsaved child back keeps its pending ``ADDED``.
+    Assigning a stored, unchanged child back records no change. Loading a child
+    through the parent marks it changed, so the save writes a loaded child again.
+    Assigning an unsaved child back keeps its pending ``ADDED``.
 
     Removing a child also removes the entities linked under it. The aggregate checks
     its invariants after the assignment.
@@ -430,10 +431,7 @@ class HasOne(Association):
             repo = current_domain.repository_for(self.to_cls)
             obj = repo._dao.find_by(**{key: value})
 
-            # Writing to ``__dict__`` skips ``__setattr__``, which would call
-            # ``mark_changed()`` and make a child just loaded with this value look
-            # changed.
-            obj.__dict__[key] = value
+            setattr(obj, key, value)  # Replaces any existing link on purpose.
 
             return obj
         except exceptions.ObjectNotFoundError:
