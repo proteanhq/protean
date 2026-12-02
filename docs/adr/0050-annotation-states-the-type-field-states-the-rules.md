@@ -564,16 +564,17 @@ Order.from_dict(stored, rebuild=True)     # rebuild mode
   `@computed` key, which it accepts and ignores. A load by the repository uses
   rebuild mode.
 - A load by the repository or the event store, an event-sourced rebuild and
-  `from_dict` run every field check and every invariant, as the constructor
-  does. Stored data that breaks a stricter rule is fixed in storage by a data
-  migration.
+  `from_dict` run every field check and every `post` invariant, as the
+  constructor does. A `pre` invariant guards a change, so it runs before each
+  change and on none of these paths. Stored data that breaks a stricter rule is
+  fixed in storage by a data migration.
 - An event-sourced rebuild starts a blank object with each constant default and
   an empty list, set or dict where the factory is `list`, `set` or `dict`. It
   calls no other factory and no `auto`, applies the events, and then runs every
-  field check and every invariant once, on the state after the last event. A
-  field a factory fills is carried by the creation event, and a field that does
-  not accept `None` and still holds `None` after the events raises with a
-  message that says so.
+  field check and every `post` invariant once, on the state after the last
+  event. A field a factory fills is carried by the creation event, and a field
+  that does not accept `None` and still holds `None` after the events raises
+  with a message that says so.
 - `protean ir diff` judges a stricter field check, or a new or changed
   invariant, on an aggregate, an entity or a projection as breaking, and names
   the field and the data migration it needs. A looser check is safe.
