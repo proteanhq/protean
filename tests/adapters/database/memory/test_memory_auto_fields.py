@@ -4,6 +4,7 @@ from protean.core.aggregate import BaseAggregate
 from protean.core.unit_of_work import UnitOfWork
 from protean.fields import Auto, String
 from protean.infra import dao_write
+from protean.utils.query import Q
 
 
 class AutoEntity(BaseAggregate):
@@ -21,6 +22,11 @@ class UniqueAutoEntity(BaseAggregate):
     number: Auto(increment=True, unique=True)
 
 
+class ReferencedAutoEntity(BaseAggregate):
+    name: String(max_length=100)
+    seq: Auto(increment=True, referenced_as="seq_no")
+
+
 class NoAutoEntity(BaseAggregate):
     name: String(max_length=100)
 
@@ -36,11 +42,12 @@ def register_elements(test_domain):
     test_domain.register(AutoEntity)
     test_domain.register(AutoIdentifierEntity)
     test_domain.register(UniqueAutoEntity)
+    test_domain.register(ReferencedAutoEntity)
     test_domain.register(NoAutoEntity)
     test_domain.register(MultipleAutoEntity)
 
 
-def test_auto_field_increment_starts_from_zero_and_increments(test_domain):
+def test_auto_field_increment_starts_from_one_and_increments(test_domain):
     entity1 = AutoEntity(name="First")
     test_domain.repository_for(AutoEntity).add(entity1)
 
@@ -198,6 +205,8 @@ def test_unique_auto_field_skips_an_explicitly_stored_number(test_domain):
     repo.add(UniqueAutoEntity(name="explicit", number=1))
     repo.add(UniqueAutoEntity(name="auto"))
 
+    assert len(repo.query.all().items) == 2
+    assert len(repo.query.filter(number=1).all().items) == 1
     assert _numbers_by_name(test_domain, UniqueAutoEntity, "number") == {
         "explicit": 1,
         "auto": 2,
@@ -330,3 +339,31 @@ def test_boolean_in_an_auto_field_leaves_the_counter_unchanged(test_domain):
     dao._adapter._set_auto_fields(conn, model_dict)
 
     assert conn._db["counters"][counter_key] == 0
+
+
+def test_update_all_to_an_explicit_number_moves_the_counter(test_domain):
+    repo = test_domain.repository_for(UniqueAutoEntity)
+    repo.add(UniqueAutoEntity(name="updated"))
+
+    repo._dao.update_all(Q(name="updated"), {"number": 7})
+    repo.add(UniqueAutoEntity(name="next"))
+
+    assert _numbers_by_name(test_domain, UniqueAutoEntity, "number") == {
+        "updated": 7,
+        "next": 8,
+    }
+
+
+def test_auto_field_with_referenced_as_skips_an_explicit_number(test_domain):
+    repo = test_domain.repository_for(ReferencedAutoEntity)
+    repo.add(ReferencedAutoEntity(name="explicit", seq=5))
+    repo.add(ReferencedAutoEntity(name="auto"))
+
+    assert _numbers_by_name(test_domain, ReferencedAutoEntity, "seq") == {
+        "explicit": 5,
+        "auto": 6,
+    }
+
+    dao = repo._dao
+    stored = dao.provider._databases[dao.schema_name].values()
+    assert all("seq" not in record for record in stored)

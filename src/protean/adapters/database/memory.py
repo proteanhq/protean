@@ -734,18 +734,19 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
     ) -> dict[str, typing.Any]:
         """Fill each empty auto-increment field with the next number, starting at 1.
 
-        A field that already holds a number moves its counter up to that number,
-        so a later empty save never reuses it.
+        When a field already holds a number, the method moves the field's counter
+        up to it, so a later empty save never reuses it.
         """
         counters = session._db["counters"]
         # The read and the write of a counter must not interleave with another
         # thread's. The lock is reentrant, so a caller that holds it can call this.
         with session._db["lock"]:
             for field_name in self._auto_increment_field_names():
-                if model_obj.get(field_name) is None:
+                storage_key = self._storage_key(field_name)
+                if model_obj.get(storage_key) is None:
                     counter_key = f"{self.schema_name}_{field_name}"
                     counters[counter_key] += 1
-                    model_obj[field_name] = counters[counter_key]
+                    model_obj[storage_key] = counters[counter_key]
             self._advance_auto_counters(session, model_obj)
 
         return model_obj
@@ -767,8 +768,8 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
         """
         counters = session._db["counters"]
         for field_name in self._auto_increment_field_names():
-            value = model_obj.get(field_name)
-            # ``bool`` is a subclass of ``int`` and is no sequence number.
+            value = model_obj.get(self._storage_key(field_name))
+            # ``bool`` subclasses ``int``, and ``True`` is not a sequence number.
             if isinstance(value, int) and not isinstance(value, bool):
                 counter_key = f"{self.schema_name}_{field_name}"
                 counters[counter_key] = max(counters[counter_key], value)
@@ -1096,12 +1097,14 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
         items = self._filter_items(criteria, conn._db["data"][self.schema_name])
 
         update_count = 0
-        for key in items:
-            item = items[key]
-            item.update(values)
-            conn.write(self.schema_name, key, item)
+        with conn._db["lock"]:
+            for key in items:
+                item = items[key]
+                item.update(values)
+                self._advance_auto_counters(conn, item)
+                conn.write(self.schema_name, key, item)
 
-            update_count += 1
+                update_count += 1
 
         return update_count
 
