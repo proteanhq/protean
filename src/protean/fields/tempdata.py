@@ -38,13 +38,14 @@ class HasOneChanges:
 
     ``change`` holds one of these values:
 
-    - ``"ADDED"``: a child was associated for the first time.
-    - ``"UPDATED"``: the associated child was replaced or modified.
-    - ``"DELETED"``: the associated child was deleted.
+    - ``"ADDED"``: a child was associated, and no stored child was replaced.
+    - ``"UPDATED"``: a stored child was replaced, or the associated child was
+      modified.
+    - ``"DELETED"``: a stored child was removed.
     - ``None``: no change is pending.
 
-    ``old_value`` holds the previous entity after a replace or a delete, so the
-    repository can remove the old record.
+    ``old_value`` holds the child stored at the last save that the field no longer
+    holds, so the repository can remove its record. Otherwise it is ``None``.
     """
 
     __slots__ = ("change", "old_value")
