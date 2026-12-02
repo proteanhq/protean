@@ -1,5 +1,3 @@
-"""Run the examples on ``docs/reference/adapters/broker/partitioning.md``."""
-
 import pytest
 
 from protean.adapters.broker.inline import InlineBroker

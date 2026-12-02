@@ -1,10 +1,4 @@
-"""Tests for ElementResolver -- the extracted reference resolution logic.
-
-These tests exercise the resolver methods through the Domain's ``init()``
-pipeline (the same way they run in production) to verify that the extracted
-``ElementResolver`` class resolves string references, assigns aggregate
-clusters, and propagates aggregate-level options correctly.
-"""
+"""Most tests reach ``ElementResolver`` through ``Domain.init()``, the path production uses."""
 
 import pytest
 
@@ -23,10 +17,6 @@ from protean.fields import (
     ValueObject,
 )
 from protean.utils.reflection import declared_fields
-
-# ============================================================================
-# Shared domain element fixtures
-# ============================================================================
 
 
 class Post(BaseAggregate):
@@ -53,14 +43,7 @@ class Email(BaseValueObject):
     address: String(max_length=255)
 
 
-# ============================================================================
-# resolve_references -- Association (HasMany)
-# ============================================================================
-
-
 class TestResolveHasManyStringReference:
-    """HasMany('Comment') string reference resolves to the Comment class."""
-
     def test_has_many_string_resolves_to_entity_class(self, test_domain):
         class Blog(BaseAggregate):
             title: String(max_length=100)
@@ -84,14 +67,7 @@ class TestResolveHasManyStringReference:
         assert "Comment" not in test_domain._pending_class_resolutions
 
 
-# ============================================================================
-# resolve_references -- Association (HasOne)
-# ============================================================================
-
-
 class TestResolveHasOneStringReference:
-    """HasOne('Tag') string reference resolves to the Tag class."""
-
     def test_has_one_string_resolves_to_entity_class(self, test_domain):
         class Article(BaseAggregate):
             title: String(max_length=100)
@@ -104,14 +80,7 @@ class TestResolveHasOneStringReference:
         assert declared_fields(Article)["featured_tag"].to_cls is Tag
 
 
-# ============================================================================
-# resolve_references -- Association (Reference)
-# ============================================================================
-
-
 class TestResolveReferenceStringReference:
-    """Reference('Post') string reference resolves to the Post class."""
-
     def test_reference_string_resolves_to_aggregate_class(self, test_domain):
         class Bookmark(BaseEntity):
             note: String(max_length=200)
@@ -124,14 +93,7 @@ class TestResolveReferenceStringReference:
         assert declared_fields(Bookmark)["post"].to_cls is Post
 
 
-# ============================================================================
-# resolve_references -- ValueObject string reference
-# ============================================================================
-
-
 class TestResolveValueObjectStringReference:
-    """ValueObject('Email') string reference resolves to the Email class."""
-
     def test_value_object_string_resolves_to_vo_class(self, test_domain):
         class Author(BaseAggregate):
             name: String(max_length=100)
@@ -155,14 +117,7 @@ class TestResolveValueObjectStringReference:
         assert "Email" not in test_domain._pending_class_resolutions
 
 
-# ============================================================================
-# resolve_references -- AggregateCls (part_of as string)
-# ============================================================================
-
-
 class TestResolveAggregateClsStringReference:
-    """Entity with part_of='Post' (string) resolves to the Post class."""
-
     def test_entity_part_of_string_resolves_to_aggregate(self, test_domain):
         class Reaction(BaseEntity):
             emoji: String(max_length=10)
@@ -194,18 +149,8 @@ class TestResolveAggregateClsStringReference:
         assert ArchivePost.meta_.part_of is Post
 
 
-# ============================================================================
-# resolve_references -- AggregateCls for handlers and repositories
-#
-# command_handler, event_handler, and repository previously rejected a string
-# ``part_of`` because their factories dereferenced it eagerly at registration.
-# The factory now defers that work and the resolver completes it, so a string
-# ``part_of`` resolves uniformly across every element.
-# ============================================================================
-
-
 class TestResolveHandlerAndRepositoryStringReference:
-    """command_handler, event_handler, and repository accept string part_of."""
+    """Handler and repository factories leave a string ``part_of`` for the resolver."""
 
     def test_command_handler_part_of_string_resolves_and_derives_stream(
         self, test_domain
@@ -227,7 +172,7 @@ class TestResolveHandlerAndRepositoryStringReference:
         test_domain.init(traverse=False)
 
         assert PostCommandHandler.meta_.part_of is Post
-        # stream_category is derived from the aggregate, post-resolution
+
         assert (
             PostCommandHandler.meta_.stream_category
             == f"{Post.meta_.stream_category}:command"
@@ -258,7 +203,6 @@ class TestResolveHandlerAndRepositoryStringReference:
     def test_string_and_class_part_of_yield_identical_stream_category(
         self, test_domain
     ):
-        """A string part_of resolves to exactly what a class part_of produces."""
         from protean.core.command_handler import BaseCommandHandler
         from protean.utils.mixins import handle
 
@@ -291,7 +235,6 @@ class TestResolveHandlerAndRepositoryStringReference:
         )
 
     def test_event_handler_explicit_stream_category_is_preserved(self, test_domain):
-        """An explicit stream_category wins over the aggregate-derived default."""
         from protean.core.event_handler import BaseEventHandler
         from protean.utils.mixins import handle
 
@@ -326,16 +269,14 @@ class TestResolveHandlerAndRepositoryStringReference:
         assert PostRepository.meta_.part_of is Post
 
     def test_repository_string_part_of_to_non_aggregate_is_rejected(self, test_domain):
-        """A string part_of that names a non-aggregate stays unresolved and
-        is reported at init, preserving the aggregate-only guarantee."""
         from protean.core.repository import BaseRepository
         from protean.exceptions import ConfigurationError
 
         class PostRepository(BaseRepository):
             pass
 
-        # Comment is an entity, not an aggregate; the resolver only matches
-        # the string against registered aggregates.
+        # The resolver matches the string only against registered aggregates,
+        # so the entity name stays unresolved.
         test_domain.register(Post)
         test_domain.register(Comment, part_of=Post)
         test_domain.register(PostRepository, part_of="Comment")
@@ -344,14 +285,7 @@ class TestResolveHandlerAndRepositoryStringReference:
             test_domain.init(traverse=False)
 
 
-# ============================================================================
-# resolve_references -- Unresolved references are left pending
-# ============================================================================
-
-
 class TestUnresolvedReferencesRemainPending:
-    """When a target is not registered, the reference stays in _pending_class_resolutions."""
-
     @pytest.mark.no_test_domain
     def test_unresolved_has_many_stays_pending(self):
         from protean.domain import Domain
@@ -364,20 +298,13 @@ class TestUnresolvedReferencesRemainPending:
 
         domain.register(Catalog)
 
-        # Call resolve_references directly (not init, which would validate)
+        # ``init()`` would also validate, so the test calls the resolver alone.
         domain._resolver.resolve_references()
 
         assert "CatalogItem" in domain._pending_class_resolutions
 
 
-# ============================================================================
-# assign_aggregate_clusters -- Aggregates
-# ============================================================================
-
-
 class TestAssignAggregateClusterToAggregate:
-    """Aggregates are their own aggregate_cluster."""
-
     def test_aggregate_is_its_own_cluster(self, test_domain):
         test_domain.register(Post)
         test_domain.init(traverse=False)
@@ -385,14 +312,7 @@ class TestAssignAggregateClusterToAggregate:
         assert Post.meta_.aggregate_cluster is Post
 
 
-# ============================================================================
-# assign_aggregate_clusters -- Entities
-# ============================================================================
-
-
 class TestAssignAggregateClusterToEntity:
-    """Entities get aggregate_cluster from their part_of chain."""
-
     def test_direct_child_entity_gets_aggregate_cluster(self, test_domain):
         test_domain.register(Post)
         test_domain.register(Comment, part_of=Post)
@@ -401,8 +321,6 @@ class TestAssignAggregateClusterToEntity:
         assert Comment.meta_.aggregate_cluster is Post
 
     def test_nested_entity_gets_root_aggregate_cluster(self, test_domain):
-        """An entity nested under another entity still gets the root aggregate."""
-
         class Order(BaseAggregate):
             ref: String(max_length=50)
 
@@ -421,14 +339,7 @@ class TestAssignAggregateClusterToEntity:
         assert Discount.meta_.aggregate_cluster is Order
 
 
-# ============================================================================
-# assign_aggregate_clusters -- Events and Commands
-# ============================================================================
-
-
 class TestAssignAggregateClusterToEvent:
-    """Events get aggregate_cluster from their part_of aggregate."""
-
     def test_event_gets_aggregate_cluster(self, test_domain):
         test_domain.register(Post)
         test_domain.register(PostPublished, part_of=Post)
@@ -438,8 +349,6 @@ class TestAssignAggregateClusterToEvent:
 
 
 class TestAssignAggregateClusterToCommand:
-    """Commands get aggregate_cluster from their part_of aggregate."""
-
     def test_command_gets_aggregate_cluster(self, test_domain):
         test_domain.register(Post)
         test_domain.register(PublishPost, part_of=Post)
@@ -448,14 +357,7 @@ class TestAssignAggregateClusterToCommand:
         assert PublishPost.meta_.aggregate_cluster is Post
 
 
-# ============================================================================
-# assign_aggregate_clusters -- Process Managers
-# ============================================================================
-
-
 class TestAssignAggregateClusterToProcessManager:
-    """Process managers are their own aggregate_cluster, similar to aggregates."""
-
     def test_process_manager_is_its_own_cluster(self, test_domain):
         from protean.core.process_manager import BaseProcessManager
         from protean.utils.mixins import handle
@@ -476,14 +378,7 @@ class TestAssignAggregateClusterToProcessManager:
         assert FulfillmentPM.meta_.aggregate_cluster is FulfillmentPM
 
 
-# ============================================================================
-# set_aggregate_cluster_options -- Provider propagation
-# ============================================================================
-
-
 class TestSetAggregateClusterOptions:
-    """Provider option is consistent between aggregate and child entities."""
-
     def test_entity_and_aggregate_share_default_provider(self, test_domain):
         test_domain.register(Post)
         test_domain.register(Comment, part_of=Post)
@@ -493,9 +388,6 @@ class TestSetAggregateClusterOptions:
         assert Comment.meta_.database == "default"
 
     def test_entity_provider_set_by_propagation_when_missing(self, test_domain):
-        """When an entity's meta does not have a provider attribute,
-        set_aggregate_cluster_options propagates the aggregate's provider."""
-
         class Warehouse(BaseAggregate):
             name: String(max_length=100)
 
@@ -505,21 +397,18 @@ class TestSetAggregateClusterOptions:
         test_domain.register(Warehouse)
         test_domain.register(Shelf, part_of=Warehouse)
 
-        # Manually remove the provider attribute to simulate the scenario
-        # where an entity's meta lacks a provider before propagation runs
+        # The test removes the attribute by hand to reproduce an entity that has
+        # no provider when propagation runs.
         if hasattr(Shelf.meta_, "database"):
             delattr(Shelf.meta_, "database")
 
         test_domain.init(traverse=False)
 
-        # After init, the resolver should have propagated the aggregate's provider
         assert Shelf.meta_.database == Warehouse.meta_.database
 
     def test_entity_registered_with_matching_provider_passes_validation(
         self, test_domain
     ):
-        """Entity explicitly registered with the same provider as its aggregate."""
-
         class Warehouse(BaseAggregate):
             name: String(max_length=100)
 
@@ -534,14 +423,7 @@ class TestSetAggregateClusterOptions:
         assert Shelf.meta_.database == "custom_db"
 
 
-# ============================================================================
-# resolve_references -- Multiple resolutions in a single pass
-# ============================================================================
-
-
 class TestMultipleResolutionsInSinglePass:
-    """Multiple string references are resolved in one init() call."""
-
     def test_multiple_association_types_resolved_together(self, test_domain):
         class Store(BaseAggregate):
             name: String(max_length=100)
@@ -565,14 +447,7 @@ class TestMultipleResolutionsInSinglePass:
         assert "Manager" not in test_domain._pending_class_resolutions
 
 
-# ============================================================================
-# resolve_references -- Mixed Association + ValueObject resolution
-# ============================================================================
-
-
 class TestMixedResolution:
-    """Both association and value object string references are resolved together."""
-
     def test_association_and_value_object_resolved_together(self, test_domain):
         class Contact(BaseAggregate):
             name: String(max_length=100)
@@ -591,14 +466,7 @@ class TestMixedResolution:
         assert declared_fields(Contact)["notes"].to_cls is Note
 
 
-# ============================================================================
-# Full pipeline -- resolve + cluster + options in sequence
-# ============================================================================
-
-
 class TestFullResolverPipeline:
-    """All three resolver steps work correctly when run together via init()."""
-
     def test_full_pipeline_resolves_and_assigns_cluster(self, test_domain):
         class Company(BaseAggregate):
             name: String(max_length=100)
@@ -619,14 +487,11 @@ class TestFullResolverPipeline:
         test_domain.register(EmployeeHired, part_of=Company)
         test_domain.init(traverse=False)
 
-        # References resolved
         assert declared_fields(Company)["employees"].to_cls is Employee
 
-        # Aggregate clusters assigned
         assert Company.meta_.aggregate_cluster is Company
         assert Employee.meta_.aggregate_cluster is Company
         assert HireEmployee.meta_.aggregate_cluster is Company
         assert EmployeeHired.meta_.aggregate_cluster is Company
 
-        # Provider is consistent (both default)
         assert Employee.meta_.database == Company.meta_.database

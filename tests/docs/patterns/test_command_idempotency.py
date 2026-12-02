@@ -1,5 +1,3 @@
-"""Run the examples on ``docs/patterns/command-idempotency.md``."""
-
 import pytest
 
 from protean import Engine, UnitOfWork
@@ -8,9 +6,6 @@ from tests.docs.support import load_example
 from tests.shared import REDIS_URI
 
 pytestmark = pytest.mark.no_test_domain
-
-
-# Layer 1: submission-level deduplication with the Redis idempotency store
 
 
 def test_the_idempotency_store_is_off_without_redis_url(monkeypatch):
@@ -86,9 +81,6 @@ def test_raise_on_duplicate_carries_the_original_result(carts_with_redis):
     assert example.domain.repository_for(example.Cart).get("c-1").quantity == 3
 
 
-# Natural idempotency: set-based operations
-
-
 def test_updating_the_email_twice_leaves_the_same_state():
     example = load_example("patterns/command-idempotency/002.py")
     domain = example.domain
@@ -103,12 +95,9 @@ def test_updating_the_email_twice_leaves_the_same_state():
         domain.process(command, asynchronous=False)
         twice = repo.get("u-1")
 
-        # The stored version still counts each save; the fields do not move.
+        # The stored version still counts each save.
         assert (once.user_id, once.email) == ("u-1", "new@example.com")
         assert (twice.user_id, twice.email) == (once.user_id, once.email)
-
-
-# Create operations: check-then-act
 
 
 @pytest.fixture
@@ -143,9 +132,6 @@ def test_a_different_order_id_creates_a_second_order(orders):
 
     repo = orders.domain.repository_for(orders.Order)
     assert sorted(o.order_id for o in repo.query.all().items) == ["ord-42", "ord-43"]
-
-
-# Additive operations: track processed commands on the aggregate
 
 
 @pytest.fixture
@@ -194,9 +180,6 @@ def test_without_a_key_every_call_adds_the_item(carts):
     assert cart.processed_commands == []
 
 
-# Event-sourced aggregates: expected version
-
-
 @pytest.fixture
 def bank():
     example = load_example("patterns/command-idempotency/005.py")
@@ -231,9 +214,6 @@ def test_a_copy_that_arrives_after_the_first_commit_applies_again(bank):
 
     repo = bank.domain.repository_for(bank.BankAccount)
     assert repo.get("a-1").balance == 20.0
-
-
-# Cross-aggregate commands
 
 
 @pytest.fixture

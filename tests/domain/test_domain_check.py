@@ -1,13 +1,3 @@
-"""Tests for Domain.check() — the structured diagnostic report method.
-
-Domain.check() runs all init steps (via _prepare()) and all validation
-checks (via validate_all()), then builds the IR for additional diagnostics.
-It returns a structured dict with errors, diagnostics, and counts.
-
-Diagnostics have a ``level`` field ("warning" or "info") and the counts
-dict derives ``warnings`` and ``infos`` from the diagnostics list.
-"""
-
 import logging
 
 import pytest
@@ -22,15 +12,13 @@ from protean.exceptions import ValidationError
 from protean.fields import HasOne, String
 from protean.utils.mixins import handle
 
-# ─── Element definitions ────────────────────────────────────────────────
-
 
 class Order(BaseAggregate):
     name: String(required=True)
 
-    # A pre/post invariant keeps this a genuinely "clean" aggregate: without one
-    # the AGGREGATE_NO_INVARIANTS design nudge (info) would fire and the domain
-    # would no longer report status=pass with an empty diagnostics list.
+    # Without a pre or post invariant, the AGGREGATE_NO_INVARIANTS design nudge
+    # (info) would fire, and the domain would no longer report status=pass with
+    # an empty diagnostics list.
     @invariant.post
     def name_is_present(self):
         if not self.name:
@@ -51,12 +39,7 @@ class PlaceOrderHandler(BaseCommandHandler):
         pass
 
 
-# ─── Tests ──────────────────────────────────────────────────────────────
-
-
 class TestDomainCheckClean:
-    """A fully wired domain returns status=pass with no issues."""
-
     @pytest.mark.no_test_domain
     def test_clean_domain_returns_pass(self):
         domain = Domain(name="CleanDomain", root_path=__file__)
@@ -92,14 +75,12 @@ class TestDomainCheckClean:
 
 
 class TestDomainCheckWarnings:
-    """Domains with warnings but no errors return status=warn."""
-
     @pytest.mark.no_test_domain
     def test_unused_command_produces_warning(self):
         domain = Domain(name="WarnDomain", root_path=__file__)
         domain.register(Order)
         domain.register(PlaceOrder, part_of=Order)
-        # No handler registered — command is unused
+        # PlaceOrder has no handler, so the command is unused.
 
         result = domain.check(traverse=False)
 
@@ -130,8 +111,6 @@ class TestDomainCheckWarnings:
 
 
 class TestDomainCheckErrors:
-    """Domains with structural errors return status=fail."""
-
     @pytest.mark.no_test_domain
     def test_identity_strategy_error(self):
         domain = Domain(name="ErrDomain", root_path=__file__)
@@ -168,36 +147,34 @@ class TestDomainCheckErrors:
 
     @pytest.mark.no_test_domain
     def test_errors_prevent_diagnostics(self):
-        """When errors exist, IR is not built so diagnostics are empty."""
         domain = Domain(name="MixedDomain", root_path=__file__)
         domain.config["identity_strategy"] = "function"
         domain.register(Order)
         domain.register(PlaceOrder, part_of=Order)
-        # No handler → would be a warning, but identity error prevents IR build
+        # The missing handler alone would give a warning. The identity error
+        # stops the IR build, so no warning appears.
 
         result = domain.check(traverse=False)
 
         assert result["status"] == "fail"
         assert result["counts"]["errors"] > 0
-        # Diagnostics (and thus warnings) are empty because IR wasn't built
         assert result["diagnostics"] == []
         assert result["counts"]["warnings"] == 0
 
 
 class TestDomainCheckDiagnostics:
-    """IR diagnostics are included when there are no fatal errors."""
-
     @pytest.mark.no_test_domain
     def test_diagnostics_included_when_no_errors(self):
         domain = Domain(name="DiagDomain", root_path=__file__)
         domain.register(Order)
         domain.register(PlaceOrder, part_of=Order)
-        # Unused command will appear in both warnings and IR diagnostics
+        # The unused command appears in the warnings and in the IR diagnostics.
 
         result = domain.check(traverse=False)
 
         assert result["status"] == "warn"
-        # Diagnostics should be a list (possibly empty depending on IR builder)
+        # The IR builder decides whether the list holds entries, so the test
+        # checks only its type.
         assert isinstance(result["diagnostics"], list)
 
     @pytest.mark.no_test_domain
@@ -215,8 +192,6 @@ class TestDomainCheckDiagnostics:
 
 
 class TestDomainCheckIRFailure:
-    """A failure while building the IR fails the check with one error."""
-
     @pytest.mark.no_test_domain
     def test_ir_failure_is_reported_as_an_error(self, monkeypatch, caplog):
         domain = Domain(name="IRFails", root_path=__file__)
@@ -268,8 +243,6 @@ class TestDomainCheckIRFailure:
 
 
 class TestDomainCheckRootPathFallback:
-    """A root path that names no directory is checked without traversal."""
-
     @pytest.mark.no_test_domain
     def test_module_name_root_path_checks_without_traversal(self, caplog):
         domain = Domain(name="ModuleRoot", root_path="no_such_dir_1685")
@@ -325,12 +298,8 @@ class TestDomainCheckRootPathFallback:
 
 
 class TestDomainCheckInfoStatus:
-    """Domains with only info-level diagnostics return status=info."""
-
     @pytest.mark.no_test_domain
     def test_info_only_produces_info_status(self):
-        """An event with no fields triggers EVENT_WITHOUT_DATA (info),
-        and the overall status should be 'info' — not 'warn' or 'fail'."""
         from protean.core.event_handler import BaseEventHandler
 
         class InfoOrder(BaseAggregate):
@@ -344,7 +313,7 @@ class TestDomainCheckInfoStatus:
             def handle_place_order(self, command):
                 pass
 
-        # An empty event — triggers EVENT_WITHOUT_DATA (info)
+        # An event with no fields triggers EVENT_WITHOUT_DATA, an info diagnostic.
         class InfoOrderNudged(BaseEvent):
             pass
 
@@ -372,23 +341,21 @@ class TestDomainCheckInfoStatus:
 
 
 class TestPrepareRefactoring:
-    """Verify that init() still works correctly after the _prepare() extraction."""
-
     @pytest.mark.no_test_domain
     def test_init_still_works(self):
-        """init() delegates to _prepare() and then initializes adapters."""
+        # init() runs its init steps through _prepare(), which check() shares.
         domain = Domain(name="InitTest", root_path=__file__)
         domain.register(Order)
         domain.register(OrderPlaced, part_of=Order)
         domain.register(PlaceOrder, part_of=Order)
         domain.register(PlaceOrderHandler, part_of=Order)
 
-        # Should not raise
         domain.init(traverse=False)
 
     @pytest.mark.no_test_domain
     def test_init_still_raises_on_error(self):
-        """init() should still fail fast on the first validation error."""
+        # init() raises on the first validation error. check() collects every
+        # error.
         domain = Domain(name="InitErrTest", root_path=__file__)
         domain.config["identity_strategy"] = "function"
         domain.register(Order)

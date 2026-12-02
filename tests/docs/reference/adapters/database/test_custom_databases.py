@@ -1,8 +1,7 @@
-"""Run the example on ``docs/reference/adapters/database/custom-databases.md``.
+"""The test imports the example's ``delegating_provider`` package by name.
 
-The example is the ``delegating_provider`` package. The provider registry
-stores a provider by its dotted import path, so the package's folder goes on
-``sys.path`` and the test imports it by name.
+The provider registry stores a provider by its dotted import path. The
+package's folder goes on ``sys.path`` for that reason.
 """
 
 import re

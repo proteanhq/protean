@@ -1,5 +1,3 @@
-"""Run the example on ``docs/concepts/building-blocks/commands.md``."""
-
 import pytest
 
 from protean.exceptions import IncorrectUsageError, ValidationError

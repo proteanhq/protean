@@ -1,7 +1,3 @@
-"""`hooks/docstring_params.py`, the mkdocs hook that fails the docs build when a
-docstring documents a parameter its signature does not have.
-"""
-
 from __future__ import annotations
 
 import importlib.util

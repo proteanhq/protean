@@ -1,5 +1,3 @@
-"""Run the examples on ``docs/patterns/thin-handlers-rich-domain.md``."""
-
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
@@ -50,9 +48,6 @@ def warehouse():
 @pytest.fixture
 def ordering():
     yield from _in_context(load_example("patterns/thin-handlers-rich-domain/005.py"))
-
-
-# --- After: Thin Handler, Rich Aggregate ---
 
 
 def _saved_order(example, **values):
@@ -176,7 +171,7 @@ def test_refund_after_window_is_rejected_and_order_is_unchanged(refunds):
 
 
 def test_refund_window_accepts_a_naive_delivery_time(refunds):
-    # SQLite stores no time zone, so a reloaded order holds a naive value
+    # SQLite stores no time zone, so a reloaded order holds a datetime without one.
     order = refunds.Order(
         customer_id="cust-1",
         status="delivered",
@@ -241,9 +236,6 @@ def test_thin_handler_tests_pass():
     result = run_example_tests("patterns/thin-handlers-rich-domain/test_refund.py")
     assert result.returncode == 0, result.stdout + result.stderr
     assert outcome_counts(result) == {"passed": 5}
-
-
-# --- Aggregate Methods: Single-Aggregate Business Rules ---
 
 
 # A parametrize list is built when pytest collects the tests, so a date taken
@@ -411,9 +403,6 @@ def test_the_account_aggregate_enforces_each_withdrawal_rule(
     assert account._events == []
 
 
-# --- Value Objects: Concept-Level Logic ---
-
-
 def test_money_adds_same_currency(money):
     total = money.Money(amount=10.0, currency="USD").add(
         money.Money(amount=5.5, currency="USD")
@@ -430,9 +419,6 @@ def test_money_rejects_adding_different_currencies(money):
 
     assert exc.value.messages == {"currency": ["Cannot add different currencies"]}
     assert usd == money.Money(amount=10.0, currency="USD")
-
-
-# --- Event Handlers Follow the Same Pattern ---
 
 
 def _stock(example, product_id, available):
@@ -579,9 +565,6 @@ def test_order_placed_with_a_bad_quantity_is_rejected_and_stock_is_unchanged(
     assert stored.reserved_for == []
 
 
-# --- Application Services Follow the Same Pattern ---
-
-
 def test_place_order_use_case_stores_a_placed_order(ordering):
     ordering.OrderApplicationService().place_order(
         order_id="ord-1",
@@ -616,9 +599,6 @@ def test_the_order_aggregate_rejects_placing_an_order_with_no_items(ordering):
     assert exc.value.messages == {"items": ["Cannot place an order with no items"]}
     assert order.status == "draft"
     assert order._events == []
-
-
-# --- Domain Services: Cross-Aggregate Coordination ---
 
 
 def _transfer(transfers, *, balance=1000.0, risk_score=2.0, amount=300.0):

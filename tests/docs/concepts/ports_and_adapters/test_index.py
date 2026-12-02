@@ -1,5 +1,3 @@
-"""Run the example on ``docs/concepts/ports-and-adapters/index.md``."""
-
 import importlib
 
 import pytest

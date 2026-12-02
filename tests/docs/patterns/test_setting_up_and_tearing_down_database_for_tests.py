@@ -1,8 +1,7 @@
-"""Run the examples on ``docs/patterns/setting-up-and-tearing-down-database-for-tests.md``.
+"""Each example folder holds one ``conftest.py`` the page shows and a test module.
 
-Each example folder holds one ``conftest.py`` the page shows and a test module
-that uses its fixtures. Every pair of tests in those modules starts by checking
-that a store is empty, so whichever test runs second fails if data leaked.
+The test module uses the conftest's fixtures. Each test in a pair first
+checks that a store is empty. If data leaked, the second test to run fails.
 """
 
 import pytest

@@ -1,26 +1,14 @@
 """Build every DX-pack skill example and require it to initialize.
 
-Each ``skills/*/assets/*.py`` is a runnable teaching example that declares a
-Protean domain. This harness runs every one of them and, for each, collects the
-``Domain`` objects it defines, calls ``domain.init(traverse=False)``, and
-requires the domain to have registered at least one element. That is the
-structural contract the pack must keep: every bundled example is a well-formed
-domain that registers real elements and initializes against the installed
-framework, so an agent that copies the example gets working code.
+The examples run in one child interpreter, which keeps their domains and
+registrations out of this test process. Each example runs under its own
+``run_name``, so their registrations cannot collide. The ``run_name`` is never
+``"__main__"``, so the runner skips each demo block. Several demo blocks start
+a uvicorn server that never returns. ``test_example_demos.py`` runs the demo
+blocks.
 
-The examples run in one child interpreter, each under its own ``run_name`` so
-their element registrations land in separate namespaces and cannot collide. The
-``run_name`` is never ``"__main__"``, so the runner executes each example's
-definitions and skips its ``if __name__ == "__main__"`` demo block. A demo block
-is a usage walk-through, and several end by launching a live uvicorn server that
-never returns; initializing the domain checks the example without blocking on a
-server or depending on a demo's runtime data.
-
-The child interpreter keeps the example domains and their registrations out of
-this test process. The harness reads package data and shells out; it never
-touches a Domain here, so it skips the autouse ``test_domain`` fixture. It runs
-in the core lane (no ``slow`` marker), so ``protean test`` gates it: one
-framework import validates the whole example corpus in a couple of seconds.
+One framework import checks every example in a few seconds, so the module
+carries no ``slow`` marker and ``protean test`` runs it.
 """
 
 from __future__ import annotations
@@ -38,15 +26,13 @@ from tests.support.project_tests import passed_count, run_tests_in
 
 pytestmark = pytest.mark.no_test_domain
 
-# The pack ships as package data; on a filesystem install its root is a real
-# directory, which is what the runner needs to execute an example by path. The
-# clean-venv wheel check in CI proves the same files survive the build.
+# The clean-venv wheel check in CI proves that the built wheel ships the pack.
 PACK_ROOT = Path(str(dx.pack_files()))
 SKILLS_ROOT = PACK_ROOT / dx.SKILLS_DIR
 
-# The runner executes assets by path, so it needs the pack unpacked on disk. The
-# accessor does not promise a filesystem root (a zip install would not have one);
-# CI installs unzipped, so this skips cleanly only in the zip case.
+# The runner executes assets by path, so it needs the pack unpacked on disk.
+# ``dx.pack_files()`` does not promise a filesystem root, and a zip install has
+# none. CI installs unzipped, so the skip fires only in the zip case.
 if not PACK_ROOT.is_dir():
     pytest.skip(
         "DX pack is not unpacked on disk; the example runner needs a real "
@@ -55,15 +41,13 @@ if not PACK_ROOT.is_dir():
     )
 
 
-# Asset files that define no example: package ``__init__.py`` markers, and the
-# pytest ``conftest.py`` that generate-test-scaffold ships next to its scaffolds
-# (``tests/dx/test_scaffold_tests_pass.py`` runs it).
+# These asset files define no example. ``tests/dx/test_scaffold_tests_pass.py``
+# runs the ``conftest.py`` that ships next to the generate-test-scaffold
+# scaffolds.
 NOT_EXAMPLES = frozenset({"__init__.py", "conftest.py"})
 
 
 def _discover_assets() -> list[Path]:
-    """Return every example asset under the pack, sorted, excluding the files
-    in :data:`NOT_EXAMPLES`."""
     return sorted(
         path
         for path in SKILLS_ROOT.glob("*/assets/*.py")
@@ -72,11 +56,10 @@ def _discover_assets() -> list[Path]:
 
 
 def _independent_asset_count() -> int:
-    """Count example assets by walking the tree with ``iterdir``.
+    """Count example assets with ``iterdir``, apart from the glob in ``_discover_assets``.
 
-    This walks the directories directly rather than reusing the glob in
-    :func:`_discover_assets`, so a broken glob (one that silently matches nothing
-    or too much) shows up as a count mismatch instead of a quietly empty run.
+    A broken glob that matches nothing or too much then shows up as a count
+    mismatch instead of an empty run.
     """
     total = 0
     for skill_dir in SKILLS_ROOT.iterdir():
@@ -93,14 +76,9 @@ def _independent_asset_count() -> int:
 
 ASSETS = _discover_assets()
 
-# The child-interpreter runner. It discovers the same assets, runs each one's
-# definitions under its own run_name (so registrations do not collide and the
-# demo block is skipped), initializes every domain the example declares, and
-# writes a JSON report (the count it processed and a line per failure) to the
-# path in argv[2]. It writes to a file, not a stream, so the framework's own
-# start-up logging on stderr cannot corrupt the report. It collects every
-# failure: it runs all examples, then exits non-zero if any failed, so one run
-# names every broken example instead of stopping at the first.
+# The runner writes its report to a file, because the framework's start-up
+# logging on stderr would corrupt a report on a stream. It runs every example
+# before it exits, so one run names every broken example.
 _RUNNER = """
 import json
 import pathlib
@@ -137,11 +115,8 @@ sys.exit(1 if failures else 0)
 
 
 def test_example_discovery_is_not_vacuous():
-    # Guard against a run that validates nothing: if the glob matched no assets,
-    # the harness would pass while building zero examples. Pin the count to an
-    # independent walk so a broken glob fails, and to a floor near the real
-    # corpus size (135 today) so a mass deletion cannot slip under it. The floor
-    # leaves room for a small prune; a larger loss trips it.
+    # The independent walk catches a broken glob. The lower bound is below the
+    # corpus size, so only a large deletion fails it.
     assert ASSETS, "discovered no example assets under the DX pack"
     assert len(ASSETS) == _independent_asset_count()
     assert len(ASSETS) >= 130
@@ -163,8 +138,8 @@ def test_every_example_builds_and_initializes(tmp_path):
     )
     report = json.loads(report_path.read_text())
 
-    # The child ran the same set this process discovered, so a silent glob skew
-    # (the child validating fewer examples than are on disk) fails here too.
+    # The child globs the assets on its own. This assertion catches a child that
+    # checks fewer examples than this process discovered.
     assert report["count"] == len(ASSETS)
     assert report["failures"] == [], (
         "examples failed to build and initialize:\n" + "\n".join(report["failures"])
@@ -172,31 +147,22 @@ def test_every_example_builds_and_initializes(tmp_path):
     assert result.returncode == 0
 
 
-# --- The creation handler must establish every defaulted field ---------------
-#
-# `from_events()` builds a blank aggregate by setting every field to `None`,
-# bypassing declared field defaults, then replays the events through `@apply`.
-# So a field the creation event's handler leaves alone stays `None` and never
-# reaches its declared default. The pack teaches exactly this, in
-# `event-sourced-aggregate/SKILL.md` ("First event's `@apply` must set ALL
-# fields") and again in its `references/anti-patterns.md` ("First Event's
-# @apply Not Setting All Required Fields"), and then one asset broke it in the
-# same PR that wrote the rule down: `Product` in
-# `upcaster/assets/upcaster_multi_step_chain.py` declared
-# `discount_pct = Float(default=0.0)` and never set it in `on_created`, so
-# replaying a freshly created product produced `discount_pct = None`.
-#
-# This finds the creation handler by reading the source rather than by
-# position: the factory classmethod names the event it raises, and the handler
-# is the `@apply` method annotated with that event type. A positional rule
-# ("the first `@apply` wins") would pass on a reordered asset that is wrong.
+# `from_events()` builds a blank aggregate with every field `None` and skips
+# declared defaults, then replays the events through `@apply`. A field the
+# creation handler leaves unset stays `None`. `event-sourced-aggregate/SKILL.md`
+# and its `references/anti-patterns.md` ("First Event's @apply Not Setting All
+# Required Fields") teach that the first event's `@apply` sets every field.
+# The check finds the creation handler from the source: the
+# factory classmethod names the event it raises, and the handler is the
+# `@apply` method annotated with that event type. A positional rule ("the
+# first `@apply` wins") would pass a reordered asset that is wrong.
 
 
 def _declared_defaults(class_node: ast.ClassDef) -> set[str]:
-    """Field names in an aggregate body declared with a `default=`.
+    """Return the field names declared with `default=` in the class body.
 
-    Both declaration styles are in the pack: `balance = Float(default=0.0)` and
-    the annotated `balance: Float(default=0.0)`.
+    The pack uses both `balance = Float(default=0.0)` and the annotated
+    `balance: Float(default=0.0)`.
     """
     defaults = set()
     for stmt in class_node.body:
@@ -224,12 +190,7 @@ def _is_event_sourced(class_node: ast.ClassDef) -> bool:
 
 
 def _creation_event(class_node: ast.ClassDef) -> str | None:
-    """The event type the aggregate's factory classmethod raises.
-
-    A factory is a classmethod that returns an instance it built, so the first
-    `self.raise_()`/`<name>.raise_()` inside a classmethod names the creation
-    event. Returns `None` when the asset has no factory classmethod.
-    """
+    """Return the event type the factory classmethod raises, or `None` without a factory."""
     for stmt in class_node.body:
         if not isinstance(stmt, ast.FunctionDef):
             continue
@@ -252,7 +213,6 @@ def _creation_event(class_node: ast.ClassDef) -> str | None:
 
 
 def _apply_handler(class_node: ast.ClassDef, event: str) -> ast.FunctionDef | None:
-    """The `@apply` method whose event parameter is annotated with `event`."""
     for stmt in class_node.body:
         if not isinstance(stmt, ast.FunctionDef):
             continue
@@ -301,7 +261,6 @@ def _event_sourced_aggregates() -> list[tuple[Path, ast.ClassDef]]:
 
 
 def test_the_event_sourced_aggregate_sweep_is_not_vacuous():
-    """A sweep that finds nothing would pass while checking nothing."""
     aggregates = _event_sourced_aggregates()
     assert len(aggregates) >= 6, (
         "expected the pack's event-sourced example aggregates, found "
@@ -310,6 +269,9 @@ def test_the_event_sourced_aggregate_sweep_is_not_vacuous():
 
 
 def test_creation_handler_sets_every_defaulted_field():
+    # Regression case: `Product` in `upcaster/assets/upcaster_multi_step_chain.py`
+    # declares `discount_pct = Float(default=0.0)`, so an `on_created` that
+    # leaves it unset replays it as `None`.
     unset = []
     unchecked = []
     for path, node in _event_sourced_aggregates():
@@ -347,25 +309,12 @@ def test_creation_handler_sets_every_defaulted_field():
     )
 
 
-# --- Every declared value object must actually be used -----------------------
-#
-# A teaching asset that defines a `@domain.value_object` and then never uses it
-# shows the reader a concept it never demonstrates. `es_aggregate_with_entities.py`
-# did exactly this: it declared `Money`, advertised "Value objects within ES
-# aggregates" in its header, and gave `LineItem` a plain `unit_price: Float`, so
-# `Money` sat orphaned. This sweep reads every asset and, for each value object it
-# declares, requires the class name to appear somewhere else in the same file
-# (embedded in an entity/aggregate via `ValueObject(...)`, constructed in a
-# handler, referenced in the demo). A name used only by its own class definition
-# is an orphan.
+# A value object counts as used when its name appears elsewhere in its file:
+# embedded through `ValueObject(...)`, built in a handler, or named in the demo.
+# A name used only by its own class definition is an orphan.
 
 
 def _is_value_object(class_node: ast.ClassDef) -> bool:
-    """True when the class is decorated with `@domain.value_object`.
-
-    Both forms are in the pack: the bare `@domain.value_object` and the called
-    `@domain.value_object(part_of="...")`.
-    """
     for decorator in class_node.decorator_list:
         node = decorator.func if isinstance(decorator, ast.Call) else decorator
         if isinstance(node, ast.Attribute) and node.attr == "value_object":
@@ -386,16 +335,11 @@ def _value_objects() -> list[tuple[Path, ast.Module, ast.ClassDef]]:
 
 
 def _name_is_referenced(tree: ast.Module, declaration: ast.ClassDef, name: str) -> bool:
-    """True when `name` appears as a `Name` node outside its own declaration.
+    """Return whether `name` appears as a `Name` node outside its own declaration.
 
-    A class declaration stores its name as the `ClassDef.name` string, so the
-    `class Money:` line itself is never a `Name` node. Its body is a different
-    matter: a method that returns `Money(...)`, which is how a value object
-    writes an operation over its own type, puts a real `Name` node inside the
-    declaration. Counting those makes every such value object look used.
-
-    `scaffold_aggregate_unit.py` had that shape, so the declaring class
-    subtree is excluded.
+    In a value object method that returns `Money(...)`, the declaration holds a
+    `Name` node for `Money`. Counting that node would make every such value
+    object look used.
     """
     own = {id(node) for node in ast.walk(declaration)}
     return any(
@@ -405,7 +349,6 @@ def _name_is_referenced(tree: ast.Module, declaration: ast.ClassDef, name: str) 
 
 
 def test_the_value_object_sweep_is_not_vacuous():
-    """A sweep that finds nothing would pass while checking nothing."""
     value_objects = _value_objects()
     assert len(value_objects) >= 40, (
         "expected the pack's example value objects, found "
@@ -476,7 +419,6 @@ class Money:
 def test_the_value_object_sweep_ignores_the_declaration_itself(
     label, source, referenced
 ):
-    """A value object with a method over its own type is still an orphan."""
     tree = ast.parse(source)
     declaration = next(
         node
@@ -488,6 +430,8 @@ def test_the_value_object_sweep_ignores_the_declaration_itself(
 
 
 def test_every_value_object_is_referenced():
+    # Regression case: `es_aggregate_with_entities.py` declares `Money`, and a
+    # plain `Float` for `LineItem.unit_price` leaves `Money` an orphan.
     orphans = []
     for path, tree, declaration in _value_objects():
         if not _name_is_referenced(tree, declaration, declaration.name):
@@ -502,13 +446,9 @@ def test_every_value_object_is_referenced():
     )
 
 
-# --- The value objects the examples now use must work at runtime --------------
-#
-# The sweep above proves only that a value object's name appears in the source.
-# The example runner skips each `__main__` demo block, so it never executes the
-# code paths that build and read those value objects. `asset_checks/` holds
-# ordinary tests that run that code; they run in a child interpreter, like the
-# runner, so the example domains stay out of this test process.
+# The reference sweep checks only the source. The example runner skips each
+# demo block. The tests in `asset_checks/` run the code that builds and reads
+# the value objects, in a child interpreter like the runner's.
 
 
 def test_the_examples_value_objects_work_at_runtime(tmp_path):

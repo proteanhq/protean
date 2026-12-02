@@ -1,5 +1,3 @@
-"""The examples on the status transitions guide behave as the page says."""
-
 import pytest
 
 from protean.exceptions import ValidationError

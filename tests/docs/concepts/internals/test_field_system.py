@@ -1,5 +1,3 @@
-"""Run the examples on ``docs/concepts/internals/field-system.md``."""
-
 from typing import Literal
 
 import pytest
@@ -81,8 +79,8 @@ def test_constraints_map_to_json_schema_keywords():
     assert properties["name"]["maxLength"] == 50
     assert properties["price"]["minimum"] == 0
     assert properties["status"]["enum"] == ["active", "discontinued"]
-    # choices make max_length redundant for validation, but it stays for the
-    # database column size
+    # With choices set, validation needs no max_length. The field keeps it to
+    # size the database column.
     assert properties["status"]["maxLength"] == 255
 
 
@@ -94,7 +92,7 @@ def test_the_three_definition_styles_all_become_fields():
     assert fields["name"].annotation == str | None
     assert fields["price"].annotation == float | None
     assert fields["metadata"].annotation is dict
-    # The raw Pydantic field passes through untouched
+    # ``metadata`` is a raw Pydantic ``Field(default_factory=dict)``.
     assert fields["metadata"].default_factory is dict
 
     example.domain.init(traverse=False)
@@ -103,7 +101,7 @@ def test_the_three_definition_styles_all_become_fields():
         assert first.metadata == {}
         assert first.metadata is not second.metadata
 
-        # The assignment-style field keeps its min_value constraint
+        # The assignment-style field keeps its min_value constraint.
         assert example.Product(price=0.0).price == 0.0
         with pytest.raises(ValidationError) as exc:
             example.Product(price=-1)

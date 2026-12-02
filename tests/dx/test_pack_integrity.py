@@ -1,39 +1,38 @@
-"""Guard the internal references inside the DX pack.
+"""Check the internal references inside the DX pack.
 
-``test_examples.py`` proves every ``assets/*.py`` builds a real domain.
-``test_pack.py`` proves the skill, references, and rules layers survive a
-re-sync. Neither one checks that a skill's own links point at files that exist.
-This guard closes that gap: it walks the pack and fails on a dangling internal
-reference, an asset or reference page no skill links, or a skill whose recipe
-does not link the shared verify step.
+``test_examples.py`` proves that every ``assets/*.py`` builds a real domain.
+``test_pack.py`` proves that the skill, references and rules layers survive a
+re-sync. This module checks that a skill's own links point at files that exist.
+It fails on a dangling internal reference, on an asset or reference page that no
+skill links, and on a skill whose recipe does not link the shared verify step.
 
-The scanner is a plain function over a pack root, so the negative tests can point
-it at a small fake pack built under ``tmp_path`` and prove each failure names the
-offending skill and token. The positive test points it at the shipped pack and
-requires a clean report.
+The negative tests run ``scan_pack`` on a small fake pack under ``tmp_path`` and
+check that each finding names the skill and the token. The positive test runs it on the shipped pack.
 
-What the scanner recognizes as an internal reference is deliberately narrow, so a
-templated token in a code fence (``<aggregate>.py``) or a bare filename in prose
-(``order_placed.py``) does not read as a broken link. A token counts only when it
-is an inline markdown link destination or an inline-code span that, resolved
-against the file it sits in, lands on one of: a bundled skill's ``SKILL.md``, a
-``.py`` file under some ``assets/`` directory, a ``.md`` file under some
-``references/`` directory, or a top-level ``rules/*.md`` file. A ``#anchor``
-suffix is stripped first, and tokens inside a fenced code block or an HTML
-comment are skipped: neither renders on the page, so neither is a link. Each
-reference remembers which form it came from, and the verify check counts only a
-real link: a path named in backticks is a mention, not a link. Link syntax
-written inside backticks is neither. It renders as literal text, so code spans
-are lifted out of the body before links are read from what remains.
+The scanner reads internal references narrowly. A templated token in a code
+fence (``<aggregate>.py``) or a bare filename in prose (``order_placed.py``) is
+then no broken link. A token counts only when it is an inline markdown link
+destination or an inline-code span. It must also resolve, against the directory
+of its own file, to one of these:
 
-The link forms it reads are ``[text](dest)`` and ``[text](dest "Title")``: the
-destination is parsed on its own, so an optional title does not hide the target.
-Two standard forms it does not read, by choice: a reference-style link
-(``[text][label]`` with a ``[label]: dest`` definition) and a destination that
-carries parentheses, spaces, or angle brackets. The pack uses neither, and the
-skills layer keeps to plain inline links, so the cost of a markdown parser here
-buys nothing. A dangling target written in one of those forms goes unseen by
-this guard.
+- a bundled skill's ``SKILL.md``.
+- a ``.py`` file under an ``assets/`` folder.
+- a ``.md`` file under a ``references/`` folder.
+- a top-level ``rules/*.md`` file.
+
+The scanner strips a ``#anchor`` suffix first. It skips a token inside a fenced
+code block or an HTML comment, because neither renders as a link on the page.
+The verify check counts only a real link, and a path named in backticks is a
+mention. Link syntax inside backticks renders as literal text. The scanner
+removes code spans before it reads links.
+
+The scanner reads ``[text](dest)`` and ``[text](dest "Title")``, and it parses
+the destination apart from the title. It leaves out two standard forms on
+purpose: a reference-style link (``[text][label]`` with a ``[label]: dest``
+definition) and a destination with parentheses, spaces or angle brackets. The
+pack uses neither form, and the skills keep to plain inline links, so a markdown
+parser would add nothing here. A dangling target written in one of those forms
+goes unseen.
 """
 
 from __future__ import annotations
@@ -47,12 +46,12 @@ import pytest
 
 from protean import dx
 
-# These tests read package data; they never touch a Domain, so skip the autouse
-# test_domain fixture and its initialization cost.
+# The tests read package data and never touch a Domain, so they skip the setup
+# cost of the autouse test_domain fixture.
 pytestmark = pytest.mark.no_test_domain
 
-# Well-known pack names. The shared verify reference sits at the pack root under
-# references/, so a skill reaches it with ../../references/verify-with-check.md.
+# The shared verify reference sits at the pack root under references/, so a skill
+# reaches it with ../../references/verify-with-check.md.
 SKILLS_DIR = "skills"
 SKILL_FILE = "SKILL.md"
 REFERENCES_DIR = "references"
@@ -60,28 +59,26 @@ ASSETS_DIR = "assets"
 RULES_DIR = "rules"
 VERIFY_REFERENCE = "verify-with-check.md"
 HARDENING_BAR = "hardening-bar.md"
-# The pack-relative target the shared verify link must resolve to.
 VERIFY_TARGET = f"{REFERENCES_DIR}/{VERIFY_REFERENCE}"
 
 PACK_ROOT = Path(str(dx.pack_files()))
 
-# The scanner walks the pack tree, so it needs the pack unpacked on disk. The
-# accessor does not promise a filesystem root (a zip install would not have one),
-# so the positive test skips cleanly in the zip case; CI installs unzipped.
+# The accessor promises no filesystem root, and a zip install has none.
+# The positive test walks the pack tree and skips on a zip install. CI installs
+# the pack unzipped.
 requires_pack_on_disk = pytest.mark.skipif(
     not PACK_ROOT.is_dir(),
     reason="DX pack is not unpacked on disk; the integrity guard walks the pack tree",
 )
 
-# An inline markdown link, capturing only its destination: ``](dest)`` and
-# ``](dest "Title")`` both yield ``dest``. Parsing the title separately keeps a
-# titled link from being dropped later for the whitespace it carries.
+# The pattern captures ``dest`` from both ``](dest)`` and ``](dest "Title")``.
+# Otherwise the token of a titled link carries whitespace, and the template
+# filter drops it.
 _LINK = re.compile(r"""\]\(\s*([^()\s]*?)\s*(?:"[^"]*"|'[^']*')?\s*\)""")
 _INLINE_CODE = re.compile(r"`([^`]+)`")
-# An HTML comment, terminated or running to the end of the file. Markdown hands
-# it to the renderer, which hides it, so a link written inside one is not a link
-# on the page. An unterminated comment swallows the rest of the file, which is
-# how a renderer reads it and matches the rule for an unterminated fence.
+# An HTML comment, closed or running to the end of the file. A renderer hides it,
+# so a link inside it is no link on the page. A renderer also hides everything
+# after an unclosed comment. The rule for an unclosed fence is the same.
 _HTML_COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.DOTALL)
 # A token carrying any of these is a template or a glob, not a concrete path.
 _TEMPLATE = re.compile(r"[<>*|\s]")
@@ -119,14 +116,12 @@ class PackIntegrityReport:
 
 
 def _lines_outside_fences(text: str) -> list[str]:
-    """Return the lines of ``text`` that sit outside fenced code blocks.
+    """Return the lines of ``text`` outside fenced code blocks, without the fence lines.
 
-    A line whose stripped form opens with ``` or ~~~ opens a fence, and only a
-    line starting with that same marker closes it. A ~~~ block is the standard
-    way to quote a ``` example, so a mismatched marker inside the block is
-    content, not a close. Fence lines are themselves dropped. An unterminated
-    fence drops the rest of the file, which is the safe reading: a token in an
-    unclosed code block still does not count.
+    Only a line that starts with the opening marker closes a fence. A ~~~ block
+    is the standard way to quote a ``` example, so a different marker inside the
+    block is content. An unclosed fence drops the rest of the file. A token
+    in an unclosed code block still does not count.
     """
     outside: list[str] = []
     fence: str | None = None
@@ -147,20 +142,15 @@ def _lines_outside_fences(text: str) -> list[str]:
 
 
 def _raw_tokens(text: str) -> list[tuple[str, bool]]:
-    """Return every markdown link target and inline-code span outside fences,
-    each paired with True when it came from a link destination.
+    """Return ``(token, from_link)`` for each link and code span outside fences.
 
-    The origin is carried rather than guessed later: the verify check asks for a
-    real link, and a path named in backticks is a mention, not a link.
+    The function drops fences off the raw lines before it removes HTML comments.
+    A comment that opens inside a fence then cannot remove a fence marker and
+    break the fence tracking.
 
-    Fences are dropped first, off the raw lines, and HTML comments after: a
-    comment that opens inside a fence cannot then eat a fence marker and throw
-    the fence state off.
-
-    Code spans come out next, and links are read from what is left. Link syntax
-    inside backticks renders as literal text, so it is not a link on the page,
-    and reading it as one would let a quoted example both satisfy the verify
-    check and raise a dangling finding for the path it names.
+    If the scanner read links inside backticks, a quoted example would satisfy
+    the verify check. It would also raise a dangling finding for the path it
+    names.
     """
     body = _HTML_COMMENT.sub("", "\n".join(_lines_outside_fences(text)))
     spans = [match.group(1).strip() for match in _INLINE_CODE.finditer(body)]
@@ -175,14 +165,11 @@ def _raw_tokens(text: str) -> list[tuple[str, bool]]:
 def _classify(
     root: Path, skill: str, source: Path, token: str, from_link: bool
 ) -> Reference | None:
-    """Resolve one token and classify it, or return ``None`` if it is not a
-    recognized internal reference.
+    """Return the token as a recognized internal reference, or ``None``.
 
-    The token is resolved against the directory of the file it sits in, so a
-    peer skill's reference page (``../peer/references/page.md`` from a SKILL.md)
-    lands on that peer, not on the current skill. Anything that resolves outside
-    the pack, is a template or glob, is an external URL, or does not land on one
-    of the four recognized shapes is left unscanned.
+    The token resolves against the directory of its own file. A link to a peer
+    skill's reference page (``../peer/references/page.md`` from a SKILL.md) then
+    resolves to the folder of that peer skill.
     """
     stripped = token.split("#", 1)[0].strip()
     if not stripped or _TEMPLATE.search(stripped):
@@ -232,10 +219,12 @@ def _references_in(root: Path, skill: str, source: Path) -> list[Reference]:
 
 
 def _skill_sources(skill_dir: Path) -> list[Path]:
-    """Return the files scanned for one skill: its SKILL.md and its reference
-    pages. Pack-level references and rules are link targets, never sources, so a
-    note that mentions a file name in prose cannot itself raise a false dangling
-    finding. Only files are read: a directory carrying a .md name is not a page."""
+    """Return the files scanned for one skill: its SKILL.md and its reference pages.
+
+    Pack-level references and rules are link targets and never sources. A note
+    that mentions a file name in prose then cannot raise a false dangling finding.
+    A directory with a .md name is no page, so the function reads only files.
+    """
     sources = [skill_dir / SKILL_FILE]
     sources += sorted(
         path for path in (skill_dir / REFERENCES_DIR).glob("*.md") if path.is_file()
@@ -244,13 +233,11 @@ def _skill_sources(skill_dir: Path) -> list[Path]:
 
 
 def _reachable_files(root: Path, skill: str, skill_dir: Path) -> set[str]:
-    """Return the pack-relative asset and reference files reachable from the
-    skill's SKILL.md.
+    """Return the pack-relative asset and reference files the skill's SKILL.md reaches.
 
-    Reachability is transitive through reference pages: the SKILL.md names files
-    directly, and a reference page it reaches can name further files (an asset
-    via ``../assets/x.py``, a sibling page via ``./y.md``). Only targets inside
-    this skill count; a cross-skill link is a separate concern.
+    A reference page that the SKILL.md reaches can name further files, such as an asset via
+    ``../assets/x.py`` or a sibling page via ``./y.md``. Only targets inside this
+    skill count. A cross-skill link is out of scope here.
     """
     prefix = f"{SKILLS_DIR}/{skill}/"
     reachable: set[str] = set()
@@ -318,13 +305,7 @@ def _orphans(root: Path, skill: str, skill_dir: Path) -> list[str]:
 
 
 def scan_pack(pack_root: Path) -> PackIntegrityReport:
-    """Walk the pack and report its reference integrity.
-
-    For every skill it collects the recognized references in the SKILL.md and
-    every reference page, flags the ones whose target does not exist, flags any
-    asset or reference file unreachable from the SKILL.md, and flags a skill
-    whose SKILL.md does not link the shared verify reference.
-    """
+    """Walk the pack and report its reference integrity."""
     root = pack_root.resolve()
     skills_root = root / SKILLS_DIR
     skills = sorted(
@@ -358,9 +339,6 @@ def scan_pack(pack_root: Path) -> PackIntegrityReport:
     )
 
 
-# --- The shipped pack: it must pass the guard at HEAD ------------------------
-
-
 @requires_pack_on_disk
 def test_shipped_pack_has_no_dangling_references():
     report = scan_pack(PACK_ROOT)
@@ -391,10 +369,7 @@ def test_every_shipped_skill_links_the_verify_reference():
 
 @requires_pack_on_disk
 def test_shipped_pack_scan_is_not_vacuous():
-    # A scanner that silently matched nothing would pass every assertion above.
-    # Pin the pack it walked to the real corpus: every skill it lists is on disk,
-    # it found the full skill set, and it resolved a large body of references. A
-    # broken matcher that finds no skills or no tokens trips this floor.
+    # A scanner that matched nothing would pass the three tests above.
     report = scan_pack(PACK_ROOT)
 
     on_disk = sorted(
@@ -404,9 +379,8 @@ def test_shipped_pack_scan_is_not_vacuous():
     )
     assert report.skills == on_disk
     assert len(report.skills) >= 30
-    # Floors sit just under the real corpus (756 references: 129 skill, 407
-    # reference, 220 asset). A per-kind floor means a matcher that dropped even
-    # one working kind trips this, not just one that finds nothing.
+    # Each minimum count is a little below the count in the shipped pack. A
+    # per-kind minimum also fails when the matcher drops a single kind.
     assert len(report.references) >= 700
     by_kind = Counter(ref.kind for ref in report.references)
     assert by_kind["skill"] >= 100
@@ -414,12 +388,9 @@ def test_shipped_pack_scan_is_not_vacuous():
     assert by_kind["asset"] >= 180
 
 
-# --- The shared references: present, non-empty, reachable from the repo ------
-
-
 @requires_pack_on_disk
 def test_verify_reference_is_present_and_non_empty():
-    # Read it through the accessor, the same read path the installed wheel uses.
+    # An installed wheel reads its pages through the accessor too.
     text = dx.read_pack_text(REFERENCES_DIR, VERIFY_REFERENCE)
 
     assert text.strip(), "the shared verify reference is empty"
@@ -450,11 +421,11 @@ def test_verify_reference_names_the_stop_level_and_a_named_domain():
 
 @requires_pack_on_disk
 def test_hardening_bar_note_names_the_guards_that_enforce_it():
-    # The bar is maintainer-facing: it belongs to the pack, not to the guidance
-    # rendered into someone's project, so nothing links it from AGENTS.md (see
-    # test_agents_source_carries_no_relative_link for why a link there breaks).
-    # What keeps it honest instead is that its clauses name the tests that
-    # enforce them, so a clause no test checks reads as the gap it is.
+    # The hardening-bar note is a page for the maintainer. It belongs to the pack
+    # and stays out of the guidance rendered into a user's project, so AGENTS.md
+    # does not link it. test_agents_source_carries_no_relative_link shows why a
+    # link there breaks. Each clause of the note names the test that enforces it.
+    # A clause with no named test then shows as a gap.
     text = dx.read_pack_text(REFERENCES_DIR, HARDENING_BAR)
     assert text.strip(), "the hardening-bar note is empty"
 
@@ -473,10 +444,10 @@ def test_hardening_bar_note_names_the_guards_that_enforce_it():
 def test_agents_source_carries_no_relative_link():
     # ``render_agents_body`` embeds this source verbatim into a project's
     # AGENTS.md, .cursor/rules/protean.mdc, and .github/copilot-instructions.md.
-    # None of those copies the pack alongside, and each resolves a relative link
-    # from a different directory, so a pack-relative link in the source lands
-    # dangling in three generated files at once. An absolute URL survives the
-    # render, and so does an in-page #anchor; nothing else does.
+    # None of those files has the pack beside it. Each file resolves a relative
+    # link from a different directory. A pack-relative link in the source then
+    # breaks in all three generated files. Only an absolute URL and an
+    # in-page #anchor survive the render.
     source = dx.load_agents_source()
 
     relative = [
@@ -491,9 +462,6 @@ def test_agents_source_carries_no_relative_link():
     )
 
 
-# --- Negative fixtures: each break produces a distinct, named finding --------
-
-
 def _write(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
@@ -505,7 +473,6 @@ _VERIFY_LINK = f"\n\n## Verify\n\n- [verify](../../{VERIFY_TARGET})\n"
 
 
 def _make_pack(tmp_path: Path) -> Path:
-    """Lay down a minimal pack root with the shared verify reference in place."""
     root = tmp_path / "pack"
     _write(root / REFERENCES_DIR / VERIFY_REFERENCE, "# Verify\n\nRun check.\n")
     return root
@@ -574,9 +541,6 @@ def test_missing_referenced_file_is_named(tmp_path):
 
 
 def test_titled_link_target_is_scanned(tmp_path):
-    # ``[text](dest "Title")`` is a standard inline link. The destination has to
-    # be parsed apart from its title, or the whole token reads as whitespace-
-    # carrying prose, gets dropped, and the missing target never surfaces.
     root = _make_pack(tmp_path)
     _add_skill(root, "alpha", 'See [missing](references/missing.md "A guide").')
 
@@ -589,8 +553,6 @@ def test_titled_link_target_is_scanned(tmp_path):
 
 
 def test_titled_link_reaches_its_target(tmp_path):
-    # The same parse on the clean side: a page the SKILL.md reaches only through
-    # a titled link counts as reached, so it is not reported as an orphan.
     root = _make_pack(tmp_path)
     _add_skill(
         root,
@@ -606,10 +568,9 @@ def test_titled_link_reaches_its_target(tmp_path):
 
 
 def test_reference_style_link_is_outside_the_contract(tmp_path):
-    # The guard reads inline links only. A reference-style link is not scanned,
-    # so its dangling target raises nothing. This pins the stated boundary: if
-    # the pack ever adopts the form, this test flips and the scanner has to grow
-    # to match.
+    # This test fixes the scope limit that the module docstring states. If the pack
+    # adopts reference-style links, the scanner must read them and this test
+    # changes with it.
     root = _make_pack(tmp_path)
     body = "See [the guide][g].\n\n[g]: references/missing.md\n"
     _add_skill(root, "alpha", body)
@@ -622,7 +583,6 @@ def test_reference_style_link_is_outside_the_contract(tmp_path):
 
 def test_orphaned_asset_is_named(tmp_path):
     root = _make_pack(tmp_path)
-    # SKILL.md links nothing, so the shipped asset is unreachable.
     _add_skill(root, "alpha", "No links here.", assets={"orphan.py": "x = 1\n"})
 
     report = scan_pack(root)
@@ -642,9 +602,6 @@ def test_skill_missing_verify_link_is_named(tmp_path):
 
 
 def test_peer_skill_reference_link_resolves(tmp_path):
-    # The risk the grammar guards against: a link to a peer skill's reference page
-    # must resolve against that peer, not be mis-resolved against the current
-    # skill and flagged as dangling.
     root = _make_pack(tmp_path)
     _add_skill(
         root,
@@ -660,8 +617,6 @@ def test_peer_skill_reference_link_resolves(tmp_path):
 
 
 def test_reachable_through_reference_page_is_not_orphaned(tmp_path):
-    # An asset the SKILL.md never names directly is still reachable when a
-    # reference page the SKILL.md links names it (via ../assets/x.py).
     root = _make_pack(tmp_path)
     _add_skill(
         root,
@@ -677,11 +632,9 @@ def test_reachable_through_reference_page_is_not_orphaned(tmp_path):
 
 
 def test_anchor_suffix_is_stripped_before_resolving(tmp_path):
-    # The SKILL.md reaches page.md only through an anchored link. The strip must
-    # turn references/page.md#a-heading into references/page.md so it resolves
-    # and reaches the shipped page. Without the strip the token keeps its
-    # #a-heading tail, fails the .md/.py suffix filter, is dropped, and page.md
-    # surfaces as an orphan the SKILL.md never reached.
+    # Without the anchor strip, the token keeps its #a-heading tail. The tail
+    # fails the .md and .py suffix filter. The scanner would then drop the token, and
+    # page.md would show as an orphan.
     root = _make_pack(tmp_path)
     _add_skill(
         root,
@@ -699,8 +652,6 @@ def test_anchor_suffix_is_stripped_before_resolving(tmp_path):
 
 
 def test_token_only_inside_a_fence_does_not_count(tmp_path):
-    # A file mentioned only inside a code fence is not a reference, so the asset
-    # it names reads as unlinked and the fence-only mention cannot rescue it.
     root = _make_pack(tmp_path)
     body = "Here is code:\n\n```python\n# see assets/fenced.py\n```\n"
     _add_skill(root, "alpha", body, assets={"fenced.py": "x = 1\n"})
@@ -711,9 +662,6 @@ def test_token_only_inside_a_fence_does_not_count(tmp_path):
 
 
 def test_bare_filename_in_prose_is_not_a_reference(tmp_path):
-    # A bare filename with no assets/ or references/ prefix (a templated example
-    # name in prose) is not a recognized reference, so it raises no dangling
-    # finding even though no such file exists.
     root = _make_pack(tmp_path)
     _add_skill(root, "alpha", "Name the file `order_placed.py` in your aggregate.")
 
@@ -723,8 +671,6 @@ def test_bare_filename_in_prose_is_not_a_reference(tmp_path):
 
 
 def test_rules_link_resolves(tmp_path):
-    # A top-level rules/*.md target is a recognized reference. A SKILL.md link
-    # that resolves to one is clean and shows up under references as kind "rules".
     root = _make_pack(tmp_path)
     _write(root / RULES_DIR / "naming.md", "Naming rule.\n")
     _add_skill(root, "alpha", "Follow [naming](../../rules/naming.md).")
@@ -737,8 +683,7 @@ def test_rules_link_resolves(tmp_path):
 
 
 def test_dangling_rules_link_is_named(tmp_path):
-    # A link to a missing top-level rules/*.md is a dangling reference, named as
-    # kind "rules" so the finding points at the right layer.
+    # The rules kind on the finding names the layer that holds the broken link.
     root = _make_pack(tmp_path)
     _add_skill(root, "alpha", "Follow [gone](../../rules/missing.md).")
 
@@ -752,10 +697,6 @@ def test_dangling_rules_link_is_named(tmp_path):
 
 
 def test_fence_closes_only_with_its_own_marker(tmp_path):
-    # A ~~~ block is how you quote a ``` example. The inner backtick line is
-    # content, so it must not close the block and expose the rest as prose. If
-    # it did, the links after it would read as references and the missing pages
-    # they name would surface as dangling findings.
     root = _make_pack(tmp_path)
     body = (
         "Quoting a fence:\n\n"
@@ -776,9 +717,6 @@ def test_fence_closes_only_with_its_own_marker(tmp_path):
 
 
 def test_verify_mention_in_backticks_does_not_count_as_a_link(tmp_path):
-    # The check asks the recipe to link the shared verify step. Naming the path
-    # in an inline-code span is a mention, not a link, so the skill still reads
-    # as missing it.
     root = _make_pack(tmp_path)
     _add_skill(
         root,
@@ -794,9 +732,6 @@ def test_verify_mention_in_backticks_does_not_count_as_a_link(tmp_path):
 
 
 def test_verify_link_syntax_in_a_code_span_does_not_count_as_a_link(tmp_path):
-    # The same hole, one step further: quoting the whole link form inside
-    # backticks renders as literal text, not as a link a reader can follow. It
-    # must not satisfy the verify check either.
     root = _make_pack(tmp_path)
     _add_skill(
         root,
@@ -812,9 +747,6 @@ def test_verify_link_syntax_in_a_code_span_does_not_count_as_a_link(tmp_path):
 
 
 def test_link_syntax_in_a_code_span_raises_no_dangling_finding(tmp_path):
-    # The clean side of the same rule: a page that shows the link form as a code
-    # example names a path that need not exist, so quoting it must not surface
-    # as a dangling reference.
     root = _make_pack(tmp_path)
     _add_skill(root, "alpha", "Write it as `[page](references/missing.md)`.")
 
@@ -825,9 +757,7 @@ def test_link_syntax_in_a_code_span_raises_no_dangling_finding(tmp_path):
 
 
 def test_code_span_inside_link_text_keeps_the_link(tmp_path):
-    # Lifting code spans out must not cost a real link: ``[`page`](dest)`` is a
-    # link whose text is code, so its destination still counts and still reaches
-    # the page it names.
+    # Removing code spans must keep a link whose text is a code span.
     root = _make_pack(tmp_path)
     _add_skill(
         root,
@@ -846,8 +776,8 @@ def test_code_span_inside_link_text_keeps_the_link(tmp_path):
 
 
 def test_directory_named_like_a_page_does_not_resolve(tmp_path):
-    # A target has to be a file. A directory that happens to carry a .md name
-    # resolves on disk but holds no page, so the link is still dangling.
+    # A directory with a .md name resolves on disk but holds no page, so the link
+    # still dangles.
     root = _make_pack(tmp_path)
     _add_skill(root, "alpha", "See [page](references/page.md).")
     (root / SKILLS_DIR / "alpha" / REFERENCES_DIR / "page.md").mkdir(parents=True)
@@ -859,9 +789,6 @@ def test_directory_named_like_a_page_does_not_resolve(tmp_path):
 
 
 def test_token_only_inside_an_html_comment_does_not_count(tmp_path):
-    # A renderer hides an HTML comment, so a link inside one is not a link on
-    # the page. A commented-out link must neither reach the asset it names nor
-    # raise a dangling finding for the page it names.
     root = _make_pack(tmp_path)
     body = (
         "Prose.\n\n"
@@ -877,8 +804,6 @@ def test_token_only_inside_an_html_comment_does_not_count(tmp_path):
 
 
 def test_commented_out_verify_link_does_not_satisfy_the_check(tmp_path):
-    # The hole this closes: a skill that comments out its verify link renders
-    # with no link to the shared verify step, so it still reads as missing it.
     root = _make_pack(tmp_path)
     _add_skill(
         root,
@@ -894,8 +819,6 @@ def test_commented_out_verify_link_does_not_satisfy_the_check(tmp_path):
 
 
 def test_unterminated_html_comment_hides_the_rest_of_the_file(tmp_path):
-    # An unterminated comment runs to the end of the file in a renderer, so the
-    # links after it are hidden too and raise nothing.
     root = _make_pack(tmp_path)
     body = "Prose.\n\n<!-- a note that never closes\n\n[gone](references/gone.md)\n"
     _add_skill(root, "alpha", body)
@@ -907,9 +830,6 @@ def test_unterminated_html_comment_hides_the_rest_of_the_file(tmp_path):
 
 
 def test_html_comment_inside_a_fence_does_not_disturb_the_fence(tmp_path):
-    # A fence is read off the raw lines, before comments are stripped. An open
-    # comment quoted inside a fenced example therefore cannot swallow the
-    # closing marker and hide the prose that follows it.
     root = _make_pack(tmp_path)
     body = (
         "Quoting a comment:\n\n"

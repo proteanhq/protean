@@ -1,5 +1,3 @@
-"""The examples on the CloudEvents guide behave as the page says."""
-
 import pytest
 
 from protean.utils.eventing import Message

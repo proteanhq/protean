@@ -1,5 +1,3 @@
-"""Run the examples on ``docs/patterns/idempotent-event-handlers.md``."""
-
 from datetime import UTC, datetime
 
 import pytest
@@ -75,9 +73,6 @@ def _order_event(example, order_id, event):
     return _stored(example, order, event)
 
 
-# Strategy 1: naturally idempotent operations
-
-
 def test_a_redelivered_order_shipped_leaves_the_status_unchanged(strategies):
     ex = strategies
     repo = ex.domain.repository_for(ex.OrderStatus)
@@ -124,9 +119,6 @@ def test_a_second_order_adds_to_the_stats(strategies):
 
     stats = repo.get("all-orders")
     assert (stats.order_count, stats.total_revenue) == (2, 55.0)
-
-
-# Strategy 2: deduplication
 
 
 def test_check_before_act_reserves_stock_once_per_order(strategies):
@@ -251,9 +243,6 @@ def test_the_global_position_drops_an_older_event_retried_after_a_newer_one(
     assert (state.order_count, state.total_revenue) == (1, 15.0)
 
 
-# Strategy 3: upsert operations
-
-
 def test_a_redelivered_order_placed_keeps_one_order_summary(strategies):
     ex = strategies
     repo = ex.domain.repository_for(ex.OrderSummaryProjection)
@@ -307,9 +296,6 @@ def test_a_paid_order_without_a_shipment_gets_one(strategies):
     ex.ShipmentEventHandler._handle(_order_paid(ex, "o2"))
 
     assert sorted(s.order_id for s in repo.query.all().items) == ["o1", "o2"]
-
-
-# Event handler vs projector idempotency
 
 
 def test_the_dashboard_projector_gives_the_same_state_on_redelivery(strategies):
@@ -383,9 +369,6 @@ def test_a_new_transfer_credits_the_target_again(strategies):
     assert target.processed_transfers == ["t1", "t2"]
 
 
-# Worked example 1: loyalty points
-
-
 def test_loyalty_points_are_awarded_once_per_order(worked):
     ex = worked
     repo = ex.domain.repository_for(ex.CustomerLoyalty)
@@ -413,9 +396,6 @@ def test_loyalty_points_are_awarded_for_a_new_order(worked):
     loyalty = repo.get("c1")
     assert loyalty.points == 55
     assert [t.source_id for t in loyalty.point_transactions] == ["o1", "o2"]
-
-
-# Worked example 2: inventory reservation
 
 
 def _reserved_events(ex):
@@ -489,9 +469,6 @@ def test_a_reservation_beyond_the_stock_is_rejected(worked):
     assert exc.value.messages == {"quantity": ["Insufficient inventory. Available: 2"]}
     inventory = repo.get("p1")
     assert (inventory.available_quantity, inventory.reservations) == (2, [])
-
-
-# Worked example 3: notification
 
 
 @pytest.fixture

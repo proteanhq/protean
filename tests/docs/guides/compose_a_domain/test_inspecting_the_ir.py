@@ -1,5 +1,3 @@
-"""The examples on the inspecting-the-IR guide behave as the page says."""
-
 import json
 
 import jsonschema

@@ -1,5 +1,3 @@
-"""The examples on the indexes guide declare the indexes the page says."""
-
 import pytest
 
 from protean.core.index import RawIndex

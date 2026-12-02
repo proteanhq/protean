@@ -1,5 +1,3 @@
-"""Run the examples on ``docs/concepts/philosophy/always-valid.md``."""
-
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -13,9 +11,6 @@ pytestmark = pytest.mark.no_test_domain
 def _context(example):
     example.domain.init(traverse=False)
     return example.domain.domain_context()
-
-
-# Layer 1: field constraints
 
 
 def test_field_constraints_reject_each_bad_value(capsys):
@@ -52,9 +47,6 @@ def test_rejected_assignment_leaves_the_old_value():
         assert item.unit_price == 10.0
 
 
-# Layer 2: value object invariants
-
-
 def test_money_invariants_reject_bad_values(capsys):
     example = load_example("concepts/philosophy/always-valid/002.py")
     with _context(example):
@@ -80,9 +72,6 @@ def test_order_accepts_a_valid_money_total():
         order = example.Order(customer_id="cust-1")
         order.total = example.Money(amount=50, currency="USD")
         assert (order.total.amount, order.total.currency) == (50.0, "USD")
-
-
-# Layer 3: aggregate invariants
 
 
 def test_aggregate_invariants_run_on_construction_and_assignment(capsys):
@@ -159,9 +148,6 @@ def test_each_change_in_the_atomic_block_fails_alone():
                 example.OrderItem(product_name="Gadget", quantity=4, unit_price=25.0)
             )
         assert set(exc.value.messages) == {"total"}
-
-
-# Layer 4: handler guards
 
 
 def _placed_order(example, hours_ago):

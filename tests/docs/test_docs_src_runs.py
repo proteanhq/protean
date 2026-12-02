@@ -1,38 +1,22 @@
-"""Run every ``docs_src`` example and require each domain it defines to initialize.
+"""The examples run in child interpreters, as in ``tests/dx/test_examples.py``.
 
-Every ``docs_src/**/*.py`` file is code a documentation page shows. This test
-runs each one and, for every ``Domain`` the file defines, calls
-``domain.init(traverse=False)``. A file that raises, or whose domain fails to
-initialize, fails the test with the file's path.
+The child interpreter holds each file's registrations and side effects, so
+this test process sees none of them. Each file runs under its own
+``run_name``, never ``"__main__"``. Its ``if __name__ == "__main__"`` demo block
+therefore does not run. Each file runs in a fresh folder under the test's
+temporary folder. A file that writes ``test.db`` or ``myapp.db`` then leaves
+nothing in the repo. A file that blocks hits its time limit, and the failure
+names the file.
 
-The examples run in child interpreters, as in ``tests/dx/test_examples.py``:
+Each marker group in ``MARKERS`` runs in its own child, under a test that
+carries the marker. ``protean test`` skips the service markers with a
+``--<service>`` option (``postgresql``, ``redis``, ``elasticsearch``,
+``mysql``, ``mssql``, ``sqlite``). ``protean test -c FULL`` runs those markers.
+The ``fastapi`` marker has no such option, so both commands run its group.
 
-- The child interpreter keeps each file's registrations and side effects out
-  of this test process.
-- Each file runs under its own ``run_name``, which is never ``"__main__"``, so
-  its ``if __name__ == "__main__"`` demo block is skipped.
-- Each file runs with its working directory set to a fresh folder under the
-  test's temporary folder, so a file that writes ``test.db`` or ``myapp.db``
-  leaves nothing in the repo.
-- Each file has a time limit, so a file that blocks names itself.
-
-A package under ``docs_src`` (a folder with an ``__init__.py``) runs as one
-example: the runner imports the package and each of its modules, then
-initializes the package's domains.
-
-A file that needs a running service or an optional package is listed in
-``MARKERS`` with a pytest marker. Each marker group runs in its own child, under
-a test that carries the marker. A service marker with a ``--<service>`` option
-(``postgresql``, ``redis``, ``elasticsearch``, ``mysql``, ``mssql``,
-``sqlite``) is skipped in the core lane and runs in the FULL leg. The
-``fastapi`` marker has no such option, so its group runs in both.
-A file that shows an error on purpose is listed in ``EXPECTED_EXCEPTIONS``, and
-passes only if it raises that exception. A file that can run only inside a
-pytest session is listed in ``PYTEST_ONLY`` and is not run here; its behaviour
-test runs it under pytest with ``run_example_tests``.
-
-The include guard at the end requires every ``docs_src`` file to be included
-by a documentation page with ``--8<--``, so files no page shows do not pile up.
+The include guard fails on a ``docs_src`` file that no documentation page
+includes with ``--8<--``. A file that no page shows would otherwise stay in the
+repo unnoticed.
 """
 
 from __future__ import annotations
@@ -64,7 +48,8 @@ from tests.shared import (
 
 pytestmark = pytest.mark.no_test_domain
 
-# Example path (relative to docs_src) -> the pytest marker of the service it needs.
+# Example path (relative to docs_src) -> the pytest marker of the service or
+# optional package it needs.
 MARKERS: dict[str, str] = {
     "adapters/broker/redis-pubsub/001.py": "redis",
     "adapters/broker/redis/001.py": "redis",
@@ -114,7 +99,7 @@ MARKERS: dict[str, str] = {
 }
 
 # Marker -> environment variables its examples read to reach the service. The
-# examples default to the service's standard port; the test suite's Docker
+# examples default to the service's standard port, and the test suite's Docker
 # services listen on other ports (see tests/shared.py).
 SERVICE_ENV: dict[str, dict[str, str]] = {
     "elasticsearch": {"ELASTICSEARCH_HOST": ELASTICSEARCH_URI["hosts"][0]},
@@ -125,7 +110,8 @@ SERVICE_ENV: dict[str, dict[str, str]] = {
     "redis": {"REDIS_URL": f"{REDIS_URI}/7"},
 }
 
-# Example path (relative to docs_src) -> the exception it raises on purpose.
+# Example path (relative to docs_src) -> the exception it raises on purpose. The
+# example passes only if it raises that exception.
 EXPECTED_EXCEPTIONS: dict[str, str] = {
     # Points at a database that does not exist to show the error.
     "adapters/001.py": "ConfigurationError",
@@ -135,8 +121,10 @@ EXPECTED_EXCEPTIONS: dict[str, str] = {
     "concepts/building-blocks/choosing-element-types/007.py": "IncorrectUsageError",
 }
 
-# pytest-bdd step files. Their ``scenarios()`` call reads the config of the
-# running pytest session, so importing them outside pytest raises IndexError.
+# These are pytest-bdd step files. A step file's ``scenarios()`` call reads the
+# config of the running pytest session. Outside pytest, that call raises
+# IndexError at import time.
+# Each file's behaviour test runs it under pytest with run_example_tests.
 PYTEST_ONLY: frozenset[str] = frozenset(
     {
         "guides/testing/application-tests/bdd/ordering/test_place_order.py",
@@ -167,10 +155,10 @@ def discover_examples(root: Path) -> list[str]:
 
 
 def _independent_example_count(root: Path) -> int:
-    """Count the examples under ``root`` with ``os.walk``.
+    """Count the examples under ``root`` by walking the tree with ``os.walk``.
 
-    This walks the tree directly and does not reuse :func:`discover_examples`,
-    so a broken glob in the discovery shows up as a count mismatch.
+    This count does not call :func:`discover_examples`, so a broken glob in the
+    discovery gives a different count.
     """
     total = 0
     for _folder, subfolders, filenames in os.walk(root):
@@ -183,15 +171,14 @@ def _independent_example_count(root: Path) -> int:
     return total
 
 
-# The child-interpreter runner. It reads a JSON spec (the root, the examples to
-# run, the expected exceptions, the time limit, the working folder and the
-# report path), runs each example in its own folder under the working folder,
-# initializes every domain the example defines, and writes a JSON report with
-# the count it ran and a line per failure. It runs all examples before
-# reporting, so one run names every broken file. Before each example it rewrites
-# the report with that example under "running", so a child that dies mid-run
-# still names the file it was running. It writes the report to a file, not a
-# stream, so the framework's own logging cannot corrupt it.
+# _RUNNER is the script the child interpreter runs. It runs each example in its
+# own folder under the working folder. Then it initializes every domain the
+# example defines. A package example runs as one: the runner imports the package
+# and each of its modules, then initializes the package's domains. The runner
+# runs all examples before reporting, so one run names every broken file. Before
+# each example, it rewrites the report with that example under "running". A
+# child that dies mid-run then still names its file. It writes the report to a
+# file, not a stream, so the framework's own logging cannot corrupt it.
 _RUNNER = """
 import importlib
 import json
@@ -302,11 +289,13 @@ def run_examples(
     timeout: int = EXAMPLE_TIMEOUT,
     env: dict[str, str] | None = None,
 ) -> dict:
-    """Run ``examples`` (paths relative to ``root``) in one child interpreter.
+    """Run ``examples``, given relative to ``root``, in one child interpreter.
 
-    Returns the child's report: ``{"count": <examples run>, "failures": [...]}``.
-    Each failure line starts with the example's path relative to ``root``.
     ``env`` adds environment variables to the child's environment.
+
+    Returns:
+        The child's report, ``{"count": <examples run>, "failures": [...]}``.
+        A failure line starts with the path of its example, relative to ``root``.
     """
     spec_path = workdir / "spec.json"
     report_path = workdir / "report.json"
@@ -330,7 +319,8 @@ def run_examples(
             check=False,
             cwd=workdir,
             env={**os.environ, **(env or {})},
-            # The per-example limit fires first; this is the backstop for the run.
+            # The per-example limit stops a slow example first. This limit stops
+            # the whole run when the per-example limit fails to.
             timeout=timeout * len(examples) + 120,
         )
         returncode, stderr = result.returncode, result.stderr
@@ -361,10 +351,10 @@ def _group_params() -> list:
 
 
 def test_example_discovery_is_not_vacuous():
-    # If the discovery matched nothing, the run below would pass while checking
-    # nothing. Pin the count to an independent walk, so a broken glob fails, and
-    # to a floor near the real corpus size (119 examples today), so a mass
-    # deletion cannot slip under it.
+    # An empty discovery would let the run below pass with no examples checked.
+    # The count must match an independent walk, so a broken glob fails. The
+    # count must also reach a minimum close to the real number of examples, so
+    # deleting many examples at once fails the test.
     assert EXAMPLES, "discovered no examples under docs_src"
     assert len(EXAMPLES) == _independent_example_count(DOCS_SRC)
     assert len(EXAMPLES) >= 110
@@ -384,8 +374,8 @@ def test_example_module_names_are_unique():
 
 
 def test_tables_name_only_existing_examples():
-    # A table entry for a file that was renamed or deleted would sit there
-    # unnoticed and could hide a new file with the old name.
+    # A table entry for a deleted file would stay unnoticed. A new file with the
+    # same name would then get that entry.
     stale = sorted(
         path
         for path in [*MARKERS, *EXPECTED_EXCEPTIONS, *PYTEST_ONLY]
@@ -417,8 +407,6 @@ def test_every_example_runs_and_initializes(marker, tmp_path):
         + "\n".join(report["failures"])
     )
 
-
-# --- The include guard -------------------------------------------------------
 
 # `--8<-- "guides/x/001.py"`, `--8<-- "guides/x/001.py:section"` or
 # `--8<-- "guides/x/001.py:10:20"`. The path is everything before the first colon.
@@ -458,8 +446,8 @@ def unincluded_files(root: Path, docs: Path) -> list[str]:
 
 
 def test_every_docs_src_file_is_included_by_a_page():
-    # The guard reads real includes: make sure it found some, so a broken
-    # pattern cannot pass by matching nothing.
+    # A known include must appear, so a broken pattern cannot pass by matching
+    # nothing.
     included = included_paths(DOCS)
     assert "guides/getting-started/hello.py" in included
 
@@ -468,9 +456,6 @@ def test_every_docs_src_file_is_included_by_a_page():
         "docs_src files that no page includes with --8<-- (include them in a "
         "page, or delete them):\n" + "\n".join(missing)
     )
-
-
-# --- The runner and the guard, on synthetic files -----------------------------
 
 
 def _write(root: Path, path: str, source: str) -> None:
@@ -492,7 +477,8 @@ class Thing:
 """
 
 # The aggregate names a child entity that does not exist. Registering it
-# succeeds; only initializing the domain fails, when the reference is resolved.
+# succeeds. Only initializing the domain fails, when Protean resolves the
+# reference.
 _BROKEN = """
 from protean import Domain
 from protean.fields import HasMany, String
@@ -579,7 +565,6 @@ class TestRunner:
         assert "Unresolved references" in report["failures"][0]
 
     def test_a_broken_first_domain_is_initialized(self, corpus):
-        # The reverse order: the broken domain comes first.
         root, workdir = corpus
         source = _BROKEN.format(name="first", label="First") + _GOOD
         _write(root, "two_domains.py", source)

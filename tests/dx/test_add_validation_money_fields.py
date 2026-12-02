@@ -1,9 +1,8 @@
 """The add-validation skill's assets store money as ``Decimal``.
 
-A ``Float`` money field cannot hold 0.1 exactly, so a total of 0.3 does not
-equal the sum of subtotals of 0.1 and 0.2 and the order's invariant rejects a
-correct order. These tests pin the field shape the skill teaches, check that the
-order invariant compares exactly, and run each changed asset as a script.
+A ``Float`` money field cannot hold 0.1 exactly. A total of 0.3 then differs
+from the sum of subtotals of 0.1 and 0.2, and the order's invariant rejects a
+correct order.
 """
 
 from __future__ import annotations

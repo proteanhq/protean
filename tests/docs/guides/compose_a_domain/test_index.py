@@ -1,5 +1,3 @@
-"""The example on the Set Up the Domain guide behaves as the page says."""
-
 from pathlib import Path
 
 import pytest

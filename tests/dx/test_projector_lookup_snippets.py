@@ -1,19 +1,12 @@
-"""The projector lookup snippets: which exception they teach catching.
+"""The projector lookup snippets catch ``ObjectNotFoundError``, the one exception ``repo.get()`` raises for a missing record.
 
-``error-handling.md`` and ``cross-aggregate.md`` each carry a fenced snippet
-that looks up a projection record that may not exist yet and reacts to a miss.
-Both must catch ``ObjectNotFoundError``, the one exception ``repo.get()``
-raises for a missing record (``protean.core.repository``): a bare
-``except Exception`` would also swallow connection errors and validation
-failures that should propagate, and ``NotFoundError`` is not a real class in
-``protean`` (importing it raises ``ImportError``, and referencing it bare
-raises ``NameError`` on the first miss).
-
-``tests/dx/test_plugin.py`` already guards pack against render drift, but
-drift is all it checks: a pack edit that reintroduces one of the wrong
-exceptions and then reruns ``build-plugin`` keeps pack and render matched and
-every one of those tests green. This is the standing guard for the exception
-type itself, so that regression cannot slip back in unnoticed.
+``protean.core.repository`` defines ``get()``. A bare ``except Exception`` also
+swallows connection errors and validation failures that should propagate.
+``protean`` has no ``NotFoundError`` class. Importing it raises ``ImportError``.
+A bare reference to it raises ``NameError`` on the first miss.
+``tests/dx/test_plugin.py`` checks only that the render matches the pack. That
+test stays green when a pack edit brings back a wrong exception and
+``build-plugin`` runs again.
 """
 
 from __future__ import annotations
@@ -25,8 +18,8 @@ import pytest
 from protean import dx
 from protean.dx.pack import REFERENCES_DIR as REFERENCES_DIRNAME
 
-# These tests read package data; they never touch a Domain, so skip the autouse
-# test_domain fixture and its initialization cost.
+# The tests read package data and never touch a Domain, so they skip the autouse
+# test_domain fixture and its setup cost.
 pytestmark = pytest.mark.no_test_domain
 
 PACK_ROOT = Path(str(dx.pack_files()))

@@ -1,14 +1,13 @@
-"""The examples on ``docs/guides/testing/integration-tests.md`` pass under pytest.
+"""The ``fulfillment`` domain in ``001.py`` runs its handlers asynchronously.
 
-The ``fulfillment`` domain in ``001.py`` runs its handlers asynchronously, so
-each of its tests passes only when the test-mode engine, ``process_and_wait``
-or ``drain`` processes the cascade.
+Its tests fail unless the test-mode engine, ``process_and_wait`` or ``drain``
+processes the cascade.
 
 The order-flow and persistence features run ``myapp`` with synchronous
-processing, under the conftest that picks its database from ``TEST_DB``: once
-with the default in-memory adapter, once with SQLite, and once with PostgreSQL
-in the FULL leg. A test in the order-flow example checks that the provider in
-use is the one ``TEST_DB`` names, so a fallback to memory fails the run.
+processing. Their conftest picks the database from ``TEST_DB``. The suite runs
+them three times: with the default in-memory adapter, with SQLite, and with
+PostgreSQL in the FULL leg. A test in the order-flow example checks the provider
+in use against ``TEST_DB``. A fallback to memory then fails the run.
 """
 
 import pytest

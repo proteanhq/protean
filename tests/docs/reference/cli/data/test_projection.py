@@ -1,10 +1,11 @@
-"""Check the programmatic API on docs/reference/cli/data/projection.md.
+"""Tests on the page's programmatic API, with no ``protean projection`` command run.
 
-The example builds a ``Banking`` domain with an ``Account`` aggregate and a
-``Balances`` projection kept by ``BalancesProjector``. It opens ``acc-1`` for
-Alice with two deposits (100.0 and 50.0) and ``acc-2`` for Bob, which stores
-four events. Then it runs the rebuild calls the page shows. Each test loads the
-example fresh, so every test gets its own domain and memory stores.
+The example stores four events for two accounts. ``acc-1`` belongs to Alice and
+has two deposits (100.0 and 50.0). ``acc-2`` belongs to Bob.
+``BalancesProjector`` keeps the ``Balances`` projection of the ``Account``
+aggregate in the ``Banking`` domain. The example then runs the rebuild calls the
+page shows. Each test loads the example fresh, so every test gets its own domain
+and memory stores.
 """
 
 import pytest

@@ -399,9 +399,9 @@ def test_redelivering_every_event_changes_nothing(asset: str) -> None:
 
 
 def test_any_audit_keeps_one_entry_per_redelivered_event() -> None:
-    """The ``$any`` audit asset creates an aggregate per event without handing
-    off to another one, so it has no scenario above. Its entry is keyed on the
-    audited event's id, so delivering every event again adds no entry."""
+    # The scenarios above leave out the ``$any`` audit asset, because it creates
+    # an aggregate per event and sends no command to another aggregate. The
+    # asset keys each entry on the audited event's id.
     ns, domain = _load("event-handler/assets/event_handler_any_event.py")
 
     with domain.domain_context():
@@ -477,9 +477,8 @@ def test_a_repeated_external_message_keeps_one_record(
     id_field: str,
     record_id: str,
 ) -> None:
-    """An external system can send the same message twice. The command handler
-    behind each subscriber finds the record and returns, so the second call
-    neither raises nor stores a second record."""
+    # An external system can send the same message twice. The command handler
+    # that each subscriber calls finds the record and returns.
     ns, domain = _load(asset)
 
     with domain.domain_context():
@@ -530,9 +529,9 @@ def _assert_keys_on_the_event_id(handler: ast.FunctionDef) -> None:
     "page", ["event-handler/SKILL.md", "event-handler/references/any-handler.md"]
 )
 def test_the_any_audit_on_the_page_keys_on_the_event_id(page: str) -> None:
-    """The pages show the ``$any`` audit the asset runs. Each block that writes
-    an ``AuditLog`` keys the entry on the event's id and creates it only when
-    the lookup by that id finds nothing."""
+    # The pages show the ``$any`` audit the asset runs. Each block that writes an
+    # ``AuditLog`` looks the entry up by the event's id first. It creates the
+    # entry only when the lookup finds nothing.
     auditors = [
         handler
         for handler in _any_handlers((SKILLS / page).read_text())
@@ -571,12 +570,12 @@ def _reaches_another_aggregate(
     helpers: dict[str, ast.FunctionDef],
     followed: frozenset[str] = frozenset(),
 ) -> bool:
-    """True when the handler issues a command or loads a different aggregate.
+    """Return whether the handler issues a command or loads a different aggregate.
 
-    ``repository_for`` counts unless its argument names ``part_of``, as a class
-    or as a string, so an alias or a computed argument counts as reaching
-    another aggregate. A call to a function defined at module level is
-    followed into that function. A method on another object is not.
+    ``repository_for`` counts unless its argument names ``part_of`` as a class
+    or as a string. An alias or a computed argument therefore counts as reaching
+    another aggregate. The check follows a call to a module-level function into
+    that function. It skips a method on another object.
     """
     return any(
         _call_reaches_another_aggregate(child, part_of, helpers, followed)
@@ -591,8 +590,10 @@ def _call_reaches_another_aggregate(
     helpers: dict[str, ast.FunctionDef],
     followed: frozenset[str],
 ) -> bool:
-    """True when this call issues a command or loads a different aggregate,
-    or calls a module-level function whose body does either."""
+    """Return whether the call issues a command or loads a different aggregate.
+
+    A call to a module-level function counts when that function's body does either.
+    """
     func = call.func
     if isinstance(func, ast.Name) and func.id in helpers:
         return func.id not in followed and _reaches_another_aggregate(
@@ -608,7 +609,6 @@ def _call_reaches_another_aggregate(
 
 
 def _names_aggregate(target: ast.expr, part_of: str) -> bool:
-    """True when ``target`` names ``part_of``, as a class or as a string."""
     if isinstance(target, ast.Name):
         return target.id == part_of
     return isinstance(target, ast.Constant) and target.value == part_of

@@ -1,15 +1,3 @@
-"""The domain service skills state the invariant rules the framework follows.
-
-The domain-service and add-domain-service-flow skills tell a reader how
-invariants wrap a domain service's methods. These tests run each rule against
-the framework, and check that no page in the pack or the docs claims a public
-helper raises ``RecursionError``. A public method calling another public method
-runs the invariants again against the state reached so far, which raises
-``ValidationError`` when that state breaks one, for pre and post invariants
-alike; only an invariant calling a public helper recurses. A class method is
-called without the service's invariants, but with its first argument's.
-"""
-
 from __future__ import annotations
 
 import re
@@ -47,7 +35,8 @@ def _domain_with_service():
 
     @domain.domain_service(part_of=[Order, Inventory])
     class Fulfillment:
-        # No super().__init__() call: the invariants are wired at registration.
+        # Protean attaches the invariants at registration. __init__ needs no
+        # super().__init__() call.
         def __init__(self, order, inventory):
             self.order = order
             self.inventory = inventory
@@ -92,7 +81,7 @@ def test_public_helper_runs_the_invariants_again_without_failing():
         result = Fulfillment(Order(), Inventory(quantity=5)).confirm()
 
     assert result == "confirmed"
-    # Once around confirm(), once around the public helper it calls
+    # The invariant runs once around confirm() and once around the helper.
     assert calls == ["in_stock", "in_stock"]
 
 
@@ -104,7 +93,8 @@ def test_public_helper_checks_the_state_the_outer_method_reached():
             Fulfillment(Order(), Inventory(quantity=5)).reserve_all()
 
     assert exc_info.value.messages == {"_service": ["Out of stock"]}
-    # Passed around reserve_all(), failed around the helper after the change
+    # The invariant passes around reserve_all() and fails around the helper,
+    # which runs after the change.
     assert calls == ["in_stock", "in_stock"]
 
 
@@ -132,7 +122,8 @@ def _domain_with_post_invariant(helper_name: str):
                 raise ValidationError({"_service": ["Total exceeds stock"]})
 
         def reprice(self):
-            # Passes through a state that breaks the invariant, then ends valid
+            # The total passes through a state that breaks the invariant and
+            # then ends valid.
             self.order.total = 20
             getattr(self, helper_name)()
             self.order.total = 5
@@ -155,7 +146,7 @@ def test_post_invariant_runs_around_a_public_helper_on_the_state_reached():
             Pricing(order, Inventory(quantity=10)).reprice()
 
     assert exc_info.value.messages == {"_service": ["Total exceeds stock"]}
-    # The post invariant ran once, around the helper, while the total was 20
+    # The post invariant ran once, around the helper, while the total was 20.
     assert calls == [20]
     assert order.total == 20
 
@@ -167,7 +158,7 @@ def test_post_invariant_skips_an_underscore_helper():
         order = Order(total=0)
         Pricing(order, Inventory(quantity=10)).reprice()
 
-    # Only around reprice() itself, on the final total
+    # The post invariant runs only around reprice() itself, on the final total.
     assert calls == [5]
     assert order.total == 5
 
@@ -223,8 +214,8 @@ def _class_method_service():
 
     @domain.domain_service(part_of=[Order, Inventory])
     class Pricing:
-        # Reads only: setting a field on the order would run its pre
-        # invariants as well.
+        # The method only reads, because setting a field on the order would
+        # also run the order's pre invariants.
         @classmethod
         def quote(cls, order, inventory):
             return order.total + inventory.quantity
@@ -304,7 +295,9 @@ def test_invariant_calling_a_public_helper_stops_at_the_recursion_limit():
 
 
 def test_no_page_claims_a_recursion_error():
-    # The example sources count too: a docstring is read as part of the page.
+    # Only an invariant that calls a public helper recurses.
+    # The scan includes example sources, because a reader reads a docstring as
+    # part of the page.
     pages = [
         page
         for root in (PACK_ROOT, REPO_ROOT / "docs", REPO_ROOT / "docs_src")
@@ -327,9 +320,9 @@ def test_no_page_claims_a_recursion_error():
     assert offenders == []
 
 
-# The pages that state the helper rule, as ruled for this skill: a public helper
-# re-runs the invariants on the state reached so far and raises ValidationError
-# when that state breaks one, and helpers take a ``_`` prefix.
+# These pages state the helper rule ruled for this skill. A public helper runs
+# the invariants again on the state reached so far. A helper takes a ``_``
+# prefix.
 HELPER_RULE_PAGES = [
     "domain-service/SKILL.md",
     "domain-service/references/instance-methods.md",

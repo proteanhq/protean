@@ -1,5 +1,3 @@
-"""The examples on the raising events guide behave as the page says."""
-
 import pytest
 
 from tests.docs.support import load_example

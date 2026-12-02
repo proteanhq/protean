@@ -1,8 +1,4 @@
-"""Check what docs/guides/change-state/persist-aggregates.md says about saving.
-
-Each example persists its aggregates when it loads. Each test loads its
-example fresh, so every test gets its own domain and its own memory database.
-"""
+"""Each example persists its aggregates when it loads."""
 
 import pytest
 
@@ -27,7 +23,6 @@ def test_add_persists_the_person_with_the_shown_values():
 
 @pytest.fixture
 def versions():
-    """The two equivalent ways to call `add`, run with persons 1 and 2."""
     return load_example("guides/change-state/persist-aggregates/001.py")
 
 
@@ -64,7 +59,6 @@ def test_add_persists_the_post_and_both_comments():
 
 @pytest.fixture
 def events():
-    """The `Post` that raises `PostPublished` when published."""
     module = load_example("guides/change-state/003.py")
     module.domain.init(traverse=False)
     return module

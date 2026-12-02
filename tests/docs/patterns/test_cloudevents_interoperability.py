@@ -1,5 +1,3 @@
-"""Run the examples on ``docs/patterns/cloudevents-interoperability.md``."""
-
 import json
 
 import pytest

@@ -1,12 +1,10 @@
-"""The message-enrichment skill's audit enricher stamps only the user's aggregates.
+"""Check the message-enrichment skill's claims about its audit enricher.
 
-An aggregate enricher runs when a repository saves an aggregate to a database,
-and never for an event-sourced aggregate. Protean also saves some of its own
-records through repositories (outbox rows and processed-message records), and
-the enricher never runs for those. The skill, the message
-enrichment guide and the audit fields pattern skip an aggregate without the
-audit field, so the enricher also works in a domain where some aggregates have
-no audit fields. These tests check both claims.
+An aggregate enricher runs when a repository saves an aggregate to a database.
+It never runs for an event-sourced aggregate. The framework records are the
+outbox rows and processed-message records that Protean saves through
+repositories. The skill, the message enrichment guide and the audit fields
+pattern skip an aggregate without the audit field.
 """
 
 from __future__ import annotations

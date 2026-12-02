@@ -1,5 +1,3 @@
-"""Run the example on ``docs/reference/adapters/cache/redis.md``."""
-
 import pytest
 import redis
 
@@ -34,7 +32,7 @@ def test_cached_projection_is_read_back(example):
 
 
 def test_custom_ttl_replaces_the_default(example):
-    # Redis reports milliseconds left, so a few may pass before the read
+    # Redis reports milliseconds left, so a few may pass before the read.
     assert 599.0 < example.remaining <= 600.0
 
 
@@ -53,7 +51,7 @@ def test_entries_land_in_redis_with_the_default_ttl(example):
 
     client = redis.Redis.from_url(REDIS_URL)
     assert client.exists("order_summary:::ord-456") == 1
-    # The "TTL": 300 in the config applies to every new entry
+    # The "TTL": 300 in the config applies to every new entry.
     assert 299_000 < client.pttl("order_summary:::ord-456") <= 300_000
 
 

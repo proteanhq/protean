@@ -1,5 +1,3 @@
-"""Run the examples on ``docs/patterns/design-events-for-consumers.md``."""
-
 from datetime import UTC, datetime
 
 import pytest
@@ -23,9 +21,6 @@ def _event_types(example, stream):
 
 def _fields(cls):
     return set(declared_fields(cls)) - {"_metadata"}
-
-
-# Delta events
 
 
 @pytest.mark.parametrize(
@@ -75,9 +70,6 @@ def test_each_delta_event_carries_the_data_of_its_change(cls_name, expected):
         assert all(declared_fields(cls)[name].required for name in expected)
 
 
-# Fact events
-
-
 def test_saving_a_fact_event_aggregate_writes_its_whole_state():
     example = load_example("patterns/design-events-for-consumers/002.py")
     with _context(example):
@@ -101,9 +93,6 @@ def test_saving_a_fact_event_aggregate_writes_its_whole_state():
         assert [(i["product_id"], i["quantity"]) for i in fact.data["items"]] == [
             ("p1", 2)
         ]
-
-
-# Delta and fact events on one aggregate
 
 
 def test_placing_raises_the_delta_event_and_saving_adds_the_fact_event():
@@ -134,9 +123,6 @@ def test_placing_raises_the_delta_event_and_saving_adds_the_fact_event():
         assert fact.data["status"] == "placed"
 
 
-# Identifiers for every referenced aggregate
-
-
 def test_event_carries_an_identifier_for_each_aggregate_it_refers_to():
     example = load_example("patterns/design-events-for-consumers/004.py")
     with _context(example):
@@ -151,9 +137,6 @@ def test_event_carries_an_identifier_for_each_aggregate_it_refers_to():
             for name in _fields(example.OrderPlaced)
         )
         assert fields["shipping_address_id"].required is False
-
-
-# Enough context for every consumer
 
 
 def test_event_declares_exactly_the_fields_its_consumers_need():
@@ -178,9 +161,6 @@ def test_event_declares_exactly_the_fields_its_consumers_need():
             placed_at=datetime(2026, 1, 1, tzinfo=UTC),
         )
         assert event.customer_email == "ada@example.com"
-
-
-# Cross-aggregate data at event time
 
 
 def test_command_data_reaches_the_event_without_loading_the_customer():
@@ -218,9 +198,6 @@ def test_command_data_reaches_the_event_without_loading_the_customer():
         assert data["total"] == 19.5
 
 
-# Projection-driven event design
-
-
 def test_projector_builds_the_summary_from_event_data_alone():
     example = load_example("patterns/design-events-for-consumers/007.py")
     with _context(example):
@@ -256,9 +233,6 @@ def test_projector_builds_the_summary_from_event_data_alone():
         assert summary.item_count == 2
 
 
-# Cross-domain events
-
-
 def test_fulfillment_subscriber_creates_a_shipment_from_the_event_payload():
     ordering = load_example("patterns/design-events-for-consumers/008.py")
     fulfillment = load_example("patterns/design-events-for-consumers/009.py")
@@ -288,9 +262,6 @@ def test_fulfillment_subscriber_creates_a_shipment_from_the_event_payload():
             "cust-42",
         )
         assert shipments[0].items == [{"product_id": "p1", "quantity": 2}]
-
-
-# When thin events are acceptable
 
 
 def test_thin_events_carry_only_the_order_and_the_reason():

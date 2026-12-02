@@ -1,5 +1,3 @@
-"""Run the examples on ``docs/patterns/classify-async-processing-errors.md``."""
-
 import logging
 
 import pytest

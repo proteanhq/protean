@@ -1,5 +1,3 @@
-"""The examples on the subscribers guide behave as the page says."""
-
 import asyncio
 import logging
 

@@ -1,5 +1,3 @@
-"""The examples on the correlation and causation guide behave as the page says."""
-
 import logging
 import re
 

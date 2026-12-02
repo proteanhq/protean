@@ -330,7 +330,7 @@ def test_order_placement_with_mismatched_reserved_value():
         ],
     )
 
-    # Inventory quantities are sufficient, but we will manually create a mismatch
+    # Stock covers the order, so only the post-conditions fail.
     inventory1 = Inventory(
         product_id=order.items[0].product_id,
         quantity=10,
@@ -342,9 +342,9 @@ def test_order_placement_with_mismatched_reserved_value():
         warehouse=Warehouse(location="NYC", contact="Jane Doe"),
     )
 
-    # Manually tampering the inventory to create a mismatch in reserved value
+    # The test reserves less than the order holds, so the totals do not match.
     inventory1.reserve_stock(5)
-    inventory2.reserve_stock(1)  # This should be 3 to match order
+    inventory2.reserve_stock(1)  # The order holds 3 units of this item.
 
     with pytest.raises(ValidationError) as exc_info:
         OrderPlacementService(order, [inventory1, inventory2])()
@@ -358,13 +358,13 @@ def test_order_placement_with_mismatched_reserved_value():
 def test_order_placement_with_multiple_pre_condition_errors():
     order = Order(
         customer_id=str(uuid4()),
-        payment_id=None,  # Invalid payment method
+        payment_id=None,
         items=[OrderItem(product_id=str(uuid4()), quantity=10, price=100)],
     )
 
     inventory = Inventory(
         product_id=order.items[0].product_id,
-        quantity=5,  # Insufficient stock
+        quantity=5,  # The order asks for 10 units.
         warehouse=Warehouse(location="NYC", contact="John Doe"),
     )
 
@@ -396,9 +396,9 @@ def test_order_placement_with_multiple_post_condition_errors():
         warehouse=Warehouse(location="NYC", contact="Jane Doe"),
     )
 
-    # Manually tampering the inventory to create mismatches in reserved value and quantity
+    # The test reserves less than the order holds, so the totals do not match.
     inventory1.reserve_stock(5)
-    inventory2.reserve_stock(1)  # This should be 3 to match order
+    inventory2.reserve_stock(1)  # The order holds 3 units of this item.
 
     with pytest.raises(ValidationError) as exc_info:
         OrderPlacementService(order, [inventory1, inventory2])()

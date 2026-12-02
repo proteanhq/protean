@@ -1,9 +1,7 @@
-"""Check what docs/guides/domain-definition/entities.md says about entities.
+"""``007.py`` defines the ``Post`` and ``Comment`` example under "Definition".
 
-``007.py`` defines the ``Post`` and ``Comment`` example under "Definition".
 The ``entities/`` examples each define their own ``Order`` aggregate with the
-entity a section of the page shows. Each test loads its example fresh, so
-every test gets its own domain and its own memory store.
+entity a section of the page shows.
 """
 
 from decimal import Decimal

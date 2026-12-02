@@ -1,5 +1,3 @@
-"""The example on the fields reference index behaves as the page says."""
-
 import pytest
 
 from protean.exceptions import ValidationError

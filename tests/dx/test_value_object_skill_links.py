@@ -1,12 +1,7 @@
-"""Links from the DX pack to the published docs site.
+"""The pack ships without the ``docs/`` tree, so a skill links to a docs page by its URL under ``https://docs.proteanhq.com``.
 
-The pack ships without the ``docs/`` tree, so a skill that points at a docs page
-must use its published URL under ``https://docs.proteanhq.com``. These tests pin
-the value-object skill's two "Deciding Between Elements" links and check that
-every docs URL in the pack maps to a page in ``docs/``.
-
-Relative links between pack files are checked against the rendered plugin tree
-by ``tests/dx/test_plugin.py``.
+``tests/dx/test_plugin.py`` checks the relative links between pack files
+against the rendered plugin tree.
 """
 
 from __future__ import annotations
@@ -20,8 +15,8 @@ import pytest
 from protean import dx
 from protean.dx.pack import REFERENCES_DIR as REFERENCES_DIRNAME
 
-# These tests read package data; they never touch a Domain, so skip the autouse
-# test_domain fixture and its initialization cost.
+# The tests read package data and never touch a Domain, so they skip the autouse
+# test_domain fixture and its setup cost.
 pytestmark = pytest.mark.no_test_domain
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]

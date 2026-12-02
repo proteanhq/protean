@@ -1,11 +1,8 @@
-"""The value-object skill's examples run as their ``Usage:`` line says.
+"""Run each value-object skill example as a script, as its ``Usage:`` line says.
 
-Each asset's docstring tells the reader to run it with ``python <file>``. The
-example runner in ``tests/dx/test_examples.py`` skips the ``__main__`` demo
-block, so these tests run each file as a script in a child interpreter and
-check the demo finishes. Some demos print ``Should have failed!`` when an
-expected error does not come, so the output must not contain that line. The
-check guards only the demos that print it.
+The example runner in ``tests/dx/test_examples.py`` skips the ``__main__`` demo
+block. Some demos print ``Should have failed!`` when an expected error does not
+come. The check for that line guards only the demos that print it.
 """
 
 from __future__ import annotations
@@ -19,7 +16,7 @@ import pytest
 
 from protean import dx
 
-# These tests shell out and read package data; they never touch a Domain here.
+# The tests run child processes and read package data, and never touch a Domain.
 pytestmark = pytest.mark.no_test_domain
 
 PACK_ROOT = Path(str(dx.pack_files()))

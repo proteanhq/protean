@@ -1,5 +1,3 @@
-"""Run the examples on ``docs/guides/consume-state/event-upcasting.md``."""
-
 import pytest
 
 from protean.core.upcaster import BaseUpcaster

@@ -1,5 +1,3 @@
-"""The example on the Choosing Adapters guide behaves as the page says."""
-
 import pytest
 
 from protean.adapters.database.elasticsearch import ESDatabase

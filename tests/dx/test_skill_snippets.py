@@ -1,18 +1,18 @@
 """Run the fenced ``python`` blocks in every DX-pack skill's Markdown.
 
-``tests/dx/test_examples.py`` runs the ``assets/*.py`` files. This test runs
-the code blocks inside ``skills/*/SKILL.md`` and ``skills/*/references/*.md``,
-through the runner in ``tests/support/snippets.py``. That module describes how
-the blocks of one file run: one namespace per file, a prelude with ``domain``
-and the ``protean`` names, ``init(traverse=False)`` after the last block, and a
-30-second timeout per file.
+``tests/dx/test_examples.py`` runs the ``assets/*.py`` files. The runner in
+``tests/support/snippets.py`` sets how the blocks of one file run.
 
-A block whose first line is ``# fragment`` is not run. The marker is for a
-block that is not meant to run: a signature, part of a class or a method, a
-wrong example shown on purpose, code that needs a service the core lane does
-not run, or code that starts a server or otherwise blocks. A block meant to run that fails stays unmarked, and its file
-goes on ``ALLOWLIST``. A file whose blocks are all fragments runs nothing and
-passes.
+A block whose first line is ``# fragment`` does not run. The marker is for a
+block that is not meant to run:
+
+- a signature, or part of a class or a method
+- a wrong example shown on purpose
+- code that needs a service that ``protean test`` does not start
+- code that starts a server or otherwise blocks
+
+When a block meant to run fails, it keeps no marker. Its file goes on
+``ALLOWLIST`` instead. A file whose blocks are all fragments runs nothing and passes.
 
 The allowlist is keyed by file and is strict. A listed file may fail. A listed
 file whose blocks all pass fails the test until its entry is removed.
@@ -79,7 +79,7 @@ def count_python_fences(text: str) -> int:
 
 
 def discover_files(skills_root: Path) -> list[Path]:
-    """Every ``SKILL.md`` and ``references/*.md`` holding a ``python`` block."""
+    """Return every ``SKILL.md`` and ``references/*.md`` that holds a ``python`` block."""
     candidates = list(skills_root.glob("*/SKILL.md")) + list(
         skills_root.glob("*/references/*.md")
     )
@@ -108,9 +108,9 @@ def test_snippet_discovery_is_not_vacuous():
             independent += count_python_fences(path.read_text(encoding="utf-8"))
     assert files, "discovered no Markdown files with python blocks"
     assert blocks == independent
-    # The floors catch a discovery change that silently drops most files. They
-    # sit well under the real totals, which fall when a pass cuts repeated
-    # examples; ``blocks == independent`` is what catches a skipped fence.
+    # The minimum counts catch a discovery change that drops most files. They are
+    # far below the real totals, because those totals fall when a pass cuts
+    # repeated examples. ``blocks == independent`` catches a skipped fence.
     assert len(files) >= 150
     assert blocks >= 1000
 
@@ -160,11 +160,8 @@ def test_every_skill_snippet_runs_or_is_allowlisted(tmp_path):
     assert problems == [], "skill snippet failures:\n" + "\n".join(problems)
 
 
-# --- Negative tests on synthetic skill folders -------------------------------
-
-
 def _skill(tmp_path: Path, *blocks: str, name: str = "SKILL.md") -> Path:
-    """Write a skill file whose python blocks are ``blocks``; return the root.
+    """Write a skill file whose python blocks are ``blocks``, and return the root.
 
     Each block sits after a one-line paragraph, so block ``n`` (from 0) starts
     on line ``4 + 4 * n`` when it is a single line.

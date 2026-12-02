@@ -1,5 +1,3 @@
-"""The Flask example on the FastAPI integration guide behaves as the page says."""
-
 import pytest
 
 from protean.domain.context import has_domain_context

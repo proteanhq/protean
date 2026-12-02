@@ -1,5 +1,3 @@
-"""Run the examples on ``docs/reference/adapters/database/mysql.md``."""
-
 import pytest
 from sqlalchemy.dialects import mysql
 
@@ -26,7 +24,7 @@ def test_unique_column_past_the_key_limit_raises():
     message = str(exc.value)
     assert "token" in message
     assert "768" in message
-    # The 255-character email is within the limit, so it is not named
+    # The 255-character email is within the limit, so the message does not name it.
     assert "email" not in message
 
 

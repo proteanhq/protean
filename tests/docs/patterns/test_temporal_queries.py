@@ -1,9 +1,8 @@
-"""Run the examples on ``docs/patterns/temporal-queries.md``.
+"""Each test loads the example fresh and writes the page's account history.
 
-Each test loads the example fresh and writes the page's account history with
-``record_account_history``: ``acct-1001`` is opened (v0) and verified (v1) in
-the first save, gets two limit raises (v2, v3) in the second, and is
-suspended (v4) in the third.
+``record_account_history`` opens ``acct-1001`` (v0) and verifies it (v1) in the
+first save. It raises the limit twice (v2, v3) in the second save. It
+suspends the account (v4) in the third.
 """
 
 from datetime import timedelta
@@ -35,16 +34,13 @@ def repo(example):
 
 @pytest.fixture
 def write_times(example):
-    """The write time of each stored event, in version order.
+    """Return the write time of each stored event, in version order.
 
     These are the timestamps ``as_of`` compares against.
     """
     rows = example.compliance.event_store._adapter.get_stream_messages(STREAM)
     assert [row["position"] for row in rows] == [0, 1, 2, 3, 4]
     return [row["time"] for row in rows]
-
-
-# --- at_version ---------------------------------------------------------------
 
 
 def test_page_at_version_example_runs(example):
@@ -103,9 +99,6 @@ def test_at_version_past_the_latest_is_not_found(repo):
         repo.get("acct-1001", at_version=5)
 
 
-# --- as_of --------------------------------------------------------------------
-
-
 def test_as_of_a_write_time_includes_that_event(example, write_times):
     account = example.account_at_quarter_end(write_times[1])
 
@@ -116,7 +109,7 @@ def test_as_of_a_write_time_includes_that_event(example, write_times):
 
 
 def test_as_of_just_before_a_write_excludes_that_event(example, write_times):
-    assert write_times[1] < write_times[2]  # each event has its own write time
+    assert write_times[1] < write_times[2]
 
     before_limit_raise = write_times[2] - timedelta(microseconds=1)
     account = example.account_at_quarter_end(before_limit_raise)
@@ -162,9 +155,6 @@ def test_at_version_and_as_of_together_are_rejected(repo, write_times):
         repo.get("acct-1001", at_version=1, as_of=write_times[1])
 
 
-# --- application service and API ----------------------------------------------
-
-
 def test_audit_service_reads_a_past_version(example):
     account = example.AccountAuditService().get_account_at_version("acct-1001", 2)
 
@@ -200,10 +190,10 @@ def test_compare_of_a_version_with_itself_finds_no_changes(example):
 
 @pytest.fixture
 def api():
-    """A client for the page's app, with no domain context open around it.
+    """Yield a client for the page's app and the write time of each event.
 
-    The app's ``DomainContextMiddleware`` has to supply the context, as it does
-    in production. The write times are read while the history is written.
+    No domain context is open around the client. The app's
+    ``DomainContextMiddleware`` has to supply one, as it does in production.
     """
     module = load_example("patterns/temporal-queries/001.py")
     with module.compliance.domain_context():
@@ -263,9 +253,6 @@ def test_api_returns_422_for_a_timestamp_that_is_not_iso_8601(api):
     assert response.status_code == 422
 
 
-# --- read-only safety ---------------------------------------------------------
-
-
 def test_page_read_only_example_prints_the_rejection(example, capsys):
     example.try_to_change_a_past_version()
 
@@ -303,9 +290,6 @@ def test_setting_an_attribute_on_a_temporal_aggregate_is_never_saved(repo):
     assert repo.get("acct-1001").daily_transaction_limit == 100_000.00
 
 
-# --- identity map -------------------------------------------------------------
-
-
 def test_page_identity_map_example_runs(example):
     example.load_current_and_past_in_one_unit_of_work()
 
@@ -316,9 +300,6 @@ def test_temporal_get_is_a_new_object_each_time(repo):
 
     assert first is not second
     assert first._version == second._version == 1
-
-
-# --- restoring a limit --------------------------------------------------------
 
 
 def test_restore_adds_a_new_event_with_the_old_limit(example, repo):

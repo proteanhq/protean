@@ -1,10 +1,3 @@
-"""Run the examples on ``docs/guides/evolving-events.md``.
-
-The guide includes these modules via `--8<--` snippets; this test proves they
-import cleanly, initialize, and that the upcaster chain actually transforms an
-old payload, so the working examples in the guide stay working.
-"""
-
 import pytest
 
 from protean.core.upcaster import BaseUpcaster
@@ -16,7 +9,6 @@ pytestmark = pytest.mark.no_test_domain
 
 
 def _stored_message(type_string: str, version: int, data: dict) -> dict:
-    """A raw message as the event store holds it."""
     return {
         "data": data,
         "metadata": {
@@ -53,7 +45,7 @@ def test_v3_domain_has_evolution_surface():
     v3.domain.init(traverse=False)
     ir = v3.domain.to_ir()
 
-    # The upcaster chain the catalog/verdict rely on.
+    # The ``protean events catalog`` and ``protean ir diff`` commands read this entry.
     assert ir["upcasters"] == {
         "OrderPlaced": [
             {"from_version": 1, "to_version": 2},
@@ -76,14 +68,14 @@ def test_upcaster_chain_transforms_a_v1_payload():
     v1_to_v2 = v3.OrderPlacedV1toV2()
     v2_to_v3 = v3.OrderPlacedV2toV3()
 
-    # A payload as written under v1 (with the old `customer_name`).
+    # The payload has the v1 shape, with the old `customer_name` field.
     payload = {"order_id": "o-1", "amount": 100, "customer_name": "Ada"}
     upcast = v2_to_v3.upcast(v1_to_v2.upcast(dict(payload)))
 
-    assert upcast["customer"] == "Ada"  # renamed
+    assert upcast["customer"] == "Ada"
     assert "customer_name" not in upcast
-    assert upcast["currency"] == "USD"  # defaulted by the upcaster
-    assert upcast["placed_at"] is None  # added in v3
+    assert upcast["currency"] == "USD"  # The upcaster sets this default.
+    assert upcast["placed_at"] is None  # Version 3 adds this field.
 
 
 def test_a_stored_v1_event_reads_as_the_v3_event():

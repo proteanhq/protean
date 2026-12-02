@@ -1,20 +1,9 @@
-"""The add-saga-flow before/after assets: the diagnostic, and the flow itself.
+"""Run ``check`` and the saga flow on the add-saga-flow before and after assets.
 
-``test_examples.py`` only inits each asset; it does not run ``check`` and it
-does not run the flow. This harness does both:
-
-- It builds each asset's IR, the way ``check`` does, and asserts the before
-  asset reports ``PROCESS_MANAGER_UNCLOSED`` while the after asset clears it and
-  reports no warnings at all.
-- It runs each asset's saga end to end, on the success path and on the
-  compensating failure path, so the asset's claim that the flow runs holds.
-- It pins the pair as a minimal diff: the two assets' executable code differs by
-  the two ``end=True`` markers and by nothing else. That is what the skill says
-  the before asset is, and it drifted once already.
-
-Each asset is executed under its own ``run_name`` so the two domains' element
-registrations land in separate namespaces and cannot collide (both assets define
-same-named events and aggregates). The runner mirrors ``test_examples.py``.
+``test_examples.py`` only initializes each asset. Both assets define events and
+aggregates with the same names. Each asset runs under its own ``run_name``,
+which gives its registrations a separate namespace. The runner mirrors
+``test_examples.py``.
 """
 
 from __future__ import annotations
@@ -33,16 +22,16 @@ from protean.domain import Domain
 from protean.ir.builder import IRBuilder
 from protean.utils.sync_dispatch import dispatch_events_sync
 
-# These build domains directly from package data; they never touch the autouse
-# ``test_domain`` fixture, so skip it and its initialization cost.
+# The tests build their domains from package data and skip the autouse
+# ``test_domain`` fixture and its setup cost.
 pytestmark = pytest.mark.no_test_domain
 
 PACK_ROOT = Path(str(dx.pack_files()))
 ASSETS_DIR = PACK_ROOT / dx.SKILLS_DIR / "add-saga-flow" / "assets"
 
 # The runner executes an asset by path, so it needs the pack unpacked on disk.
-# The accessor does not promise a filesystem root (a zip install would not have
-# one); CI installs unzipped, so this skips cleanly only in the zip case.
+# ``dx.pack_files()`` gives no filesystem root for a zip install. CI installs
+# unzipped, so the module skips only for a zip install.
 if not PACK_ROOT.is_dir():
     pytest.skip(
         "DX pack is not unpacked on disk; the saga assets are executed by path",
@@ -61,7 +50,6 @@ def _load(asset_name: str, run_name: str) -> tuple[dict[str, Any], Domain]:
 
 
 def _build_ir(asset_name: str, run_name: str) -> dict:
-    """Run one saga asset, init its domain, and return its built IR."""
     _, domain = _load(asset_name, run_name)
     return IRBuilder(domain).build()
 
@@ -71,14 +59,13 @@ def _findings(ir: dict, code: str) -> list[dict]:
 
 
 def _saga_statuses(domain: Domain, pm_cls: type, order_id: str) -> list[str]:
-    """The status the saga recorded at each transition, in order."""
+    """Return the status the saga recorded at each transition, in order."""
     stream = f"{pm_cls.meta_.stream_category}-{order_id}"
     messages = domain.event_store.read(stream)
     return [message.to_domain_object().state["status"] for message in messages]
 
 
 def _final_transition(domain: Domain, pm_cls: type, order_id: str):
-    """The last transition the saga wrote for this instance."""
     stream = f"{pm_cls.meta_.stream_category}-{order_id}"
     return domain.event_store.read(stream)[-1].to_domain_object()
 
@@ -116,10 +103,11 @@ def test_after_asset_clears_process_manager_unclosed():
 
 
 def test_after_asset_reports_no_warnings():
-    """The skill tells readers to resolve what ``check`` reports, so the asset it
-    holds up as the fix must not leave warnings of its own: an unhandled command
-    (UNUSED_COMMAND), or an aggregate that no command reaches
-    (AGGREGATE_WITHOUT_COMMAND_HANDLER)."""
+    """The skill tells readers to resolve what ``check`` reports, so its fix asset has no warning of its own.
+
+    Two such warnings are an unhandled command (``UNUSED_COMMAND``) and an
+    aggregate that no command reaches (``AGGREGATE_WITHOUT_COMMAND_HANDLER``).
+    """
     ir = _build_ir("saga_after_closed.py", "_saga_after_warnings_")
 
     warnings = [d for d in ir["diagnostics"] if d["level"] in ("warning", "error")]
@@ -127,9 +115,9 @@ def test_after_asset_reports_no_warnings():
 
 
 def test_before_asset_reports_no_warnings():
-    """The before asset must isolate one diagnostic. If it carries warnings of
-    its own (an unhandled command, an aggregate no command reaches), a reader
-    running ``check`` on it cannot tell which finding the lesson is about."""
+    # The before asset isolates one diagnostic. A warning of its own would hide
+    # which ``check`` finding the lesson is about. Two such warnings are an
+    # unhandled command and an aggregate that no command reaches.
     ir = _build_ir("saga_before_unclosed.py", "_saga_before_warnings_")
 
     warnings = [d for d in ir["diagnostics"] if d["level"] in ("warning", "error")]
@@ -137,12 +125,12 @@ def test_before_asset_reports_no_warnings():
 
 
 def _code_only(asset_name: str, drop_end: bool = False) -> str:
-    """One asset's executable code, with every docstring dropped.
+    """Return a dump of one asset's parsed code, with every docstring dropped.
 
-    Parsed structure, not text, so rewording a docstring or reflowing a comment
-    does not register while a one-token change to the code does. With
-    ``drop_end``, every ``end=True`` argument to ``@handle`` goes too, which is
-    what lets the two assets be compared on everything except the markers.
+    A reworded docstring or a reflowed comment leaves the dump unchanged, and a
+    one-token change to the code changes it. With ``drop_end``, the dump also
+    drops every ``end=True`` argument to ``@handle``, so the two assets compare on
+    everything except the markers.
     """
     tree = ast.parse((ASSETS_DIR / asset_name).read_bytes())
     for node in ast.walk(tree):
@@ -172,7 +160,6 @@ def _code_only(asset_name: str, drop_end: bool = False) -> str:
 
 
 def _end_marker_count(asset_name: str) -> int:
-    """How many handlers the asset marks ``end=True``."""
     tree = ast.parse((ASSETS_DIR / asset_name).read_bytes())
     return sum(
         1
@@ -186,19 +173,15 @@ def _end_marker_count(asset_name: str) -> int:
 
 
 def test_the_assets_differ_only_by_the_end_markers():
-    """SKILL.md calls the before asset "the flow with the terminal handlers
-    removed" and tells the reader the fix is to mark a terminating handler on the
-    success path and on the failure path. Both sentences are only true while the
-    pair is a minimal diff.
-
-    It was not one. The before asset also dropped ``PaymentFailed``, both
-    compensating commands and their handlers, ``Order.cancel``,
-    ``Inventory.release``, ``PAYMENT_LIMIT``, the payment branch and the saga's
-    ``reservation_id``: 87 lines, so the pair taught several changes at once and
-    the prescribed fix could not be carried out on it at all. Nothing caught the
-    drift, because no test compared the two.
-    """
-    # Ignore the markers on both sides: everything that is left must match.
+    # SKILL.md's account of the before asset holds only while the pair is a
+    # minimal diff. SKILL.md calls the before asset "the flow with the terminal
+    # handlers removed". Its fix marks a terminating handler on each terminal
+    # path. The before asset once also dropped ``PaymentFailed``,
+    # ``Order.cancel``, ``Inventory.release`` and ``PAYMENT_LIMIT``. It also
+    # dropped the payment branch, the saga's ``reservation_id``, and both
+    # compensating commands with their handlers. The pair then differed by 87
+    # lines and taught several changes at once. A reader could not apply the fix
+    # to it.
     assert _code_only("saga_before_unclosed.py", drop_end=True) == _code_only(
         "saga_after_closed.py", drop_end=True
     ), (
@@ -206,8 +189,7 @@ def test_the_assets_differ_only_by_the_end_markers():
         "removed and nothing else changed"
     )
 
-    # And the markers are the difference: two on the after asset, one per
-    # terminal path, none on the before asset.
+    # The after asset carries one marker per terminal path.
     assert _end_marker_count("saga_after_closed.py") == 2
     assert _end_marker_count("saga_before_unclosed.py") == 0
 
@@ -266,8 +248,8 @@ def test_after_asset_runs_the_compensating_path():
 
 
 def test_before_asset_runs_the_flow_without_closing_it():
-    """The before asset is the same flow, only left open: it still reaches
-    "fulfilled", which is why the missing end=True is easy to miss."""
+    # The open before asset still reaches "fulfilled", so a reader who checks
+    # only the status misses the absent ``end=True``.
     namespace, domain = _load("saga_before_unclosed.py", "_saga_before_run_")
 
     statuses = _run_saga(namespace, domain, order_id="ORD-OPEN", total=100.0)
@@ -288,9 +270,9 @@ def test_before_asset_runs_the_flow_without_closing_it():
 
 
 def test_before_asset_compensates_without_closing_either():
-    """The failure terminal is the half the before asset used to be missing. It
-    runs the same compensation as the after asset and leaves the saga open too,
-    so neither terminal closes and the diagnostic is about the markers alone."""
+    # The before asset once lacked its failure terminal. It runs the after asset's
+    # compensation and leaves the saga open. Neither terminal closes the saga, so
+    # the diagnostic is about the markers alone.
     namespace, domain = _load("saga_before_unclosed.py", "_saga_before_failure_")
 
     # Over PAYMENT_LIMIT, so Payment raises PaymentFailed instead of confirming.
@@ -304,7 +286,6 @@ def test_before_asset_compensates_without_closing_either():
         )
         assert final.is_complete is False
 
-        # The compensation itself is unchanged from the after asset.
         reservation = domain.repository_for(namespace["Inventory"]).get(
             final.state["reservation_id"]
         )
@@ -314,11 +295,7 @@ def test_before_asset_compensates_without_closing_either():
         assert order.status == "cancelled"
 
 
-# --- Repeated messages ---
-
-
 def _snapshot(domain: Domain) -> dict[str, list[dict[str, Any]]]:
-    """Every record of every aggregate the asset defines, by class name."""
     snapshot = {}
     for record in domain.registry.aggregates.values():
         items = domain.repository_for(record.cls)._dao.query.all().items
@@ -346,10 +323,10 @@ def _stored_events(domain: Domain) -> list[BaseEvent]:
 def test_redelivering_every_event_changes_nothing(
     asset_name: str, total: float, last_status: str
 ):
-    """Events are delivered at least once. After the flow has run, delivering
-    every stored event again, newest first, adds no record and leaves the saga
-    where it ended. The before asset matters most: its saga stays open, so every
-    repeated event reaches a live instance."""
+    # Events arrive at least once. A second delivery of the stored events, newest
+    # first, adds no record and leaves the saga where it ended. The before asset
+    # matters most, because its saga stays open and every repeated event reaches
+    # a live instance.
     run_name = f"_saga_redelivery_{Path(asset_name).stem}_{int(total)}_"
     namespace, domain = _load(asset_name, run_name)
     pm_cls = namespace["OrderFulfillmentPM"]
@@ -386,10 +363,10 @@ def _events_on(domain: Domain, aggregate_cls: type, order_id: str) -> list[Any]:
 def test_each_create_command_twice_keeps_one_record_and_reports_again(
     amount: float, payment_event: str, payment_status: str
 ):
-    """A repeated create command keeps the stored fields and raises the step's
-    event again, so a saga that lost its own transition still gets its reply.
-    The repeated RequestPayment carries a different amount and charges nothing.
-    No PlaceOrder runs, so no saga instance reacts to the events."""
+    # A repeated create command keeps the stored fields and raises the step's
+    # event again. A saga that lost its own transition still gets its reply this
+    # way. The repeated RequestPayment carries a different amount and charges
+    # nothing. No PlaceOrder runs, so no saga instance reacts to the events.
     namespace, domain = _load("saga_after_closed.py", f"_saga_repeat_{int(amount)}_")
     order_id = "ORD-TWICE"
     commands = [
@@ -443,8 +420,8 @@ def test_each_create_command_twice_keeps_one_record_and_reports_again(
     "asset_name", ["saga_before_unclosed.py", "saga_after_closed.py"]
 )
 def test_a_repeated_place_order_changes_nothing(asset_name: str):
-    """The caller can send PlaceOrder twice. The second one finds the order and
-    returns, so it neither raises nor stores a second order or saga step."""
+    # A second PlaceOrder finds the order and returns, so it neither raises nor
+    # stores a second order or saga step.
     namespace, domain = _load(asset_name, f"_saga_place_twice_{Path(asset_name).stem}_")
     pm_cls = namespace["OrderFulfillmentPM"]
 
@@ -467,8 +444,7 @@ def test_a_repeated_place_order_changes_nothing(asset_name: str):
     "asset_name", ["saga_before_unclosed.py", "saga_after_closed.py"]
 )
 def test_two_orders_keep_one_record_each(asset_name: str):
-    """Each create handler looks its record up by the order id, so a second
-    order gets records of its own."""
+    """Each create handler looks its record up by the order id, so a second order gets records of its own."""
     namespace, domain = _load(asset_name, f"_saga_two_orders_{Path(asset_name).stem}_")
 
     with domain.domain_context():
@@ -510,8 +486,8 @@ LOST_TRANSITION_CASES = [
 def test_a_saga_whose_command_already_ran_still_completes(
     asset_name: str, step: str, total: float, last_status: str
 ):
-    """When a step's command has already run, the repeat the saga issues raises
-    the step's event again, so the saga still gets its reply and ends."""
+    # The saga issues a command that already ran. The repeat raises the step's
+    # event again, so the saga gets its reply and ends.
     commands = LOST_TRANSITION_STEPS[step]
     run_name = f"_saga_lost_{Path(asset_name).stem}_{step}_{int(total)}_"
     namespace, domain = _load(asset_name, run_name)
@@ -539,10 +515,10 @@ def test_a_saga_whose_command_already_ran_still_completes(
 def test_an_early_closing_event_still_ends_the_saga(
     asset_name: str, total: float, closing_step: str, end_status: str
 ):
-    """A closing event can reach the saga before the step it follows, when the
-    saga lost the transitions in between. The framework closes an ``end=True``
-    saga even when the handler returns early, so the closing handler must still
-    set the end status and, on the failure path, compensate."""
+    # A closing event can reach the saga before the step it follows, when the saga
+    # lost the transitions in between. The framework closes an ``end=True`` saga
+    # even after an early return from the handler. The closing handler therefore
+    # still sets the end status, and on the failure path it compensates.
     run_name = f"_saga_early_{Path(asset_name).stem}_{closing_step}_"
     namespace, domain = _load(asset_name, run_name)
     pm_cls = namespace["OrderFulfillmentPM"]
@@ -599,7 +575,6 @@ def _strip_docstrings(function: ast.FunctionDef) -> ast.FunctionDef:
 
 
 def _skill_fragment_handlers() -> dict[str, ast.FunctionDef]:
-    """Every function a ``# fragment`` block in add-saga-flow/SKILL.md defines."""
     text = (PACK_ROOT / dx.SKILLS_DIR / "add-saga-flow" / "SKILL.md").read_text()
     blocks = re.findall(r"```python\n# fragment\n(.*?)```", text, flags=re.DOTALL)
     found = {}
@@ -611,8 +586,8 @@ def _skill_fragment_handlers() -> dict[str, ast.FunctionDef]:
 
 
 def test_skill_fragments_match_the_after_asset():
-    """SKILL.md shows the saga's handlers one step at a time. Each fragment must
-    be the asset's method, so a guard added to the asset reaches the page."""
+    # SKILL.md shows the saga's handlers one step at a time. Each fragment must
+    # be the asset's method, so a guard added to the asset reaches the page.
     fragments = _skill_fragment_handlers()
     assert sorted(fragments) == [
         "on_order_placed",

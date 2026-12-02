@@ -1,5 +1,3 @@
-"""The examples on the outbox guide behave as the page says."""
-
 import pytest
 
 from protean.server import Engine
@@ -71,7 +69,7 @@ def test_print_abandoned_lists_only_abandoned_rows(capsys):
 def test_print_abandoned_lists_rows_past_the_default_page_and_the_query_cap(capsys):
     example = load_example("guides/server/outbox/001.py")
     example.domain.init(traverse=False)
-    # More than both the 50-row default page and the 100-row query cap.
+    # 101 orders exceed both the 50-row default page and the 100-row query cap.
     for number in range(101):
         _place_order(example, f"order-{number}")
 

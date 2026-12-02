@@ -1,5 +1,3 @@
-"""The examples on the invariants guide behave as the page says."""
-
 from datetime import date, timedelta
 
 import pytest

@@ -1,5 +1,3 @@
-"""The examples on ``docs/reference/configuration/index.md`` behave as the page says."""
-
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
@@ -70,20 +68,14 @@ def load_toml(tmp_path, no_env):
     return load
 
 
-# Direct configuration
-
-
 def test_direct_config_sets_debug_and_testing():
     example = load_example("reference/configuration/index/001.py")
 
     assert example.domain.config["debug"] is True
     assert example.domain.config["testing"] is True
-    # Keys not passed keep the framework defaults
+    # Keys not passed keep the framework defaults.
     assert example.domain.config["event_processing"] == "async"
     assert example.domain.config["databases"]["default"] == {"provider": "memory"}
-
-
-# The sample file and its environment overlays
 
 
 def test_sample_base_values(load_toml):
@@ -165,9 +157,6 @@ def test_env_key_does_not_select_an_overlay(tmp_path, no_env):
     assert domain.foo == "bar"
 
 
-# field_defaults
-
-
 def _with_note(domain):
     @domain.aggregate
     class Note:
@@ -214,9 +203,6 @@ def test_field_defaults_empty_env_var_reads_as_false(tmp_path, no_env, monkeypat
         assert Note(body="<b>x</b>").body == "<b>x</b>"
 
 
-# Adapters
-
-
 def test_databases_and_provider_on_an_aggregate(load_toml, tmp_path, monkeypatch):
     domain = load_toml("databases.toml")
     assert domain.config["databases"] == {
@@ -228,10 +214,9 @@ def test_databases_and_provider_on_an_aggregate(load_toml, tmp_path, monkeypatch
     example = load_example("reference/configuration/index/002.py")
     assert example.User.meta_.database == "sqlite"
 
-    # The relative sqlite path is resolved from the working directory
+    # The relative sqlite path is resolved from the working directory.
     monkeypatch.chdir(tmp_path)
 
-    # The example's own class, registered in the domain the TOML file built
     domain.register(example.User, database="sqlite")
     domain.init(traverse=False)
     with domain.domain_context():
@@ -254,7 +239,7 @@ def test_caches_forward_pool_keys(load_toml):
     }
     assert domain.config["caches"]["default"]["provider"] == "memory"
 
-    # Building the client does not connect to Redis
+    # Building the client does not connect to Redis.
     cache = RedisCache("redis", domain, dict(redis_conf))
     pool = cache.r.connection_pool
     assert pool.max_connections == 50
@@ -297,12 +282,9 @@ def test_event_store_forwards_max_connections(load_toml):
         "max_connections": 20,
     }
 
-    # The pool is opened lazily, on first use
+    # The pool is opened lazily, on first use.
     store = MessageDBStore("default", domain, dict(conf))
     assert store._pool_kwargs == {"max_connections": 20}
-
-
-# [server]
 
 
 def test_server_values(load_toml):
@@ -381,7 +363,7 @@ def test_server_values(load_toml):
             "profile": "projection",
         },
     }
-    # A stream default subscription turns the outbox on
+    # A stream default subscription turns the outbox on.
     assert domain.has_outbox is True
 
 
@@ -396,11 +378,11 @@ def test_server_handler_overrides_resolve(load_toml):
         pass
 
     order = resolver.resolve(OrderEventHandler)
-    # The `fast` profile sets these, over the server-wide defaults
+    # The `fast` profile sets these, over the server-wide defaults.
     assert order.subscription_type == SubscriptionType.STREAM
     assert order.blocking_timeout_ms == 100
     assert order.max_retries == 2
-    # The handler's own keys win over the profile
+    # The handler's own keys override the profile.
     assert order.messages_per_tick == 50
 
     inventory = resolver.resolve(InventoryProjector)
@@ -450,8 +432,8 @@ def test_outbox_values(load_toml):
     assert outbox["cleanup"]["abandoned_retention_hours"] == 720
     assert outbox["cleanup"]["batch_size"] == 5000
 
-    # The engine builds its outbox processors from these values, one per
-    # provider an aggregate is stored in
+    # The engine builds one outbox processor from these values for each
+    # provider that stores an aggregate.
     class _Order(BaseAggregate):
         name = String()
 
@@ -485,7 +467,7 @@ def test_telemetry_values(load_toml):
         "resource_attributes": {"deployment.environment": "production"},
     }
 
-    # Building the providers does not contact the OTLP endpoint
+    # Building the providers does not contact the OTLP endpoint.
     tracer_provider = init_telemetry(domain)
     try:
         attributes = tracer_provider.resource.attributes
@@ -504,7 +486,7 @@ def test_idempotency_values(load_toml):
         "error_ttl": 60,
     }
 
-    # The store keeps the TTLs whether or not Redis is reachable
+    # The store keeps the TTLs whether or not Redis is reachable.
     store = domain.idempotency_store
     assert store._ttl == 86400
     assert store._error_ttl == 60
@@ -524,7 +506,7 @@ def test_consume_idempotency_values(load_toml):
         "cleanup": {"retention_hours": 168, "batch_size": 5000}
     }
 
-    # The cleanup helper prunes markers older than retention_hours
+    # The cleanup helper prunes markers older than retention_hours.
     domain.register(_Product)
     domain.register(_Reviewed, part_of=_Product)
     domain.register(_ProductStats)
@@ -618,7 +600,7 @@ def test_partitioning_values(load_toml):
         "reap_idle_ms": 3600000,
     }
 
-    # A partitioned subscription reads its lease and polling settings here
+    # A partitioned subscription reads its lease and polling settings here.
     domain.init(traverse=False)
 
     @domain.event_handler(stream_category="order")
@@ -640,9 +622,6 @@ def test_custom_attributes_become_domain_attributes(load_toml):
 
     assert domain.config["custom"]["FOO"] == "bar"
     assert domain.FOO == "bar"
-
-
-# Multiple environments
 
 
 @pytest.mark.parametrize(
@@ -688,7 +667,7 @@ def test_testing_overlay_test(load_toml, monkeypatch):
 
     assert config["testing"] is True
     assert config["event_processing"] == "sync"
-    # Only the URI changes; the provider comes from the base section
+    # Only the URI changes. The provider comes from the base section.
     assert config["databases"]["default"] == {
         "provider": "postgresql",
         "database_uri": "postgresql://localhost/myapp_test",

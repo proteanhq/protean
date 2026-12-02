@@ -1,11 +1,7 @@
-"""How the value-object skill describes building a nested value object.
+"""The value-object skill says a ``ValueObject`` field takes a value object or a plain dict of its fields.
 
-A ``ValueObject`` field takes either a value object instance or a plain dict
-of the inner value object's fields, at any depth. A dict is validated like
-the constructor call it stands for, so a wrong or missing key raises
-``ValidationError``. The skill and its nested-value-objects reference must
-say so. The behavior tests pin that to the field, so a change that stops
-accepting dicts fails here and forces the skill to change with it.
+A change that stops accepting dicts fails the behaviour tests. The skill then
+has to change too.
 """
 
 from pathlib import Path
@@ -87,6 +83,8 @@ def test_an_aggregate_builds_value_objects_from_dicts_two_levels_deep(
 def test_a_dict_with_a_wrong_key_raises_validation_error(
     nested: SimpleNamespace,
 ) -> None:
+    # A dict is validated like the constructor call it stands for. The wrong key
+    # ``lat`` leaves the required ``latitude`` key missing.
     with pytest.raises(ValidationError) as exc:
         nested.Address(street="1 Main", coordinates={"lat": 1.0})
 

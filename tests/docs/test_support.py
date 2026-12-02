@@ -1,5 +1,3 @@
-"""Tests for the helpers the docs_src tests load and run examples with."""
-
 import re
 import subprocess
 import sys
@@ -54,9 +52,6 @@ def test_a_failing_example_is_not_left_in_sys_modules(tmp_path):
         load_example("broken.py", root=tmp_path)
 
     assert module_name_for("broken.py") not in sys.modules
-
-
-# --- run_example_tests and outcome_counts --------------------------------------
 
 
 def _example(tmp_path, source):
@@ -135,7 +130,7 @@ def test_a_package_parent_is_importable_in_the_child(tmp_path):
 
 def test_the_repo_pytest_config_does_not_apply(tmp_path):
     # A config above the example turns on --doctest-modules, as the repo's
-    # pyproject.toml does for a docs_src example. Without the empty -c config
+    # pyproject.toml does for a docs_src example. Without the empty -c config,
     # pytest would find it, collect this docstring and fail it.
     (tmp_path / "pyproject.toml").write_text(
         '[tool.pytest.ini_options]\naddopts = "--doctest-modules"\n'

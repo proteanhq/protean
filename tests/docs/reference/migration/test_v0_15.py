@@ -1,10 +1,3 @@
-"""Check what docs/reference/migration/v0-15.md says about upgrading to 0.15.
-
-Each test loads the after-code of one migration step fresh, so every test gets
-its own domain. Where the page says the 0.14 code now fails, a test builds that
-code and checks the error.
-"""
-
 import pytest
 
 from protean import Domain, apply

@@ -1,10 +1,3 @@
-"""Check what docs/reference/migration/v0-17.md says about upgrading to 0.17.
-
-Each test loads the after-code of one migration section fresh, so every test
-gets its own domain and its own memory stores. Where the page says code that
-used to work now raises, a test builds that code and checks the error.
-"""
-
 import pytest
 
 from protean import Domain

@@ -1,5 +1,3 @@
-"""The examples on the identity guide behave as the page says."""
-
 import re
 import time
 import uuid

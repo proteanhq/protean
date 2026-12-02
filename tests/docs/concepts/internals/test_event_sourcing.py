@@ -1,9 +1,9 @@
-"""Run the examples on ``docs/concepts/internals/event-sourcing.md``.
+"""``001.py`` is an event-sourced ``Order`` with a ``place`` factory.
 
-``001.py`` is an event-sourced ``Order`` built by a ``place`` factory on
-``_create_new()``. ``002.py`` registers two users (one changes her email) and
-places one order, then takes manual snapshots. ``003.py`` keeps a ``Balances``
-projection from ``User`` and ``Transaction`` events, then rebuilds it.
+The factory builds the order on ``_create_new()``. ``002.py`` registers two
+users and places one order. One user changes her email. The example then takes
+manual snapshots. ``003.py`` builds a ``Balances`` projection from ``User`` and
+``Transaction`` events. It then rebuilds the projection.
 """
 
 import pytest
@@ -21,9 +21,6 @@ def ordering():
     example.domain.init(traverse=False)
     with example.domain.domain_context():
         yield example
-
-
-# Live path: raise_() runs the @apply handler
 
 
 def test_place_sets_state_through_the_apply_handler(ordering):
@@ -44,9 +41,6 @@ def test_each_raised_event_increments_the_version_once(ordering):
     assert order._version == 1
 
 
-# Replay path: from_events() runs the same @apply handlers
-
-
 def test_from_events_rebuilds_the_same_state(ordering):
     order = ordering.Order.place("Alice")
     order.confirm()
@@ -62,9 +56,6 @@ def test_from_events_rebuilds_the_same_state(ordering):
 def test_from_events_rejects_an_empty_list(ordering):
     with pytest.raises(IncorrectUsageError, match="from an empty event list"):
         ordering.Order.from_events([])
-
-
-# Manual snapshots
 
 
 @pytest.fixture
@@ -102,9 +93,6 @@ def test_snapshot_holds_state_from_the_whole_stream(accounts):
 def test_snapshot_calls_return_counts_per_aggregate(accounts):
     assert accounts.count == 2
     assert accounts.results == {"User": 2, "Order": 1}
-
-
-# Projection rebuilding
 
 
 @pytest.fixture

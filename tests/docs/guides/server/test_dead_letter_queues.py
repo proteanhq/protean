@@ -1,5 +1,3 @@
-"""The examples on the dead letter queues guide behave as the page says."""
-
 import pytest
 
 from protean.server import Engine
@@ -30,7 +28,7 @@ def test_a_message_that_keeps_failing_lands_on_the_dlq_stream():
     with example.domain.domain_context():
         entries = example.domain.brokers["default"].read(DLQ_STREAM, "probe", 10)
 
-    # Only the book without an ISBN fails; the other one is handled.
+    # Only the book without an ISBN fails. The handler processes the other one.
     assert len(entries) == 1
     _, dlq_message = entries[0]
     assert dlq_message["data"]["isbn"] is None

@@ -1,5 +1,3 @@
-"""The examples on ``docs/guides/testing/domain-model-tests.md`` pass under pytest."""
-
 import pytest
 
 from tests.docs.support import outcome_counts, run_example_tests

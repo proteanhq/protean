@@ -1,5 +1,3 @@
-"""The examples on the HTTP wide events guide behave as the page says."""
-
 import logging
 
 import pytest
@@ -107,7 +105,7 @@ def test_the_level_follows_the_status(http_events):
 
 def test_constructor_arguments_override_the_logging_http_config(http_events):
     example = load_example("guides/fastapi/http-wide-events/002.py")
-    # The domain config turns wide events off; the middleware turns them on.
+    # The domain config turns wide events off, and the middleware turns them on.
     assert example.my_domain.config["logging"]["http"]["enabled"] is False
     client = TestClient(example.app)
 

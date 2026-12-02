@@ -1,10 +1,7 @@
 """The event and command skills keep the fixes that made their examples correct.
 
-The snippet runner proves each block runs. It cannot see a block that runs but
-teaches the wrong thing: an event raised from ``__init__``, a hand-written
-snapshot event, a version number in an event's class name, or an upcaster with
-no ``@domain.upcaster`` decorator. These tests read the seven skills' Python
-blocks and assets and fail when one of those comes back.
+The snippet runner proves only that each block runs. It misses a block that runs
+but teaches a mistake, such as a hand-written snapshot event.
 """
 
 from __future__ import annotations
@@ -43,8 +40,7 @@ SKILLS = (
 def runnable_sources(skill: str) -> list[tuple[str, str]]:
     """Return ``(label, source)`` for every runnable block and asset of ``skill``.
 
-    Blocks marked ``# fragment`` are left out: they hold wrong examples shown
-    on purpose.
+    A ``# fragment`` block shows a wrong example on purpose, so it is left out.
     """
     root = SKILLS_ROOT / skill
     sources = []

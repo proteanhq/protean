@@ -1,5 +1,3 @@
-"""Run the examples on ``docs/patterns/factory-methods-for-aggregate-creation.md``."""
-
 import re
 import subprocess
 import sys
@@ -63,9 +61,6 @@ def all_orders(orders):
     return orders.domain.repository_for(orders.Order).query.all().items
 
 
-# --- Order defaults and from_cart ---------------------------------------------
-
-
 def test_a_new_order_starts_as_a_draft_with_zero_total(orders):
     order = orders.Order(customer_id="cust-1")
 
@@ -111,9 +106,6 @@ def test_from_cart_rejects_an_empty_cart(orders):
     assert exc.value.messages == {"items": ["Order must have at least one item"]}
 
 
-# --- from_subscription_renewal ------------------------------------------------
-
-
 def test_renewal_copies_the_previous_order_at_current_prices(orders):
     previous = delivered_order(orders)
 
@@ -140,7 +132,7 @@ def test_renewal_copies_the_previous_order_at_current_prices(orders):
         "cust-1",
         54.0,
     )
-    # The previous order is read, never changed
+    # The renewal reads the previous order and never changes it.
     assert previous.status == "delivered"
     assert previous.total == 45.0
 
@@ -171,9 +163,6 @@ def test_renewal_of_an_order_without_items_is_rejected(orders):
     assert exc.value.messages == {"items": ["Order must have at least one item"]}
 
 
-# --- as_replacement -----------------------------------------------------------
-
-
 def test_replacement_holds_only_the_returned_items_at_original_price(orders):
     original = delivered_order(orders)
 
@@ -198,9 +187,6 @@ def test_replacement_with_no_matching_items_is_rejected(orders):
         orders.Order.as_replacement(original_order=original, returned_item_ids=["p9"])
 
     assert exc.value.messages == {"items": ["Order must have at least one item"]}
-
-
-# --- Thin handlers ------------------------------------------------------------
 
 
 def test_place_order_handler_saves_an_order_built_from_the_cart(orders):
@@ -275,9 +261,6 @@ def test_replacement_handler_saves_a_replacement_order(orders):
     assert replacement.is_renewal is False
 
 
-# --- Standalone OrderFactory --------------------------------------------------
-
-
 def saved_customer_and_cart(orders, suspended=False, lines=True):
     customer = orders.Customer(
         name="Ada",
@@ -332,9 +315,6 @@ def test_order_factory_rejects_an_empty_cart(orders):
     assert exc.value.messages == {"cart": ["Cannot create order from empty cart"]}
 
 
-# --- The page's own tests -----------------------------------------------------
-
-
 def test_the_page_tests_pass_under_pytest():
     # Run the file the way a reader would: as a pytest module, with its own
     # test_domain fixture. A collection warning fails it.
@@ -361,9 +341,6 @@ def test_the_page_tests_pass_under_pytest():
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert re.search(r"\b4 passed\b", result.stdout), result.stdout
-
-
-# --- PaymentFactory (anti-corruption layer) -----------------------------------
 
 
 def stripe_payload(status="succeeded", event_type="payment_intent.succeeded", **extra):

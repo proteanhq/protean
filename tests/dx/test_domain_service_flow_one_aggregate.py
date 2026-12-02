@@ -1,14 +1,10 @@
-"""The add-domain-service-flow assets: one aggregate per handler, and repeats.
+"""The add-domain-service-flow assets change one aggregate per handler and ignore repeats.
 
 Each asset's command handler runs a domain service over two aggregates and
 persists only the primary one. The other aggregate changes later, through an
-event and a command. Running the command with asynchronous event processing,
-and no server, stops the flow after the first handler. The other aggregate
-must then be exactly as it was saved, and the handler must not have called
-``repository.add`` on it.
-
-The other tests drive the full flow and check that a repeated command, a
-reused id, or a late event changes nothing.
+event and a command. With asynchronous event processing and no server, Protean
+runs only the first handler. The other aggregate then stays exactly as it was
+saved.
 """
 
 from __future__ import annotations
@@ -171,9 +167,6 @@ def test_the_command_handler_persists_only_the_primary_aggregate(asset: str) -> 
         assert _saves_by_type(exporter) == saves
 
 
-# --- Funds transfer: the debit and the credit apply once per transfer id ---
-
-
 def _balances(ns: Namespace, domain: Domain) -> tuple[Decimal, Decimal]:
     repo = domain.repository_for(ns["Account"])
     return repo.get("A-1").balance, repo.get("B-1").balance
@@ -252,9 +245,6 @@ def test_a_transfer_id_reused_in_the_other_direction_moves_no_money() -> None:
         assert _balances(ns, domain) == (60.0, 40.0)
 
 
-# --- Course enrollment: no second seat, and a late event changes nothing ---
-
-
 def test_a_repeated_enrollment_takes_no_second_seat() -> None:
     ns, domain = _load("domain_service_flow_in_handler.py")
     with domain.domain_context():
@@ -292,9 +282,6 @@ def test_a_late_enrollment_event_does_not_undo_a_later_one() -> None:
 
         student = domain.repository_for(ns["Student"]).get("S-1")
         assert student.course_ids == ["C-1", "C-2"]
-
-
-# --- Room reservations: releasing frees a place under the limit ---
 
 
 def _reserve_rooms(ns: Namespace, domain: Domain, indexes: range) -> None:

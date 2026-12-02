@@ -1,5 +1,3 @@
-"""Run the examples on ``docs/patterns/sharing-event-classes-across-domains.md``."""
-
 import pytest
 
 from protean import Domain

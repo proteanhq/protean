@@ -28,8 +28,6 @@ def test_domain_name_string():
 
 
 def test_normalized_domain_name():
-    # Test cases to check if domain names are normalized correctly
-    #   Each item is a tuple of (name, normalized_name)
     data = [
         ("Foo", "foo"),
         ("Foo20", "foo20"),
@@ -53,8 +51,6 @@ def test_normalized_domain_name():
 
 
 def test_camel_case_domain_name():
-    # Test cases to check if domain names are converted to camel case correctly
-    #   Each item is a tuple of (name, camel_case_name)
     data = [
         ("My Domain", "MyDomain"),
         ("my_domain", "MyDomain"),
@@ -127,11 +123,9 @@ class TestElementRegistration:
 
 
 class TestDomainAnnotations:
-    # Individual test cases for registering domain elements with
-    #   domain decorators are present in their respective test folders.
+    # The test folder of each element type covers registration with its decorator.
 
     def test_that_only_recognized_element_types_can_be_registered(self, test_domain):
-        # Standard Library Imports
         from enum import Enum
 
         from protean.fields import String
@@ -176,7 +170,6 @@ class TestDomainLevelClassResolution:
 
             test_domain.register(Post)
 
-            # Still a string reference
             assert isinstance(declared_fields(Post)["comments"].to_cls, str)
 
             class Comment(BaseEntity):
@@ -185,14 +178,12 @@ class TestDomainLevelClassResolution:
 
                 post = Reference("Post")
 
-            # Still a string reference
             assert isinstance(declared_fields(Comment)["post"].to_cls, str)
 
             assert (
                 len(test_domain._pending_class_resolutions) == 1
-            )  # Comment has not been registered yet
+            )  # Comment is not registered yet.
 
-            # Registering `Comment` resolves references in both `Comment` and `Post` classes
             test_domain.register(Comment, part_of=Post)
             test_domain._resolve_references()
 
@@ -219,7 +210,6 @@ class TestDomainLevelClassResolution:
 
             domain.register(Post)
 
-            # Still a string
             assert isinstance(declared_fields(Post)["comments"].to_cls, str)
 
             class Comment(BaseEntity):
@@ -245,7 +235,6 @@ class TestDomainLevelClassResolution:
 
             domain.register(Post)
 
-            # Still a string
             assert isinstance(declared_fields(Post)["comments"].to_cls, str)
 
             class Comment(BaseEntity):
@@ -256,10 +245,8 @@ class TestDomainLevelClassResolution:
 
             domain.register(Comment, part_of=Post)
 
-            # `init` resolves references
             domain.init(traverse=False)
 
-            # Check for resolved references
             assert declared_fields(Post)["comments"].to_cls == Comment
             assert declared_fields(Comment)["post"].to_cls == Post
 
@@ -276,7 +263,6 @@ class TestDomainLevelClassResolution:
 
             domain.register(Post)
 
-            # Still a string
             assert isinstance(declared_fields(Post)["comments"].to_cls, str)
 
             class Comment(BaseEntity):
@@ -295,7 +281,8 @@ class TestDomainLevelClassResolution:
             assert "Foo" in exc.value.args[0]["element"]
             assert "Comment.foo" in exc.value.args[0]["element"]
 
-            # Remove domain context manually, as we lost it when the exception was raised
+            # The exception skipped the exit of the domain context, so the test
+            # pops the context from the stack.
             from protean.utils.globals import _domain_context_stack
 
             _domain_context_stack.pop()

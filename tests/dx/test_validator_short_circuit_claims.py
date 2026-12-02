@@ -1,18 +1,11 @@
-"""How the custom-validator skill describes a chain of field validators.
-
-A field's ``validators=[...]`` run in list order, and validation stops at the
-first one that fails. Empty values skip the validators. The skill must say
-so, and must not claim that every validator runs and the errors are
-collected. ``ValueObject`` and ``ValueObjectList`` fields are the exception:
-they run every validator and report each failure. The skill says so on lines
-that name those fields, so the text check skips such lines.
-
-``tests/dx/test_plugin.py`` only checks that the render matches the pack, so
-a pack edit that brings back the "errors are collected" claim would keep it
-green. The text tests below check the claim itself. The behavior tests pin
-the documented behavior to the field pipeline, so a change to collect errors
-fails here and forces the skill to change with it.
-"""
+# A field's validators run in list order and stop at the first failure. Empty
+# values skip the validators. ``ValueObject`` and ``ValueObjectList`` fields are
+# the exception: they run every validator and report each failure. The skill
+# says so on lines that name those fields, so the text check skips such lines.
+# ``tests/dx/test_plugin.py`` checks only that the render matches the pack. That
+# test stays green when a pack edit brings back the "errors are collected"
+# claim. A change that collects errors fails the behaviour tests. The skill then
+# has to change too.
 
 # No ``from __future__ import annotations``: the aggregates below name local
 # validator instances in their field annotations, which must resolve when the
@@ -48,11 +41,6 @@ NEGATED_STOP = re.compile(
 
 
 def _claim_lines(text: str) -> list[str]:
-    """Lines that speak about validators in general.
-
-    Lines naming ``ValueObject`` describe the documented exception, where
-    every validator runs, so they are left out.
-    """
     return [line for line in text.splitlines() if "ValueObject" not in line]
 
 
@@ -122,8 +110,6 @@ def test_collecting_claim_pattern_passes_the_current_wording() -> None:
 
 
 class _Rejects:
-    """A validator that always fails and records each call."""
-
     def __init__(self, message: str) -> None:
         self.error = message
         self.calls: list[object] = []
@@ -134,8 +120,6 @@ class _Rejects:
 
 
 class _RejectsValue:
-    """A validator that fails only for one value."""
-
     def __init__(self, bad: str, message: str) -> None:
         self.bad = bad
         self.error = message

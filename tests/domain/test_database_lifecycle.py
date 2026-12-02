@@ -1,14 +1,9 @@
-"""Tests for Domain database lifecycle methods and outbox configuration."""
-
 import pytest
 
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError
 
 
-# ---------------------------------------------------------------------------
-# has_outbox property
-# ---------------------------------------------------------------------------
 class TestHasOutboxProperty:
     @pytest.mark.no_test_domain
     def test_returns_true_when_subscription_type_is_stream(self):
@@ -18,7 +13,7 @@ class TestHasOutboxProperty:
 
     @pytest.mark.no_test_domain
     def test_returns_true_when_enable_outbox_is_true_with_stream(self):
-        """Backward compat: enable_outbox=True + stream is redundant but valid."""
+        """``enable_outbox=True`` with ``stream`` is redundant, and stays valid for backward compatibility."""
         domain = Domain(name="Test")
         domain.config["enable_outbox"] = True
         domain.config["server"]["default_subscription_type"] = "stream"
@@ -36,41 +31,34 @@ class TestHasOutboxProperty:
         assert domain.has_outbox is False
 
 
-# ---------------------------------------------------------------------------
-# Outbox / subscription-type inconsistency validation
-# ---------------------------------------------------------------------------
 class TestOutboxSubscriptionValidation:
     @pytest.mark.no_test_domain
     def test_raises_on_outbox_true_with_event_store(self):
         domain = Domain(name="Test")
         domain.config["enable_outbox"] = True
-        # subscription_type defaults to "event_store"
+        # The subscription type defaults to "event_store".
         with pytest.raises(ConfigurationError, match="Configuration conflict"):
             domain.init(traverse=False)
 
     @pytest.mark.no_test_domain
     def test_no_error_when_outbox_true_with_stream(self):
-        """Redundant but valid — no error."""
         domain = Domain(name="Test")
         domain.config["enable_outbox"] = True
         domain.config["server"]["default_subscription_type"] = "stream"
-        domain.init(traverse=False)  # should not raise
+        domain.init(traverse=False)
 
     @pytest.mark.no_test_domain
     def test_no_error_when_stream_without_enable_outbox(self):
         domain = Domain(name="Test")
         domain.config["server"]["default_subscription_type"] = "stream"
-        domain.init(traverse=False)  # should not raise
+        domain.init(traverse=False)
 
     @pytest.mark.no_test_domain
     def test_no_error_when_defaults(self):
         domain = Domain(name="Test")
-        domain.init(traverse=False)  # should not raise
+        domain.init(traverse=False)
 
 
-# ---------------------------------------------------------------------------
-# Public database lifecycle methods
-# ---------------------------------------------------------------------------
 class TestSetupDatabase:
     @pytest.mark.no_test_domain
     def test_setup_database_creates_tables(self):
@@ -79,10 +67,9 @@ class TestSetupDatabase:
 
         with domain.domain_context():
             domain.setup_database()
-            # Verify provider artifacts were created by checking
-            # that the method delegated to provider
+            # The memory provider always succeeds, so the test checks only that
+            # setup does not raise.
             for provider in domain.databases.values():
-                # Memory provider always succeeds — just ensure no error
                 assert provider is not None
 
     @pytest.mark.no_test_domain
@@ -92,7 +79,7 @@ class TestSetupDatabase:
 
         with domain.domain_context():
             domain.setup_database()
-            domain.drop_database()  # should not raise
+            domain.drop_database()
 
     @pytest.mark.no_test_domain
     def test_truncate_database_resets_data(self):
@@ -101,16 +88,12 @@ class TestSetupDatabase:
 
         with domain.domain_context():
             domain.setup_database()
-            domain.truncate_database()  # should not raise
-            # Verify provider data_reset was called by checking
-            # that the method delegated to provider
+            domain.truncate_database()
             for provider in domain.databases.values():
                 assert provider is not None
 
     @pytest.mark.no_test_domain
     def test_setup_database_includes_outbox_tables(self):
-        """setup_database should work correctly when outbox is enabled,
-        ensuring outbox tables are included in the database setup."""
         domain = Domain(name="Test")
         domain.config["server"]["default_subscription_type"] = "stream"
         domain.init(traverse=False)
@@ -118,7 +101,6 @@ class TestSetupDatabase:
         with domain.domain_context():
             domain.setup_database()
 
-            # Verify outbox repos exist and their DAOs are accessible
             assert "default" in domain._outbox_repos
             outbox_repo = domain._outbox_repos["default"]
             assert outbox_repo._dao is not None
@@ -132,7 +114,7 @@ class TestSetupOutbox:
         domain.init(traverse=False)
 
         with domain.domain_context():
-            domain.setup_outbox()  # should not raise
+            domain.setup_outbox()
 
     @pytest.mark.no_test_domain
     def test_setup_outbox_raises_when_not_enabled(self):
@@ -151,21 +133,17 @@ class TestSetupOutbox:
 
         with domain.domain_context():
             domain.setup_outbox()
-            domain.setup_outbox()  # Second call should also succeed
+            domain.setup_outbox()
 
 
-# ---------------------------------------------------------------------------
-# Outbox initialization edge cases
-# ---------------------------------------------------------------------------
 class TestOutboxInitialization:
     @pytest.mark.no_test_domain
     def test_get_outbox_repo_lazy_initializes(self):
-        """_get_outbox_repo triggers _initialize_outbox when repos are empty."""
         domain = Domain(name="Test")
         domain.config["server"]["default_subscription_type"] = "stream"
         domain.init(traverse=False)
 
-        # Clear outbox repos to force lazy init
+        # Empty outbox repos make _get_outbox_repo initialize the outbox lazily.
         domain._outbox_repos.clear()
 
         with domain.domain_context():
@@ -174,13 +152,11 @@ class TestOutboxInitialization:
 
     @pytest.mark.no_test_domain
     def test_initialize_outbox_without_providers(self):
-        """_initialize_outbox handles case when no providers are configured."""
         domain = Domain(name="Test")
         domain.config["server"]["default_subscription_type"] = "stream"
         domain._initialize()
 
-        # Simulate no providers initialized
         domain.databases._databases = None
 
-        # Should not raise, just log debug message
+        # With no providers, it logs a debug message and does not raise.
         domain._initialize_outbox()

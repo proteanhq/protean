@@ -1,5 +1,3 @@
-"""The examples on the hardening guide behave as the page says."""
-
 import logging
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer

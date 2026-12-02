@@ -1,5 +1,3 @@
-"""Run the examples on ``docs/patterns/aggregate-state-machines.md``."""
-
 import re
 import subprocess
 import sys
@@ -11,7 +9,6 @@ from tests.docs.support import DOCS_SRC, REPO_ROOT, load_example
 
 pytestmark = pytest.mark.no_test_domain
 
-# Every transition method on the Order aggregate, with the arguments it takes.
 METHODS = {
     "place": {},
     "pay": {},
@@ -45,7 +42,6 @@ FORBIDDEN = [
     if method not in moves
 ]
 
-# The event each transition raises.
 EVENTS = {
     "place": "OrderPlaced",
     "pay": "OrderPaid",
@@ -151,7 +147,6 @@ def test_handlers_load_call_and_save(example):
     assert cancelled.status == "cancelled"
     assert cancelled.cancellation_reason == "no longer needed"
 
-    # The aggregate refuses the transition, so the handler saves nothing
     with pytest.raises(ValidationError):
         domain.process(
             example.ShipOrder(order_id=order.order_id, tracking_number="TRK-1"),

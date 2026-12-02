@@ -1,16 +1,9 @@
-"""The ``sanitize`` default the field and validation skills teach.
+"""The add-field and add-validation skills teach that ``sanitize`` is off by default.
 
 ``String`` and ``Text`` leave ``sanitize`` unset, which defers to the
-domain-level ``[field_defaults] sanitize`` setting. Its framework default is
-``False`` (``protean.domain.config``), so sanitization is opt-in. Every place
-the add-field and add-validation references document ``sanitize`` must say the
-default is off and name the domain-wide setting. Each parameter entry must
-also say what ``bleach.clean()`` does: it escapes disallowed tags and removes
-disallowed attributes and HTML comments. No skill may claim the default is on.
-
-``tests/dx/test_plugin.py`` only checks that the render matches the pack, so a
-pack edit that brings back a "default True" claim would keep it green. This
-test checks the claim itself.
+domain-level ``[field_defaults] sanitize`` setting. ``tests/dx/test_plugin.py``
+checks only that the render matches the pack. That test stays green when a pack
+edit brings back a "default True" claim.
 """
 
 from __future__ import annotations
@@ -24,8 +17,8 @@ from protean import dx
 from protean.domain.config import _default_config
 from protean.dx.pack import REFERENCES_DIR as REFERENCES_DIRNAME
 
-# These tests read package data; they never touch a Domain, so skip the autouse
-# test_domain fixture and its initialization cost.
+# The tests read package data and never touch a Domain, so they skip the autouse
+# test_domain fixture and its setup cost.
 pytestmark = pytest.mark.no_test_domain
 
 SKILLS_ROOT = Path(str(dx.pack_files())) / dx.SKILLS_DIR
@@ -45,7 +38,7 @@ DEFAULT_ON_CLAIM = re.compile(
 
 
 def _parameter_sites(path: Path) -> list[str]:
-    """Lines that document the ``sanitize`` parameter, as list item or table row."""
+    """Return the lines that document the ``sanitize`` parameter, as a list item or a table row."""
     return [
         line
         for line in path.read_text().splitlines()
@@ -54,7 +47,7 @@ def _parameter_sites(path: Path) -> list[str]:
 
 
 def _example_sites(path: Path) -> list[str]:
-    """Each ``sanitize=True`` example line, joined with the comment above it."""
+    """Return each ``sanitize=True`` example line, joined with the comment line above it."""
     lines = path.read_text().splitlines()
     return [
         f"{lines[i - 1]}\n{line}"

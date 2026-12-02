@@ -1,5 +1,3 @@
-"""The examples on ``docs/reference/server/hardening.md`` behave as the page says."""
-
 import logging
 import shutil
 

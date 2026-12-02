@@ -1,13 +1,9 @@
-"""Every process-manager asset closes its flow with an ``end=True`` handler.
+"""Read the info-level ``PROCESS_MANAGER_UNCLOSED`` diagnostic on each process-manager asset.
 
-``PROCESS_MANAGER_UNCLOSED`` is an info-level diagnostic, and
-``test_asset_diagnostics.py`` only holds findings at warning level and above, so
-it cannot see this one. A flow that calls ``mark_as_complete()`` without an
-``end=True`` handler trips it. This test runs ``Domain.check(traverse=False)``
-on each asset and reads diagnostics at every level.
-
-Each asset runs under its own ``run_name`` so the domains' registrations stay in
-separate namespaces.
+``test_asset_diagnostics.py`` holds only findings at warning level and above.
+``Domain.check`` reports this diagnostic for a flow that calls
+``mark_as_complete()`` without an ``end=True`` handler. Each asset runs under its
+own ``run_name`` so the domains' registrations stay in separate namespaces.
 """
 
 from __future__ import annotations

@@ -1,5 +1,3 @@
-"""Check what docs/reference/migration/v0-19.md says about upgrading to 0.19."""
-
 import json
 import pathlib
 import re
@@ -31,7 +29,7 @@ def _hold_back_index():
 
 
 def _section(heading: str) -> str:
-    """The text under ``heading``, up to the next heading or rule."""
+    """Return the text under ``heading``, up to the next heading or rule."""
     text = PAGE.read_text()
     start = text.index(f"\n{heading}\n") + len(heading) + 2
     end = re.compile(r"^(#|---)", flags=re.MULTILINE).search(text, start)
@@ -44,7 +42,7 @@ BACKFILL = "### Rows already in the outbox"
 
 
 def _tab_statements(heading: str = REBUILD) -> dict[str, list[str]]:
-    """The ``CREATE INDEX`` statements under each tab of a section."""
+    """Map each tab of a section to the ``CREATE INDEX`` statements under it."""
     tabs = re.split(r'^=== "([^"]+)"$', _section(heading), flags=re.MULTILINE)
     return {
         label: [

@@ -1,5 +1,3 @@
-"""Run the examples on ``docs/patterns/track-audit-fields.md``."""
-
 import pytest
 
 from tests.docs.support import load_example

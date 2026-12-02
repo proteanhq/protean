@@ -85,9 +85,9 @@ def test_shipping_an_order_reduces_stock():
 
 
 def test_a_redelivered_event_reduces_stock_once():
-    """A restarted subscription can deliver OrderShipped again. The command
-    carries the order id from the event, and Inventory's command handler skips
-    an order it has already applied, so the stock drops once."""
+    # A restarted subscription can deliver OrderShipped again. The command
+    # carries the order id from the event. Inventory's command handler skips an
+    # order it has already applied, so the stock drops once.
     namespace, domain = _load("_cross_sync_redeliver_")
 
     with domain.domain_context():
@@ -103,8 +103,7 @@ def test_a_redelivered_event_reduces_stock_once():
 
 
 def test_a_second_order_still_reduces_stock():
-    """The guard skips only an order already applied. A different order for the
-    same product must still reduce the stock."""
+    # The guard skips only an order it has already applied.
     namespace, domain = _load("_cross_sync_second_")
 
     with domain.domain_context():

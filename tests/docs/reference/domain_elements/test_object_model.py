@@ -1,5 +1,3 @@
-"""The example on the object model reference behaves as the page says."""
-
 import pytest
 
 from protean.exceptions import IncorrectUsageError, NotSupportedError
@@ -52,7 +50,7 @@ def test_an_abstract_element_cannot_be_instantiated():
     with example.domain.domain_context():
         with pytest.raises(NotSupportedError):
             Person()
-        # The concrete aggregate still is.
+        # The concrete ``User`` aggregate still builds an instance.
         assert example.User(first_name="Jane").first_name == "Jane"
 
 

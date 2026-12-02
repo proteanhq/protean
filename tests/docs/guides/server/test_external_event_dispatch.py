@@ -1,5 +1,3 @@
-"""The examples on the external event dispatch guide behave as the page says."""
-
 import logging
 
 import pytest

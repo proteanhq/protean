@@ -1,15 +1,12 @@
 """Run the projector assets' events through their projectors.
 
-``test_examples.py`` only initializes each asset, and the snippet runner only
-catches exceptions. A projector subscribed to the wrong stream category (a bare
-``"user"`` where the category is ``<domain>::user``) initializes cleanly and
-raises nothing: it just never receives an event. These tests persist the
-aggregate that raises the source event, under synchronous event processing, and
-assert the projection record appears. The event reaches the projector through
-its stream subscription, so a wrong category leaves the record missing.
-
-Each asset runs under its own ``run_name`` so the domains' registrations stay in
-separate namespaces.
+``test_examples.py`` only initializes each asset. The snippet runner only
+catches exceptions. A projector can subscribe to a bare ``"user"`` where the
+category is ``<domain>::user``. Such a projector initializes cleanly, raises
+nothing and never receives an event. The tests use synchronous event
+processing. The event reaches the projector through its stream subscription, so
+a wrong category leaves the projection record missing. Each asset runs under its own
+``run_name`` so the domains' registrations stay in separate namespaces.
 """
 
 from __future__ import annotations
@@ -23,7 +20,7 @@ import pytest
 from protean import dx
 from protean.domain import Domain
 
-# These build domains directly from package data; they never touch the autouse
+# The tests build their domains from package data and skip the autouse
 # ``test_domain`` fixture.
 pytestmark = pytest.mark.no_test_domain
 

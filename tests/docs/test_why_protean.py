@@ -1,8 +1,4 @@
-"""Check what docs/why-protean.md says about Protean.
-
-Each test loads its example fresh, so every test gets its own domain and its
-own memory store.
-"""
+"""Each test loads its example fresh, so every test gets its own domain and memory store."""
 
 import json
 

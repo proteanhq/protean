@@ -1,5 +1,3 @@
-"""Tests for the injectable ``domain.clock`` seam and its default clock."""
-
 from datetime import UTC, datetime, timedelta
 
 from protean.domain import Domain
@@ -18,7 +16,6 @@ class TestDefaultClock:
         value = domain.clock.now()
         after = datetime.now(UTC)
 
-        # Timezone-aware UTC, and effectively the current instant.
         assert value.tzinfo is not None
         assert value.utcoffset() == timedelta(0)
         assert before <= value <= after
@@ -30,8 +27,8 @@ class TestDefaultClock:
 
 class TestClockSeam:
     def test_clock_and_system_clock_are_importable_from_public_surface(self):
-        # The seam must be importable so tests and integrations can inject a
-        # stub clock; these are the sanctioned public additions for issue 9.1.7.
+        # Tests and integrations import Clock and SystemClock to inject a stub
+        # clock.
         from protean.utils import Clock as ImportedClock
         from protean.utils import SystemClock as ImportedSystemClock
 
@@ -50,8 +47,8 @@ class TestClockSeam:
         assert domain.clock.now() == frozen
 
     def test_system_clock_now_matches_datetime_now(self):
-        # SystemClock must be byte-for-byte equivalent to the calls it replaces,
-        # so wiring the seam leaves default behavior unchanged.
+        # SystemClock matches datetime.now(UTC) down to the tzinfo object, so the
+        # default clock changes no behaviour.
         before = datetime.now(UTC)
         value = SystemClock().now()
         after = datetime.now(UTC)
@@ -60,18 +57,14 @@ class TestClockSeam:
 
 
 class TestDomainNowNormalizesInjectedClock:
-    """``_domain_now`` normalizes a clock reading to tz-aware UTC.
-
-    A stub clock that returns a naive datetime (as a DB round-trip might) is
-    made timezone-aware at the seam, matching how an explicit ``now`` argument is
-    normalized at the call sites — so the injected-clock default is no less safe
-    than the ``datetime.now(UTC)`` it replaced.
-    """
+    # A stub clock may return a naive datetime, as a database round trip might.
+    # _domain_now makes the reading timezone-aware UTC, so an injected clock is
+    # as safe as datetime.now(UTC).
 
     def test_naive_clock_reading_is_made_tz_aware(self, test_domain):
         from protean.utils.globals import _domain_now
 
-        naive = datetime(2026, 1, 1, 12, 0, 0)  # no tzinfo
+        naive = datetime(2026, 1, 1, 12, 0, 0)
 
         class _NaiveClock:
             def now(self):
@@ -86,12 +79,13 @@ class TestDomainNowNormalizesInjectedClock:
         assert resolved == naive.replace(tzinfo=UTC)
 
     def test_explicit_naive_now_is_made_tz_aware(self):
-        # An explicit ``now`` argument is normalized just like a clock reading,
-        # so a caller (e.g. the outbox processor) that passes a naive value
-        # never leaks it into deadline/lock comparisons or serialization.
+        # _domain_now makes an explicit naive now timezone-aware UTC, the same
+        # way as a clock reading. The outbox processor passes now. Its deadline
+        # and lock comparisons and its serialized timestamps then always get an
+        # aware value.
         from protean.utils.globals import _domain_now
 
-        naive = datetime(2026, 1, 1, 12, 0, 0)  # no tzinfo
+        naive = datetime(2026, 1, 1, 12, 0, 0)
 
         resolved = _domain_now(naive)
 
@@ -106,12 +100,12 @@ class TestDomainNowNormalizesInjectedClock:
         assert _domain_now(aware) == aware
 
     def test_falls_back_to_real_utc_without_a_domain_context(self):
-        # With no active domain context, no clock is reachable, so ``_domain_now``
-        # returns the real current UTC time (a plain script, or a worker before
-        # bootstrap).
+        # A plain script, or a worker before bootstrap, has no domain context and
+        # so no clock.
         from protean.utils.globals import _domain_context_stack, _domain_now
 
-        # Suspend the autouse domain context(s) for the duration of the call.
+        # The autouse fixtures push domain contexts, so the test suspends them
+        # for the call.
         suspended = []
         while _domain_context_stack.top is not None:
             suspended.append(_domain_context_stack.pop())

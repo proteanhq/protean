@@ -1,5 +1,3 @@
-"""Run the examples on ``docs/patterns/projection-rebuilds-as-deployment.md``."""
-
 import pytest
 from fastapi.testclient import TestClient
 

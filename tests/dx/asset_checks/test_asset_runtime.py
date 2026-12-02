@@ -29,8 +29,6 @@ SKILLS_ROOT = Path(str(dx.pack_files())) / dx.SKILLS_DIR
 
 @contextmanager
 def example(asset: str) -> Iterator[dict[str, Any]]:
-    """Load *asset*, initialise its domain, and yield its names inside the
-    domain's context."""
     namespace = runpy.run_path(str(SKILLS_ROOT / asset), run_name="_dx_runtime_check_")
     domain = next(value for value in namespace.values() if isinstance(value, Domain))
     domain.init(traverse=False)

@@ -1,9 +1,3 @@
-"""Check what docs/guides/change-state/repositories.md says about repositories.
-
-Each test loads its example fresh, so every test gets its own domain and its
-own memory database.
-"""
-
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -18,7 +12,7 @@ pytestmark = pytest.mark.no_test_domain
 
 @pytest.fixture
 def custom():
-    """The page's first custom repository, with `find_by_email`."""
+    """Load the page's first custom repository, the one with ``find_by_email``."""
     module = load_example("guides/change-state/004.py")
     module.domain.init(traverse=False)
     return module
@@ -26,7 +20,6 @@ def custom():
 
 @pytest.fixture
 def named_methods():
-    """The repository with `adults`, `find_by_email` and `by_country`."""
     module = load_example("guides/change-state/009.py")
     module.domain.init(traverse=False)
     return module
@@ -34,7 +27,7 @@ def named_methods():
 
 @pytest.fixture
 def reporting():
-    """The repository tied to memory databases, for a `reporting` provider."""
+    """Load the repository tied to memory databases, for a ``reporting`` provider."""
     module = load_example("guides/change-state/repositories/001.py")
     module.domain.init(traverse=False)
     return module
@@ -145,7 +138,6 @@ def test_active_users_summary_returns_only_active_people(reporting):
 
 @pytest.fixture
 def default_repository():
-    """The aggregate with no custom repository."""
     module = load_example("guides/change-state/repositories/002.py")
     module.domain.init(traverse=False)
     with module.domain.domain_context():
@@ -177,7 +169,6 @@ def test_the_default_repository_gets_what_add_stored(default_repository):
 
 @pytest.fixture
 def querying():
-    """The repository that queries with `find`, `find_by` and `exists`."""
     module = load_example("guides/change-state/repositories/003.py")
     module.domain.init(traverse=False)
     with module.domain.domain_context():
@@ -273,7 +264,7 @@ def test_get_or_none_returns_none_for_an_unknown_id(querying):
 
 @pytest.fixture
 def entry_point():
-    """The example that adds, gets, then deletes through the DAO on import."""
+    """Load the example, which adds, gets, then deletes through the DAO on import."""
     module = load_example("guides/change-state/repositories/004.py")
     with module.domain.domain_context():
         yield module
@@ -282,7 +273,7 @@ def entry_point():
 def test_repository_for_adds_and_gets_the_person(entry_point):
     assert entry_point.person.id == "42"
     assert entry_point.person.name == "John Doe"
-    # get() hands back the stored record, not a new object
+    # get() returns the stored record. It builds no new object.
     assert entry_point.person.state_.is_persisted
     assert isinstance(entry_point.repo, BaseRepository)
 
@@ -296,7 +287,6 @@ def test_dao_delete_removes_the_stored_record(entry_point):
 
 @pytest.fixture
 def event_sourced():
-    """The event-sourced `Account`, opened with 100 and then topped up by 50."""
     module = load_example("guides/change-state/repositories/005.py")
     module.domain.init(traverse=False)
     with module.domain.domain_context():

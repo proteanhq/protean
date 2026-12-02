@@ -1,10 +1,8 @@
-"""Check what docs/guides/change-state/unit-of-work.md says about the Unit of Work.
+"""The page's examples work on an ``Order`` with a ``total`` and a ``status``.
 
-The page's examples work on an ``Order`` with a ``total`` and a ``status``.
 ``Order.confirm()`` sets the status to ``CONFIRMED`` and then raises
-``ValidationError`` when the total is zero, so a failed confirm leaves a
-changed object behind that must not reach the database. Each test loads the
-example fresh, so every test gets its own domain and its own memory store.
+``ValidationError`` when the total is zero. A failed confirm thus leaves a
+changed object behind, and that object must not reach the database.
 """
 
 import threading

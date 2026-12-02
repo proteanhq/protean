@@ -1,5 +1,3 @@
-"""The examples on the using priority lanes guide behave as the page says."""
-
 import pytest
 
 from protean.server import Engine

@@ -1,8 +1,7 @@
-"""Check what docs/guides/change-state/event-store-setup.md says.
+"""Each test writes account ``acc-001`` itself.
 
-The page's example runs on the default memory event store. Each test loads the
-example fresh and writes account ``acc-001`` itself: an ``AccountOpened`` event
-at position 0, then one ``Deposited`` event per deposit.
+The example runs on the default memory event store. The account gets an
+``AccountOpened`` event at position 0, then one ``Deposited`` event per deposit.
 """
 
 import inspect
@@ -19,8 +18,6 @@ DEPOSITS = (10.0, 20.0, 30.0, 40.0, 50.0, 60.0)
 
 
 class FixedClock:
-    """A clock that returns the time it was given, through ``domain.clock``."""
-
     def __init__(self, now: datetime):
         self._now = now
 

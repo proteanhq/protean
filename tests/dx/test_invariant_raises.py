@@ -1,22 +1,17 @@
-"""Every invariant the DX pack shows raises the dict form of ``ValidationError``.
+"""Check that every DX pack invariant raises the dict form of ``ValidationError``.
 
 Protean catches only ``ValidationError`` from an ``@invariant.pre`` or
-``@invariant.post`` method, reads its messages as a dict, and attaches a
-diagnostic code to the error it raises (``INVARIANT_PRE_FAILED`` or
-``INVARIANT_POST_FAILED`` on an aggregate or entity). A ``ValueError`` or a
+``@invariant.post`` method and reads its messages as a dict. On an aggregate or
+entity, the error it raises carries a diagnostic code: ``INVARIANT_PRE_FAILED``
+or ``INVARIANT_POST_FAILED``. A ``ValueError`` or a
 custom exception carries no code. A plain-string ``ValidationError("...")``
 fails with a ``TypeError``.
 
-The snippet runner in ``test_skill_snippets.py`` cannot see a bad raise: a block
-that only defines an invariant never fires it. So this test reads the code
-instead. It parses every fenced ``python`` block in every Markdown file of the
-pack, fragments included, and every ``skills/*/assets/*.py``, and fails on any
-``raise`` inside an invariant method that is not ``ValidationError({...})``. A
-block that does not parse and holds an invariant with a ``raise`` fails too, so
-a syntax slip cannot hide a bad raise.
-
-The second half loads the aggregate skill's invariant asset, makes each kind of
-invariant fail, and checks the code the framework attaches.
+The snippet runner in ``test_skill_snippets.py`` misses a bad raise. A block
+that only defines an invariant never fires it. This test parses the code
+instead, fragments included. The test also fails on a block that does not parse
+and holds an invariant with a ``raise``. A syntax error then cannot keep a bad
+raise out of the scan.
 """
 
 from __future__ import annotations
@@ -53,7 +48,6 @@ if not PACK_ROOT.is_dir():
 
 
 def _is_invariant_decorator(decorator: ast.expr) -> bool:
-    """``@invariant``, ``@invariant.pre``, ``@invariant.post``, or a call of one."""
     if isinstance(decorator, ast.Call):
         decorator = decorator.func
     if isinstance(decorator, ast.Name):
@@ -67,10 +61,11 @@ def _is_invariant_decorator(decorator: ast.expr) -> bool:
 
 
 def _is_dict_form(node: ast.Raise) -> bool:
-    """``ValidationError({...})`` with at least one key, each mapped to a list.
+    """Return whether the raise is ``ValidationError`` with a dict of lists.
 
-    An empty dict makes the invariant pass silently, and a string value is read
-    as a list of single characters, so both count as bad raises.
+    The dict needs at least one key. An empty dict makes the invariant pass
+    with no error. Protean reads a string value as a list of single characters.
+    The scan counts both as bad raises.
     """
     exc = node.exc
     if not (
@@ -106,9 +101,11 @@ def scan(source: str) -> tuple[int, list[tuple[int, str]]]:
     """Return the number of invariant methods and the bad raises in ``source``.
 
     Each bad raise is ``(line, code)``, with ``line`` counted from 1 within
-    ``source``. A source that does not parse but holds ``@invariant`` and a
-    ``raise`` is reported as one bad raise on line 1. Raises SyntaxError for a
-    source that does not parse and holds no invariant raise.
+    ``source``. For a source that does not parse but holds ``@invariant`` and a
+    ``raise``, the list holds one bad raise with ``line`` 1.
+
+    Raises:
+        SyntaxError: The source does not parse and holds no invariant raise.
     """
     try:
         tree, offset = _parse(source)
@@ -157,16 +154,13 @@ def test_every_invariant_in_the_pack_raises_the_dict_form():
             f"{label}:{first_line + line - 1}: {code}" for line, code in bad
         )
 
-    # A scan that reads nothing passes; these floors make that fail instead.
+    # Without these minimum counts, a scan that reads nothing would pass.
     assert parsed >= 1300, f"parsed only {parsed} blocks and assets"
     assert methods >= 100, f"found only {methods} invariant methods"
     assert problems == [], (
         "invariants must raise ValidationError({'<field>': ['<message>']}):\n"
         + "\n".join(problems)
     )
-
-
-# --- The scan on synthetic sources --------------------------------------------
 
 
 def _method(decorator: str, body: str) -> str:
@@ -249,9 +243,6 @@ def test_an_unparseable_block_with_an_invariant_raise_fails():
 def test_an_unparseable_block_without_an_invariant_is_skipped():
     with pytest.raises(SyntaxError):
         scan("def broken(:\n")
-
-
-# --- The aggregate skill's invariant asset fails with the right code ----------
 
 
 def _load(path: Path) -> Iterator[dict[str, Any]]:

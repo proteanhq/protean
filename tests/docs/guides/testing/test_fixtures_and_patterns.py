@@ -1,8 +1,7 @@
-"""The examples on ``docs/guides/testing/fixtures-and-patterns.md`` pass under pytest.
+"""Each example folder holds the page's ``conftest.py`` and a test module that uses it.
 
-Each example folder holds the ``conftest.py`` the page shows and a test module
-that uses its fixtures. The page's BDD steps come from the application-tests
-folder, and ``test_application_tests.py`` runs them.
+The application-tests folder holds the page's BDD steps, and
+``test_application_tests.py`` runs them.
 """
 
 import pytest

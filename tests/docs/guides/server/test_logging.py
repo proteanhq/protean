@@ -1,7 +1,6 @@
-"""The examples on the logging guide behave as the page says.
+"""These tests change the process-wide logging and structlog state.
 
-``tests/conftest.py`` saves the process-wide logging and structlog state
-before each test and restores it afterwards, so these tests may change it.
+``tests/conftest.py`` saves that state before each test and restores it afterwards.
 """
 
 import json

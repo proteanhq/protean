@@ -1,5 +1,3 @@
-"""Run the examples on ``docs/patterns/designing-for-concurrent-event-processing.md``."""
-
 import re
 
 import pytest

@@ -1,5 +1,3 @@
-"""The examples on the error handling guide behave as the page says."""
-
 import pytest
 from fastapi.testclient import TestClient
 

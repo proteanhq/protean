@@ -1,5 +1,3 @@
-"""Run the example on ``docs/reference/adapters/database/elasticsearch.md``."""
-
 import pytest
 
 from protean import Domain
@@ -43,7 +41,7 @@ def test_custom_model_fields_reach_the_index_mapping(example):
         "fields": {"keyword": {"type": "keyword"}},
     }
     assert properties["body"] == {"type": "text", "analyzer": "english"}
-    # A field the custom model leaves out keeps Protean's default mapping
+    # A field the custom model leaves out keeps Protean's default mapping.
     assert properties["category"] == {"type": "keyword"}
 
 

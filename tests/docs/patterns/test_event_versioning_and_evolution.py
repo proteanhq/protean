@@ -1,5 +1,3 @@
-"""Run the examples on ``docs/patterns/event-versioning-and-evolution.md``."""
-
 import warnings
 
 import pytest
@@ -43,9 +41,6 @@ def _read(type_string: str, version: int, data: dict):
         },
     }
     return Message.deserialize(raw, validate=False).to_domain_object()
-
-
-# Additive changes
 
 
 def test_an_event_without_the_new_field_still_constructs_in_the_problem_example():
@@ -100,9 +95,6 @@ def test_the_original_event_still_carries_name():
     example = load_example("patterns/event-versioning-and-evolution/004.py")
 
     assert _fields(example.OrderPlaced) == {"order_id", "name"}
-
-
-# Strategy 1: a new event type
 
 
 @pytest.fixture
@@ -194,9 +186,6 @@ def test_protean_check_reports_the_deprecated_event_with_its_successor():
     assert messages[0].endswith(".OrderPlacedV2`")
 
 
-# Strategy 2: upcasting on read
-
-
 def test_a_stored_v1_event_reads_as_the_v3_event():
     example = load_example("patterns/event-versioning-and-evolution/008.py")
     with _context(example):
@@ -233,9 +222,6 @@ def test_a_stored_v2_event_runs_only_the_last_upcaster():
     assert event.currency == "EUR"
 
 
-# Strategy 3: tolerant reader
-
-
 @pytest.mark.parametrize(
     "discount, has_discount", [({"discount_code": "SAVE10"}, True), ({}, False)]
 )
@@ -257,9 +243,6 @@ def test_the_tolerant_reader_fills_defaults_for_what_the_event_lacks(
     assert record.channel == "unknown"
     assert record.has_discount is has_discount
     assert record.currency == "USD"
-
-
-# Fact events
 
 
 def test_fact_events_pick_up_the_new_currency_field():
@@ -286,9 +269,6 @@ def test_the_correcting_event_records_both_totals_and_a_reason():
         12.0,
         "tax",
     )
-
-
-# Replaying an event-sourced aggregate
 
 
 def test_replay_with_upcasting_rebuilds_from_a_v1_event():

@@ -1,5 +1,3 @@
-"""Run the examples on ``docs/concepts/foundations/invariants.md``."""
-
 import pytest
 
 from protean.exceptions import ValidationError

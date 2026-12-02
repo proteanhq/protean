@@ -1,5 +1,3 @@
-"""Run the examples on ``docs/patterns/testing-event-driven-flows.md``."""
-
 import pytest
 
 from tests.docs.support import DOCS_SRC, outcome_counts, run_example_tests

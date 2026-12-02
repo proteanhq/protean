@@ -216,11 +216,7 @@ def test_a_router_only_asset_returns_404_for_a_missing_order(path_params_client)
     assert "error" in response.json()
 
 
-# --- What the skill states in prose ---
-
-
 def _async_endpoints_calling_process(source: str) -> list[str]:
-    """Names of ``async def`` functions that call ``.process(...)``."""
     return [
         node.name
         for node in ast.walk(ast.parse(source))

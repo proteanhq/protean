@@ -1,9 +1,3 @@
-"""The domain-service skill's order assets check stock per product.
-
-Two order lines for the same product draw on the same stock, so each service
-checks their total against it.
-"""
-
 from __future__ import annotations
 
 import itertools
@@ -32,7 +26,7 @@ _run_names = itertools.count()
 
 Place = Callable[[dict[str, Any], Any, list[Any]], Any]
 
-# Each asset's service, called the way its docstring shows.
+# Each entry calls the asset's service the way the asset's docstring shows.
 ASSETS_AND_CALLS: dict[str, Place] = {
     "domain_service_callable.py": lambda ns, order, stock: ns["place_order"](
         order, stock
@@ -76,6 +70,7 @@ def _stock(ns: dict[str, Any], quantity: int) -> list[Any]:
 
 def test_two_lines_for_one_product_cannot_exceed_its_stock(asset):
     ns, place = asset
+    # Both lines draw on the same stock of 4, so their total of 6 exceeds it.
     order = _order(ns, 3, 3)
 
     with pytest.raises(ValidationError) as exc:

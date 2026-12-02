@@ -1,5 +1,3 @@
-"""Run the examples on ``docs/patterns/projection-granularity.md``."""
-
 from datetime import UTC, datetime, timedelta
 
 import pytest

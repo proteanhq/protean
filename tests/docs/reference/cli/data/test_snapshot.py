@@ -1,9 +1,9 @@
-"""Check the programmatic API on docs/reference/cli/data/snapshot.md.
+"""Tests on the page's programmatic API, with no ``protean snapshot`` command run.
 
-The example builds an ``Identity`` domain with two event-sourced aggregates.
-It registers two users, ``abc-123`` and ``def-456``, and places one order.
-Then it runs the three snapshot calls the page shows. Each test loads the
-example fresh, so every test gets its own domain and memory event store.
+The example registers the users ``abc-123`` and ``def-456`` and places one order.
+Its ``Identity`` domain has two event-sourced aggregates. The example then
+runs the three snapshot calls the page shows. Each test loads the example fresh, so
+every test gets its own domain and memory event store.
 """
 
 import pytest

@@ -1,5 +1,3 @@
-"""The examples on the Initialize the domain guide behave as the page says."""
-
 import pytest
 
 from protean.utils.reflection import declared_fields

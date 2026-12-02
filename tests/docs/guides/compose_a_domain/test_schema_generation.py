@@ -1,5 +1,3 @@
-"""The examples on the schema generation guide behave as the page says."""
-
 import json
 
 import jsonschema
@@ -78,7 +76,8 @@ def test_optional_field_allows_null(example, tmp_path):
 
 
 def test_payload_passes_the_generated_schema(example):
-    # The example raises if validation fails; check its inputs are the page's.
+    # The example raises on a validation failure, so the test compares only its
+    # inputs with the page.
     assert example.payload == {
         "order_id": "order-123",
         "customer_name": "Alice",

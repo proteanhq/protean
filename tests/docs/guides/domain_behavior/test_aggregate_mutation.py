@@ -1,5 +1,3 @@
-"""The examples on the aggregate mutation guide behave as the page says."""
-
 from datetime import date
 
 import pytest

@@ -1,5 +1,3 @@
-"""The examples on the Domain constructor reference behave as the page says."""
-
 import re
 
 import pytest

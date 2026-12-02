@@ -66,7 +66,7 @@ ALLOWLIST: frozenset[tuple[str, str]] = frozenset()
 
 
 def is_exempt(path: Path) -> bool:
-    """True for an asset that shows a problem on purpose."""
+    """Return whether the asset shows a problem on purpose."""
     return path.name.endswith("_before.py") or path.name in EXEMPT_NAMES
 
 
@@ -236,8 +236,6 @@ def test_every_asset_passes_check_or_is_allowlisted(tmp_path):
     problems = evaluate(report, ALLOWLIST)
     assert problems == [], "asset check findings:\n" + "\n".join(problems)
 
-
-# --- Negative tests on synthetic skill folders -------------------------------
 
 _FOREIGN_EVENT_ASSET = """
 from protean import Domain, handle

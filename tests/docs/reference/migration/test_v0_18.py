@@ -1,9 +1,7 @@
-"""Check what docs/reference/migration/v0-18.md says about upgrading to 0.18.
+"""Tests on the upgrade page, including its inline "before" code.
 
-Each test loads its example fresh, so every test gets its own domain and its
-own memory stores. The page's "before" code is the old API and stays inline on
-the page; where the page says the old code now raises or warns, a test here
-builds that code and checks the error or the warning.
+The "before" code uses the old API and has no ``docs_src`` file. This module
+builds each part of it that the page says raises or warns.
 """
 
 import logging
@@ -384,9 +382,6 @@ def rejects_with(message):
 
 
 class TestAssertHelpersRemoved:
-    """The page's replacement tests pass on the real ``Order``, and fail when
-    ``Order`` accepts an empty order or rejects it for another reason."""
-
     @pytest.mark.parametrize(
         "name",
         ["test_an_order_needs_an_item", "test_an_order_needs_an_item_with_match"],

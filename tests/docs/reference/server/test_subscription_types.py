@@ -1,5 +1,3 @@
-"""The examples on ``docs/reference/server/subscription-types.md`` behave as the page says."""
-
 import logging
 
 import pytest
@@ -34,7 +32,7 @@ def test_retries_example_builds_a_stream_subscription_with_its_retry_settings(
     example, engine
 ):
     # Server defaults that differ from the example, so only the example's own
-    # subscription_config can produce the values asserted below
+    # subscription_config can produce the values asserted below.
     stream_defaults = example.domain.config["server"]["stream_subscription"]
     stream_defaults["max_retries"] = 7
     stream_defaults["retry_delay_seconds"] = 9
@@ -68,7 +66,7 @@ def test_production_profile_selects_a_stream_subscription(example, engine):
     )
 
     assert isinstance(subscription, StreamSubscription)
-    # The production profile's own values, not the hardcoded defaults.
+    # This value comes from the production profile, not from the hardcoded defaults.
     assert subscription.messages_per_tick == 100
 
 

@@ -1,5 +1,3 @@
-"""The examples on the migrating between architectures guide behave as the page says."""
-
 import pytest
 from fastapi.testclient import TestClient
 

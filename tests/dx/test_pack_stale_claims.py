@@ -1,15 +1,3 @@
-"""The DX pack does not bring back errors that once repeated across its skills.
-
-Each rule below names one error that used to appear in the pack's skills or
-rules: the old ``protean.globals`` import path and the internal
-``protean.utils.globals`` one, calls into the private ``_dao``,
-links to docs pages that do not exist, the claim that a string ``part_of`` is
-rejected on a handler or repository, and a ``repository`` attribute that no
-handler has, auto-injected or otherwise. The test reads every text file in the
-pack and fails on any line that matches a rule, except the lines a rule allows
-on purpose.
-"""
-
 from __future__ import annotations
 
 import re
@@ -40,7 +28,8 @@ _STRING_PART_OF_REJECTED = re.compile(
     re.IGNORECASE,
 )
 
-# (name, pattern, lines allowed to match as "path:line")
+# Each rule names an error that once repeated across the pack's skills and rules.
+# A rule holds a name, a pattern and the "path:line" locations allowed to match.
 RULES: list[tuple[str, re.Pattern[str], frozenset[str]]] = [
     (
         "a globals import path that is not the public one",
@@ -98,9 +87,6 @@ def test_the_pack_holds_none_of_the_stale_claims():
         problems.extend(find_stale_claims(label, path.read_text(encoding="utf-8")))
 
     assert problems == []
-
-
-# --- The rules on lines the pack used to hold ---------------------------------
 
 
 @pytest.mark.parametrize(

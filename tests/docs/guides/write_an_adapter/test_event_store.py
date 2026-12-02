@@ -1,8 +1,6 @@
-"""Run the example on ``docs/guides/write-an-adapter/event-store.md``.
+"""Import the example's ``delegating_event_store`` package by name from ``sys.path``.
 
-The example is the ``delegating_event_store`` package. The event-store registry
-stores the adapter by its dotted import path, so the package's folder goes on
-``sys.path`` and the test imports it by name.
+The event-store registry stores an adapter by its dotted import path.
 """
 
 import importlib

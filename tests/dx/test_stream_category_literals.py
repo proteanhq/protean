@@ -5,8 +5,7 @@ A projector's stream category is qualified by the domain name
 cleanly, raises nothing and never receives an event, so neither the snippet
 runner nor a domain ``check`` notices it. The pages derive the category from
 the aggregate (``aggregates=[User]`` or ``User.meta_.stream_category``) or write
-it in full. This guard reads every ``stream_categories=[...]`` list in the pack
-and in ``docs/`` and fails on a string literal without ``::``.
+it in full.
 """
 
 from __future__ import annotations

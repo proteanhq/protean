@@ -1,5 +1,3 @@
-"""The examples on the container fields reference behave as the page says."""
-
 import pytest
 
 from protean.exceptions import ValidationError

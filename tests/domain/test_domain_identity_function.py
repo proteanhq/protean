@@ -11,7 +11,7 @@ from protean.fields import Auto
 
 
 def gen_ids(prefix="id"):
-    timestamp = int(time.time() * 1000)  # Milliseconds since epoch
+    timestamp = int(time.time() * 1000)
     return f"{prefix}-{timestamp}-{random.randint(0, 1000)}"
 
 

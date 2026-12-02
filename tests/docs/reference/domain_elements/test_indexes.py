@@ -1,5 +1,3 @@
-"""The examples on the indexes reference behave as the page says."""
-
 import pytest
 
 from protean import Index

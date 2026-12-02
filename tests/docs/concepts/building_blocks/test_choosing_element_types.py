@@ -1,8 +1,7 @@
 """Run the examples on ``docs/concepts/building-blocks/choosing-element-types.md``.
 
-The anti-pattern blocks that fail on purpose stay inline on the page as
-fragments. The tests at the end build those elements here to check the error
-each block names.
+``005.py`` to ``007.py`` hold the anti-pattern blocks that fail on purpose. The
+page shows them as fragments. The tests at the end load these files.
 """
 
 from datetime import datetime
@@ -20,9 +19,6 @@ pytestmark = pytest.mark.no_test_domain
 def _context(example):
     example.domain.init(traverse=False)
     return example.domain.domain_context()
-
-
-# E-commerce examples
 
 
 def test_order_is_an_aggregate_holding_money_as_a_value_object():
@@ -112,9 +108,6 @@ def test_money_is_immutable():
         assert money.amount == 10
 
 
-# Blog examples
-
-
 def test_comment_belongs_to_post():
     example = load_example("concepts/building-blocks/choosing-element-types/002.py")
     with _context(example):
@@ -149,9 +142,6 @@ def test_email_rejects_an_address_without_an_at_sign():
         assert exc.value.messages == {"address": ["Invalid email format"]}
 
 
-# Anti-patterns that run
-
-
 def test_too_many_aggregates_gives_address_and_phone_an_identity():
     example = load_example("concepts/building-blocks/choosing-element-types/003.py")
     with _context(example):
@@ -181,9 +171,6 @@ def test_primitive_email_accepts_what_the_email_value_object_rejects():
     with _context(blog):
         with pytest.raises(ValidationError):
             blog.Email(address="not-an-email")
-
-
-# Anti-patterns that fail on purpose (fragments on the page)
 
 
 def test_entity_without_part_of_is_rejected():

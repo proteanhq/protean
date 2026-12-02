@@ -1,5 +1,3 @@
-"""The examples on the aggregates guide behave as the page says."""
-
 import uuid
 from datetime import date
 

@@ -1,13 +1,3 @@
-"""The schema migrations guide runs as the page shows.
-
-The page's command blocks run against a SQLite domain in ``tmp_path``, and
-the messages, exit codes and ``alembic.ini`` keys the page quotes match what
-the commands print and write. Each TOML block on the page loads and
-initializes a domain. Each ``protean`` command and option the page names is in
-that command's ``--help``. The page sits in the nav after Configure for
-Production, and the pages that create tables link to it.
-"""
-
 from __future__ import annotations
 
 import configparser
@@ -44,7 +34,7 @@ _OPTION = re.compile(r"^(--?[A-Za-z][\w-]*)")
 
 
 def section(heading: str) -> str:
-    """The text of the page's ``## <heading>`` section, up to the next one."""
+    """Return the text of the page's ``## <heading>`` section, up to the next one."""
     match = re.search(
         rf"^## {re.escape(heading)}\n(?P<body>.*?)(?=^## |\Z)",
         TEXT,
@@ -55,7 +45,7 @@ def section(heading: str) -> str:
 
 
 def bash_commands(text: str) -> list[list[str]]:
-    """The commands in the ``bash`` blocks of ``text``, in order, as tokens."""
+    """Return the commands in the ``bash`` blocks of ``text``, in order, as tokens."""
     commands = []
     lines = text.splitlines()
     inside = False
@@ -72,7 +62,6 @@ def bash_commands(text: str) -> list[list[str]]:
 
 
 def protean_args(tokens: list[str]) -> list[str] | None:
-    """The arguments after ``protean``, without leading ``VAR=value`` tokens."""
     while tokens and re.match(r"^[A-Z_]+=", tokens[0]):
         tokens = tokens[1:]
     if not tokens or tokens[0] != "protean":
@@ -85,7 +74,7 @@ def sqlite_db(name: str) -> dict[str, str]:
 
 
 def only_command(heading: str, program: str) -> list[str]:
-    """The tokens of the single ``program`` command in a section's bash blocks."""
+    """Return the tokens of the one ``program`` command in a section's bash blocks."""
     commands = [
         tokens
         for tokens in bash_commands(section(heading))
@@ -343,7 +332,7 @@ class DailySales:
 
 
 def ini_keys(text: str) -> dict[str, str]:
-    """The ``key = value`` lines of the single ``ini`` block in ``text``."""
+    """Return the ``key = value`` pairs of the single ``ini`` block in ``text``."""
     blocks = re.findall(r"^```ini\n(.*?)^```", text, re.MULTILINE | re.DOTALL)
     assert len(blocks) == 1
     pairs = [
@@ -387,7 +376,7 @@ def test_toml_block_initializes_a_domain(source, tmp_path, monkeypatch):
 
 
 def page_commands() -> list[list[str]]:
-    """Every ``protean`` command on the page, from code blocks and inline code."""
+    """Return every ``protean`` command in the page's code blocks and inline code."""
     token_lists = bash_commands(TEXT) + [
         shlex.split(match) for match in _INLINE_COMMAND.findall(TEXT)
     ]
@@ -395,7 +384,7 @@ def page_commands() -> list[list[str]]:
 
 
 def command_options() -> list[tuple[str, str]]:
-    """Each (command, option) pair the page names, and each command with ``""``."""
+    """Return the (command, option) pairs the page names, with ``""`` for each command."""
     pairs = set()
     for args in page_commands():
         command = args[:2] if args[0] == "db" else args[:1]

@@ -1,24 +1,12 @@
-"""Require every ``docs_src`` example to be loaded by a test.
+"""Each ``docs_src`` example needs a test under ``tests/docs/`` that loads it.
 
 ``test_docs_src_runs.py`` proves each example runs and initializes. This guard
-asks for more: a test that loads the example. It cannot tell whether the test
-then checks what the example does; it finds the loaded examples by reading test
-source for these calls and imports, without running it:
+reads test source without running it. It cannot tell whether a test checks the
+example's behaviour.
 
-- a ``load_example("<path>")`` or ``run_example_tests("<path>")`` call in any
-  file under ``tests/docs/`` loads the example at that path (relative to
-  ``docs_src``);
-- a ``run_example_tests("<path>")`` call also loads every ``conftest.py`` in
-  the example's folder and the folders above it, because pytest loads them,
-  and the ``docs_src`` package modules that the example and those conftests
-  import;
-- an import of a ``docs_src`` package in any of those files loads the modules
-  it names: ``import bookshelf`` loads only ``bookshelf/__init__.py``, and
-  ``import bookshelf.models`` also loads ``bookshelf/models.py``.
-
-``ALLOWLIST`` lists the examples no test loads yet. A file that is neither
-loaded nor listed fails, and so does a listed file that a test now loads, so
-the list shrinks as tests are written and never hides a loaded file.
+A file fails when no test loads it and ``ALLOWLIST`` does not list it. A listed
+file fails once a test loads it. The list then shrinks as tests are written
+and never hides a loaded file.
 """
 
 from __future__ import annotations
@@ -42,7 +30,7 @@ TESTS_DOCS = REPO_ROOT / "tests" / "docs"
 # Calls whose first argument names a docs_src example the test loads.
 LOADERS = {"load_example", "run_example_tests"}
 
-# docs_src examples that no test loads yet. Remove an entry when a test loads it.
+# No test loads these docs_src examples yet. When a test loads one, remove its entry.
 ALLOWLIST: set[str] = set()
 
 
@@ -102,10 +90,11 @@ def _pytest_run_files(path: str, root: Path, packages: dict[str, Path]) -> set[s
 def loaded_examples(test_files: list[Path], root: Path) -> set[str]:
     """Return the ``root``-relative paths the given test files load.
 
-    ``test_files`` are read for ``load_example`` and ``run_example_tests``
-    calls, and a ``run_example_tests`` call also loads the conftests and
-    package modules pytest would load with it. They are also read for imports
-    of a package under ``root``, which load the package modules they name. A
+    A ``load_example`` or ``run_example_tests`` call loads the example it names.
+    A ``run_example_tests`` call also loads the files pytest loads with the
+    example. These are every ``conftest.py`` in the example's folder and the
+    folders above it, and the package modules those files import. An
+    import of a package under ``root`` loads the package modules it names. A
     call that passes its own ``root=`` loads from somewhere else, so it does
     not count.
     """
@@ -174,9 +163,6 @@ def test_every_docs_src_file_is_loaded_by_a_test():
         "ALLOWLIST entries to remove (a test loads the file now, or the file "
         "is gone):\n" + "\n".join(stale)
     )
-
-
-# --- The guard, on synthetic files ---------------------------------------------
 
 
 def _write(path: Path, source: str) -> None:

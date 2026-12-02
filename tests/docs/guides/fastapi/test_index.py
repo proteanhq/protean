@@ -1,5 +1,3 @@
-"""The examples on the FastAPI integration guide behave as the page says."""
-
 import asyncio
 import re
 from unittest.mock import patch
