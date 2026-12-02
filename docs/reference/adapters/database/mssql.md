@@ -94,9 +94,11 @@ SQL Server also refuses a `max` type as a key column of an index. A string field
 or `Text` field with no `max_length` maps to `VARCHAR(max)`, and a `Dict` or
 `List` field maps to `NVARCHAR(max)`. When a declared `Index` names such a
 field as a key column, Protean raises `IncorrectUsageError` with the index and
-the field. The model builder raises,
-and so does `protean schema render --indexes` for `mssql`. Protean accepts the
-same field as an `include=` column.
+the field. The model builder raises, and so does
+`protean schema render --indexes` for `mssql`. The renderer skips the check for
+an entity with a custom database model registered for `mssql` or for every
+database, because that model owns the column types. Protean accepts the same
+field as an `include=` column.
 
 ## Date and time columns
 
