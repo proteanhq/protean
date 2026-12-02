@@ -1,4 +1,4 @@
-# --8<-- [start:copy]
+# --8<-- [start:check]
 from typing import Any
 from uuid import uuid4
 
@@ -9,24 +9,53 @@ from protean import Domain
 SUBSCRIPTION_STREAM_PREFIXES = ("position-", "failed-", "recovery-")
 
 
-def copy_messages(source: Domain, target: Domain) -> dict[str, dict[str, Any]]:
-    """Copy every event and command from ``source`` to ``target``.
+def read_positions(source: Domain) -> dict[str, dict[str, Any]]:
+    """Return the last ``Read`` message of each position stream in ``source``.
 
-    Returns the metadata of the last message in each subscription position
-    stream of ``source``, by stream name.
+    Each value holds the message's ``data`` and ``metadata``, keyed by stream
+    name.
+
+    Raises:
+        RuntimeError: A subscription's stored position is before the last
+            message in the stream it reads.
     """
     positions: dict[str, dict[str, Any]] = {}
+    # The global position of the last event or command, by category and for $all.
+    last_message: dict[str, int] = {}
+    for message in source.event_store.read_all("$all"):
+        stream = message.metadata.headers.stream
+        if stream.startswith("position-"):
+            positions[stream] = message.to_dict()
+        elif not stream.startswith(SUBSCRIPTION_STREAM_PREFIXES):
+            global_position = message.metadata.event_store.global_position
+            last_message[source.event_store.category(stream)] = global_position
+            last_message["$all"] = global_position
+
+    for stream, last_read in positions.items():
+        origin = last_read["metadata"]["domain"]["origin_stream"]
+        stored = last_read["data"]["position"]
+        if stored < last_message.get(origin, 0):
+            raise RuntimeError(
+                f"{stream} stopped at global position {stored}, before the "
+                f"last message in {origin} at {last_message[origin]}"
+            )
+    return positions
+
+
+# --8<-- [end:check]
+
+
+# --8<-- [start:copy]
+def copy_messages(source: Domain, target: Domain) -> None:
+    """Copy every event and command from ``source`` to ``target``."""
     for message in source.event_store.read_all("$all"):
         headers = message.metadata.headers
-        metadata = message.metadata.to_dict()
-        # The target assigns its own positions.
-        metadata.pop("event_store", None)
-
-        if headers.stream.startswith("position-"):
-            positions[headers.stream] = metadata
         if headers.stream.startswith(SUBSCRIPTION_STREAM_PREFIXES):
             continue
 
+        metadata = message.metadata.to_dict()
+        # The target assigns its own positions.
+        metadata.pop("event_store", None)
         target.event_store._write_message(
             headers.stream,
             headers.type,
@@ -34,7 +63,6 @@ def copy_messages(source: Domain, target: Domain) -> dict[str, dict[str, Any]]:
             metadata,
             expected_version=message.metadata.event_store.position - 1,
         )
-    return positions
 
 
 # --8<-- [end:copy]
@@ -50,7 +78,9 @@ def move_subscriptions_to_the_end(
     """
     last = target.event_store.read_last_message("$all")
     end = last.metadata.event_store.global_position if last else 0
-    for stream, metadata in positions.items():
+    for stream, last_read in positions.items():
+        metadata = last_read["metadata"]
+        metadata.pop("event_store", None)
         metadata["headers"]["id"] = str(uuid4())
         metadata["headers"]["time"] = target.clock.now().isoformat()
         target.event_store._write_message(stream, "Read", {"position": end}, metadata)
@@ -64,11 +94,13 @@ def move_subscriptions_to_the_end(
 def move_event_store(source: Domain, target: Domain) -> int:
     """Copy ``source`` into ``target`` and move the subscriptions to its end.
 
-    Run it with the server stopped and every subscription caught up.
+    Run it with every process that writes to ``source`` stopped.
     """
-    with source.domain_context():
-        positions = copy_messages(source, target)
+    # The writes run in the target's context, so the target's clock stamps
+    # each row.
     with target.domain_context():
+        positions = read_positions(source)
+        copy_messages(source, target)
         return move_subscriptions_to_the_end(target, positions)
 
 

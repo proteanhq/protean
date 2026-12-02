@@ -792,6 +792,17 @@ class TestSqlProjectReadme:
         assert "drop its tables when they finish" in section
         assert "Run `uv run protean db setup` to create the tables again." in section
 
+    @pytest.mark.parametrize(
+        ("event_store", "warns"), [("sql", True), ("memory", False)]
+    )
+    def test_says_a_test_run_deletes_the_events_of_a_shared_sql_store(
+        self, tmp_path, event_store, warns
+    ):
+        project = _render(tmp_path, "database=sqlite", f"event_store={event_store}")
+        readme = (project / "README.md").read_text(encoding="utf-8")
+
+        assert ("a test run also deletes the stored events" in readme) == warns
+
 
 class TestGitignore:
     def test_ignores_the_sqlite_database_file(self, tmp_path):

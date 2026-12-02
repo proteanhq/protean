@@ -23,15 +23,17 @@ identical regardless of provider.
 Use `memory` in development and tests. It keeps events in process memory, so
 they are lost when the process stops.
 
-Use `message_db` when you need consumer groups, which split a category's
-messages across several workers. Message DB is a schema of PostgreSQL
-functions, so you run it in a PostgreSQL database where you can install it.
+Use `message_db` when you can install Message DB in a PostgreSQL database.
+Message DB is a schema of PostgreSQL functions. It supports consumer groups,
+which split a category's messages across several readers, for code that reads
+the store directly. `protean server` reads each category with one subscription
+and does not use them.
 
 Use `sql` when you want durable events on the database your application
 already uses, with nothing to install in it. It runs on a SQLite file or a
 PostgreSQL database and does not support consumer groups. On SQLite, one write
-runs at a time, so a SQLite file suits an application that runs as a single
-process. `protean new` offers `sql` for a project whose database is SQLite or
+runs at a time. An API process and a server process on one file wait for each
+other's writes. `protean new` offers `sql` for a project whose database is SQLite or
 PostgreSQL.
 
 ---
@@ -80,7 +82,8 @@ of two modes.
 **Shared mode:** without a `database_uri`, the store keeps its tables in the
 `default` database and writes on the Unit of Work's connection. Events written
 inside a Unit of Work commit or roll back with the rows that Unit of Work
-writes to the `default` database:
+writes to the `default` database. A write outside a Unit of Work commits at
+once:
 
 ```toml
 --8<-- "guides/change-state/event-store-setup/sql_shared.toml"

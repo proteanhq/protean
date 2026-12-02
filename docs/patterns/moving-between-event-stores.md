@@ -3,25 +3,28 @@
 ## The Problem
 
 An application often starts on one event store and later needs another. A
-team builds on the `memory` store, then moves to `sql` to keep events in the
-application's database. A later team moves from `sql` to `message_db` to get
-consumer groups.
+team starts on the `sql` store in a SQLite file, then moves to `message_db` on
+PostgreSQL.
 
 Changing the `[event_store]` provider in `domain.toml` points the domain at an
 empty store. Event-sourced aggregates then load as if they were never created,
-and every subscription starts again from the first message. The events have to
-move with the configuration.
+and every subscription starts again from the first message.
 
 Two parts of the old store must not be copied as they are:
 
-- **Global positions.** Each store numbers its messages across the whole store
-  in its own way. The `memory` store starts at 1, and a PostgreSQL sequence can
-  leave gaps. A subscription's saved position is a global position, so it has
-  no meaning in the new store.
+- **Global positions.** Each store numbers its messages across the whole store.
+  The new store numbers the copied messages again. The copy leaves out the
+  subscription streams, and a PostgreSQL sequence can leave gaps. The `memory`
+  and `message_db` stores also give each snapshot row a global position. A
+  subscription's saved position is a global position, so it has no meaning in
+  the new store.
 - **Subscription state.** Each subscription keeps its read position in a
   `position-<subscriber>-<category>` stream. A subscription that failed on a
   message also writes `failed-*` and `recovery-*` streams. These records point
   at global positions in the old store.
+
+The `memory` store keeps its events in the memory of one process. A separate
+script cannot read them, so this pattern does not move a `memory` store.
 
 ---
 
@@ -30,11 +33,16 @@ Two parts of the old store must not be copied as they are:
 Copy the events and commands stream by stream, and rebuild the subscription
 positions in the new store.
 
-1. Stop the server, and wait until every subscription has processed every
-   message.
-2. Read the old store in global order, and write each event and command to the
+1. Keep the server running until every subscription has processed every
+   message, and every failed message has succeeded on a retry or reached the
+   dead letter queue.
+2. Stop every process that writes to the store: the server, the API and any
+   worker. On a clean stop, the server writes each subscription's position.
+3. Check that `protean subscriptions status` shows a lag of 0 for every
+   event-store subscription.
+4. Read the old store in global order, and write each event and command to the
    same stream in the new store, at the same stream position.
-3. Point every subscription at the last message in the new store.
+5. Point every subscription at the last message in the new store.
 
 Stream positions carry over unchanged, because each stream starts at 0 and has
 no gaps in every store. An aggregate's version is its stream position, so
@@ -59,8 +67,15 @@ position. The script writes the message back with
 when the stream does not already hold every earlier message, so the copy stops
 at the first message that would land at a different position.
 
-The script calls `_write_message` on the event store. Protean's own recovery
-and dead letter tools write position records through the same method.
+The script calls `_write_message` on the event store. `EventStore` has no
+public method that writes a stored message as it is. The server writes each
+subscription's `Read` position message through the same method.
+
+The new store stamps each row with the time of the copy. Each message's
+`headers.time` keeps the time of the original write. A temporal query,
+`repository.get(id, as_of=...)`, reads the row time. On the new store it finds
+no events before the move, and it returns an aggregate's full state for any
+time after the move.
 
 ---
 
@@ -70,6 +85,18 @@ The script takes two domains: `source`, configured with the old store, and
 `target`, configured with the new store. The script copies stored messages
 as they are, so neither domain needs the application's elements registered.
 
+### Check that every subscription has caught up
+
+```python
+--8<-- "patterns/moving-between-event-stores/copy_event_store.py:check"
+```
+
+`read_positions` keeps the last `Read` message of each `position-*` stream.
+It raises `RuntimeError` when a subscription's position is before the last
+message in the stream it reads, and the move then writes nothing. A
+subscription with no `position-*` stream in the old store has no record for
+the script to check. In the new store it processes every copied message again.
+
 ### Copy the events and commands
 
 ```python
@@ -77,9 +104,8 @@ as they are, so neither domain needs the application's elements registered.
 ```
 
 `copy_messages` skips the `position-*`, `failed-*` and `recovery-*` streams.
-It keeps the metadata of the last message in each `position-*` stream, to
-reuse its shape in the next step. The message ids in the metadata carry over,
-so idempotency checks and causation chains still match.
+The message ids in the metadata carry over, so idempotency checks and
+causation chains still match.
 
 ### Move each subscription to the end
 
@@ -89,7 +115,8 @@ so idempotency checks and causation chains still match.
 
 `move_subscriptions_to_the_end` writes one `Read` message to each position
 stream. The message holds the global position of the last message in the new
-store.
+store, and reuses the metadata of the old store's last `Read` message with a
+new id and time.
 
 ### Run the move
 
@@ -97,8 +124,8 @@ store.
 --8<-- "patterns/moving-between-event-stores/copy_event_store.py:run"
 ```
 
-Run it from a one-off script or a shell, with the server stopped. This run
-moves a SQLite `sql` store to Message DB:
+Run it from a one-off script or a shell. This run moves a SQLite `sql` store
+to Message DB:
 
 ```python
 # fragment
@@ -134,12 +161,25 @@ and start the server.
   `message_db`, install Message DB first.
 - **Start from an empty store.** A stream that already holds messages fails
   the copy with `ExpectedVersionError`.
-- **Clear the dead letter queue.** The script leaves `failed-*` streams behind,
-  so replay or purge each failed message in the old store first. See
-  [Dead Letter Queues](../guides/server/dead-letter-queues.md).
-- **Rebuild snapshots afterwards.** Aggregates with long streams load faster
-  from a snapshot. Run `protean snapshot create` against the new store. See
-  [`protean snapshot`](../reference/cli/data/snapshot.md).
+- **Clear the dead letter queue.** The script leaves `failed-*` streams behind.
+  Replay or purge each message that `protean eventstore dlq list` shows. See
+  [`protean eventstore dlq`](../reference/cli/data/eventstore-dlq.md). The list
+  shows only messages with no retries left, so step 1 waits for the retries to
+  finish.
+
+### When a run fails partway
+
+The messages copied before the failure stay in the new store, and a second run
+stops at the first of them with `ExpectedVersionError`. Delete every row of
+the new store's `messages` table before the next run. Message DB keeps the
+table in its `message_store` schema.
+
+### Snapshots after the move
+
+The new store holds no snapshots. The first load of an aggregate past
+`snapshot_threshold` writes a new snapshot. To write them all at once, run
+`protean snapshot create` against the new store. See
+[`protean snapshot`](../reference/cli/data/snapshot.md).
 
 ---
 
@@ -151,10 +191,11 @@ A copied `position-*` stream holds a global position from the old store. When
 the new store numbers its messages differently, the subscription skips
 messages or processes them twice.
 
-### Moving while the server runs
+### Moving while the application runs
 
-A handler that writes during the copy adds a message to the old store after
-the script has read past it. The new store never receives that message.
+A handler or an API request that writes during the copy adds a message to the
+old store after the script has read past it. The new store never receives
+that message.
 
 ### Copying a store with failed messages
 
@@ -179,6 +220,7 @@ messages it could not process. Those messages stay unprocessed.
 |-----------------------|----------------------|
 | Events and commands | Copies them to the same stream, at the same stream position |
 | Message ids and metadata | Copies them unchanged |
-| Snapshots | Leaves them behind. Rebuild with `protean snapshot create` |
+| Row write times | The new store stamps each row with the time of the copy |
+| Snapshots | Leaves them behind. The new store writes them on load, or with `protean snapshot create` |
 | `position-*` streams | Writes one new `Read` message at the new store's last global position |
 | `failed-*` and `recovery-*` streams | Leaves them behind. Clear the dead letter queue first |

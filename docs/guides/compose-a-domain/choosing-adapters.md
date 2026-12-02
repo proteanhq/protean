@@ -122,8 +122,9 @@ database_uri = "postgresql://message_store@localhost:5433/message_store"
 
 **Pick `sql` to keep events in your application's database.** Choose it when
 you run SQLite or PostgreSQL, want durable events, and need no consumer groups.
-Without a `database_uri`, the store shares the `default` database, and its
-writes commit with the Unit of Work:
+Without a `database_uri`, the store shares the `default` database. Its writes
+inside a Unit of Work commit with the Unit of Work, and a write outside one
+commits at once:
 
 ```toml
 --8<-- "guides/compose-a-domain/choosing-adapters/sql_event_store.toml"
