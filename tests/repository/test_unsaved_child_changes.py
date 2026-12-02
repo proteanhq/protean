@@ -157,6 +157,17 @@ class TestRemovingAHasManyChildBeforeTheFirstSave:
         stored = _stored_comments(test_domain, post)
         assert [comment.id for comment in stored] == [kept.id]
 
+    def test_removing_the_same_comment_twice_in_one_call_stores_no_comment(
+        self, test_domain
+    ):
+        comment = Comment(content="First")
+        post = _new_post(comments=[comment])
+        post.remove_comments([comment, comment])
+
+        test_domain.repository_for(Post).add(post)
+
+        assert _stored_comments(test_domain, post) == []
+
 
 class TestRemovingAnEditedStoredHasManyChild:
     def test_the_save_deletes_the_comment(self, test_domain):

@@ -577,6 +577,10 @@ class HasMany(Association):
         removed_ids: set[Any] = set()
         for item in items:
             identity = getattr(item, entity_id_name)
+            # A child passed twice is still in ``current_value_ids`` the second
+            # time, so it would get a delete it may not need.
+            if identity in removed_ids:
+                continue
             # A removed child needs no update, or the save would write it again.
             cache.updated.pop(identity, None)
             if identity in cache.added:
