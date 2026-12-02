@@ -233,16 +233,15 @@ def _reflect_auto_fields(entity_obj: Any, model_obj: Any) -> None:
     """
     for field_name, field_obj in declared_fields(entity_obj).items():
         if _is_pending_auto_field(entity_obj, field_name, field_obj):
+            # The generated value sits under the attribute name, which differs
+            # from the field name when ``referenced_as`` is set. The memory
+            # adapter's model is a dict. An object model (SQLAlchemy) exposes
+            # the value as an attribute.
+            attribute_name = field_obj.attribute_name
+            assert attribute_name is not None
             if isinstance(model_obj, dict):
-                # The memory adapter writes a generated value into its
-                # model dict under the field name.
-                field_val = model_obj[field_name]
+                field_val = model_obj[attribute_name]
             else:
-                # An object model (SQLAlchemy) exposes the generated column
-                # under its attribute name, which differs from the field
-                # name when ``referenced_as`` is set.
-                attribute_name = field_obj.attribute_name
-                assert attribute_name is not None
                 field_val = getattr(model_obj, attribute_name)
 
             setattr(entity_obj, field_name, field_val)
