@@ -95,8 +95,9 @@ as they are, so neither domain needs the application's elements registered.
 It raises `RuntimeError` when a subscription's position is before the last
 message in the stream it reads, and the move then writes nothing. It also
 raises `RuntimeError` for a subscription to a single stream, such as
-`bank::account-acc-1`, because that subscription stores a stream position
-and the script moves only global positions. A
+`bank::account-acc-1`. That subscription saves the global position of each
+message it handles, but it reads its stream from that value as a stream
+position, so no rewritten global position keeps its place in the new store. A
 subscription with no `position-*` stream in the old store has no record for
 the script to check. In the new store it processes every copied message again.
 

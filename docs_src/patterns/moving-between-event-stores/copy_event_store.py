@@ -33,8 +33,9 @@ def read_positions(source: Domain) -> dict[str, dict[str, Any]]:
 
     for stream, last_read in positions.items():
         origin = last_read["metadata"]["domain"]["origin_stream"]
-        # A single-stream subscription stores a stream position, which the
-        # target's global positions cannot replace.
+        # A single-stream subscription saves global positions but reads its
+        # stream from the saved value as a stream position, so a rewritten
+        # global position cannot keep its place in the target.
         if origin != "$all" and source.event_store.category(origin) != origin:
             raise RuntimeError(f"{stream} reads the single stream {origin}")
         stored = last_read["data"]["position"]
