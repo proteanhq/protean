@@ -575,9 +575,12 @@ Order.from_dict(stored, rebuild=True)     # rebuild mode
   event. A field a factory fills is carried by the creation event, and a field
   that does not accept `None` and still holds `None` after the events raises
   with a message that says so.
-- `protean ir diff` judges a stricter field check, or a new or changed
-  invariant, on an aggregate, an entity or a projection as breaking, and names
-  the field and the data migration it needs. A looser check is safe.
+- `protean ir diff` judges a stricter field check, a new invariant, or a
+  changed invariant or validator, on an aggregate, an entity or a projection as
+  breaking, and names the field and the data migration it needs. A looser field
+  check is safe. The IR records each invariant and validator by a hash of its
+  source code, and a hash shows only that the code changed. So `ir diff` judges
+  every change to an invariant or a validator as breaking.
 
 A path that skips a check would let invalid data into the domain, even if
 only in memory.
@@ -685,7 +688,9 @@ plugin and gives pyright PEP 681 alone.
   `"computed": true`, `"init": false`, `"frozen": true`, `"error_messages"`,
   and `"converter"` and `"serializer"` by function name. A nullable list item
   is `"content_nullable": true` beside `content_type`. An Enum field records
-  its values as `choices` and the Enum's name. `validators` are not recorded.
+  its values as `choices` and the Enum's name. Each invariant and each entry in
+  `validators` is recorded by name, with a hash of its source code that a
+  formatting change leaves the same.
 - `protean ir diff` reports a rename on stored data. It compares `nullable`,
   and it treats a kind change across IR versions that keeps the stored form
   as safe. The IR states that `pattern` matches the whole value.
@@ -819,7 +824,8 @@ under a new IR schema version.
 - `timestamp(on="create", init=False)` reads as a default to both checkers, so
   they accept a caller's value, which raises `TypeError` when run.
 - `mypy --strict` asks for an annotation on a database model's rename column.
-- `validators` leave no trace in the IR.
+- `protean ir diff` judges every edit to an invariant or a validator as
+  breaking, an edit that loosens it included.
 - A field that needs a looser check than its shared field type needs a shared
   type of its own.
 - A plain alias from another package (`AccountId = str`) gives the IR no name
