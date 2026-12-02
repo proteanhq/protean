@@ -2,10 +2,12 @@ import pytest
 
 from protean.adapters.database.elasticsearch import ESDatabase
 from protean.adapters.database.sqlalchemy import PostgresqlDatabase
+from protean.adapters.event_store.sql.store import SqlEventStore
 from protean.exceptions import ConfigurationError
 from protean.infra import registry
 from protean.utils.reflection import id_field
 from tests.docs.support import domain_from_config, load_example
+from tests.shared import POSTGRES_URI, provider_adapter
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -57,3 +59,21 @@ def test_loading_without_es_host_names_the_variable(tmp_path, monkeypatch):
 
     with pytest.raises(ConfigurationError, match="ES_HOST"):
         domain_from_config(PRODUCTION, tmp_path)
+
+
+SQL_EVENT_STORE = "guides/compose-a-domain/choosing-adapters/sql_event_store.toml"
+
+
+@pytest.mark.postgresql
+def test_sql_event_store_shares_the_default_database(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", POSTGRES_URI)
+    domain = domain_from_config(SQL_EVENT_STORE, tmp_path)
+    domain.init(traverse=False)
+    with domain.domain_context():
+        store = domain.event_store._adapter
+        try:
+            assert type(store) is SqlEventStore
+            assert store.get_connection() is provider_adapter(domain)._engine
+        finally:
+            store.close()
+            provider_adapter(domain).close()

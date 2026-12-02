@@ -282,6 +282,10 @@ If you are new to these patterns, these sequences build on each other:
   production event processing. Covers the migration script pattern, monitoring,
   and anti-patterns for data backfills.
 
+- **[Moving Between Event Stores](moving-between-event-stores.md)**: Copy an
+  application's events and commands to a new event store at the same stream
+  positions, then point every subscription at the end of the new store.
+
 - **[Classify and Handle Async Processing Errors](classify-async-processing-errors.md)**:
   Override `handle_error()` in every production handler. Classify failures as
   transient (let outbox retry), data errors (route to DLQ), or logic errors

@@ -2,15 +2,21 @@
 
 The example runs on the default memory event store. The account gets an
 ``AccountOpened`` event at position 0, then one ``Deposited`` event per deposit.
+The tests at the end load the page's ``sql`` event store configurations.
 """
 
 import inspect
 from datetime import UTC, datetime
 
 import pytest
+from sqlalchemy.engine import make_url
 
+from protean.adapters.event_store.sql.store import SqlEventStore
+from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ObjectNotFoundError
-from tests.docs.support import load_example
+from tests.docs.support import domain_from_config, load_example
+from tests.shared import POSTGRES_URI, provider_adapter
+from tests.support.migrations import fresh_database
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -153,3 +159,64 @@ def test_temporal_query_fails_when_no_event_is_that_old(example):
 
     with pytest.raises(ObjectNotFoundError, match="no events on or before"):
         example.account_history("acc-001")
+
+
+SQL_SHARED = "guides/change-state/event-store-setup/sql_shared.toml"
+SQL_OWN_DATABASE = "guides/change-state/event-store-setup/sql_own_database.toml"
+
+
+def test_the_shared_sql_store_commits_with_the_unit_of_work(tmp_path, monkeypatch):
+    # The configuration names `myapp.db` relative to the working directory.
+    monkeypatch.chdir(tmp_path)
+    domain = domain_from_config(SQL_SHARED, tmp_path)
+    domain.init(traverse=False)
+    with domain.domain_context():
+        store = domain.event_store._adapter
+        try:
+            store.create_schema()
+            assert type(store) is SqlEventStore
+            assert store.get_connection() is provider_adapter(domain)._engine
+
+            with pytest.raises(RuntimeError, match="rolled back"):
+                with UnitOfWork():
+                    store.write_message("order-1", "Placed", {})
+                    raise RuntimeError("rolled back")
+            with UnitOfWork():
+                store.write_message("order-1", "Confirmed", {})
+
+            assert [m["type"] for m in store.get_stream_messages("order-1")] == [
+                "Confirmed"
+            ]
+            assert (tmp_path / "myapp.db").is_file()
+        finally:
+            store.drop_schema()
+            store.close()
+            provider_adapter(domain).close()
+
+
+@pytest.mark.postgresql
+def test_the_sql_store_with_its_own_database_writes_there(tmp_path, monkeypatch):
+    with fresh_database(POSTGRES_URI) as events_url:
+        monkeypatch.setenv("DATABASE_URL", POSTGRES_URI)
+        monkeypatch.setenv("SQL_EVENT_STORE_URL", events_url)
+        domain = domain_from_config(SQL_OWN_DATABASE, tmp_path)
+        domain.init(traverse=False)
+        with domain.domain_context():
+            store = domain.event_store._adapter
+            try:
+                store.create_schema()
+                assert type(store) is SqlEventStore
+                assert store.get_connection() is not provider_adapter(domain)._engine
+                assert (
+                    store.get_connection().url.database == make_url(events_url).database
+                )
+
+                store.write_message("order-1", "Placed", {"total": 10})
+
+                assert [m["data"] for m in store.get_stream_messages("order-1")] == [
+                    {"total": 10}
+                ]
+            finally:
+                store.drop_schema()
+                store.close()
+                provider_adapter(domain).close()

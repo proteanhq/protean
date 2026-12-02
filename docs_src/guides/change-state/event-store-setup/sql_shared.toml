@@ -1,0 +1,6 @@
+[databases.default]
+provider = "sqlite"
+database_uri = "sqlite:///myapp.db"
+
+[event_store]
+provider = "sql"

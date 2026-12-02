@@ -9,6 +9,7 @@ keys each adapter reads.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -17,6 +18,7 @@ import sqlite3
 import subprocess
 import sys
 import tomllib
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -24,6 +26,8 @@ from typer.testing import CliRunner
 
 from protean.cli import app
 from protean.cli.dx import app as dx_app
+from tests.shared import POSTGRES_URI
+from tests.support.migrations import fresh_database, table_names
 from tests.support.project_tests import passed_count, project_env, run_tests_in
 
 # Each test generates and starts its own project. The autouse domain fixture would
@@ -343,11 +347,14 @@ def _env_without_src(project: Path) -> dict[str, str]:
     return env
 
 
-def _run_protean(project: Path, *args: str) -> subprocess.CompletedProcess[str]:
+def _run_protean(
+    project: Path, *args: str, env: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
+    """*env* adds variables over `_env_without_src`."""
     return subprocess.run(
         [sys.executable, "-m", "protean", *args],
         cwd=project,
-        env=_env_without_src(project),
+        env={**_env_without_src(project), **(env or {})},
         capture_output=True,
         text=True,
         check=False,
@@ -459,6 +466,73 @@ class TestSqlProjectGetsMigrations:
         revisions = list((project / "migrations" / "versions").glob("*.py"))
         assert len(revisions) == 1, revisions
         assert "op.create_table" in revisions[0].read_text(encoding="utf-8")
+
+
+@contextlib.contextmanager
+def _sql_event_store_project(
+    tmp_path: Path, database: str
+) -> Iterator[tuple[Path, str, dict[str, str]]]:
+    """Generate an `event_store=sql` project on *database*.
+
+    Yields the project, its database URL and the environment a command needs to
+    reach that database. The SQLite project keeps the file its `domain.toml`
+    names. The PostgreSQL project gets a fresh database on the test server,
+    dropped afterwards, so the run leaves the shared server as it found it.
+    """
+    project = _generate(
+        tmp_path, ["-d", f"database={database}", "-d", "event_store=sql"]
+    )
+    if database == "sqlite":
+        yield project, f"sqlite:///{project / 'scaffolded.db'}", {}
+    else:
+        with fresh_database(POSTGRES_URI) as url:
+            yield project, url, {"DATABASE_URL": url}
+
+
+_SQL_EVENT_STORE_DATABASES = [
+    pytest.param("sqlite", id="sqlite database"),
+    pytest.param("postgresql", id="postgresql database", marks=pytest.mark.postgresql),
+]
+
+
+@pytest.mark.parametrize("database", _SQL_EVENT_STORE_DATABASES)
+class TestSqlEventStoreProject:
+    """A project generated with `event_store=sql` keeps its events in its
+    own database."""
+
+    def test_domain_initialises(self, tmp_path, database):
+        with _sql_event_store_project(tmp_path, database) as (project, _, env):
+            completed = subprocess.run(
+                [sys.executable, "-c", _INIT.format(pkg="scaffolded")],
+                cwd=project,
+                env={**project_env(project), **env},
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+
+        assert completed.returncode == 0, completed.stderr
+        assert "initialised" in completed.stdout
+
+    def test_db_setup_creates_the_event_store_tables(self, tmp_path, database):
+        with _sql_event_store_project(tmp_path, database) as (project, url, env):
+            completed = _run_protean(project, "db", "setup", env=env)
+            assert completed.returncode == 0, completed.stdout + completed.stderr
+            tables = table_names(url)
+
+        assert {"messages", "snapshots", "example"} <= tables
+
+    def test_events_are_stored_in_the_project_database(self, tmp_path, database):
+        with _sql_event_store_project(tmp_path, database) as (project, _, env):
+            completed = run_tests_in(
+                project,
+                [_CHECKS / "test_sql_event_store.py"],
+                "tests/scaffolded/application",
+                env=env,
+            )
+
+        assert completed.returncode == 0, f"{completed.stdout}\n{completed.stderr}"
+        assert passed_count(completed) == 2, completed.stdout
 
 
 class TestGeneratedProjectIsDxManaged:

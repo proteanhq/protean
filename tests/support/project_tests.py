@@ -15,7 +15,7 @@ import re
 import shutil
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 
@@ -48,13 +48,16 @@ def project_env(project: Path) -> dict[str, str]:
 
 
 def run_tests_in(
-    project: Path, sources: Sequence[Path], into: str = "tests"
+    project: Path,
+    sources: Sequence[Path],
+    into: str = "tests",
+    env: Mapping[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """Copy *sources* into ``project/into`` and run pytest on the copies.
 
     pytest runs from *project*, so it uses the project's own configuration and
-    ``conftest.py`` files. Returns the finished process; it never raises on a
-    test failure.
+    ``conftest.py`` files. *env* adds variables over :func:`project_env`.
+    Returns the finished process; it never raises on a test failure.
     """
     target = project / into
     target.mkdir(parents=True, exist_ok=True)
@@ -77,7 +80,7 @@ def run_tests_in(
             *copies,
         ],
         cwd=project,
-        env=project_env(project),
+        env={**project_env(project), **(env or {})},
         capture_output=True,
         text=True,
         errors="replace",

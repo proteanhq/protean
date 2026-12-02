@@ -1,4 +1,5 @@
 import re
+import tomllib
 from fnmatch import fnmatch
 from pathlib import Path
 
@@ -791,6 +792,17 @@ class TestSqlProjectReadme:
         assert "drop its tables when they finish" in section
         assert "Run `uv run protean db setup` to create the tables again." in section
 
+    @pytest.mark.parametrize(
+        ("event_store", "warns"), [("sql", True), ("memory", False)]
+    )
+    def test_says_a_test_run_deletes_the_events_of_a_shared_sql_store(
+        self, tmp_path, event_store, warns
+    ):
+        project = _render(tmp_path, "database=sqlite", f"event_store={event_store}")
+        readme = (project / "README.md").read_text(encoding="utf-8")
+
+        assert ("a test run also deletes the stored events" in readme) == warns
+
 
 class TestGitignore:
     def test_ignores_the_sqlite_database_file(self, tmp_path):
@@ -804,3 +816,110 @@ class TestGitignore:
         assert database_file == "shop.db"
         assert any(fnmatch(database_file, pattern) for pattern in patterns)
         assert any(fnmatch(f"{database_file}-journal", pattern) for pattern in patterns)
+
+
+def _event_store_choices(tmp_path: Path, database: str) -> list[str]:
+    """Return the event stores copier accepts as the `event_store` answer for *database*.
+
+    Copier names the valid choices in its error only from 9.15.1, above the
+    `scaffold` floor, so the helper tries each event store as an answer.
+    """
+    accepted = []
+    for event_store in ("memory", "message-db", "sql"):
+        result = runner.invoke(
+            app,
+            [
+                *("new", "shop", "-o", str(tmp_path), "--defaults", "--skip-setup"),
+                *("--dry-run", "-d", f"database={database}"),
+                *("-d", f"event_store={event_store}"),
+            ],
+        )
+        if result.exit_code == 0:
+            accepted.append(event_store)
+        else:
+            assert isinstance(result.exception, ValueError), result.output
+            assert str(result.exception).startswith("Invalid choice")
+    return accepted
+
+
+SQL_EVENT_STORE_DATABASES = [
+    pytest.param("postgresql", id="postgresql database"),
+    pytest.param("sqlite", id="sqlite database"),
+]
+
+
+class TestSqlEventStoreChoice:
+    @pytest.mark.parametrize(
+        ("database", "choices"),
+        [
+            pytest.param("memory", ["memory", "message-db"], id="memory database"),
+            pytest.param(
+                "sqlite", ["memory", "message-db", "sql"], id="sqlite database"
+            ),
+            pytest.param(
+                "postgresql",
+                ["memory", "message-db", "sql"],
+                id="postgresql database",
+            ),
+            pytest.param("mssql", ["memory", "message-db"], id="mssql database"),
+            pytest.param(
+                "elasticsearch",
+                ["memory", "message-db"],
+                id="elasticsearch database",
+            ),
+        ],
+    )
+    def test_sql_is_offered_only_with_sqlite_or_postgresql(
+        self, tmp_path, database, choices
+    ):
+        assert _event_store_choices(tmp_path, database) == choices
+
+    @pytest.mark.parametrize(
+        "database",
+        [
+            pytest.param("memory", id="memory database"),
+            pytest.param("mssql", id="mssql database"),
+            pytest.param("elasticsearch", id="elasticsearch database"),
+        ],
+    )
+    def test_sql_with_another_database_fails_validation(self, tmp_path, database):
+        result = runner.invoke(
+            app,
+            [
+                *("new", "shop", "-o", str(tmp_path), "--defaults", "--skip-setup"),
+                *("-d", f"database={database}", "-d", "event_store=sql"),
+            ],
+        )
+
+        assert result.exit_code != 0
+        assert isinstance(result.exception, ValueError)
+        assert str(result.exception).startswith("Invalid choice")
+        assert str(result.exception).endswith(
+            ": the SQL event store needs a SQLite or PostgreSQL database"
+        )
+        assert not (tmp_path / "shop").exists()
+
+    @pytest.mark.parametrize("database", SQL_EVENT_STORE_DATABASES)
+    def test_sql_shares_the_default_database(self, tmp_path, database):
+        project = _render(tmp_path, f"database={database}", "event_store=sql")
+        domain_toml = (project / "src" / "shop" / "domain.toml").read_text(
+            encoding="utf-8"
+        )
+
+        assert tomllib.loads(domain_toml)["event_store"] == {"provider": "sql"}
+
+    @pytest.mark.parametrize("database", SQL_EVENT_STORE_DATABASES)
+    def test_sql_adds_no_docker_service(self, tmp_path, database):
+        (tmp_path / "plain").mkdir()
+        (tmp_path / "sql").mkdir()
+        plain = _render(tmp_path / "plain", f"database={database}")
+        sql = _render(tmp_path / "sql", f"database={database}", "event_store=sql")
+
+        for name in (
+            "docker-compose.yml",
+            "docker-compose.override.yml",
+            "docker-compose.prod.yml",
+        ):
+            assert (sql / name).read_text(encoding="utf-8") == (plain / name).read_text(
+                encoding="utf-8"
+            ), f"{name} differs with event_store=sql"
