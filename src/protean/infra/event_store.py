@@ -243,6 +243,35 @@ def _written_by(event_stream: deque[RawMessage], as_of: datetime) -> list[RawMes
     return written
 
 
+def _check_written_in_order(
+    part_of: type[BaseAggregate],
+    identifier: str,
+    event_stream: deque[RawMessage],
+    written: list[RawMessage],
+    as_of: datetime,
+) -> None:
+    """Raise when a kept row before the last one in ``written`` is not in ``written``.
+
+    A load at the last written row's version replays every row before it, so
+    a row stamped after ``as_of`` would change the state at ``as_of``.
+
+    Raises:
+        ObjectNotFoundError: A row of ``event_stream`` before the last row of
+            ``written`` was written after ``as_of``.
+    """
+    last_position = written[-1]["position"]
+    written_positions = {row["position"] for row in written}
+    if any(
+        row["position"] < last_position and row["position"] not in written_positions
+        for row in event_stream
+    ):
+        raise ObjectNotFoundError(
+            f"`{part_of.__name__}` object with identifier {identifier} has an "
+            f"event written after {as_of} before position {last_position}, so "
+            "its state at that time cannot be loaded from a pruned stream."
+        )
+
+
 class EventStore:
     """The framework's view of the domain's event-store adapter.
 
@@ -803,7 +832,8 @@ class EventStore:
         Raises:
             ObjectNotFoundError: No event was written on or before ``as_of``.
                 On a pruned stream, also when the event after that one was
-                pruned, or no snapshot covers that version.
+                pruned, a kept event before it was written after ``as_of``,
+                or no snapshot covers that version.
         """
         stream = f"{part_of.meta_.stream_category}-{identifier}"
         event_stream = self._read_stream_fully(stream)
@@ -824,6 +854,9 @@ class EventStore:
             ]
             _check_not_pruned(
                 part_of, stream, deque([last, *following[:1]]), last["position"]
+            )
+            _check_written_in_order(
+                part_of, identifier, event_stream, filtered_messages, as_of
             )
             return self._load_aggregate_at_version(
                 part_of, identifier, last["position"]

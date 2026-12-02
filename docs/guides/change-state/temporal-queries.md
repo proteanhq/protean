@@ -97,7 +97,8 @@ state:
   that holds every position from 0, because a snapshot's creation time does not
   correspond to any particular aggregate state timestamp. On a pruned stream,
   it loads the version of the last kept event written by the given time, as
-  `at_version` does.
+  `at_version` does. When a kept event before that one was written after the
+  given time, the load raises `ObjectNotFoundError`.
 
 A pruned stream is one that
 [`protean eventstore prune`](../../reference/cli/data/eventstore.md#protean-eventstore-prune)

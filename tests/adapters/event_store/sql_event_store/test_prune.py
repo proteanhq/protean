@@ -546,3 +546,26 @@ class TestAsOfLoadsAfterAPrune:
         )
 
         assert (user.name, user._version) == ("name-7", 7)
+
+    def test_a_time_before_a_kept_event_stamped_later_is_not_found(self, domain, clock):
+        start = clock.now()
+        # Position 6 is stamped at hour 10, after position 7 at hour 7.
+        hours = [0, 1, 2, 3, 4, 5, 10, 7, 8, 9]
+        with UnitOfWork():
+            user = User(id="1")
+            user.raise_(Registered(user_id="1", name="name-0"))
+            domain.repository_for(User).add(user)
+        for index in range(1, 10):
+            clock.advance(timedelta(hours=hours[index] - hours[index - 1]))
+            with UnitOfWork():
+                user = domain.repository_for(User).get("1")
+                user.raise_(Renamed(user_id="1", name=f"name-{index}"))
+                domain.repository_for(User).add(user)
+        prune_user_stream(domain, snapshot_version=5)
+
+        with pytest.raises(
+            ObjectNotFoundError, match="event written after .* before position 7"
+        ):
+            domain.event_store.load_aggregate(
+                User, "1", as_of=start + timedelta(hours=7, minutes=30)
+            )
