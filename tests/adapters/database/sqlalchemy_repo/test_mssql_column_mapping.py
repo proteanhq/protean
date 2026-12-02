@@ -16,6 +16,7 @@ from sqlalchemy import Column
 from sqlalchemy import types as sa_types
 from sqlalchemy.dialects import mssql as mssql_dialect
 from sqlalchemy.dialects import mysql as mysql_dialect
+from sqlalchemy.dialects import postgresql as postgresql_dialect
 from sqlalchemy.schema import CreateTable
 
 from protean import Domain
@@ -356,6 +357,12 @@ class TestValueObjectNameInAKeyOnSqlServer:
 
         assert "covers city, which maps" in str(exc.value)
 
+    def test_the_model_checks_the_other_key_columns(self):
+        with pytest.raises(IncorrectUsageError) as exc:
+            mssql_index_names(Place, [Index("window", "city", name="ix_place")])
+
+        assert "covers city, which maps" in str(exc.value)
+
 
 class Doc(BaseAggregate):
     slug: String(max_length=None)
@@ -392,6 +399,7 @@ class Note(BaseAggregate):
     wide: String(max_length=None)
     nwide: String(max_length=None)
     doc: String(max_length=None)
+    tags: String(max_length=None)
 
 
 class NoteModel(BaseDatabaseModel):
@@ -402,6 +410,7 @@ class NoteModel(BaseDatabaseModel):
     wide = Column(sa_types.String("max"))
     nwide = Column(mssql_dialect.NVARCHAR("max"))
     doc = Column(sa_types.JSON())
+    tags = Column(postgresql_dialect.ARRAY(sa_types.Integer))
 
 
 class TestCustomModelKeyColumnsOnSqlServer:
@@ -423,6 +432,11 @@ class TestCustomModelKeyColumnsOnSqlServer:
         message = str(exc.value)
         assert f"covers {field_name}, which maps" in message
         assert "narrow the column in its custom database model" in message
+
+    def test_a_column_sql_server_cannot_compile_is_left_to_create_table(self):
+        index = Index("tags", name="ix_tags")
+
+        assert "ix_tags" in mssql_index_names(Note, [index], model_cls=NoteModel)
 
 
 class Rack(BaseAggregate):
