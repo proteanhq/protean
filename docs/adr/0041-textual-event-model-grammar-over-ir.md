@@ -2,6 +2,8 @@
 
 **Status:** Accepted
 
+> Superseded in part by [ADR-0050](0050-annotation-states-the-type-field-states-the-rules.md): the grammar's `text` and `identifier` types.
+
 **Date:** September 2026
 
 ## Context

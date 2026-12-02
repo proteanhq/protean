@@ -1,6 +1,6 @@
 # ADR-0038: Canonical field-declaration style for mypy-strict domains
 
-**Status:** Accepted
+**Status:** Superseded by [ADR-0050](0050-annotation-states-the-type-field-states-the-rules.md)
 
 **Date:** August 2026
 

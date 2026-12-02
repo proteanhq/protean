@@ -2,6 +2,8 @@
 
 **Status:** Accepted
 
+> Superseded in part by [ADR-0050](0050-annotation-states-the-type-field-states-the-rules.md): the note on the `add_` and `remove_` collection methods.
+
 > Amended October 2026, see
 [Amendment](#amendment-october-2026-hold-back) below.
 

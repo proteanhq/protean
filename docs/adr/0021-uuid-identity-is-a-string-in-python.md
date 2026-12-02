@@ -2,6 +2,8 @@
 
 **Status:** Accepted
 
+> Superseded in part by [ADR-0050](0050-annotation-states-the-type-field-states-the-rules.md): the rule that a UUID identity is a string in Python.
+
 **Date:** July 2026
 
 ## Context
