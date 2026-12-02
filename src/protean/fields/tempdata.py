@@ -44,9 +44,8 @@ class HasOneChanges:
     - ``"DELETED"``: a stored child was removed.
     - ``None``: no change is pending.
 
-    ``old_value`` holds the last stored child that a replace or a delete leaves
-    behind, so the repository can remove its record. It is ``None`` when no stored
-    child was replaced or deleted.
+    ``old_value`` holds the child stored at the last save that the field no longer
+    holds, so the repository can remove its record. Otherwise it is ``None``.
     """
 
     __slots__ = ("change", "old_value")

@@ -430,7 +430,10 @@ class HasOne(Association):
             repo = current_domain.repository_for(self.to_cls)
             obj = repo._dao.find_by(**{key: value})
 
-            setattr(obj, key, value)  # Replaces any existing link on purpose.
+            # Writing to ``__dict__`` skips ``__setattr__``, which would call
+            # ``mark_changed()`` and make a child just loaded with this value look
+            # changed.
+            obj.__dict__[key] = value
 
             return obj
         except exceptions.ObjectNotFoundError:
@@ -576,12 +579,14 @@ class HasMany(Association):
         removed_ids: set[Any] = set()
         for item in items:
             identity = getattr(item, entity_id_name)
+            # A removed child needs no update, or the save would write it again.
+            cache.updated.pop(identity, None)
             if identity in cache.added:
-                # A child added since the last save leaves the record of additions.
-                # Only a stored child needs a delete.
-                del cache.added[identity]
-                if item.state_.is_persisted:
-                    cache.removed[identity] = item
+                # The code deletes the child from ``cache.added``. Only a stored child
+                # needs a delete.
+                added_item = cache.added.pop(identity)
+                if added_item.state_.is_persisted:
+                    cache.removed[identity] = added_item
                 removed_ids.add(identity)
             elif identity in current_value_ids and identity not in cache.removed:
                 cache.removed[identity] = item
@@ -734,18 +739,22 @@ def _identity_or_none(entity: Any) -> Any:
 def _link_has_one_child(field: HasOne, instance: Any, value: Any) -> None:
     id_value = getattr(instance, _id_field_name(instance))
     linked_attribute = field._linked_attribute(instance.__class__)
-    # Each write marks the child changed, so a write of an equal value would make the
-    # save store an unchanged child again.
+    # Each write marks a stored child changed, so a write of an equal value would make
+    # the save store an unchanged child again.
     if (
         hasattr(value, linked_attribute)
         and getattr(value, linked_attribute) != id_value
     ):
         setattr(value, linked_attribute, id_value)  # Replaces any link on purpose.
 
-    # The link from the child to the parent object is temporary.
+    # The link from the child to the parent object is temporary. It changes nothing
+    # the save stores, so a stored child that was unchanged stays unchanged.
     linked_reference = field._linked_reference(type(instance))
     if value.__dict__.get(linked_reference) is not instance:
+        unchanged = value.state_.is_persisted and not value.state_.is_changed
         setattr(value, linked_reference, instance)
+        if unchanged:
+            value.state_.mark_retrieved()
 
 
 def _stored_old_child(cache: HasOneChanges, current_value: Any) -> Any:
@@ -773,17 +782,10 @@ def _record_has_one_change(
     elif stored_old is not None:
         cache.change = "UPDATED"
         cache.old_value = stored_old
-    elif current_value is not None and _identity_or_none(current_value) == value_id:
-        _record_unsaved_child_assigned_back(cache, value)
-    else:
+    elif _identity_or_none(current_value) != value_id:
+        # A child that was never stored and is assigned back skips this branch. It
+        # keeps its pending change, or the save would drop it.
         cache.change = "ADDED"
-
-
-def _record_unsaved_child_assigned_back(cache: HasOneChanges, value: Any) -> None:
-    # A child that was never stored keeps its pending ``ADDED``, or the save would
-    # drop it.
-    if cache.change != "ADDED":
-        cache.change = "UPDATED" if value.state_.is_changed else None
 
 
 def _link_has_many_child(

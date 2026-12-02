@@ -187,6 +187,51 @@ class TestHasManyRemoveEdgeCases:
         assert cache.removed == {post.id: post}
         assert blog.posts == []
 
+    def test_removing_an_added_stored_child_records_it_removed(self, blog_domain):
+        post = BlogPost(content="Hello")
+        Blog(title="First Blog", posts=[post])
+        post.state_.mark_saved()
+        blog = Blog(title="Second Blog")
+        blog.add_posts(post)
+        assert blog._temp_cache["posts"].removed == {}
+
+        blog.remove_posts(post)
+
+        cache = blog._temp_cache["posts"]
+        assert cache.added == {}
+        assert cache.removed == {post.id: post}
+
+    def test_removing_by_an_unsaved_copy_records_the_added_stored_child(
+        self, blog_domain
+    ):
+        post = BlogPost(content="Hello")
+        Blog(title="First Blog", posts=[post])
+        post.state_.mark_saved()
+        blog = Blog(title="Second Blog")
+        blog.add_posts(post)
+
+        blog.remove_posts(BlogPost(id=post.id, content="Copy"))
+
+        cache = blog._temp_cache["posts"]
+        assert cache.added == {}
+        assert cache.removed == {post.id: post}
+        assert cache.removed[post.id] is post
+
+    def test_removing_an_edited_stored_child_drops_its_update(self, blog_domain):
+        post = BlogPost(content="Hello")
+        blog = Blog(title="My Blog", posts=[post])
+        post.state_.mark_saved()
+        blog._temp_cache["posts"].clear()
+        post.content = "Edited"
+        blog.add_posts(post)
+        assert post.id in blog._temp_cache["posts"].updated
+
+        blog.remove_posts(post)
+
+        cache = blog._temp_cache["posts"]
+        assert cache.updated == {}
+        assert cache.removed == {post.id: post}
+
 
 # ---------------------------------------------------------------------------
 # Tests: HasOne.__set__ contract

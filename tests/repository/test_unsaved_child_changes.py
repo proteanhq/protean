@@ -114,9 +114,22 @@ class TestReplacingAStoredHasOneChildTwice:
         post.post_meta = PostMeta(likes=2)
         post.post_meta = first
         post_repo.add(post)
+        # A second save writes any change the first save left pending.
+        post_repo.add(post)
 
         stored = _stored_metas(test_domain, post)
         assert [(meta.id, meta.likes) for meta in stored] == [(first.id, 1)]
+
+    def test_assigning_the_loaded_child_back_records_no_change(
+        self, test_domain, stored_post
+    ):
+        post = test_domain.repository_for(Post).get(stored_post.id)
+        meta = post.post_meta
+
+        post.post_meta = meta
+
+        assert meta.state_.is_changed is False
+        assert post._temp_cache["post_meta"].change is None
 
 
 class TestRemovingAHasManyChildBeforeTheFirstSave:
@@ -140,3 +153,19 @@ class TestRemovingAHasManyChildBeforeTheFirstSave:
 
         stored = _stored_comments(test_domain, post)
         assert [comment.id for comment in stored] == [kept.id]
+
+
+class TestRemovingAnEditedStoredHasManyChild:
+    def test_the_save_deletes_the_comment(self, test_domain):
+        post_repo = test_domain.repository_for(Post)
+        comment = Comment(content="First")
+        post_repo.add(_new_post(comments=[comment]))
+        post = post_repo.get(comment.post_id)
+
+        loaded = post.comments[0]
+        loaded.content = "Edited"
+        post.add_comments(loaded)
+        post.remove_comments(loaded)
+        post_repo.add(post)
+
+        assert _stored_comments(test_domain, post) == []
