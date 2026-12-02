@@ -78,8 +78,11 @@ def drop(
 
 
 def _drop_prompt(domain: "Domain") -> str:
-    """Return the ``db drop`` confirmation, naming the stored events when
-    ``drop_database`` drops the event store's tables."""
+    """Return the ``db drop`` confirmation.
+
+    The confirmation also names the stored events. It does so only when
+    ``drop_database`` drops the event store's tables.
+    """
     store = domain.event_store._adapter
     if (
         store is not None

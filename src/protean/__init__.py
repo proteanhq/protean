@@ -1,3 +1,5 @@
+"""Protean, a framework for domain-driven design, CQRS and event sourcing."""
+
 __version__ = "0.18.0"
 
 from .core.aggregate import apply, atomic_change
