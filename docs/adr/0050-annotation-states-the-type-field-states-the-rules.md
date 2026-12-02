@@ -594,8 +594,10 @@ Order.from_dict(stored, rebuild=True)     # rebuild mode
   changed invariant or validator, on an aggregate, an entity or a projection as
   breaking, and names the field and the data migration it needs. A looser field
   check is safe. The IR records each invariant and validator by a hash of its
-  source code, and a hash shows only that the code changed. So `ir diff` judges
-  every change to an invariant or a validator as breaking.
+  source code, and a hash shows only that the code changed. A validator object
+  built with arguments, such as `MyLimit(5)`, keeps its source when an argument
+  changes, so the IR also records those arguments. `ir diff` judges every change
+  to an invariant, a validator or a validator's arguments as breaking.
 
 A path that skips a check would let invalid data into the domain, even if
 only in memory.
@@ -705,7 +707,8 @@ plugin and gives pyright PEP 681 alone.
   is `"content_nullable": true` beside `content_type`. An Enum field records
   its values as `choices` and the Enum's name. Each invariant and each entry in
   `validators` is recorded by name, with a hash of its source code that a
-  formatting change leaves the same.
+  formatting change leaves the same. A validator object also records the
+  arguments it was built with.
 - `protean ir diff` reports a rename on stored data. It compares `nullable`,
   and it treats a kind change across IR versions that keeps the stored form
   as safe. The IR states that `pattern` matches the whole value.
@@ -844,8 +847,8 @@ under a new IR schema version.
   construction and the first event, so an invariant that reads it at
   construction raises.
 - `mypy --strict` asks for an annotation on a database model's rename column.
-- `protean ir diff` judges every edit to an invariant or a validator as
-  breaking, an edit that loosens it included.
+- `protean ir diff` judges every edit to an invariant, a validator or a
+  validator's arguments as breaking, an edit that loosens it included.
 - A field that needs a looser check than its shared field type needs a shared
   type of its own.
 - A plain alias from another package (`AccountId = str`) gives the IR no name
