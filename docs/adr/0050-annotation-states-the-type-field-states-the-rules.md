@@ -846,9 +846,10 @@ under a new IR schema version.
 
 ## Alternatives Considered
 
-- **Keep ADR-0038's `name: str = String(...)` form.** Rejected: it needs
-  Protean's mypy plugin, pyright cannot load one, and the runtime ignores the
-  annotation.
+- **Keep ADR-0038's `name: str = String(...)` form.** Rejected: with no
+  plugin, pyright accepts a call that leaves out a required field.
+  `mypy --strict` reports every field line as an assignment error. The form
+  also writes the type twice, and the runtime ignores the annotation.
 - **Keep fields optional unless they say `required=True`.** Rejected: PEP 681
   reads whether the caller must pass a field from its default, and a forgotten
   flag makes a field optional with no error.
