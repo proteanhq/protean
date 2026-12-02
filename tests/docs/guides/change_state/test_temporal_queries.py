@@ -1,11 +1,9 @@
-"""Check what docs/guides/change-state/temporal-queries.md says.
+"""The page's example writes an event-sourced ``Order``, ``order-123``.
 
-The page's example writes an event-sourced ``Order``, ``order-123``. The
-first event places it, the events before ``cutoff`` add one item each, and
+The first event places it, the events before ``cutoff`` add one item each, and
 the events after ``cutoff`` add two items each. The page's last example adds
 one more item inside a unit of work and saves it when the unit of work
-commits. Each test
-loads the example fresh, with its own memory event store.
+commits.
 """
 
 import pytest

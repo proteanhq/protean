@@ -1,5 +1,3 @@
-"""The examples on ``docs/reference/server/observability.md`` behave as the page says."""
-
 import re
 import shutil
 from pathlib import Path

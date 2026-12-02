@@ -1,7 +1,6 @@
-"""The examples on ``docs/guides/testing/query-shape-tests.md`` pass under pytest.
+"""The examples run against a SQLite file in a temporary directory.
 
-The examples run against a SQLite file in a temporary directory, so the
-assertions observe a real SQLAlchemy engine instead of the in-memory no-op.
+The assertions then observe a real SQLAlchemy engine instead of the in-memory no-op.
 """
 
 import pytest

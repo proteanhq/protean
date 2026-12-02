@@ -1,11 +1,10 @@
-"""The handler skills' option tables match the options each handler accepts.
+"""Check the handler skills' option tables against the options each handler accepts.
 
-``@domain.command_handler`` and ``@domain.event_handler`` reject an option the
-handler class does not list in ``_default_options``. The command-handler and
-event-handler skills each carry a table of those options with their defaults.
-These tests read each table and compare it with the class, so a new option or a
-changed default fails here until the table catches up. The projector skill's
-table is checked for the same option names.
+``@domain.command_handler`` and ``@domain.event_handler`` reject an option that
+the handler class does not list in ``_default_options``. The command-handler and
+event-handler skills each carry a table of those options with their defaults, so
+a new option or a changed default fails here until the table changes. The
+projector skill's table is checked for its option names.
 """
 
 from __future__ import annotations
@@ -41,10 +40,13 @@ DERIVED = {"stream_category": "derived from part_of"}
 def option_table(text: str) -> dict[str, str]:
     """Return ``{option: default cell}`` from the page's one ``Option`` table.
 
-    The table needs a ``Default`` column. Bold markers and backticks around a
-    cell are removed.
-    A page with more than one such table, or a table that lists an option
-    twice, fails: either would let a wrong row hide behind a right one.
+    The table needs a ``Default`` column. Each cell loses the bold markers and
+    backticks around it.
+
+    Raises:
+        AssertionError: The page has no such table, has more than one, or lists
+            an option twice. With a second table or a second row, the check
+            could read the right one and miss a wrong one.
     """
     lines = text.splitlines()
     tables = []
@@ -79,7 +81,7 @@ def _cells(line: str) -> list[str]:
 
 
 def render_default(name: str, value: Any) -> str:
-    """The text a table's Default cell holds for ``value``."""
+    """Return the text a table's Default cell holds for ``value``."""
     if name in DERIVED and (value is None or isinstance(value, DerivedDefault)):
         return DERIVED[name]
     return repr(value)
@@ -88,7 +90,7 @@ def render_default(name: str, value: Any) -> str:
 def table_problems(
     table: dict[str, str], default_options: list[tuple[str, Any]]
 ) -> list[str]:
-    """Every way ``table`` differs from ``default_options``."""
+    """Return every way ``table`` differs from ``default_options``."""
     expected = {name: render_default(name, value) for name, value in default_options}
     problems = [f"missing option {name}" for name in expected if name not in table]
     problems += [f"unknown option {name}" for name in table if name not in expected]
@@ -116,7 +118,6 @@ def test_option_table_matches_the_handler_class(skill, handler_cls):
 
 
 def _section(text: str, heading: str) -> str:
-    """The text under ``heading`` up to the next heading of the same level."""
     start = text.index(heading + "\n")
     level = heading.split(" ", 1)[0]
     rest = text[start + len(heading) + 1 :]
@@ -142,8 +143,6 @@ def test_command_and_event_handler_options_differ_where_documented():
     assert command_options - event_options == {"timeout"}
     assert event_options - command_options == {"source_stream"}
 
-
-# --- The comparison fails on a table that drifts ----------------------------
 
 OPTIONS = [("part_of", None), ("stream_category", None), ("suppress_checks", ())]
 

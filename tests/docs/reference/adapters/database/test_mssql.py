@@ -1,5 +1,3 @@
-"""Run the examples on ``docs/reference/adapters/database/mssql.md``."""
-
 import pytest
 from sqlalchemy.dialects import mssql
 
@@ -25,7 +23,7 @@ def test_key_column_with_a_length_is_accepted():
 
     assert columns["email"].type.length == 255
     assert columns["email"].unique is True
-    # A column with no length is accepted when it is not a key
+    # A column with no length is accepted when it is not a key.
     assert columns["bio"].type.length is None
 
 

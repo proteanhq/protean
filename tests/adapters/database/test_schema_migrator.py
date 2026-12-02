@@ -1,5 +1,3 @@
-"""Tests for the Alembic-backed schema migrator of the SQLAlchemy providers."""
-
 import configparser
 import contextlib
 import importlib
@@ -94,7 +92,6 @@ def forget_alembic(monkeypatch):
 
 
 def block_alembic(monkeypatch):
-    """Make every ``import alembic`` fail, as on an install without it."""
     forget_alembic(monkeypatch)
     monkeypatch.setattr(sys, "meta_path", [_AlembicNotInstalled(), *sys.meta_path])
 
@@ -375,7 +372,6 @@ UNRELATED_INDEX_STORED = (
 
 
 def change_version_type(connection):
-    """Give ``reporting.archive._version`` a type the model does not declare."""
     connection.execute(
         sqlalchemy.text("ALTER TABLE reporting.archive DROP COLUMN _version")
     )
@@ -385,9 +381,11 @@ def change_version_type(connection):
 
 
 class TestTableInASecondSchema:
-    """A custom model puts its table in ``reporting``, a second database
-    attached to the provider's SQLite database. An unrelated ``archive`` table,
-    which Protean does not own, sits in the default schema."""
+    """A custom model stores its table in ``reporting``, a second attached database.
+
+    The provider's SQLite database attaches ``reporting``. The default schema
+    holds an unrelated ``archive`` table that Protean does not own.
+    """
 
     @pytest.fixture
     def index(self):
@@ -560,8 +558,10 @@ class Note(BaseAggregate):
 
 
 class TestTableCopyInTheDefaultSchema:
-    """An attached ``reporting`` database holds an index with the name of a
-    raw index on the owned ``note`` table in the default schema."""
+    """An index in an attached ``reporting`` database has the name of a raw index.
+
+    The raw index is on the owned ``note`` table in the default schema.
+    """
 
     @pytest.fixture
     def provider(self, tmp_path):

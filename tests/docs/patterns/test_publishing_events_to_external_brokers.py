@@ -1,5 +1,3 @@
-"""Run the examples on ``docs/patterns/publishing-events-to-external-brokers.md``."""
-
 import pytest
 
 from protean import Engine

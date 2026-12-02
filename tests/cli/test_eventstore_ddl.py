@@ -1,5 +1,3 @@
-"""``protean eventstore ddl`` and the event store's tables under ``protean db``."""
-
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
@@ -26,7 +24,6 @@ def _domain(tmp_path: Path, event_store: dict[str, Any], **databases: Any) -> Do
 
 
 def _invoke(domain: Domain, *args: str, input: str | None = None):
-    """Run ``protean <args>`` on ``domain``, then close its adapters."""
     try:
         with patch("protean.cli._helpers.derive_domain", return_value=domain):
             return runner.invoke(app, [*args, "--domain", "x.py"], input=input)
@@ -214,7 +211,6 @@ def test_ddl_on_a_shared_postgresql_store_uses_the_provider_schema(tmp_path):
 
 
 def _modes(tmp_path: Path, backend: str) -> dict[str, dict[str, Any]]:
-    """The ``event_store`` and ``default`` configs of each mode on ``backend``."""
     if backend == "sqlite":
         database = {
             "provider": "sqlite",
@@ -250,7 +246,6 @@ def _store_tables(tmp_path: Path, backend: str, mode: str) -> set[str]:
 
 @pytest.fixture
 def pg_schema(backend):
-    """Create the PostgreSQL schema the configs name, and drop it after."""
     if backend != "postgresql":
         yield
         return

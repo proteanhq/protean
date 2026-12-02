@@ -1,12 +1,8 @@
-"""Parse every DX-pack skill's frontmatter and hold it to Claude Code's rules.
+"""Claude Code reads a skill's YAML frontmatter to decide when to use the skill.
 
-Claude Code reads a skill's YAML frontmatter to decide when the skill fires. If
-the YAML does not parse, Claude Code drops every field and lists the skill as
-"Skill from protean plugin", so the skill never triggers. A description longer
-than 1,024 characters is past Claude Code's hard limit. This test parses the
-frontmatter of every ``skills/*/SKILL.md`` and requires a mapping whose
-``name`` equals the skill's folder name and whose description is at most 1,024
-characters.
+When the YAML does not parse, Claude Code drops every field. It then lists the
+skill as "Skill from protean plugin". Such a skill never triggers. Claude Code's
+hard limit on a description is 1,024 characters.
 """
 
 from __future__ import annotations
@@ -44,10 +40,7 @@ def _frontmatter(text: str) -> str | None:
 
 
 def frontmatter_problems(skills_root: Path) -> list[str]:
-    """Check every ``*/SKILL.md`` under ``skills_root`` and list the problems.
-
-    Each problem names the file relative to ``skills_root``.
-    """
+    """Return the problems in every ``*/SKILL.md`` under ``skills_root``, each naming the file relative to it."""
     problems = []
     for path in sorted(skills_root.glob("*/SKILL.md")):
         label = path.relative_to(skills_root).as_posix()
@@ -92,9 +85,6 @@ def test_skill_discovery_is_not_vacuous():
 def test_every_skill_frontmatter_is_valid():
     problems = frontmatter_problems(SKILLS_ROOT)
     assert problems == [], "skill frontmatter problems:\n" + "\n".join(problems)
-
-
-# --- Negative tests on synthetic skill folders -------------------------------
 
 
 def _write_skill(root: Path, folder: str, frontmatter: str) -> None:

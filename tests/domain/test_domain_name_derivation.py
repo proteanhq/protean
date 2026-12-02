@@ -11,7 +11,6 @@ from tests.shared import change_working_directory_to
 class TestDomainNameDerivation:
     @pytest.fixture(autouse=True)
     def reset_path(self):
-        """Reset sys.path after every test run"""
         original_path = sys.path[:]
         cwd = Path.cwd()
 

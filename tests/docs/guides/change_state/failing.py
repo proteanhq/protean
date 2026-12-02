@@ -6,10 +6,10 @@ class AddFails(Exception):
 
 
 class RepositoryThatFailsAfterAdd:
-    """Stores the aggregate, then raises, as a flush that fails part-way would.
+    """Act as a flush that fails part-way: store the aggregate, then raise.
 
-    Without a Unit of Work around the call, the real ``add()`` commits at once,
-    so the change survives the error. Inside one, the error rolls it back.
+    Without a Unit of Work around the call, the real ``add()`` commits at once.
+    The change then survives the error. Inside one, the error rolls it back.
     """
 
     def __init__(self, repository, fail_on=None):

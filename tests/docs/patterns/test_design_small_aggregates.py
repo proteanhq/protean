@@ -1,5 +1,3 @@
-"""Run the examples on ``docs/patterns/design-small-aggregates.md``."""
-
 import pytest
 
 from protean.exceptions import IncorrectUsageError, ValidationError
@@ -32,9 +30,6 @@ def _no_cross_aggregate_associations(cls):
         if isinstance(field, (HasMany, HasOne)):
             assert field.to_cls.element_type.name == "ENTITY"
             assert field.to_cls.meta_.part_of is cls
-
-
-# Reference by identity, and the command that carries the caller's data
 
 
 def test_order_refers_to_customer_by_identity():
@@ -112,9 +107,6 @@ def test_handler_refuses_customer_with_suspended_credit():
         assert domain.repository_for(example.Order).query.all().total == 0
 
 
-# Option 2: a snapshot value object
-
-
 def test_snapshot_is_a_value_object_and_does_not_follow_later_edits():
     example = load_example("patterns/design-small-aggregates/002.py")
     with _context(example):
@@ -134,9 +126,6 @@ def test_snapshot_is_a_value_object_and_does_not_follow_later_edits():
         assert order.customer.name == "Ada"
 
 
-# The Identifier field
-
-
 @pytest.mark.parametrize(
     "cls_name, references",
     [
@@ -153,9 +142,6 @@ def test_each_aggregate_refers_to_others_by_identifier(cls_name, references):
             assert fields[name] == "identifier"
             assert declared_fields(cls)[name].required is True
         _no_cross_aggregate_associations(cls)
-
-
-# Entities for real composition
 
 
 def test_draft_order_without_items_is_valid_and_items_are_added():
@@ -187,9 +173,6 @@ def test_item_quantity_must_be_at_least_one():
         assert list(order.items) == []
 
 
-# Value objects for embedded data
-
-
 def test_total_and_shipping_address_are_value_objects():
     example = load_example("patterns/design-small-aggregates/005.py")
     with _context(example):
@@ -215,9 +198,6 @@ def test_total_and_shipping_address_are_value_objects():
         with pytest.raises(ValidationError) as exc:
             example.Money(amount=1.0, currency="DOLLARS")
         assert "currency" in exc.value.messages
-
-
-# Domain events across aggregates
 
 
 def _draft_order(example):
@@ -322,9 +302,6 @@ def test_the_loyalty_hand_off_stays_with_the_order():
         )
 
 
-# The two-aggregate rule
-
-
 def _inventory(example):
     inventory_repo = example.domain.repository_for(example.Inventory)
     inventory_repo.add(example.Inventory(product_id="p1", available=10))
@@ -392,9 +369,6 @@ def test_each_handler_touches_only_its_own_aggregate():
         )
         assert example.InventoryCommandHandler.meta_.part_of is example.Inventory
         assert "EVENT_HANDLER_FOREIGN_EVENT" not in _check_codes(example)
-
-
-# The worked example
 
 
 @pytest.mark.parametrize(
@@ -478,7 +452,7 @@ def test_completing_tasks_updates_project_progress():
             "RecalculateProgress",
         ]
 
-        # Recounting again for the same project gives the same progress
+        # Recounting again for the same project gives the same progress.
         domain.process(example.RecalculateProgress(project_id=project.project_id))
         assert (
             domain.repository_for(example.Project).get(project.project_id).progress
@@ -509,9 +483,6 @@ def test_progress_is_unchanged_for_a_project_with_no_tasks():
         project = example.Project(name="Empty", progress=10.0)
         project.update_progress(0, 0)
         assert project.progress == 10.0
-
-
-# Mistake 2: the correct form
 
 
 def test_correct_order_holds_only_a_customer_identifier():

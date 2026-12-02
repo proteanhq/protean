@@ -1,5 +1,3 @@
-"""Run the examples on ``docs/patterns/model-reference-data.md``."""
-
 import pytest
 
 from protean.exceptions import ObjectNotFoundError, ValidationError

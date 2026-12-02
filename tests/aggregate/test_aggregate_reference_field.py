@@ -61,7 +61,6 @@ class TestReferenceFieldAssociation:
         assert "account" not in author.__dict__
         assert author.account_email is None
 
-        # Explicitly assign value to reference field
         author.account = account
         test_domain.repository_for(Author)._dao.save(author)
 

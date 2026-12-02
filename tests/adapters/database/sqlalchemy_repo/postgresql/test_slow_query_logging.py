@@ -1,10 +1,7 @@
-"""PostgreSQL smoke test for SQL query latency logging.
+"""Smoke-test slow-query logging on PostgreSQL.
 
-Verifies that the ``before_cursor_execute`` / ``after_cursor_execute``
-event listeners attach to the PostgreSQL engine and emit slow-query
-WARNING records like the SQLite path. The exhaustive behaviour (DEBUG
-logging, truncation, correlation) is covered by the SQLite tests in
-``sqlite/test_slow_query_logging.py``.
+``sqlite/test_slow_query_logging.py`` covers DEBUG logging, truncation and
+correlation in full.
 """
 
 from __future__ import annotations

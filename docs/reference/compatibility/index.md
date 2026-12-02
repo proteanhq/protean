@@ -171,7 +171,8 @@ An event-sourced aggregate's authoritative state is a stream of events, rebuilt
 by reading that stream and applying the events in it. Protean may store a
 snapshot of serialized aggregate state alongside the stream. The snapshot is a
 rebuildable cache: when a snapshot no longer constructs, Protean discards it
-and replays the stream instead. So the checker reports the changes that stop
+and replays the stream instead. On a stream that `protean eventstore prune`
+has trimmed, that replay raises `ObjectNotFoundError`. So the checker reports the changes that stop
 Protean from rebuilding the aggregate from its stream, even when the
 aggregate's fields stay the same.
 

@@ -1,5 +1,3 @@
-"""Each built-in broker names its technology in ``broker_type``."""
-
 import pytest
 
 from protean.adapters.broker.inline import InlineBroker

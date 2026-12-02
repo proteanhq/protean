@@ -1,5 +1,3 @@
-"""Tests for read_blocking_streams across every configured broker."""
-
 from uuid import uuid4
 
 import pytest

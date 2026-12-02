@@ -75,7 +75,6 @@ def store(make_store, config) -> SqlEventStore:
 
 
 def shared_database(backend: str, tmp_path: Path) -> dict[str, Any]:
-    """The ``default`` database a shared store uses, on ``backend``."""
     if backend == "sqlite":
         return {
             "provider": "sqlite",
@@ -163,8 +162,9 @@ def make_shared_domain(backend: str, tmp_path: Path) -> Iterator[Callable[..., D
     """Build a domain whose sql event store shares ``default`` on ``backend``.
 
     ``register`` receives the domain before ``init()``. Other keyword arguments
-    go into the domain's config, and a table updates the table already there. The domain's context stays active until the
-    test ends, and the tables of the provider and the store exist.
+    go into the domain's config, and a table updates the table already there.
+    The domain's context stays active until the test ends, and the tables of
+    the provider and the store exist.
     """
     domains: list[Domain] = []
     contexts: list[Any] = []

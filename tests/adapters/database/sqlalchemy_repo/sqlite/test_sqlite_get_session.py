@@ -1,6 +1,3 @@
-"""``SADatabase.get_session()`` returns the scoped session with a transaction
-open, and a second call inside that transaction keeps it."""
-
 import pytest
 
 from tests.shared import provider_adapter

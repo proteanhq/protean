@@ -1,6 +1,7 @@
-"""The inline broker keys a consumer group by ``{stream}:{group}``. A stream
-name can itself hold colons (``test::order``, a partition stream), so the
-broker splits the key at its last colon."""
+"""The inline broker splits a ``{stream}:{group}`` key at its last colon.
+
+A stream name can hold colons itself, as the partition stream ``test::order`` does.
+"""
 
 import pytest
 
@@ -11,7 +12,6 @@ DLQ_STREAM = f"{STREAM}:dlq"
 
 @pytest.fixture
 def dead_lettered(broker):
-    """Publish one message to ``STREAM`` and send it straight to the DLQ."""
     broker._adapter._max_retries = 0
     identifier = broker.publish(STREAM, {"foo": "bar"})
     assert broker.get_next(STREAM, GROUP) is not None

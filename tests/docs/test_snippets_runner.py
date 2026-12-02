@@ -1,9 +1,6 @@
-"""Check the snippet runner and include expander on synthetic pages.
-
-``tests/docs/test_doc_pages_run.py`` runs the real documentation pages through
-``tests/support/snippets.py``. These tests write small pages and included files
-under ``tmp_path`` and run them through the same code.
-"""
+# tests/docs/test_doc_pages_run.py runs the real documentation pages through
+# tests/support/snippets.py. These tests run small pages under tmp_path through
+# the same code.
 
 from __future__ import annotations
 
@@ -71,9 +68,6 @@ def _run(
         timeout=timeout,
         expand=include_expander(bases),
     )
-
-
-# --- Finding blocks ----------------------------------------------------------
 
 
 def test_py_and_attributed_fences_are_found_and_other_languages_are_not():
@@ -196,9 +190,6 @@ def test_blocks_under_a_tab_and_an_admonition_are_dedented():
     ]
 
 
-# --- Includes ----------------------------------------------------------------
-
-
 def test_a_named_section_includes_its_lines_without_markers(bases):
     assert read_include("shop.py:model", bases) == (
         "@domain.aggregate\nclass Order:\n    name = String()"
@@ -212,7 +203,7 @@ def test_a_whole_file_include_drops_the_section_markers(bases):
 
 
 def test_a_line_range_counts_from_one_and_drops_the_section_markers(bases):
-    # Lines 5 to 8: the field, the end and start markers, and VALUE.
+    # Lines 5 to 8 hold the field, the end and start markers, and VALUE.
     assert read_include("shop.py:5:8", bases) == "    name = String()\nVALUE = 2"
 
 
@@ -364,9 +355,6 @@ def test_the_fragment_marker_comes_from_the_page_not_the_include(bases):
     assert marked == Block(line=2, source="# fragment\nEXTRA = 1\n", fragment=True)
 
 
-# --- The parse check ---------------------------------------------------------
-
-
 def test_a_repl_transcript_in_a_python_fence_is_a_problem(tmp_path, bases):
     page = _write(tmp_path, "Text.\n```python\n>>> x = 1\n```\n")
     assert parse_problems(page, "page.md", include_expander(bases)) == [
@@ -393,9 +381,6 @@ def test_a_broken_include_is_a_parse_problem_naming_the_page(tmp_path, bases):
     assert parse_problems(page, "page.md", include_expander(bases)) == [
         "page.md: line 3: include 'shop.py:nope': no section 'nope' in shop.py"
     ]
-
-
-# --- Running pages -----------------------------------------------------------
 
 
 def test_a_page_runs_includes_and_inline_blocks_in_one_namespace(tmp_path, bases):
@@ -619,11 +604,11 @@ def test_a_page_left_open_is_rolled_back_and_torn_down_before_the_next_page(
     ]
 
 
-# What closing a page has to decide over: whether the page's own blocks
-# passed, raised or timed out, what the page left open, and how closing it
-# behaves. Every cell must give the page one result and leave nothing open for
-# the next page. The limit leaves room for a page's setup on a busy CI runner,
-# where the child shares the CPUs with every other test worker.
+# The closing tests combine three inputs. These are the result of the page's
+# own blocks (passed, raised or timed out), what the page left open, and how
+# closing behaves. Every combination must give the page one result and leave nothing
+# open for the next page. On a busy CI runner the child shares the CPUs with
+# every other test worker, so the limit allows extra time for a page's setup.
 CLOSE_TIMEOUT = 2.0
 
 LEFT_OPEN = {
@@ -647,8 +632,8 @@ LEFT_OPEN["both"] = (
     "domain.domain_context().push()\n"
 )
 
-# How closing behaves: the body of ``close``, the page's failure when its
-# blocks pass, and whether that failure replaces a block's failure.
+# Each entry gives the body of ``close``, the page's failure when its blocks
+# pass, and whether that failure replaces a block's failure.
 CLOSING = {
     "closes": ("pass", None, False),
     "raises": (

@@ -1,9 +1,3 @@
-"""The SQLAlchemy provider's public ``metadata`` property.
-
-It holds the table of every element the provider owns, builds that list on read
-without touching the database, and puts the tables back after a drop.
-"""
-
 import pytest
 from sqlalchemy import MetaData, inspect
 
@@ -124,8 +118,6 @@ class TestMetadataContents:
             assert provider._metadata.tables == {}
 
             assert _table_names(provider.metadata) == ELEMENT_TABLES
-            # Kept on one line, so this check differs from the line it replaced
-            # only in how it reaches the provider.
             # fmt: off
             assert _table_names(provider_adapter(domain, "other").metadata) == {"invoice"}
             # fmt: on
@@ -228,7 +220,8 @@ class TestMetadataAfterDrop:
             domain.setup_database()
             domain.drop_database()
 
-            # The order the ``db`` fixture teardown uses: no read in between.
+            # The ``db`` fixture teardown drops and then clears, with no read in
+            # between.
             provider.clear()
 
     def test_data_reset_after_drop_read_and_setup_raises_nothing(self):

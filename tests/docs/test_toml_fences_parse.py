@@ -1,10 +1,4 @@
-"""Every inline TOML block on a docs page parses.
-
-A TOML block is inline when its body is anything other than one ``--8<--``
-include line. Each inline block on a page under ``docs/`` must parse with
-``tomllib``, unless its first line is ``# fragment``. The included files are
-checked by the tests that load them.
-"""
+"""The tests that load an included TOML file check it, so this test skips includes."""
 
 from __future__ import annotations
 

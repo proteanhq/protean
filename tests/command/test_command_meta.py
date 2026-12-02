@@ -151,14 +151,12 @@ def test_aggregate_cluster_of_event(test_domain):
 
 
 class TestDeprecatedCommandOptions:
-    """`published` is an event-only option that commands silently absorbed with
-    no effect. It is deprecated (warn in 0.17, removed in 0.19.0) and dropped so it
-    no longer appears on a command's ``meta_``."""
-
     @staticmethod
     def _deprecation_messages(record):
-        """Messages of the ``RemovedInProtean019Warning`` warnings only, so an
-        unrelated warning firing first must not shift which one we inspect."""
+        """Return the messages of the ``RemovedInProtean019Warning`` warnings only.
+
+        A test then reads the right message even when an unrelated warning fires first.
+        """
         return [
             str(w.message)
             for w in record
@@ -229,9 +227,9 @@ class TestDeprecatedCommandOptions:
             test_domain.register(Suspend, part_of=User, published=True)
 
     def test_falsy_deprecated_option_still_warns(self, test_domain):
-        # The interception keys on *presence* (``opt in opts``), not truthiness:
-        # ``published=False`` is still a category error worth warning about, and a
-        # refactor to ``if opts.get(opt)`` would silently stop warning on it.
+        # Registration warns when the option is present (``opt in opts``), whatever
+        # its value. A refactor to ``if opts.get(opt)`` would drop the warning for
+        # ``published=False``.
         class Archive(BaseCommand):
             user_id: Identifier(identifier=True)
 
@@ -249,18 +247,15 @@ class TestDeprecatedCommandOptions:
         with pytest.warns(RemovedInProtean019Warning):
             test_domain.register(Rename, part_of=User, published=True)
 
-        # The option is dropped entirely — it does not linger on the command's
-        # meta_, and registration otherwise succeeds.
         assert getattr(Rename.meta_, "published", None) is None
         assert Rename.meta_.part_of == User
 
     def test_command_with_dropped_options_survives_message_conversion(
         self, test_domain
     ):
-        # ``Message.from_domain_object`` reads ``meta_.is_fact_event`` (guarded by
-        # a ``kind == EVENT`` short-circuit). Drive a real command declared with a
-        # dropped option through the full round-trip in-core to prove the command
-        # survives message conversion after ``published`` is stripped.
+        # ``Message.from_domain_object`` reads ``meta_.is_fact_event`` only when
+        # ``kind == EVENT``. This round trip converts a command to a message after
+        # Protean strips ``published``.
         from protean.utils.eventing import Message
 
         class Cancel(BaseCommand):
@@ -281,9 +276,9 @@ class TestDeprecatedCommandOptions:
         assert restored.user_id == identifier
 
     def test_protean_check_flags_deprecated_option(self, test_domain):
-        # Acceptance criterion: ``protean check`` reports the usage. The runtime
-        # warning is transient, so ``command_factory`` records the dropped options
-        # for the IR builder to surface as a ``DEPRECATED_OPTION`` diagnostic.
+        # The runtime warning fires only at registration, so ``command_factory``
+        # records the dropped options. The IR builder reports them as a
+        # ``DEPRECATED_OPTION`` diagnostic, which ``protean check`` shows.
         from protean.ir.builder import IRBuilder
 
         class Freeze(BaseCommand):
@@ -313,14 +308,11 @@ class TestDeprecatedCommandOptions:
             class Activate(BaseCommand):
                 user_id: Identifier(identifier=True)
 
-            # Only valid options — must not warn.
             test_domain.register(Activate, part_of=User)
 
         assert getattr(Activate.meta_, "published", None) is None
 
     def test_clean_command_emits_no_check_diagnostic(self, test_domain):
-        # Negative guard for the check diagnostic: a command declared with only
-        # valid options must not produce a ``DEPRECATED_OPTION`` finding.
         from protean.ir.builder import IRBuilder
 
         class Enable(BaseCommand):
@@ -334,10 +326,10 @@ class TestDeprecatedCommandOptions:
         assert not any(d["code"] == "DEPRECATED_OPTION" for d in ir["diagnostics"])
 
     def test_deprecated_options_marker_is_cleared_on_re_registration(self, test_domain):
-        # A class that already subclasses ``BaseCommand`` is mutated in place by
-        # ``derive_element_class`` rather than rebuilt, so ``command_factory``
-        # must not leave a stale ``_deprecated_options`` behind from an earlier
-        # call: a later registration without deprecated options must clear it.
+        # ``derive_element_class`` changes a ``BaseCommand`` subclass in place.
+        # ``command_factory`` sets ``_deprecated_options`` on the first
+        # registration. It must clear ``_deprecated_options`` on a later registration
+        # without deprecated options.
         class Suspend(BaseCommand):
             user_id: Identifier(identifier=True)
 
@@ -354,8 +346,6 @@ class TestDeprecatedCommandOptions:
         assert Suspend._deprecated_options == ()
 
     def test_events_are_unaffected_by_command_deprecation(self, test_domain):
-        """The deprecation is command-only: events keep ``published`` live, and
-        registering an event with it emits no Protean deprecation warning."""
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
 
@@ -365,5 +355,4 @@ class TestDeprecatedCommandOptions:
             test_domain.register(OrderPlaced, part_of=User, published=True)
 
         assert not any(isinstance(w.message, ProteanDeprecationWarning) for w in caught)
-        # Events still honour the ``published`` option.
         assert OrderPlaced.meta_.published is True

@@ -1,19 +1,14 @@
-"""Check the examples on docs/community/contributing/testing.md.
+"""``001.py`` runs with the real ``test_domain`` fixture from ``tests/conftest.py``.
 
-``001.py`` is a test that uses the ``test_domain`` fixture from
-``tests/conftest.py``. The page says that fixture gives each test a fresh
-domain named ``Test`` with test configuration, so the example test is called
-here with the real fixture. ``002.py`` holds the ``place_order`` section the
-page uses to show how a page includes code from ``docs_src``.
+The page says that fixture gives each test a fresh domain named ``Test`` with
+test configuration. ``002.py`` holds the ``place_order`` section. The page
+includes it to show how a page takes code from ``docs_src``.
 
-``003.py`` to ``009.py`` are the good examples in "Writing tests that last",
-one file per rule that shows a runnable test. Each is a pytest module, so
-each runs in a child pytest process with ``run_example_tests``, which collects
-and runs its tests the way pytest does for a contributor.
-The exact ``passed`` count catches an example whose tests stop being collected.
-
-The last tests read the page itself. They check the section's place and
-headings, and the two other places on the page that link to its rules.
+``003.py`` to ``009.py`` hold the good examples in "Writing tests that last",
+one file for each rule that has one. The bad examples stay inline on the page. Each is a pytest module, so
+``run_example_tests`` runs it in a child pytest process. That process collects
+and runs its tests the way pytest does for a contributor. The exact ``passed``
+count catches an example whose tests stop being collected.
 """
 
 import pytest

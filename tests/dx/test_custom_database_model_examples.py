@@ -1,28 +1,25 @@
 """The custom-database-model configuration the aggregate and projection skills teach.
 
-``test_examples.py`` only runs the pack's ``assets/*.py``, and this configuration
-cannot live there: every shipped asset imports core only, while a custom database
-model needs SQLAlchemy, which sits behind the ``sqlite``/``postgresql`` extras and
-is absent from a plain ``pip install protean``. So the guard lives here, where
-SQLAlchemy is a dev dependency.
+``test_examples.py`` runs only the pack's ``assets/*.py``. Every shipped asset
+imports core only. A custom database model needs SQLAlchemy. SQLAlchemy comes
+with the ``sqlite`` and ``postgresql`` extras, and a plain
+``pip install protean`` leaves it out. SQLAlchemy is a dev dependency, so these
+tests can run the configuration.
 
-The snippets are executed, not matched. Each test pulls the fenced ``python``
-block straight out of the reference page and runs it, so a page whose code stops
-being valid Python, names a column no field backs, or drifts back to the
-rejected ``database_model=`` element option fails here. A copy of the snippet
-kept in this file would pass while the shipped page rotted, which is the whole
-failure this guards.
+Each test runs the fenced ``python`` block from the reference page. A page fails
+here in three cases: its code is not valid Python, it names a column that no
+field backs, or it uses the rejected ``database_model=`` element option. A copy
+of the snippet kept in
+this file would still pass after the page broke.
 
-The page is a fragment, not a module: it assumes a ``domain`` and the field types
-are already in scope, the way the rest of the page does. The namespace below
-supplies exactly those, and nothing the snippet is meant to show for itself. Its
-own imports, decorators and columns all have to work.
+The page is a fragment: it assumes a ``domain`` and the field types are in
+scope, as the rest of the page does. The namespace below supplies only those
+names. The snippet's own imports, decorators and
+columns all have to work.
 
-Two tests pin framework behaviour rather than page text: an element decorator
-really does reject a ``database_model=`` option, and a column with no matching
-field really is rejected. The pages tell readers to use
-``@domain.database_model`` and to back every column with a field, and these two
-tests pin the framework behaviour behind that instruction.
+Two tests check the framework behaviour behind the pages' instructions. An
+element decorator rejects a ``database_model=`` option, and a column with no
+matching field is rejected.
 """
 
 import re
@@ -48,13 +45,11 @@ AGGREGATE_PAGE = "aggregate/references/configuration.md"
 ENTITY_PAGE = "entity/references/configuration.md"
 PROJECTION_PAGE = "projection/references/configuration-options.md"
 
-# The elements that reject a `database_model` option. A page that passes one
-# teaches code that fails at registration.
+# These element decorators reject a `database_model` option at registration.
 #
-# `database_model=` has to be matched anywhere in the call, not just right after
-# the paren: on the entity page it sat behind `part_of=`, so a check anchored to
-# the opening paren walked straight past the one real instance in the pack.
-# `[^)]*` spans newlines, so a decorator broken over several lines is covered.
+# The pattern matches `database_model=` anywhere in the call, because another
+# option such as `part_of=` can come first. `[^)]*` spans newlines, so a
+# decorator broken over several lines matches too.
 REJECTED_CALL = re.compile(
     r"@domain\.(?:aggregate|entity|projection)\([^)]*\bdatabase_model\s*="
 )
@@ -73,9 +68,8 @@ if not PACK_ROOT.is_dir():
 def _snippet(page: str, heading: str) -> str:
     """Return the first fenced ``python`` block under ``heading`` on ``page``.
 
-    Anchoring on the heading rather than on an index keeps the extraction honest
-    when a page gains or loses an unrelated example: a renamed or deleted section
-    fails loudly here instead of silently running some other snippet.
+    The lookup goes by heading, so a page that gains or loses another example
+    still yields the same block. A renamed or deleted section fails here.
     """
     text = (REFERENCES / page).read_text()
 
@@ -97,10 +91,10 @@ def _python_blocks(page: str) -> list[str]:
 
 
 def _sqlite_domain() -> Domain:
-    """A domain on the SQLAlchemy SQLite provider.
+    """Return a domain on the SQLAlchemy SQLite provider.
 
-    A custom model is provider-specific, so the memory provider the other
-    examples run on cannot exercise this at all.
+    A custom model is provider-specific, so the memory provider that the other
+    examples use cannot run it.
     """
     domain = Domain(name="CustomModel")
     domain.config["databases"]["default"] = {
@@ -162,7 +156,7 @@ class TestAggregateCustomDatabaseModel:
         assert "database_model" in str(exc.value)
 
     def test_a_column_with_no_matching_field_is_rejected(self):
-        # The page states this as the constraint that keeps a custom model honest.
+        # ``AGGREGATE_PAGE`` states this rule for every custom model.
         domain = _sqlite_domain()
 
         @domain.aggregate
@@ -196,8 +190,8 @@ class TestEntityCustomDatabaseModel:
             "the page's example no longer registers a custom database model"
         )
 
-        # The snippet's entity says `part_of="Order"`, so the aggregate it hangs
-        # off has to exist for the string to resolve at init.
+        # The snippet's entity says `part_of="Order"`, so an Order aggregate has
+        # to exist for the string to resolve at init.
         line_item = namespace["LineItem"]
 
         @domain.aggregate
@@ -246,17 +240,11 @@ class TestProjectionCustomDatabaseModel:
             assert "product_id" in model.__table__.c
 
 
+# The snippet tests above cover only the three sections that teach a custom
+# model. A `database_model=` element option fails at registration, so the tests
+# below read every markdown page in the pack. The option has appeared in a
+# projection option table and in an entity page's example.
 class TestNoPageTeachesTheRejectedOption:
-    """The pack-wide sweep, not a per-page check.
-
-    Executing the three snippets above only covers the sections that teach this
-    on purpose. The rejected form fails at registration, so anywhere else it
-    appears it teaches code that does not run. It has turned up twice in two
-    places the section-level check could not see: a projection option table
-    advertising `database_model` as supported, and an entity page whose whole
-    example used it. So this walks every markdown page in the pack.
-    """
-
     def test_no_code_block_passes_the_model_to_an_element_decorator(self):
         offenders = []
         for page in sorted(REFERENCES.rglob("*.md")):
@@ -287,10 +275,9 @@ class TestNoPageTeachesTheRejectedOption:
         )
 
     def test_no_prose_names_a_database_model_option(self):
-        # The code-block check cannot see prose. A skill page once said the
-        # option existed and was ignored, which stopped being true when the
-        # element decorators began rejecting it. `@domain.database_model` is
-        # the decorator and stays allowed.
+        # The code-block check reads only code blocks. A skill page has stated in
+        # prose that the option exists. `@domain.database_model` is the decorator
+        # and stays allowed.
         offenders = [
             f"{page.relative_to(PACK_ROOT).as_posix()}: {line.strip()}"
             for page in sorted(PACK_ROOT.rglob("*.md"))

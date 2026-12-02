@@ -1,5 +1,3 @@
-"""The newest row of a stream, of a category and of the whole store."""
-
 import pytest
 
 from protean.port.event_store import EventStoreCapabilities

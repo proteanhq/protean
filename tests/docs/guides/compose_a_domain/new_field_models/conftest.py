@@ -1,8 +1,7 @@
-"""Keep the main suite from collecting these files.
+"""The files here import and run only inside a project's ``domain.py``.
 
-Each file here is a model that a test in the parent folder appends to a
-project's ``domain.py``, after the header that binds ``domain``. It imports and
-runs only there.
+A test in the parent folder appends each model to that file, after the header
+that binds ``domain``.
 """
 
 collect_ignore_glob = ["*.py"]

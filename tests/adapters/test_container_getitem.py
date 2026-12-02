@@ -1,8 +1,6 @@
-"""Coverage for the Databases/Caches container ``__getitem__`` contract.
+"""``Databases`` and ``Caches`` follow the ``MutableMapping`` contract.
 
-Both containers must raise ``KeyError`` (not return ``None``) for a missing or
-uninitialised key, per the ``MutableMapping`` contract — the typing pass fixed
-these to raise, so callers relying on ``.get()`` semantics stay correct.
+The contract requires ``KeyError`` for a missing or uninitialised key.
 """
 
 import pytest

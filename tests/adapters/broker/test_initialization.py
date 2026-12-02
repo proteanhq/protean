@@ -35,23 +35,23 @@ class TestBrokerInitialization:
     def test_that_brokers_are_not_initialized_again_before_get_op_if_initialized_already(
         self, mocker, test_domain
     ):
-        # Initialize brokers
+        # Calling len() initializes the brokers.
         len(test_domain.brokers)
 
         spy = mocker.spy(test_domain.brokers, "_initialize")
-        test_domain.brokers["default"]  # # Calls `__getitem__`, Should not reinitialize
+        test_domain.brokers["default"]
         assert spy.call_count == 0
 
     def test_that_brokers_are_not_initialized_again_before_set_if_initialized_already(
         self, mocker, test_domain
     ):
-        # Initialize brokers
+        # Calling len() initializes the brokers.
         len(test_domain.brokers)
 
         dup_broker = Broker(InlineBroker("duplicate broker", test_domain, {}))
 
         spy = mocker.spy(test_domain.brokers, "_initialize")
-        test_domain.brokers["dup"] = dup_broker  # Should not reinitialize
+        test_domain.brokers["dup"] = dup_broker
         assert spy.call_count == 0
 
     def test_that_brokers_are_not_initialized_again_before_del_if_initialized_already(
@@ -116,12 +116,11 @@ class TestBrokerInitialization:
 
 
 class TestNonDestructiveReinitialization:
-    """Re-running ``domain.init()`` must not tear down live brokers.
+    """Re-running ``domain.init()`` keeps live brokers open.
 
-    Regression tests for #1213: a process that both runs the Engine and
-    re-initializes the domain (e.g. a scheduler cron tick) would otherwise
-    close the broker the Engine is actively consuming through, permanently
-    halting consumption.
+    The Engine and a scheduler cron tick can run in one process. The cron tick
+    re-initialized the domain and closed the broker that the Engine consumed
+    from. Consumption then stopped until the process restarted (#1213).
     """
 
     def test_reinit_reuses_broker_instance_when_config_unchanged(self, test_domain):
@@ -134,7 +133,6 @@ class TestNonDestructiveReinitialization:
     def test_reinit_via_domain_init_reuses_broker_instance(self, test_domain):
         original = test_domain.brokers["default"]
 
-        # The full public path that a scheduler cron job would exercise.
         test_domain.init(traverse=False)
 
         assert test_domain.brokers["default"] is original
@@ -148,16 +146,14 @@ class TestNonDestructiveReinitialization:
         assert spy.call_count == 0
 
     def test_reused_broker_keeps_working_after_reinit(self, test_domain):
-        """A reference captured before re-init (as the Engine holds) still works."""
+        # The Engine holds a reference captured before re-init, like this one.
         broker = test_domain.brokers["default"]
 
         identifier = broker.publish("test_stream", {"foo": "bar"})
         assert identifier is not None
 
-        # Domain re-initialized while the reference is held.
         test_domain.init(traverse=False)
 
-        # The captured reference is still the live broker and still functions.
         assert test_domain.brokers["default"] is broker
         message = broker.get_next("test_stream", "test_group")
         assert message is not None
@@ -167,14 +163,12 @@ class TestNonDestructiveReinitialization:
         original = test_domain.brokers["default"]
         spy = mocker.spy(original, "_close")
 
-        # Replace with a differently-configured (but valid) broker config.
         test_domain.config["brokers"]["default"] = {
             "provider": "inline",
             "max_retries": 99,
         }
         test_domain.brokers._initialize()
 
-        # A fresh instance replaced the old one, and the old one was closed.
         assert test_domain.brokers["default"] is not original
         assert spy.call_count == 1
 
@@ -185,7 +179,7 @@ class TestNonDestructiveReinitialization:
         test_domain.brokers["secondary"] = secondary
         spy = mocker.spy(secondary, "_close")
 
-        # "secondary" is not in configured brokers, so re-init should drop it.
+        # The config has no "secondary" broker, so re-init drops it.
         test_domain.brokers._initialize()
 
         assert "secondary" not in test_domain.brokers
@@ -205,7 +199,6 @@ class TestNonDestructiveReinitialization:
         assert "secondary" not in test_domain.brokers
 
     def test_reinit_survives_a_broker_that_raises_on_close(self, mocker, test_domain):
-        """A failing _close() on a dropped broker is logged, not propagated."""
         default = test_domain.brokers["default"]
         secondary = Broker(
             InlineBroker("secondary", test_domain, {"provider": "inline"})
@@ -214,7 +207,6 @@ class TestNonDestructiveReinitialization:
         mocker.patch.object(secondary, "_close", side_effect=RuntimeError("boom"))
         log_spy = mocker.spy(broker_module.logger, "exception")
 
-        # Dropping "secondary" triggers its failing _close(); re-init must not raise.
         test_domain.brokers._initialize()
 
         assert test_domain.brokers["default"] is default
@@ -226,7 +218,7 @@ class TestNonDestructiveReinitialization:
     ):
         failing = Broker(InlineBroker("failing", test_domain, {"provider": "inline"}))
         healthy = Broker(InlineBroker("healthy", test_domain, {"provider": "inline"}))
-        # "failing" is added first, so its _close() runs before "healthy"'s.
+        # The test adds "failing" first, so its _close() runs first.
         test_domain.brokers["failing"] = failing
         test_domain.brokers["healthy"] = healthy
         mocker.patch.object(failing, "_close", side_effect=RuntimeError("boom"))
@@ -241,11 +233,10 @@ class TestNonDestructiveReinitialization:
     def test_reinit_rolls_back_newly_created_brokers_on_failure(
         self, mocker, test_domain
     ):
-        """A construction failure closes brokers already built this pass."""
         original_default = test_domain.brokers["default"]
 
-        # Two new brokers get built (default config changed + a new "secondary").
-        # Make the *second* construction fail, after the first has been created.
+        # Re-init builds two new brokers: the changed default and a new "secondary".
+        # The second construction fails after the first succeeds.
         test_domain.config["brokers"]["default"] = {
             "provider": "inline",
             "max_retries": 3,
@@ -259,8 +250,8 @@ class TestNonDestructiveReinitialization:
             if name == "secondary":
                 raise RuntimeError("cannot connect")
             broker = real_ctor(name, domain, config)
-            # A rollback-close that itself fails must not mask the original
-            # construction error, and must be logged rather than propagated.
+            # The rollback close fails too. The original construction error must
+            # still propagate. The close failure must go to the log.
             mocker.patch.object(
                 broker, "close", side_effect=RuntimeError("close failed")
             )
@@ -275,12 +266,10 @@ class TestNonDestructiveReinitialization:
         with pytest.raises(RuntimeError, match="cannot connect"):
             test_domain.brokers._initialize()
 
-        # The one broker constructed this pass was rolled back (its close was
-        # attempted); its failure was logged, and the original error propagated.
         assert len(built) == 1
         assert log_spy.call_count == 1
-        # The exception propagated before the broker map was swapped, so the
-        # pre-existing live broker is still in place and untouched.
+        # ``_initialize`` raises before it swaps the broker map. The old default
+        # broker therefore stays in place.
         assert test_domain.brokers["default"] is original_default
 
 

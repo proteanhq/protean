@@ -1,8 +1,6 @@
-"""A write with a stale expected version raises and writes nothing.
+"""A pooled adapter, such as Message DB, gives each threaded write its own connection.
 
-The concurrent tests write from threads. Each write on an adapter with a
-connection pool, such as Message DB, takes its own pooled connection, so the
-writers race on separate connections.
+The concurrent writers therefore race on separate connections.
 """
 
 import sys
@@ -99,8 +97,6 @@ def test_two_writers_with_the_same_version_commit_exactly_one_row(adapter, test_
 
 
 class _Outcome:
-    """The results of the fifty writers, shared across their threads."""
-
     def __init__(self) -> None:
         self.lock = threading.Lock()
         self.successes: list[int] = []
@@ -113,9 +109,9 @@ def _write_at_the_last_version(
 ) -> None:
     last = adapter.get_last_stream_message(stream)
     version = last["position"] if last is not None else -1
-    # Every thread reads before any thread writes, so all fifty write with
-    # the same version. Without the barrier, a fast runner can finish each
-    # read and write before switching threads, and no write ever conflicts.
+    # All threads read before any thread writes. They all then write with the
+    # same version. Without the barrier, a fast runner can finish each
+    # read and write before it switches threads, and no write ever conflicts.
     barrier.wait()
     try:
         _write(adapter, stream, version, expected_version=version)
@@ -128,12 +124,6 @@ def _write_at_the_last_version(
 
 
 def test_fifty_writers_get_one_success_per_expected_version(adapter, test_domain):
-    """Fifty threads each read the stream's version and write with it.
-
-    In each round all fifty threads write with the same version. Exactly one
-    write per round succeeds, and the stream's positions run from 0 with no
-    gaps.
-    """
     stream = "user-1"
     thread_count = 50
     attempts_per_thread = 20

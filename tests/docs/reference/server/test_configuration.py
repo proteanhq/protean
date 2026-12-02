@@ -1,5 +1,3 @@
-"""The examples on ``docs/reference/server/configuration.md`` behave as the page says."""
-
 import ast
 import logging
 from enum import Enum
@@ -54,7 +52,7 @@ def resolve(domain: Domain, handler) -> dict:
 
 
 def bare_handler(name: str) -> type:
-    """A handler class with no Meta options, so only the TOML configures it."""
+    """Return a handler class with no Meta options, so only the TOML configures it."""
     return type(name, (), {})
 
 
@@ -62,7 +60,7 @@ def bare_handler(name: str) -> type:
 def test_stream_profile_dicts_match_the_profile_defaults(name):
     load_example("reference/server/configuration/001.py")
     defaults = plain(PROFILE_DEFAULTS[SubscriptionProfile(name)])
-    # The page leaves out origin_stream, which is None in every profile
+    # The page leaves out origin_stream, which is None in every profile.
     assert defaults.pop("origin_stream") is None
 
     assert shown_dict(f"001.py:{name}") == defaults
@@ -96,7 +94,7 @@ def test_a_handler_named_in_the_toml_uses_the_custom_profile(tmp_path):
     resolved = resolve(domain, bare_handler("NotificationHandler"))
 
     assert resolved["messages_per_tick"] == 25
-    # Every other field comes from the inherited `fast` profile
+    # Every other field comes from the inherited `fast` profile.
     assert resolved["blocking_timeout_ms"] == 100
     assert resolved["max_retries"] == 2
     assert resolved["retry_delay_seconds"] == 0
@@ -150,7 +148,7 @@ def test_meta_subscription_type_wins_over_meta_subscription_profile():
     resolved = resolve(domain, handler)
 
     assert resolved["subscription_type"] == "stream"
-    # The rest still comes from the `projection` profile
+    # The rest still comes from the `projection` profile.
     assert resolved["messages_per_tick"] == 100
     assert resolved["position_update_interval"] == 10
 
@@ -178,10 +176,10 @@ def test_decorator_options_combine_profile_and_config():
     resolved = resolve(example.domain, example.OrderEventHandler)
 
     assert resolved["subscription_type"] == "stream"
-    # subscription_config wins over the profile
+    # subscription_config overrides the profile.
     assert resolved["messages_per_tick"] == 50
     assert resolved["enable_dlq"] is True
-    # The rest comes from the `production` profile
+    # The rest comes from the `production` profile.
     assert resolved["blocking_timeout_ms"] == 5000
 
 
@@ -227,7 +225,7 @@ def test_server_toml_sets_the_defaults_and_handler_overrides(tmp_path):
     order_handler = resolve(domain, bare_handler("OrderEventHandler"))
     assert order_handler["subscription_type"] == "stream"
     assert order_handler["messages_per_tick"] == 50
-    # From the handler's `fast` profile
+    # These come from the handler's `fast` profile.
     assert order_handler["blocking_timeout_ms"] == 100
     assert order_handler["max_retries"] == 2
 
@@ -235,7 +233,7 @@ def test_server_toml_sets_the_defaults_and_handler_overrides(tmp_path):
     assert projector["subscription_type"] == "event_store"
     assert projector["enable_dlq"] is False
 
-    # A handler the TOML does not name gets the server-level defaults
+    # A handler the TOML does not name gets the server-level defaults.
     other = resolve(domain, bare_handler("OtherHandler"))
     assert other["subscription_type"] == "stream"
     assert other["messages_per_tick"] == 100
@@ -244,7 +242,7 @@ def test_server_toml_sets_the_defaults_and_handler_overrides(tmp_path):
     assert other["circuit_breaker_reset_seconds"] == 60
     assert other["position_update_interval"] == 10
 
-    # The event store subscription reads its recovery settings from the TOML
+    # The event store subscription reads its recovery settings from the TOML.
     domain.init(traverse=False)
     subscription = EventStoreSubscription(
         engine=SimpleNamespace(domain=domain, loop=None),
@@ -257,7 +255,7 @@ def test_server_toml_sets_the_defaults_and_handler_overrides(tmp_path):
     assert subscription.max_retries == 3
     assert subscription.retry_delay_seconds == 1
 
-    # The handler-level version conflict retry reads [server.version_retry]
+    # The handler-level version conflict retry reads [server.version_retry].
     with domain.domain_context():
         assert _get_version_retry_config() == expected_tables["version_retry"]
 
@@ -348,7 +346,7 @@ def test_debug_as_default_subscription_profile_changes_nothing():
     )
     without = Domain(name="Shop")
 
-    # The built-in server-level defaults set the fields `debug` sets
+    # The built-in server-level defaults set the fields `debug` sets.
     assert resolve(with_debug, handler) == resolve(without, handler)
 
 
@@ -400,7 +398,7 @@ def test_option_tables_show_the_defaults_a_bare_domain_resolves_to():
     assert resolved["blocking_timeout_ms"] == 100
     assert resolved["max_retries"] == 3
     assert resolved["retry_delay_seconds"] == 1
-    # enable_dlq defaults to true, but event_store turns it off
+    # enable_dlq defaults to true, and the event_store subscription type sets it to false.
     assert resolved["enable_dlq"] is False
     assert resolved["circuit_breaker_threshold"] == 10
     assert resolved["circuit_breaker_reset_seconds"] == 60

@@ -1,8 +1,9 @@
-"""CLI commands that check the event store, print its DDL and manage its dead-letter queue."""
+"""CLI commands that check the event store, print its DDL, prune its events and manage its dead-letter queue."""
 
 from __future__ import annotations
 
 import asyncio
+import functools
 import json
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -31,6 +32,7 @@ if TYPE_CHECKING:
     from protean.server.subscription.event_store_subscription import (
         EventStoreSubscription,
     )
+    from protean.server.subscription_status import SubscriptionStatus
     from protean.utils.dlq import SubscriptionInfo
     from protean.utils.eventing import Message
 
@@ -120,6 +122,212 @@ def ddl(
 
     # ``typer.echo`` leaves long lines whole, so the output stays valid SQL.
     typer.echo("\n\n".join(render_ddl(dialect_name, schema)))
+
+
+def _stored_position(status: SubscriptionStatus) -> int:
+    """Return the global position ``status``'s subscription stored, or -1.
+
+    -1 stands for no stored position, an unknown status or an unreadable
+    position. Each of them blocks the subscription's category.
+    """
+    if status.status == "unknown" or status.current_position is None:
+        return -1
+    try:
+        return int(status.current_position)
+    except ValueError:
+        return -1
+
+
+def _read_positions(statuses: list[SubscriptionStatus]) -> dict[str, int]:
+    """Map each category, and ``$all``, to the lowest position its subscriptions stored.
+
+    A subscription on one stream counts for the stream's category.
+    """
+    positions: dict[str, int] = {}
+    for status in statuses:
+        key = status.stream_category.partition("-")[0]
+        position = _stored_position(status)
+        positions[key] = min(position, positions.get(key, position))
+    return positions
+
+
+def _failed_positions(
+    event_store: EventStore, statuses: list[SubscriptionStatus]
+) -> frozenset[int]:
+    """Return the global positions the subscriptions recorded as Failed or Exhausted.
+
+    A read error propagates, so prune deletes nothing when a set is incomplete.
+    """
+    from protean.server.subscription.event_store_subscription import (  # noqa: PLC0415
+        reconstruct_unresolved,
+    )
+
+    positions: set[int] = set()
+    for status in statuses:
+        # An event-store status always names both streams.
+        recovery_stream = cast("str", status.recovery_checkpoint_stream)
+        failed_stream = cast("str", status.failed_positions_stream)
+        # The Exhausted set is read before and after the unresolved set. A
+        # position that moves between Failed and Exhausted once during the
+        # reads, as a retry that exhausts it or a ``dlq replay`` that reopens
+        # it, is then in one of the three reads.
+        positions.update(exhausted_records(event_store, failed_stream))
+        unresolved, _, _ = reconstruct_unresolved(
+            event_store, recovery_stream, failed_stream
+        )
+        positions.update(unresolved)
+        positions.update(exhausted_records(event_store, failed_stream))
+    return frozenset(positions)
+
+
+# The categories of the streams that record a subscription's progress. Rule 1
+# would cover every record of one named with ``--stream``, and the dead-letter
+# queue reads the whole of a ``failed-*`` stream.
+_SUBSCRIPTION_CATEGORIES = frozenset({"position", "recovery", "failed"})
+
+
+def _check_scope_options(category: str | None, stream: str | None) -> None:
+    """Exit ``EXIT_USAGE`` when ``--category`` or ``--stream`` cannot match a stream.
+
+    Also exits when ``--stream`` names a subscription's own stream.
+    """
+    if category is not None and "-" in category:
+        emit_usage_error(
+            as_json=False,
+            message=f"--category {category!r} holds a '-', which no category name holds.",
+        )
+    if stream is None:
+        return
+    stream_category = stream.partition("-")[0]
+    if stream_category in _SUBSCRIPTION_CATEGORIES:
+        emit_usage_error(
+            as_json=False,
+            message=(
+                f"--stream {stream!r} names a subscription's position, recovery "
+                "or failed-positions stream, which prune keeps whole."
+            ),
+        )
+    if category is not None and stream_category != category:
+        emit_usage_error(
+            as_json=False,
+            message=f"--stream {stream!r} is not in --category {category!r}.",
+        )
+
+
+def _check_not_process_manager(domain: Domain, stream: str | None) -> None:
+    """Exit ``EXIT_USAGE`` when ``--stream`` names a process manager's stream.
+
+    A process manager counts the transitions it reads to find the expected
+    version of its next write, so a pruned stream fails every later write.
+    """
+    if stream is None:
+        return
+    categories = {
+        record.cls.meta_.stream_category
+        for record in domain.registry.process_managers.values()
+    }
+    if stream.partition("-")[0] in categories:
+        emit_usage_error(
+            as_json=False,
+            message=(
+                f"--stream {stream!r} names a process manager's stream, which "
+                "prune keeps whole."
+            ),
+        )
+
+
+def _print_counts(title: str, counts: dict[str, int]) -> None:
+    """Print the events per category under ``title``, and their total."""
+    typer.echo(f"{title}:")
+    for category in sorted(counts):
+        typer.echo(f"  {category}: {counts[category]}")
+    typer.echo(f"Total: {sum(counts.values())}")
+
+
+@app.command()
+@handle_cli_exceptions("eventstore prune")
+def prune(
+    domain: Annotated[str, typer.Option(help="Domain module path")] = ".",
+    category: Annotated[
+        str | None, typer.Option(help="Prune only the streams of this category")
+    ] = None,
+    stream: Annotated[
+        str | None,
+        typer.Option(help="Prune only this stream, whether or not it has a snapshot"),
+    ] = None,
+    dry_run: Annotated[
+        bool, typer.Option("--dry-run", help="Print the counts and delete nothing")
+    ] = False,
+    yes: Annotated[
+        bool, typer.Option("--yes", "-y", help="Skip the confirmation prompt")
+    ] = False,
+) -> None:
+    """Delete the SQL event store's events that snapshots cover and every subscription read.
+
+    An event is deleted when its stream's latest snapshot covers it, every
+    event-store subscription on its category and on $all has read it, no
+    subscription recorded it as Failed or Exhausted, and it is not its
+    stream's newest event. --stream prunes one stream, with or without a
+    snapshot. The command prints the events it would delete per category and
+    asks for confirmation. Exits 2 when the event store is not the sql
+    provider, when --stream names a subscription's position, recovery or
+    failed-positions stream or a process manager's stream, and when
+    --category and --stream cannot match a stream.
+    """
+    from protean.server.subscription_status import (  # noqa: PLC0415
+        collect_subscription_statuses,
+    )
+
+    _check_scope_options(category, stream)
+    derived_domain = load_domain(domain)
+    with derived_domain.domain_context():
+        store = _require_sql_store(derived_domain, "prune")
+        _check_not_process_manager(derived_domain, stream)
+        # Positions are read before the failed records. A subscription records
+        # a failure before it stores a position past it, so every failure
+        # below a stored position is in the failed reads.
+        statuses = [
+            status
+            for status in collect_subscription_statuses(derived_domain)
+            if status.subscription_type == "event_store"
+        ]
+        read_positions = _read_positions(statuses)
+        failed_positions = _failed_positions(derived_domain.event_store, statuses)
+
+    # The prune module imports SQLAlchemy, which the memory event store does
+    # not need.
+    from protean.adapters.event_store.sql.prune import prune_events  # noqa: PLC0415
+
+    run = functools.partial(
+        prune_events,
+        store,
+        read_positions=read_positions,
+        failed_positions=failed_positions,
+        category=category,
+        stream=stream,
+    )
+    counts = run(dry_run=True)
+    _print_counts("Events to delete", counts)
+    if dry_run or not counts:
+        return
+
+    typer.echo(
+        "Once these events are deleted, a load that needs one of them raises "
+        "ObjectNotFoundError, such as an at_version or as_of before the "
+        "stream's snapshot."
+    )
+    if stream is not None:
+        typer.echo(
+            "A load of the stream's current state also raises when it would "
+            "replay a deleted event."
+        )
+    typer.echo(
+        "A $all subscription that reads from before these events waits "
+        "gap_timeout_seconds at each deleted position."
+    )
+    if not yes:
+        typer.confirm("Delete these events?", abort=True)
+    _print_counts("Deleted events", run(dry_run=False))
 
 
 @app.command()

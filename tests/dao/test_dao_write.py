@@ -1,8 +1,3 @@
-"""The write path puts a persisted aggregate's version back when its save
-fails, checks unique fields on the deprecated ``update``, tracks a created
-aggregate in the Unit of Work, and calls its patchable `DAO` methods. The
-`DAO` exposes the pre-persist hooks and the flush as public methods."""
-
 import warnings
 
 import pytest

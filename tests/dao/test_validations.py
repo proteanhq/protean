@@ -6,8 +6,6 @@ from .elements import Person, PersonRepository, User
 
 
 class TestValidations:
-    """This class holds tests for DAO class"""
-
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Person)
@@ -15,7 +13,6 @@ class TestValidations:
         test_domain.register(User)
 
     def test_unique(self, test_domain):
-        """Test the unique constraints for the entity"""
         test_domain.repository_for(User)._dao.create(
             email="john.doe@gmail.com", password="a1b2c3"
         )
@@ -31,15 +28,13 @@ class TestValidations:
     def test_that_field_required_validations_are_triggered_on_incorrect_attribute_setting(
         self,
     ):
-        """Test failed `save()` because of validation errors"""
         person = Person(first_name="Johnny", last_name="John")
 
         with pytest.raises(ValidationError) as error:
-            person.first_name = ""  # Simulate an error by force-resetting an attribute
+            person.first_name = ""
 
         assert "first_name" in error.value.messages
 
-        # Setting None on a required field also raises a validation error
         with pytest.raises(ValidationError) as error:
             person.first_name = None
 
@@ -67,9 +62,7 @@ class TestValidations:
         )
 
         with pytest.raises(ValidationError) as error:
-            test_domain.repository_for(Person)._dao.update(
-                person, age="x"
-            )  # Age should be an integer
+            test_domain.repository_for(Person)._dao.update(person, age="x")
 
         assert error.value.messages == {
             "age": [

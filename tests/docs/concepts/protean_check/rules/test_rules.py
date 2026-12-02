@@ -1,10 +1,3 @@
-"""Run the examples on the ``docs/concepts/protean-check/rules/`` pages.
-
-Each page shows a flagged domain, a compliant one and a suppressed one. The
-flagged domain reports the rule's code from ``domain.check()``; the other two
-do not.
-"""
-
 import pytest
 
 from tests.docs.support import load_example
@@ -19,9 +12,6 @@ def _findings(example, code):
         for entry in [*report["errors"], *report["diagnostics"]]
         if entry["code"] == code
     ]
-
-
-# ADAPTER_CALL_IN_DOMAIN
 
 
 def test_a_domain_method_that_builds_an_adapter_is_flagged():
@@ -55,9 +45,6 @@ def test_suppress_checks_silences_the_adapter_call():
     assert _findings(example, "ADAPTER_CALL_IN_DOMAIN") == []
 
 
-# UNBOUNDED_INDEXED_STRING
-
-
 def test_an_indexed_text_field_is_flagged():
     example = load_example(
         "concepts/protean-check/rules/unbounded-indexed-string/001.py"
@@ -84,9 +71,6 @@ def test_suppress_checks_silences_the_unbounded_index():
     )
 
     assert _findings(example, "UNBOUNDED_INDEXED_STRING") == []
-
-
-# UNINDEXED_FILTER_PATH
 
 
 def test_a_filter_on_an_unindexed_field_is_flagged_and_an_indexed_one_is_not():

@@ -1,16 +1,12 @@
-"""Tests for the Bookshelf tutorial source files.
+"""The ``--db``, ``--store`` and ``--broker`` flags reconfigure each chapter's domain.
 
-Each test loads the chapter module from ``docs_src`` with ``load_example`` and
-exercises its domain objects, commands, and assertions, the same logic as the
-chapter's ``if __name__ == "__main__"`` block.
-
-Runs with in-memory adapters by default. The ``--db``, ``--store`` and
-``--broker`` flags reconfigure each chapter's domain, but most chapters fail
-under ``--db`` because these tests create no tables for them.
+The tests use in-memory adapters by default. Most chapters fail under ``--db``,
+because these tests create no tables for them. Each test loads a chapter from
+``docs_src`` and runs the same logic as the chapter's
+``if __name__ == "__main__"`` block.
 
 Chapter 9 splits the code into a ``bookshelf`` package next to the chapter
-files, and chapter 10 adds ``bookshelf/api.py`` to it. The ``tutorial/``
-folder goes on ``sys.path`` so the package imports by its name.
+files. Chapter 10 adds ``bookshelf/api.py`` to the package.
 """
 
 import os
@@ -35,13 +31,14 @@ from tests.docs.support import (
 )
 from tests.shared import provider_adapter
 
-# Chapter 9's ``bookshelf`` package lives in the tutorial folder.
+# Chapter 9's ``bookshelf`` package is in the tutorial folder. The module adds
+# that folder to ``sys.path`` so the package imports by its name.
 _TUTORIAL_DIR = str(DOCS_SRC / "guides" / "getting-started" / "tutorial")
 if _TUTORIAL_DIR not in sys.path:
     sys.path.insert(0, _TUTORIAL_DIR)
 
-# Load chapter modules at module level (each has its own Domain instance).
-# ``load_example`` runs a chapter afresh on every call, so load each one once.
+# ``load_example`` runs a chapter afresh on every call, so the module loads each
+# chapter once. Each chapter has its own Domain instance.
 ch01 = load_example("guides/getting-started/tutorial/ch01.py")
 ch02 = load_example("guides/getting-started/tutorial/ch02.py")
 ch03 = load_example("guides/getting-started/tutorial/ch03.py")
@@ -74,15 +71,12 @@ ch19 = load_example("guides/getting-started/tutorial/ch19.py")
 ch20 = load_example("guides/getting-started/tutorial/ch20.py")
 ch21 = load_example("guides/getting-started/tutorial/ch21.py")
 
-# Chapters that have projections (need DB artifact create/drop with real DBs)
+# On a real database, the tests create and drop the artifacts of these chapters'
+# projections.
 _HAS_PROJECTIONS = {ch07, bookshelf, bookshelf.api, ch21}
 
 
-# ---------------------------------------------------------------------------
-# Cleanup helper
-# ---------------------------------------------------------------------------
 def _cleanup(domain) -> None:
-    """Reset all stores and close connections after a test."""
     for provider_name in domain.databases:
         provider = provider_adapter(domain, provider_name)
         try:
@@ -100,7 +94,6 @@ def _cleanup(domain) -> None:
 def _configure_domain(
     domain, db_config: dict, store_config: dict, broker_config: dict
 ) -> None:
-    """Reconfigure a chapter domain with the session adapter configs."""
     domain.config["databases"]["default"] = db_config
     domain.config["event_store"] = store_config
     domain.config["brokers"]["default"] = broker_config
@@ -110,11 +103,10 @@ def _configure_domain(
 
 
 class _TutorialBase:
-    """Base class providing autouse adapter configuration for all tutorial tests.
+    """Reconfigure each test's chapter domain with the session adapter configs.
 
-    Each subclass sets ``_chapter_mod`` to its chapter module.  The fixture
-    reconfigures the chapter's domain with the session-scoped adapter configs
-    (db_config / store_config / broker_config) from conftest.py.
+    The autouse fixture applies ``db_config``, ``store_config`` and
+    ``broker_config`` from ``conftest.py``.
     """
 
     _chapter_mod: types.ModuleType  # set by each subclass
@@ -137,15 +129,11 @@ class _TutorialBase:
         _cleanup(domain)
 
 
-# ---------------------------------------------------------------------------
-# PART I: Building the Domain (Ch 1-4)
-# ---------------------------------------------------------------------------
 @pytest.mark.no_test_domain
 class TestTutorialCh01(_TutorialBase):
     _chapter_mod = ch01
 
     def test_first_aggregate(self):
-        """Ch1: Create Book aggregate, persist, and retrieve."""
         domain = ch01.domain
         with domain.domain_context():
             book = ch01.Book(
@@ -163,7 +151,6 @@ class TestTutorialCh01(_TutorialBase):
             assert saved.price == 12.99
 
     def test_script_prints_the_created_book(self, capsys):
-        """Ch1: Running the chapter prints the book it created."""
         runpy.run_path(
             str(DOCS_SRC / "guides/getting-started/tutorial/ch01.py"),
             run_name="__main__",
@@ -178,7 +165,6 @@ class TestTutorialCh02(_TutorialBase):
     _chapter_mod = ch02
 
     def test_rich_fields_and_value_objects(self):
-        """Ch2: Value objects (Money, Address), rich fields, equality."""
         domain = ch02.domain
         with domain.domain_context():
             gatsby = ch02.Book(
@@ -197,14 +183,12 @@ class TestTutorialCh02(_TutorialBase):
             assert saved.price.amount == 12.99
             assert saved.price.currency == "USD"
 
-            # Value object equality
             price1 = ch02.Money(amount=12.99, currency="USD")
             price2 = ch02.Money(amount=12.99, currency="USD")
             price3 = ch02.Money(amount=14.99, currency="USD")
             assert price1 == price2
             assert price1 != price3
 
-            # Address value object
             addr = ch02.Address(
                 street="123 Main St",
                 city="Springfield",
@@ -214,14 +198,13 @@ class TestTutorialCh02(_TutorialBase):
             assert addr.country == "US"
 
     def test_price_a_book_prints_money(self, capsys):
-        """Ch2: The price is a Money value object that defaults to USD."""
         with ch02.domain.domain_context():
             book = ch02.price_a_book()
+        # ``price_a_book`` passes no currency, and ``Money.currency`` defaults to "USD".
         assert book.price == ch02.Money(amount=12.99, currency="USD")
         assert capsys.readouterr().out == "Price: $12.99 USD\n"
 
     def test_value_objects_compare_by_value(self, capsys):
-        """Ch2: Two Money objects with the same values are equal."""
         with ch02.domain.domain_context():
             assert ch02.compare_prices() == (True, False)
         assert capsys.readouterr().out == "True\nFalse\n"
@@ -232,7 +215,6 @@ class TestTutorialCh03(_TutorialBase):
     _chapter_mod = ch03
 
     def test_entities_and_associations(self):
-        """Ch3: Order with OrderItem entities, HasMany, aggregate cluster."""
         domain = ch03.domain
         with domain.domain_context():
             order = ch03.Order(
@@ -266,7 +248,6 @@ class TestTutorialCh03(_TutorialBase):
             assert len(saved.items) == 2
             assert saved.shipping_address.city == "Portland"
 
-            # Add another item
             saved.add_items(
                 ch03.OrderItem(
                     book_title="Sapiens",
@@ -285,14 +266,12 @@ class TestTutorialCh04(_TutorialBase):
     _chapter_mod = ch04
 
     def test_invariants(self):
-        """Ch4: Pre/post invariants, business rules on Order."""
         domain = ch04.domain
         with domain.domain_context():
-            # Post-invariant: order must have items
+            # A post-invariant requires the order to have items.
             with pytest.raises(ValidationError):
                 ch04.Order(customer_name="Alice")
 
-            # Create valid order
             order = ch04.Order(
                 customer_name="Alice",
                 items=[
@@ -306,26 +285,21 @@ class TestTutorialCh04(_TutorialBase):
             order.add_item("Brave New World", 2, ch04.Money(amount=14.99))
             assert len(order.items) == 2
 
-            # Confirm and ship
             order.confirm()
             assert order.status == "CONFIRMED"
             order.ship()
             assert order.status == "SHIPPED"
 
-            # Pre-invariant: cannot modify shipped order
+            # A pre-invariant blocks changes to a shipped order.
             with pytest.raises(ValidationError):
                 order.customer_name = "Bob"
 
 
-# ---------------------------------------------------------------------------
-# PART II: Making It Real (Ch 5-7)
-# ---------------------------------------------------------------------------
 @pytest.mark.no_test_domain
 class TestTutorialCh05(_TutorialBase):
     _chapter_mod = ch05
 
     def test_commands_and_handlers(self):
-        """Ch5: AddBook command, handler, domain.process()."""
         domain = ch05.domain
         with domain.domain_context():
             book_id = domain.process(
@@ -341,7 +315,6 @@ class TestTutorialCh05(_TutorialBase):
             assert book.title == "The Great Gatsby"
             assert book.price.amount == 12.99
 
-            # Add another book
             book_id_2 = domain.process(
                 ch05.AddBook(
                     title="Brave New World",
@@ -358,10 +331,9 @@ class TestTutorialCh06(_TutorialBase):
     _chapter_mod = ch06
 
     def test_events_and_reactions(self):
-        """Ch6: Events, event handlers, command-driven flow."""
         domain = ch06.domain
         with domain.domain_context():
-            # Add a book — triggers BookEventHandler → creates Inventory
+            # The added book's event runs BookEventHandler, which creates the Inventory.
             domain.process(
                 ch06.AddBook(
                     title="The Great Gatsby",
@@ -371,13 +343,11 @@ class TestTutorialCh06(_TutorialBase):
                 )
             )
 
-            # Verify inventory was created by the event handler
             inventories = domain.repository_for(ch06.Inventory).query.all()
             assert inventories.total == 1
             assert inventories.items[0].title == "The Great Gatsby"
             assert inventories.items[0].quantity == 10
 
-            # Place an order through command pipeline
             order_id = domain.process(
                 ch06.PlaceOrder(
                     customer_name="Alice Johnson",
@@ -387,31 +357,25 @@ class TestTutorialCh06(_TutorialBase):
                 )
             )
 
-            # Confirm and ship through commands
             domain.process(ch06.ConfirmOrder(order_id=order_id))
             domain.process(ch06.ShipOrder(order_id=order_id))
 
-            # Verify final order state
             order = domain.repository_for(ch06.Order).get(order_id)
             assert order.status == "SHIPPED"
             assert len(order.items) == 1
 
 
-# ---------------------------------------------------------------------------
-# PART II (continued): Projections (Ch 7)
-# ---------------------------------------------------------------------------
 @pytest.mark.no_test_domain
 class TestTutorialCh07(_TutorialBase):
     _chapter_mod = ch07
 
     def test_projections_and_projectors(self):
-        """Ch7: BookCatalog projection, projector, price update."""
         domain = ch07.domain
         with domain.domain_context():
             book_repo = domain.repository_for(ch07.Book)
             catalog_repo = domain.repository_for(ch07.BookCatalog)
 
-            # Add books — events trigger projector
+            # The domain runs the projector for each added book's event.
             gatsby = ch07.Book.add_to_catalog(
                 title="The Great Gatsby",
                 author="F. Scott Fitzgerald",
@@ -428,11 +392,10 @@ class TestTutorialCh07(_TutorialBase):
             )
             book_repo.add(brave)
 
-            # Verify projection was populated via domain.view_for()
             all_entries = domain.view_for(ch07.BookCatalog).query.all()
             assert all_entries.total == 2
 
-            # Update price — projector updates the catalog
+            # The projector updates the catalog when the price changes.
             gatsby.update_price(15.99)
             book_repo.add(gatsby)
 
@@ -446,12 +409,10 @@ class TestTutorialCh08(_TutorialBase):
     _chapter_mod = ch08
 
     def test_book_declares_its_indexes(self):
-        """Ch8: The aggregate lists a unique isbn index and a category index."""
         indexes = {index.fields: index.unique for index in ch08.Book.meta_.indexes}
         assert indexes == {("isbn",): True, ("category",): False}
 
     def test_second_book_with_the_same_isbn_is_rejected(self):
-        """Ch8: The unique index stops a duplicate isbn."""
         domain = ch08.domain
         with domain.domain_context():
             repo = domain.repository_for(ch08.Book)
@@ -464,15 +425,11 @@ class TestTutorialCh08(_TutorialBase):
             assert "isbn" in exc.value.messages
 
 
-# ---------------------------------------------------------------------------
-# PART II (continued): The Package and the API (Ch 9-10)
-# ---------------------------------------------------------------------------
 @pytest.mark.no_test_domain
 class TestTutorialCh09(_TutorialBase):
     _chapter_mod = bookshelf
 
     def test_package_registers_every_module(self):
-        """Ch9: The split modules register into the one ``bookshelf`` domain."""
         assert {
             "Book",
             "Order",
@@ -484,7 +441,7 @@ class TestTutorialCh09(_TutorialBase):
         } <= _BOOKSHELF_REGISTERED
 
     def test_importing_the_package_alone_registers_nothing(self):
-        """Ch9: ``__init__.py`` only creates the domain; the modules register."""
+        """``__init__.py`` only creates the domain, and the modules register elements."""
         code = (
             "import bookshelf; print(len(bookshelf.domain.registry._elements_by_name))"
         )
@@ -498,7 +455,6 @@ class TestTutorialCh09(_TutorialBase):
         assert result.stdout.strip() == "0"
 
     def test_adding_a_book_fills_inventory_and_catalog(self):
-        """Ch9: A command runs through handlers and the projector across modules."""
         domain = bookshelf.domain
         with domain.domain_context():
             book_id = domain.process(
@@ -528,11 +484,9 @@ class TestTutorialCh10(_TutorialBase):
     _chapter_mod = bookshelf.api
 
     def test_chapter_uses_the_package_domain(self):
-        """Ch10: The API is built on chapter 9's domain, not a new one."""
         assert bookshelf.api.domain is bookshelf.domain
 
     def test_added_book_shows_in_the_catalog(self):
-        """Ch10: POST a book, then read it back from the catalog endpoint."""
         client = TestClient(bookshelf.api.app)
 
         response = client.post(
@@ -548,7 +502,6 @@ class TestTutorialCh10(_TutorialBase):
         assert entry.json()["price"] == 9.99
 
     def test_order_is_placed_confirmed_and_shipped(self):
-        """Ch10: the order endpoints move an order from pending to shipped."""
         client = TestClient(bookshelf.api.app)
 
         placed = client.post(
@@ -723,7 +676,6 @@ class TestTutorialCh12(_TutorialBase):
     _chapter_mod = bookshelf
 
     def test_async_command_is_stored_not_handled(self):
-        """Ch12: With async processing the command waits in the store."""
         domain = bookshelf.domain
         domain.config["command_processing"] = "async"
         try:
@@ -742,15 +694,11 @@ class TestTutorialCh12(_TutorialBase):
             domain.config["command_processing"] = "sync"
 
 
-# ---------------------------------------------------------------------------
-# PART III: Growing the System (Ch 13-15)
-# ---------------------------------------------------------------------------
 @pytest.mark.no_test_domain
 class TestTutorialCh13(_TutorialBase):
     _chapter_mod = ch13
 
     def test_domain_service_confirms_order(self):
-        """Ch13: OrderFulfillmentService confirms when stock is sufficient."""
         domain = ch13.domain
         with domain.domain_context():
             inv = ch13.Inventory(book_id="book-1", title="Dune", quantity=10)
@@ -769,7 +717,8 @@ class TestTutorialCh13(_TutorialBase):
             service.confirm_order()
 
             assert order.status == "CONFIRMED"
-            # The service only confirms; Inventory reserves through the event
+            # The service does not change the stock. Inventory reserves it later,
+            # through the OrderConfirmed event.
             assert inv.quantity == 10
             assert [type(e) for e in order._events] == [ch13.OrderConfirmed]
             assert order._events[0].items == [{"book_title": "Dune", "quantity": 2}]
@@ -777,7 +726,6 @@ class TestTutorialCh13(_TutorialBase):
             assert order._events[0].customer_name == "Alice"
 
     def test_domain_service_rejects_insufficient_stock(self):
-        """Ch13: OrderFulfillmentService rejects when stock is insufficient."""
         domain = ch13.domain
         with domain.domain_context():
             inv = ch13.Inventory(book_id="book-1", title="Dune", quantity=1)
@@ -798,15 +746,12 @@ class TestTutorialCh13(_TutorialBase):
             assert "Insufficient stock" in str(exc_info.value.messages)
 
     def test_domain_service_via_command(self):
-        """Ch13: ConfirmOrder command invokes the domain service."""
         domain = ch13.domain
         with domain.domain_context():
-            # Create and persist inventory
             inv_repo = domain.repository_for(ch13.Inventory)
             inv = ch13.Inventory(book_id="book-1", title="Dune", quantity=10)
             inv_repo.add(inv)
 
-            # Create and persist order
             order_repo = domain.repository_for(ch13.Order)
             order = ch13.Order(
                 customer_name="Alice",
@@ -820,13 +765,13 @@ class TestTutorialCh13(_TutorialBase):
             )
             order_repo.add(order)
 
-            # Confirm through command pipeline
             domain.process(ch13.ConfirmOrder(order_id=order.id))
 
             confirmed = order_repo.get(order.id)
             assert confirmed.status == "CONFIRMED"
 
-            # OrderConfirmed -> ReserveInventory -> InventoryCommandHandler
+            # OrderEventHandler issues ReserveInventory on OrderConfirmed.
+            # InventoryCommandHandler then reserves the stock.
             updated_inv = inv_repo.get(inv.id)
             assert updated_inv.quantity == 7  # 10 - 3
             assert updated_inv.reserved_order_ids == [order.id]
@@ -852,12 +797,10 @@ class TestTutorialCh13(_TutorialBase):
             ]
 
     def test_page_tests_pass(self):
-        """Ch13: the tests the page shows pass against the chapter code."""
         ch13.test_confirm_order_with_stock()
         ch13.test_confirm_order_out_of_stock()
 
     def test_repeated_confirm_order_raises_one_order_confirmed(self):
-        """Ch13: a second ConfirmOrder for a confirmed order changes nothing."""
         domain = ch13.domain
         with domain.domain_context():
             inv_repo = domain.repository_for(ch13.Inventory)
@@ -890,7 +833,6 @@ class TestTutorialCh13(_TutorialBase):
             assert inv_repo.get(inv.id).quantity == 7
 
     def test_confirm_order_handler_persists_only_the_order(self, monkeypatch):
-        """Ch13: the ConfirmOrder handler leaves Inventory to the event flow."""
         sdk_trace = pytest.importorskip("opentelemetry.sdk.trace")
         export = pytest.importorskip("opentelemetry.sdk.trace.export")
         in_memory = pytest.importorskip(
@@ -938,7 +880,6 @@ class TestTutorialCh13(_TutorialBase):
             assert saved == ["Order"]
 
     def test_redelivered_reservation_is_skipped(self):
-        """Ch13: a second ReserveInventory for the same order changes nothing."""
         domain = ch13.domain
         with domain.domain_context():
             inv_repo = domain.repository_for(ch13.Inventory)
@@ -969,7 +910,6 @@ class TestTutorialCh13(_TutorialBase):
         )
 
     def test_two_lines_for_the_same_book_both_reserve(self):
-        """Ch13: two lines for one book reserve their summed quantity."""
         domain = ch13.domain
         with domain.domain_context():
             inv_repo = domain.repository_for(ch13.Inventory)
@@ -994,7 +934,6 @@ class TestTutorialCh13(_TutorialBase):
             ]
 
     def test_service_checks_lines_for_the_same_book_together(self):
-        """Ch13: 2 + 3 copies of one book against a stock of 4 is rejected."""
         domain = ch13.domain
         with domain.domain_context():
             inv = ch13.Inventory(book_id="book-1", title="Dune", quantity=4)
@@ -1009,7 +948,6 @@ class TestTutorialCh13(_TutorialBase):
             assert order.status == "PENDING"
 
     def test_reservation_after_the_check_can_still_fail(self, monkeypatch):
-        """Ch13: two orders pass the stock check; the second reservation fails."""
         domain = ch13.domain
         with domain.domain_context():
             inv_repo = domain.repository_for(ch13.Inventory)
@@ -1061,7 +999,6 @@ class TestTutorialCh13(_TutorialBase):
             assert updated.reserved_order_ids == [orders[0].id]
 
     def test_out_of_stock_command_leaves_both_unchanged(self):
-        """Ch13: the pre-invariant rejects the command before anything changes."""
         domain = ch13.domain
         with domain.domain_context():
             inv_repo = domain.repository_for(ch13.Inventory)
@@ -1080,6 +1017,7 @@ class TestTutorialCh13(_TutorialBase):
             )
             order_repo.add(order)
 
+            # The pre-invariant rejects the command before anything changes.
             with pytest.raises(ValidationError) as exc_info:
                 domain.process(ch13.ConfirmOrder(order_id=order.id))
             assert "Insufficient stock" in str(exc_info.value.messages)
@@ -1093,7 +1031,6 @@ class TestTutorialCh14(_TutorialBase):
     _chapter_mod = ch14
 
     def test_subscriber_translates_new_book_webhook(self):
-        """Ch14: the subscriber turns a new-book message into a stored book."""
         domain = ch14.domain
         with domain.domain_context():
             ch14.BookSupplyWebhookSubscriber()(
@@ -1112,7 +1049,6 @@ class TestTutorialCh14(_TutorialBase):
             ]
 
     def test_subscriber_translates_stock_replenished_webhook(self):
-        """Ch14: the subscriber turns a restock message into a stock change."""
         domain = ch14.domain
         with domain.domain_context():
             inv = ch14.Inventory(book_id="book-1", title="War and Peace", quantity=5)
@@ -1130,7 +1066,6 @@ class TestTutorialCh14(_TutorialBase):
             assert inv_repo.get(inv.id).quantity == 25
 
     def test_page_test_passes(self):
-        """Ch14: the test the page shows passes against the chapter code."""
         with ch14.domain.domain_context():
             ch14.test_new_book_available_webhook()
 
@@ -1140,12 +1075,12 @@ class TestTutorialCh15(_TutorialBase):
     _chapter_mod = ch15
 
     def test_fact_events_and_report_projection(self):
-        """Ch15: Fact events are generated and stored in the event store."""
         domain = ch15.domain
         with domain.domain_context():
             book_repo = domain.repository_for(ch15.Book)
 
-            # Add a book — triggers both the BookAdded delta event and a fact event
+            # Adding the book produces two events: the BookAdded delta event and a
+            # fact event.
             gatsby = ch15.Book.add_to_catalog(
                 title="The Great Gatsby",
                 author="F. Scott Fitzgerald",
@@ -1154,22 +1089,19 @@ class TestTutorialCh15(_TutorialBase):
             )
             book_repo.add(gatsby)
 
-            # Update price — triggers another fact event with complete state
+            # The price change raises another fact event with the complete state.
             gatsby.update_price(15.99)
             book_repo.add(gatsby)
 
-            # Verify fact events were stored in the event store
             fact_stream = f"{ch15.Book.meta_.stream_category}-fact-{gatsby.id}"
             fact_messages = domain.event_store.read(fact_stream)
             assert len(fact_messages) == 2  # One per state change
 
-            # Last fact event has the final complete state
             last_fact = fact_messages[-1].to_domain_object()
             assert last_fact.price == 15.99
             assert last_fact.title == "The Great Gatsby"
 
     def test_report_stores_an_empty_isbn_for_a_book_without_one(self):
-        """Ch15: The handler turns a missing isbn into an empty string."""
         domain = ch15.domain
         with domain.domain_context():
             book = ch15.Book.add_to_catalog(
@@ -1187,7 +1119,6 @@ class TestTutorialCh16(_TutorialBase):
     _chapter_mod = bookshelf
 
     def test_trace_prints_the_command_and_its_event(self, capsys):
-        """Ch16: The causation tree starts at the command and shows its event."""
         with bookshelf.domain.domain_context():
             trace_id = ch16.add_traced_book()
             tree = ch16.print_trace(trace_id)
@@ -1199,26 +1130,20 @@ class TestTutorialCh16(_TutorialBase):
         ]
 
     def test_unknown_correlation_id_prints_nothing(self, capsys):
-        """Ch16: A correlation ID with no messages has no tree."""
         with bookshelf.domain.domain_context():
             assert ch16.print_trace("no-such-trace") is None
         assert capsys.readouterr().out == ""
 
 
-# ---------------------------------------------------------------------------
-# PART IV: Production Operations (Ch 19)
-# ---------------------------------------------------------------------------
 @pytest.mark.no_test_domain
 class TestTutorialCh19(_TutorialBase):
     _chapter_mod = ch19
 
     def test_priority_lanes_context_manager(self):
-        """Ch19: processing_priority context manager sets bulk priority."""
         from protean.utils.processing import Priority, processing_priority
 
         domain = ch19.domain
         with domain.domain_context():
-            # Normal processing works
             book = ch19.Book(
                 title="Normal Book",
                 author="Author",
@@ -1230,7 +1155,7 @@ class TestTutorialCh19(_TutorialBase):
             saved = repo.get(book.id)
             assert saved.title == "Normal Book"
 
-            # BULK priority context manager can be entered
+            # The test checks only that a save inside the block works, and asserts no priority.
             with processing_priority(Priority.BULK):
                 bulk_book = ch19.Book(
                     title="Bulk Imported Book",
@@ -1262,7 +1187,6 @@ class TestTutorialCh19(_TutorialBase):
         return {row.data["title"]: row.priority for row in rows}
 
     def test_import_runs_at_bulk_priority(self, tmp_path, capsys):
-        """Ch19: the import stores each row and tags its events BULK."""
         csv_path = tmp_path / "vintage_press.csv"
         csv_path.write_text(
             "title,author,isbn,price\n"
@@ -1283,8 +1207,6 @@ class TestTutorialCh19(_TutorialBase):
         ]
 
     def test_per_command_priority(self):
-        """Ch19: the priority argument applies to that one command."""
-
         def run(chapter):
             chapter.add_bulk_book()
             chapter.domain.process(
@@ -1296,7 +1218,6 @@ class TestTutorialCh19(_TutorialBase):
         assert priorities == {"...": Priority.BULK.value, "Walden": 0}
 
     def test_queued_command_keeps_its_priority(self):
-        """Ch19: a command queued for the server carries its BULK priority."""
         domain = ch19.domain
         domain.config["command_processing"] = "async"
         try:
@@ -1311,18 +1232,14 @@ class TestTutorialCh19(_TutorialBase):
         assert stored[0].metadata.domain.priority == Priority.BULK.value
 
 
-# ---------------------------------------------------------------------------
-# PART V: System Mastery (Ch 20-21)
-# ---------------------------------------------------------------------------
 @pytest.mark.no_test_domain
 class TestTutorialCh20(_TutorialBase):
     _chapter_mod = ch20
 
     def test_aggregates_and_events(self):
-        """Ch20: Order, Inventory, Shipment aggregates raise events."""
         domain = ch20.domain
         with domain.domain_context():
-            # Order confirm raises OrderConfirmed with chapter 13's shape
+            # OrderConfirmed keeps the shape it has in chapter 13.
             order = ch20.Order(
                 customer_name="Alice",
                 shipping_address="123 Main St",
@@ -1341,7 +1258,6 @@ class TestTutorialCh20(_TutorialBase):
             assert order._events[0].customer_name == "Alice"
             assert order._events[0].items == [{"book_title": "Dune", "quantity": 2}]
 
-            # Inventory reserve raises InventoryReserved
             inv = ch20.Inventory(book_id="book-1", title="Dune", quantity=10)
             inv.reserve("order-1", 3)
             assert inv.quantity == 7
@@ -1350,7 +1266,6 @@ class TestTutorialCh20(_TutorialBase):
             assert inv._events[0].order_id == "order-1"
             assert inv._events[0].book_title == "Dune"
 
-            # Shipment success path
             shipment = ch20.Shipment(order_id=order.id)
             shipment.create_shipment("123 Main St")
             assert shipment.status == "CREATED"
@@ -1359,21 +1274,18 @@ class TestTutorialCh20(_TutorialBase):
             assert shipment._events[0].__class__.__name__ == "ShipmentCreated"
 
     def test_shipment_failure(self):
-        """Ch20: Shipment with invalid address raises ShipmentFailed."""
         domain = ch20.domain
         with domain.domain_context():
             shipment = ch20.Shipment(order_id="order-1")
-            shipment.create_shipment("")  # Empty address fails
+            shipment.create_shipment("")  # An empty address fails.
             assert shipment.status == "FAILED"
             assert len(shipment._events) == 1
             assert shipment._events[0].__class__.__name__ == "ShipmentFailed"
 
     def test_chapter_happy_path(self):
-        """Ch20: the chapter's happy-path test runs as shown."""
         ch20.test_fulfillment_happy_path()
 
     def test_chapter_compensation(self):
-        """Ch20: the chapter's compensation test runs as shown."""
         ch20.test_fulfillment_compensation()
 
     def _confirm(self, address):
@@ -1394,7 +1306,6 @@ class TestTutorialCh20(_TutorialBase):
         return order_repo.get(order.id)
 
     def test_process_manager_reserves_every_title_before_shipping(self):
-        """Ch20: an order with two titles ships once both are reserved."""
         domain = ch20.domain
         with domain.domain_context():
             inv_repo = domain.repository_for(ch20.Inventory)
@@ -1417,7 +1328,6 @@ class TestTutorialCh20(_TutorialBase):
             assert [s.status for s in shipments] == ["CREATED"]
 
     def test_failed_shipment_releases_every_title(self):
-        """Ch20: compensation returns the stock of each title and cancels."""
         domain = ch20.domain
         with domain.domain_context():
             inv_repo = domain.repository_for(ch20.Inventory)
@@ -1434,7 +1344,6 @@ class TestTutorialCh20(_TutorialBase):
             assert inv_repo.get(dune.id).reserved_quantities == {}
 
     def test_second_release_changes_nothing(self):
-        """Ch20: a repeated ReleaseInventory returns the stock once."""
         domain = ch20.domain
         with domain.domain_context():
             inv_repo = domain.repository_for(ch20.Inventory)
@@ -1451,7 +1360,6 @@ class TestTutorialCh20(_TutorialBase):
             assert inv_repo.get(inv.id).quantity == 10
 
     def test_reservation_after_release_changes_nothing(self):
-        """Ch20: a ReserveInventory that arrives after the release is skipped."""
         domain = ch20.domain
         with domain.domain_context():
             inv_repo = domain.repository_for(ch20.Inventory)
@@ -1475,7 +1383,6 @@ class TestTutorialCh20(_TutorialBase):
             assert inv_repo.get(inv.id).reserved_quantities == {}
 
     def test_release_returns_the_quantity_reserved(self):
-        """Ch20: a release returns what the order holds, not a quantity it is sent."""
         domain = ch20.domain
         with domain.domain_context():
             inv_repo = domain.repository_for(ch20.Inventory)
@@ -1494,7 +1401,6 @@ class TestTutorialCh20(_TutorialBase):
             assert inv_repo.get(inv.id).reserved_quantities == {"order-2": 2}
 
     def test_repeated_reservation_event_creates_no_second_shipment(self):
-        """Ch20: a repeated InventoryReserved after the last title is not counted."""
         domain = ch20.domain
         with domain.domain_context():
             order = ch20.Order(customer_name="Alice", shipping_address="1 Main St")
@@ -1520,7 +1426,6 @@ class TestTutorialCh20(_TutorialBase):
             assert shipments == []
 
     def test_repeated_create_shipment_creates_one(self):
-        """Ch20: a CreateShipment processed twice leaves one shipment."""
         domain = ch20.domain
         with domain.domain_context():
             command = ch20.CreateShipment(order_id="order-1", address="1 Main St")
@@ -1541,10 +1446,9 @@ class TestTutorialCh21(_TutorialBase):
     _chapter_mod = ch21
 
     def test_cross_aggregate_projection(self):
-        """Ch21: StorefrontView combines Book and Inventory data."""
         domain = ch21.domain
         with domain.domain_context():
-            # Add a book — projector creates StorefrontView entry
+            # The projector creates the StorefrontView entry from the BookAdded event.
             book = ch21.Book(
                 title="The Great Gatsby",
                 author="F. Scott Fitzgerald",
@@ -1561,7 +1465,6 @@ class TestTutorialCh21(_TutorialBase):
             )
             domain.repository_for(ch21.Book).add(book)
 
-            # Verify StorefrontView was created
             storefront_repo = domain.repository_for(ch21.StorefrontView)
             entry = storefront_repo.get(book.id)
             assert entry.title == "The Great Gatsby"
@@ -1569,7 +1472,7 @@ class TestTutorialCh21(_TutorialBase):
             assert entry.in_stock is False
             assert entry.quantity == 0
 
-            # Stock the inventory — projector updates StorefrontView
+            # The projector updates the entry from the InventoryStocked event.
             inv = ch21.Inventory(
                 book_id=book.id,
                 title="The Great Gatsby",
@@ -1584,16 +1487,13 @@ class TestTutorialCh21(_TutorialBase):
             )
             domain.repository_for(ch21.Inventory).add(inv)
 
-            # Verify the storefront now shows in-stock
             updated = storefront_repo.get(book.id)
             assert updated.quantity == 25
             assert updated.in_stock is True
 
     def test_view_for_storefront(self):
-        """Ch21: domain.view_for(StorefrontView).query returns read-only results."""
         domain = ch21.domain
         with domain.domain_context():
-            # Add two books
             for title, author, price in [
                 ("Book A", "Author A", 10.0),
                 ("Book B", "Author B", 20.0),
@@ -1609,7 +1509,6 @@ class TestTutorialCh21(_TutorialBase):
                 )
                 domain.repository_for(ch21.Book).add(book)
 
-            # Query via domain.view_for()
             results = domain.view_for(ch21.StorefrontView).query.all()
             assert results.total == 2
 
@@ -1622,7 +1521,6 @@ class TestTutorialCh21(_TutorialBase):
             ch21.domain.repository_for(ch21.Book).add(book)
 
     def test_query_patterns(self, capsys):
-        """Ch21: Filter, exclude, order, paginate, and chain on the view."""
         domain = ch21.domain
         with domain.domain_context():
             self._add_books(
@@ -1674,7 +1572,6 @@ class TestTutorialCh21(_TutorialBase):
             assert [b.title for b in chained.items] == ["1984", "Animal Farm"]
 
     def test_chaining_stops_at_the_limit(self):
-        """Ch21: the chained query returns at most ten books, dearest first."""
         domain = ch21.domain
         with domain.domain_context():
             self._add_books(
@@ -1684,12 +1581,12 @@ class TestTutorialCh21(_TutorialBase):
 
             chained = ch21.cheapest_orwell_books(domain.view_for(ch21.StorefrontView))
 
+            # The chained query returns at most ten books, most expensive first.
             assert [b.title for b in chained.items] == [
                 f"Essay {n:02d}" for n in range(11, 1, -1)
             ]
 
     def test_query_set_blocks_writes(self):
-        """Ch21: ``update`` and ``delete`` on the view raise NotSupportedError."""
         domain = ch21.domain
         with domain.domain_context():
             self._add_books([("Dune", "Frank Herbert", 9.99)])
@@ -1702,7 +1599,6 @@ class TestTutorialCh21(_TutorialBase):
                 catalog.query.delete()
 
     def test_storefront_endpoint(self):
-        """Ch21: the storefront endpoint filters, sorts and pages the view."""
         domain = ch21.domain
         with domain.domain_context():
             self._add_books(

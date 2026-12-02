@@ -1,6 +1,3 @@
-"""Brokers that declare ``MESSAGE_ORDERING`` return a stream's messages in
-the order they were published."""
-
 import pytest
 
 from protean.port.broker import BrokerCapabilities

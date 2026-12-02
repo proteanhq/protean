@@ -7,8 +7,6 @@ from .elements import Person
 
 @pytest.mark.elasticsearch
 class TestElasticsearchRepository:
-    """This class holds tests for DAO class"""
-
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Person)

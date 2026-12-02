@@ -249,8 +249,13 @@ events that occurred after the snapshot.
 
 ### Manual Snapshots
 
-Manual snapshot creation bypasses the threshold and always produces a fresh
-snapshot by replaying the entire event stream:
+Manual snapshot creation bypasses the threshold and produces a fresh snapshot
+by replaying the entire event stream. On a stream that
+[`protean eventstore prune`](../../reference/cli/data/eventstore.md#protean-eventstore-prune)
+has trimmed, it keeps the existing snapshot. `create_snapshot` raises
+`ObjectNotFoundError` for such a stream. `create_snapshots` and
+`create_all_snapshots` log a warning, skip the stream and leave it out of the
+count:
 
 ??? example "The domain this example uses"
 
@@ -282,12 +287,20 @@ be reconstituted at any historical point. The repository's `get()` method
 accepts two optional keyword arguments for this purpose:
 
 - **`at_version=N`**: Replay events up to version `N` (0-indexed). Snapshots
-  are used when the snapshot version is at or before the requested version;
-  otherwise events are replayed from the beginning.
+  are used when the snapshot version is at or before the requested version.
+  Otherwise events are replayed from the beginning. When a prune deleted an
+  event in that range, the load raises `ObjectNotFoundError`.
 - **`as_of=datetime`**: Replay only events whose write timestamp is on or
-  before the given datetime. Snapshots are skipped entirely for timestamp-based
-  queries since a snapshot's creation time does not correspond to a specific
-  aggregate state timestamp.
+  before the given datetime. On a stream that holds every position from 0, snapshots
+  are skipped, because a snapshot's creation time does not correspond to a
+  specific aggregate state timestamp. On a pruned stream, the load finds the
+  last kept event written by the given time and loads its version as
+  `at_version` does. When a kept event before that one was written after the
+  given time, the load raises `ObjectNotFoundError`.
+
+A pruned stream is one that
+[`protean eventstore prune`](../../reference/cli/data/eventstore.md#protean-eventstore-prune)
+has trimmed, so positions are missing from it.
 
 Temporal aggregates are marked as read-only: they have `_is_temporal = True`
 and `raise_()` will refuse to accept new events with an `IncorrectUsageError`.

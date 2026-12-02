@@ -1,5 +1,3 @@
-"""The examples on the simple fields reference behave as the page says."""
-
 from datetime import date, datetime
 from decimal import Decimal
 
@@ -216,7 +214,7 @@ def test_status_defaults_to_draft_and_rejects_an_unknown_value():
 
     with example.domain.domain_context():
         order = example.Order()
-        order.status = "SHIPPED"  # no transitions, so any listed value is fine
+        order.status = "SHIPPED"  # With no transitions, any listed value is valid.
         with pytest.raises(ValidationError) as exc:
             order.status = "LOST"
         fresh = example.Order()

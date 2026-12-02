@@ -1,5 +1,3 @@
-"""Run the examples on ``docs/patterns/connect-concepts-across-domains.md``."""
-
 import pytest
 
 from protean.exceptions import ObjectNotFoundError, ValidationError

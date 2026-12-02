@@ -1,5 +1,3 @@
-"""Behavioral tests for the idempotent managed-file writer."""
-
 from __future__ import annotations
 
 import json
@@ -27,15 +25,12 @@ from protean.dx.managed_files import (
     load_state,
 )
 
-# The managed-file writer is pure filesystem behavior and never touches a domain,
-# so skip the autouse ``test_domain`` fixture's per-test domain setup.
+# The writer works on the filesystem only and never touches a domain, so the
+# tests skip the per-test setup of the autouse ``test_domain`` fixture.
 pytestmark = pytest.mark.no_test_domain
-
-# --- helpers ---------------------------------------------------------------
 
 
 def block(target: str, version: str, body: str) -> ManagedBlock:
-    """An HTML-comment managed block for AGENTS.md-style files."""
     return ManagedBlock(
         target=target,
         version=version,
@@ -53,7 +48,6 @@ def json_keys(
 
 
 def whole(target: str, version: str, body: str) -> ManagedWholeFile:
-    """A whole-file target: dx owns the entire file."""
     return ManagedWholeFile(target=target, version=version, body=body)
 
 
@@ -61,11 +55,7 @@ def state_path(root: Path) -> Path:
     return root / ".protean" / "dx-state.json"
 
 
-# --- managed block ---------------------------------------------------------
-
-
 def test_create_writes_block_and_state_then_rerun_is_no_op(tmp_path: Path) -> None:
-    """Create path: apply into an absent target, then a re-run is NO_CHANGE."""
     result = apply_managed_file(tmp_path, block("AGENTS.md", "1", "v1 block"))
 
     assert result.status is ApplyStatus.CREATE
@@ -75,7 +65,8 @@ def test_create_writes_block_and_state_then_rerun_is_no_op(tmp_path: Path) -> No
     assert content == (
         "<!-- PROTEAN:BEGIN protean -->\nv1 block\n<!-- PROTEAN:END protean -->\n"
     )
-    assert content.endswith("\n")  # trailing newline, byte-for-byte hashing input
+    # The hash reads every byte, so the trailing newline counts.
+    assert content.endswith("\n")
     assert state_path(tmp_path).exists()
 
     rerun = apply_managed_file(tmp_path, block("AGENTS.md", "1", "v1 block"))
@@ -84,7 +75,6 @@ def test_create_writes_block_and_state_then_rerun_is_no_op(tmp_path: Path) -> No
 
 
 def test_update_preserves_user_text_outside_block(tmp_path: Path) -> None:
-    """A second apply updates only the managed body; user text around it survives."""
     apply_managed_file(tmp_path, block("AGENTS.md", "1", "v1 block"))
     target = tmp_path / "AGENTS.md"
     target.write_text(
@@ -104,7 +94,6 @@ def test_update_preserves_user_text_outside_block(tmp_path: Path) -> None:
 
 
 def test_edit_outside_block_still_updates_and_is_reported(tmp_path: Path) -> None:
-    """An edit outside the markers is safe: the block updates and the edit lives."""
     apply_managed_file(tmp_path, block("AGENTS.md", "1", "v1 block"))
     target = tmp_path / "AGENTS.md"
     target.write_text(
@@ -122,7 +111,6 @@ def test_edit_outside_block_still_updates_and_is_reported(tmp_path: Path) -> Non
 
 
 def test_conflict_on_user_edit_inside_block_writes_nothing(tmp_path: Path) -> None:
-    """A user edit inside the markers is a CONFLICT: diff reports it, apply refuses."""
     apply_managed_file(tmp_path, block("AGENTS.md", "1", "v1 block"))
     target = tmp_path / "AGENTS.md"
     target.write_text(
@@ -145,17 +133,12 @@ def test_conflict_on_user_edit_inside_block_writes_nothing(tmp_path: Path) -> No
     assert excinfo.value.target == "AGENTS.md"
     assert "protean" in excinfo.value.managed
 
-    assert target.read_text(encoding="utf-8") == before  # nothing written
+    assert target.read_text(encoding="utf-8") == before
     assert state_path(tmp_path).read_text(encoding="utf-8") == state_before
 
 
 def test_user_edit_equal_to_new_content_is_not_a_conflict(tmp_path: Path) -> None:
-    """If the user's edit happens to equal the incoming content, it is no conflict.
-
-    The block body already matches the new render, so there is no data to lose.
-    The version advanced, so the writer records a safe UPDATE (an identical write
-    that advances the state file) rather than blocking.
-    """
+    """The block body already matches the new render, so no data is lost."""
     apply_managed_file(tmp_path, block("AGENTS.md", "1", "A"))
     target = tmp_path / "AGENTS.md"
     target.write_text(
@@ -177,7 +160,6 @@ def test_user_edit_equal_to_new_content_is_not_a_conflict(tmp_path: Path) -> Non
 
 
 def test_empty_body_round_trips_and_reruns_as_a_no_op(tmp_path: Path) -> None:
-    """An empty managed body writes an empty block and reads back as empty."""
     managed = block("AGENTS.md", "1", "")
     assert apply_managed_file(tmp_path, managed).status is ApplyStatus.CREATE
     assert (tmp_path / "AGENTS.md").read_text(encoding="utf-8") == (
@@ -187,14 +169,13 @@ def test_empty_body_round_trips_and_reruns_as_a_no_op(tmp_path: Path) -> None:
 
 
 def test_hand_written_adjacent_markers_read_as_an_empty_block(tmp_path: Path) -> None:
-    """Markers a user wrote on adjacent lines parse as an empty body, not a broken one."""
     (tmp_path / "AGENTS.md").write_text(
         "<!-- PROTEAN:BEGIN protean -->\n<!-- PROTEAN:END protean -->\n",
         encoding="utf-8",
     )
     result = diff_managed_file(tmp_path, block("AGENTS.md", "1", "Framework guidance."))
     # An empty on-disk block matches neither the state file (there is none) nor the
-    # new body, so it is a conflict rather than a silent overwrite.
+    # new body.
     assert result.status is ApplyStatus.CONFLICT
 
 
@@ -238,12 +219,7 @@ def test_reversed_markers_raise(tmp_path: Path) -> None:
 
 
 def test_prefix_block_id_does_not_false_match(tmp_path: Path) -> None:
-    """A block id that is a prefix of another does not match the longer one.
-
-    With an empty comment suffix, ``protean`` is a plain substring of
-    ``protean-extra``. Line-anchored marker matching must not treat the
-    ``protean-extra`` block as the ``protean`` block.
-    """
+    """With an empty comment suffix, ``protean`` is a substring of ``protean-extra``."""
     target = tmp_path / "config.ini"
     target.write_text(
         "# PROTEAN:BEGIN protean-extra\nother tool block\n# PROTEAN:END protean-extra\n",
@@ -256,16 +232,16 @@ def test_prefix_block_id_does_not_false_match(tmp_path: Path) -> None:
         body="framework block",
         comment_prefix="# ",
     )
+    # Markers match whole lines only, so the writer never reads the
+    # ``protean-extra`` block as the ``protean`` block.
     with pytest.raises(ManagedFileError, match="missing its marker"):
         diff_managed_file(tmp_path, proj)
-    # The other tool's block is left untouched.
     assert target.read_text(encoding="utf-8") == (
         "# PROTEAN:BEGIN protean-extra\nother tool block\n# PROTEAN:END protean-extra\n"
     )
 
 
 def test_prefix_block_id_updates_only_its_own_block(tmp_path: Path) -> None:
-    """Two blocks whose ids share a prefix are told apart; only the named one moves."""
     v1 = ManagedBlock(
         target="config.ini",
         version="1",
@@ -273,7 +249,7 @@ def test_prefix_block_id_updates_only_its_own_block(tmp_path: Path) -> None:
         body="framework v1",
         comment_prefix="# ",
     )
-    apply_managed_file(tmp_path, v1)  # establishes the state for the protean block
+    apply_managed_file(tmp_path, v1)
     target = tmp_path / "config.ini"
     # A second tool appends its own block whose id starts with "protean".
     target.write_text(
@@ -299,7 +275,7 @@ def test_prefix_block_id_updates_only_its_own_block(tmp_path: Path) -> None:
 
 
 def test_body_containing_a_marker_line_is_rejected() -> None:
-    """A body line identical to a marker would frame a phantom block: reject it."""
+    """The writer would parse a body line identical to a marker as a block boundary."""
     with pytest.raises(ValueError, match="identical to a block marker"):
         ManagedBlock(
             target="config.ini",
@@ -311,7 +287,6 @@ def test_body_containing_a_marker_line_is_rejected() -> None:
 
 
 def test_non_utf8_target_raises_managed_file_error(tmp_path: Path) -> None:
-    """A non-utf-8 managed-block target fails as a ManagedFileError, not a raw decode."""
     target = tmp_path / "AGENTS.md"
     target.write_bytes(b"\xff\xfe not utf-8 at all")
     with pytest.raises(ManagedFileError, match="not valid utf-8"):
@@ -319,10 +294,9 @@ def test_non_utf8_target_raises_managed_file_error(tmp_path: Path) -> None:
 
 
 def test_unreadable_target_surfaces_as_managed_file_error(tmp_path: Path) -> None:
-    """A directory (or other OS-level read failure) at the target is a ManagedFileError.
+    """The test uses a directory at the target to cause an OS-level read failure.
 
-    ``Path.read_text`` on a directory raises ``IsADirectoryError``; the public API
-    surfaces the module's own error type, not a raw ``OSError``.
+    ``Path.read_text`` raises ``IsADirectoryError``, an ``OSError``, on a directory.
     """
     (tmp_path / "AGENTS.md").mkdir()
     proj = block("AGENTS.md", "1", "framework block")
@@ -333,10 +307,9 @@ def test_unreadable_target_surfaces_as_managed_file_error(tmp_path: Path) -> Non
 
 
 def test_create_write_failure_surfaces_as_managed_file_error(tmp_path: Path) -> None:
-    """A failing create surfaces as ManagedFileError, not the scaffold's ApplyError.
+    """``apply_plan`` raises ``ApplyError`` when the project root is not a directory.
 
-    ``apply_plan`` raises ``ApplyError`` when the project root is not a directory;
-    ``apply_managed_file`` wraps it so callers handle one exception family.
+    ``apply_managed_file`` wraps it, so a caller handles one exception family.
     """
     missing_root = tmp_path / "does-not-exist"
     with pytest.raises(ManagedFileError, match="Could not write"):
@@ -346,7 +319,6 @@ def test_create_write_failure_surfaces_as_managed_file_error(tmp_path: Path) -> 
 def test_update_write_failure_leaves_the_state_on_the_prior_version(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A failing update raises ManagedFileError and does not advance the state."""
     apply_managed_file(tmp_path, block("AGENTS.md", "1", "v1"))
     state_before = state_path(tmp_path).read_text(encoding="utf-8")
 
@@ -382,11 +354,6 @@ def test_hash_mode_uses_comment_syntax_config(tmp_path: Path) -> None:
 def test_version_bump_with_identical_body_updates_and_advances_state(
     tmp_path: Path,
 ) -> None:
-    """A re-install (version bumped, same body, untouched file) is a safe UPDATE.
-
-    The block is untouched, so the write is safe; the state file must advance to
-    the new version so the next identical re-run reads as a no-op.
-    """
     apply_managed_file(tmp_path, block("AGENTS.md", "1", "same body"))
 
     result = apply_managed_file(tmp_path, block("AGENTS.md", "2", "same body"))
@@ -397,7 +364,6 @@ def test_version_bump_with_identical_body_updates_and_advances_state(
 
 
 def test_no_change_leaves_the_state_file_untouched(tmp_path: Path) -> None:
-    """A NO_CHANGE re-run must not rewrite the state file."""
     apply_managed_file(tmp_path, block("AGENTS.md", "1", "block"))
     state_before = state_path(tmp_path).read_text(encoding="utf-8")
 
@@ -407,7 +373,6 @@ def test_no_change_leaves_the_state_file_untouched(tmp_path: Path) -> None:
 
 
 def test_outside_modified_flags_only_edits_around_the_block(tmp_path: Path) -> None:
-    """``outside_modified`` is True for an edit around the block, False for one inside."""
     apply_managed_file(tmp_path, block("OUT.md", "1", "v1"))
     out = tmp_path / "OUT.md"
     out.write_text("HEADER\n" + out.read_text(encoding="utf-8"), encoding="utf-8")
@@ -426,11 +391,7 @@ def test_outside_modified_flags_only_edits_around_the_block(tmp_path: Path) -> N
 
 
 def test_preexisting_file_without_state_entry_conflicts(tmp_path: Path) -> None:
-    """A hand-written target with valid markers but no state entry is a CONFLICT.
-
-    With no state the writer cannot prove it wrote the on-disk content, so it
-    refuses to overwrite a file it did not author.
-    """
+    """With no state entry, the writer cannot prove that it wrote the content on disk."""
     target = tmp_path / "AGENTS.md"
     target.write_text(
         "<!-- PROTEAN:BEGIN protean -->\nhand written\n<!-- PROTEAN:END protean -->\n",
@@ -447,15 +408,16 @@ def test_preexisting_file_without_state_entry_conflicts(tmp_path: Path) -> None:
 
 
 def test_apply_leaves_no_temp_sibling(tmp_path: Path) -> None:
-    """The atomic writes clean up after themselves: no ``.dx-tmp`` file is left."""
-    apply_managed_file(tmp_path, block("AGENTS.md", "1", "v1"))  # create + state write
-    apply_managed_file(tmp_path, block("AGENTS.md", "2", "v2"))  # in-place update write
+    # The two applies cover the create, the state write and the in-place update.
+    apply_managed_file(tmp_path, block("AGENTS.md", "1", "v1"))
+    apply_managed_file(tmp_path, block("AGENTS.md", "2", "v2"))
     assert list(tmp_path.rglob("*.dx-tmp")) == []
 
 
 def test_apply_does_not_clobber_an_existing_dx_tmp_sibling(tmp_path: Path) -> None:
-    """A file that already sits at the old fixed temp name survives an apply."""
     apply_managed_file(tmp_path, block("AGENTS.md", "1", "v1"))
+    # The writer names its temp file with the ``AGENTS.md.`` prefix and the
+    # ``.dx-tmp`` suffix, so this name matches the temp file pattern.
     bystander = tmp_path / "AGENTS.md.dx-tmp"
     bystander.write_text("someone else's file", encoding="utf-8")
 
@@ -466,7 +428,7 @@ def test_apply_does_not_clobber_an_existing_dx_tmp_sibling(tmp_path: Path) -> No
 
 
 def test_apply_preserves_the_target_file_mode(tmp_path: Path) -> None:
-    """An update keeps the file's permissions; the temp file's 0600 must not stick."""
+    """The temp file is created at 0600, and the update must not give the target that mode."""
     apply_managed_file(tmp_path, block("AGENTS.md", "1", "v1"))
     target = tmp_path / "AGENTS.md"
     target.chmod(0o640)
@@ -477,28 +439,23 @@ def test_apply_preserves_the_target_file_mode(tmp_path: Path) -> None:
 
 
 def test_create_respects_the_process_umask(tmp_path: Path) -> None:
-    """A new file follows the umask, not a forced 0644 that could widen it."""
     old = os.umask(0o077)
     try:
         apply_managed_file(tmp_path, block("AGENTS.md", "1", "v1"))
     finally:
         os.umask(old)
 
-    # ``mkstemp`` creates at 0600; forcing 0644 would have made the file
-    # world-readable despite the 0077 umask that asked to keep it private.
+    # ``mkstemp`` creates at 0600. A forced 0644 would give every user read access
+    # and override the 0077 umask.
     assert stat.S_IMODE((tmp_path / "AGENTS.md").stat().st_mode) == 0o600
     assert (
         stat.S_IMODE((tmp_path / ".protean" / "dx-state.json").stat().st_mode) == 0o600
     )
 
 
-# --- whole file ------------------------------------------------------------
-
-
 def test_whole_file_create_writes_the_body_then_rerun_is_no_op(
     tmp_path: Path,
 ) -> None:
-    """Create path: write the whole body, then a re-run at the same version is a no-op."""
     managed = whole("rules.mdc", "1", "---\nk: v\n---\nbody v1\n")
     result = apply_managed_file(tmp_path, managed)
 
@@ -516,7 +473,6 @@ def test_whole_file_create_writes_the_body_then_rerun_is_no_op(
 def test_whole_file_update_rewrites_the_file_when_the_version_advances(
     tmp_path: Path,
 ) -> None:
-    """A stamp bump changes the body, so a re-apply rewrites the whole file."""
     apply_managed_file(tmp_path, whole("rules.mdc", "1", "---\nk: v\n---\nbody v1\n"))
 
     result = apply_managed_file(
@@ -530,7 +486,6 @@ def test_whole_file_update_rewrites_the_file_when_the_version_advances(
 
 
 def test_whole_file_version_bump_alone_is_an_update(tmp_path: Path) -> None:
-    """The state row's stamp drives staleness even when the body is unchanged."""
     body = "---\nk: v\n---\nbody\n"
     apply_managed_file(tmp_path, whole("rules.mdc", "1", body))
 
@@ -543,7 +498,6 @@ def test_whole_file_version_bump_alone_is_an_update(tmp_path: Path) -> None:
 
 
 def test_whole_file_conflict_on_any_hand_edit_writes_nothing(tmp_path: Path) -> None:
-    """dx owns the whole file, so a hand edit anywhere is a CONFLICT and is kept."""
     apply_managed_file(tmp_path, whole("rules.mdc", "1", "---\nk: v\n---\nbody v1\n"))
     target = tmp_path / "rules.mdc"
     target.write_text("---\nk: v\n---\nbody v1\nUSER EDIT\n", encoding="utf-8")
@@ -561,7 +515,6 @@ def test_whole_file_conflict_on_any_hand_edit_writes_nothing(tmp_path: Path) -> 
     assert excinfo.value.target == "rules.mdc"
     assert excinfo.value.managed == "the whole file"
 
-    # The hand edit is left in place and the state file is untouched.
     assert target.read_text(encoding="utf-8") == before
     assert state_path(tmp_path).read_text(encoding="utf-8") == state_before
 
@@ -569,7 +522,6 @@ def test_whole_file_conflict_on_any_hand_edit_writes_nothing(tmp_path: Path) -> 
 def test_whole_file_over_a_preexisting_unmanaged_file_is_a_conflict(
     tmp_path: Path,
 ) -> None:
-    """A pre-existing file with no state entry is content dx did not write: a conflict."""
     target = tmp_path / "rules.mdc"
     target.write_text("hand-written by the user\n", encoding="utf-8")
 
@@ -577,12 +529,10 @@ def test_whole_file_over_a_preexisting_unmanaged_file_is_a_conflict(
     assert diff_managed_file(tmp_path, managed).status is ApplyStatus.CONFLICT
     with pytest.raises(ManagedFileConflict):
         apply_managed_file(tmp_path, managed)
-    # Nothing overwritten.
     assert target.read_text(encoding="utf-8") == "hand-written by the user\n"
 
 
 def test_whole_file_leaves_a_sibling_file_alone(tmp_path: Path) -> None:
-    """Owning one whole file does not touch an unrelated sibling."""
     sibling = tmp_path / "other.txt"
     sibling.write_text("unrelated\n", encoding="utf-8")
 
@@ -600,13 +550,9 @@ def test_whole_file_rejects_an_empty_body() -> None:
         whole("rules.mdc", "1", "")
 
 
-# --- managed JSON keys -----------------------------------------------------
-
-
 def test_json_merge_updates_managed_keys_and_preserves_the_rest(tmp_path: Path) -> None:
     apply_managed_file(tmp_path, json_keys(".mcp.json", "1", {"servers": {"a": 1}}))
     target = tmp_path / ".mcp.json"
-    # A user adds an unmanaged key and a nested unmanaged structure.
     disk = json.loads(target.read_text(encoding="utf-8"))
     disk["userKey"] = {"keep": ["me"]}
     target.write_text(json.dumps(disk, indent=2) + "\n", encoding="utf-8")
@@ -617,8 +563,8 @@ def test_json_merge_updates_managed_keys_and_preserves_the_rest(tmp_path: Path) 
 
     assert result.status is ApplyStatus.UPDATE
     merged = json.loads(target.read_text(encoding="utf-8"))
-    assert merged["servers"] == {"a": 2}  # managed key replaced
-    assert merged["userKey"] == {"keep": ["me"]}  # unmanaged key preserved
+    assert merged["servers"] == {"a": 2}
+    assert merged["userKey"] == {"keep": ["me"]}
 
 
 def test_json_create_then_rerun_is_no_op(tmp_path: Path) -> None:
@@ -647,8 +593,6 @@ def test_json_conflict_on_hand_edited_managed_key(tmp_path: Path) -> None:
     assert diff_managed_file(tmp_path, proj).status is ApplyStatus.CONFLICT
     with pytest.raises(ManagedFileConflict) as excinfo:
         apply_managed_file(tmp_path, proj)
-    # A JSON-keys conflict names the managed keys, and its message does not call
-    # the target a "block".
     assert excinfo.value.managed == "servers"
     assert "servers" in str(excinfo.value)
     assert "block" not in str(excinfo.value)
@@ -657,19 +601,17 @@ def test_json_conflict_on_hand_edited_managed_key(tmp_path: Path) -> None:
 
 
 def test_json_missing_key_is_distinct_from_a_null_key(tmp_path: Path) -> None:
-    """A managed key set to null and then deleted on disk is drift, not a no-op.
+    """``disk.get(key)`` returns ``None`` for a missing key and for a null one.
 
-    ``disk.get(key)`` answers ``None`` for both a missing key and a null one, so
-    hashing the values alone would read the deletion as NO_CHANGE and never notice
-    the managed key vanished. The slice carries key presence, so the two differ.
+    If the writer hashed the values alone, it would report NO_CHANGE after a user
+    deletes a null managed key. The writer's hash of the managed keys also
+    records which keys are present.
     """
     proj = json_keys(".mcp.json", "1", {"x": None})
-    apply_managed_file(tmp_path, proj)  # writes {"x": null}, records the state
+    apply_managed_file(tmp_path, proj)
     target = tmp_path / ".mcp.json"
-    target.write_text("{}\n", encoding="utf-8")  # user deletes the managed key
+    target.write_text("{}\n", encoding="utf-8")
 
-    # Same version: with the values-only slice this read as NO_CHANGE and the
-    # deletion was silently accepted. Preserving presence makes it a real change.
     assert diff_managed_file(tmp_path, proj).status is ApplyStatus.CONFLICT
 
 
@@ -681,7 +623,6 @@ def test_json_non_object_target_raises(tmp_path: Path) -> None:
 
 
 def test_json_invalid_target_raises(tmp_path: Path) -> None:
-    """A managed-JSON-keys target that is not valid JSON is refused, not overwritten."""
     target = tmp_path / ".mcp.json"
     target.write_text("{ not valid json", encoding="utf-8")
     with pytest.raises(ManagedFileError, match="is not valid JSON"):
@@ -690,19 +631,17 @@ def test_json_invalid_target_raises(tmp_path: Path) -> None:
 
 
 def test_non_serializable_json_data_is_rejected() -> None:
-    """A non-JSON-serializable managed value fails at construction, not at hash time."""
     with pytest.raises(ValueError, match="JSON-serializable"):
         ManagedJsonKeys(target=".mcp.json", version="1", data={"servers": {1, 2}})
 
 
 def test_non_string_managed_key_is_rejected() -> None:
-    """``json.dumps`` would coerce ``1`` to ``"1"``; construction rejects it instead."""
+    """``json.dumps`` would coerce ``1`` to ``"1"``, so the constructor rejects it."""
     with pytest.raises(ValueError, match="string keys"):
         ManagedJsonKeys(target=".mcp.json", version="1", data={1: "a"})
 
 
 def test_non_string_nested_key_is_rejected() -> None:
-    """The string-key rule holds all the way down, not just at the managed level."""
     with pytest.raises(ValueError, match="string keys"):
         ManagedJsonKeys(
             target=".mcp.json", version="1", data={"servers": {"a": {2: "b"}}}
@@ -714,22 +653,16 @@ def test_non_string_nested_key_is_rejected() -> None:
 
 
 def test_string_keyed_nesting_is_accepted(tmp_path: Path) -> None:
-    """The key check walks lists and nested dicts without rejecting valid data."""
     data = {"servers": [{"name": "a"}, {"name": "b", "env": {"KEY": "v"}}]}
     apply_managed_file(tmp_path, json_keys(".mcp.json", "1", data))
     assert json.loads((tmp_path / ".mcp.json").read_text(encoding="utf-8")) == data
 
 
-# --- managed JSON keys: nested key-path merge ------------------------------
-
-
 def _mcp(target: str, version: str, value: dict) -> ManagedJsonKeys:
-    """A ``.mcp.json``-shaped request managing ``mcpServers.protean``."""
     return json_keys(target, version, {"protean": value}, path=("mcpServers",))
 
 
 def test_json_keypath_merge_preserves_siblings_and_top_level(tmp_path: Path) -> None:
-    """Managing ``mcpServers.protean`` keeps a sibling server and any other key."""
     target = tmp_path / ".mcp.json"
     target.write_text(
         json.dumps({"mcpServers": {"other": {"command": "x"}}, "topKey": 1}) + "\n",
@@ -743,18 +676,18 @@ def test_json_keypath_merge_preserves_siblings_and_top_level(tmp_path: Path) -> 
     assert result.status is ApplyStatus.UPDATE
     merged = json.loads(target.read_text(encoding="utf-8"))
     assert merged["mcpServers"]["protean"] == {"command": "protean", "args": ["mcp"]}
-    assert merged["mcpServers"]["other"] == {"command": "x"}  # sibling preserved
-    assert merged["topKey"] == 1  # other top-level key preserved
+    assert merged["mcpServers"]["other"] == {"command": "x"}
+    assert merged["topKey"] == 1
 
 
 def test_json_keypath_first_install_over_existing_file_is_a_safe_add(
     tmp_path: Path,
 ) -> None:
-    """The AC2 path: a pre-existing ``.mcp.json`` with another server and no state.
+    """A ``.mcp.json`` with another server and no state takes the managed key as a safe add.
 
-    Under the plain conflict predicate this classified CONFLICT (no state, and the
-    disk slice differs from the render), which would drop the user's server. An
-    absent managed key-path with no state entry is a safe add instead.
+    With no state entry and disk content that differs from the render, the plain
+    conflict rule would report CONFLICT. The user's server would then be lost. An
+    absent managed key path with no state entry is a safe add.
     """
     target = tmp_path / ".mcp.json"
     target.write_text(
@@ -775,7 +708,6 @@ def test_json_keypath_first_install_over_existing_file_is_a_safe_add(
 def test_json_keypath_first_install_creates_the_path_when_absent(
     tmp_path: Path,
 ) -> None:
-    """An existing file without an ``mcpServers`` object at all gets one added."""
     target = tmp_path / ".mcp.json"
     target.write_text(json.dumps({"unrelated": True}) + "\n", encoding="utf-8")
 
@@ -806,7 +738,6 @@ def test_json_keypath_version_bump_with_identical_content_is_a_safe_update(
 
 
 def test_json_keypath_hand_edit_of_managed_key_conflicts(tmp_path: Path) -> None:
-    """A hand-edited ``mcpServers.protean`` (present, but not ours) stays a conflict."""
     apply_managed_file(tmp_path, _mcp(".mcp.json", "1", {"command": "protean"}))
     target = tmp_path / ".mcp.json"
     disk = json.loads(target.read_text(encoding="utf-8"))
@@ -819,11 +750,10 @@ def test_json_keypath_hand_edit_of_managed_key_conflicts(tmp_path: Path) -> None
     with pytest.raises(ManagedFileConflict) as excinfo:
         apply_managed_file(tmp_path, proj)
     assert excinfo.value.managed == "protean"
-    assert target.read_text(encoding="utf-8") == before  # nothing written
+    assert target.read_text(encoding="utf-8") == before
 
 
 def test_json_keypath_sibling_edit_leaves_our_slice_no_change(tmp_path: Path) -> None:
-    """A user adding a sibling server under ``mcpServers`` is not our drift."""
     apply_managed_file(tmp_path, _mcp(".mcp.json", "1", {"command": "protean"}))
     target = tmp_path / ".mcp.json"
     disk = json.loads(target.read_text(encoding="utf-8"))
@@ -838,10 +768,9 @@ def test_json_keypath_sibling_edit_leaves_our_slice_no_change(tmp_path: Path) ->
 def test_json_keypath_deleted_managed_key_after_install_conflicts(
     tmp_path: Path,
 ) -> None:
-    """Deleting our key after we installed it is drift, not a fresh safe add.
+    """The safe-add path applies only when no state entry exists.
 
-    The safe-add path only fires when there is no state entry. Once we have
-    recorded state, an absent managed key is the user deleting one we wrote.
+    After the writer records state, an absent managed key is a user deletion.
     """
     apply_managed_file(tmp_path, _mcp(".mcp.json", "1", {"command": "protean"}))
     target = tmp_path / ".mcp.json"
@@ -866,22 +795,20 @@ def test_json_keypath_backward_compatible_with_empty_path(tmp_path: Path) -> Non
 
 
 def test_json_keypath_non_object_segment_raises(tmp_path: Path) -> None:
-    """``mcpServers`` set to a string or an array cannot be walked into."""
     target = tmp_path / ".mcp.json"
     for bad in ('{"mcpServers": "oops"}', '{"mcpServers": [1, 2]}'):
         target.write_text(bad + "\n", encoding="utf-8")
         proj = _mcp(".mcp.json", "1", {"command": "protean"})
         with pytest.raises(ManagedFileError, match="needs it to be a JSON object"):
             diff_managed_file(tmp_path, proj)
-        assert target.read_text(encoding="utf-8") == bad + "\n"  # untouched
+        assert target.read_text(encoding="utf-8") == bad + "\n"
 
 
 def test_merge_json_refuses_a_non_object_segment_directly() -> None:
-    """``_merge_json`` guards a non-object segment on its own.
+    """``diff_managed_file`` raises before it reaches ``_merge_json``.
 
-    ``diff_managed_file`` walks the disk slice first, so it raises before reaching
-    ``_merge_json``. Call the merge directly to cover its own defensive branch on
-    a non-object path segment, and confirm the object case merges under the path.
+    It walks the JSON on disk first. A direct call covers the merge's own check for
+    a non-object path segment.
     """
     managed = ManagedJsonKeys(
         target=".mcp.json",
@@ -899,7 +826,6 @@ def test_merge_json_refuses_a_non_object_segment_directly() -> None:
 
 
 def test_json_keypath_does_not_mutate_the_parsed_disk_dict(tmp_path: Path) -> None:
-    """The merge deep-copies its walk, so repeated diffs are stable and pure."""
     target = tmp_path / ".mcp.json"
     original = {"mcpServers": {"other": {"command": "x"}}}
     target.write_text(json.dumps(original) + "\n", encoding="utf-8")
@@ -907,15 +833,12 @@ def test_json_keypath_does_not_mutate_the_parsed_disk_dict(tmp_path: Path) -> No
     proj = _mcp(".mcp.json", "1", {"command": "protean"})
     first = diff_managed_file(tmp_path, proj)
     second = diff_managed_file(tmp_path, proj)
-    # Two diffs of the same inputs produce the same merged content: the first did
-    # not mutate anything shared into the second.
+    # Two equal diffs prove that the first diff mutated no shared data.
     assert first.content == second.content
-    # The user's other server is still in the merged output.
     assert json.loads(first.content)["mcpServers"]["other"] == {"command": "x"}
 
 
 def test_json_keypath_null_segment_on_disk_conflicts_safely(tmp_path: Path) -> None:
-    """``mcpServers: null`` is not an object, so the merge refuses rather than clobber."""
     target = tmp_path / ".mcp.json"
     target.write_text('{"mcpServers": null}\n', encoding="utf-8")
     with pytest.raises(ManagedFileError, match="needs it to be a JSON object"):
@@ -923,16 +846,12 @@ def test_json_keypath_null_segment_on_disk_conflicts_safely(tmp_path: Path) -> N
 
 
 def test_json_path_segment_empty_or_newline_rejected() -> None:
-    """A path segment must be a non-empty string with no newline."""
     with pytest.raises(ValueError, match="non-empty string"):
         ManagedJsonKeys(target=".mcp.json", version="1", data={"a": 1}, path=("",))
     with pytest.raises(ValueError, match="must not contain a newline"):
         ManagedJsonKeys(
             target=".mcp.json", version="1", data={"a": 1}, path=("bad\nkey",)
         )
-
-
-# --- state file ------------------------------------------------------------
 
 
 def test_state_round_trips_through_to_dict_from_dict() -> None:
@@ -955,11 +874,11 @@ def test_malformed_state_file_raises_loudly(tmp_path: Path) -> None:
 
 
 def test_corrupt_state_file_surfaces_as_managed_file_error(tmp_path: Path) -> None:
-    """The public APIs honor their documented ManagedFileError contract.
+    """``load_state`` raises ``ValueError`` for a direct caller.
 
-    ``load_state`` keeps its own ``ValueError`` for direct callers;
-    ``diff_managed_file`` and ``apply_managed_file`` translate it, so a caller
-    catching ``ManagedFileError`` still sees state-file corruption.
+    ``diff_managed_file`` and ``apply_managed_file`` turn it into
+    ``ManagedFileError``. A caller that catches ``ManagedFileError`` then still
+    sees state-file corruption.
     """
     (tmp_path / ".protean").mkdir()
     state_path(tmp_path).write_text("{ not valid json", encoding="utf-8")
@@ -971,7 +890,6 @@ def test_corrupt_state_file_surfaces_as_managed_file_error(tmp_path: Path) -> No
 
 
 def test_non_utf8_state_file_raises_value_error(tmp_path: Path) -> None:
-    """A state file that is not valid utf-8 fails loud as a ValueError."""
     (tmp_path / ".protean").mkdir()
     state_path(tmp_path).write_bytes(b"\xff\xfe\x00")
     with pytest.raises(ValueError, match="not valid utf-8"):
@@ -979,7 +897,6 @@ def test_non_utf8_state_file_raises_value_error(tmp_path: Path) -> None:
 
 
 def test_state_entry_missing_a_required_field_is_rejected(tmp_path: Path) -> None:
-    """A state entry that omits a field fails loud instead of defaulting."""
     (tmp_path / ".protean").mkdir()
     state_path(tmp_path).write_text(
         json.dumps(
@@ -995,9 +912,8 @@ def test_state_entry_missing_a_required_field_is_rejected(tmp_path: Path) -> Non
 
 
 def test_unreadable_state_file_raises_value_error(tmp_path: Path) -> None:
-    """An OS-level read failure surfaces as a ValueError, not a raw OSError."""
     (tmp_path / ".protean").mkdir()
-    # A directory where the state file belongs: it exists, but reading it raises
+    # A directory at the state file path exists, and reading it raises
     # IsADirectoryError, an OSError.
     state_path(tmp_path).mkdir()
     with pytest.raises(ValueError, match="Could not read"):
@@ -1015,12 +931,11 @@ def test_unreadable_state_file_raises_value_error(tmp_path: Path) -> None:
 def test_state_file_behind_an_unreadable_directory_raises_value_error(
     tmp_path: Path,
 ) -> None:
-    """An unreadable ``.protean`` fails loud instead of reading as an absent file.
+    """``Path.exists()`` returns ``False`` when an unreadable directory raises OSError.
 
-    ``Path.exists()`` swallows the OSError an unreadable directory raises and
-    answers ``False``, so probing with it would report an empty state and every
-    recorded target would silently count as never installed. The read is the
-    probe, so only a genuinely missing file reads as absent.
+    A check with ``exists()`` would report an empty state. Every recorded target
+    would then count as never installed, with no error. The read itself is the
+    check, so only a missing file reads as absent.
     """
     state_dir = tmp_path / ".protean"
     state_dir.mkdir()
@@ -1057,9 +972,6 @@ def test_state_entry_with_non_string_hash_is_rejected(tmp_path: Path) -> None:
     )
     with pytest.raises(ValueError, match="must be a string"):
         load_state(tmp_path)
-
-
-# --- request validation ----------------------------------------------------
 
 
 def test_empty_block_id_is_rejected() -> None:
@@ -1104,7 +1016,6 @@ def test_state_from_dict_rejects_non_mapping_and_bad_entries() -> None:
 
 
 def test_hash_stability_ignores_benign_repeats(tmp_path: Path) -> None:
-    """Applying the identical artifact twice is stable: one write, then no-op."""
     apply_managed_file(tmp_path, block("AGENTS.md", "1", "line one\nline two"))
     first = (tmp_path / "AGENTS.md").read_text(encoding="utf-8")
     result = apply_managed_file(tmp_path, block("AGENTS.md", "1", "line one\nline two"))
@@ -1112,14 +1023,10 @@ def test_hash_stability_ignores_benign_repeats(tmp_path: Path) -> None:
     assert (tmp_path / "AGENTS.md").read_text(encoding="utf-8") == first
 
 
-# --- line endings ----------------------------------------------------------
-
-
 def test_crlf_target_reads_as_no_change(tmp_path: Path) -> None:
-    """A CRLF checkout of content the writer wrote as LF is not a phantom conflict.
+    """Reads go through text mode, so a CRLF line ending becomes LF before hashing.
 
-    Reads go through text mode, so both spellings normalize to ``\\n`` before they
-    are hashed and the slice still matches what the state file recorded.
+    The slice of a CRLF checkout still matches what the state file recorded.
     """
     apply_managed_file(tmp_path, block("AGENTS.md", "1", "line one\nline two"))
     target = tmp_path / "AGENTS.md"
@@ -1136,10 +1043,9 @@ def test_crlf_target_reads_as_no_change(tmp_path: Path) -> None:
 
 
 def test_update_keeps_a_crlf_target_in_crlf(tmp_path: Path) -> None:
-    """An update writes back in the line ending the file already uses.
+    """The writer renders LF, and an untranslated write would change every line ending.
 
-    The writer renders LF; writing that out untranslated would flip every line
-    outside the managed block too, which the block merge promises not to touch.
+    The block merge keeps every line outside the managed block unchanged.
     """
     apply_managed_file(tmp_path, block("AGENTS.md", "1", "v1 body"))
     target = tmp_path / "AGENTS.md"
@@ -1159,7 +1065,6 @@ def test_update_keeps_a_crlf_target_in_crlf(tmp_path: Path) -> None:
 
 
 def test_update_keeps_an_lf_target_in_lf(tmp_path: Path) -> None:
-    """An LF file stays LF, whatever the platform's own line ending is."""
     apply_managed_file(tmp_path, block("AGENTS.md", "1", "v1 body"))
     target = tmp_path / "AGENTS.md"
     # Force the created file to LF first so the update is what's under test, not
@@ -1171,15 +1076,11 @@ def test_update_keeps_an_lf_target_in_lf(tmp_path: Path) -> None:
     assert b"\r" not in state_path(tmp_path).read_bytes()
 
 
-# --- symlink targets -------------------------------------------------------
-
-
 def test_dangling_symlink_target_is_refused(tmp_path: Path) -> None:
-    """A dangling symlink is not a free path to create over.
+    """``Path.exists()`` follows the link and returns ``False`` for a broken one.
 
-    ``Path.exists()`` follows the link and reads ``False`` for a broken one, so
-    without the symlink-aware check the diff would say CREATE while ``apply_plan``,
-    which is symlink-aware, would then raise from underneath.
+    Without the symlink check, the diff would report CREATE. The symlink-aware
+    ``apply_plan`` would then raise.
     """
     link = tmp_path / "AGENTS.md"
     link.symlink_to(tmp_path / "does-not-exist")
@@ -1195,10 +1096,10 @@ def test_dangling_symlink_target_is_refused(tmp_path: Path) -> None:
 
 
 def test_symlink_to_a_real_target_is_refused(tmp_path: Path) -> None:
-    """A live symlink is refused too: the update would swap it for a regular file.
+    """``os.replace`` renames over the link itself.
 
-    ``os.replace`` renames over the link itself, so the real file behind it would
-    keep the old content while the link's path silently stopped being a link.
+    The real file behind the link would keep the old content. The link path would
+    become a regular file with no error.
     """
     real = tmp_path / "real.md"
     apply_managed_file(tmp_path, block("real.md", "1", "v1 body"))
@@ -1215,7 +1116,7 @@ def test_symlink_to_a_real_target_is_refused(tmp_path: Path) -> None:
 
 
 def test_symlinked_state_directory_is_refused(tmp_path: Path) -> None:
-    """A ``.protean`` symlink would let the state read/write escape the project root."""
+    """A ``.protean`` symlink would let the state read and write reach outside the root."""
     outside = tmp_path.parent / "outside_dot_protean"
     outside.mkdir()
     (tmp_path / ".protean").symlink_to(outside, target_is_directory=True)
@@ -1227,13 +1128,12 @@ def test_symlinked_state_directory_is_refused(tmp_path: Path) -> None:
         with pytest.raises(ManagedFileError, match="symlink"):
             call(tmp_path, proj)
 
-    # Nothing was written through the link.
     assert not (outside / "dx-state.json").exists()
     assert not (tmp_path / "AGENTS.md").exists()
 
 
 def test_symlinked_state_file_is_refused(tmp_path: Path) -> None:
-    """A ``dx-state.json`` symlink would let a write follow the link outside the tree."""
+    """A ``dx-state.json`` symlink would let a write follow the link out of the project."""
     (tmp_path / ".protean").mkdir()
     outside = tmp_path.parent / "outside.json"
     outside.write_text("{}", encoding="utf-8")
@@ -1245,14 +1145,11 @@ def test_symlinked_state_file_is_refused(tmp_path: Path) -> None:
     assert outside.read_text(encoding="utf-8") == "{}"
 
 
-# --- targets outside the project root --------------------------------------
-
-
 def test_absolute_target_is_refused(tmp_path: Path) -> None:
     """An absolute target would discard the root and write anywhere on disk.
 
-    ``root / "/abs/path"`` is ``/abs/path``, so the containment check below cannot
-    catch it; only the absolute-path check does.
+    ``root / "/abs/path"`` is ``/abs/path``, so the containment check cannot catch
+    it. Only the absolute-path check does.
     """
     outside = tmp_path.parent / "outside.md"
     outside.write_text("user content\n", encoding="utf-8")
@@ -1267,7 +1164,6 @@ def test_absolute_target_is_refused(tmp_path: Path) -> None:
 
 
 def test_target_climbing_out_with_dotdot_is_refused(tmp_path: Path) -> None:
-    """A ``..`` segment must not carry an update out of the project."""
     root = tmp_path / "project"
     root.mkdir()
     outside = tmp_path / "outside.json"
@@ -1284,10 +1180,10 @@ def test_target_climbing_out_with_dotdot_is_refused(tmp_path: Path) -> None:
 
 
 def test_target_under_a_symlinked_directory_is_refused(tmp_path: Path) -> None:
-    """A symlinked parent directory climbs out of the root just as ``..`` does.
+    """The symlink check reads only the final path component.
 
-    The symlink check reads the final component only, so this is caught by
-    resolving the whole path before the containment test.
+    The writer resolves the whole path before the containment test, and that step
+    catches a symlinked parent directory.
     """
     root = tmp_path / "project"
     root.mkdir()

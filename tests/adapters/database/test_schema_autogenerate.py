@@ -1,5 +1,3 @@
-"""Tests for the helpers that adjust what Alembic autogenerate writes."""
-
 import textwrap
 
 import pytest
@@ -240,8 +238,6 @@ class TestDiffLine:
 
 
 class TestCompare:
-    """``_compare`` on a SQLite database whose primary key is stored NOT NULL."""
-
     @pytest.fixture
     def connection(self):
         engine = sqlalchemy.create_engine("sqlite://")
@@ -374,7 +370,6 @@ class TestCompareAcrossSchemas:
     ):
         self.create_archive(connection)
         metadata = self.metadata(Column("title", String(50)))
-        # The default-schema ``archive`` is owned too, with its own column.
         Table("archive", metadata, Column("other", Integer, primary_key=True))
 
         assert self.compare(connection, metadata) == []
@@ -466,8 +461,6 @@ class TestOwnedTables:
 
 
 class TestRenderItem:
-    """A migration rendered on SQLite for a PostgreSQL JSON column."""
-
     @pytest.fixture
     def connection(self):
         engine = sqlalchemy.create_engine("sqlite://")

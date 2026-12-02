@@ -21,7 +21,6 @@ def env_vars():
 
 @pytest.fixture(autouse=True)
 def reset_path():
-    """Reset sys.path after every test run"""
     original_path = sys.path[:]
     cwd = Path.cwd()
     yield

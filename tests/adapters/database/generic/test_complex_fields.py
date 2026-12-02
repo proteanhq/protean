@@ -1,9 +1,3 @@
-"""Generic complex field persistence tests that run against all database providers.
-
-Covers List and Dict field persistence, retrieval, and update operations.
-Uses separate aggregates per field type to isolate List and Dict behavior.
-"""
-
 import decimal
 from datetime import date
 
@@ -51,8 +45,6 @@ def register_elements(test_domain):
 
 @pytest.mark.basic_storage
 class TestListFieldPersistence:
-    """Persist aggregates with List fields and verify retrieval."""
-
     def test_persist_with_populated_list(self, test_domain):
         item = TaggedItem(
             name="app-config",
@@ -85,8 +77,6 @@ class TestListFieldPersistence:
 
 @pytest.mark.basic_storage
 class TestDictFieldPersistence:
-    """Persist aggregates with Dict fields and verify retrieval."""
-
     def test_persist_with_populated_dict(self, test_domain):
         holder = MetadataHolder(
             name="dict-config",
@@ -126,8 +116,6 @@ class TestDictFieldPersistence:
 
 @pytest.mark.basic_storage
 class TestComplexFieldUpdate:
-    """Update List and Dict fields on persisted aggregates."""
-
     def test_update_list_field(self, test_domain):
         item = TaggedItem(name="update-list", tags=["alpha"])
         test_domain.repository_for(TaggedItem).add(item)
@@ -173,9 +161,6 @@ class TestComplexFieldUpdate:
 
 @pytest.mark.basic_storage
 class TestDecimalFieldPersistence:
-    """Persist a Decimal field and verify it round-trips losslessly on every
-    database provider."""
-
     def test_persist_and_retrieve_decimal(self, test_domain):
         money = Money(label="invoice", amount="10.2500")
         test_domain.repository_for(Money).add(money)
@@ -185,8 +170,8 @@ class TestDecimalFieldPersistence:
         assert retrieved.amount == decimal.Decimal("10.2500")
 
     def test_decimal_is_exact_not_float(self, test_domain):
-        # 0.10 has no exact binary float representation; a Float-backed field
-        # would drift here, a Decimal-backed one must not.
+        # 0.10 has no exact binary float value, so a Float-backed field would
+        # drift here and a Decimal-backed one must not.
         money = Money(label="precise", amount="0.10")
         test_domain.repository_for(Money).add(money)
 
@@ -207,9 +192,6 @@ class TestDecimalFieldPersistence:
 
 @pytest.mark.basic_storage
 class TestDateFieldPersistence:
-    """Persist a Date field and verify it round-trips on every database
-    provider."""
-
     def test_persist_and_retrieve_date(self, test_domain):
         campaign = Campaign(label="summer", starts_on=date(2024, 6, 1))
         test_domain.repository_for(Campaign).add(campaign)

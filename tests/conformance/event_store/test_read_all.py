@@ -1,5 +1,3 @@
-"""Reads of the whole store page by ``global_position``, inclusive of it."""
-
 import pytest
 
 from protean.port.event_store import EventStoreCapabilities

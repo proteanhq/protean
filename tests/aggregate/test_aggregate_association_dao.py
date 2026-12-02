@@ -1,7 +1,8 @@
-"""This test file is a mirror image of `test_aggregate_association.py` but testing with DAOs.
+"""The cases of ``test_aggregate_association.py``, run through DAOs.
 
-Accessing DAOs and persisting via them is not ideal. This test file is here only to highlight
-breakages at the DAO level."""
+Application code reads and saves through repositories. These tests exist only
+to catch breakages at the DAO level.
+"""
 
 import pytest
 
@@ -74,9 +75,7 @@ class TestHasMany:
         assert refreshed_post.comments[1].post_id == post.id
 
         assert isinstance(refreshed_post.comments, list)
-        assert all(
-            comment.id in ["101", "102"] for comment in refreshed_post.comments
-        )  # `__iter__` magic here
+        assert all(comment.id in ["101", "102"] for comment in refreshed_post.comments)
 
     def test_adding_multiple_associations_at_the_same_time(self, test_domain):
         post = Post(content="Lorem Ipsum")
@@ -95,9 +94,7 @@ class TestHasMany:
         assert refreshed_post.comments[1].post_id == post.id
 
         assert isinstance(refreshed_post.comments, list)
-        assert all(
-            comment.id in ["101", "102"] for comment in refreshed_post.comments
-        )  # `__iter__` magic here
+        assert all(comment.id in ["101", "102"] for comment in refreshed_post.comments)
 
 
 class TestReference:

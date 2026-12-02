@@ -1,5 +1,3 @@
-"""The examples on the projections guide behave as the page says."""
-
 import pytest
 
 from protean.exceptions import NotSupportedError, ObjectNotFoundError
@@ -10,7 +8,7 @@ pytestmark = pytest.mark.no_test_domain
 
 @pytest.fixture
 def inventory():
-    """The example module after its own sections ran, records included."""
+    """Load the example, whose own sections run and store their records on load."""
     example = load_example("guides/consume-state/projections/001.py")
     with example.domain.domain_context():
         yield example

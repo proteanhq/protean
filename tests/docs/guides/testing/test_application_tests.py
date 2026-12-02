@@ -1,11 +1,10 @@
-"""The examples on ``docs/guides/testing/application-tests.md`` pass under pytest.
+"""Each step file runs with the ``conftest.py`` files of its parent folders.
 
-Each step file runs with the conftests above it: the root ``conftest.py`` that
-initializes the ``myapp`` domain with sync processing, the shared
-``the domain is initialized`` step with the marker registration for the
-Gherkin tags, and the ordering steps. Every scenario in the feature files must
-pass, and each tag selection the page lists must pick the tagged scenarios.
-The plain pytest tests for the order handler run with the root conftest.
+The root ``conftest.py`` initializes the ``myapp`` domain with sync processing.
+The ``bdd`` conftest holds the shared ``the domain is initialized`` step and
+registers the markers for the Gherkin tags. The ``ordering`` conftest holds the
+ordering steps. The plain pytest tests for the order handler run with the root
+conftest only.
 """
 
 import re

@@ -1,5 +1,3 @@
-"""Run the examples on ``docs/patterns/consuming-events-from-other-domains.md``."""
-
 import logging
 from datetime import UTC, datetime
 

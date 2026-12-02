@@ -1,6 +1,3 @@
-"""Brokers that declare ``STREAM_PARTITIONING`` hand out partition leases and
-fence reads and acks on them."""
-
 import time
 
 import pytest

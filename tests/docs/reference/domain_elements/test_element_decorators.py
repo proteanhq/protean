@@ -1,5 +1,3 @@
-"""The examples on the element decorators reference behave as the page says."""
-
 import pytest
 
 from protean.exceptions import IncorrectUsageError

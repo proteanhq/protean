@@ -1,5 +1,3 @@
-"""Load the configuration on ``docs/reference/adapters/eventstore/message-db.md``."""
-
 from uuid import uuid4
 
 import pytest

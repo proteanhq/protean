@@ -119,6 +119,10 @@ The MySQL column above covers MariaDB too, because one provider serves both.
   declaration with string columns over that limit raises `IncorrectUsageError`
   naming the index and its fields. A composite index is the sum of its columns.
   See the [MySQL provider page](../adapters/database/mysql.md#string-columns-used-as-keys).
+- **SQL Server** refuses a `max` type, such as `VARCHAR(max)`, as an index key
+  column. A declaration with such a key column raises `IncorrectUsageError`
+  naming the index and its fields. The same column is accepted in `include=`.
+  See the [SQL Server provider page](../adapters/database/mssql.md#string-columns-used-as-keys).
 - **Memory** validates declarations for shape and enforces **unique** indexes:
   a duplicate insert or update that violates a single-column or composite
   `Index(..., unique=True)` raises `ValidationError` (NULLs treated as distinct,

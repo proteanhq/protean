@@ -1,9 +1,4 @@
-"""Check what docs/guides/change-state/application-services.md says.
-
-Each test loads its example fresh, so every test gets its own domain and its
-own memory store. ``008.py`` initializes its own ``auth`` domain; the other
-examples are initialized here.
-"""
+"""``008.py`` initializes its own ``auth`` domain, and the tests initialize the rest."""
 
 import re
 import subprocess

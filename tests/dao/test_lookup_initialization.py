@@ -1,10 +1,3 @@
-"""Tests for standardized lookup initialization across all adapters.
-
-Verifies that a ``LookupPort`` subclass and all adapter-specific lookups accept
-`database_model_cls` as a keyword-only argument, providing a consistent
-initialization interface regardless of the adapter.
-"""
-
 from typing import Any
 
 import pytest
@@ -13,11 +6,7 @@ from protean.port.dao import LookupPort
 
 
 class TestLookupPortSubclassInitialization:
-    """A class that subclasses LookupPort and sets the three attributes."""
-
     class ConcreteLookup(LookupPort):
-        """Minimal lookup that subclasses the Port directly."""
-
         lookup_name = "test"
 
         def __init__(
@@ -27,14 +16,12 @@ class TestLookupPortSubclassInitialization:
             self.database_model_cls = database_model_cls
 
     def test_init_without_database_model_cls(self):
-        """Lookup can be created with just source and target."""
         lookup = self.ConcreteLookup("name", "John")
         assert lookup.source == "name"
         assert lookup.target == "John"
         assert lookup.database_model_cls is None
 
     def test_init_with_database_model_cls_keyword(self):
-        """Lookup accepts database_model_cls as keyword arg."""
         sentinel = object()
         lookup = self.ConcreteLookup("name", "John", database_model_cls=sentinel)
         assert lookup.source == "name"
@@ -42,7 +29,6 @@ class TestLookupPortSubclassInitialization:
         assert lookup.database_model_cls is sentinel
 
     def test_database_model_cls_is_keyword_only(self):
-        """database_model_cls cannot be passed as a positional arg."""
         with pytest.raises(TypeError):
             self.ConcreteLookup("name", "John", object())
 
@@ -53,8 +39,6 @@ class TestLookupPortSubclassInitialization:
 
 
 class TestAdapterLookupBases:
-    """Each adapter's lookup base class subclasses LookupPort."""
-
     def test_memory_lookup_subclasses_the_port(self):
         from protean.adapters.database.memory import MemoryLookup
 
@@ -87,10 +71,7 @@ class TestAdapterLookupBases:
 
 
 class TestMemoryLookupInitialization:
-    """Test Memory lookups work with standardized initialization."""
-
     def test_memory_lookup_without_database_model_cls(self):
-        """Memory lookups work without database_model_cls."""
         from protean.adapters.database.memory import Exact
 
         lookup = Exact("John", "John")
@@ -100,17 +81,14 @@ class TestMemoryLookupInitialization:
         assert lookup.evaluate() is True
 
     def test_memory_lookup_with_database_model_cls(self):
-        """Memory lookups accept database_model_cls (and ignore it)."""
         from protean.adapters.database.memory import Exact
 
         sentinel = object()
         lookup = Exact("John", "John", database_model_cls=sentinel)
         assert lookup.database_model_cls is sentinel
-        # evaluate() works the same regardless of database_model_cls
         assert lookup.evaluate() is True
 
     def test_memory_lookup_database_model_cls_keyword_only(self):
-        """Memory lookups reject database_model_cls as positional arg."""
         from protean.adapters.database.memory import Exact
 
         with pytest.raises(TypeError):
@@ -118,10 +96,7 @@ class TestMemoryLookupInitialization:
 
 
 class TestSQLAlchemyLookupInitialization:
-    """Test SQLAlchemy lookups use standardized initialization."""
-
     def test_sa_lookup_with_database_model_cls_keyword(self):
-        """SA lookups accept database_model_cls as keyword arg."""
         from protean.adapters.database.sqlalchemy import DefaultLookup
 
         sentinel = object()
@@ -131,21 +106,18 @@ class TestSQLAlchemyLookupInitialization:
         assert lookup.database_model_cls is sentinel
 
     def test_sa_lookup_without_database_model_cls(self):
-        """SA lookups can be created without database_model_cls."""
         from protean.adapters.database.sqlalchemy import DefaultLookup
 
         lookup = DefaultLookup("name", "John")
         assert lookup.database_model_cls is None
 
     def test_sa_lookup_database_model_cls_keyword_only(self):
-        """SA lookups reject database_model_cls as positional arg."""
         from protean.adapters.database.sqlalchemy import DefaultLookup
 
         with pytest.raises(TypeError):
             DefaultLookup("name", "John", object())
 
     def test_sa_exact_lookup_inherits_keyword_init(self):
-        """SA Exact lookup inherits the keyword-only init."""
         from protean.adapters.database.sqlalchemy import Exact
 
         sentinel = object()
@@ -155,8 +127,6 @@ class TestSQLAlchemyLookupInitialization:
 
 @pytest.mark.elasticsearch
 class TestElasticsearchLookupInitialization:
-    """Test Elasticsearch lookups use standardized initialization."""
-
     def test_es_default_lookup_subclasses_the_port(self):
         from protean.adapters.database.elasticsearch import DefaultLookup
 
@@ -171,7 +141,6 @@ class TestElasticsearchLookupInitialization:
             lookup.as_expression()
 
     def test_es_lookup_with_database_model_cls_keyword(self):
-        """ES lookups accept database_model_cls as keyword arg."""
         from protean.adapters.database.elasticsearch import Exact
 
         sentinel = object()
@@ -181,21 +150,18 @@ class TestElasticsearchLookupInitialization:
         assert lookup.database_model_cls is sentinel
 
     def test_es_lookup_without_database_model_cls(self):
-        """ES lookups can be created without database_model_cls."""
         from protean.adapters.database.elasticsearch import Exact
 
         lookup = Exact("name", "John")
         assert lookup.database_model_cls is None
 
     def test_es_lookup_database_model_cls_keyword_only(self):
-        """ES lookups reject database_model_cls as positional arg."""
         from protean.adapters.database.elasticsearch import Exact
 
         with pytest.raises(TypeError):
             Exact("name", "John", object())
 
     def test_es_should_use_keyword_field_with_model_cls(self):
-        """ES lookup uses cached _keyword_fields from database_model_cls."""
         from protean.adapters.database.elasticsearch import Exact
 
         class FakeModel:
@@ -206,16 +172,14 @@ class TestElasticsearchLookupInitialization:
         assert lookup.should_use_keyword_field("age") is False
 
     def test_es_should_use_keyword_field_without_model_cls(self):
-        """ES lookup defaults to False when no model cls (strings are Keyword-mapped)."""
         from protean.adapters.database.elasticsearch import Exact
 
         lookup = Exact("name", "John")
-        # Without database_model_cls, falls back to False — auto-generated models
-        # map strings as Keyword, so no .keyword subfield is needed.
+        # Auto-generated models map strings as `Keyword`, so they need no
+        # `.keyword` subfield.
         assert lookup.should_use_keyword_field("name") is False
 
     def test_es_exact_lookup_inherits_keyword_init(self):
-        """ES Exact lookup inherits the keyword-only init."""
         from protean.adapters.database.elasticsearch import Exact
 
         class FakeModel:
@@ -225,7 +189,6 @@ class TestElasticsearchLookupInitialization:
         assert lookup.database_model_cls is FakeModel
 
     def test_es_range_lookup_with_database_model_cls(self):
-        """ES range lookups also accept database_model_cls."""
         from protean.adapters.database.elasticsearch import GreaterThan
 
         lookup = GreaterThan("age", 25, database_model_cls=None)

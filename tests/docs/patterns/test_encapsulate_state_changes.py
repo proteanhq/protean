@@ -1,5 +1,3 @@
-"""Run the examples on ``docs/patterns/encapsulate-state-changes.md``."""
-
 import re
 import subprocess
 import sys
@@ -61,9 +59,6 @@ def _payload(event):
     data = event.to_dict()
     data.pop("_metadata")
     return data
-
-
-# Order.ship / cancel / pay (001.py)
 
 
 def test_ship_sets_shipping_fields_and_raises_order_shipped(orders):
@@ -221,9 +216,6 @@ def test_page_tests_pass_under_pytest():
     assert re.search(r"\b3 passed\b", result.stdout), result.stdout
 
 
-# Account with an invariant (002.py)
-
-
 def test_withdraw_lowers_the_balance_and_raises_money_withdrawn(accounts):
     account = accounts.Account(balance=100.0)
 
@@ -272,7 +264,7 @@ def test_invariant_refuses_a_balance_below_the_overdraft_limit(accounts):
 
 
 def test_invariant_catches_a_direct_assignment_too(accounts):
-    # "regardless of how it was reached"
+    # The page says the invariant catches a bad state "regardless of how it was reached".
     account = accounts.Account(balance=10.0)
 
     with pytest.raises(ValidationError) as exc:
@@ -281,9 +273,6 @@ def test_invariant_catches_a_direct_assignment_too(accounts):
     assert exc.value.messages == {
         "balance": ["Balance cannot be below overdraft limit"]
     }
-
-
-# Event-sourced Account (003.py)
 
 
 def test_es_withdraw_raises_money_withdrawn_and_apply_lowers_the_balance(ledger):
@@ -339,9 +328,6 @@ def test_es_apply_handlers_replay_the_stream(ledger):
     assert repo.get(account.account_id).balance == 50.0
 
 
-# atomic_change (004.py)
-
-
 def _items(*rows):
     return [
         {"product_id": product, "quantity": quantity, "unit_price": price}
@@ -386,9 +372,6 @@ def test_without_atomic_change_the_first_step_fails_the_invariant(restructure):
         order.items = []
 
     assert exc.value.messages == {"total": ["Total must match the order items"]}
-
-
-# defaults() and place() (005.py)
 
 
 def test_defaults_computes_the_total_from_the_items(placement):
@@ -436,9 +419,6 @@ def test_place_sets_status_and_raises_order_placed(placement):
     assert order._events[0].order_id == order.order_id
     assert order._events[0].total == 10.0
     assert order._events[0].placed_at == order.placed_at
-
-
-# update_shipping_address (006.py)
 
 
 def _address(example, street):

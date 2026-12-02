@@ -200,6 +200,7 @@ need by what you're trying to accomplish.
 | Use priority lanes for event processing         | [Priority Lanes](./concepts/async-processing/priority-lanes.md) |
 | Use priority lanes for background workloads      | [Using Priority Lanes](./guides/server/using-priority-lanes.md) |
 | Run a bulk migration with priority lanes        | [Running Data Migrations with Priority Lanes](./patterns/running-data-migrations-with-priority-lanes.md) |
+| Move an application's events to another event store | [Moving Between Event Stores](./patterns/moving-between-event-stores.md) |
 | Classify and handle errors in async handlers    | [Classify Async Processing Errors](./patterns/classify-async-processing-errors.md) |
 | Handle message processing failures              | [Error Handling](./guides/server/error-handling.md) |
 | Inspect and replay dead letter queue messages   | [Dead Letter Queues](./guides/server/dead-letter-queues.md) |
@@ -253,6 +254,7 @@ need by what you're trying to accomplish.
 | Inspect events in the event store               | [`protean events`](./reference/cli/data/events.md) |
 | Check event-store integrity                     | [`protean eventstore verify`](./reference/cli/data/eventstore.md) |
 | Print the SQL for the event store's tables      | [`protean eventstore ddl`](./reference/cli/data/eventstore.md#protean-eventstore-ddl) |
+| Delete event-store events that snapshots cover  | [`protean eventstore prune`](./reference/cli/data/eventstore.md#protean-eventstore-prune) |
 | Generate JSON Schemas for domain elements       | [Schema Generation](./guides/compose-a-domain/schema-generation.md) |
 | Render index DDL to `.sql` files                | [`protean schema render`](./reference/cli/schema.md#protean-schema-render) |
 | View the event history of an aggregate          | [`protean events history`](./reference/cli/data/events.md) |

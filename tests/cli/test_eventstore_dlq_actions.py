@@ -1,10 +1,8 @@
-"""Tests for the event-store DLQ action commands (replay / purge).
+"""``protean eventstore dlq replay`` and ``purge`` over a genuine ``Exhausted`` record.
 
-Drives a registered handler to exhaustion so its ``failed-*`` stream holds a
-genuine ``Exhausted`` record, then exercises ``protean eventstore dlq replay``
-and ``protean eventstore dlq purge`` over it (Typer ``CliRunner``). ``load_domain``
-is patched to return the already-driven domain so its in-memory event store is
-the one the commands act on.
+Most tests drive a registered handler to exhaustion, so its ``failed-*`` stream
+holds a genuine ``Exhausted`` record. ``load_domain`` is patched to return that
+domain, so the commands act on its in-memory event store.
 """
 
 from __future__ import annotations
@@ -46,12 +44,7 @@ from tests.shared import FrozenClock
 
 runner = CliRunner()
 
-WIDE = {"COLUMNS": "200"}  # keep rich from wrapping the confirmation line
-
-
-# ---------------------------------------------------------------------------
-# Domain elements
-# ---------------------------------------------------------------------------
+WIDE = {"COLUMNS": "200"}  # Stops rich from wrapping the confirmation line.
 
 
 class Registered(BaseEvent):
@@ -82,7 +75,7 @@ class ToggleEventHandler(BaseEventHandler):
 
 
 class SecondFailingHandler(BaseEventHandler):
-    """Always fails; used only to create a second exhausted owner."""
+    """Always fails, so a second handler owns the same exhausted position."""
 
     @handle(Registered)
     def handle_registered(self, event):
@@ -95,7 +88,7 @@ class UserListing(BaseProjection):
 
 
 class FailingProjector(BaseProjector):
-    """Always fails; used to exhaust a position owned by a projector."""
+    """Always fails, so a projector owns an exhausted position."""
 
     @handle(Registered)
     def project(self, event):
@@ -103,7 +96,7 @@ class FailingProjector(BaseProjector):
 
 
 class FailingProcessManager(BaseProcessManager):
-    """Always fails; used to exhaust a position owned by a process manager."""
+    """Always fails, so a process manager owns an exhausted position."""
 
     @handle(Registered, start=True, correlate="id")
     def on_registered(self, event):
@@ -121,15 +114,15 @@ class PlaceOrder(BaseCommand):
 class CancelOrder(BaseCommand):
     """A command on the same category that no handler handles.
 
-    Stands in for a handler that was removed or renamed while the category's
-    other command handlers kept its ``CommandDispatcher`` alive.
+    It models a command with no registered handler. The category still
+    has a ``CommandDispatcher``, because its other command handlers exist.
     """
 
     total = String()
 
 
 class ToggleCommandHandler(BaseCommandHandler):
-    """Fails while ``should_fail`` is set; counts every invocation."""
+    """Fails while ``should_fail`` is set, and counts every invocation."""
 
     should_fail = False
     calls = 0
@@ -139,11 +132,6 @@ class ToggleCommandHandler(BaseCommandHandler):
         type(self).calls += 1
         if type(self).should_fail:
             raise RuntimeError("boom")
-
-
-# ---------------------------------------------------------------------------
-# Fixtures and helpers
-# ---------------------------------------------------------------------------
 
 
 @pytest.fixture(autouse=True)
@@ -189,11 +177,7 @@ def _stamp(
 
 
 def _create_message(stream_name: str | None = None) -> Message:
-    """Build an event message to write to the store.
-
-    The stamped positions are placeholders — the store assigns the real ones on
-    write.
-    """
+    """Build an event message with placeholder positions, which the store replaces on write."""
     user_id = str(uuid4())
     user = User(id=user_id, email="test@example.com", name="Test")
     user.raise_(Registered(id=user_id, email="test@example.com", name="Test"))
@@ -213,12 +197,10 @@ def _create_command_message(
     deadline: datetime | None = None,
     command_cls: type[BaseCommand] = PlaceOrder,
 ) -> Message:
-    """Build a command message to write to the store.
+    """Build a command message with placeholder positions, which the store replaces on write.
 
-    ``command_cls`` defaults to ``PlaceOrder``, the command the dispatcher routes
-    to ``ToggleCommandHandler``; pass ``CancelOrder`` for one it cannot route.
-    The stamped positions are placeholders — the store assigns the real ones on
-    write.
+    ``PlaceOrder`` is the command the dispatcher routes to ``ToggleCommandHandler``.
+    ``CancelOrder`` is one it cannot route.
     """
     return _stamp(
         Message.from_domain_object(command_cls(total="10")),
@@ -233,9 +215,8 @@ def _create_command_message(
 def _write_event_to_store(test_domain, msg: Message) -> Message:
     """Write ``msg`` to the store and return it as stored.
 
-    The store assigns the positions, so the stored copy is what the rest of a
-    test has to work from: a record built off the in-memory message would name a
-    global position no message sits at.
+    The store assigns the positions. A record built from the in-memory message
+    would name a global position with no message.
     """
     store = test_domain.event_store
     stream = msg.metadata.headers.stream
@@ -254,9 +235,9 @@ def _drive_to_exhaustion(
 ) -> Message:
     """Record a failed position for ``handler_cls`` and run recovery until it exhausts.
 
-    Writes and drives a fresh event unless ``message`` names one already stored.
-    Pass a returned message back in to exhaust the same event under a second
-    handler, the way two handlers on one stream share a global position.
+    It writes and drives a fresh event unless ``message`` names one already
+    stored. Pass a returned message back in to exhaust the same event under a
+    second handler, the way two handlers on one stream share a global position.
     """
     category = User.meta_.stream_category
     engine = Engine(domain=test_domain, test_mode=False)
@@ -297,16 +278,18 @@ def _exhaust_command_position(
     """Register a command handler and write an exhausted command position.
 
     The stored message is a real ``PlaceOrder`` command, so a replay routes it
-    through the engine's ``CommandDispatcher`` to ``ToggleCommandHandler``. It is
-    re-readable via the record's stream location and carries ``idempotency_key``
-    (or none) and an optional ``deadline``, so the replay confirmation and the
-    expired-command guard can be exercised too.
+    through the engine's ``CommandDispatcher`` to ``ToggleCommandHandler``. A
+    replay re-reads the command through the record's stream location. The
+    command carries ``idempotency_key``, if given, and an optional ``deadline``.
+    The replay confirmation reads the key, and the expired-command guard reads
+    the deadline.
 
     Pass ``command_cls=CancelOrder`` to exhaust a command the dispatcher has no
-    handler for; ``PlaceOrder``'s handler still keeps the dispatcher alive.
+    handler for. ``PlaceOrder``'s handler still keeps the dispatcher alive.
 
-    Returns the global position the store placed the command at, which is the
-    position the ``Exhausted`` record names.
+    Returns:
+        The global position the store placed the command at, which the
+        ``Exhausted`` record names.
     """
     test_domain.register(Order)
     test_domain.register(PlaceOrder, part_of=Order)
@@ -419,14 +402,10 @@ def _invoke(args, **kwargs):
         return runner.invoke(app, args, env=WIDE, **kwargs)
 
 
-# ---------------------------------------------------------------------------
-# protean eventstore dlq replay
-# ---------------------------------------------------------------------------
-
-
 class TestReplay:
     def test_replay_reopens_when_handler_fails_again(self, test_domain):
-        _drive_to_exhaustion(test_domain, ToggleEventHandler)  # still failing
+        # The handler still fails.
+        _drive_to_exhaustion(test_domain, ToggleEventHandler)
 
         result = _invoke(
             ["eventstore", "dlq", "replay", "1", "--domain", "x.py", "--yes"],
@@ -440,7 +419,7 @@ class TestReplay:
 
     def test_replay_resolves_after_the_fault_is_fixed(self, test_domain):
         _drive_to_exhaustion(test_domain, ToggleEventHandler)
-        ToggleEventHandler.should_fail = False  # operator fixed the fault
+        ToggleEventHandler.should_fail = False  # The operator fixed the fault.
 
         result = _invoke(
             ["eventstore", "dlq", "replay", "1", "--domain", "x.py", "--yes"],
@@ -450,7 +429,6 @@ class TestReplay:
         assert result.exit_code == 0, result.output
         assert "resolved" in result.output
 
-        # The position is no longer exhausted.
         listing = _invoke(
             ["eventstore", "dlq", "list", "--domain", "x.py"], domain=test_domain
         )
@@ -465,9 +443,8 @@ class TestReplay:
             input="n\n",
         )
 
-        assert result.exit_code != 0  # Typer aborts
+        assert result.exit_code != 0  # Typer aborts.
         assert "Aborted" in result.output
-        # The position is still exhausted (nothing was re-driven).
         listing = _invoke(
             ["eventstore", "dlq", "list", "--domain", "x.py", "--json"],
             domain=test_domain,
@@ -580,7 +557,7 @@ class TestReplay:
 
     def test_replay_reopens_a_command_whose_handler_fails_again(self, test_domain):
         position = _exhaust_command_position(test_domain)
-        ToggleCommandHandler.should_fail = True  # fault still unfixed
+        ToggleCommandHandler.should_fail = True  # The fault is still unfixed.
 
         result = _invoke(
             ["eventstore", "dlq", "replay", str(position), "--domain", "x.py", "--yes"],
@@ -598,7 +575,7 @@ class TestReplay:
         # prompt. Replay must re-check and refuse, or it would dispatch the
         # handler a second time.
         _drive_to_exhaustion(test_domain, ToggleEventHandler)
-        ToggleEventHandler.should_fail = False  # a dispatch would succeed
+        ToggleEventHandler.should_fail = False  # A dispatch would succeed.
         store = test_domain.event_store
         _info, stream = _toggle_failed_stream(test_domain)
         records_at_confirm = {}
@@ -667,7 +644,8 @@ class TestReplay:
         assert "Pass --handler" in result.output
 
     def test_replay_handler_disambiguates(self, test_domain):
-        # Same ambiguous setup; --handler picks one and it resolves.
+        # The ambiguous setup of test_replay_ambiguous_owners_asks_for_handler.
+        # ``--handler`` picks one owner, and the replay resolves.
         msg = _drive_to_exhaustion(test_domain, ToggleEventHandler)
         _drive_to_exhaustion(test_domain, SecondFailingHandler, message=msg)
         ToggleEventHandler.should_fail = False
@@ -822,11 +800,11 @@ class TestReplay:
         assert len(list(store.read_all(stream))) == records_before
 
     def test_replay_refuses_a_command_with_no_registered_handler(self, test_domain):
-        # The command's handler was removed or renamed, but PlaceOrder's handler
-        # keeps the category's dispatcher alive. The dispatcher finds nothing to
-        # route CancelOrder to and only logs, and the engine still reports the
-        # message handled, so replay would write a Resolved record with no
-        # handler having run.
+        # A refactor deleted or renamed the command's handler, but PlaceOrder's
+        # handler keeps the category's dispatcher alive. The dispatcher finds
+        # nothing to route CancelOrder to and only logs. The engine still reports
+        # the message handled. Replay would then write a Resolved record for a
+        # handler that never ran.
         position = _exhaust_command_position(test_domain, command_cls=CancelOrder)
 
         result = _invoke(
@@ -860,7 +838,8 @@ class TestReplay:
         ].metadata.event_store.global_position
 
         # A pre-enrichment record (no stream location) at a global position the
-        # category holds no message at; the read lands on ``stored_at`` instead.
+        # category holds no message at. The read returns the message at
+        # ``stored_at`` instead.
         failed_stream = failed_positions_stream(fqn(ToggleEventHandler), category)
         missing = stored_at - 1
         store._adapter.write_message(
@@ -884,7 +863,7 @@ class TestReplay:
                 },
             },
         )
-        ToggleEventHandler.should_fail = False  # a dispatch would resolve it
+        ToggleEventHandler.should_fail = False  # A dispatch would resolve it.
 
         result = _invoke(
             ["eventstore", "dlq", "replay", str(missing), "--domain", "x.py", "--yes"],
@@ -907,12 +886,12 @@ class TestReplay:
         # refuse: the refill is a different event.
         store = test_domain.event_store._adapter
         category = User.meta_.stream_category
-        _write_event_to_store(test_domain, _create_message())  # holds global 1
+        _write_event_to_store(test_domain, _create_message())  # Global position 1.
         stream = f"{category}-{uuid4()}"
         refill = _write_event_to_store(test_domain, _create_message(stream_name=stream))
         stored_at = refill.metadata.event_store.global_position
 
-        gone = stored_at - 1  # the global position the dropped event held
+        gone = stored_at - 1  # The dropped event held this global position.
         failed_stream = failed_positions_stream(fqn(ToggleEventHandler), category)
         store.write_message(
             failed_stream,
@@ -937,7 +916,7 @@ class TestReplay:
                 },
             },
         )
-        ToggleEventHandler.should_fail = False  # a dispatch would resolve it
+        ToggleEventHandler.should_fail = False  # A dispatch would resolve it.
 
         result = _invoke(
             ["eventstore", "dlq", "replay", str(gone), "--domain", "x.py", "--yes"],
@@ -955,7 +934,7 @@ class TestReplay:
 
     def test_replay_with_no_live_owner_subscription_is_usage_error(self, test_domain):
         _drive_to_exhaustion(test_domain, ToggleEventHandler)
-        ToggleEventHandler.should_fail = False  # a dispatch would resolve it
+        ToggleEventHandler.should_fail = False  # A dispatch would resolve it.
 
         with patch.object(eventstore_cli, "_owner_subscription", return_value=None):
             result = _invoke(
@@ -997,7 +976,8 @@ class TestReplay:
                     "type": FailedPositionStatus.EXHAUSTED.value,
                     "stream": failed_stream,
                 },
-                "domain": {"kind": "read_position"},  # no origin_stream
+                # No ``origin_stream``, so replay cannot re-read the event.
+                "domain": {"kind": "read_position"},
             },
         )
 
@@ -1008,11 +988,6 @@ class TestReplay:
 
         assert result.exit_code == EXIT_USAGE
         assert "Could not re-read the event" in result.output
-
-
-# ---------------------------------------------------------------------------
-# protean eventstore dlq purge
-# ---------------------------------------------------------------------------
 
 
 class TestPurge:
@@ -1088,7 +1063,6 @@ class TestPurge:
 
         assert result.exit_code != 0
         assert "Aborted" in result.output
-        # Still exhausted.
         listing = _invoke(
             ["eventstore", "dlq", "list", "--domain", "x.py", "--json"],
             domain=test_domain,
@@ -1107,15 +1081,8 @@ class TestPurge:
         assert "No exhausted position 999 found" in result.output
 
 
-# ---------------------------------------------------------------------------
-# Re-reading the failing event
-# ---------------------------------------------------------------------------
-
-
 class TestReadFailingEvent:
     def test_a_read_with_no_store_positions_is_unreadable(self, test_domain):
-        """A message read back without store positions cannot be matched to the
-        exhausted position, so it counts as unreadable."""
         stored = _write_event_to_store(test_domain, _create_message())
         metadata = stored.metadata.to_dict()
         metadata["event_store"] = None
@@ -1125,12 +1092,8 @@ class TestReadFailingEvent:
         )
         store = SimpleNamespace(read=lambda *args, **kwargs: [unpositioned])
 
+        # Without store positions, the read cannot match the exhausted position.
         assert eventstore_cli._read_failing_event(store, record, 1) is None
-
-
-# ---------------------------------------------------------------------------
-# Owner-subscription lookup
-# ---------------------------------------------------------------------------
 
 
 class TestOwnerSubscription:
@@ -1146,7 +1109,6 @@ class TestOwnerSubscription:
 
 class TestRedriveEngine:
     def test_closes_the_engine_loop_on_the_way_out(self, test_domain):
-        """The loop the engine opens is closed once the body is done."""
         from protean.cli.eventstore import _redrive_engine
 
         with _redrive_engine(test_domain) as engine:

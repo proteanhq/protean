@@ -1,5 +1,3 @@
-"""The engine on the run-the-server guide behaves as the page says."""
-
 import signal
 import subprocess
 import sys
@@ -16,7 +14,6 @@ pytestmark = pytest.mark.no_test_domain
 
 EXAMPLE_PATH = Path(__file__).parents[4] / "docs_src/guides/server/index/001.py"
 
-# Loads the example, stores one event, then calls the named serve function.
 _SERVE = textwrap.dedent(
     """
     import importlib.util, sys

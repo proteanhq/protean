@@ -1,10 +1,4 @@
-"""Generic raw query tests for providers with raw query support.
-
-Tests raw query execution via the provider.raw() public interface.
-The actual query syntax differs between providers (JSON for Memory,
-SQL for SQLAlchemy), so these tests verify the capability gate works
-rather than testing specific query syntax.
-"""
+"""Raw query syntax differs per provider, so these tests check only the capability gate."""
 
 import pytest
 
@@ -29,30 +23,22 @@ def register_elements(test_domain):
 
 @pytest.mark.raw_queries
 class TestRawQueries:
-    """Test raw query execution across providers that support it."""
-
     def test_provider_declares_raw_queries_capability(self, test_domain):
-        """Verify the provider has the RAW_QUERIES capability flag."""
         provider = test_domain.databases["default"]
         assert DatabaseCapabilities.RAW_QUERIES in provider.capabilities
 
     def test_raw_does_not_raise_not_supported_error(self, test_domain):
-        """Verify raw() does not raise NotSupportedError for capable providers."""
-        # Create some data first
         test_domain.repository_for(Person)._dao.create(
             first_name="John", last_name="Doe", age=25
         )
 
         provider = provider_adapter(test_domain, "default")
-        # Build a provider-appropriate query
         db_class = provider.__class__.database_type
         if db_class == "memory":
             query = '{"first_name": "John"}'
         else:
-            # SQL providers
             query = "SELECT 1"
 
-        # Should not raise NotSupportedError
         try:
             result = provider.raw(query)
         except NotSupportedError:

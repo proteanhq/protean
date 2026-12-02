@@ -100,8 +100,18 @@ class Customer(Aggregate):
   Pydantic and SQLAlchemy hold the member, and attrs and dataclasses do no
   conversion. `protean check` reports a comparison of such a field with a text
   or with a member's `.value`, and names the member to write.
+- An Enum whose member values are not all `str` or all `int` raises at class
+  creation, because the IR and the column need one type for the field.
 - A field annotated `uuid.UUID` holds a `UUID` object on every element kind.
   A string is converted, and a bad string raises.
+- Each type has one JSON form, taken from its published standard: RFC 4122 text
+  for a `UUID`, ISO 8601 for a `time` and a `timedelta`, base64 for `bytes`,
+  and a list for a `set`. `to_dict()` writes this form, and `from_dict()`
+  reads it back.
+- `to_dict()` orders a set's items by each item's canonical JSON text
+  (RFC 8785, the JSON Canonicalization Scheme). The order holds for every legal
+  item type, including `None`, a mix of `None` and a number, and a value
+  object written as a JSON object, so one set always gives the same list.
 
 One legal list gives every field one IR type, one column type and one JSON
 form. A refused type gets a message that names the form to write, which is the
@@ -376,16 +386,21 @@ class Order(Aggregate):
   function reads the domain clock and converts it in a named zone. For
   `on="save"` it names a `datetime` field, from which a reader derives the
   date in the zone it needs.
-- Protean fills both roles from the domain clock when the object is
-  constructed and the caller gives no value. A caller may pass either value, in
-  the constructor and by assignment. `on="save"` is refreshed just before each
+- Outside an event-sourced aggregate, Protean fills both roles from the domain
+  clock when the object is constructed and the caller gives no value. The
+  caller may pass either value, in the constructor and by assignment. `on="save"` is refreshed just before each
   save. A load keeps both as stored. `timestamp(on="save", frozen=True)` raises
   at class creation, because a frozen field never changes after construction.
-- On an event-sourced aggregate and its child entities the save is the write of
-  its new events. A time field that no `@apply` method sets takes the first
-  event's recorded time (`on="create"`) or the last event's (`on="save"`) on a
-  rebuild. An `@apply` method may set either from its event, and that value is
-  kept.
+- On an event-sourced aggregate and its child entities, Protean sets both roles
+  from the events and never from the clock, on the live write and on a rebuild
+  alike. Each applied event sets `on="save"` to the event's `headers.time`.
+  `on="create"` takes the `headers.time` of the event that creates the object:
+  the first event for the aggregate, and for a child the event whose `@apply`
+  method adds it. An `@apply` method may set either from its event, and
+  Protean keeps that value. A time value passed to the constructor, or
+  assigned outside an `@apply` method, raises with a message that names
+  `@apply`. Before the first event, a time field holds no value, and reading
+  it raises.
 - `on="create"` is legal on every element kind. `on="save"` raises at class
   creation on a value object, a command, an event and a query, which are never
   saved again after construction, and the message names `on="create"`. On a
@@ -395,8 +410,8 @@ class Order(Aggregate):
 - A business time beyond these two roles, such as a delivery date, is a plain
   `datetime` field.
 
-A time filled at construction exists before the first save, so an invariant and
-an event can read it.
+Outside an event-sourced aggregate, a time filled at construction exists
+before the first save, so an invariant and an event can read it.
 
 ### 8. A value object or an entity named in the annotation is embedded or associated
 
@@ -557,26 +572,30 @@ Order.from_dict(stored, rebuild=True)     # rebuild mode
   entities included. It serves a request body, a message, a test, an import
   and a load. In rebuild mode it is the inverse of `to_dict()`.
 - Create mode, the default, behaves as the constructor does. It refuses an
-  `init=False` key and a `@computed` key, and fills `auto` and time fields when
-  they are absent.
+  `init=False` key and a `@computed` key. It fills `auto` fields when they are
+  absent, and time fields too outside an event-sourced aggregate.
 - Rebuild mode (`rebuild=True`) takes every stored value: `init=False` fields,
   both time fields as stored, the identifier with no `auto` call, and a
   `@computed` key, which it accepts and ignores. A load by the repository uses
   rebuild mode.
 - A load by the repository or the event store, an event-sourced rebuild and
-  `from_dict` run every field check and every invariant, as the constructor
-  does. Stored data that breaks a stricter rule is fixed in storage by a data
-  migration.
+  `from_dict` run every field check and every `post` invariant, as the
+  constructor does. A `pre` invariant guards a change, so it runs before each
+  change and on none of these paths. Stored data that breaks a stricter rule is
+  fixed in storage by a data migration.
 - An event-sourced rebuild starts a blank object with each constant default and
   an empty list, set or dict where the factory is `list`, `set` or `dict`. It
   calls no other factory and no `auto`, applies the events, and then runs every
-  field check and every invariant once, on the state after the last event. A
-  field a factory fills is carried by the creation event, and a field that does
-  not accept `None` and still holds `None` after the events raises with a
-  message that says so.
-- `protean ir diff` judges a stricter field check, or a new or changed
-  invariant, on an aggregate, an entity or a projection as breaking, and names
-  the field and the data migration it needs. A looser check is safe.
+  field check and every `post` invariant once, on the state after the last
+  event. A field a factory fills is carried by the creation event, and a field
+  that does not accept `None` and still holds `None` after the events raises
+  with a message that says so.
+- `protean ir diff` judges a stricter field check, a new invariant, or a
+  changed invariant or validator, on an aggregate, an entity or a projection as
+  breaking, and names the field and the data migration it needs. A looser field
+  check is safe. The IR records each invariant and validator by a hash of its
+  source code, and a hash shows only that the code changed. So `ir diff` judges
+  every change to an invariant or a validator as breaking.
 
 A path that skips a check would let invalid data into the domain, even if
 only in memory.
@@ -674,8 +693,8 @@ plugin and gives pyright PEP 681 alone.
   status and a custom type are `standard` fields whose `type`, `transitions`,
   `converter` or `serializer` key says so. Kind `reference` is the link the
   framework adds to a child.
-- The IR adds the type `UUID`, records nullability as `"nullable": true` only
-  when true, and records the shared field type's name as `"shared_type"`.
+- The IR adds the types `UUID`, `Time`, `Duration`, `Bytes` and `Set`,
+  records nullability as `"nullable": true` only when true, and records the shared field type's name as `"shared_type"`.
 - A top-level `shared_types` section lists each shared field type once, with
   its type, its options and `"targets"`, the aggregates whose declared
   identifier uses it. A field names its shared type and repeats none of this.
@@ -684,7 +703,9 @@ plugin and gives pyright PEP 681 alone.
   `"computed": true`, `"init": false`, `"frozen": true`, `"error_messages"`,
   and `"converter"` and `"serializer"` by function name. A nullable list item
   is `"content_nullable": true` beside `content_type`. An Enum field records
-  its values as `choices` and the Enum's name. `validators` are not recorded.
+  its values as `choices` and the Enum's name. Each invariant and each entry in
+  `validators` is recorded by name, with a hash of its source code that a
+  formatting change leaves the same.
 - `protean ir diff` reports a rename on stored data. It compares `nullable`,
   and it treats a kind change across IR versions that keeps the stored form
   as safe. The IR states that `pattern` matches the whole value.
@@ -762,8 +783,9 @@ under a new IR schema version.
   domain init, with a message that names the form to write.
 - The domain declaration holds no storage choice, and every adapter reads the
   same declaration.
-- An identifier and both time roles exist at construction, so every event
-  carries them.
+- An identifier exists at construction, so every event carries it.
+- On an event-sourced aggregate, the live object and the rebuilt object hold
+  the same times, because both take them from the events.
 - Every path that builds an object runs every check, so no object is built
   invalid.
 - The IR derives each kind from the declaration and records the target of each
@@ -816,9 +838,14 @@ under a new IR schema version.
   the parent object as unknown.
 - pyright types a `converter` keyword by the converter's input type.
 - `timestamp(on="create", init=False)` reads as a default to both checkers, so
-  they accept a caller's value, which raises `TypeError` when run.
+  they accept a caller's value, which raises `TypeError` when run. The same
+  holds for a time value passed to an event-sourced aggregate's constructor.
+- On an event-sourced aggregate, a time field holds no value between
+  construction and the first event, so an invariant that reads it at
+  construction raises.
 - `mypy --strict` asks for an annotation on a database model's rename column.
-- `validators` leave no trace in the IR.
+- `protean ir diff` judges every edit to an invariant or a validator as
+  breaking, an edit that loosens it included.
 - A field that needs a looser check than its shared field type needs a shared
   type of its own.
 - A plain alias from another package (`AccountId = str`) gives the IR no name
@@ -845,9 +872,10 @@ under a new IR schema version.
 
 ## Alternatives Considered
 
-- **Keep ADR-0038's `name: str = String(...)` form.** Rejected: it needs
-  Protean's mypy plugin, pyright cannot load one, and the runtime ignores the
-  annotation.
+- **Keep ADR-0038's `name: str = String(...)` form.** Rejected: with no
+  plugin, pyright accepts a call that leaves out a required field.
+  `mypy --strict` reports every field line as an assignment error. The form
+  also writes the type twice, and the runtime ignores the annotation.
 - **Keep fields optional unless they say `required=True`.** Rejected: PEP 681
   reads whether the caller must pass a field from its default, and a forgotten
   flag makes a field optional with no error.

@@ -1,5 +1,3 @@
-"""Run the examples on ``docs/patterns/application-service-vs-command-handler.md``."""
-
 import hashlib
 
 import pytest
@@ -22,9 +20,6 @@ def _messages(domain, stream):
 def _events_of(domain, aggregate_cls, identifier):
     stream = f"{aggregate_cls.meta_.stream_category}-{identifier}"
     return _messages(domain, stream)
-
-
-# --- Application Service: User Registration ---
 
 
 @pytest.fixture
@@ -92,9 +87,6 @@ def test_the_users_endpoint_registers_a_user():
     with example.domain.domain_context():
         stored = example.domain.repository_for(example.User).get(body["id"])
         assert stored.email == "jane@example.com"
-
-
-# --- Command Handler: Order Payment Processing ---
 
 
 @pytest.fixture
@@ -228,9 +220,6 @@ def test_confirm_payment_rejects_and_leaves_the_order_unchanged(
     assert unchanged.payment_id is None
     assert unchanged.paid_at is None
     assert _events_of(payments.domain, payments.Order, order.order_id) == []
-
-
-# --- Anti-patterns: the fixes ---
 
 
 def test_product_service_returns_the_created_product():

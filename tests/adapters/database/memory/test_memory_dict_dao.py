@@ -14,8 +14,7 @@ def test_memory_dao_repr(test_domain):
 
 
 def test_delete_all_without_criteria_returns_deleted_count(test_domain):
-    """``delete_all()`` with no criteria returns the number of records removed,
-    matching the SQLAlchemy and Elasticsearch adapters (it used to return 0)."""
+    """The count matches what the SQLAlchemy and Elasticsearch adapters return."""
     dao = test_domain.repository_for(User)._dao
     dao.create(email="a@example.com", password="x")
     dao.create(email="b@example.com", password="y")

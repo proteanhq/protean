@@ -1,5 +1,3 @@
-"""Run the examples on ``docs/patterns/running-data-migrations-with-priority-lanes.md``."""
-
 import pytest
 
 from protean.server import Engine

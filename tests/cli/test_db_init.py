@@ -1,5 +1,3 @@
-"""Tests for ``protean db init``, which creates a provider's migrations folder."""
-
 import configparser
 import os
 import sqlite3
@@ -22,7 +20,6 @@ runner = CliRunner()
 
 
 def write_domain(directory: Path, databases: dict) -> None:
-    """Write a ``domain.py`` with one aggregate, adding the given databases."""
     (directory / "domain.py").write_text(
         textwrap.dedent(
             f"""
@@ -47,7 +44,6 @@ def sqlite(path: Path, **extra) -> dict:
 
 
 def snapshot(directory: Path) -> dict[str, bytes | None]:
-    """Every path under ``directory``, with the bytes of each file."""
     return {
         str(path.relative_to(directory)): (
             path.read_bytes() if path.is_file() else None

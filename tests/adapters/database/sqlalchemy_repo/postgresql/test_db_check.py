@@ -1,9 +1,8 @@
-"""``protean db check`` against PostgreSQL.
+"""Each test creates its own database on the test server and drops it at the end.
 
-Each test creates a database of its own on the test server and drops it after.
-PostgreSQL stores a primary key column NOT NULL while the model declares it
-nullable, so an unchanged model passes only when ``check`` drops that
-difference as ``migrate`` does.
+PostgreSQL stores a primary key column as NOT NULL, while the model declares it
+nullable. An unchanged model passes only when ``check`` ignores that difference,
+as ``migrate`` does.
 """
 
 from collections.abc import Iterator
@@ -120,7 +119,7 @@ def test_a_column_added_by_hand(project, database):
 
 
 def schema_state(url: str) -> tuple[list[str], dict[str, list[tuple]], list[str]]:
-    """The ``alembic_version`` rows, the columns of each table and the indexes."""
+    """Return the ``alembic_version`` rows, the columns of each table and the indexes."""
     engine = sqlalchemy.create_engine(url)
     try:
         with engine.connect() as connection:

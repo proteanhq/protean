@@ -1,11 +1,3 @@
-"""Check what docs/reference/init-diagnostics.md says about coded exceptions.
-
-The example calls ``domain.view_for`` with an aggregate, which is not a
-projection, and prints the attributes of the ``IncorrectUsageError`` it gets.
-The page says ``rationale`` and ``fix`` come from the diagnostics registry, and
-that ``code``, ``codes`` and ``location`` survive a pickle round-trip.
-"""
-
 import pickle
 
 import pytest

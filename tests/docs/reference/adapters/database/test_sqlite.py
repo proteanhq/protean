@@ -1,5 +1,3 @@
-"""Run the example on ``docs/reference/adapters/database/sqlite.md``."""
-
 import pytest
 import sqlalchemy as sa
 
@@ -11,7 +9,7 @@ pytestmark = [pytest.mark.no_test_domain, pytest.mark.sqlite]
 
 
 def test_custom_model_uses_its_own_columns(monkeypatch, tmp_path):
-    # The example writes test.db to the working directory
+    # The example writes test.db to the working directory.
     monkeypatch.chdir(tmp_path)
     example = load_example("adapters/database/sqlite/001.py")
 

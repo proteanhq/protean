@@ -1,5 +1,3 @@
-"""The examples on the identity reference behave as the page says."""
-
 import time
 import uuid
 
@@ -80,7 +78,7 @@ def test_custom_function_generates_an_epoch_millisecond_identity():
 
     data = user.to_dict()
     assert list(data) == ["user_id", "name", "_version"]
-    # The function returns an int; the Auto field holds it as a digit string.
+    # The function returns an int. The Auto field holds it as a digit string.
     assert isinstance(data["user_id"], str)
     assert data["user_id"].isdigit()
     assert before <= int(data["user_id"]) <= after

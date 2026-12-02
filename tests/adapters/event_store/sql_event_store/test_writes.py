@@ -1,5 +1,3 @@
-"""How the SQL event store appends: the version check, the lock and its errors."""
-
 import threading
 import time
 import uuid

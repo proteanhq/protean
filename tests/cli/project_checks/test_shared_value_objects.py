@@ -1,9 +1,4 @@
-"""The generated ``shared/value_objects.py`` enforces its rules and adds and
-subtracts money exactly.
-
-Runs inside a project that ``protean new`` generates, under the project's own
-``conftest.py``.
-"""
+"""Runs inside a project that ``protean new`` generates, under its own ``conftest.py``."""
 
 from decimal import Decimal
 

@@ -1,5 +1,3 @@
-"""Run the example on ``docs/reference/adapters/eventstore/index.md``."""
-
 import re
 from uuid import uuid4
 
@@ -29,8 +27,8 @@ def test_stream_name_is_category_and_identifier(example):
 
 
 def test_reads_from_the_start_and_from_a_position(example):
-    # Opened, Deposited 100.0, Deposited 50.0, then the handler's 25.0
-    # deposit is appended later, in the causation section
+    # The three stored events are Opened, Deposited 100.0 and Deposited 50.0.
+    # The handler's 25.0 deposit is appended later, in the causation section.
     assert len(example.messages) == 3
     assert len(example.later) == 2
     assert [m.data.get("amount") for m in example.later] == [100.0, 50.0]
@@ -38,7 +36,7 @@ def test_reads_from_the_start_and_from_a_position(example):
 
 
 def test_aggregate_loads_at_a_version_and_a_time(example):
-    # Version 0 is the state right after the first event
+    # Version 0 is the state right after the first event.
     assert example.opened.balance == 0.0
     assert example.current.balance == 150.0
 
@@ -47,10 +45,10 @@ def test_snapshots_are_created(example):
     assert example.created is True
     assert example.count == 1
 
-    # One snapshot from each call, both holding the state after two deposits
+    # Each call wrote one snapshot. Both snapshots hold the state after two deposits.
     snapshot_stream = f"banking::account:snapshot-{example.account.id}"
     with example.domain.domain_context():
-        # Snapshots are raw records, not domain messages, so read them raw
+        # Snapshots are raw records, so the test reads them raw.
         snapshots = example.domain.event_store._adapter.get_stream_messages(
             snapshot_stream
         )
@@ -91,7 +89,8 @@ def test_message_db_configuration_connects(tmp_path, monkeypatch):
 
 def _first_column_of_table_headed(header: str) -> set[str]:
     lines = PAGE.read_text().splitlines()
-    start = lines.index(header) + 2  # skip the header and the separator row
+    # The rows start after the header and the separator row.
+    start = lines.index(header) + 2
     names = set()
     for line in lines[start:]:
         if not line.startswith("|"):

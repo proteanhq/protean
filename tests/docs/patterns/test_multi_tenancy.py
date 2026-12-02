@@ -1,5 +1,3 @@
-"""Run the examples on ``docs/patterns/multi-tenancy.md``."""
-
 import asyncio
 import re
 import subprocess

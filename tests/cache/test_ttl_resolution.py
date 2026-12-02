@@ -1,11 +1,12 @@
 """A cache TTL that arrives as a string must still be a number of seconds.
 
-`TTL = "${CACHE_TTL|3600}"` is the form the `protean new` scaffold ships, and
-environment substitution runs over already-parsed TOML strings, so the value
-reaches the adapter as `"3600"` with no type to restore. Neither cache adapter
-coped: the Redis one computed `"3600" * 1000`, a 4000-digit expiry, and the
-memory one raised `TypeError` on the first write. Both failures happen well away
-from the config that caused them, which is why the coercion sits in the `Cache` service.
+The `protean new` scaffold ships `TTL = "${CACHE_TTL|3600}"`. Protean
+substitutes environment variables into TOML strings after it parses the file.
+The value reaches the adapter as `"3600"`. Protean does not convert it back.
+Without coercion, the Redis adapter computes `"3600" * 1000`, a 4000-digit
+expiry. The memory adapter raises `TypeError` on the first write. Both errors
+are raised far from the config that caused them, so the `Cache` service coerces
+the TTL.
 """
 
 from __future__ import annotations
@@ -37,7 +38,7 @@ class TestTTLCoercion:
         assert not isinstance(resolved, str)
 
     def test_an_integral_string_stays_an_int(self):
-        """`3600.0` seconds is a surprising thing to find in a log line."""
+        """A float such as `3600.0` seconds would read oddly in a log line."""
         assert isinstance(_resolve_ttl("3600", "default"), int)
 
     @pytest.mark.parametrize("configured", [None, ""])
@@ -55,7 +56,7 @@ class TestTTLIsRejectedWhenItIsNotSeconds:
         assert "CACHE_TTL" in str(exc.value)
 
     def test_an_unresolved_env_var_is_rejected(self):
-        """The shape a typo'd variable name leaves behind."""
+        """A typo in the variable name leaves this unresolved string."""
         with pytest.raises(ConfigurationError):
             _resolve_ttl("${CACHE_TTL}", "default")
 
@@ -71,7 +72,6 @@ def _cache(name, config):
 
 class TestTheAdaptersUseTheResolvedValue:
     def test_memory_cache_accepts_a_string_ttl(self):
-        """Previously `TypeError: unsupported operand type(s) for +`."""
         cache = _cache("default", {"provider": "memory", "TTL": "3600"})
         assert cache._resolved_ttl(None) == 3600
         cache._adapter.put("k", {"a": 1}, cache._write_ttl(None))
@@ -89,13 +89,13 @@ class TestTheAdaptersUseTheResolvedValue:
 
 
 class TestTTLMustBePositiveAndFinite:
-    """`float()` parses more than numbers, and one of the results is silent.
+    """`float()` parses NaN and infinity. `_resolve_ttl` rejects both.
 
-    `float("nan")` succeeds, and every comparison against NaN is false, so the
-    memory cache holds an entry with a NaN TTL **forever** with nothing raised
-    and nothing logged. NaN and infinity at least fail at the Redis write
-    (`ValueError`, `OverflowError`), but far from the config that caused them,
-    and a negative TTL reaches Redis as a negative expiry.
+    `float("nan")` succeeds. Each `<` or `>` comparison against NaN is false. The
+    memory cache would then hold an entry with a NaN TTL forever, with nothing
+    raised and nothing logged. NaN and infinity fail at the Redis write (`ValueError`,
+    `OverflowError`), but far from the config that caused them. A negative TTL
+    reaches Redis as a negative expiry.
     """
 
     @pytest.mark.parametrize("configured", ["nan", "NaN", float("nan")])
@@ -134,8 +134,6 @@ class TestTTLMustBePositiveAndFinite:
 
 
 class TestAPerCallTTL:
-    """`ttl or self.ttl` treated an explicit `0` as "not supplied"."""
-
     def test_an_explicit_ttl_is_used(self):
         cache = _cache("default", {"provider": "memory", "TTL": 300})
         assert cache._resolved_ttl(60) == 60
@@ -149,7 +147,6 @@ class TestAPerCallTTL:
         assert cache._resolved_ttl("60") == 60
 
     def test_zero_is_rejected_rather_than_silently_becoming_the_default(self):
-        """It used to return 300, so "expire immediately" cached for 5 minutes."""
         cache = _cache("default", {"provider": "memory", "TTL": 300})
         with pytest.raises(ConfigurationError, match="positive"):
             cache._resolved_ttl(0)
@@ -157,10 +154,10 @@ class TestAPerCallTTL:
     def test_an_empty_string_falls_back_to_the_cache_not_the_global_default(self):
         """`ttl=os.getenv("CACHE_TTL", "")` must not shorten a configured TTL.
 
-        `_resolve_ttl("")` answers `DEFAULT_TTL`, which is right when a cache is
-        being built and there is nothing else to fall back to. On a per-call
-        path the cache already has a TTL, so deferring to `_resolve_ttl` here
-        quietly cached for five minutes on a cache configured for an hour.
+        `_resolve_ttl("")` returns `DEFAULT_TTL`. That default fits when a cache
+        is built and has no other TTL. On a per-call
+        path the cache already has a TTL. Deferring to `_resolve_ttl` there
+        would cache for five minutes on a cache configured for an hour.
         """
         cache = _cache("sessions", {"provider": "memory", "TTL": 3600})
 
@@ -173,7 +170,6 @@ class TestAPerCallTTL:
         assert cache._resolved_ttl("") == DEFAULT_TTL
 
     def test_a_string_zero_is_still_rejected(self):
-        """Only `""` means unset; `"0"` is a value, and a bad one."""
         cache = _cache("sessions", {"provider": "memory", "TTL": 3600})
         with pytest.raises(ConfigurationError, match="positive"):
             cache._resolved_ttl("0")

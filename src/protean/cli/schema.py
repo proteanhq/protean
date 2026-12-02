@@ -143,9 +143,9 @@ def write_index_ddl(
     seen: set[tuple[str, str]] = set()
 
     registry = domain.registry
-    # ``load_domain`` leaves no domain context active. The MySQL key-width
-    # check reads ``identity_type`` from ``current_domain`` to size an
-    # identifier column.
+    # ``load_domain`` leaves no domain context active. The MySQL and SQL
+    # Server index checks read ``identity_type`` from ``current_domain`` to
+    # type an identifier or association column.
     with domain.domain_context():
         for element_type in ("AGGREGATE", "ENTITY", "PROJECTION"):
             for record in registry._elements.get(element_type, {}).values():

@@ -1,13 +1,3 @@
-"""Check what docs/reference/compatibility/index.md says about deprecation.
-
-``001.py`` is the Tier 1 pattern: ``old_method()`` warns with a removal
-version and delegates to ``new_method()``. ``002.py`` deprecates the
-``OrderPlaced`` event with ``superseded_by=OrderPlacedV2``. The page says
-raising it emits a ``ProteanDeprecationWarning`` once per event type that names
-the successor, and that the ``DEPRECATED_ELEMENT`` diagnostic appends
-``superseded by`` and the successor.
-"""
-
 import warnings
 
 import pytest

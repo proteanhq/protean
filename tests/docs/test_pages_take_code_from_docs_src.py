@@ -1,21 +1,10 @@
-"""The pages converted to docs_src keep their code there.
+"""A Python block on a page in ``PAGES`` holds only named-section includes unless it is marked ``# fragment``.
 
-On each page in ``PAGES``, a Python block either is marked ``# fragment`` or
-holds nothing but named-section includes, such as
-``--8<-- "guides/x/001.py:full"``. A line-range include or inline code that is
-not a fragment fails the test, so a converted page cannot drift back.
+The tests for each page under ``docs/reference/adapters/`` load the page's
+included TOML file as a ``domain.toml``. With a line-range or section include,
+the page would show only part of the file the tests load.
 
-On each page under ``docs/reference/adapters/``, a TOML block either is marked
-``# fragment`` or holds exactly one include of a whole ``.toml`` file, such as
-``--8<-- "adapters/database/sqlite/configuration.toml"``. The tests next to
-each page load that file as a ``domain.toml``, so a line-range or section
-include fails: the page would show text the tests do not load. The included
-file must exist under ``docs_src``, and a string literal in a test module under
-``tests/docs/reference/adapters/`` must name its path.
-
-Each guide and pattern page in ``GUIDE_TOML_INCLUDES`` must include the
-``docs_src`` TOML files its tests load. Other inline TOML fences stay allowed
-on those pages.
+A page in ``GUIDE_TOML_INCLUDES`` may still hold other inline TOML fences.
 """
 
 from __future__ import annotations
@@ -189,6 +178,7 @@ PAGES = (
     "patterns/message-enrichment.md",
     "patterns/message-tracing.md",
     "patterns/model-reference-data.md",
+    "patterns/moving-between-event-stores.md",
     "patterns/multi-tenancy.md",
     "patterns/one-aggregate-per-transaction.md",
     "patterns/optimistic-concurrency-as-design-tool.md",
@@ -402,8 +392,13 @@ def test_adapter_page_toml_includes_name_a_tested_file(page: str):
 
 
 GUIDE_TOML_INCLUDES = {
+    "guides/change-state/event-store-setup.md": [
+        "guides/change-state/event-store-setup/sql_own_database.toml",
+        "guides/change-state/event-store-setup/sql_shared.toml",
+    ],
     "guides/compose-a-domain/choosing-adapters.md": [
         "guides/compose-a-domain/choosing-adapters/production.toml",
+        "guides/compose-a-domain/choosing-adapters/sql_event_store.toml",
     ],
     "guides/compose-a-domain/production-configuration.md": [
         "guides/compose-a-domain/production-configuration/elasticsearch.toml",

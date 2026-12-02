@@ -1,7 +1,6 @@
-"""Column nullability for the fields of a value object on SQLite.
+"""Each column of an optional value object is nullable, even for a required inner field.
 
-An optional value object leaves all its columns NULL when it is unset, so
-each of its columns is nullable, even for a required inner field.
+An unset optional value object leaves all its columns NULL.
 """
 
 import pytest

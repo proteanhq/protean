@@ -1,5 +1,3 @@
-"""The examples on the validations guide behave as the page says."""
-
 import pytest
 
 from protean.exceptions import ValidationError

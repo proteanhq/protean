@@ -1,22 +1,17 @@
-"""Check two field rules in the dx pack.
+"""Check the money field rule and the ``Reference`` placement rule in the dx pack.
 
-1. A money field (a name such as ``price``, ``amount``, ``total``, ``balance``,
-   ``subtotal``, ``cost``, ``fee``, ``deposit``, ``tax`` or ``*_limit``)
-   declared with ``Float``, ``Integer`` or ``Decimal`` is
-   ``Decimal(precision=19, scale=4)``. This holds across the pack (the skills,
-   the rules and the shared references) and in every block, fragments
-   included: a "wrong" example about something else still declares money the
-   right way. A count whose name would match, such as a stock level, takes a
-   name that does not.
-2. In the skills that teach field declarations, a ``Reference`` in runnable
-   code (a block that is not a fragment, or an asset) sits on an entity and
-   points to that entity's ``part_of``. A link to another aggregate is an
-   ``Identifier`` field. Fragments are skipped because the "wrong" examples
-   that show a cross-aggregate ``Reference`` are fragments. Other skills keep
-   runnable "before" examples that link aggregates with a ``Reference`` on
-   purpose, so this rule does not scan them.
-
-The checks read the code with ``ast``; they do not run it.
+1. A money field declared with ``Float``, ``Integer`` or ``Decimal`` is
+   ``Decimal(precision=19, scale=4)``. The rule covers every block of the
+   pack, fragments included. A "wrong" example about another topic still
+   declares money the right way. A count such as a stock level takes a name
+   outside the money pattern.
+2. In the skills that teach field declarations, each ``Reference`` in runnable
+   code is declared on an entity and points to that entity's ``part_of``.
+   Runnable code is an asset or a block that is not a fragment. A link to
+   another aggregate is an ``Identifier`` field. The scan skips fragments. The
+   "wrong" examples that show a cross-aggregate ``Reference`` are fragments.
+   Other skills keep runnable "before" examples that link aggregates with a
+   ``Reference`` on purpose, so the scan leaves them out.
 """
 
 from __future__ import annotations

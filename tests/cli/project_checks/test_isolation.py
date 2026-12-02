@@ -1,8 +1,7 @@
-"""Data one generated test writes is gone before the next test runs.
+"""Runs inside a project that ``protean new`` generates, under its own ``conftest.py``.
 
-Runs inside a project that ``protean new`` generates, under the project's own
-``conftest.py``. The tests depend on file order: the first writes, the second
-requires the repository to be empty.
+The tests depend on file order: the first writes, the second requires the
+repository to be empty.
 """
 
 from scaffolded.domain import scaffolded as domain

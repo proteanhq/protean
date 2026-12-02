@@ -1,5 +1,3 @@
-"""The examples on ``docs/reference/server/supervisor.md`` behave as the page says."""
-
 import logging
 import shutil
 
@@ -62,7 +60,7 @@ def test_the_prerequisite_config_selects_stream_subscriptions(tmp_path):
 
     assert domain.config["server"]["default_subscription_type"] == "stream"
 
-    # An event handler in that domain gets a stream subscription
+    # An event handler in that domain gets a stream subscription.
     @domain.aggregate
     class Order:
         total = Float()

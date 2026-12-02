@@ -1,9 +1,3 @@
-"""Tests for ``protean schema`` CLI commands.
-
-Covers ``protean schema generate`` and ``protean schema show`` with
-all flags, error handling, and output verification.
-"""
-
 from __future__ import annotations
 
 import json
@@ -17,13 +11,7 @@ from protean.cli.schema import app
 runner = CliRunner()
 
 
-# ---------------------------------------------------------------------------
-# Minimal IR fixture
-# ---------------------------------------------------------------------------
-
-
 def _minimal_ir() -> dict[str, Any]:
-    """Return a minimal IR with one aggregate and one event."""
     return {
         "ir_version": "1.0",
         "domain": {"name": "TestDomain"},
@@ -89,11 +77,6 @@ def _minimal_ir() -> dict[str, Any]:
     }
 
 
-# ---------------------------------------------------------------------------
-# ``protean schema`` — no-args help
-# ---------------------------------------------------------------------------
-
-
 class TestSchemaNoArgs:
     def test_no_args_shows_help(self):
         result = runner.invoke(app)
@@ -106,11 +89,6 @@ class TestSchemaNoArgs:
         assert "show" in result.output
 
 
-# ---------------------------------------------------------------------------
-# ``protean schema generate`` — input validation
-# ---------------------------------------------------------------------------
-
-
 class TestSchemaGenerateValidation:
     def test_no_domain_no_ir_aborts(self):
         result = runner.invoke(app, ["generate"])
@@ -121,11 +99,6 @@ class TestSchemaGenerateValidation:
         result = runner.invoke(app, ["generate", "--domain=x", "--ir=y"])
         assert result.exit_code != 0
         assert "mutually exclusive" in result.output
-
-
-# ---------------------------------------------------------------------------
-# ``protean schema generate`` — from IR file
-# ---------------------------------------------------------------------------
 
 
 class TestSchemaGenerateFromIR:
@@ -142,11 +115,9 @@ class TestSchemaGenerateFromIR:
         assert "Wrote" in result.output
         assert "schema files" in result.output
 
-        # Verify schema files were written
         schemas_dir = output_dir / "schemas"
         assert schemas_dir.exists()
 
-        # Verify IR was written
         ir_out = output_dir / "ir.json"
         assert ir_out.exists()
 
@@ -157,7 +128,6 @@ class TestSchemaGenerateFromIR:
         assert "file not found or not a regular file" in result.output
 
     def test_generate_default_output_directory(self, tmp_path: Path, monkeypatch):
-        """Without --output, schemas are written to .protean/ under cwd."""
         ir_file = tmp_path / "test-ir.json"
         ir_file.write_text(json.dumps(_minimal_ir()), encoding="utf-8")
 
@@ -168,7 +138,6 @@ class TestSchemaGenerateFromIR:
         )
         assert result.exit_code == 0
 
-        # Verify default .protean/ directory was created
         assert (tmp_path / ".protean" / "schemas").exists()
         assert (tmp_path / ".protean" / "ir.json").exists()
 
@@ -182,7 +151,6 @@ class TestSchemaGenerateFromIR:
             ["generate", f"--ir={ir_file}", f"--output={output_dir}"],
         )
 
-        # All .json files in schemas/ should be valid JSON
         schemas_dir = output_dir / "schemas"
         for json_file in schemas_dir.rglob("*.json"):
             data = json.loads(json_file.read_text(encoding="utf-8"))
@@ -215,11 +183,6 @@ class TestSchemaGenerateFromIR:
         assert "json, avro, protobuf, all" in result.output
 
 
-# ---------------------------------------------------------------------------
-# ``protean schema show`` — input validation
-# ---------------------------------------------------------------------------
-
-
 class TestSchemaShowValidation:
     def test_no_domain_no_ir_aborts(self):
         result = runner.invoke(app, ["show", "Order"])
@@ -230,11 +193,6 @@ class TestSchemaShowValidation:
         result = runner.invoke(app, ["show", "Order", "--domain=x", "--ir=y"])
         assert result.exit_code != 0
         assert "mutually exclusive" in result.output
-
-
-# ---------------------------------------------------------------------------
-# ``protean schema show`` — element lookup
-# ---------------------------------------------------------------------------
 
 
 class TestSchemaShowLookup:
@@ -276,9 +234,7 @@ class TestSchemaShowLookup:
         assert "not found" in result.output
 
     def test_show_disambiguation(self, tmp_path: Path):
-        """When multiple elements match by short name, list FQNs."""
         ir = _minimal_ir()
-        # Add a second cluster with another "Order" aggregate
         ir["clusters"]["other.Order"] = {
             "aggregate": {
                 "name": "Order",
@@ -316,17 +272,14 @@ class TestSchemaShowLookup:
         assert "other.Order" in result.output
 
     def test_show_pretty_print_default(self, tmp_path: Path):
-        """Without --raw, output uses syntax highlighting (no pure JSON)."""
         ir_file = tmp_path / "test-ir.json"
         ir_file.write_text(json.dumps(_minimal_ir()), encoding="utf-8")
 
         result = runner.invoke(app, ["show", "Order", f"--ir={ir_file}"])
         assert result.exit_code == 0
-        # Pretty-printed output contains the schema content
         assert "Order" in result.output
 
     def test_show_raw_is_valid_json(self, tmp_path: Path):
-        """--raw flag outputs valid JSON that can be piped."""
         ir_file = tmp_path / "test-ir.json"
         ir_file.write_text(json.dumps(_minimal_ir()), encoding="utf-8")
 

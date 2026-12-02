@@ -1,6 +1,3 @@
-"""Brokers that declare ``DEAD_LETTER_QUEUE`` list, replay and remove the
-entries of a ``{stream}:dlq`` stream."""
-
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -16,8 +13,7 @@ GROUP = "replay_group"
 
 
 def dead_letter(broker, payload, *, stream=STREAM, original_id="o1"):
-    """Put ``payload`` on ``{stream}:dlq`` with the metadata the engine writes
-    for a failed message, and return its DLQ id."""
+    """Dead-letter ``payload`` with the engine's failure metadata and return its DLQ id."""
     return broker.publish(
         f"{stream}:dlq",
         {

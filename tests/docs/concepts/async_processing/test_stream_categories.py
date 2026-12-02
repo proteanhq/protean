@@ -1,5 +1,3 @@
-"""The examples on ``docs/concepts/async-processing/stream-categories.md`` behave as the page says."""
-
 import pytest
 
 from protean.fields import Identifier
@@ -26,9 +24,6 @@ def _place_order(example):
     order.raise_(example.OrderPlaced(order_id=order.id))
     example.domain.repository_for(example.Order).add(order)
     return order
-
-
-# Messages are grouped per aggregate under the domain-prefixed category
 
 
 def test_the_domain_name_prefixes_the_stream_category():
@@ -66,9 +61,6 @@ def test_a_command_goes_to_its_aggregate_command_stream():
 
         (message,) = example.domain.event_store.read("$all")
         assert message.metadata.headers.stream.startswith("ecommerce::order:command-")
-
-
-# Handlers subscribe to a stream category
 
 
 def test_a_handler_takes_its_aggregate_category():
@@ -121,9 +113,6 @@ def test_an_explicit_handler_category_reads_the_shared_stream():
         assert handler.current_position == -1
 
 
-# Changing another aggregate through a command
-
-
 def _stock(example, product_id="book-1", in_stock=100):
     inventory = example.Inventory(product_id=product_id, in_stock=in_stock)
     example.domain.repository_for(example.Inventory).add(inventory)
@@ -170,9 +159,6 @@ def test_a_repeated_command_for_the_same_order_is_skipped():
         assert inventory.in_stock == 90
 
 
-# Several handlers on one stream
-
-
 def test_each_handler_on_a_stream_gets_its_own_subscription():
     example = load_example("concepts/async-processing/stream-categories/005.py")
     with _init(example):
@@ -187,9 +173,6 @@ def test_each_handler_on_a_stream_gets_its_own_subscription():
         # Each subscription delivers the same event to its own handler.
         assert example.notified == [order.id]
         assert example.counted == [order.id]
-
-
-# Event sourcing and fact events
 
 
 def test_the_account_is_event_sourced_on_its_own_category():
@@ -210,9 +193,6 @@ def test_fact_events_go_to_the_fact_stream():
             for message in example.domain.event_store.read("$all")
         ]
         assert streams == [f"ecommerce::user-fact-{user.id}"]
-
-
-# Best practices and patterns
 
 
 def test_the_descriptive_and_the_short_name_are_both_used_as_given():

@@ -1,5 +1,3 @@
-"""The example on the production configuration guide behaves as the page says."""
-
 import pytest
 
 from protean.adapters.database.elasticsearch import ESDatabase

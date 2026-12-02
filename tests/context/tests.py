@@ -72,7 +72,7 @@ class TestDomainContext:
             cleanup_stuff.append(exception)
 
         with pytest.raises(Exception):
-            # Dummy class that is not registered with domain
+
             class FooBar:
                 pass
 
@@ -91,25 +91,19 @@ class TestDomainContext:
         assert str(cleanup_stuff[0]) == "ElementNotFound"
 
     def test_domain_context_globals_methods(self, test_domain, test_domain_context):
-        # get
         assert g.get("foo") is None
         assert g.get("foo", "bar") == "bar"
-        # __contains__
         assert "foo" not in g
         g.foo = "bar"
         assert "foo" in g
-        # setdefault
         g.setdefault("bar", "the cake is a lie")
         g.setdefault("bar", "hello world")
         assert g.bar == "the cake is a lie"
-        # pop
         assert g.pop("bar") == "the cake is a lie"
         with pytest.raises(KeyError):
             g.pop("bar")
         assert g.pop("bar", "more cake") == "more cake"
-        # __iter__
         assert list(g) == ["foo"]
-        # __repr__
         assert repr(g) == "<protean.g of 'Test'>"
 
     def test_custom_domain_ctx_globals_class(self, test_domain):
@@ -121,14 +115,12 @@ class TestDomainContext:
         with test_domain.domain_context():
             assert g.spam == "eggs"
 
-    # Test passing kwargs to domain context during activation
     def test_domain_context_kwargs(self, test_domain):
         with test_domain.domain_context(foo="bar"):
             assert g.foo == "bar"
 
         assert "foo" not in g
 
-    # Test global attributes are not shared between domain contexts
     def test_domain_context_globals_not_shared(self, test_domain):
         with test_domain.domain_context(foo="bar"):
             assert g.foo == "bar"

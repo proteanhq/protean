@@ -1,12 +1,4 @@
-"""Check what docs/reference/troubleshooting.md says about common problems.
-
-``001.py`` defines the ``Sales`` domain the page uses: an ``Order`` aggregate
-that raises ``OrderPlaced``, a ``PlaceOrder`` command and its handler, an event
-handler, an ``OrderSummary`` projection with its projector, and a subscriber.
-It sets command and event processing to ``"sync"``. ``002.py`` is the pytest
-fixture that opens a domain context. ``003.py`` is the FastAPI app. Each test
-loads its example fresh, so every test gets its own domain and memory stores.
-"""
+"""Each test loads its example fresh, so every test gets its own domain and memory stores."""
 
 import pytest
 from fastapi.testclient import TestClient
@@ -86,7 +78,7 @@ class TestCommandIsAcceptedButNothingHappens:
     def test_processing_is_async_by_default_and_the_example_makes_it_sync(
         self, sales, tmp_path
     ):
-        # A root path with no domain.toml, so the repo's test config is not read.
+        # The root path has no domain.toml, so the domain does not read the repo's test config.
         default = Domain(root_path=str(tmp_path), name="Default")
         assert default.config["command_processing"] == "async"
         assert default.config["event_processing"] == "async"

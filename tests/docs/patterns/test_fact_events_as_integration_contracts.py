@@ -1,5 +1,3 @@
-"""Run the examples on ``docs/patterns/fact-events-as-integration-contracts.md``."""
-
 import pytest
 
 from protean.utils.reflection import declared_fields
@@ -29,7 +27,7 @@ def _fact_payloads(example, customer_id):
 
 
 def _fact_envelopes(example, customer_id):
-    """The fact events in the shape the outbox publishes them to a broker."""
+    """Return the fact events in the shape the outbox publishes them to a broker."""
     return [m.to_external_dict() for m in _fact_messages(example, customer_id)]
 
 

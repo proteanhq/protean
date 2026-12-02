@@ -1,10 +1,10 @@
-"""Run the example on ``docs/concepts/internals/event-upcasting.md``.
+"""``001.py`` defines ``OrderPlaced`` at version 3.
 
-``001.py`` defines ``OrderPlaced`` at version 3. ``AddCurrency`` (v1 to v2,
-registered with the decorator) adds ``currency="USD"``. ``RenameAmount`` (v2
-to v3, registered directly) renames ``amount`` to ``total_amount``. The tests
-write raw old-version events into the memory event store, the way an old
-deployment would have left them, and read them back.
+``AddCurrency`` (v1 to v2, registered with the decorator) adds
+``currency="USD"``. ``RenameAmount`` (v2 to v3, registered directly) renames
+``amount`` to ``total_amount``. The tests write raw old-version events into the
+memory event store and read them back. An old deployment would have left
+events in this form.
 """
 
 import pytest

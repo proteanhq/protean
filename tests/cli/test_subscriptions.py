@@ -1,5 +1,3 @@
-"""Tests for CLI subscriptions commands (protean subscriptions ...)."""
-
 import os
 import sys
 from pathlib import Path
@@ -16,11 +14,6 @@ from tests.cli._envelope import assert_envelope
 from tests.shared import change_working_directory_to
 
 runner = CliRunner()
-
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 
 def _make_status(
@@ -53,21 +46,14 @@ def _make_status(
 
 
 def _mock_domain_for_cli() -> MagicMock:
-    """Create a mock domain suitable for CLI testing."""
     mock_domain = MagicMock()
     mock_domain.name = "test-domain"
     return mock_domain
 
 
-# ---------------------------------------------------------------------------
-# protean subscriptions status
-# ---------------------------------------------------------------------------
-
-
 class TestSubscriptionsStatus:
     @pytest.fixture(autouse=True)
     def reset_path(self):
-        """Reset sys.path after every test run."""
         original_path = sys.path[:]
         cwd = Path.cwd()
         yield
@@ -161,8 +147,6 @@ class TestSubscriptionsStatus:
         assert subs[0]["lag_seconds"] == 30.0
 
     def test_json_output_carries_position_stream(self):
-        """position_stream flows through the public subscriptions JSON: the
-        checkpoint stream for an event-store subscription, null for others."""
         change_working_directory_to("test7")
 
         statuses = [
@@ -230,12 +214,11 @@ class TestSubscriptionsStatus:
                 ["subscriptions", "status", "--domain", "nonexistent.py"],
             )
 
-        # Historical human path: typer.Abort, exit 1 (not the envelope's exit 2).
+        # The human output path raises typer.Abort and exits 1. The --json path
+        # exits 2 with the envelope.
         assert result.exit_code == 1
 
     def test_json_load_error_is_envelope(self):
-        """A domain-load failure under --json is the error envelope on stdout,
-        exit 2, with no rich markup leaking onto the machine payload."""
         change_working_directory_to("test7")
 
         with patch(
@@ -254,8 +237,7 @@ class TestSubscriptionsStatus:
         assert "[red]" not in result.stdout
 
     def test_json_init_failure_is_envelope(self):
-        """A domain that derives but fails to init, under --json, is the error
-        envelope (the _helpers.load_domain init branch)."""
+        """Covers the init branch of ``_helpers.load_domain``."""
         change_working_directory_to("test7")
 
         mock_domain = MagicMock()
@@ -275,8 +257,7 @@ class TestSubscriptionsStatus:
         assert "[red]" not in result.stdout
 
     def test_non_json_init_failure_is_unchanged(self):
-        """Without --json an init failure keeps its historical propagation:
-        surfaced by handle_cli_exceptions at exit 1, never the envelope."""
+        """``handle_cli_exceptions`` reports the init failure at exit 1, outside the envelope."""
         change_working_directory_to("test7")
 
         mock_domain = MagicMock()
@@ -293,7 +274,6 @@ class TestSubscriptionsStatus:
         assert '"status": "error"' not in result.stdout
 
     def test_table_with_unknown_and_zero_counts(self):
-        """Table renders '-' for lag=None, dlq_depth=0, and consumer_count=0."""
         change_working_directory_to("test7")
 
         statuses = [
@@ -324,7 +304,6 @@ class TestSubscriptionsStatus:
         assert "unknown" in result.output
 
     def test_table_shows_lag_seconds_column(self):
-        """The table has a seconds-behind column: a value when known, '-' when not."""
         change_working_directory_to("test7")
 
         statuses = [
@@ -357,7 +336,7 @@ class TestSubscriptionsStatus:
                 return_value=statuses,
             ),
         ):
-            # Widen the terminal so Rich does not truncate the new column.
+            # Widen the terminal so Rich does not truncate the Lag (s) column.
             result = runner.invoke(
                 app,
                 ["subscriptions", "status", "--domain", "publishing7.py"],

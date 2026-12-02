@@ -46,7 +46,6 @@ class _FakeRedisClient:
 
 
 def _broker(client):
-    """Build a RedisBroker bypassing __init__ (no live connection needed)."""
     broker = object.__new__(RedisBroker)
     broker.redis_instance = client
     broker._created_groups_set = set()
@@ -145,7 +144,7 @@ class TestNogroupRetryBlockArgument:
         new_reads = [c for c in client.xreadgroup_calls if c["stream_id"] == ">"]
         assert len(new_reads) == 2
         assert all(c["kwargs"].get("block") == expected_block for c in new_reads)
-        # The group was recreated after NOGROUP discarded the cache entry
+        # The group was recreated after NOGROUP discarded the cache entry.
         assert client.xgroup_create_calls == 2
 
     def test_retry_returns_the_decoded_new_message(self):

@@ -1,5 +1,3 @@
-"""Run the examples on ``docs/patterns/replace-primitives-with-value-objects.md``."""
-
 from datetime import date
 
 import pytest
@@ -173,7 +171,7 @@ class TestEmailValueObject:
         assert "address" in exc.value.messages
 
     def test_rejects_an_address_longer_than_254(self, email_example):
-        # 255 characters: one over the page's limit, inside String's default 255.
+        # 255 characters is one over the page's limit and within String's default of 255.
         address = "a" * 243 + "@example.com"
         assert len(address) == 255
 

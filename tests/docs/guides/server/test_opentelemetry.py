@@ -1,5 +1,3 @@
-"""The examples on the OpenTelemetry guide behave as the page says."""
-
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient

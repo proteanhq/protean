@@ -1,16 +1,10 @@
-"""Generic HasMany association tests that run against all database providers.
-
-Covers child entity persistence, update, and removal through the parent
-aggregate's repository.
-"""
-
 from datetime import UTC, datetime
 
 import pytest
 
 from protean.core.aggregate import BaseAggregate
 from protean.core.entity import BaseEntity
-from protean.fields import DateTime, HasMany, Reference, String, Text
+from protean.fields import DateTime, HasMany, HasOne, Reference, String, Text
 
 
 class Comment(BaseEntity):
@@ -26,17 +20,28 @@ class Post(BaseAggregate):
     comments = HasMany(Comment)
 
 
+class Cover(BaseEntity):
+    image: String(max_length=255, required=True)
+
+    album = Reference("Album")
+
+
+class Album(BaseAggregate):
+    name: String(max_length=255, required=True)
+    cover = HasOne(Cover)
+
+
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Post)
     test_domain.register(Comment, part_of=Post)
+    test_domain.register(Album)
+    test_domain.register(Cover, part_of=Album)
     test_domain.init(traverse=False)
 
 
 @pytest.mark.basic_storage
 class TestHasManyPersistence:
-    """Persist aggregates with child entities and verify retrieval."""
-
     def test_persist_aggregate_with_child_entities(self, test_domain):
         post = Post(title="Hello World", body="First post")
         post.add_comments(Comment(content="Great post!", added_on=datetime.now(UTC)))
@@ -72,13 +77,10 @@ class TestHasManyPersistence:
 
 @pytest.mark.basic_storage
 class TestHasManyUpdate:
-    """Add and update child entities on existing aggregates."""
-
     def test_add_child_to_existing_aggregate(self, test_domain):
         post = Post(title="Growing Post", body="Will get comments")
         test_domain.repository_for(Post).add(post)
 
-        # Retrieve, add a child, re-persist
         retrieved = test_domain.repository_for(Post).get(post.id)
         retrieved.add_comments(
             Comment(content="Late comment", added_on=datetime.now(UTC))
@@ -94,7 +96,6 @@ class TestHasManyUpdate:
         post.add_comments(Comment(content="First", added_on=datetime.now(UTC)))
         test_domain.repository_for(Post).add(post)
 
-        # Add a second comment
         retrieved = test_domain.repository_for(Post).get(post.id)
         retrieved.add_comments(Comment(content="Second", added_on=datetime.now(UTC)))
         test_domain.repository_for(Post).add(retrieved)
@@ -107,7 +108,6 @@ class TestHasManyUpdate:
         post.add_comments(Comment(content="Original", added_on=datetime.now(UTC)))
         test_domain.repository_for(Post).add(post)
 
-        # Retrieve, modify child, re-persist via parent
         retrieved = test_domain.repository_for(Post).get(post.id)
         comment = retrieved.comments[0]
         comment.content = "Edited"
@@ -121,15 +121,12 @@ class TestHasManyUpdate:
 
 @pytest.mark.basic_storage
 class TestHasManyRemoval:
-    """Remove child entities from aggregates."""
-
     def test_remove_single_child(self, test_domain):
         post = Post(title="Shrinking Post", body="Will lose a comment")
         comment = Comment(content="Doomed comment", added_on=datetime.now(UTC))
         post.add_comments(comment)
         test_domain.repository_for(Post).add(post)
 
-        # Retrieve and remove the child
         retrieved = test_domain.repository_for(Post).get(post.id)
         retrieved.remove_comments(retrieved.comments[0])
         test_domain.repository_for(Post).add(retrieved)
@@ -145,7 +142,6 @@ class TestHasManyRemoval:
         post.add_comments(comment2)
         test_domain.repository_for(Post).add(post)
 
-        # Remove only one child
         retrieved = test_domain.repository_for(Post).get(post.id)
         to_remove = next(c for c in retrieved.comments if c.content == "Remove me")
         retrieved.remove_comments(to_remove)
@@ -154,3 +150,44 @@ class TestHasManyRemoval:
         updated = test_domain.repository_for(Post).get(post.id)
         assert len(updated.comments) == 1
         assert updated.comments[0].content == "Keep me"
+
+
+@pytest.mark.basic_storage
+class TestUnsavedChildChanges:
+    """Change a child twice between saves, then save."""
+
+    def test_replacing_an_unsaved_has_one_child_stores_only_the_second(
+        self, test_domain
+    ):
+        album = Album(name="First", cover=Cover(image="i.png"))
+        album.cover = Cover(image="j.png")
+        test_domain.repository_for(Album).add(album)
+
+        retrieved = test_domain.repository_for(Album).get(album.id)
+        assert retrieved.cover.image == "j.png"
+
+    def test_replacing_a_stored_has_one_child_twice_stores_only_the_last(
+        self, test_domain
+    ):
+        album_repo = test_domain.repository_for(Album)
+        album = Album(name="First", cover=Cover(image="a.png"))
+        album_repo.add(album)
+
+        retrieved = album_repo.get(album.id)
+        first_id = retrieved.cover.id
+        retrieved.cover = Cover(image="b.png")
+        retrieved.cover = Cover(image="c.png")
+        album_repo.add(retrieved)
+
+        updated = album_repo.get(album.id)
+        assert updated.cover.image == "c.png"
+        assert updated.cover.id != first_id
+
+    def test_removing_an_unsaved_has_many_child_stores_no_comment(self, test_domain):
+        comment = Comment(content="Removed", added_on=datetime.now(UTC))
+        post = Post(title="Post", body="Body", comments=[comment])
+        post.remove_comments(comment)
+        test_domain.repository_for(Post).add(post)
+
+        retrieved = test_domain.repository_for(Post).get(post.id)
+        assert retrieved.comments == []

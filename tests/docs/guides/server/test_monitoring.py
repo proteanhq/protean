@@ -1,5 +1,3 @@
-"""The Observatory on the monitoring guide serves the endpoints the page lists."""
-
 import pytest
 from fastapi.testclient import TestClient
 

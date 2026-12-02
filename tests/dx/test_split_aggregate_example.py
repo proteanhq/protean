@@ -1,22 +1,10 @@
-"""The split-aggregate before/after assets: the diagnostics, and the flow.
+"""The split-aggregate after asset clears the ``AGGREGATE_TOO_LARGE`` its before asset reports.
 
-``test_examples.py`` only inits each asset; it does not run ``check`` and it
-does not run the event-driven hop. This harness does both:
-
-- It builds each asset's IR, the way ``check`` does, and asserts the before
-  asset reports ``AGGREGATE_TOO_LARGE`` while the after asset clears both
-  ``AGGREGATE_TOO_LARGE`` and ``CROSS_AGGREGATE_REFERENCE`` and carries no
-  warning-level diagnostics of its own.
-- It runs the after asset's flow: placing an order opens its shipment through a
-  domain event, so the asset's claim that the two aggregates stay linked by
-  identity and by an event holds.
-- It redelivers that event, because delivery is at-least-once, and asserts the
-  after asset opens one shipment and leaves it alone.
-
-Each asset is executed under its own ``run_name`` so the two domains' element
-registrations land in separate namespaces and cannot collide (both assets define
-same-named ``Order`` aggregates and entities). The runner mirrors
-``test_examples.py`` and ``test_saga_flow_example.py``.
+``test_examples.py`` only initializes each asset. These tests also run the
+after asset's event-driven hop. Both assets define ``Order``
+aggregates and entities with the same names. Each asset runs under its own
+``run_name``, which gives its registrations a separate namespace. The runner
+works like the ones in ``test_examples.py`` and ``test_saga_flow_example.py``.
 """
 
 from __future__ import annotations
@@ -31,16 +19,16 @@ from protean import dx
 from protean.domain import Domain
 from protean.ir.builder import IRBuilder
 
-# These build domains directly from package data; they never touch the autouse
-# ``test_domain`` fixture, so skip it and its initialization cost.
+# The tests build their domains from package data and skip the autouse
+# ``test_domain`` fixture and its setup cost.
 pytestmark = pytest.mark.no_test_domain
 
 PACK_ROOT = Path(str(dx.pack_files()))
 ASSETS_DIR = PACK_ROOT / dx.SKILLS_DIR / "split-aggregate" / "assets"
 
 # The runner executes an asset by path, so it needs the pack unpacked on disk.
-# The accessor does not promise a filesystem root (a zip install would not have
-# one); CI installs unzipped, so this skips cleanly only in the zip case.
+# ``dx.pack_files()`` gives no filesystem root for a zip install. CI installs
+# unzipped, so the module skips only for a zip install.
 if not PACK_ROOT.is_dir():
     pytest.skip(
         "DX pack is not unpacked on disk; the split assets are executed by path",
@@ -59,7 +47,6 @@ def _load(asset_name: str, run_name: str) -> tuple[dict[str, Any], Domain]:
 
 
 def _build_ir(asset_name: str, run_name: str) -> dict:
-    """Run one asset, init its domain, and return its built IR."""
     _, domain = _load(asset_name, run_name)
     return IRBuilder(domain).build()
 
@@ -86,15 +73,15 @@ def test_before_asset_reports_aggregate_too_large():
     # from the after asset cannot satisfy this.
     assert finding["element"] == "_split_before_.Order"
     assert finding["level"] == "info"
-    # The count is the signal the skill teaches: six entities over a limit of
-    # five. Pin it so a before asset that drifts under the limit fails here.
+    # The skill teaches this count: six entities over a limit of five. A before
+    # asset with five entities or fewer fails here.
     assert "6 entities" in finding["message"]
 
 
 def test_before_asset_reports_no_warnings():
-    """The before asset must isolate one smell. If it carried warnings of its own
-    (an unhandled command, an aggregate no command reaches), a reader running
-    ``check`` on it could not tell which finding the lesson is about."""
+    # The before asset shows one problem in ``check``. A warning of its own would
+    # hide which finding the lesson is about. Two such warnings are an unhandled
+    # command and an aggregate that no command reaches.
     ir = _build_ir("split_order_before.py", "_split_before_warnings_")
 
     assert _warnings(ir) == []
@@ -119,21 +106,22 @@ def test_after_asset_clears_cross_aggregate_reference():
 
 
 def test_after_asset_reports_no_warnings():
-    """The skill tells readers to resolve what ``check`` reports, so the asset it
-    holds up as the fix must not leave any diagnostic of its own, warning or
-    advisory: an unhandled event, a command with no handler, an aggregate with no
-    write path, a cross-cluster event handler (EVENT_HANDLER_FOREIGN_EVENT, which
-    the event handler avoids by sitting in Order's own cluster), or a command name
-    that COMMAND_NOT_IMPERATIVE would flag."""
+    # The skill tells readers to resolve what ``check`` reports. Its fix asset
+    # therefore has no diagnostic of its own, at warning or advisory level. Such
+    # diagnostics include an unhandled event, a command with no handler and an
+    # aggregate with no write path. They also include a cross-cluster event
+    # handler (``EVENT_HANDLER_FOREIGN_EVENT``) and a command name that
+    # ``COMMAND_NOT_IMPERATIVE`` flags. The event handler avoids
+    # ``EVENT_HANDLER_FOREIGN_EVENT`` because it is part of Order's cluster.
     ir = _build_ir("split_order_after.py", "_split_after_warnings_")
 
     assert ir["diagnostics"] == []
 
 
 def test_after_asset_opens_the_shipment_by_identity():
-    """The cross-aggregate link is a real domain event, not just prose. Placing
-    an order raises OrderPlaced, the event handler issues StartShipment, and
-    Shipment's command handler starts a shipment carrying the order's id."""
+    # A domain event drives the cross-aggregate link. Placing an order raises
+    # OrderPlaced. The event handler then issues StartShipment. Shipment's command
+    # handler starts a shipment with the order's id.
     namespace, domain = _load("split_order_after.py", "_split_after_run_")
 
     with domain.domain_context():
@@ -145,19 +133,17 @@ def test_after_asset_opens_the_shipment_by_identity():
             order_id="ORD-1"
         )
 
-    # The shipment exists and carries the order's id by identity, which is the
-    # whole point of the split: the two aggregates are linked by value, and the
-    # link was driven by the OrderPlaced event, not by a direct reference.
+    # The split links the two aggregates by the order's id, and the OrderPlaced
+    # event drives that link in place of a direct reference.
     assert shipment.order_id == "ORD-1"
     assert shipment.status == "pending"
 
 
 def test_after_asset_survives_a_redelivered_event():
-    """Events are delivered at least once, so a reader who copies this asset gets
-    a redelivered ``OrderPlaced`` sooner or later. The asset must not open a
-    second shipment for the same order when that happens: ``order_id`` is
-    ``Shipment``'s own identity, and the command handler no-ops on a shipment
-    that is already open."""
+    # Events are delivered at least once, so a reader who copies this asset gets a
+    # redelivered ``OrderPlaced`` at some point. ``order_id`` is ``Shipment``'s
+    # own identity. The command handler does nothing for a shipment that is
+    # already open, so the asset opens no second shipment for the same order.
     namespace, domain = _load("split_order_after.py", "_split_after_redeliver_")
 
     with domain.domain_context():

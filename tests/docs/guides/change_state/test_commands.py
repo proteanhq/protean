@@ -1,10 +1,8 @@
-"""Check what docs/guides/change-state/commands.md says about commands.
+"""No Redis is configured, so no submission is deduplicated.
 
 ``006.py`` defines ``PublishArticle``. The ``commands/`` examples define an
 ``Order`` aggregate with ``PlaceOrder``, ``ReserveStock`` and ``ChargeCard``
-commands. Each test loads its example fresh, so every test gets its own domain,
-its own memory store and its own memory event store. No Redis is configured,
-so no submission is deduplicated.
+commands.
 """
 
 from datetime import UTC, datetime, timedelta

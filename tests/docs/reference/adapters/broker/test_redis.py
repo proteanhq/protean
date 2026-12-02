@@ -1,5 +1,3 @@
-"""Run the example on ``docs/reference/adapters/broker/redis.md``."""
-
 import pytest
 import redis
 

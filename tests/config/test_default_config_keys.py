@@ -600,7 +600,7 @@ def test_scan_follows_an_alias_into_nested_functions(tmp_path, monkeypatch):
 
 def test_scan_lists_sites_by_line(tmp_path, monkeypatch):
     # ``ast`` puts the test of a conditional expression before its body, so the
-    # read on line 3 is walked before the one on line 2.
+    # scan walks the read in the ``if`` before the one above it.
     (tmp_path / "order.py").write_text(
         "value = (\n"
         '    domain.config["k"]\n'

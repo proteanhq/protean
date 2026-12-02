@@ -11,7 +11,6 @@ from tests.shared import change_working_directory_to
 class TestDomainShellContext:
     @pytest.fixture(autouse=True)
     def reset_path(self):
-        """Reset sys.path after every test run"""
         original_path = sys.path[:]
         cwd = Path.cwd()
 
@@ -36,7 +35,6 @@ class TestDomainShellContext:
             "The domain in context should be the domain object"
         )
 
-        # Test for elements in the context
         assert (
             "Post" in context
             and context["Post"] is domain.registry.aggregates["publishing9.Post"].cls

@@ -1,9 +1,9 @@
-"""Check the Elasticsearch examples on docs/guides/change-state/database-models.md.
+"""These tests need an Elasticsearch service and run in the full suite.
 
-Each example points its domain at Elasticsearch, so these tests need the
-service and run in the FULL leg. Every test builds the example's indexes under
-a prefix (a model's own ``schema_name`` is used as given) and drops them
-afterwards.
+Run them with ``protean test -c FULL``. Each example configures its domain
+with an Elasticsearch database. Every test builds the example's indexes under
+a prefix and drops them afterwards. A model with its own ``schema_name`` keeps
+that name as given.
 """
 
 import pytest
@@ -53,7 +53,8 @@ def test_partial_model_keeps_the_default_mapping_for_other_fields():
     _, properties = index_mapping(example, example.Article)
 
     assert properties["body"] == {"type": "text", "analyzer": "english"}
-    # Fields the model leaves out keep Protean's default mapping
+    # The model does not declare these fields, so they keep Protean's default
+    # mapping.
     assert properties["title"] == {"type": "keyword"}
     assert properties["category"] == {"type": "keyword"}
 

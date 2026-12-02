@@ -97,7 +97,6 @@ def _write_module(directory: Path, name: str, source: str) -> Path:
 
 @pytest.fixture(scope="module")
 def ir_file(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """An IR file built from the loading module, for ``--right`` and ``ir check``."""
     root = tmp_path_factory.mktemp("ir_baseline")
     module = _write_module(root / "domain", "noisy_loading", _LOADING_MODULE)
     result = _run_protean(root, "ir", "show", "--domain", str(module))
@@ -108,8 +107,6 @@ def ir_file(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 class TestAFailingModuleKeepsStdoutForTheCommand:
-    """A module that prints, logs, then raises: the output is on stderr."""
-
     @pytest.mark.parametrize(
         "args",
         [
@@ -165,7 +162,6 @@ class TestAFailingModuleKeepsStdoutForTheCommand:
 
 
 def _assert_a_result_payload(result: subprocess.CompletedProcess[str]) -> None:
-    """Stdout is one JSON document, and not an error envelope."""
     payload = json.loads(result.stdout)
     assert isinstance(payload, (dict, list)), result.stderr
     if isinstance(payload, dict):
@@ -173,8 +169,6 @@ def _assert_a_result_payload(result: subprocess.CompletedProcess[str]) -> None:
 
 
 class TestALoadingModuleKeepsStdoutParseable:
-    """A module that prints and logs, then defines a domain: stdout is JSON."""
-
     @pytest.mark.parametrize(
         "args",
         [
@@ -236,8 +230,6 @@ class TestALoadingModuleKeepsStdoutParseable:
 
 
 class TestDatabaseCommandsKeepTheModuleOutputOffStdout:
-    """``db check`` and a ``db`` command that loads without connecting."""
-
     @pytest.mark.parametrize(
         "args",
         [
@@ -262,7 +254,10 @@ class TestDatabaseCommandsKeepTheModuleOutputOffStdout:
 
 
 class TestALintRuleKeepsStdoutParseable:
-    """A ``[lint].rules`` callable runs while the IR builds; its output is on stderr."""
+    """The IR build runs each ``[lint].rules`` callable.
+
+    The callable's output goes to stderr.
+    """
 
     @pytest.mark.parametrize(
         "args",

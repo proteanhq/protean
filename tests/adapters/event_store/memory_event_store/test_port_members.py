@@ -1,8 +1,7 @@
-"""The ``EventStorePort`` members of the memory event store.
+"""Memory event store behaviour that the conformance suite leaves out.
 
-The event-store conformance suite, ``tests/conformance/event_store/``, tests
-the Port behaviour the built-in stores share. These tests cover what only
-the memory store does.
+The suite in ``tests/conformance/event_store/`` tests the Port behaviour that
+the built-in stores share. These tests cover what only the memory store does.
 """
 
 from datetime import datetime

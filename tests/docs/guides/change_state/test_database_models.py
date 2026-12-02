@@ -1,9 +1,4 @@
-"""Check what docs/guides/change-state/database-models.md says about models.
-
-The page's runnable example registers an empty custom model for `Product`
-that only changes the schema name to `products`, and a second model used only
-on PostgreSQL.
-"""
+"""The example's empty ``Product`` model only changes the schema name to ``products``."""
 
 import pytest
 

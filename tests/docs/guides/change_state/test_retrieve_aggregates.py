@@ -1,11 +1,8 @@
-"""The queries on the Retrieve Aggregates guide return what the page says.
+"""The examples run the page's queries on a set of people when they load.
 
-The page seeds a set of people and runs its queries against them. The
-examples in ``docs_src/guides/change-state/retrieve-aggregates/`` run the same
-queries when they load, so these tests check the results the examples kept.
-The REPL sessions on the page are not run by the page runner, so these tests
-repeat them against the same seeded people and check the output the page
-shows.
+The tests check the results the examples kept. The page runner skips the REPL
+sessions on the page. These tests repeat the sessions against the same people
+and check the output the page shows.
 """
 
 import pytest
@@ -55,7 +52,6 @@ def indexed():
 
 @pytest.fixture
 def people():
-    """The Person aggregate the page shows, with the six people added."""
     module = load_example("guides/change-state/005.py")
     module.domain.init(traverse=False)
     with module.domain.domain_context():
@@ -222,8 +218,6 @@ class TestTheShownRepositoryMethods:
 
 
 class TestTheShownSessions:
-    """The REPL sessions on the page, run against the six people."""
-
     def test_find_by_returns_the_single_match(self, people):
         assert people.find_by(age=36, country="CA").name == "Jane Doe"
 

@@ -1,5 +1,3 @@
-"""Tests for ``protean schema render --indexes``."""
-
 from pathlib import Path
 
 import pytest
@@ -76,9 +74,6 @@ class TestApplyErrors:
 
     @pytest.mark.parametrize("dialect", ["oracle", "postgres", "PostgreSQL"])
     def test_unknown_dialect_aborts(self, dialect):
-        # Without this check the unknown name reached ``render_index_ddl``,
-        # which compiled with SQLite and wrote a file labelled for the dialect
-        # nothing rendered.
         result = runner.invoke(
             app, ["render", "--indexes", "--domain=x", f"--dialects={dialect}"]
         )
@@ -89,7 +84,6 @@ class TestApplyErrors:
         assert "mariadb, mssql, mysql, postgresql, sqlite" in flat
 
     def test_unknown_dialect_aborts_before_loading_the_domain(self):
-        # The bad name is reported on its own, not behind a domain-load error.
         result = runner.invoke(
             app,
             [
@@ -119,10 +113,11 @@ class TestApplyErrors:
 
 
 class TestMysqlKeyWidths:
-    """``write_index_ddl`` runs the MySQL key-width guard through
-    ``render_index_ddl``. The guard sizes an identifier column from the
-    domain's ``identity_type``, which it reads off ``current_domain``, and
-    ``load_domain`` leaves no context pushed — so the writer pushes one.
+    """``write_index_ddl`` pushes a domain context for the MySQL key-width guard.
+
+    ``render_index_ddl`` runs the guard. The guard sizes an identifier column
+    from the ``identity_type`` it reads off ``current_domain``.
+    ``load_domain`` leaves no context pushed.
     """
 
     @pytest.fixture
@@ -159,8 +154,6 @@ class TestMysqlKeyWidths:
 
 
 class TestWriteIndexDDL:
-    """Direct coverage of the writer used by the command."""
-
     @pytest.fixture
     def shop_domain(self, test_domain):
         @test_domain.aggregate(
@@ -200,8 +193,6 @@ class TestWriteIndexDDL:
         ]
 
     def test_an_unknown_dialect_is_rejected(self, shop_domain, tmp_path):
-        """It used to fall through to SQLite and write DDL for the wrong
-        database under the requested dialect's filename."""
         with pytest.raises(IncorrectUsageError) as exc:
             write_index_ddl(shop_domain, str(tmp_path), ["postgres"])
 
@@ -211,10 +202,11 @@ class TestWriteIndexDDL:
     def test_an_unknown_dialect_is_rejected_with_no_indexes_declared(
         self, test_domain, tmp_path
     ):
-        """A domain with no indexes never reaches the renderer, so the check
-        has to happen before the registry walk or the typo goes unreported."""
         test_domain.init(traverse=False)
 
+        # A domain with no indexes never reaches the renderer, so the dialect
+        # check has to run before the loop over registered elements. Otherwise the
+        # typo goes unreported.
         with pytest.raises(IncorrectUsageError) as exc:
             write_index_ddl(test_domain, str(tmp_path), ["postgres"])
 
@@ -292,8 +284,7 @@ class TestApplyCommandLive:
     def test_mysql_render_reads_identity_type_off_a_pushed_context(
         self, tmp_path, monkeypatch
     ):
-        """``load_domain`` initialises the domain but pushes no context, so the
-        writer pushes one for the MySQL key-width guard."""
+        """The writer pushes a context for the MySQL guard, because ``load_domain`` pushes none."""
         module = tmp_path / "keyed_cli_domain.py"
         module.write_text(_IDENTITY_DOMAIN_MODULE, encoding="utf-8")
         monkeypatch.chdir(tmp_path)
@@ -315,9 +306,6 @@ class TestApplyCommandLive:
         assert "CREATE INDEX ix_keyed" in ddl.read_text(encoding="utf-8")
 
     def test_an_unknown_dialect_reads_as_a_usage_error(self, tmp_path, monkeypatch):
-        """Through the command, with a domain on disk. The check raises
-        IncorrectUsageError, and without translation the caller saw a traceback
-        instead of the message it carries."""
         module = tmp_path / "shop_cli_domain.py"
         module.write_text(_DOMAIN_MODULE, encoding="utf-8")
         monkeypatch.chdir(tmp_path)
@@ -335,6 +323,8 @@ class TestApplyCommandLive:
         )
 
         assert result.exit_code != 0
+        # The command turns the check's IncorrectUsageError into its message.
+        # Without that translation, the caller sees a traceback.
         assert "Unknown index DDL dialect 'bogus'" in result.output
         assert "Traceback" not in result.output
 

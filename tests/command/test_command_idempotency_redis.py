@@ -1,7 +1,6 @@
-"""Redis integration tests for command idempotency (Phase 2).
+"""Command idempotency against a real Redis.
 
-All tests in this module require a running Redis instance
-and the ``--redis`` pytest flag.
+These tests need a running Redis and the ``--redis`` pytest flag.
 """
 
 import time
@@ -17,15 +16,11 @@ from protean.fields import Identifier, String
 from protean.utils.mixins import handle
 from tests.shared import REDIS_URI
 
-# Use a dedicated Redis database for idempotency tests (db 5)
+# The store's flush empties its whole Redis database, so these tests use their own.
 REDIS_IDEMPOTENCY_URL = f"{REDIS_URI}/5"
 
 pytestmark = pytest.mark.redis
 
-
-# ---------------------------------------------------------------------------
-# Domain elements
-# ---------------------------------------------------------------------------
 
 call_counter = 0
 
@@ -49,16 +44,10 @@ class UserCommandHandlers(BaseCommandHandler):
         return {"user_id": command.user_id, "counter": call_counter}
 
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
-
-
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    # Configure idempotency with Redis
     test_domain.config["idempotency"]["redis_url"] = REDIS_IDEMPOTENCY_URL
-    # Reset the lazily-initialized store so it picks up new config
+    # Reset the lazily-initialized store so it reads the new config.
     test_domain._idempotency_store = None
 
     test_domain.register(User)
@@ -68,7 +57,6 @@ def register_elements(test_domain):
 
     yield
 
-    # Cleanup Redis
     test_domain.idempotency_store.flush()
 
 
@@ -79,15 +67,8 @@ def reset_counter():
     yield
 
 
-# ---------------------------------------------------------------------------
-# Tests
-# ---------------------------------------------------------------------------
-
-
 class TestSyncDuplication:
     def test_sync_duplicate_returns_cached_result(self, test_domain):
-        """Processing a command twice with the same key should return
-        the cached result and invoke the handler only once."""
         identifier = str(uuid4())
 
         result1 = test_domain.process(
@@ -100,12 +81,9 @@ class TestSyncDuplication:
         )
 
         assert result1 == result2
-        assert call_counter == 1  # Handler called only once
+        assert call_counter == 1
 
     def test_different_keys_are_processed_independently(self, test_domain):
-        """Two commands with different idempotency keys should both
-        be processed."""
-
         test_domain.process(
             Register(user_id=str(uuid4()), email="a@example.com"),
             idempotency_key="key-A",
@@ -118,8 +96,6 @@ class TestSyncDuplication:
         assert call_counter == 2
 
     def test_raise_on_duplicate_raises_exception(self, test_domain):
-        """raise_on_duplicate=True should raise DuplicateCommandError
-        on the second call with the same key."""
         identifier = str(uuid4())
         original_result = test_domain.process(
             Register(user_id=identifier, email="a@example.com"),
@@ -136,7 +112,6 @@ class TestSyncDuplication:
         assert exc_info.value.original_result == original_result
 
     def test_raise_on_duplicate_on_first_call_does_not_raise(self, test_domain):
-        """raise_on_duplicate=True on a fresh key should not raise."""
         identifier = str(uuid4())
         result = test_domain.process(
             Register(user_id=identifier, email="a@example.com"),
@@ -148,7 +123,6 @@ class TestSyncDuplication:
 
 class TestAsyncDuplication:
     def test_async_duplicate_returns_cached_position(self, test_domain):
-        """For async processing, the cached value is the event store position."""
         identifier = str(uuid4())
 
         position1 = test_domain.process(
@@ -163,20 +137,16 @@ class TestAsyncDuplication:
         )
 
         assert position1 == position2
-        # The command should only be appended to event store once
         messages = test_domain.event_store.read("test::user:command")
         assert len(messages) == 1
 
 
 class TestFailureRecovery:
     def test_failed_sync_processing_allows_retry(self, test_domain):
-        """If the handler fails, the error record has a short TTL,
-        and a retry with the same key should succeed."""
-        # Configure very short error TTL for testing
         test_domain.config["idempotency"]["error_ttl"] = 1
-        test_domain._idempotency_store = None  # Reset store
+        test_domain._idempotency_store = None
 
-        # Use a separate command/handler pair to avoid "multiple handlers" conflict
+        # A second handler for Register would fail with the multiple-handlers error.
         class Activate(BaseCommand):
             user_id: Identifier(identifier=True)
 
@@ -196,17 +166,15 @@ class TestFailureRecovery:
 
         identifier = str(uuid4())
 
-        # First call: handler fails
         with pytest.raises(RuntimeError, match="Transient error"):
             test_domain.process(
                 Activate(user_id=identifier),
                 idempotency_key="fail-retry-key",
             )
 
-        # Wait for the error TTL to expire
+        # Sleep past the 1-second error TTL so the retry runs the handler.
         time.sleep(1.5)
 
-        # Retry: handler succeeds
         result = test_domain.process(
             Activate(user_id=identifier),
             idempotency_key="fail-retry-key",
@@ -216,11 +184,8 @@ class TestFailureRecovery:
 
 class TestTTLExpiry:
     def test_idempotency_store_ttl_expiry(self, test_domain):
-        """After the TTL expires, the same key should be processed again."""
-
-        # Configure very short TTL for testing
         test_domain.config["idempotency"]["ttl"] = 1
-        test_domain._idempotency_store = None  # Reset store
+        test_domain._idempotency_store = None
 
         identifier = str(uuid4())
 
@@ -230,31 +195,22 @@ class TestTTLExpiry:
         )
         assert call_counter == 1
 
-        # Wait for TTL to expire
+        # Sleep past the 1-second TTL.
         time.sleep(1.5)
 
         test_domain.process(
             Register(user_id=identifier, email="a@example.com"),
             idempotency_key="ttl-key",
         )
-        assert call_counter == 2  # Handler called again after expiry
-
-
-# ==============================================================================
-# Phase 4: End-to-end integration tests
-# ==============================================================================
+        assert call_counter == 2
 
 
 class TestFullFlowIntegration:
-    """End-to-end tests covering the full flow described in the
-    'How the Layers Work Together' section of the spec."""
+    """Run the flows in "How the Layers Work Together" of ``docs/patterns/command-idempotency.md``."""
 
     def test_full_flow_sync_with_retry(self, test_domain):
-        """API-style flow: process sync with key -> success -> retry with same
-        key -> cached result returned -> handler NOT called twice."""
         identifier = str(uuid4())
 
-        # First call: handler processes command
         result1 = test_domain.process(
             Register(user_id=identifier, email="a@example.com"),
             idempotency_key="full-sync-1",
@@ -262,23 +218,18 @@ class TestFullFlowIntegration:
         assert call_counter == 1
         assert result1["user_id"] == identifier
 
-        # Retry (e.g., network timeout + client retries)
         result2 = test_domain.process(
             Register(user_id=identifier, email="a@example.com"),
             idempotency_key="full-sync-1",
         )
 
-        # Same result, no extra handler call
         assert result1 == result2
         assert call_counter == 1
 
-        # Command only stored once in event store
         messages = test_domain.event_store.read("test::user:command")
         assert len(messages) == 1
 
     def test_full_flow_failed_then_retry(self, test_domain):
-        """Process sync with key -> handler fails -> retry with same key
-        -> handler succeeds -> result cached."""
         test_domain.config["idempotency"]["error_ttl"] = 1
         test_domain._idempotency_store = None
 
@@ -302,24 +253,21 @@ class TestFullFlowIntegration:
 
         identifier = str(uuid4())
 
-        # First call fails
         with pytest.raises(RuntimeError, match="DB connection lost"):
             test_domain.process(
                 UpdateEmail(user_id=identifier, email="new@example.com"),
                 idempotency_key="fail-flow-1",
             )
 
-        # Wait for error TTL
+        # Sleep past the 1-second error TTL.
         time.sleep(1.5)
 
-        # Retry succeeds
         result = test_domain.process(
             UpdateEmail(user_id=identifier, email="new@example.com"),
             idempotency_key="fail-flow-1",
         )
         assert result["status"] == "updated"
 
-        # Third call returns cached result
         result2 = test_domain.process(
             UpdateEmail(user_id=identifier, email="new@example.com"),
             idempotency_key="fail-flow-1",
@@ -327,10 +275,6 @@ class TestFullFlowIntegration:
         assert result == result2
 
     def test_idempotency_key_passed_to_external_service(self, test_domain):
-        """Verify handler can access the idempotency key via
-        command._metadata.headers.idempotency_key for pass-through
-        to external APIs (e.g., Stripe)."""
-
         class ChargePayment(BaseCommand):
             user_id: Identifier(identifier=True)
             amount: String()
@@ -338,9 +282,6 @@ class TestFullFlowIntegration:
         class ChargePaymentHandlers(BaseCommandHandler):
             @handle(ChargePayment)
             def charge(self, command: ChargePayment):
-                # In real code, this would be passed to stripe.PaymentIntent.create(
-                #     idempotency_key=key
-                # )
                 key = command._metadata.headers.idempotency_key
                 return {"amount": command.amount, "external_key": key}
 

@@ -1,11 +1,8 @@
-"""TTL behaviour of the cache port.
+"""Every TTL on the cache port is in seconds (`CacheTTLPort.get_ttl`).
 
-Every TTL on this port is in seconds (`CacheTTLPort.get_ttl`). Each adapter
-runs the same assertions on the TTL it reads back, so an adapter that answers
-in another unit fails here.
-
-The service's handling of TTL argument shapes is tested once, on the memory
-cache, in `tests/cache/test_ttl_shapes.py`.
+Each adapter runs the same assertions on the TTL it reads back. An adapter that
+answers in another unit fails them. `tests/cache/test_ttl_shapes.py` tests
+the service's handling of TTL argument shapes once, on the memory cache.
 """
 
 from __future__ import annotations
@@ -33,7 +30,7 @@ class TestTTLUnitsAgree:
 
         ttl = cache.get_ttl(_key("alpha"))
 
-        # Tolerance, not equality: the clock moves between `add` and `get_ttl`.
+        # The clock moves between `add` and `get_ttl`, so the check allows a tolerance.
         assert 115 < ttl <= 120
 
     def test_set_ttl_reads_back_in_seconds(self, cache):
@@ -69,8 +66,9 @@ class TestTTLUnitsAgree:
 @TTL
 class TestSetTTLOnAMissingKey:
     def test_set_ttl_is_silent_when_the_key_is_absent(self, cache):
-        # A neighbor must survive an absent-key `set_ttl` untouched, and the
-        # absent key itself must not spring into existence as a side effect.
+        # If an implementation clears the whole store, it deletes this neighbor
+        # entry too. The second assertion fails for an implementation that creates
+        # the absent key.
         cache.add(CacheEntry(key="alpha", value="one"))
 
         cache.set_ttl(_key("does-not-exist"), 60)
@@ -83,8 +81,8 @@ class TestSetTTLOnAMissingKey:
         assert cache.get(_key("alpha")) is not None
         time.sleep(PAST_SHORT_TTL)
 
-        # No read before `set_ttl`: a read could evict the expired entry, and
-        # then this would test an absent key instead of an expired one.
+        # A read before `set_ttl` could evict the expired entry, and the test
+        # would then cover an absent key instead of an expired one.
         cache.set_ttl(_key("alpha"), 60)
 
         assert cache.get(_key("alpha")) is None
@@ -96,13 +94,12 @@ class TestGetTTLOnAMissingKey:
         assert cache.get_ttl(_key("does-not-exist")) is None
 
     def test_get_ttl_returns_none_for_an_expired_key(self, cache):
-        # An expired key is absent as far as the port is
-        # concerned, so `get_ttl` answers `None` for it too, matching `get`.
-        # Not a stale negative number and not a raise.
+        # The port treats an expired key as absent, so `get_ttl` returns `None`,
+        # the same as `get`. It never returns a stale negative number or raises.
         cache.add(CacheEntry(key="alpha", value="one"), ttl=SHORT_TTL)
         assert cache.get(_key("alpha")) is not None
         time.sleep(PAST_SHORT_TTL)
 
-        # `get_ttl` reads first, so the entry is still stored when it asks.
+        # `get_ttl` runs before `get`, which could evict the expired entry.
         assert cache.get_ttl(_key("alpha")) is None
         assert cache.get(_key("alpha")) is None

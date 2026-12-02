@@ -1,12 +1,3 @@
-"""``domain.init()`` and ``domain.check()`` check the ``database_type`` of
-repositories and database models, and a repository or model registered after
-``init()`` is checked as it registers.
-
-A repository may name ``"ALL"`` and a database model may leave the option
-unset. Any other value must equal the ``database_type`` of an adapter in the
-databases registry.
-"""
-
 from collections.abc import Iterator
 
 import pytest

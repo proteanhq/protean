@@ -1,9 +1,8 @@
-"""Integration tests for ``verify()`` against the real memory event store.
+"""``verify()`` reads the raw-dict keys of a real memory event store.
 
-These lock the raw-dict contract ``verify`` depends on (the ``id``, ``position``,
-``global_position``, ``stream_name``, and ``data`` keys) against the actual
-adapter output. The exhaustive per-branch coverage lives in
-``tests/event_store/test_verify.py``.
+The keys are ``id``, ``position``, ``global_position``, ``stream_name`` and
+``data``. The tests in ``tests/event_store/test_verify.py`` cover every branch
+of ``verify``.
 """
 
 from datetime import UTC, datetime
@@ -58,7 +57,6 @@ def test_duplicate_message_id_is_caught(test_domain):
     _seed_two_events(store)
 
     rows = store.get_connection()
-    # Point the second row's store id at the first, forging a duplicate.
     rows[1]["id"] = rows[0]["id"]
 
     report = test_domain.event_store.verify()
@@ -122,7 +120,6 @@ def test_message_with_null_data_is_caught(test_domain):
     )
 
     rows = store.get_connection()
-    # Null the body of the middle row (position 1).
     rows[1]["data"] = None
 
     report = test_domain.event_store.verify()

@@ -1,5 +1,3 @@
-"""CLI smoke tests for ``protean upgrade-check``."""
-
 import json
 import sys
 
@@ -17,11 +15,11 @@ from protean.upgrade import UpgradeFinding
 
 runner = CliRunner()
 
-# A clean, in-memory support domain (no external infra needed to init).
+# This support domain initializes on in-memory adapters, with no external services.
 _DOMAIN = "tests/support/domains/test19/domain19.py:domain"
 
-# A domain that hand-rolls raw SQL through `sqlalchemy.text(...)`, for the
-# --opportunities mode.
+# This domain builds raw SQL with `sqlalchemy.text(...)`, which --opportunities
+# mode reports.
 _TEXT_DOMAIN = "tests/support/domains/opportunities/domain_text.py:domain"
 
 _WARNING = UpgradeFinding(
@@ -71,9 +69,6 @@ class TestUpgradeCheckCLI:
 
 
 class TestUpgradeCheckExitCodes:
-    """Warnings exit 1, a clean or info-only run exits 0, and every usage or
-    environment error exits 2 with its message on stderr and stdout empty."""
-
     @pytest.fixture(autouse=True)
     def _restore_sys_path(self):
         original_path = sys.path[:]
@@ -365,8 +360,8 @@ class TestOpportunitiesCLI:
         }
 
     def test_pinned_version_below_the_release_suppresses_the_finding(self):
-        # The query API arrived in 0.16.0; pinning to 0.15.0 says the domain does
-        # not own it yet, so the finding must not appear.
+        # The query API arrived in 0.16.0, and a domain pinned to 0.15.0 cannot use
+        # it.
         result = runner.invoke(
             app,
             [
@@ -404,8 +399,7 @@ class TestOpportunitiesCLI:
         assert result.stdout == ""
 
     def test_pinned_version_without_opportunities_exits_2(self):
-        # --pinned-version only affects --opportunities mode; passing it without
-        # that flag is a mistake, not a silently ignored option.
+        # --pinned-version works only in --opportunities mode.
         result = runner.invoke(
             app,
             [
@@ -441,9 +435,9 @@ class TestOpportunitiesCLI:
         assert "Invalid --pinned-version" not in result.stderr
 
     def test_opportunities_does_not_initialize_adapters(self, monkeypatch):
-        # Opportunity checks read source off disk, so they must not need working
-        # infrastructure. Standing in for unreachable adapters: an init that
-        # blows up must not reach the report.
+        # Opportunity checks read source from disk, so they must run with the
+        # adapters unreachable. Here init raises, as it would with unreachable
+        # adapters.
         def boom(self, *args, **kwargs):
             raise RuntimeError("adapters unreachable")
 

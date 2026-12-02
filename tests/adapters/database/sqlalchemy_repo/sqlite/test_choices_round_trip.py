@@ -1,8 +1,7 @@
-"""Fields with ``choices`` save and load back on SQLite.
+"""An ``Integer`` field with ``choices`` gets an integer column on SQLite.
 
-An ``Integer`` field with ``choices`` used to get a ``VARCHAR`` column. SQLite
-stored the value as text, and the reloaded ``"2"`` then failed the field's
-``Literal[1, 2, 3]`` check.
+With a ``VARCHAR`` column, SQLite stores the value as text, and the reloaded
+``"2"`` fails the field's ``Literal[1, 2, 3]`` check.
 """
 
 import pytest

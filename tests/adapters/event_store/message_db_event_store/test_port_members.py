@@ -1,8 +1,8 @@
-"""The ``EventStorePort`` members of the Message DB event store.
+"""Message DB event store behaviour that the conformance suite leaves out.
 
-The event-store conformance suite, ``tests/conformance/event_store/``, tests
-the Port behaviour the built-in stores share. These tests cover what only
-the Message DB store does: its connection pool and an unreachable database.
+The suite in ``tests/conformance/event_store/`` tests the Port behaviour that
+the built-in stores share. These tests cover the Message DB connection pool and
+an unreachable database.
 """
 
 import pytest

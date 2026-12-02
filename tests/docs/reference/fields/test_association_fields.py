@@ -1,5 +1,3 @@
-"""The examples on the association fields reference behave as the page says."""
-
 import pytest
 
 from protean.exceptions import ObjectNotFoundError, TooManyObjectsError

@@ -1,5 +1,3 @@
-"""The examples on the value objects guide behave as the page says."""
-
 from datetime import UTC, datetime
 from decimal import Decimal as D
 

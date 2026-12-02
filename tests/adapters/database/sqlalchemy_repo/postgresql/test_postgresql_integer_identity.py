@@ -1,8 +1,7 @@
-"""An integer identity builds, saves and loads back on PostgreSQL.
+"""psycopg 3 binds a Python ``str`` as text, and PostgreSQL has no ``integer = text`` operator.
 
-psycopg 3 binds a Python ``str`` as text, and PostgreSQL has no
-``integer = text`` operator, so a declared ``Auto`` or ``Identifier``, which
-holds its value as a string, is the case these tests exist for.
+A declared ``Auto`` or ``Identifier`` holds its value as a string, so these tests
+cover that case for an integer identity.
 """
 
 import itertools

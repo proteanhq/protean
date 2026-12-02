@@ -1,8 +1,7 @@
-"""The ``Order`` and ``OrderItem`` slices that ``protean add`` applies register
-under traversal and process their create command.
+"""Runs inside a project that ``protean new`` generates and ``protean add`` extends.
 
-Runs inside a project that ``protean new`` generates, under the project's own
-``conftest.py``, which initialises the domain with traversal on.
+``protean add`` applies the ``Order`` and ``OrderItem`` slices. The project's own
+``conftest.py`` initialises the domain with traversal on.
 """
 
 import pytest

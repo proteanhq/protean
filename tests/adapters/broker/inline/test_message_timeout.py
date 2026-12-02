@@ -2,12 +2,10 @@ import time
 
 
 def _in_flight_count(broker, consumer_group, stream):
-    """Return how many messages of ``stream`` are in flight for ``consumer_group``."""
     return len(broker._adapter._in_flight[f"{stream}:{consumer_group}"])
 
 
 def _dead_lettered(broker, consumer_group, stream):
-    """Return the DLQ entries of ``stream`` that ``consumer_group`` failed."""
     return [
         entry
         for entry in broker.dlq_list([f"{stream}:dlq"])
@@ -16,87 +14,68 @@ def _dead_lettered(broker, consumer_group, stream):
 
 
 def test_message_timeout_cleanup(broker):
-    """Test that messages are cleaned up after timeout"""
     stream = "test_stream"
     consumer_group = "test_consumer_group"
     message = {"foo": "bar", "timeout_test": True}
 
-    # Configure broker with very short timeout for testing
-    broker._adapter._message_timeout = 0.1  # 100ms timeout
+    broker._adapter._message_timeout = 0.1
     broker._adapter._enable_dlq = True
 
-    # Publish a message
     identifier = broker.publish(stream, message)
 
-    # Get the message (moves to in-flight)
     retrieved_message = broker.get_next(stream, consumer_group)
     assert retrieved_message is not None
     assert retrieved_message[0] == identifier
 
-    # Check that message is in-flight
     assert _in_flight_count(broker, consumer_group, stream) >= 1
 
-    # Wait for timeout to expire
     time.sleep(0.15)
 
-    # Try to get another message - this should trigger timeout cleanup
+    # A read runs the timeout cleanup.
     broker.get_next(stream, consumer_group)
 
-    # Check that the timed-out message was moved to DLQ
     [entry] = _dead_lettered(broker, consumer_group, stream)
     assert entry.original_id == identifier
     assert entry.payload["foo"] == "bar"
     assert entry.failure_reason == "timeout"
 
-    # Verify message is no longer in-flight
     assert _in_flight_count(broker, consumer_group, stream) == 0
 
 
 def test_message_timeout_without_dlq(broker):
-    """Test message timeout behavior when DLQ is disabled"""
     stream = "test_stream"
     consumer_group = "test_consumer_group"
     message = {"foo": "bar", "no_dlq_test": True}
 
-    # Configure broker with timeout but no DLQ
-    broker._adapter._message_timeout = 0.1  # 100ms timeout
-    broker._adapter._enable_dlq = False  # Disable DLQ
+    broker._adapter._message_timeout = 0.1
+    broker._adapter._enable_dlq = False
 
-    # Publish a message
     identifier = broker.publish(stream, message)
 
-    # Get the message (moves to in-flight)
     retrieved_message = broker.get_next(stream, consumer_group)
     assert retrieved_message is not None
     assert retrieved_message[0] == identifier
 
-    # Wait for timeout to expire
     time.sleep(0.15)
 
-    # Try to get another message - this should trigger timeout cleanup
+    # A read runs the timeout cleanup.
     broker.get_next(stream, consumer_group)
 
-    # Verify no DLQ messages exist
     assert broker.dlq_depth(f"{stream}:dlq") == 0
 
-    # Verify message is no longer in-flight (discarded)
     assert _in_flight_count(broker, consumer_group, stream) == 0
 
 
 def test_message_timeout_multiple_messages(broker):
-    """Test timeout cleanup with multiple in-flight messages"""
     stream = "test_stream"
     consumer_group = "test_consumer_group"
     messages = [{"id": i, "timeout_test": True} for i in range(3)]
 
-    # Configure broker with short timeout
-    broker._adapter._message_timeout = 0.1  # 100ms timeout
+    broker._adapter._message_timeout = 0.1
     broker._adapter._enable_dlq = True
 
-    # Publish multiple messages
     identifiers = [broker.publish(stream, message) for message in messages]
 
-    # Get all messages (all move to in-flight)
     retrieved_messages = []
     for _ in range(3):
         retrieved_message = broker.get_next(stream, consumer_group)
@@ -105,59 +84,47 @@ def test_message_timeout_multiple_messages(broker):
 
     assert len(retrieved_messages) == 3
 
-    # Check all messages are in-flight
     assert _in_flight_count(broker, consumer_group, stream) == 3
 
-    # Wait for timeout to expire
     time.sleep(0.15)
 
-    # Trigger timeout cleanup
+    # A read runs the timeout cleanup.
     broker.get_next(stream, consumer_group)
 
-    # Check that all timed-out messages were moved to DLQ
     entries = _dead_lettered(broker, consumer_group, stream)
     assert sorted(entry.original_id for entry in entries) == sorted(identifiers)
 
-    # Verify no messages are in-flight
     assert _in_flight_count(broker, consumer_group, stream) == 0
 
 
 def test_message_timeout_cross_consumer_group_isolation(broker):
-    """Test that timeout cleanup respects consumer group isolation"""
     stream = "test_stream"
     consumer_group_1 = "group_1"
     consumer_group_2 = "group_2"
     message1 = {"group": 1, "timeout_test": True}
     message2 = {"group": 2, "timeout_test": True}
 
-    # Configure broker with short timeout
-    broker._adapter._message_timeout = 0.1  # 100ms timeout
+    broker._adapter._message_timeout = 0.1
     broker._adapter._enable_dlq = True
 
-    # Publish messages
     id1 = broker.publish(stream, message1)
     broker.publish(stream, message2)
 
-    # Group 1 gets first message
     msg1 = broker.get_next(stream, consumer_group_1)
     assert msg1 is not None
     assert msg1[0] == id1
 
-    # Group 2 gets its first message (which is the same as group 1's first message)
+    # Group 2 reads the same message that group 1 read.
     msg2 = broker.get_next(stream, consumer_group_2)
     assert msg2 is not None
-    # Each consumer group gets the first message independently
     message_id_for_group2 = msg2[0]
 
-    # Wait for timeout
     time.sleep(0.15)
 
-    # Trigger timeout cleanup for both groups
+    # A read runs the timeout cleanup.
     broker.get_next(stream, consumer_group_1)
     broker.get_next(stream, consumer_group_2)
 
-    # Check DLQ isolation
-    # Each group should have only its own timed-out message
     [entry_1] = _dead_lettered(broker, consumer_group_1, stream)
     assert entry_1.original_id == id1
 
@@ -166,40 +133,32 @@ def test_message_timeout_cross_consumer_group_isolation(broker):
 
 
 def test_message_timeout_does_not_affect_acked_messages(broker):
-    """Test that acknowledged messages are not affected by timeout cleanup"""
     stream = "test_stream"
     consumer_group = "test_consumer_group"
     message1 = {"id": 1, "status": "will_ack"}
     message2 = {"id": 2, "status": "will_timeout"}
 
-    # Configure broker with short timeout
-    broker._adapter._message_timeout = 0.1  # 100ms timeout
+    broker._adapter._message_timeout = 0.1
     broker._adapter._enable_dlq = True
 
-    # Publish two messages
     id1 = broker.publish(stream, message1)
     id2 = broker.publish(stream, message2)
 
-    # Get both messages
     msg1 = broker.get_next(stream, consumer_group)
     msg2 = broker.get_next(stream, consumer_group)
 
     assert msg1 is not None
     assert msg2 is not None
 
-    # Acknowledge first message immediately
     ack_result = broker.ack(stream, id1, consumer_group)
     assert ack_result is True
 
-    # Wait for timeout (should only affect second message)
     time.sleep(0.15)
 
-    # Trigger timeout cleanup
+    # A read runs the timeout cleanup.
     broker.get_next(stream, consumer_group)
 
-    # Check that only the second message went to DLQ
     [entry] = _dead_lettered(broker, consumer_group, stream)
-    assert entry.original_id == id2  # Only second message
+    assert entry.original_id == id2
 
-    # Verify only one message is counted as in-flight initially, then zero after timeout
-    assert _in_flight_count(broker, consumer_group, stream) == 0  # After cleanup
+    assert _in_flight_count(broker, consumer_group, stream) == 0

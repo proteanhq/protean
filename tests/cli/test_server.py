@@ -15,15 +15,14 @@ from tests.shared import change_working_directory_to
 
 runner = CliRunner()
 
-# Rich/Typer styles the offending option name in error panels, so strip ANSI
-# escape codes before substring assertions to stay robust when CI forces color.
+# Rich and Typer style the option name in error panels, and CI forces colour,
+# so the tests strip ANSI codes before they match substrings.
 _ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
 
 
 class TestServerCommand:
     @pytest.fixture(autouse=True)
     def reset_path(self):
-        """Reset sys.path after every test run"""
         original_path = sys.path[:]
         cwd = Path.cwd()
 
@@ -33,7 +32,7 @@ class TestServerCommand:
         os.chdir(cwd)
 
     def test_server_with_invalid_domain(self):
-        """Test that the server command fails when domain is not provided"""
+        """Test that the server command fails when domain is not provided."""
         args = ["server", "--domain", "foobar"]
         result = runner.invoke(app, args)
         assert result.exit_code != 0
@@ -41,7 +40,6 @@ class TestServerCommand:
         assert "Aborted" in result.output
 
     def test_server_with_valid_domain(self):
-        """Test that the server command initializes and runs with a valid domain"""
         change_working_directory_to("test7")
 
         with patch.object(Engine, "run", return_value=None) as mock_run:
@@ -52,17 +50,15 @@ class TestServerCommand:
             mock_run.assert_called_once()
 
     def test_server_initializes_domain(self):
-        """Test that the server command correctly initializes the domain"""
         change_working_directory_to("test7")
 
-        # Create a mock domain with proper configuration structure
         mock_domain = MagicMock()
         mock_domain.has_outbox = False
         mock_domain.brokers = {"default": MagicMock()}
 
         with patch(
             "protean.cli.derive_domain", return_value=mock_domain
-        ) as mock_derive_domain:  # Correct the patch path here
+        ) as mock_derive_domain:
             with patch("protean.server.engine.Engine.run") as mock_engine_run:
                 args = ["server", "--domain", "publishing7.py"]
                 result = runner.invoke(app, args)
@@ -76,14 +72,11 @@ class TestServerCommand:
 
         args = ["shell", "--domain", "publishing7.py"]
 
-        # Run the shell command
         result = runner.invoke(app, args)
 
-        # Assertions
         assert result.exit_code == 0
 
     def test_server_handles_no_domain_exception(self):
-        """Test that the server command gracefully handles NoDomainException"""
         with patch(
             "protean.cli.derive_domain",
             side_effect=NoDomainException("Domain not found"),
@@ -96,40 +89,33 @@ class TestServerCommand:
             assert isinstance(result.exception, SystemExit)
 
     def test_server_runs_in_test_mode(self):
-        """Test that the server runs in test mode when the flag is provided"""
         change_working_directory_to("test7")
 
-        # Mock the Engine class entirely
         with patch("protean.cli.Engine") as MockEngine:
             mock_engine_instance = MockEngine.return_value
-            mock_engine_instance.exit_code = 0  # Set the exit code
+            mock_engine_instance.exit_code = 0
 
             args = ["server", "--domain", "publishing7.py", "--test-mode"]
             result = runner.invoke(app, args)
 
-            # Assertions
             assert result.exit_code == 0
-            mock_engine_instance.run.assert_called_once()  # Ensure `run` was called
-            MockEngine.assert_called_once_with(
-                ANY, test_mode=True
-            )  # Ensure Engine was instantiated with the correct arguments
+            mock_engine_instance.run.assert_called_once()
+            MockEngine.assert_called_once_with(ANY, test_mode=True)
 
     def test_server_debug_flag_removed(self):
-        """The removed --debug flag is rejected: no such option, non-zero exit."""
         change_working_directory_to("test7")
 
         args = ["server", "--domain", "publishing7.py", "--debug"]
         result = runner.invoke(app, args)
 
-        # Exit code 2 is Click's usage error, decoupling the intent (unknown
-        # option) from a domain-load failure that also yields non-zero.
+        # Click exits 2 on a usage error. The CLI returns another non-zero code for
+        # a domain-load failure.
         assert result.exit_code == 2
         assert re.search(
             r"No such option:? '?--debug'?", _ANSI_RE.sub("", result.output)
         )
 
     def test_server_raises_system_exit_on_error_in_run(self):
-        """Test that the server command raises a TyperExit with the correct exit code on error in run"""
         change_working_directory_to("test7")
 
         with patch("protean.cli.Engine.run", side_effect=SystemExit(1)):
@@ -140,41 +126,33 @@ class TestServerCommand:
             assert isinstance(result.exception, SystemExit)
 
     def test_server_raises_typer_exit_on_non_zero_exit_code_in_run(self):
-        """Test that the server command raises a TyperExit with the correct exit code on non-zero exit code in run"""
         change_working_directory_to("test7")
 
-        # Use a specific non-zero exit code to verify it's passed correctly to typer.Exit
         expected_exit_code = 42
 
-        # Create a mock engine instance with the exit_code property
         mock_engine = MagicMock()
         mock_engine.exit_code = expected_exit_code
 
-        # Patch the Engine class to return our mock instance
         with patch("protean.cli.Engine", return_value=mock_engine):
             args = ["server", "--domain", "publishing7.py"]
             result = runner.invoke(app, args)
 
-            # Verify that the exit code matches exactly what was set in Engine.exit_code
             assert result.exit_code == expected_exit_code
             assert isinstance(result.exception, SystemExit)
 
     def test_server_aborts_with_zero_workers(self):
-        """Test that the server command aborts when --workers is 0."""
         args = ["server", "--domain", "publishing7.py", "--workers", "0"]
         result = runner.invoke(app, args)
         assert result.exit_code != 0
         assert "Error: --workers must be >= 1" in result.output
 
     def test_server_aborts_with_negative_workers(self):
-        """Test that the server command aborts when --workers is negative."""
         args = ["server", "--domain", "publishing7.py", "--workers", "-1"]
         result = runner.invoke(app, args)
         assert result.exit_code != 0
         assert "Error: --workers must be >= 1" in result.output
 
     def test_server_multi_worker_invokes_supervisor(self):
-        """Test that the server command uses Supervisor when --workers > 1."""
         change_working_directory_to("test7")
 
         with patch("protean.server.supervisor.Supervisor") as MockSupervisor:
@@ -197,7 +175,6 @@ class TestServerCommand:
             mock_supervisor.run.assert_called_once()
 
     def test_server_multi_worker_exit_code_propagated(self):
-        """Test that the server command propagates Supervisor exit code."""
         change_working_directory_to("test7")
 
         with patch("protean.server.supervisor.Supervisor") as MockSupervisor:
@@ -210,11 +187,10 @@ class TestServerCommand:
             assert result.exit_code == 3
 
     def test_server_multi_worker_refuses_event_store_domain(self):
-        """--workers > 1 refuses to start when a handler uses event-store subs."""
         change_working_directory_to("test31")
 
-        # Supervisor is patched so a failure to guard would still "succeed"
-        # loudly — the guard must short-circuit before Supervisor is built.
+        # Supervisor is patched, so a missing guard would still look like a success.
+        # The guard has to stop the command before it builds Supervisor.
         with patch("protean.server.supervisor.Supervisor") as MockSupervisor:
             args = ["server", "--domain", "event_store_domain.py", "--workers", "2"]
             result = runner.invoke(app, args)
@@ -226,7 +202,6 @@ class TestServerCommand:
             MockSupervisor.assert_not_called()
 
     def test_server_multi_worker_event_store_override_proceeds(self):
-        """--allow-event-store-multiworker bypasses the guard and starts."""
         change_working_directory_to("test31")
 
         with patch("protean.server.supervisor.Supervisor") as MockSupervisor:
@@ -256,9 +231,6 @@ class TestServerCommand:
             mock_supervisor.run.assert_called_once()
 
     def test_server_multi_worker_stream_domain_proceeds(self):
-        """A domain whose handler resolves to STREAM passes the real guard and
-        constructs the Supervisor — the guard must not block legitimate stream
-        multi-worker deployments."""
         change_working_directory_to("test31")
 
         with patch("protean.server.supervisor.Supervisor") as MockSupervisor:
@@ -307,7 +279,6 @@ class TestServerCommand:
                 mock_domain.close.assert_not_called()
 
     def test_server_single_worker_event_store_domain_unaffected(self):
-        """The guard never runs for the default single-worker path."""
         change_working_directory_to("test31")
 
         with patch.object(Engine, "run", return_value=None) as mock_run:
@@ -318,7 +289,6 @@ class TestServerCommand:
             mock_run.assert_called_once()
 
     def test_server_reload_invokes_reloader(self):
-        """Test that the server command uses Reloader when --reload is set."""
         change_working_directory_to("test7")
 
         with patch("protean.server.reloader.Reloader") as MockReloader:
@@ -339,7 +309,6 @@ class TestServerCommand:
             mock_reloader.run.assert_called_once()
 
     def test_server_reload_exit_code_propagated(self):
-        """Test that the server command propagates Reloader exit code."""
         change_working_directory_to("test7")
 
         with patch("protean.server.reloader.Reloader") as MockReloader:
@@ -352,7 +321,6 @@ class TestServerCommand:
             assert result.exit_code == 5
 
     def test_server_reload_forwards_test_mode(self):
-        """--reload forwards --test-mode to the Reloader (no debug kwarg)."""
         change_working_directory_to("test7")
 
         with patch("protean.server.reloader.Reloader") as MockReloader:
@@ -378,7 +346,6 @@ class TestServerCommand:
             )
 
     def test_server_reload_rejects_debug_flag(self):
-        """--reload with the removed --debug flag is rejected before reloading."""
         change_working_directory_to("test7")
 
         with patch("protean.server.reloader.Reloader") as MockReloader:
@@ -398,7 +365,6 @@ class TestServerCommand:
             MockReloader.assert_not_called()
 
     def test_server_reload_rejects_multiple_workers(self):
-        """--reload is incompatible with --workers > 1."""
         args = [
             "server",
             "--domain",
@@ -413,7 +379,6 @@ class TestServerCommand:
         assert "--reload cannot be combined with --workers > 1" in result.output
 
     def test_server_reload_missing_watchfiles_aborts(self):
-        """--reload aborts gracefully when watchfiles is not installed."""
         change_working_directory_to("test7")
 
         import builtins
@@ -428,9 +393,9 @@ class TestServerCommand:
                 )
             return real_import(name, globals, locals, fromlist, level)
 
-        # Drop the cached reloader module so re-importing it re-runs its
-        # module body — that triggers ``from watchfiles import ...``
-        # which the fake import will fail with ``name='watchfiles'``.
+        # Drop the cached reloader module, so the re-import runs
+        # ``from watchfiles import ...`` again and the fake import fails it
+        # with ``name='watchfiles'``.
         cached_reloader = sys.modules.pop("protean.server.reloader", None)
         try:
             with patch("builtins.__import__", side_effect=fake_import):
@@ -444,12 +409,10 @@ class TestServerCommand:
                 sys.modules["protean.server.reloader"] = cached_reloader
 
     def test_server_reload_reraises_unrelated_import_errors(self):
-        """Non-watchfiles ImportError inside the reloader is not masked."""
         change_working_directory_to("test7")
 
-        # ``some_other_pkg`` is not the missing-watchfiles case, so the
-        # CLI must surface the original error rather than print the
-        # install-hint and Abort.
+        # The missing module is ``some_other_pkg``, so the CLI re-raises the
+        # original error and prints no install hint.
         masked = {
             "protean.server.reloader": None,
             "some_other_pkg": None,
@@ -474,14 +437,10 @@ class TestServerCommand:
             result = runner.invoke(app, args)
 
             assert result.exit_code != 0
-            # The install hint must NOT appear — the error is re-raised
-            # so the user sees the real ModuleNotFoundError.
             assert "watchfiles" not in result.output
             assert isinstance(result.exception, ModuleNotFoundError)
 
     def test_single_worker_reads_drain_timeout_from_config(self):
-        """The single-worker `protean server` path constructs an Engine that
-        picks up server.drain_timeout from the domain's domain.toml."""
         change_working_directory_to("test_drain")
 
         captured = {}
@@ -494,11 +453,10 @@ class TestServerCommand:
             result = runner.invoke(app, args)
 
         assert result.exit_code == 0
+        # ``tests/support/domains/test_drain/domain.toml`` sets ``drain_timeout = 3``.
         assert captured["drain_timeout"] == 3.0
 
     def test_worker_entry_reads_drain_timeout_from_config(self):
-        """The multi-worker worker entry constructs an Engine that reads the
-        same domain.toml key, so the drain window flows to every worker."""
         change_working_directory_to("test_drain")
 
         captured = {}
@@ -515,4 +473,5 @@ class TestServerCommand:
                 )
 
         assert exc_info.value.code == 0
+        # Each worker reads the same ``domain.toml`` key as the single-worker path.
         assert captured["drain_timeout"] == 3.0

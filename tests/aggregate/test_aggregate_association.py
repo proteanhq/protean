@@ -78,9 +78,7 @@ class TestHasMany:
         assert refreshed_post.comments[1].post_id == post.id
 
         assert isinstance(refreshed_post.comments, list)
-        assert all(
-            comment.id in [101, 102] for comment in refreshed_post.comments
-        )  # `__iter__` magic here
+        assert all(comment.id in [101, 102] for comment in refreshed_post.comments)
 
     def test_adding_multiple_associations_at_the_same_time_before_aggregate_save(
         self, test_domain
@@ -101,9 +99,7 @@ class TestHasMany:
         assert refreshed_post.comments[1].post_id == post.id
 
         assert isinstance(refreshed_post.comments, list)
-        assert all(
-            comment.id in [101, 102] for comment in refreshed_post.comments
-        )  # `__iter__` magic here
+        assert all(comment.id in [101, 102] for comment in refreshed_post.comments)
 
     def test_adding_multiple_associations_at_the_same_time(self, test_domain):
         post = Post(content="Lorem Ipsum")
@@ -113,7 +109,6 @@ class TestHasMany:
         comment1 = Comment(id=101, content="First Comment")
         comment2 = Comment(id=102, content="Second Comment")
 
-        # Comments follow later
         post.add_comments([comment1, comment2])
         test_domain.repository_for(Post).add(post)
 
@@ -124,9 +119,7 @@ class TestHasMany:
         assert refreshed_post.comments[1].post_id == post.id
 
         assert isinstance(refreshed_post.comments, list)
-        assert all(
-            comment.id in [101, 102] for comment in refreshed_post.comments
-        )  # `__iter__` magic here
+        assert all(comment.id in [101, 102] for comment in refreshed_post.comments)
 
 
 class TestReference:

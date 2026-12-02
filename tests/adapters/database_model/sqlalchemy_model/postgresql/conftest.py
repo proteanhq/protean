@@ -15,7 +15,6 @@ def test_domain():
 def setup_db():
     domain = initialize_domain(name="PostgreSQL Model DB Setup", root_path=__file__)
     with domain.domain_context():
-        # Create all associated tables
         from .elements import (
             ComplexUser,
             IntegerListUser,
@@ -75,7 +74,7 @@ def setup_db():
 
         yield
 
-        # Drop all tables and dispose the engine to release connections
+        # Closing the provider disposes the engine and releases its connections.
         default_provider = provider_adapter(domain, "default")
         default_provider._metadata.drop_all(default_provider._engine)
         default_provider.close()

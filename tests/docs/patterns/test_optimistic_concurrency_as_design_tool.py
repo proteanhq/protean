@@ -1,5 +1,3 @@
-"""Run the examples on ``docs/patterns/optimistic-concurrency-as-design-tool.md``."""
-
 import threading
 
 import pytest
@@ -24,7 +22,8 @@ def commit_from_another_request(domain, write):
         try:
             with domain.domain_context():
                 write()
-        except Exception as exc:  # surfaced in the calling test below
+        except Exception as exc:
+            # The assertion on ``errors`` below fails the calling test with it.
             errors.append(exc)
 
     thread = threading.Thread(target=run)
@@ -204,7 +203,7 @@ class TestUserPreferences:
 
         preferences.PreferencesService().update_theme("u1", "dark")
 
-        # The first attempt lost the race, the second one committed
+        # The first attempt lost the race, and the second one committed.
         assert calls == [("dark",), ("dark",)]
         saved = repo.get("u1")
         assert (saved.theme, saved.notifications_enabled) == ("dark", False)
@@ -351,7 +350,7 @@ class TestSeatReservation:
                 seats.ReserveSeat(reservation_id="E1-A1", customer_id="alice")
             )
 
-        # Alice's first attempt lost at commit; the framework reran the
+        # Alice's first attempt lost at commit. The framework reran the
         # handler, and the reload saw Bob's reservation.
         assert calls == [("alice",), ("bob",), ("alice",)]
         assert exc.value.seat_number == "A1"

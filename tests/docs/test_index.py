@@ -1,5 +1,3 @@
-"""Check the "See it in action" example on docs/index.md."""
-
 import pytest
 
 from tests.docs.support import load_example

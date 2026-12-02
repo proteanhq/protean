@@ -1,11 +1,8 @@
-"""Check what docs/guides/consume-state/projectors.md says projectors do.
+"""Most fixtures switch the domain to synchronous event processing.
 
-Each test loads its example fresh, so every test gets its own domain, its own
-memory store and its own memory event store. Most fixtures switch the domain
-to synchronous event processing, so persisting an aggregate runs its
-projectors before ``add()`` returns. The redelivery and ordering tests leave
-processing asynchronous and hand the stored messages to the projector with
-``_handle()``, the way the engine delivers them.
+Persisting an aggregate then runs its projectors before ``add()`` returns. The
+redelivery and ordering tests leave processing asynchronous. They hand the
+stored messages to the projector with ``_handle()``, as the engine does.
 """
 
 import re

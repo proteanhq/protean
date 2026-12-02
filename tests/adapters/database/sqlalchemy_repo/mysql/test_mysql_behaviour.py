@@ -1,14 +1,14 @@
 """MySQL and MariaDB behaviour that only a live server can show.
 
-Every test here is parametrized over both servers. One provider serves both, and
-SQLAlchemy reports two different dialect names for them, so a branch that works
-on MySQL and skips MariaDB is the most likely way this adapter breaks.
+Every test here runs against both servers. One provider serves both servers.
+SQLAlchemy reports a different dialect name for each. This adapter therefore
+breaks most often in a code branch that works on MySQL and skips MariaDB.
 
-The capability-gated conformance battery in
-``tests/adapters/database/generic/`` is the portable bar and runs against both
-through ``--db MYSQL`` and ``--db MARIADB``. What is left here is the behaviour
-that is specific to these servers: collation, fractional seconds, the stored
-column types, and the isolation level.
+The conformance tests in ``tests/adapters/database/generic/`` check the portable
+behaviour. They run against both servers through ``--db MYSQL`` and
+``--db MARIADB``. Each test there skips when the adapter lacks its capability. The tests
+here cover the behaviour specific to these servers: collation, fractional
+seconds, the stored column types and the isolation level.
 """
 
 from datetime import UTC, datetime
@@ -53,7 +53,6 @@ class Note(BaseAggregate):
 
 @pytest.fixture(params=SERVERS)
 def mysql_domain(request):
-    """A MySQL or MariaDB domain with its own table, dropped after each test."""
     domain = Domain(
         name="MySQL behaviour",
         config={
@@ -85,7 +84,6 @@ def mysql_domain(request):
 
 
 def column_info(domain, column):
-    """The ``information_schema`` row for one column of the ``note`` table."""
     provider = provider_adapter(domain, "default")
     with provider._engine.connect() as conn:
         return conn.execute(
@@ -100,10 +98,12 @@ def column_info(domain, column):
 
 
 class TestCollation:
-    """The server default is accent-insensitive and case-insensitive on both
-    servers, so without an explicit column collation every string lookup would
-    match the wrong rows. The conformance battery expects case-sensitive
-    behaviour, which every other relational provider gives."""
+    """The default collation of both servers ignores accents and case.
+
+    Without an explicit column collation, a string lookup would match rows that
+    differ only in accent or case. The conformance tests expect case-sensitive
+    matching, which every other relational provider gives.
+    """
 
     @pytest.fixture(autouse=True)
     def _notes(self, mysql_domain):
@@ -129,7 +129,6 @@ class TestCollation:
         assert self.titles(mysql_domain, title__endswith="PHA") == ["ALPHA"]
 
     def test_iexact_still_matches_every_case(self, mysql_domain):
-        """The case-insensitive lookups must keep working on a collated column."""
         assert self.titles(mysql_domain, title__iexact="alpha") == [
             "ALPHA",
             "Alpha",
@@ -140,12 +139,6 @@ class TestCollation:
     def test_every_string_column_inherits_the_table_collation(
         self, mysql_domain, column
     ):
-        """The collation is set once as a table default; VARCHAR and TEXT
-        columns both pick it up.
-
-        The two servers spell that collation differently, so the expected name
-        comes from the provider rather than a constant.
-        """
         _, charset, collation = column_info(mysql_domain, column)
 
         assert charset == "utf8mb4"
@@ -164,13 +157,13 @@ class TestStoredColumnTypes:
         assert column_info(mysql_domain, "written_at")[0] == "datetime(6)"
 
     def test_an_identifier_is_char_32(self, mysql_domain):
-        """A UUID identity falls through the GUID type to CHAR(32) here."""
+        """The GUID type falls back to CHAR(32) for a UUID identity on these servers."""
         assert column_info(mysql_domain, "id")[0] == "char(32)"
 
 
 class TestRoundTrips:
     def test_microseconds_survive(self, mysql_domain):
-        """A plain DATETIME drops them on write with no error."""
+        """A plain DATETIME column drops microseconds on write with no error."""
         written_at = datetime(2026, 9, 21, 13, 45, 6, 123456, tzinfo=UTC)
         dao = mysql_domain.repository_for(Note)._dao
         note = dao.create(title="Timed", written_at=written_at)
@@ -178,7 +171,7 @@ class TestRoundTrips:
         assert dao.get(note.id).written_at == written_at
 
     def test_four_byte_characters_survive(self, mysql_domain):
-        """An emoji needs utf8mb4; on utf8mb3 it truncates or raises."""
+        """An emoji needs utf8mb4. On utf8mb3 the server truncates it or raises."""
         dao = mysql_domain.repository_for(Note)._dao
         note = dao.create(title="Deploy 🚀 done")
 
@@ -200,9 +193,12 @@ class TestRoundTrips:
 
 class TestTransactionBehaviour:
     def test_the_session_runs_at_read_committed(self, mysql_domain):
-        """InnoDB defaults to REPEATABLE READ, under which a transaction keeps
-        reading the snapshot it opened with. ADR-0027 expects a read to see what
-        other transactions have committed."""
+        """InnoDB defaults to REPEATABLE READ.
+
+        At that level a transaction reads the snapshot it opened with. The
+        maintainer decided in ADR-0027 that a read sees what other transactions
+        have committed.
+        """
         provider = provider_adapter(mysql_domain, "default")
         with provider._engine.connect() as conn:
             level = conn.execute(text("SELECT @@transaction_isolation")).scalar()
@@ -222,10 +218,12 @@ class TestTransactionBehaviour:
         assert [note.title for note in dao.query.all().items] == ["Kept"]
 
     def test_ddl_commits_the_open_transaction(self, mysql_domain):
-        """MySQL has no transactional DDL: a CREATE or DROP inside a transaction
-        commits whatever is pending. The adapter creates tables on a connection
-        of its own, outside any Unit of Work, so this only bites a caller who
-        runs DDL mid-transaction. Pinned here so the constraint is visible."""
+        """MySQL has no transactional DDL, so a CREATE or DROP commits what is pending.
+
+        The adapter creates tables on its own connection, outside any Unit of Work.
+        Only a caller who runs DDL inside an open transaction meets this constraint.
+        The test pins the constraint so that it stays visible.
+        """
         provider = provider_adapter(mysql_domain, "default")
         with provider._engine.connect() as conn:
             conn.execute(
@@ -245,9 +243,10 @@ class TestTransactionBehaviour:
 
 
 class TestIndexKeyWidthGuard:
-    """The guard exists to replace MySQL's own 1071 with a message that names
-    the field. These run it against a live server, including the value-object
-    shadow column, which reached ``create_all()`` before.
+    """The guard replaces MySQL's error 1071 with a message that names the field.
+
+    The tests run the guard against a live server, including the value-object
+    shadow column, a case that once reached ``create_all()`` unguarded.
     """
 
     @staticmethod
@@ -304,12 +303,12 @@ class TestIndexKeyWidthGuard:
 
     @pytest.mark.parametrize("uri", SERVERS)
     def test_what_the_servers_do_without_the_guard(self, uri):
-        """The two servers disagree, and neither outcome is one to ship.
+        """The two servers disagree, and neither outcome is fit to ship.
 
-        MySQL raises 1071 with the table's SQL echoed back and no mention of
-        the aggregate or the declaration. MariaDB does not raise at all: it
-        demotes the key to a 768-character prefix and files 1071 as a note, so
-        the index quietly covers part of the column.
+        MySQL raises 1071, echoes the table's SQL and names neither the aggregate
+        nor the declaration. MariaDB raises nothing. It shortens the key to a
+        768-character prefix with no error. It records 1071 as a note. The index
+        then covers only part of the column.
         """
         domain = Domain(
             name="MySQL raw key",
@@ -344,9 +343,10 @@ class TestIndexKeyWidthGuard:
 
 
 class TestAssociationColumnWidth:
-    """A string identity left the association column with no length, which
-    MySQL maps to TEXT. The foreign key then could not be indexed and did not
-    match the VARCHAR(255) identity it points at.
+    """MySQL maps an association column with no length to TEXT.
+
+    For a string identity, a foreign key on that TEXT column cannot be indexed
+    and does not match the VARCHAR(255) identity it points at.
     """
 
     @pytest.mark.parametrize("uri", SERVERS)
@@ -408,9 +408,10 @@ class TestAssociationColumnWidth:
 
 
 class TestStorageEngineAndRowFormat:
-    """The provider's guarantees are written against InnoDB with DYNAMIC rows,
-    and both are operator settings on the server. The tables Protean creates
-    name them.
+    """The provider gives its guarantees only on InnoDB with DYNAMIC rows.
+
+    The server operator sets the engine and the row format. Protean names both in
+    each table it creates.
     """
 
     @pytest.mark.parametrize("uri", SERVERS)
@@ -449,9 +450,11 @@ class TestStorageEngineAndRowFormat:
 
     @pytest.mark.parametrize("uri", SERVERS)
     def test_a_compact_table_caps_the_key_at_767_bytes(self, uri):
-        """Why the row format is named. The width guard checks against 3072,
-        which is the DYNAMIC limit. Under COMPACT the server refuses a key this
-        guard would have passed."""
+        """The width guard checks against 3072 bytes, which is the DYNAMIC limit.
+
+        Under COMPACT the server refuses a key the guard would pass, so Protean
+        names the row format.
+        """
         domain = Domain(
             name="MySQL row format",
             config={
@@ -473,8 +476,9 @@ class TestStorageEngineAndRowFormat:
                         )
                     )
 
-            # 1200 bytes, inside the 3072 the guard allows and past the 767
-            # a COMPACT row gives. MySQL and MariaDB word it differently.
+            # The key takes 1200 bytes. That passes the guard's 3072-byte limit and
+            # exceeds the 767 bytes of a COMPACT row. MySQL and MariaDB word the
+            # error differently.
             assert "767 bytes" in str(exc.value)
         finally:
             with provider._engine.connect() as conn:
@@ -484,9 +488,10 @@ class TestStorageEngineAndRowFormat:
 
 
 class TestCompositeKeyBoundary:
-    """InnoDB applies the 3072-byte cap to the whole key, so a fixed-width
-    column alongside a near-limit string is what pushes it over. These pin the
-    guard's boundary to the server's, on both sides.
+    """InnoDB applies the 3072-byte cap to the whole key.
+
+    A fixed-width column next to a near-limit string pushes the key over the cap.
+    These tests pin the guard's boundary to the server's, on both sides.
     """
 
     @staticmethod
@@ -516,14 +521,19 @@ class TestCompositeKeyBoundary:
 
     @pytest.mark.parametrize("uri", SERVERS)
     def test_the_key_that_exactly_fills_the_budget_is_created(self, uri):
-        """767 characters is 3068 bytes, plus 4 for the Integer: 3072 on the
-        nose. Counting the Integer has to not reject this."""
+        """767 characters take 3068 bytes, and the Integer adds 4, for exactly 3072.
+
+        The guard counts the Integer and must still accept this key.
+        """
         self.build(uri, 767)
 
     @pytest.mark.parametrize("uri", SERVERS)
     def test_one_character_more_is_refused_by_the_guard(self, uri):
-        """3076. Skipping the Integer reported 3072 and let this reach
-        create_all(), where the server answers 1071."""
+        """The key takes 3076 bytes.
+
+        A guard that skips the Integer counts 3072 bytes. It then lets this key
+        reach ``create_all()``, and the server answers with error 1071.
+        """
         with pytest.raises(IncorrectUsageError) as exc:
             self.build(uri, 768)
 
@@ -531,8 +541,11 @@ class TestCompositeKeyBoundary:
 
     @pytest.mark.parametrize("uri", SERVERS)
     def test_the_server_refuses_exactly_what_the_guard_refuses(self, uri):
-        """The guard's boundary is only right if it is the server's. This is
-        the same pair of keys in raw DDL, with no Protean in the way."""
+        """The guard's boundary is right only when it matches the server's.
+
+        The test sends the same pair of keys as raw DDL, with no Protean code
+        involved.
+        """
         domain = Domain(
             name="MySQL raw boundary",
             config={
@@ -569,10 +582,11 @@ class TestCompositeKeyBoundary:
 
 
 class TestDefaultCollationPerServer:
-    """MySQL and MariaDB spell the accent- and case-sensitive utf8mb4
-    collation differently, and neither name works on the other server. One
-    constant for both failed at CREATE TABLE with `Unknown collation` on every
-    MariaDB before 11.4.5, which includes 10.11 LTS.
+    """MySQL and MariaDB spell the accent- and case-sensitive utf8mb4 collation differently.
+
+    Neither name works on the other server. One constant for both failed at
+    CREATE TABLE with `Unknown collation` on every MariaDB before 11.4.5, which
+    includes 10.11 LTS.
     """
 
     @pytest.mark.parametrize("uri", SERVERS)
@@ -614,14 +628,13 @@ class TestDefaultCollationPerServer:
 
     @pytest.mark.parametrize("uri", SERVERS)
     def test_each_server_only_offers_the_name_chosen_for_it(self, uri):
-        """Why the default follows the dialect.
+        """The default collation follows the dialect, because each server offers its own name.
 
-        MySQL has never had a `uca1400` collation, so the MariaDB name is not
-        an option there in any version. The reverse holds only up to a point:
-        MariaDB gained the `utf8mb4_0900_*` aliases in 11.4.5, so a recent
-        MariaDB answers to both while 10.11 LTS and 11.4.4 refuse the MySQL
-        name with `Unknown collation`. Checked by creating a table on 10.6,
-        10.11, 11.4.4 and 11.4.13.
+        MySQL has never had a `uca1400` collation, so the MariaDB name is not an
+        option there in any version. MariaDB gained the `utf8mb4_0900_*` aliases
+        in 11.4.5, so a recent MariaDB accepts both names. MariaDB 10.11 LTS and
+        11.4.4 refuse the MySQL name with `Unknown collation`. These results come
+        from a CREATE TABLE on 10.6, 10.11, 11.4.4 and 11.4.13.
         """
         domain = Domain(
             name="MySQL collation probe",
@@ -649,7 +662,7 @@ class TestDefaultCollationPerServer:
                 )
 
             if is_mariadb:
-                # It may or may not offer the MySQL name, by version.
+                # Whether MariaDB offers the MySQL name depends on its version.
                 assert provider.collation == "utf8mb4_uca1400_as_cs"
             else:
                 assert offered == {"utf8mb4_0900_as_cs"}

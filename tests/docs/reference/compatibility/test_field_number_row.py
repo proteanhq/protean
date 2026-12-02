@@ -1,10 +1,3 @@
-"""Check the ``field_number_changed`` row of docs/reference/compatibility/index.md.
-
-The row names the change type ``classify_changes()`` emits and links to the
-guide section on landing a deliberate breaking change. The test fails when the
-change type or the guide heading is renamed without the page.
-"""
-
 import re
 
 from protean.ir.diff import _AVRO_CHANGE_SAFETY

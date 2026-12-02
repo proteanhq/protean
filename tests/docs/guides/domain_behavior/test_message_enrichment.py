@@ -1,5 +1,3 @@
-"""The examples on the message enrichment guide behave as the page says."""
-
 from types import SimpleNamespace
 
 import pytest

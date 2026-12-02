@@ -34,8 +34,14 @@ the project's configuration. Available configuration options include:
     - `author_name`: Project author name
     - `author_email`: Project author email
     - `short_description`: Brief project description
-    - `database`: Database choice (`memory`, `postgresql`, `sqlite`, `elasticsearch`)
+    - `database`: Database choice (`memory`, `postgresql`, `sqlite`, `mssql`, `elasticsearch`)
+    - `event_store`: Event store choice (`memory`, `message-db`, `sql`). The
+      command lets you pick `sql` only when `database` is `sqlite` or
+      `postgresql`, and rejects `-d event_store=sql` with any other database.
+      The error names the two databases the `sql` store runs on. The `sql`
+      store keeps its tables in the project's own database.
     - `broker`: Message broker choice (`inline`, `redis`, `redis-pubsub`)
+    - `cache`: Cache choice (`memory`, `redis`)
     - `include_example`: Include example domain code (`true`/`false`)
 
 - `--defaults`: Use default values for all prompts without interaction

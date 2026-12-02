@@ -1,10 +1,6 @@
-"""Tests for the ``sequential_by`` partition-key publishing infrastructure (#830).
+"""The publishing side of ``sequential_by`` partition keys (ADR-0028).
 
-Covers the publishing-side plumbing ratified by ADR-0028: the ``sequential_by``
-handler option, registration-time validation (field existence, one key per
-category, broker capability gating), and the Unit of Work extracting and
-validating the partition key onto each outbox row. The consumer side (ownership
-lease, fencing, reclaim) is #831 and is deliberately out of scope here.
+The consumer side (ownership lease, fencing, reclaim) is out of scope here.
 """
 
 from types import SimpleNamespace
@@ -27,8 +23,6 @@ from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import Identifier, Integer, String
 from protean.port.broker import BrokerCapabilities
 from protean.utils.mixins import handle
-
-# --- Shared elements ---------------------------------------------------------
 
 
 class Order(BaseAggregate):
@@ -128,20 +122,15 @@ def _register_product(domain):
 
 
 class _StubBroker:
-    """A minimal fake broker for capability assertions (not a mock).
+    """A fake broker with the members ``validate_sequential_by_capabilities`` reads.
 
-    Only the surface :meth:`validate_sequential_by_capabilities` touches is
-    implemented: a name, an adapter that is not the inline broker, and its
-    capabilities.
+    Its ``_adapter`` is not the inline broker, so the capability check applies to it.
     """
 
     def __init__(self, name: str, capabilities: BrokerCapabilities) -> None:
         self.name = name
         self._adapter = object()
         self.capabilities = capabilities
-
-
-# --- Option storage ----------------------------------------------------------
 
 
 class TestOptionStorage:
@@ -204,9 +193,6 @@ class TestOptionStorage:
         assert OrderPM.meta_.sequential_by is True
 
 
-# --- Field-existence validation ---------------------------------------------
-
-
 class TestFieldExistenceValidation:
     def test_missing_field_on_event_handler_raises(self, test_domain):
         class BadHandler(BaseEventHandler):
@@ -252,7 +238,6 @@ class TestFieldExistenceValidation:
         assert "nonexistent" in str(exc.value)
 
     def test_missing_correlate_field_on_pm_raises(self, test_domain):
-        # correlate maps to an event field that does not exist on the event.
         class BadPM(BaseProcessManager):
             order_id = Identifier(identifier=True)
 
@@ -375,9 +360,6 @@ class TestFieldExistenceValidation:
         assert test_domain._partition_keys == {}
 
 
-# --- One-key-per-category validation ----------------------------------------
-
-
 class TestOneKeyPerCategory:
     def test_conflicting_keys_on_same_category_raise(self, test_domain):
         class HandlerA(BaseEventHandler):
@@ -419,9 +401,6 @@ class TestOneKeyPerCategory:
         assert test_domain._partition_keys["test::order"] == "client_id"
 
 
-# --- Capability gating -------------------------------------------------------
-
-
 def _init_domain_with_partitioned_handler(name):
     domain = Domain(name=name)
 
@@ -459,12 +438,8 @@ class TestCapabilityGating:
         domain.brokers._brokers["default"] = _StubBroker(
             "default", BrokerCapabilities.STREAM_PARTITIONING
         )
-        # Must not raise, and the partition map must survive the gate unchanged.
         domain._handler_configurator.validate_sequential_by_capabilities()
         assert domain._partition_keys == {"cappart::order": "client_id"}
-
-
-# --- Unit of Work extraction + validation -----------------------------------
 
 
 def _make_outbox_domain(name, backfill_suffix="backfill"):
@@ -511,10 +486,8 @@ class TestUnitOfWorkExtraction:
             assert rows[0].partition_key == "client-1"
 
     def test_non_string_key_is_coerced_to_its_string_form(self):
-        # A non-string key field (here an Integer) is coerced to its string form
-        # before it becomes the ``{category}:{key}`` stream segment. Locking this
-        # keeps the coercion honest: int ``7`` must land as ``"7"`` on the row,
-        # not as an int or a repr, so routing stays a stable string.
+        # The row stores the int `7` as `"7"`, so the `{category}:{key}` stream
+        # segment stays a stable string.
         config = {
             "enable_outbox": True,
             "server": {
@@ -601,15 +574,8 @@ class TestUnitOfWorkKeyRejection:
             assert after == before, "A rejected key must create no outbox row"
 
 
-# --- Non-partitioned handlers are skipped ------------------------------------
-
-
 class TestNonPartitionedHandlersSkipped:
-    """Handlers that do not opt into ``sequential_by`` leave the map untouched."""
-
     def test_plain_command_handler_is_skipped(self, test_domain):
-        # A command handler with no `sequential_by` must be skipped by the
-        # partition-map build, not partition its category.
         class PlainCommandHandler(BaseCommandHandler):
             @handle(PlaceOrder)
             def on_place(self, command):
@@ -623,7 +589,6 @@ class TestNonPartitionedHandlersSkipped:
         assert test_domain._partition_keys == {}
 
     def test_plain_process_manager_is_skipped(self, test_domain):
-        # A process manager without `sequential_by=True` must be skipped.
         class PlainPM(BaseProcessManager):
             order_id = Identifier(identifier=True)
 
@@ -639,27 +604,17 @@ class TestNonPartitionedHandlersSkipped:
         assert test_domain._partition_keys == {}
 
 
-# --- Capability gate: no broker resolves -------------------------------------
-
-
 class TestCapabilityGateNoBroker:
     def test_gate_returns_when_no_broker_resolves(self):
-        # With partition keys declared but neither the named nor the default
-        # broker present, the gate returns quietly instead of raising.
         domain = _init_domain_with_partitioned_handler("CapNoBroker")
         assert domain._partition_keys  # precondition: past the empty-map guard
         domain.brokers._brokers.clear()
 
-        # Must not raise.
         domain._handler_configurator.validate_sequential_by_capabilities()
-
-
-# --- Static helper edge cases ------------------------------------------------
 
 
 class TestStaticHelperEdges:
     def test_event_published_category_none_when_part_of_unset(self):
-        # part_of is None: no aggregate, so no category can be derived.
         ev = SimpleNamespace(meta_=SimpleNamespace(part_of=None))
         assert HandlerConfigurator._event_published_category(ev) is None
 
@@ -677,9 +632,6 @@ class TestStaticHelperEdges:
 
     def test_correlate_field_none_for_empty_dict(self):
         assert HandlerConfigurator._correlate_field({}) is None
-
-
-# --- Projectors --------------------------------------------------------------
 
 
 class TestProjectorSequentialBy:
@@ -737,9 +689,8 @@ class TestProjectorSequentialBy:
         assert test_domain._partition_keys == {"test::product": "product_id"}
 
     def test_projector_on_stream_categories_keys_off_event_category(self, test_domain):
-        # The key is recorded on the category each event is published to,
-        # which is what the Unit of Work reads at commit, not on the
-        # projector's subscribed categories.
+        # The Unit of Work reads the key at commit from the category each event
+        # is published to. The projector's subscribed categories carry no key.
         _register_product(test_domain)
         test_domain.register(
             _product_projector(),

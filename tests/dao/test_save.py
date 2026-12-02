@@ -13,7 +13,6 @@ class TestDAOSaveFunctionality:
         test_domain.register(User)
 
     def test_creation_throws_error_on_missing_fields(self, test_domain):
-        """Add an entity to the repository missing a required attribute"""
         with pytest.raises(ValidationError) as err:
             test_domain.repository_for(Person)._dao.create(last_name="Doe")
 
@@ -34,7 +33,6 @@ class TestDAOSaveFunctionality:
         assert db_person == person
 
     def test_multiple_persistence_for_an_aggregate(self, test_domain):
-        """Test that save can be invoked again on an already existing entity, to update values"""
         person = Person(first_name="Johnny", last_name="John")
         test_domain.repository_for(Person)._dao.save(person)
 

@@ -1,5 +1,3 @@
-"""Run the examples on ``docs/patterns/validation-layering.md``."""
-
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
@@ -74,9 +72,6 @@ def policy():
         yield example
 
 
-# --- The Problem ---
-
-
 @pytest.mark.parametrize(
     ("email", "role", "message"),
     [
@@ -98,8 +93,6 @@ def test_problem_user_invariants_reject(problem, email, role, message):
 def test_problem_user_accepts_valid_input(problem, email, role):
     assert problem.User(email=email, role=role).email == email
 
-
-# --- Layer 1: Field Constraints ---
 
 VALID_PRODUCT = {"name": "Widget", "sku": "WG-0001", "price": 10.0}
 
@@ -131,9 +124,6 @@ def test_field_constraints_accept_values_in_range(fields):
     assert product.status == "active"
 
 
-# --- Layer 2: Value Object Invariants ---
-
-
 def test_value_object_invariants_reject_invalid_concepts(layers):
     today = date(2026, 10, 14)
     cases = [
@@ -162,9 +152,6 @@ def test_value_objects_accept_valid_concepts(layers):
     assert layers.Money(amount=0, currency="EUR").amount == 0
     period = layers.DateRange(start_date=today, end_date=today + timedelta(days=1))
     assert period.end_date > period.start_date
-
-
-# --- Layer 3: Aggregate Invariants ---
 
 
 def order_items(layers, items=ITEMS):
@@ -238,9 +225,6 @@ def test_consistent_order_is_placed(layers):
 
     assert order.status == "placed"
     assert order.placed_at is not None
-
-
-# --- Layer 4: Handler and Service Guards ---
 
 
 def stored_order(layers, placed_at):
@@ -325,9 +309,6 @@ def test_transfer_service_accepts_a_transfer_within_policy(layers):
     )
 
 
-# --- The Layers in Action: each layer owns its own input ---
-
-
 def seed_credit(layers, suspended):
     layers.domain.repository_for(layers.CustomerCredit).add(
         layers.CustomerCredit(customer_id="cust-456", is_suspended=suspended)
@@ -371,7 +352,7 @@ LAYER_CHECKS = {
     "guard": check_guard,
 }
 
-# The guard can not be asked about an input the command refuses to build.
+# The guard cannot be asked about an input the command refuses to build.
 UNREACHABLE = {("guard", "field")}
 
 OTHER_LAYER_PAIRS = [
@@ -456,9 +437,6 @@ def test_submit_order_passes_every_layer(layers):
     assert order.status == "placed"
     assert order.total.amount == 59.98
     assert [(i.product_id, i.quantity) for i in order.items] == [("prod-1", 2)]
-
-
-# --- Anti-patterns: the discount policy as an invariant ---
 
 
 @pytest.mark.parametrize(

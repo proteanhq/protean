@@ -1,5 +1,3 @@
-"""The examples on ``docs/concepts/async-processing/outbox.md`` behave as the page says."""
-
 from datetime import timedelta
 
 import pytest

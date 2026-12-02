@@ -1,6 +1,3 @@
-"""The Elasticsearch adapter DAO writes through the provider's client and
-never touches the session it is given."""
-
 import pytest
 
 from protean import Q
@@ -9,8 +6,6 @@ from .elements import Person
 
 
 class UntouchableSession:
-    """A session that fails the test on any use, including a commit."""
-
     def __getattr__(self, name):
         raise AssertionError(f"the Elasticsearch adapter used session.{name}")
 

@@ -1,5 +1,3 @@
-"""Run the examples on ``docs/concepts/observability/logging.md``."""
-
 import pytest
 import structlog
 

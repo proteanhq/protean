@@ -1,5 +1,3 @@
-"""Tests for InlineBroker initialization and setup."""
-
 import pytest
 
 from protean.adapters.broker.inline import InlineBroker
@@ -28,7 +26,6 @@ def test_that_inline_is_the_configured_broker(test_domain):
 
 
 def test_broker_configuration_parameters(test_domain):
-    """Test that broker is initialized with correct configuration parameters."""
     broker = test_domain.brokers["default"]._adapter
     assert hasattr(broker, "_max_retries")
     assert hasattr(broker, "_retry_delay")
@@ -39,7 +36,6 @@ def test_broker_configuration_parameters(test_domain):
 
 
 def test_broker_internal_data_structures_initialization(test_domain):
-    """Test that broker initializes all required internal data structures."""
     broker = test_domain.brokers["default"]._adapter
     assert hasattr(broker, "_messages")
     assert hasattr(broker, "_consumer_groups")

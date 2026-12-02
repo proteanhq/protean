@@ -1,5 +1,3 @@
-"""The examples on ``docs/concepts/async-processing/subscriptions.md`` behave as the page says."""
-
 import pytest
 
 from protean.fields import Identifier
@@ -26,12 +24,8 @@ def _run_engine(domain):
 
 
 def _last_position(domain):
-    """Return the event store position of the last stored message."""
     message = domain.event_store.read("$all")[-1]
     return message.metadata.event_store.global_position
-
-
-# Broker subscriptions
 
 
 def test_the_subscriber_gets_a_broker_subscription_on_its_stream():
@@ -65,9 +59,6 @@ def test_the_subscriber_consumes_a_message_from_the_broker():
         assert broker.read("external_orders", group, 10) == []
         ((_, payload),) = broker.read("external_orders", "another-group", 10)
         assert payload["order_id"] == "ext-1"
-
-
-# Handler subscriptions and stream categories
 
 
 def test_the_engine_subscribes_the_handler_to_the_order_category():
@@ -123,9 +114,6 @@ def test_the_report_handler_reads_the_all_orders_category():
         # The report handler records only the event on its own category.
         assert [event["return_id"] for event in example.report] == [returned.id]
         assert handler.current_position == placed_at
-
-
-# Cross-aggregate coordination
 
 
 def test_the_order_handler_reduces_stock_through_the_command():

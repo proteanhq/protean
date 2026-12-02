@@ -1,8 +1,4 @@
-"""Members every event store has, whatever it declares: health, clear, close.
-
-The ``clear()`` tests read back through the read members, so each names the
-flags of the reads it calls.
-"""
+"""Each ``clear()`` test names the flags of the read methods it calls."""
 
 import pytest
 

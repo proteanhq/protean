@@ -1,7 +1,4 @@
-"""``protean db migrate``, ``upgrade`` and ``downgrade`` on MySQL and MariaDB.
-
-Each test creates a database of its own on the test server and drops it after.
-"""
+"""Each test creates its own database on the test server and drops it at the end."""
 
 from collections.abc import Iterator
 
@@ -30,7 +27,7 @@ pytestmark = [pytest.mark.mysql, pytest.mark.no_test_domain]
     ]
 )
 def server(request) -> tuple[str, str]:
-    """The server URL and the dialect name SQLAlchemy reports for it."""
+    """Return the server URL and the dialect name SQLAlchemy reports for it."""
     return request.param
 
 

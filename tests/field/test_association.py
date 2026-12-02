@@ -67,8 +67,8 @@ class TestAssociationProperties:
 # Tests: HasOne __set__ update and no-op branches
 # ---------------------------------------------------------------------------
 class TestHasOneSetEdgeCases:
-    def test_has_one_set_same_entity_no_change(self, test_domain):
-        """Assigning same unchanged entity is a No-Op."""
+    def test_has_one_set_same_unsaved_entity_keeps_added(self, test_domain):
+        """Assigning an unsaved child back to its field keeps its pending ADDED."""
         test_domain.register(Blog)
         test_domain.register(BlogMeta, part_of=Blog)
         test_domain.register(BlogPost, part_of=Blog)
@@ -76,11 +76,69 @@ class TestHasOneSetEdgeCases:
 
         meta = BlogMeta(description="About blog")
         blog = Blog(title="My Blog", meta=meta)
+        assert blog._temp_cache["meta"].change == "ADDED"
 
-        # Re-assign same entity (no state change) -> No-Op
         blog.meta = meta
-        cache = blog._temp_cache.get("meta")
-        assert cache is None or cache.change is None
+
+        assert blog._temp_cache["meta"].change == "ADDED"
+        assert blog._temp_cache["meta"].old_value is None
+
+    def test_has_one_set_same_stored_unchanged_entity_no_change(self, test_domain):
+        """Assigning a stored, unchanged child back to its field records no change."""
+        test_domain.register(Blog)
+        test_domain.register(BlogMeta, part_of=Blog)
+        test_domain.register(BlogPost, part_of=Blog)
+        test_domain.init(traverse=False)
+
+        meta = BlogMeta(description="About blog")
+        blog = Blog(title="My Blog", meta=meta)
+        meta.state_.mark_saved()
+        blog._temp_cache["meta"].change = None
+
+        blog.meta = meta
+
+        assert meta.state_.is_changed is False
+        assert blog._temp_cache["meta"].change is None
+        assert blog._temp_cache["meta"].old_value is None
+
+    def test_has_one_set_stored_entity_of_another_parent_relinks_it(self, test_domain):
+        """A stored child moved to another parent takes the new link and is changed."""
+        test_domain.register(Blog)
+        test_domain.register(BlogMeta, part_of=Blog)
+        test_domain.register(BlogPost, part_of=Blog)
+        test_domain.init(traverse=False)
+
+        meta = BlogMeta(description="About blog")
+        Blog(title="First Blog", meta=meta)
+        meta.state_.mark_saved()
+
+        second = Blog(title="Second Blog")
+        second.meta = meta
+
+        assert meta.blog_id == second.id
+        assert meta.blog is second
+        assert meta.state_.is_changed is True
+
+    def test_has_one_set_stored_entity_on_a_copy_of_its_parent_stays_unchanged(
+        self, test_domain
+    ):
+        """A stored, unchanged child linked to another object of the same parent
+        stays unchanged."""
+        test_domain.register(Blog)
+        test_domain.register(BlogMeta, part_of=Blog)
+        test_domain.register(BlogPost, part_of=Blog)
+        test_domain.init(traverse=False)
+
+        meta = BlogMeta(description="About blog")
+        first = Blog(title="My Blog", meta=meta)
+        meta.state_.mark_saved()
+
+        copy = Blog(id=first.id, title="My Blog")
+        copy.meta = meta
+
+        assert meta.blog_id == first.id
+        assert meta.blog is copy
+        assert meta.state_.is_changed is False
 
     def test_has_one_set_updated_entity(self, test_domain):
         """Assigning same entity with changed state -> UPDATED."""
@@ -121,6 +179,79 @@ class TestHasManyRemoveEdgeCases:
         # Try removing a non-BlogPost object
         with pytest.raises(ValidationError, match="not of type"):
             blog.remove_posts(BlogMeta(description="Wrong type"))
+
+    def test_removing_an_unsaved_added_child_forgets_it(self, blog_domain):
+        post = BlogPost(content="Hello")
+        blog = Blog(title="My Blog", posts=[post])
+
+        blog.remove_posts(post)
+
+        cache = blog._temp_cache["posts"]
+        assert cache.added == {}
+        assert cache.removed == {}
+        assert blog.posts == []
+
+    def test_removing_a_re_added_stored_child_keeps_it_removed(self, blog_domain):
+        post = BlogPost(content="Hello")
+        blog = Blog(title="My Blog", posts=[post])
+        post.state_.mark_saved()
+        blog._temp_cache["posts"].clear()
+
+        blog.remove_posts(post)
+        blog.add_posts(post)
+        assert post.id in blog._temp_cache["posts"].added
+
+        blog.remove_posts(post)
+
+        cache = blog._temp_cache["posts"]
+        assert cache.added == {}
+        assert cache.removed == {post.id: post}
+        assert blog.posts == []
+
+    def test_removing_an_added_stored_child_records_it_removed(self, blog_domain):
+        post = BlogPost(content="Hello")
+        Blog(title="First Blog", posts=[post])
+        post.state_.mark_saved()
+        blog = Blog(title="Second Blog")
+        blog.add_posts(post)
+        assert blog._temp_cache["posts"].removed == {}
+
+        blog.remove_posts(post)
+
+        cache = blog._temp_cache["posts"]
+        assert cache.added == {}
+        assert cache.removed == {post.id: post}
+
+    def test_removing_by_an_unsaved_copy_records_the_added_stored_child(
+        self, blog_domain
+    ):
+        post = BlogPost(content="Hello")
+        Blog(title="First Blog", posts=[post])
+        post.state_.mark_saved()
+        blog = Blog(title="Second Blog")
+        blog.add_posts(post)
+
+        blog.remove_posts(BlogPost(id=post.id, content="Copy"))
+
+        cache = blog._temp_cache["posts"]
+        assert cache.added == {}
+        assert cache.removed == {post.id: post}
+        assert cache.removed[post.id] is post
+
+    def test_removing_an_edited_stored_child_drops_its_update(self, blog_domain):
+        post = BlogPost(content="Hello")
+        blog = Blog(title="My Blog", posts=[post])
+        post.state_.mark_saved()
+        blog._temp_cache["posts"].clear()
+        post.content = "Edited"
+        blog.add_posts(post)
+        assert post.id in blog._temp_cache["posts"].updated
+
+        blog.remove_posts(post)
+
+        cache = blog._temp_cache["posts"]
+        assert cache.updated == {}
+        assert cache.removed == {post.id: post}
 
 
 # ---------------------------------------------------------------------------
@@ -172,25 +303,103 @@ class TestHasOneSetContract:
         assert blog._temp_cache["meta"].change == "ADDED"
         assert meta.blog_id == blog.id
 
-    def test_replacing_the_child_records_updated_with_the_old_child(self, blog_domain):
+    def test_replacing_a_stored_child_records_updated_with_the_old_child(
+        self, blog_domain
+    ):
         old = BlogMeta(description="Old")
         blog = Blog(title="My Blog", meta=old)
+        old.state_.mark_saved()
         blog.meta = BlogMeta(description="New")
 
         cache = blog._temp_cache["meta"]
         assert cache.change == "UPDATED"
         assert cache.old_value is old
 
-    def test_assigning_none_records_deleted_with_the_old_child(self, blog_domain):
+    def test_assigning_none_to_a_stored_child_records_deleted_with_the_old_child(
+        self, blog_domain
+    ):
         old = BlogMeta(description="Old")
         blog = Blog(title="My Blog", meta=old)
+        old.state_.mark_saved()
         blog.meta = None
 
         cache = blog._temp_cache["meta"]
         assert cache.change == "DELETED"
         assert cache.old_value is old
 
+    def test_replacing_an_unsaved_child_records_added_with_no_old_child(
+        self, blog_domain
+    ):
+        blog = Blog(title="My Blog", meta=BlogMeta(description="Old"))
+        new = BlogMeta(description="New")
+        blog.meta = new
+
+        cache = blog._temp_cache["meta"]
+        assert cache.change == "ADDED"
+        assert cache.old_value is None
+        assert blog.meta is new
+
+    def test_assigning_none_to_an_unsaved_child_records_no_change(self, blog_domain):
+        blog = Blog(title="My Blog", meta=BlogMeta(description="Old"))
+        blog.meta = None
+
+        cache = blog._temp_cache["meta"]
+        assert cache.change is None
+        assert cache.old_value is None
+        assert blog.meta is None
+
+    def test_a_second_replacement_keeps_the_stored_old_child(self, blog_domain):
+        stored = BlogMeta(description="Stored")
+        blog = Blog(title="My Blog", meta=stored)
+        stored.state_.mark_saved()
+        blog.meta = BlogMeta(description="Unsaved")
+        latest = BlogMeta(description="Latest")
+        blog.meta = latest
+
+        cache = blog._temp_cache["meta"]
+        assert cache.change == "UPDATED"
+        assert cache.old_value is stored
+        assert blog.meta is latest
+
+    def test_none_after_replacing_a_stored_child_deletes_the_stored_child(
+        self, blog_domain
+    ):
+        stored = BlogMeta(description="Stored")
+        blog = Blog(title="My Blog", meta=stored)
+        stored.state_.mark_saved()
+        blog.meta = BlogMeta(description="Unsaved")
+        blog.meta = None
+
+        cache = blog._temp_cache["meta"]
+        assert cache.change == "DELETED"
+        assert cache.old_value is stored
+
+    def test_assigning_the_stored_child_back_records_no_delete(self, blog_domain):
+        stored = BlogMeta(description="Stored")
+        blog = Blog(title="My Blog", meta=stored)
+        stored.state_.mark_saved()
+        blog.meta = BlogMeta(description="Unsaved")
+        blog.meta = stored
+
+        cache = blog._temp_cache["meta"]
+        assert cache.change is None
+        assert cache.old_value is None
+        assert blog.meta is stored
+
     def test_removing_a_child_removes_the_entities_linked_under_it(
+        self, library_domain
+    ):
+        librarian = Librarian(name="Jane", desk=Desk(floor=2))
+        library = Library(name="City", librarian=librarian)
+
+        librarian.desk.state_.mark_saved()
+
+        library.librarian = None
+
+        assert librarian.desk is None
+        assert librarian._temp_cache["desk"].change == "DELETED"
+
+    def test_removing_an_unsaved_child_removes_the_entities_linked_under_it(
         self, library_domain
     ):
         librarian = Librarian(name="Jane", desk=Desk(floor=2))
@@ -199,7 +408,7 @@ class TestHasOneSetContract:
         library.librarian = None
 
         assert librarian.desk is None
-        assert librarian._temp_cache["desk"].change == "DELETED"
+        assert librarian._temp_cache["desk"].change is None
 
 
 # ---------------------------------------------------------------------------
@@ -228,6 +437,8 @@ class TestHasManyAddContract:
         first = BlogPost(content="One")
         second = BlogPost(content="Two")
         blog = Blog(title="My Blog", posts=[first, second])
+        first.state_.mark_saved()
+        second.state_.mark_saved()
 
         blog.add_posts([])
 

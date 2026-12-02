@@ -1,5 +1,3 @@
-"""The examples on the event handlers guide behave as the page says."""
-
 import logging
 
 import pytest
@@ -57,9 +55,6 @@ def _ship_one_order(example):
     return order, inventory
 
 
-# --- Defining an event handler ---------------------------------------------
-
-
 def test_shipping_an_order_reduces_the_stock_by_its_quantity(bookstore):
     order, inventory = _ship_one_order(bookstore)
 
@@ -84,9 +79,6 @@ def test_a_repeated_reduce_stock_for_the_same_order_changes_nothing(bookstore):
     stock = bookstore.domain.repository_for(bookstore.Inventory).get(inventory.id)
     assert stock.in_stock == 90
     assert stock.applied_order_ids == [order.id]
-
-
-# --- The @handle decorator --------------------------------------------------
 
 
 def test_one_handler_class_reacts_to_both_shipping_and_cancelling(bookshop):
@@ -117,9 +109,6 @@ def test_the_any_handler_records_every_order_event(orders):
     ) == [("OrderPlaced", order.id), ("OrderShipped", order.id)]
     placed = next(entry for entry in entries if entry.event_type == "OrderPlaced")
     assert placed.payload["quantity"] == 3
-
-
-# --- Configuration options --------------------------------------------------
 
 
 def test_source_stream_becomes_the_subscription_origin_stream_filter(orders):
@@ -164,9 +153,6 @@ def test_the_inventory_sync_handler_retries_transient_failures_three_times(order
 
 def test_a_handler_without_retries_does_not_retry_transient_failures(orders):
     assert _get_transient_retry_config(orders.CriticalOrderHandler)["max_retries"] == 0
-
-
-# --- Error handling ---------------------------------------------------------
 
 
 def test_handle_error_logs_the_failed_event_type_and_the_error(shipping, caplog):

@@ -1,5 +1,3 @@
-"""Load the configurations on ``docs/reference/adapters/eventstore/sql.md``."""
-
 import pytest
 from sqlalchemy import text
 

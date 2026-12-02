@@ -124,7 +124,6 @@ def test_outside():
 
 @pytest.fixture
 def suite(tmp_path: Path) -> Path:
-    """A synthetic ``conformance/`` tree with the plugin as its conftest."""
     root = tmp_path / "conformance"
     root.mkdir()
     (root / "__init__.py").write_text("")
@@ -147,7 +146,6 @@ def suite(tmp_path: Path) -> Path:
 
 
 def run(suite: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    """Run pytest on ``suite`` in a child process with ``args`` and return it."""
     env = {
         name: value
         for name, value in os.environ.items()
@@ -182,7 +180,6 @@ def run(suite: Path, *args: str) -> subprocess.CompletedProcess[str]:
 
 
 def collected(result: subprocess.CompletedProcess[str]) -> set[str]:
-    """Return the test ids a ``--collect-only -q`` run listed."""
     return {line for line in result.stdout.splitlines() if "::" in line}
 
 
@@ -197,11 +194,6 @@ def outcomes(result: subprocess.CompletedProcess[str]) -> dict[str, str]:
             location, reason = line.split(": ", 1)
             found[location] = reason
     return found
-
-
-# ===================================================================
-# Helpers
-# ===================================================================
 
 
 class TestParseAdapterConfig:
@@ -279,7 +271,7 @@ class TestResolveAdapterConfig:
             resolve_adapter_config("broker", "nosuch", {})
 
         # Other tests in the same worker register extra brokers on the shared
-        # registry, so check the built-in names are listed, not the whole list.
+        # registry, so the check looks only for the built-in names.
         message = str(exc_info.value)
         assert message.startswith("Unknown broker 'nosuch'. Available: ")
         available = message.split("Available: ", 1)[1].split(". ", 1)[0].split(", ")
@@ -375,11 +367,6 @@ class TestResetAndClose:
         adapter.close.assert_called_once_with()
 
 
-# ===================================================================
-# Hooks and fixtures, in a child session
-# ===================================================================
-
-
 class TestRunWithoutOptions:
     def test_each_test_runs_on_its_folders_memory_adapter_or_skips(self, suite):
         result = run(suite, "conformance")
@@ -395,7 +382,8 @@ class TestRunWithoutOptions:
             "test_requires_any_one_declared",
             "test_requires_publish",
         }
-        # Every port folder's test_ungated passed: one PASSED line per folder.
+        # `outcomes` keys by test name, so it holds one `test_ungated` for all
+        # four port folders.
         passed_ungated = [
             line
             for line in result.stdout.splitlines()
@@ -582,13 +570,6 @@ class TestCapabilityOption:
 
 @pytest.fixture
 def cache_suite(tmp_path: Path) -> Path:
-    """The real cache suite, with three memory caches that claim to be durable.
-
-    ``forgetful`` gives each adapter its own store. ``volatile`` shares one
-    store across its adapters and empties it when the last adapter closes.
-    ``failing_put`` raises from ``put`` for the DURABLE test's key, and raises
-    from ``clear`` once it is closed.
-    """
     root = tmp_path / "conformance"
     root.mkdir()
     (root / "__init__.py").write_text("")
@@ -691,7 +672,6 @@ class TestTheCacheSuite:
 
 @pytest.fixture
 def event_store_suite(tmp_path: Path) -> Path:
-    """The real event-store suite, with a store that ignores the expected version."""
     root = tmp_path / "conformance"
     root.mkdir()
     (root / "__init__.py").write_text("")
@@ -748,7 +728,6 @@ class TestTheEventStoreSuite:
 
 @pytest.fixture
 def broker_suite(tmp_path: Path) -> Path:
-    """The real broker suite, with a broker that reverses each read."""
     root = tmp_path / "conformance"
     root.mkdir()
     (root / "__init__.py").write_text("")

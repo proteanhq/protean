@@ -1,5 +1,3 @@
-"""Run the examples on ``docs/patterns/creating-identities-early.md``."""
-
 import time
 import uuid
 
@@ -65,9 +63,6 @@ def _all_orders(example):
     return repo.query.all().items
 
 
-# --- An identity at construction -------------------------------------------
-
-
 def test_auto_assigns_a_uuid_before_the_order_is_added(orders):
     order = orders.Order(customer_id="cust-789", total=149.99)
     assigned = order.order_id
@@ -108,9 +103,6 @@ def test_default_id_field_is_added_and_generated_at_construction(carts):
     assert loaded.customer_id == "cust-1"
 
 
-# --- A caller-supplied identity ------------------------------------------
-
-
 def test_a_supplied_identity_is_used_as_given_through_persistence(orders):
     order = orders.Order(order_id="ord-a1b2c3d4", customer_id="cust-789", total=149.99)
     assert order.order_id == "ord-a1b2c3d4"
@@ -123,15 +115,12 @@ def test_a_supplied_identity_is_used_as_given_through_persistence(orders):
     assert loaded.total == 149.99
 
 
-# --- An identity from a function -----------------------------------------
-
-
 def test_function_strategy_assigns_an_epoch_integer_before_add(measurements):
     before = int(time.time() * 1000)
     measurement = measurements.Measurement(value=21.5)
     after = int(time.time() * 1000)
 
-    # The function returns an int; Protean keeps identities as strings, so
+    # The function returns an int. Protean keeps identities as strings, so
     # the value is the epoch milliseconds in string form.
     assigned = measurement.measurement_id
     assert isinstance(assigned, str)
@@ -142,9 +131,6 @@ def test_function_strategy_assigns_an_epoch_integer_before_add(measurements):
     loaded = repo.get(assigned)
     assert loaded.measurement_id == assigned
     assert loaded.value == 21.5
-
-
-# --- Identifier on commands ----------------------------------------------
 
 
 def test_the_command_keeps_the_identity_the_caller_supplies(orders):
@@ -168,9 +154,6 @@ def test_the_handler_creates_the_order_with_the_command_identity(orders):
     assert loaded.order_id == "ord-a1b2c3d4"
     assert loaded.customer_id == "cust-789"
     assert loaded.total == 9.5
-
-
-# --- Idempotent creation -------------------------------------------------
 
 
 def test_a_retried_command_does_not_create_a_second_order(orders):
@@ -200,9 +183,6 @@ def test_a_command_without_an_identity_creates_an_order_each_time(orders):
     assert len(identities) == 2
     assert all(_is_uuid(identity) for identity in identities)
     assert {o.customer_id for o in stored} == {"cust-1"}
-
-
-# --- At the API boundary -------------------------------------------------
 
 
 def test_the_api_returns_the_client_identity_and_stores_the_order(orders):
@@ -245,9 +225,6 @@ def test_a_retried_api_request_does_not_create_a_second_order(orders):
     assert [o.order_id for o in _all_orders(orders)] == ["ord-twice"]
 
 
-# --- A natural key -------------------------------------------------------
-
-
 def test_the_natural_key_is_the_identity(books):
     book = books.Book(isbn="9780321125217", title="Domain-Driven Design")
     assert book.isbn == "9780321125217"
@@ -264,14 +241,11 @@ def test_the_natural_key_is_not_generated(books):
     assert exc.value.messages == {"isbn": ["is required"]}
 
 
-# --- A database sequence -------------------------------------------------
-
-
 def test_an_increment_identity_is_assigned_only_on_add(invoices):
     repo = invoices.domain.repository_for(invoices.Invoice)
 
     first = invoices.Invoice(customer_name="Ada")
-    # Identity is handed back to the database: nothing before the write.
+    # The database assigns the identity, so the invoice has none before the write.
     assert first.invoice_number is None
     repo.add(first)
     assert first.invoice_number == 1

@@ -1,5 +1,3 @@
-"""Module to test SQLite Provider specific functionality"""
-
 import pytest
 from sqlalchemy.engine.result import Result
 from sqlalchemy.orm.session import Session
@@ -14,7 +12,6 @@ from .elements import Alien, Person
 @pytest.mark.sqlite
 @pytest.mark.no_test_domain
 def test_exception_on_invalid_sqlite_provider():
-    """Test exception on invalid SQLite provider"""
     domain = Domain()
     domain.config["databases"]["default"] = {
         "provider": "sqlite",
@@ -28,8 +25,6 @@ def test_exception_on_invalid_sqlite_provider():
 
 @pytest.mark.sqlite
 class TestSqliteDatabase:
-    """Test SQLite-specific provider functionality"""
-
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Person)
@@ -37,19 +32,16 @@ class TestSqliteDatabase:
         test_domain.init(traverse=False)
 
     def test_provider_type_is_sqlite(self, test_domain):
-        """Test that provider is of correct SQLite type"""
         provider = test_domain.databases["default"]
         assert isinstance(provider, SqliteDatabase)
 
     def test_provider_get_connection_returns_active_session(self, test_domain):
-        """Test that get_connection returns active SQLAlchemy session"""
         conn = test_domain.databases["default"].get_connection()
         assert conn is not None
         assert isinstance(conn, Session)
         assert conn.is_active
 
     def test_sqlite_raw_queries_with_sql(self, test_domain):
-        """Test SQLite-specific raw SQL queries"""
         test_domain.repository_for(Person)._dao.create(
             first_name="Murdock", age=7, last_name="John"
         )
@@ -72,7 +64,6 @@ class TestSqliteDatabase:
 
         provider = test_domain.databases["default"]
 
-        # Filter by column value - SQLite specific SQL
         results = provider.raw("SELECT count(*) FROM person where last_name = 'John'")
         assert isinstance(results, Result)
         assert next(results)[0] == 2
@@ -82,7 +73,6 @@ class TestSqliteDatabase:
         )
         assert next(results)[0] == 1
 
-        # This query brings results from multiple repositories
         results = provider.raw("SELECT count(*) FROM person where age in (6,3)")
         assert next(results)[0] == 2
 

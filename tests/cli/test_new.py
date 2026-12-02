@@ -13,7 +13,6 @@ PROJECT_NAME = "foobar"
 
 
 def test_new_without_scaffold_extra_reports_actionable_error():
-    """`protean new` without copier fails with an install hint, not a traceback."""
     with module_unavailable("copier"):
         result = runner.invoke(app, ["new", PROJECT_NAME])
 
@@ -23,13 +22,6 @@ def test_new_without_scaffold_extra_reports_actionable_error():
 
 
 def test_new_aborts_before_clearing_directory_when_copier_absent():
-    """The copier import guard must run before --force clears the target dir.
-
-    The guard sits above ``clear_directory_contents``; without that ordering a
-    lean install would wipe an existing project directory and only then fail.
-    This pins the ordering: with copier absent, ``--force`` must not delete the
-    existing contents.
-    """
     with isolated_filesystem() as output_dir:
         project_dir = os.path.join(output_dir, PROJECT_NAME)
         os.makedirs(project_dir)
@@ -64,21 +56,18 @@ class TestGenerator:
                     "author_email=john@doe.com",
                 ]
 
-                # Switch to the target directory
                 os.chdir(current_dir)
 
                 result = runner.invoke(app, args)
 
                 assert result.exit_code == 0
 
-                # Output folder should be the specified target directory
                 assert len(os.listdir(project_dir)) > 0
                 assert os.path.isfile(f"{project_dir}/{PROJECT_NAME}/README.md")
                 with open(f"{project_dir}/{PROJECT_NAME}/README.md") as f:
                     assert f.readline() == "# foobar\n"
 
     def test_output_directory_is_current_directory_if_not_specified(self):
-        # Create a temporary directory
         with isolated_filesystem() as current_dir, isolated_filesystem():
             args = [
                 "new",
@@ -91,19 +80,16 @@ class TestGenerator:
                 "author_email=john@doe.com",
             ]
 
-            # Switch to the target directory
             os.chdir(current_dir)
 
             result = runner.invoke(app, args)
 
             assert result.exit_code == 0
 
-            # Output folder should be the current working directory
             assert len(os.listdir(current_dir)) > 0
             assert os.path.isfile(f"{current_dir}/{PROJECT_NAME}/README.md")
 
     def test_dry_run_project_generation(self):
-        # Create a temporary directory
         with isolated_filesystem() as project_dir:
             args = [
                 "new",
@@ -119,11 +105,9 @@ class TestGenerator:
 
             assert result.exit_code == 0
 
-            # Output folder should not exist
             assert len(os.listdir(project_dir)) == 0
 
     def test_pretend_is_no_longer_accepted(self):
-        """The dry-run flag is --dry-run; the old --pretend name is gone."""
         with isolated_filesystem() as project_dir:
             result = runner.invoke(app, ["new", "foobar", "--pretend", "--defaults"])
 
@@ -139,13 +123,10 @@ class TestGenerator:
         assert result.exception.args[0] == 'Output folder "baz" does not exist'
 
     def test_nonempty_output_folder_throws_error(self):
-        # Create a temporary directory
         with isolated_filesystem() as project_dir:
-            # Create a non-empty directory
             os.makedirs(f"{project_dir}/{PROJECT_NAME}")
             Path(f"{project_dir}/{PROJECT_NAME}/file.txt").touch()
 
-            # Specify the non-empty directory as the output folder
             args = ["new", PROJECT_NAME, "-o", project_dir]
             result = runner.invoke(app, args)
 
@@ -156,15 +137,12 @@ class TestGenerator:
             )
 
     def test_nonempty_output_folder_can_be_overwritten_explicitly(self):
-        # Create a temporary directory
         with isolated_filesystem() as project_dir:
-            # Create a non-empty directory
             os.makedirs(f"{project_dir}/{PROJECT_NAME}")
 
             temp_file = f"{project_dir}/{PROJECT_NAME}/file.txt"
             Path(temp_file).touch()
 
-            # Pass --force to generate output into the non-empty directory
             args = [
                 "new",
                 "foobar",
@@ -186,15 +164,13 @@ class TestGenerator:
             assert not os.path.exists(temp_file), "File should not exist"
 
     def test_project_generation_in_unwritable_directory(self):
-        # Create a temporary directory
         with isolated_filesystem() as project_dir:
-            # Make the directory unwritable
             os.chmod(project_dir, 0o400)
 
             args = ["new", "unwritable_project", "-o", project_dir]
             result = runner.invoke(app, args)
 
-            # Restore the permissions for cleanup
+            # Restore write access before the asserts, so cleanup runs when one fails.
             os.chmod(project_dir, 0o700)
 
             assert result.exit_code != 0
@@ -212,9 +188,9 @@ class TestGenerator:
             "project|name",
             "project?name",
             "project*name",
-            "project name",  # Including spaces as per requirement
-            "project\nname",  # Control character (newline)
-            "project\tname",  # Control character (tab)
+            "project name",
+            "project\nname",
+            "project\tname",
         ],
     )
     def test_project_generation_with_invalid_names(self, invalid_project_name):

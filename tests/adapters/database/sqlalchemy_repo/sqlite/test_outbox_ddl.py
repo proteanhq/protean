@@ -1,16 +1,8 @@
-"""SQLite coverage for Outbox column DDL.
-
-Verifies that the ``max_length`` bounds on Outbox string fields
-flow through the SQLAlchemy adapter as ``VARCHAR(N)`` columns, while the JSON
-blob fields stay unbounded.
-"""
-
 import pytest
 
 from protean.utils.outbox import Outbox
 from tests.shared import provider_adapter
 
-# Field -> expected VARCHAR length emitted by the SQLAlchemy adapter.
 EXPECTED_LENGTHS = {
     "message_id": 255,
     "stream_name": 255,
@@ -30,10 +22,11 @@ def outbox_columns(test_domain):
     test_domain.register(Outbox)
     test_domain.init(traverse=False)
     dao = test_domain.repository_for(Outbox)._dao
-    # Create the table so the autouse data-reset fixture's DELETE has a target.
+    # The autouse data-reset fixture deletes from this table, so the table has
+    # to exist.
     provider = provider_adapter(test_domain, "default")
     provider._metadata.create_all(provider._engine)
-    # Start from a clean slate when run in isolation against a persistent db.
+    # A persistent database keeps rows from an earlier run of this module.
     dao.delete_all()
     return dao.database_model_cls.__table__.columns
 
@@ -52,10 +45,9 @@ class TestOutboxColumnDDL:
     def test_blob_columns_remain_unbounded(self, outbox_columns):
         assert len(UNBOUNDED_FIELDS) > 0
         for name in UNBOUNDED_FIELDS:
-            # JSON / PickleType columns carry no length bound.
             assert getattr(outbox_columns[name].type, "length", None) is None
 
     def test_target_broker_column_is_not_null(self, outbox_columns):
-        # NOT NULL so a NULL target_broker can't bypass the (message_id,
-        # target_broker) unique index.
+        # A NULL target_broker would bypass the unique index on
+        # (message_id, target_broker).
         assert outbox_columns["target_broker"].nullable is False

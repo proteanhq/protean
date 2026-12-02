@@ -1,19 +1,15 @@
-"""No page teaches an event handler that listens on another aggregate's stream.
+"""Check that no page shows an event handler subscribed to another aggregate's stream.
 
-``check`` reports ``EVENT_HANDLER_FOREIGN_EVENT`` when an event handler handles
-an event that exactly one other aggregate owns. An event that no aggregate owns,
-or one that more than one aggregate defines, is not reported. On these pages that shape
-shows up as a handler that sets ``stream_category`` to another aggregate's
-stream. The pages this test reads (the DX pack skills named in
-``SKILLS``, the rules in the DX pack, the event handlers guide, and the docs
-pages in ``DOCS_PAGES``) teach the other shape: the handler stays with the aggregate
-that owns the event and issues a command.
+``check`` reports ``EVENT_HANDLER_FOREIGN_EVENT`` for an event handler of an
+event owned by exactly one other aggregate. It skips an event with no owning
+aggregate and an event defined by more than one aggregate. On a page, such a
+handler sets ``stream_category`` to another aggregate's stream. Each page puts
+the handler on the event's owning aggregate. That handler issues a command.
 
-A code block on these pages may still show ``stream_category`` on an event
-handler in two cases:
+A code block may still set ``stream_category`` on an event handler in two cases:
 
-- a ``$any`` handler, which reacts to every event on a stream on purpose;
-- the anti-pattern itself, when the block or the text just before it names
+- a ``$any`` handler, which reacts to every event on a stream on purpose.
+- the anti-pattern itself, when the block or the text before it names
   ``EVENT_HANDLER_FOREIGN_EVENT``.
 """
 
@@ -57,7 +53,7 @@ FENCE = re.compile(r"^([ \t]*)```[^\n]*\n(.*?)^\1```", re.MULTILINE | re.DOTALL)
 EVENT_HANDLER = re.compile(r"event_handler\((.*?)\)[ \t]*(?:#[^\n]*)?\n", re.DOTALL)
 HANDLE = re.compile(r"@handle\((.*?)\)")
 CODE = "EVENT_HANDLER_FOREIGN_EVENT"
-# How much text before a block may carry its anti-pattern label.
+# The number of characters before a block that may carry its anti-pattern label.
 LABEL_WINDOW = 400
 
 
@@ -73,12 +69,12 @@ def _pages() -> list[Path]:
 
 
 def _read(page: Path) -> str:
-    """The page's text with its ``--8<--`` includes expanded, as the docs show it."""
+    """Return the page text with its ``--8<--`` includes expanded, as the docs show it."""
     return expand_includes(page.read_text(), SNIPPET_BASES)
 
 
 def _unlabelled_foreign_handlers(text: str) -> list[int]:
-    """Line numbers of code blocks that show the foreign handler unlabelled."""
+    """Return the line numbers of code blocks that show a foreign handler with no label."""
     lines = []
     previous_end = 0
     for block in FENCE.finditer(text):
@@ -101,7 +97,6 @@ def _unlabelled_foreign_handlers(text: str) -> list[int]:
 
 
 def _wildcard_only(body: str) -> bool:
-    """Whether every ``@handle`` in a handler class is ``@handle("$any")``."""
     targets = HANDLE.findall(body)
     return bool(targets) and all(target == '"$any"' for target in targets)
 

@@ -1,8 +1,8 @@
-"""Check the Redis deduplication example on docs/guides/change-state/commands.md.
+"""Submission-level deduplication needs Redis, so these tests run in the full suite.
 
-Submission-level deduplication needs Redis, so these tests run in the FULL leg.
-The example's ``place_order_once`` sends every order with the key
-``req-abc-123``.
+Run them with ``protean test -c FULL``.
+
+The example's ``place_order_once`` sends every order with the key ``req-abc-123``.
 """
 
 import pytest

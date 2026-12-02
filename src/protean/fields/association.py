@@ -380,9 +380,12 @@ class HasOne(Association):
     identity.
 
     The parent's ``_temp_cache`` records the change as ``ADDED``, ``UPDATED`` or
-    ``DELETED``. The repository reads this record to decide what to persist. Replacing the
-    child with a different one, or removing it, also records the old child.
-    Assigning the same unchanged entity records no change.
+    ``DELETED``. The repository reads this record to decide what to persist. Replacing or
+    removing a stored child also records that child, so the save deletes it. A later
+    replacement keeps the recorded stored child.
+    Assigning a stored, unchanged child back records no change. Loading a child
+    through the parent marks it changed, so the save writes a loaded child again.
+    Assigning an unsaved child back keeps its pending ``ADDED``.
 
     Removing a child also removes the entities linked under it. The aggregate checks
     its invariants after the assignment.
@@ -417,8 +420,8 @@ class HasOne(Association):
 
         self._set_own_value(instance, value)
 
-        if cache.change == "DELETED":
-            _remove_child_associations(cache.old_value)
+        if value is None and current_value is not None:
+            _remove_child_associations(current_value)
 
         _postcheck_root(instance)
 
@@ -547,7 +550,8 @@ class HasMany(Association):
         """Remove one or more child entities from the parent.
 
         Available on the parent as ``remove_<field name>``. The parent's
-        ``_temp_cache`` records each removed child. It also removes the entities
+        ``_temp_cache`` records each removed child that was stored, and forgets an
+        added child that was never stored. It also removes the entities
         linked under each child. The aggregate checks its invariants before and after the
         change.
 
@@ -573,7 +577,20 @@ class HasMany(Association):
         removed_ids: set[Any] = set()
         for item in items:
             identity = getattr(item, entity_id_name)
-            if identity in current_value_ids and identity not in cache.removed:
+            # A child passed twice is still in ``current_value_ids`` the second
+            # time, so it would get a delete it may not need.
+            if identity in removed_ids:
+                continue
+            # A removed child needs no update, or the save would write it again.
+            cache.updated.pop(identity, None)
+            if identity in cache.added:
+                # The code deletes the child from ``cache.added``. Only a stored child
+                # needs a delete.
+                added_item = cache.added.pop(identity)
+                if added_item.state_.is_persisted:
+                    cache.removed[identity] = added_item
+                removed_ids.add(identity)
+            elif identity in current_value_ids and identity not in cache.removed:
                 cache.removed[identity] = item
                 removed_ids.add(identity)
 
@@ -724,30 +741,54 @@ def _identity_or_none(entity: Any) -> Any:
 def _link_has_one_child(field: HasOne, instance: Any, value: Any) -> None:
     id_value = getattr(instance, _id_field_name(instance))
     linked_attribute = field._linked_attribute(instance.__class__)
-    if hasattr(value, linked_attribute):
+    # Each write marks a stored child changed, so a write of an equal value would make
+    # the save store an unchanged child again.
+    if (
+        hasattr(value, linked_attribute)
+        and getattr(value, linked_attribute) != id_value
+    ):
         setattr(value, linked_attribute, id_value)  # Replaces any link on purpose.
 
-    # The link from the child to the parent object is temporary.
-    setattr(value, field._linked_reference(type(instance)), instance)
+    # The link from the child to the parent object is temporary. It changes nothing
+    # the save stores, so a stored child that was unchanged stays unchanged.
+    linked_reference = field._linked_reference(type(instance))
+    if value.__dict__.get(linked_reference) is not instance:
+        unchanged = value.state_.is_persisted and not value.state_.is_changed
+        setattr(value, linked_reference, instance)
+        if unchanged:
+            value.state_.mark_retrieved()
+
+
+def _stored_old_child(cache: HasOneChanges, current_value: Any) -> Any:
+    # ``old_value`` holds only a stored child, because the save deletes it. A child
+    # that was never stored has no record to delete.
+    if cache.old_value is not None:
+        return cache.old_value
+    if current_value is not None and current_value.state_.is_persisted:
+        return current_value
+    return None
 
 
 def _record_has_one_change(
     cache: HasOneChanges, current_value: Any, value: Any
 ) -> None:
-    current_value_id = _identity_or_none(current_value)
+    stored_old = _stored_old_child(cache, current_value)
     value_id = _identity_or_none(value)
-    if current_value is None:
+    if value is None:
+        cache.change = "DELETED" if stored_old is not None else None
+        cache.old_value = stored_old
+    elif stored_old is not None and _identity_or_none(stored_old) == value_id:
+        # The stored child is assigned back, so it stays stored.
+        cache.change = "UPDATED" if value.state_.is_changed else None
+        cache.old_value = None
+    elif stored_old is not None:
+        cache.change = "UPDATED"
+        cache.old_value = stored_old
+    elif value is not current_value:
+        # A child that was never stored and is assigned back skips this branch. It
+        # keeps its pending change, or the save would drop it. The check compares
+        # objects, because an auto-increment identity is None until the save.
         cache.change = "ADDED"
-    elif value is None:
-        cache.change = "DELETED"
-        cache.old_value = current_value
-    elif current_value_id != value_id:
-        cache.change = "UPDATED"
-        cache.old_value = current_value
-    elif current_value_id == value_id and value.state_.is_changed:
-        cache.change = "UPDATED"
-    else:
-        cache.change = None
 
 
 def _link_has_many_child(

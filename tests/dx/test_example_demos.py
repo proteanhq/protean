@@ -1,20 +1,18 @@
 """Run the ``__main__`` demo block of every DX-pack skill example.
 
-``tests/dx/test_examples.py`` runs each asset's definitions under a private
-``run_name``, so it skips the ``if __name__ == "__main__"`` demo block. This
-harness runs each demo block as the reader would with ``python <asset>``: as
-module ``__main__``, in one child interpreter, with ``uvicorn.run`` replaced by
-a recorder. A demo that ends by serving its FastAPI app then returns instead of
-blocking, and the harness checks that it handed a FastAPI app to uvicorn.
+``tests/dx/test_examples.py`` runs each asset under a private ``run_name`` and
+skips the demo block. This harness runs each demo block as ``python <asset>``
+does: as module ``__main__``, in one child interpreter, with ``uvicorn.run``
+replaced by a recorder. With the recorder in place, ``uvicorn.run`` returns at
+once in a demo that serves its FastAPI app.
 
-Most demos show a rejection inside ``try``/``except`` and print only in the
-handler, so a demo whose expected error stopped coming would still finish. The
-runner adds a marker to each handler and to each ``else`` of the ``try``
-statements in the demo block, and the test requires every such ``try`` to
-raise on each pass. A ``try`` whose handler prints ``Unexpected error`` shows
-an accepted value instead, so it must never raise. The child writes its report
-to a file, as the example runner does, so the framework's start-up logging
-cannot corrupt it.
+Most demos print a rejection only in an ``except`` handler. Such a demo still
+finishes when its expected error no longer occurs. The runner marks each
+handler and each ``else`` of the demo block's ``try`` statements. Each such
+``try`` has to raise on each pass. A ``try`` whose handler prints
+``Unexpected error`` shows an accepted value. That ``try`` must never raise.
+The child writes its report to a file, as the example runner does. The
+framework's start-up logging then cannot corrupt the report.
 """
 
 from __future__ import annotations
@@ -43,7 +41,6 @@ DEMO_GUARD = 'if __name__ == "__main__":'
 
 
 def _demo_block(path: Path) -> str | None:
-    """The source from the asset's ``__main__`` guard to the end, or ``None``."""
     source = path.read_text(encoding="utf-8")
     start = source.find(f"\n{DEMO_GUARD}\n")
     return None if start == -1 else source[start:]
@@ -61,7 +58,7 @@ def _discover_demos() -> dict[str, bool]:
 
 DEMOS = _discover_demos()
 
-# The recorder's entry for a demo that serves its app.
+# The recorder writes this entry for a demo that serves its app.
 SERVED_BY_UVICORN = [
     {"is_fastapi": True, "options": {"host": "127.0.0.1", "port": 8000}}
 ]
@@ -174,8 +171,8 @@ def test_demo_discovery_finds_plain_and_serving_demos():
 
 
 def test_every_asset_with_a_main_guard_is_discovered():
-    # A guard line spelled differently (a trailing comment, say) would drop its
-    # demo from the run without a failure.
+    # Discovery misses a guard line with other spelling, such as a trailing
+    # comment. This test catches the demo that discovery dropped.
     guarded = sorted(
         str(path.relative_to(SKILLS_ROOT))
         for path in SKILLS_ROOT.glob("*/assets/*.py")

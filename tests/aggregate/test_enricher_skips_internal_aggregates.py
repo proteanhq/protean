@@ -1,9 +1,9 @@
 """Aggregate enrichers run only on aggregates the user registered.
 
 The framework stores its own rows (outbox rows, processed-message markers)
-through aggregates too. An audit enricher
-that sets a field such as ``updated_by`` must not see those rows, or the save
-fails because they have no such field.
+through aggregates too. An audit enricher that sets a field such as
+``updated_by`` must not see those rows, or the save fails because they have no
+such field.
 """
 
 import pytest

@@ -1,12 +1,3 @@
-"""Init-time and runtime raises in ``domain/__init__.py`` and ``domain/config.py``
-carry a registered diagnostic code, a fix, and a location.
-
-Each code gets a positive test (it fires at the raise site, with the right code
-and a location) and a negative test (the valid path does not raise it). The
-positive tests together exercise every one of the raise sites the codes were
-attached to.
-"""
-
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -30,6 +21,13 @@ from protean.utils import DomainObjects
 pytestmark = pytest.mark.no_test_domain
 
 
+# The init-time and runtime raises in ``domain/__init__.py`` and
+# ``domain/config.py`` carry a registered diagnostic code, a fix and a location.
+# A positive test checks a code at its raise site. A negative test checks the
+# valid path. The positive tests together cover every raise site that carries a
+# code.
+
+
 class Book(BaseAggregate):
     id = Identifier(identifier=True)
     title = String()
@@ -40,7 +38,7 @@ class Summary(BaseProjection):
 
 
 class Ghost(BaseAggregate):
-    """A registered-nowhere aggregate, for the not-registered accessor paths."""
+    """An aggregate that no domain registers."""
 
     id = Identifier(identifier=True)
 
@@ -61,9 +59,6 @@ def domain() -> Domain:
     return d
 
 
-# ---------------------------------------------------------------------------
-# CONFIG_UNRESOLVED_ENV_VAR
-# ---------------------------------------------------------------------------
 class TestConfigUnresolvedEnvVar:
     def test_it_fires_for_an_unset_variable(self):
         with pytest.raises(ConfigurationError) as exc:
@@ -77,9 +72,6 @@ class TestConfigUnresolvedEnvVar:
         assert Config2._replace_env_var("${PROTEAN_TEST_UNSET|fallback}") == "fallback"
 
 
-# ---------------------------------------------------------------------------
-# CONFIG_AMBIGUOUS_ELEMENT_NAME / CONFIG_ELEMENT_NOT_REGISTERED
-# ---------------------------------------------------------------------------
 class TestConfigElementLookup:
     def _dup_domain(self) -> Domain:
         d = Domain(name="Dups")
@@ -142,9 +134,6 @@ class TestConfigElementLookup:
         assert exc.value.location == "Domain._get_element_by_fully_qualified_name"
 
 
-# ---------------------------------------------------------------------------
-# CONFIG_EVENT_STORE_NOT_INITIALIZED
-# ---------------------------------------------------------------------------
 class TestConfigEventStoreNotInitialized:
     def test_before_init_it_fires(self):
         d = Domain(name="Uninit")
@@ -161,9 +150,6 @@ class TestConfigEventStoreNotInitialized:
         assert event_store is domain.event_store
 
 
-# ---------------------------------------------------------------------------
-# USAGE_UNKNOWN_ELEMENT_TYPE
-# ---------------------------------------------------------------------------
 class TestUsageUnknownElementType:
     def test_an_unknown_type_fires(self, domain):
         with pytest.raises(IncorrectUsageError) as exc:
@@ -176,9 +162,6 @@ class TestUsageUnknownElementType:
         assert domain.factory_for(DomainObjects.AGGREGATE) is not None
 
 
-# ---------------------------------------------------------------------------
-# USAGE_DUPLICATE_DATABASE_MODEL
-# ---------------------------------------------------------------------------
 class TestUsageDuplicateDatabaseModel:
     def test_a_second_model_for_the_same_target_fires(self):
         d = Domain(name="Models")
@@ -204,13 +187,10 @@ class TestUsageDuplicateDatabaseModel:
         class BookModelC(BaseDatabaseModel):
             pass
 
-        d.register(BookModelC, part_of=Book)  # no raise
+        d.register(BookModelC, part_of=Book)
         d.init(traverse=False)
 
 
-# ---------------------------------------------------------------------------
-# USAGE_ENRICHER_NOT_CALLABLE
-# ---------------------------------------------------------------------------
 class TestUsageEnricherNotCallable:
     @pytest.mark.parametrize(
         "method,location",
@@ -228,12 +208,9 @@ class TestUsageEnricherNotCallable:
         assert exc.value.location == location
 
     def test_a_callable_enricher_registers(self, domain):
-        domain.register_event_enricher(lambda *a, **k: None)  # no raise
+        domain.register_event_enricher(lambda *a, **k: None)
 
 
-# ---------------------------------------------------------------------------
-# USAGE_ELEMENT_NOT_REGISTERED
-# ---------------------------------------------------------------------------
 class TestUsageElementNotRegistered:
     @pytest.mark.parametrize(
         "accessor,location",
@@ -272,9 +249,6 @@ class TestUsageElementNotRegistered:
             assert domain.repository_for(Book) is not None
 
 
-# ---------------------------------------------------------------------------
-# USAGE_NOT_A_PROJECTION
-# ---------------------------------------------------------------------------
 class TestUsageNotAProjection:
     @pytest.mark.parametrize(
         "accessor,location",
@@ -296,9 +270,6 @@ class TestUsageNotAProjection:
             assert domain.view_for(Summary) is not None
 
 
-# ---------------------------------------------------------------------------
-# USAGE_CACHE_BACKED_NO_REPOSITORY
-# ---------------------------------------------------------------------------
 class TestUsageCacheBackedNoRepository:
     def test_a_cache_backed_projection_fires(self, domain):
         with domain.domain_context():
@@ -313,9 +284,6 @@ class TestUsageCacheBackedNoRepository:
             assert domain.repository_for(Summary) is not None
 
 
-# ---------------------------------------------------------------------------
-# UNSUPPORTED_ELEMENT_CLASS
-# ---------------------------------------------------------------------------
 class TestUnsupportedElementClass:
     def test_a_plain_class_fires(self):
         d = Domain(name="Register")
@@ -331,4 +299,4 @@ class TestUnsupportedElementClass:
 
     def test_a_valid_element_registers(self):
         d = Domain(name="Register")
-        d.register(Book)  # no raise
+        d.register(Book)

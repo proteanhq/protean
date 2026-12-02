@@ -1,7 +1,8 @@
-"""PostgreSQL coverage for ``SADAO.claim``, the ``FOR UPDATE SKIP LOCKED``
-single-statement claim that ``DAO.claim`` runs because the PostgreSQL provider
-declares ``NATIVE_CLAIM``. The claim contract itself is covered by the generic
-claim tests."""
+"""``SADAO.claim`` claims rows in one ``FOR UPDATE SKIP LOCKED`` statement.
+
+``DAO.claim`` runs it because the PostgreSQL provider declares ``NATIVE_CLAIM``.
+The generic claim tests cover the claim contract.
+"""
 
 import threading
 
@@ -24,20 +25,20 @@ class ClaimJob(BaseAggregate):
 
 @pytest.fixture
 def claim_domain(test_domain):
-    # Its own table name: this module leaves the table in place, and its uuid
-    # identity would otherwise be reused by the generic claim tests, which map
-    # a string identity onto their own table.
+    # This module leaves its table in place. Under the default name, the generic
+    # claim tests would reuse the table and its uuid identity for their string
+    # identity.
     test_domain.register(ClaimJob, schema_name="pg_claim_job")
     test_domain.init(traverse=False)
-    # Accessing the DAO registers ClaimJob's table in the provider metadata,
-    # which must happen before create_all(). create_all is idempotent; the
-    # autouse data-reset fixture clears rows between tests, so the table is left
-    # in place (dropping it here would race that reset's DELETE).
+    # Reading the DAO registers ClaimJob's table in the provider metadata, which
+    # has to happen before create_all(). create_all() is idempotent. The autouse
+    # data-reset fixture clears rows between tests, so the table stays in place.
+    # Dropping it here would race the DELETE of that reset.
     dao = test_domain.repository_for(ClaimJob)._dao
     provider = provider_adapter(test_domain, "default")
     provider._metadata.create_all(provider._engine)
-    # Start each test from a clean slate — rows persist across tests in this
-    # module (the table is shared and not dropped between tests).
+    # Rows persist across tests in this module, because the tests share the table
+    # and never drop it.
     dao.delete_all()
     yield test_domain
 
@@ -68,8 +69,6 @@ def _seed(domain, count, status="ready"):
 @pytest.mark.postgresql
 class TestPostgresClaim:
     def test_claim_is_one_update_returning_statement(self, claim_domain):
-        """PostgreSQL declares ``NATIVE_CLAIM``, so a claim is a single
-        ``UPDATE ... RETURNING`` round trip."""
         _seed(claim_domain, 4)
         dao = claim_domain.repository_for(ClaimJob)._dao
         engine = provider_adapter(claim_domain, "default")._engine
@@ -89,8 +88,6 @@ class TestPostgresClaim:
     def test_held_back_claim_is_one_update_returning_statement(
         self, keyed_claim_domain
     ):
-        """With ``hold_back``, the claim is still one statement: the held key's
-        rows are left out inside it, with no page reads before it."""
         repo = keyed_claim_domain.repository_for(KeyedClaimJob)
         repo.add(KeyedClaimJob(key="k1", seq=0, status="failed"))
         repo.add(KeyedClaimJob(key="k1", seq=1))
@@ -118,12 +115,10 @@ class TestPostgresClaim:
         assert "RETURNING" in statements[0]
 
     def test_skip_locked_prevents_double_claim_under_contention(self, claim_domain):
-        """Two workers drain the pool concurrently; ``SKIP LOCKED`` ensures
-        each row is claimed exactly once with no blocking."""
         total = 20
         _seed(claim_domain, total)
 
-        n_workers = 2  # postgres test pool is small (pool_size=1, overflow=2)
+        n_workers = 2  # The PostgreSQL test pool is small: pool_size=1, overflow=2.
         start = threading.Barrier(n_workers, timeout=15)
         results: dict[int, list] = {i: [] for i in range(n_workers)}
 

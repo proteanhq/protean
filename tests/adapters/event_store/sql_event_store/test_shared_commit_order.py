@@ -1,8 +1,8 @@
-"""A Unit of Work commits a shared store's ``default`` session before the
-session of another provider, even when the other provider enlisted first.
+"""A Unit of Work commits a shared store's session before another provider's.
 
-A crash between the two commits then leaves events with no aggregate row,
-which reconciliation recovers, and never an aggregate row with no events.
+The order holds when the other provider enlisted first. A crash between the
+two commits can then leave events with no aggregate row. Reconciliation
+recovers those events. The crash never leaves an aggregate row with no events.
 """
 
 from collections.abc import Callable
@@ -74,8 +74,10 @@ def commits(monkeypatch) -> Callable[[str | None], list[str]]:
 
 
 def save_invoice_then_account() -> str:
-    """Save an invoice on ``secondary``, then an event-sourced account on
-    the shared store, in one Unit of Work. Returns the invoice's id."""
+    """Save an invoice, then an event-sourced account, in one Unit of Work.
+
+    The invoice goes to ``secondary`` and the account to the shared store.
+    """
     with UnitOfWork():
         invoice = Invoice(number="1")
         current_domain.repository_for(Invoice).add(invoice)

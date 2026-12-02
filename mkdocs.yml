@@ -593,6 +593,7 @@ nav:
       - "Publishing to External Brokers": patterns/publishing-events-to-external-brokers.md
     - Operations:
       - "Migrations on Priority Lanes": patterns/running-data-migrations-with-priority-lanes.md
+      - patterns/moving-between-event-stores.md
       - "Classifying Async Errors": patterns/classify-async-processing-errors.md
       - patterns/expiring-stale-commands.md
       - "Concurrent Event Processing": patterns/designing-for-concurrent-event-processing.md

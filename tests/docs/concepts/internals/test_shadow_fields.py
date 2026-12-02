@@ -1,5 +1,3 @@
-"""Run the examples on ``docs/concepts/internals/shadow-fields.md``."""
-
 import pytest
 
 from protean.exceptions import ValidationError
@@ -62,7 +60,7 @@ def test_referenced_as_renames_the_shadow_fields():
             street="1 Dock", city="Oslo"
         )
 
-        # The default names are gone, so passing them is an error
+        # The default names are gone, so passing them is an error.
         with pytest.raises(ValidationError) as exc:
             example.Supplier(name="Acme", billing_address_street="1 Dock")
         assert exc.value.messages == {
@@ -93,7 +91,6 @@ def test_shadow_fields_are_not_pydantic_fields():
             "zip_code": "10001",
         }
 
-        # Direct access still reads them
         assert customer.billing_address_street == "123 Main"
 
 
@@ -148,7 +145,7 @@ def test_writing_a_shadow_field_marks_the_entity_changed():
 
 
 def test_page_walkthrough_ends_with_the_direct_write():
-    # The lifecycle sections run in page order on one customer
+    # The lifecycle sections run in page order on one customer.
     example = load_example("concepts/internals/shadow-fields/001.py")
 
     assert example.customer.billing_address_street == "789 Pine"

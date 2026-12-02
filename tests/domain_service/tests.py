@@ -96,8 +96,7 @@ def test_that_domain_service_is_associated_with_aggregates(test_domain):
 
 
 def test_call_to_wrap_methods_with_invariant_calls(test_domain):
-    # Mock the `wrap_call_method_with_invariants` method
-    #   Ensure it returns a domain service element
+    # The mock returns a domain service, so registration can continue.
     with mock.patch.object(
         domain_service,
         "wrap_methods_with_invariant_calls",

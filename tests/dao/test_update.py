@@ -38,8 +38,6 @@ class TestDAOUpdateFunctionality:
     def test_that_updating_a_deleted_aggregate_raises_object_not_found_error(
         self, test_domain
     ):
-        """Try to update a non-existing entry"""
-
         person = test_domain.repository_for(Person)._dao.create(
             id=11344234, first_name="Johnny", last_name="John"
         )
@@ -50,15 +48,15 @@ class TestDAOUpdateFunctionality:
     def test_that_updating_an_unpersisted_entity_raises_object_not_found_error(
         self, test_domain
     ):
-        """update() targets an existing record; a never-persisted entity must
-        raise rather than silently create one (which delegating to save() would
-        otherwise do via its create branch)."""
+        """``update()`` must not delegate to ``save()`` for a never-persisted entity.
+
+        ``save()`` would create the record silently through its create branch.
+        """
         fresh = Person(id=999, first_name="Never", last_name="Saved")
         with pytest.raises(ObjectNotFoundError):
             test_domain.repository_for(Person)._dao.update(fresh, age=10)
 
     def test_updating_record_with_dictionary_args(self, test_domain):
-        """Update an existing entity in the repository"""
         person = test_domain.repository_for(Person)._dao.create(
             id=2, first_name="Johnny", last_name="John", age=2
         )
@@ -69,7 +67,6 @@ class TestDAOUpdateFunctionality:
         assert u_person.age == 10
 
     def test_updating_record_with_kwargs(self, test_domain):
-        """Update an existing entity in the repository"""
         person = test_domain.repository_for(Person)._dao.create(
             id=2, first_name="Johnny", last_name="John", age=2
         )
@@ -80,7 +77,6 @@ class TestDAOUpdateFunctionality:
         assert u_person.age == 10
 
     def test_updating_record_with_both_dictionary_args_and_kwargs(self, test_domain):
-        """Update an existing entity in the repository"""
         person = test_domain.repository_for(Person)._dao.create(
             id=2, first_name="Johnny", last_name="John", age=2
         )
@@ -94,7 +90,6 @@ class TestDAOUpdateFunctionality:
         assert u_person.first_name == "Stephen"
 
     def test_updating_record_through_filter(self, test_domain):
-        """Test that update by query updates only correct records"""
         test_domain.repository_for(Person)._dao.create(
             id=1, first_name="Athos", last_name="Musketeer", age=2
         )
@@ -108,14 +103,12 @@ class TestDAOUpdateFunctionality:
             id=4, first_name="dArtagnan", last_name="Musketeer", age=5
         )
 
-        # Perform update
         updated_count = (
             test_domain.repository_for(Person)
             ._dao.query.filter(age__gt=3)
             .update(last_name="Fraud")
         )
 
-        # Query and check if only the relevant records have been updated
         assert updated_count == 2
 
         u_person1 = test_domain.repository_for(Person)._dao.get(1)
@@ -128,7 +121,6 @@ class TestDAOUpdateFunctionality:
         assert u_person4.last_name == "Fraud"
 
     def test_updating_multiple_records_through_filter_with_arg_value(self, test_domain):
-        """Try updating all records satisfying filter in one step, passing a dict"""
         test_domain.repository_for(Person)._dao.create(
             id=1, first_name="Athos", last_name="Musketeer", age=2
         )
@@ -142,12 +134,10 @@ class TestDAOUpdateFunctionality:
             id=4, first_name="dArtagnan", last_name="Musketeer", age=5
         )
 
-        # Perform update
         updated_count = test_domain.repository_for(Person)._dao.update_all(
             Q(age__gt=3), {"last_name": "Fraud"}
         )
 
-        # Query and check if only the relevant records have been updated
         assert updated_count == 2
 
         u_person1 = test_domain.repository_for(Person)._dao.get(1)
@@ -161,11 +151,6 @@ class TestDAOUpdateFunctionality:
 
 
 class TestUpdateDeprecationWarning:
-    """`DAO.update()` and `QuerySet.update()` are the patch-and-persist path,
-    deprecated in 0.18.0 and removed in 0.20.0. Each must warn, name the
-    replacement and the removal version, and a bulk `QuerySet.update()` must
-    warn exactly once for the whole call, not once per matched row."""
-
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Person)
@@ -181,7 +166,6 @@ class TestUpdateDeprecationWarning:
         assert len(record) == 1
         message = str(record[0].message)
         assert "repository.add()" in message
-        # Behaviour is unchanged: the patch is applied and persisted.
         assert dao.get(1).age == 10
 
     def test_queryset_update_warns_naming_removal_and_replacement(self, test_domain):
@@ -197,8 +181,7 @@ class TestUpdateDeprecationWarning:
         assert dao.get(1).age == 10
 
     def test_bulk_queryset_update_warns_exactly_once(self, test_domain):
-        """A bulk update over several matched rows drives the silent internal
-        path per row, so the whole call emits exactly one warning, not N+1."""
+        """The bulk call updates each row through an internal path with no warning."""
         dao = test_domain.repository_for(Person)._dao
         for i in range(1, 4):
             dao.create(id=i, first_name=f"P{i}", last_name="Musketeer", age=i)

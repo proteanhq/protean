@@ -1,10 +1,4 @@
-"""Tests for CommandProcessor — the extracted command processing logic.
-
-These tests exercise the CommandProcessor through the Domain's delegation
-methods (``domain.process()``, ``domain.command_handler_for()``, and
-``domain._enrich_command()``) to verify that the extraction preserves
-correct behavior.
-"""
+"""These tests reach ``CommandProcessor`` through the ``Domain`` methods that delegate to it."""
 
 from uuid import uuid4
 
@@ -16,8 +10,6 @@ from protean.core.command_handler import BaseCommandHandler
 from protean.exceptions import ConfigurationError
 from protean.fields import Identifier, String
 from protean.utils.mixins import handle
-
-# ─── Shared domain elements ─────────────────────────────────────────────
 
 
 class Account(BaseAggregate):
@@ -49,13 +41,7 @@ def register_elements(test_domain):
     test_domain.init(traverse=False)
 
 
-# ─── Enrich ──────────────────────────────────────────────────────────────
-
-
 class TestEnrich:
-    """Verify that _enrich_command delegates to CommandProcessor.enrich
-    and populates metadata correctly."""
-
     def test_enriched_command_has_stream(self, test_domain):
         identifier = str(uuid4())
         cmd = OpenAccount(account_id=identifier, name="Acme")
@@ -97,12 +83,7 @@ class TestEnrich:
         assert enriched._metadata.domain.correlation_id == custom_id
 
 
-# ─── Process ─────────────────────────────────────────────────────────────
-
-
 class TestProcess:
-    """Verify that domain.process() delegates to CommandProcessor.process."""
-
     def test_sync_processing_returns_handler_result(self, test_domain):
         identifier = str(uuid4())
         result = test_domain.process(
@@ -113,8 +94,7 @@ class TestProcess:
         assert result == {"opened": identifier}
 
     def test_unregistered_command_raises_error(self, test_domain):
-        """Processing a command not registered with the domain raises
-        ConfigurationError at instantiation time."""
+        """Instantiating the unregistered command raises the ``ConfigurationError``."""
 
         class UnknownCommand(BaseCommand):
             foo: String()
@@ -123,13 +103,7 @@ class TestProcess:
             test_domain.process(UnknownCommand(foo="bar"))
 
 
-# ─── Handler For ─────────────────────────────────────────────────────────
-
-
 class TestHandlerFor:
-    """Verify that domain.command_handler_for() delegates to
-    CommandProcessor.handler_for."""
-
     def test_returns_correct_handler_class(self, test_domain):
         cmd = OpenAccount(account_id=str(uuid4()), name="Acme")
         handler = test_domain.command_handler_for(cmd)

@@ -1,15 +1,16 @@
-"""Concurrency regression for optimistic-concurrency lost updates.
+"""Two transactions that load the same aggregate version cannot both write it.
 
-The bug: the aggregate version check was a non-atomic read-compare-write, so two
-transactions could both read the same version and both write — silently losing an
-update with no ``ExpectedVersionError``. The fix maps a SQLAlchemy
-``version_id_col`` so the update flush is guarded by ``WHERE _version = :loaded``
-and a stale write raises ``StaleDataError`` (surfaced as ``ExpectedVersionError``).
+A non-atomic read-compare-write of the version lets both transactions write, and
+one update is lost with no ``ExpectedVersionError``. A SQLAlchemy
+``version_id_col`` guards the update flush with ``WHERE _version = :loaded``, and
+a stale write raises ``StaleDataError``, which surfaces as
+``ExpectedVersionError``.
 
-This needs a real PostgreSQL backend (the in-memory adapter uses a process-wide
-lock that masks the race) and one live connection per worker thread, so the test
-runs against its own domain with a pool sized for the concurrency rather than the
-shared ``pool_size = 1`` fixture.
+The in-memory adapter holds a process-wide lock, so no two of its writes run at
+the same time. The tests therefore need a real PostgreSQL server. They also need
+one live connection per worker thread. The shared fixture sets ``pool_size = 1``,
+so the tests build their
+own domain with a pool sized for the workers.
 """
 
 import threading
@@ -25,8 +26,6 @@ from protean.exceptions import ExpectedVersionError
 from protean.fields import HasMany, Integer, Reference, String
 from tests.shared import POSTGRES_PORT, provider_adapter
 
-# This module builds its own Domain (``concurrency_domain``), so skip the autouse
-# ``test_domain`` fixture per the repo convention.
 pytestmark = pytest.mark.no_test_domain
 
 _WORKERS = 8
@@ -52,7 +51,6 @@ class OCCLine(BaseEntity):
 
 @pytest.fixture
 def concurrency_domain():
-    """A postgres domain with one connection per worker thread (plus headroom)."""
     domain = Domain(
         name="OCC concurrency",
         config={
@@ -75,8 +73,8 @@ def concurrency_domain():
     domain.init(traverse=False)
 
     provider = provider_adapter(domain, "default")
-    # Touch each DAO so the SQLAlchemy models + their tables are materialized
-    # into the provider metadata before create_all.
+    # Reading each DAO registers its table in the provider metadata, which has to
+    # happen before create_all().
     domain.repository_for(OCCCounter)._dao
     domain.repository_for(OCCOrder)._dao
     domain.repository_for(OCCLine)._dao
@@ -90,7 +88,6 @@ def concurrency_domain():
 
 
 def _seed_occ_order(domain):
-    """Persist an OCCOrder with a single line at version 0; return its id."""
     with UnitOfWork():
         seed = OCCOrder(label="seed")
         seed.add_lines(OCCLine(sku="A", quantity=0))
@@ -102,14 +99,13 @@ def _seed_occ_order(domain):
 def test_concurrent_updates_do_not_silently_lose_writes(concurrency_domain):
     domain = concurrency_domain
 
-    # Seed a single aggregate at version 0.
     with UnitOfWork():
         seed = OCCCounter(value=0)
         domain.repository_for(OCCCounter).add(seed)
     counter_id = seed.id
 
-    # Every worker loads version 0 before any of them commits — this is what
-    # makes the writes genuinely concurrent rather than sequential.
+    # Every worker loads version 0 before any worker commits. The writes are
+    # then concurrent.
     load_barrier = threading.Barrier(_WORKERS, timeout=20)
     results: list[str] = []
     results_lock = threading.Lock()
@@ -127,7 +123,7 @@ def test_concurrent_updates_do_not_silently_lose_writes(concurrency_domain):
             outcome = "success"
         except ExpectedVersionError:
             outcome = "conflict"
-        except Exception as exc:  # reported via the assertion below
+        except Exception as exc:  # The assertions below report it.
             outcome = f"error:{type(exc).__name__}"
         with results_lock:
             results.append(outcome)
@@ -141,23 +137,22 @@ def test_concurrent_updates_do_not_silently_lose_writes(concurrency_domain):
     success = results.count("success")
     conflict = results.count("conflict")
 
-    # Every worker reported an outcome (no thread was abandoned by the join
-    # timeout), and none failed for an unexpected reason (deadlock, crash).
+    # A missing outcome means the join timed out on a thread. Any outcome other
+    # than success or conflict means a deadlock or a crash.
     assert len(results) == _WORKERS, results
     assert all(o in ("success", "conflict") for o in results), results
-    # The barrier forced a real race, so at least one writer must have lost it.
+    # The barrier forces a real race, so at least one writer loses it.
     assert conflict >= 1, results
 
     with UnitOfWork():
         final = domain.repository_for(OCCCounter).get(counter_id)
 
-    # The invariant that the bug violated: every reported success advanced the
-    # version exactly once, so the number of successes equals the final stored
-    # version. A silent lost update reports more successes than versions.
+    # Each success advances the version exactly once, so the successes equal the
+    # final stored version. When an update is lost with no error, the workers
+    # report more successes than versions.
     assert success == final._version, (
         f"lost update: {success} successes but version is {final._version}"
     )
-    # Under the atomic guard exactly one writer wins the race for version 0.
     assert success == 1
     assert conflict == _WORKERS - 1
     assert final.value in range(1, _WORKERS + 1)
@@ -165,10 +160,6 @@ def test_concurrent_updates_do_not_silently_lose_writes(concurrency_domain):
 
 @pytest.mark.postgresql
 def test_flush_time_version_conflict_raises_expected_version_error(concurrency_domain):
-    """A version bump committed out-of-band after the add but before the UoW
-    commit makes the flush's version_id_col guard match zero rows; the resulting
-    StaleDataError surfaces as ExpectedVersionError (a deterministic, single-
-    threaded exercise of the flush-time guard and its translation)."""
     domain = concurrency_domain
 
     with UnitOfWork():
@@ -183,8 +174,8 @@ def test_flush_time_version_conflict_raises_expected_version_error(concurrency_d
             counter.value = 5
             repo.add(counter)
 
-            # Advance the row's version through an independent connection, after
-            # the in-UoW read+add but before the deferred flush at commit.
+            # An independent connection advances the row's version after the read
+            # and the add in the UoW, and before the deferred flush at commit.
             provider = provider_adapter(domain, "default")
             with provider._engine.connect() as conn:
                 conn.execute(
@@ -194,22 +185,24 @@ def test_flush_time_version_conflict_raises_expected_version_error(concurrency_d
                     {"id": counter_id},
                 )
                 conn.commit()
-            # Exiting the UoW commits -> flush -> StaleDataError -> translated.
+            # The UoW commits when the with block ends. The flush then raises
+            # StaleDataError, which surfaces as ExpectedVersionError.
 
 
 @pytest.mark.postgresql
 def test_concurrent_child_only_updates_do_not_silently_lose_writes(concurrency_domain):
-    """The aggregate root is the concurrency boundary: when every worker changes
-    only a *child* field (no root-field change, no event), the root's version
-    must still guard the write. Without the child->root propagation the root is
-    never re-saved, so all writers "win" and updates are silently lost."""
+    """The root version guards a write that changes only a child field and raises no event.
+
+    Without the propagation from child to root, Protean never saves the root again.
+    Every writer then wins, and updates are lost with no error.
+    """
     domain = concurrency_domain
 
     order_id = _seed_occ_order(domain)
 
     # Every worker loads version 0 before any of them commits. Each worker
-    # writes its own distinct child value (worker_no + 1) so the surviving value
-    # identifies which writer actually won.
+    # writes its own child value. The test reads the winning writer from the
+    # surviving value.
     load_barrier = threading.Barrier(_WORKERS, timeout=20)
     results: list[tuple[int, str]] = []
     results_lock = threading.Lock()
@@ -220,14 +213,13 @@ def test_concurrent_child_only_updates_do_not_silently_lose_writes(concurrency_d
             with domain.domain_context(), UnitOfWork():
                 repo = domain.repository_for(OCCOrder)
                 order = repo.get(order_id)
-                # Mutate ONLY the child line's field — the root is untouched.
                 order.lines[0].quantity = worker_no + 1
                 load_barrier.wait()
                 repo.add(order)
             outcome = "success"
         except ExpectedVersionError:
             outcome = "conflict"
-        except Exception as exc:  # reported via the assertion below
+        except Exception as exc:  # The assertions below report it.
             outcome = f"error:{type(exc).__name__}"
         with results_lock:
             results.append((worker_no, outcome))
@@ -247,30 +239,30 @@ def test_concurrent_child_only_updates_do_not_silently_lose_writes(concurrency_d
     with UnitOfWork():
         final = domain.repository_for(OCCOrder).get(order_id)
 
-    # The invariant the bug violated: a child-only change advances the root
-    # version, so exactly one writer wins the race for version 0 and the rest
-    # conflict. A silent lost update would report more successes than the final
-    # version.
+    # A child-only change advances the root version, so exactly one writer wins
+    # the race for version 0 and the rest conflict. When an update is lost with no
+    # error, the workers would report more successes than the final version.
     assert len(winners) == final._version, (
         f"lost update: {len(winners)} successes but version is {final._version}"
     )
     assert len(winners) == 1
     assert conflict == _WORKERS - 1
-    # The surviving child value belongs to the single winning writer — not just
-    # any writer (which would also catch a version bumped without the write).
+    # The surviving child value belongs to the single winning writer. This check
+    # also catches a version bumped without the write.
     assert final.lines[0].quantity == winners[0] + 1
 
 
 @pytest.mark.postgresql
 def test_child_only_flush_conflict_raises_expected_version_error(concurrency_domain):
-    """Deterministic, single-threaded exercise of the child-only flush guard.
+    """A child-only change flushes the root UPDATE at ``repo.add``.
 
-    A child-only change re-saves the root, and because the aggregate has child
-    rows to order, the root UPDATE is forced out at ``repo.add`` time via
-    ``flush`` (not at UoW commit). A version bump committed out-of-band between
-    the read and that flush makes the version_id_col predicate match zero rows;
-    the resulting StaleDataError must surface as ExpectedVersionError from the
-    forced flush, just as the commit path translates it."""
+    The aggregate has child rows to order. The ``flush`` at ``repo.add`` therefore
+    runs the root UPDATE before the UoW commits. Another
+    connection bumps the version between the read and that flush, so the
+    ``version_id_col`` predicate matches zero rows. That flush raises
+    ``StaleDataError``, which surfaces as ``ExpectedVersionError``, as on the
+    commit path.
+    """
     domain = concurrency_domain
 
     order_id = _seed_occ_order(domain)
@@ -281,8 +273,8 @@ def test_child_only_flush_conflict_raises_expected_version_error(concurrency_dom
             order = repo.get(order_id)
             order.lines[0].quantity = 5
 
-            # Advance the root's version through an independent connection, after
-            # the in-UoW read+mutation but before the forced flush at add time.
+            # An independent connection advances the root's version after the read
+            # and the change in the UoW, and before the forced flush at add time.
             provider = provider_adapter(domain, "default")
             with provider._engine.connect() as conn:
                 conn.execute(
@@ -291,13 +283,10 @@ def test_child_only_flush_conflict_raises_expected_version_error(concurrency_dom
                 )
                 conn.commit()
 
-            # The child-only add re-saves the root and flushes -> StaleDataError
-            # -> translated to ExpectedVersionError.
             repo.add(order)
 
-    # The conflicting UoW rolled back: the in-flight child edit (quantity=5) was
-    # discarded and the row reflects only the out-of-band version bump (0 -> 1),
-    # not a second bump from the failed add.
+    # The conflicting UoW rolled back. The out-of-band bump moved the version from
+    # 0 to 1. The failed add made no second bump.
     with UnitOfWork():
         final = domain.repository_for(OCCOrder).get(order_id)
     assert final._version == 1
@@ -306,12 +295,6 @@ def test_child_only_flush_conflict_raises_expected_version_error(concurrency_dom
 
 @pytest.mark.postgresql
 def test_concurrent_dao_updates_do_not_silently_lose_writes(concurrency_domain):
-    """The DAO ``update()`` path enforces the same atomic OCC guard as save.
-
-    Previously ``update()`` wrote without the version predicate, so concurrent
-    updates through it both succeeded and one was silently lost. Now it persists
-    through ``save``, so exactly one writer wins the race for version 0 and the
-    rest raise ``ExpectedVersionError``."""
     domain = concurrency_domain
 
     with UnitOfWork():
@@ -334,7 +317,7 @@ def test_concurrent_dao_updates_do_not_silently_lose_writes(concurrency_domain):
             outcome = "success"
         except ExpectedVersionError:
             outcome = "conflict"
-        except Exception as exc:  # reported via the assertion below
+        except Exception as exc:  # The assertions below report it.
             outcome = f"error:{type(exc).__name__}"
         with results_lock:
             results.append(outcome)
@@ -355,8 +338,8 @@ def test_concurrent_dao_updates_do_not_silently_lose_writes(concurrency_domain):
     with UnitOfWork():
         final = domain.repository_for(OCCCounter).get(counter_id)
 
-    # One success per version advance: a silent lost update would report more
-    # successes than the final version.
+    # Each success advances the version once, so a silent lost update would
+    # report more successes than the final version.
     assert success == final._version, (
         f"lost update via update(): {success} successes but version is {final._version}"
     )

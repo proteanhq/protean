@@ -1,7 +1,6 @@
-"""Every capability flag of a port gates at least one conformance test.
+"""Each port's suite joins ``SUITES`` when it moves under ``tests/conformance/``.
 
-Each port's suite joins ``SUITES`` when it moves under ``tests/conformance/``.
-A synthetic flag with a synthetic suite proves the check itself.
+A synthetic flag type with a synthetic suite proves the check itself.
 """
 
 from collections.abc import Callable
@@ -57,8 +56,7 @@ def write_synthetic_suite(folder: Path) -> Path:
     return path
 
 
-# Each port's flag type and a function that returns its suite's path, given a
-# scratch folder to write a suite into.
+# Each callable takes a scratch folder, where the synthetic suite writes its file.
 SUITES: list[tuple[type[Flag], Callable[[Path], Path]]] = [
     (SyntheticCapabilities, write_synthetic_suite),
     (BrokerCapabilities, lambda _: Path(__file__).parent / "broker"),

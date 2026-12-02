@@ -26,12 +26,10 @@ class User(BaseAggregate):
 class Email(BaseValueObject):
     REGEXP = r"\"?([-a-zA-Z0-9.`?{}]+@\w+\.\w+)\"?"
 
-    # This is the external facing data attribute
     address: String(max_length=254, required=True)
 
     @invariant.post
     def validate_email_address(self):
-        """Business rules of Email address"""
         if not bool(re.match(Email.REGEXP, self.address)):
             raise ValidationError({"address": ["email address"]})
 
@@ -57,7 +55,7 @@ class Receiver(BaseAggregate):
 
 class ListUser(BaseAggregate):
     email: String(max_length=255, required=True, unique=True)
-    roles: List()  # Defaulted to String Content Type
+    roles: List()  # The content type defaults to String.
 
 
 class IntegerListUser(BaseAggregate):

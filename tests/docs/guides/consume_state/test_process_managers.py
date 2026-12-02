@@ -1,13 +1,9 @@
-"""Check what docs/guides/consume-state/process-managers.md says process managers do.
+"""Events reach the process manager through ``_handle()``, as the engine delivers them.
 
-Each test loads its example fresh, so every test gets its own domain, its own
-event classes and its own memory event store. ``register_external_event()``
-sets ``__type__`` on the event class it is given, and a fresh load builds new
-classes, so one test's registration never leaks into another.
-
-Events are handed to the process manager with ``_handle()``, the way the engine
-delivers them, and the test reads the transitions the process manager wrote to
-its own stream.
+Each test reads the transitions the process manager wrote to its own stream.
+``register_external_event()`` sets ``__type__`` on the event class it is
+given. Each test loads its example fresh and gets new event classes. One
+test's registration therefore never reaches another test.
 """
 
 import pytest
@@ -55,7 +51,6 @@ def statuses(module, pm_cls, order_id):
 
 
 def commands_for(module, aggregate_cls, order_id):
-    """The commands for ``order_id`` written to the aggregate's command streams."""
     prefix = f"{aggregate_cls.meta_.stream_category}:command-"
     commands = [
         message.to_domain_object()

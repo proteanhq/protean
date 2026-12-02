@@ -1,5 +1,3 @@
-"""Run the example on ``docs/reference/adapters/cache/index.md``."""
-
 import tomllib
 
 import pytest

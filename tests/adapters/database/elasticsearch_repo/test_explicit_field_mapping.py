@@ -1,10 +1,3 @@
-"""Tests for explicit Elasticsearch field mapping from entity/aggregate attributes.
-
-Verifies that model_for() builds proper ES mappings
-for each Protean field type, and that custom @domain.model fields take
-precedence over auto-generated mappings.
-"""
-
 from datetime import datetime
 
 import pytest
@@ -29,7 +22,7 @@ from tests.shared import provider_adapter
 
 
 class MappedAggregate(BaseAggregate):
-    """Aggregate with diverse field types for mapping tests"""
+    """An aggregate with one field of each type the Elasticsearch mapping covers."""
 
     name: String(max_length=100, required=True)
     description: String(max_length=500)
@@ -43,7 +36,6 @@ class MappedAggregate(BaseAggregate):
 
 
 def _get_mapping_props(test_domain, entity_cls) -> dict:
-    """Helper to extract field mapping properties as a dict of {name: type_string}"""
     provider = provider_adapter(test_domain, "default")
     model_cls = provider.model_for(entity_cls)
     mapping_dict = model_cls._index._mapping.to_dict()
@@ -52,77 +44,65 @@ def _get_mapping_props(test_domain, entity_cls) -> dict:
 
 @pytest.mark.elasticsearch
 class TestExplicitFieldMapping:
-    """Test that auto-generated models build correct ES mappings"""
-
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(MappedAggregate)
         test_domain.init(traverse=False)
 
     def test_string_fields_mapped_as_keyword(self, test_domain):
-        """String fields should be mapped as Keyword for exact matching"""
         props = _get_mapping_props(test_domain, MappedAggregate)
 
         assert props["name"]["type"] == "keyword"
         assert props["description"]["type"] == "keyword"
 
     def test_integer_fields_mapped_as_integer(self, test_domain):
-        """Integer fields should be mapped as ES Integer"""
         props = _get_mapping_props(test_domain, MappedAggregate)
 
         assert props["age"]["type"] == "integer"
 
     def test_float_fields_mapped_as_float(self, test_domain):
-        """Float fields should be mapped as ES Float"""
         props = _get_mapping_props(test_domain, MappedAggregate)
 
         assert props["score"]["type"] == "float"
 
     def test_boolean_fields_mapped_as_boolean(self, test_domain):
-        """Boolean fields should be mapped as ES Boolean"""
         props = _get_mapping_props(test_domain, MappedAggregate)
 
         assert props["is_active"]["type"] == "boolean"
 
     def test_datetime_fields_mapped_as_date(self, test_domain):
-        """DateTime and Date fields should be mapped as ES Date"""
         props = _get_mapping_props(test_domain, MappedAggregate)
 
         assert props["created_at"]["type"] == "date"
         assert props["birth_date"]["type"] == "date"
 
     def test_dict_fields_use_dynamic_mapping(self, test_domain):
-        """Dict fields are excluded from explicit mapping (use ES dynamic mapping)"""
         props = _get_mapping_props(test_domain, MappedAggregate)
 
         assert "metadata" not in props
 
     def test_list_fields_use_dynamic_mapping(self, test_domain):
-        """List fields are excluded from explicit mapping (use ES dynamic mapping)"""
         props = _get_mapping_props(test_domain, MappedAggregate)
 
         assert "tags" not in props
 
     def test_identifier_field_mapped_as_keyword(self, test_domain):
-        """The ID field should be mapped as Keyword"""
         props = _get_mapping_props(test_domain, MappedAggregate)
 
         assert props["id"]["type"] == "keyword"
 
     def test_version_field_mapped_as_integer(self, test_domain):
-        """entity_version should be mapped as ES Integer"""
         props = _get_mapping_props(test_domain, MappedAggregate)
 
         assert props["entity_version"]["type"] == "integer"
 
     def test_version_field_not_in_mapping_as_underscore(self, test_domain):
-        """_version should NOT appear in the mapping (conflicts with ES internal)"""
         props = _get_mapping_props(test_domain, MappedAggregate)
 
+        # Elasticsearch reserves ``_version`` for its own document version.
         assert "_version" not in props
 
     def test_all_mappable_attributes_have_mappings(self, test_domain):
-        """Every entity attribute (except _version, List, Dict) should have an explicit mapping"""
         props = _get_mapping_props(test_domain, MappedAggregate)
 
         expected_fields = {
@@ -155,15 +135,13 @@ class AggregateWithVO(BaseAggregate):
 
 
 class PartialCustomModel(BaseDatabaseModel):
-    """Custom model that only maps 'name', leaving other fields to auto-mapping."""
+    """A model that maps only ``name`` and leaves the rest to the automatic mapping."""
 
     name = Text(analyzer="standard")
 
 
 @pytest.mark.elasticsearch
 class TestShadowAndReferenceFieldMapping:
-    """Test mapping of ValueObject shadow fields, references, and ValueObjectList"""
-
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(AggregateWithVO)
@@ -172,14 +150,12 @@ class TestShadowAndReferenceFieldMapping:
         test_domain.init(traverse=False)
 
     def test_shadow_fields_mapped_from_value_object(self, test_domain):
-        """ValueObject shadow fields (flattened) should be mapped as Keyword"""
         props = _get_mapping_props(test_domain, AggregateWithVO)
 
         assert props["address_street"]["type"] == "keyword"
         assert props["address_city"]["type"] == "keyword"
 
     def test_value_object_list_mapped_as_nested(self, test_domain):
-        """ValueObjectList fields should be mapped as ES Nested"""
         props = _get_mapping_props(test_domain, AggregateWithVO)
 
         assert props["tags"]["type"] == "nested"
@@ -187,8 +163,6 @@ class TestShadowAndReferenceFieldMapping:
 
 @pytest.mark.elasticsearch
 class TestCustomModelAutoFillsGaps:
-    """Test that model_for auto-maps unmapped attributes."""
-
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(MappedAggregate)
@@ -196,7 +170,6 @@ class TestCustomModelAutoFillsGaps:
         test_domain.init(traverse=False)
 
     def test_custom_field_preserved(self, test_domain):
-        """User-defined Text field should be preserved in the final mapping"""
         model_cls = test_domain.repository_for(MappedAggregate)._database_model
         doc_mapping = model_cls._doc_type.mapping.to_dict()
         props = doc_mapping.get("properties", {})
@@ -204,15 +177,12 @@ class TestCustomModelAutoFillsGaps:
         assert props["name"]["type"] == "text"
 
     def test_unmapped_attributes_auto_filled(self, test_domain):
-        """Attributes not in the custom model should be auto-mapped"""
         model_cls = test_domain.repository_for(MappedAggregate)._database_model
 
-        # The extra mapping (auto-filled) should include fields not in PartialCustomModel
         idx_mapping = model_cls._index._mapping
         assert idx_mapping is not None
         idx_props = idx_mapping.to_dict().get("properties", {})
 
-        # age, score, is_active, etc. should be auto-mapped
         assert "age" in idx_props
         assert idx_props["age"]["type"] == "integer"
         assert "score" in idx_props
@@ -221,17 +191,14 @@ class TestCustomModelAutoFillsGaps:
         assert idx_props["entity_version"]["type"] == "integer"
 
     def test_custom_model_keyword_fields_detects_text(self, test_domain):
-        """Text fields in custom models should appear in _keyword_fields"""
         model_cls = test_domain.repository_for(MappedAggregate)._database_model
 
-        # 'name' is Text in the custom model → needs .keyword for exact matching
+        # ``name`` is Text in the custom model, so exact matching needs ``.keyword``.
         assert "name" in model_cls._keyword_fields
 
 
 @pytest.mark.elasticsearch
 class TestCustomModelWithSettings:
-    """Test model_for with provider-level SETTINGS."""
-
     @pytest.fixture(autouse=True)
     def register_with_settings(self, test_domain):
         test_domain.config["databases"]["default"]["SETTINGS"] = {"number_of_shards": 3}
@@ -240,7 +207,6 @@ class TestCustomModelWithSettings:
         test_domain.init(traverse=False)
 
     def test_settings_applied_to_decorated_model(self, test_domain):
-        """Provider-level SETTINGS should be applied during decoration"""
         model_cls = test_domain.repository_for(MappedAggregate)._database_model
 
         assert model_cls._index._settings == {"number_of_shards": 3}
@@ -248,14 +214,10 @@ class TestCustomModelWithSettings:
 
 @pytest.mark.elasticsearch
 class TestAutoIncrementFieldMapping:
-    """Test that auto-increment fields are mapped as ES Integer."""
-
     def test_increment_field_mapped_as_integer(self, test_domain):
-        """Fields with increment=True should map to ES Integer"""
         from protean.adapters.database.elasticsearch import _es_field_mapping_for
         from protean.fields.resolved import ResolvedField
 
-        # Create a mock ResolvedField with increment=True
         field = ResolvedField.__new__(ResolvedField)
         field.identifier = False
         field.increment = True

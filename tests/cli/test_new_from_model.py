@@ -1,17 +1,10 @@
-"""Tests for ``protean new --from-model`` — build a verify-green project from a
-text event model.
+"""Tests for ``protean new --from-model``.
 
-``--from-model`` composes the callable cores: parse the model, create the project
-with the example slice off, promote the model to a slice, apply it, then run
-``verify`` in-process. Parse runs first, so an invalid model aborts before any
-directory is created.
-
-The end-to-end case runs as a real subprocess (like
-``test_new_generates_a_working_project.py``): the real verify imports the generated
-domain in-process, so running it as a subprocess keeps that registration out of the
-test interpreter. The other cases run fast in-process with ``CliRunner``: the
-pipeline case stubs ``run_verify`` (so nothing imports the generated domain), and
-the failure cases abort before verify runs.
+The real verify imports the generated domain, and that registration would leak
+into later tests. The end-to-end test runs ``protean new`` in a subprocess to keep
+the import out of the test interpreter. ``test_new_generates_a_working_project.py``
+runs its projects the same way.
+The in-process tests stub ``run_verify`` or stop before verify runs.
 """
 
 from __future__ import annotations
@@ -28,14 +21,14 @@ from typer.testing import CliRunner
 from protean.cli import app
 from tests.shared import module_unavailable
 
-# These generate their own projects; the autouse Test domain fixture would build
-# an unrelated Domain per test for nothing.
+# Each test generates its own project. The autouse test domain fixture would build
+# an unrelated Domain per test.
 pytestmark = pytest.mark.no_test_domain
 
 runner = CliRunner()
 
-# A one-slice model whose generated slice verifies green (the Item slice, the same
-# shape ``tests/scaffold/test_slice_generator.py`` proves end-to-end).
+# The Item slice verifies green. ``tests/scaffold/test_slice_generator.py`` proves
+# the same shape end to end.
 _VALID_MODEL = textwrap.dedent(
     """\
     aggregate Item:
@@ -63,12 +56,6 @@ _VALID_MODEL = textwrap.dedent(
 
 
 def test_from_model_builds_and_verifies_a_project(tmp_path):
-    """A one-slice model produces a project whose slice reflects the model, and the
-    run verifies green and exits 0.
-
-    Run as a subprocess: ``--from-model`` imports the generated domain in-process,
-    so keeping it out of this interpreter avoids cross-test registration bleed.
-    """
     out = tmp_path / "out"
     out.mkdir(parents=True, exist_ok=True)
     model_file = tmp_path / "model.txt"
@@ -97,8 +84,8 @@ def test_from_model_builds_and_verifies_a_project(tmp_path):
         "`protean new --from-model` must build and verify a project from a valid "
         f"model:\n{completed.stdout}\n{completed.stderr}"
     )
-    # The model's slice landed (not the example): a green verdict reflects the
-    # generated slice, not just the base project.
+    # The model's slice exists, so the green verdict covers the generated slice as
+    # well as the base project.
     aggregate_base = project / "src/modelapp/item/aggregate_base.py"
     assert aggregate_base.is_file()
     assert (project / "src/modelapp/item/projectors.py").is_file()
@@ -106,15 +93,12 @@ def test_from_model_builds_and_verifies_a_project(tmp_path):
         "the example slice must be off, so apply's create-only writes do not "
         "collide with it"
     )
-    # The generated aggregate carries the model's own fields, so the pipeline
-    # really rendered this model and not just any green slice: ``name`` keeps its
-    # ``max_length=100`` string bound and ``quantity`` renders as a plain int.
+    # The model's own field types show that the pipeline rendered this model.
     aggregate_source = aggregate_base.read_text(encoding="utf-8")
     assert "name: Annotated[str, Field(max_length=100)]" in aggregate_source, (
         aggregate_source
     )
     assert "quantity: int" in aggregate_source, aggregate_source
-    # The verdict is reported to the user.
     assert "PASS" in completed.stdout, completed.stdout
 
 
@@ -126,19 +110,16 @@ def test_from_model_builds_and_verifies_a_project(tmp_path):
 def test_from_model_runs_the_pipeline_and_maps_the_verify_code(
     tmp_path, monkeypatch, exit_code, verdict
 ):
-    """In-process: ``--from-model`` really parses, creates (example off), generates
-    and applies the slice, then maps the verify core's code to its own exit.
+    """The real pipeline runs in-process, and the command exits with verify's code.
 
-    ``run_verify`` is stubbed so the generated domain is not imported into this
-    interpreter (the E2E subprocess test exercises the real verify). The stub also
-    proves the command hands verify the right in-project domain and path, and that
-    its exit code is passed straight through — 0 reported as PASS, a failure code
-    reported as FAIL.
+    The ``run_verify`` stub keeps the generated domain out of this interpreter and
+    records the domain and path the command passes to verify.
+    ``test_from_model_builds_and_verifies_a_project`` runs the real verify.
     """
     from protean.cli.verify import VerifyResult
 
-    # ``protean.cli.verify`` the attribute is the re-exported command function, so
-    # reach the real submodule through ``sys.modules`` to patch ``run_verify`` on it.
+    # The ``protean.cli.verify`` attribute is the re-exported command function, so
+    # the test reaches the real submodule through ``sys.modules``.
     verify_module = sys.modules["protean.cli.verify"]
 
     out = tmp_path / "out"
@@ -161,8 +142,8 @@ def test_from_model_runs_the_pipeline_and_maps_the_verify_code(
             status=status,
         )
 
-    # ``_run_from_model`` reads it fresh via ``from protean.cli.verify import
-    # run_verify`` at call time, so patching the module attribute takes effect.
+    # ``_run_from_model`` imports ``run_verify`` at call time, so the patched module
+    # attribute takes effect.
     monkeypatch.setattr(verify_module, "run_verify", fake_run_verify)
 
     result = runner.invoke(
@@ -171,8 +152,6 @@ def test_from_model_runs_the_pipeline_and_maps_the_verify_code(
     )
 
     project = out / "modelapp"
-    # The real create/generate/apply pipeline ran: the base project's domain.py
-    # was written, the model's slice landed, and the example is off.
     assert (project / "src/modelapp/domain.py").is_file()
     assert (project / "src/modelapp/item/aggregate_base.py").is_file()
     assert (project / "src/modelapp/item/projectors.py").is_file()
@@ -180,19 +159,17 @@ def test_from_model_runs_the_pipeline_and_maps_the_verify_code(
     # The project setup (uv sync, git init, pre-commit) does not run.
     assert not (project / ".git").exists()
     assert not (project / ".venv").exists()
-    # verify was handed the in-project domain and the project path.
     assert len(calls) == 1
     domain_arg, path_arg = calls[0]
     assert domain_arg.startswith(str(project / "src" / "modelapp" / "domain.py") + ":")
     assert path_arg == str(project)
-    # The verify core's code is passed straight through, and the verdict is printed.
     assert result.exit_code == exit_code
     assert verdict in result.output
 
 
-# A model that parses but whose aggregate slug ("shared") collides with the base
-# project's own ``src/<pkg>/shared/`` folder. ``apply_plan`` is create-only, so the
-# collision surfaces as an ``ApplyError`` after the project directory exists.
+# The aggregate slug "shared" collides with the base project's own
+# ``src/<pkg>/shared/`` folder. ``apply_plan`` is create-only, so the collision
+# raises ``ApplyError`` after the project directory exists.
 _COLLIDING_MODEL = textwrap.dedent(
     """\
     aggregate Shared:
@@ -220,14 +197,6 @@ _COLLIDING_MODEL = textwrap.dedent(
 
 
 def test_parse_ok_but_slice_fails_reports_cleanly_and_leaves_the_dir(tmp_path):
-    """A model that parses but cannot be applied (its slug collides with the base
-    project's ``shared/`` folder) reports a one-line error, not a traceback, exits
-    non-zero, and says the project directory was left in place.
-
-    Create runs before generate/apply, so the directory exists by the time the
-    collision is hit. The plan does not add rollback, so it is left behind on
-    purpose and the message says so.
-    """
     out = tmp_path / "out"
     out.mkdir(parents=True, exist_ok=True)
     model_file = tmp_path / "model.txt"
@@ -242,20 +211,13 @@ def test_parse_ok_but_slice_fails_reports_cleanly_and_leaves_the_dir(tmp_path):
     assert result.exit_code == 1, result.output
     assert "could not build the slice from the model" in result.output
     assert "Traceback" not in result.output
-    # The directory was created before the collision and is left in place.
+    # The command has no rollback. It leaves the directory that create made on
+    # purpose.
     assert project.is_dir()
     assert "was left in place" in result.output
 
 
 def test_from_model_prints_the_failure_detail_on_a_failed_verify(tmp_path, monkeypatch):
-    """When verify fails, the command prints the check diagnostics and the pytest
-    tail, the same detail ``protean verify`` shows, so a failed build is actionable
-    and not just a bare "FAIL".
-
-    ``run_verify`` is stubbed to return a failing result carrying a check error and
-    a pytest tail, so this asserts the reporting without running a real failing
-    project.
-    """
     from protean.cli.verify import VerifyResult
 
     verify_module = sys.modules["protean.cli.verify"]
@@ -290,15 +252,13 @@ def test_from_model_prints_the_failure_detail_on_a_failed_verify(tmp_path, monke
 
     assert result.exit_code == 5, result.output
     assert "FAIL" in result.output
-    # The check error and the pytest tail are surfaced.
+    # The output carries the same detail that ``protean verify`` prints.
     assert "a check error here" in result.output
     assert "1 failed in 0.1s" in result.output
 
 
 def test_from_model_without_scaffold_extra_reports_actionable_error(tmp_path):
-    """A valid model but no copier: create fails with the install hint for
-    ``protean new --from-model``, not a traceback. Parse runs first, so the model
-    must be valid to reach the create step where the guard fires."""
+    # Parse runs first, so only a valid model reaches the copier check in create.
     out = tmp_path / "out"
     out.mkdir(parents=True, exist_ok=True)
     model_file = tmp_path / "model.txt"
@@ -316,13 +276,8 @@ def test_from_model_without_scaffold_extra_reports_actionable_error(tmp_path):
 
 
 def test_existing_target_without_force_reports_cleanly(tmp_path):
-    """A valid model but a non-empty target without ``--force``: ``create_project``
-    raises ``FileExistsError``, which this path catches and reports as a one-line
-    usage error (exit 2), not a traceback. The pre-existing file is left untouched.
-    """
     out = tmp_path / "out"
     out.mkdir(parents=True, exist_ok=True)
-    # A non-empty target already sits where the project would be created.
     existing = out / "modelapp"
     existing.mkdir()
     (existing / "keep.txt").write_text("keep", encoding="utf-8")
@@ -334,21 +289,19 @@ def test_existing_target_without_force_reports_cleanly(tmp_path):
         ["new", "modelapp", "-o", str(out), "--from-model", str(model_file)],
     )
 
+    # ``create_project`` raises ``FileExistsError``, and ``--from-model`` catches it
+    # as a usage error.
     assert result.exit_code == 2, result.output
     assert "not empty" in result.output
     assert "Traceback" not in result.output
-    # The existing content was not cleared (no --force).
     assert (existing / "keep.txt").read_text(encoding="utf-8") == "keep"
 
 
 def test_invalid_model_aborts_before_creating_a_directory(tmp_path):
-    """An invalid model exits non-zero, prints the parser's error (with its line
-    number), and leaves no project directory behind — parse runs before create."""
     out = tmp_path / "out"
     out.mkdir(parents=True, exist_ok=True)
     model_file = tmp_path / "bad.txt"
-    # A non-indented line that is not a valid block header: the parser rejects it
-    # at line 1 with a "malformed block header" message.
+    # The parser rejects a non-indented line that is not a valid block header.
     model_file.write_text("this is not a block header\n", encoding="utf-8")
 
     result = runner.invoke(
@@ -359,15 +312,12 @@ def test_invalid_model_aborts_before_creating_a_directory(tmp_path):
     assert result.exit_code != 0
     assert "line 1" in result.output
     assert "malformed block header" in result.output
-    # No directory was created: parse failed before create_project ran.
     assert not (out / "modelapp").exists(), (
         "an invalid model must not leave a project directory behind"
     )
 
 
 def test_missing_model_file_aborts_cleanly(tmp_path):
-    """A ``--from-model`` file that does not exist is a clean usage error, not a
-    traceback, and creates no directory."""
     out = tmp_path / "out"
     out.mkdir(parents=True, exist_ok=True)
     missing = tmp_path / "nope.txt"
@@ -384,14 +334,14 @@ def test_missing_model_file_aborts_cleanly(tmp_path):
 
 
 def test_non_utf8_model_file_aborts_cleanly(tmp_path):
-    """A ``--from-model`` file that is not UTF-8 is a clean usage error, not a
-    traceback, and creates no directory. ``read_text(encoding='utf-8')`` raises
-    ``UnicodeDecodeError`` (a ``ValueError``, not an ``OSError``), so the read
-    guard has to catch it too."""
+    """The read guard catches ``UnicodeDecodeError``, which is a ``ValueError``.
+
+    A guard that catches only ``OSError`` misses it.
+    """
     out = tmp_path / "out"
     out.mkdir(parents=True, exist_ok=True)
     model_file = tmp_path / "model.txt"
-    # Bytes that are not valid UTF-8 (a lone UTF-16 BOM plus high bytes).
+    # A UTF-16 byte order mark followed by high bytes is not valid UTF-8.
     model_file.write_bytes(b"\xff\xfe\x00\x01\x80\x81")
 
     result = runner.invoke(
@@ -406,10 +356,6 @@ def test_non_utf8_model_file_aborts_cleanly(tmp_path):
 
 
 def test_from_model_ignores_a_stray_protean_domain_env_var(tmp_path, monkeypatch):
-    """``derive_domain`` gives ``PROTEAN_DOMAIN`` precedence over the path it is
-    handed, so a value left in the environment would have verify initialize an
-    unrelated domain. ``--from-model`` drops it for the verify call, so the verdict
-    describes the project it just built, and restores it afterwards."""
     from protean.cli.verify import VerifyResult
 
     verify_module = sys.modules["protean.cli.verify"]
@@ -419,6 +365,8 @@ def test_from_model_ignores_a_stray_protean_domain_env_var(tmp_path, monkeypatch
     model_file = tmp_path / "model.txt"
     model_file.write_text(_VALID_MODEL, encoding="utf-8")
 
+    # ``derive_domain`` prefers ``PROTEAN_DOMAIN`` to the path it is given. A stray
+    # value would make verify initialize an unrelated domain.
     monkeypatch.setenv("PROTEAN_DOMAIN", "somewhere.else:domain")
 
     seen: list[str | None] = []
@@ -443,18 +391,16 @@ def test_from_model_ignores_a_stray_protean_domain_env_var(tmp_path, monkeypatch
     )
 
     assert result.exit_code == 0, result.output
-    # verify ran with the variable cleared, so it used the domain path it was given.
     assert seen == [None]
-    # The caller's environment is left as it was found.
     assert os.environ["PROTEAN_DOMAIN"] == "somewhere.else:domain"
 
 
 def test_from_model_refuses_a_package_name_already_imported(tmp_path):
-    """``run_verify`` imports the generated package by its dotted name, so a
-    project package that has the same name as a module this process already
-    imported would resolve to the cached module and the verdict would describe
-    that module. The command refuses to report one, exits 1, and says the
-    directory is left in place."""
+    """``run_verify`` imports the generated package by its dotted name.
+
+    A package named like a module this process already imported would resolve to
+    the cached module, and the verdict would describe that module.
+    """
     out = tmp_path / "out"
     out.mkdir(parents=True, exist_ok=True)
     model_file = tmp_path / "model.txt"
@@ -473,9 +419,10 @@ def test_from_model_refuses_a_package_name_already_imported(tmp_path):
 
 
 def test_from_model_reports_the_init_error_line(tmp_path, monkeypatch):
-    """An init or usage failure carries its reason on ``error_line`` and leaves
-    the stage detail empty, so the command prints that line — otherwise a failed
-    build reports only "FAIL" and "init fail"."""
+    """An init or usage failure carries its reason only on ``error_line``.
+
+    Without that line, a failed build would print only "FAIL" and "init fail".
+    """
     from protean.cli.verify import VerifyResult
 
     verify_module = sys.modules["protean.cli.verify"]
@@ -509,10 +456,12 @@ def test_from_model_reports_the_init_error_line(tmp_path, monkeypatch):
 
 
 def test_from_model_keeps_the_cli_log_configuration(tmp_path, monkeypatch):
-    """``--log-level`` and friends configure logging in the CLI callback.
-    ``--from-model`` routes logs to stderr before importing the generated domain,
-    which would rebuild the root handlers, so it passes the callback's flag
-    through and the routing call becomes a no-op."""
+    """The CLI callback configures logging for ``--log-level`` and the other log flags.
+
+    ``--from-model`` routes logs to stderr before it imports the generated domain.
+    route_logs_to_stderr would rebuild the root handlers that the callback set up.
+    The command passes the callback's flag, so route_logs_to_stderr does nothing.
+    """
     from protean.cli.verify import VerifyResult
 
     result_module = sys.modules["protean.cli.result"]
@@ -542,8 +491,7 @@ def test_from_model_keeps_the_cli_log_configuration(tmp_path, monkeypatch):
     monkeypatch.setattr(result_module, "route_logs_to_stderr", fake_route)
     monkeypatch.setattr(verify_module, "run_verify", fake_run_verify)
 
-    # ``--log-level`` really configures the root logger, so put it back afterwards
-    # and leave the rest of the session's logging as it was.
+    # ``--log-level`` configures the real root logger, so the test restores it.
     root = logging.getLogger()
     original_level, original_handlers = root.level, root.handlers[:]
 
@@ -571,9 +519,6 @@ def test_from_model_keeps_the_cli_log_configuration(tmp_path, monkeypatch):
 def test_from_model_verifies_under_the_test_env_whatever_the_shell_exports(
     tmp_path, monkeypatch
 ):
-    """A freshly built project is verified under the ``test`` environment, so a
-    ``PROTEAN_ENV`` exported in the caller's shell does not pick the overlay the
-    verdict is computed under."""
     from protean.cli.verify import VerifyResult
 
     verify_module = sys.modules["protean.cli.verify"]

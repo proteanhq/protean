@@ -43,6 +43,14 @@ event_store:
   choices:
     Memory: memory
     MessageDB (PostgreSQL): message-db
+    # A choice validator disables `sql` for other databases. A templated
+    # `choices` string would hide it instead, but copier reads that form only
+    # from 9.5.0, above the `scaffold` floor.
+    SQL (SQLite or PostgreSQL):
+      value: sql
+      validator: >-
+        {% if database not in ["sqlite", "postgresql"] %}the SQL event store
+        needs a SQLite or PostgreSQL database{% endif %}
   default: memory
 
 broker:

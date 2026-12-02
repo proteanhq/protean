@@ -1,10 +1,4 @@
-"""An adapter that manages its own schema creates and drops its tables.
-
-These tests run only against an adapter that declares ``SCHEMA_MANAGEMENT``,
-such as the SQL event store. The conformance plugin creates that adapter's
-tables before each test, so each test here creates the schema again on tables
-that exist.
-"""
+"""Each test creates the schema on tables the conformance plugin already created."""
 
 import pytest
 

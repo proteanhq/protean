@@ -1,5 +1,3 @@
-"""The claims on ``docs/reference/testing/conformance.md`` hold under pytest."""
-
 import re
 import shutil
 from pathlib import Path
@@ -17,7 +15,7 @@ pytestmark = pytest.mark.no_test_domain
 
 CONFORMANCE_PLUGIN = "protean.integrations.pytest.adapter_conformance"
 PORT_PLUGIN = REPO_ROOT / "tests/conformance/conftest.py"
-# The child imports the plugin as ``tests.conformance.conftest`` from the repo.
+# The child process imports the plugin as ``tests.conformance.conftest`` from the repo.
 REPO_ON_PATH = {"PYTHONPATH": str(REPO_ROOT)}
 PORT_SUITE_EXAMPLE = (
     DOCS_SRC / "reference/testing/conformance/port_suite/test_capability_gates.py"
@@ -51,9 +49,9 @@ def test_the_opt_in_provides_the_documented_fixtures():
 
 
 def fixture_scopes(listing):
-    """Map each fixture in a ``--fixtures`` listing that the page names to its scope.
+    """Return the scope of each fixture the page names, read from a ``--fixtures`` listing.
 
-    pytest prints ``name [session scope] -- file:line``; a function-scoped
+    pytest prints ``name [session scope] -- file:line``. A function-scoped
     fixture has no bracket.
     """
     documented = {
@@ -92,8 +90,6 @@ def test_the_custom_field_conformance_example_passes():
 
 
 class TestThePortSuitePlugin:
-    """The page's ``tests/conformance/`` example runs under the plugin."""
-
     def test_the_example_runs_against_the_memory_adapter(self):
         result = run_example_tests(
             "reference/testing/conformance/port_suite/test_capability_gates.py",

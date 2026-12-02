@@ -16,7 +16,6 @@ class MagicMockWithName(MagicMock):
 def mock_module():
     module = MagicMockWithName()
 
-    # Configure the module for different test scenarios
     module.valid_domain = Domain()
     module.not_a_domain = "not a domain instance"
     return module
@@ -39,7 +38,7 @@ def test_find_domain_by_string_with_whitespace_domain_name(mock_module):
 
 
 def test_find_domain_by_string_with_none_as_domain(mock_module):
-    mock_module.none_domain = None  # Set a None domain
+    mock_module.none_domain = None
     with pytest.raises(NoDomainException) as exc_info:
         find_domain_by_string(mock_module, "none_domain")
     assert "A valid Protean domain was not obtained" in str(exc_info.value), (
@@ -94,7 +93,6 @@ def test_find_domain_by_string_returns_correct_domain_instance(mock_module):
 
 
 def test_find_domain_by_string_with_non_callable_function(mock_module):
-    """Test coverage for when function is not callable"""
     mock_module.not_callable = "not a function"
     with pytest.raises(NoDomainException) as exc_info:
         find_domain_by_string(mock_module, "not_callable()")
@@ -102,9 +100,8 @@ def test_find_domain_by_string_with_non_callable_function(mock_module):
 
 
 def test_find_domain_by_string_with_nonexistent_function():
-    """Test coverage for when function doesn't exist"""
-
-    # Create a real module-like object that raises AttributeError
+    # A MagicMock creates any attribute it is asked for, so this module raises
+    # AttributeError itself.
     class MockModule:
         __name__ = "mock_module"
 
@@ -121,7 +118,6 @@ def test_find_domain_by_string_with_nonexistent_function():
 
 
 def test_find_domain_by_string_with_function_returning_non_domain(mock_module):
-    """Test coverage for when function returns non-Domain object"""
     mock_module.bad_function = MagicMock(return_value="not a domain")
     with pytest.raises(NoDomainException) as exc_info:
         find_domain_by_string(mock_module, "bad_function()")

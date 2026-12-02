@@ -1,5 +1,3 @@
-"""Run the examples on ``docs/patterns/calling-external-systems-from-handlers.md``."""
-
 import threading
 
 import httpx
@@ -106,8 +104,7 @@ def test_the_hand_off_stays_with_the_snapshot():
 
 
 class _Partner:
-    """Stands in for ``post_to_partner`` and records what the order looked like
-    when the call ran."""
+    """Fake ``post_to_partner`` that records the order's state at each call."""
 
     def __init__(self, example, fail=False):
         self.example = example
@@ -119,9 +116,9 @@ class _Partner:
     def __call__(self, payload):
         self.payloads.append(payload)
         # Inside the confirming handler's unit of work, ``repo.get`` returns
-        # the uncommitted copy, so the order's state alone cannot show the
-        # commit has happened. That unit of work already tracks the order;
-        # the notifier's own fresh one does not.
+        # the uncommitted copy. The order's state alone therefore cannot show
+        # that the commit happened. The confirming unit of work already tracks
+        # the order. The notifier's fresh unit of work does not.
         self.order_already_tracked.append(
             current_uow._tracked_instance(self.example.Order, payload["order_id"])
             is not None
@@ -374,8 +371,11 @@ def test_a_conflict_on_the_record_step_retries_it_and_sends_once(monkeypatch):
 
 
 def _save_from_another_thread(example, notification_id):
-    """Save the notification from another thread, so the record step that
-    loaded it before this write fails its version check."""
+    """Save the notification from another thread.
+
+    The record step loaded the notification before this write, so its version
+    check fails.
+    """
 
     def save():
         with example.domain.domain_context():

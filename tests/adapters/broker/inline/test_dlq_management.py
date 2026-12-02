@@ -1,12 +1,9 @@
-"""Tests for DLQ management API in InlineBroker."""
-
 import time
 
 import pytest
 
 
 def test_dlq_list_filters_by_stream(broker):
-    """Test dlq_list only returns entries for requested streams."""
     broker._adapter._max_retries = 0
 
     id1 = broker.publish("stream1", {"data": "one"})
@@ -23,7 +20,6 @@ def test_dlq_list_filters_by_stream(broker):
 
 
 def _dead_letter_one(broker, stream: str, payload: dict) -> str:
-    """Publish ``payload``, exhaust its retries and return its original ID."""
     msg_id = broker.publish(stream, payload)
     broker.get_next(stream, "group1")
     broker.nack(stream, msg_id, "group1")
@@ -31,7 +27,6 @@ def _dead_letter_one(broker, stream: str, payload: dict) -> str:
 
 
 def test_dlq_get_found(broker):
-    """dlq_get returns the entry under the ID it has in the DLQ stream."""
     broker._adapter._max_retries = 0
     msg_id = _dead_letter_one(broker, "stream1", {"key": "value"})
     [listed] = broker.dlq_list(["stream1:dlq"])
@@ -52,7 +47,6 @@ def test_dlq_get_found(broker):
 
 
 def test_dlq_get_wrong_stream(broker):
-    """dlq_get returns None when searching another DLQ stream."""
     broker._adapter._max_retries = 0
     _dead_letter_one(broker, "stream1", {"key": "value"})
     [listed] = broker.dlq_list(["stream1:dlq"])
@@ -62,19 +56,16 @@ def test_dlq_get_wrong_stream(broker):
 
 
 def test_dlq_replay_all_empty_stream(broker):
-    """Test dlq_replay_all returns 0 for empty DLQ."""
     count = broker.dlq_replay_all("nonexistent:dlq", "stream1")
     assert count == 0
 
 
 def test_dlq_purge_empty_stream(broker):
-    """Test dlq_purge returns 0 for empty DLQ."""
     count = broker.dlq_purge("nonexistent:dlq")
     assert count == 0
 
 
 def test_dlq_list_sorted_newest_first(broker):
-    """Test dlq_list returns entries sorted by failed_at descending."""
     broker._adapter._max_retries = 0
 
     id1 = broker.publish("stream1", {"order": 1})
@@ -89,13 +80,11 @@ def test_dlq_list_sorted_newest_first(broker):
 
     entries = broker.dlq_list(["stream1:dlq"])
     assert len(entries) == 2
-    # Newest first
     assert entries[0].payload["order"] == 2
     assert entries[1].payload["order"] == 1
 
 
 def test_dlq_capability_flag(broker):
-    """Test that InlineBroker reports DEAD_LETTER_QUEUE capability."""
     from protean.port.broker import BrokerCapabilities
 
     assert BrokerCapabilities.DEAD_LETTER_QUEUE in broker.capabilities
@@ -104,8 +93,6 @@ def test_dlq_capability_flag(broker):
 def test_dlq_replay_all_keeps_unpublished_entries_when_publish_raises(
     broker, monkeypatch
 ):
-    """When the second of three publications raises, dlq_replay_all removes
-    only the first entry and keeps the failed and unattempted ones."""
     broker._adapter._max_retries = 0
     for i in range(3):
         _dead_letter_one(broker, "stream1", {"i": i})
@@ -131,7 +118,6 @@ def test_dlq_replay_all_keeps_unpublished_entries_when_publish_raises(
 
 
 def test_dlq_replay_keeps_entry_when_publish_raises(broker, monkeypatch):
-    """When the publication raises, dlq_replay keeps the entry in the DLQ."""
     broker._adapter._max_retries = 0
     _dead_letter_one(broker, "stream1", {"key": "value"})
     [entry] = broker.dlq_list(["stream1:dlq"])

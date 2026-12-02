@@ -1,5 +1,3 @@
-"""Run the examples on ``docs/reference/adapters/database/postgresql.md``."""
-
 import pytest
 import sqlalchemy as sa
 

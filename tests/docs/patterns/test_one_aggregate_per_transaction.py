@@ -1,5 +1,3 @@
-"""Run the examples on ``docs/patterns/one-aggregate-per-transaction.md``."""
-
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -15,9 +13,6 @@ def _start(example, event_processing="sync"):
     domain.config["event_processing"] = event_processing
     domain.init(traverse=False)
     return domain
-
-
-# Unit of Work and Domain Events: Order hands off to Inventory with a command
 
 
 @pytest.fixture
@@ -119,7 +114,7 @@ def test_order_place_raises_order_placed_with_the_items():
 
 def test_the_order_transaction_alone_leaves_inventory_unchanged():
     example = load_example("patterns/one-aggregate-per-transaction/001.py")
-    # No sync event processing: only the order's transaction runs
+    # With async event processing, only the order's transaction runs.
     domain = _start(example, event_processing="async")
     with domain.domain_context():
         domain.repository_for(example.Inventory).add(
@@ -146,9 +141,6 @@ def test_a_repeated_reserve_stock_for_the_same_order_is_skipped(orders):
 
     inventory = orders.domain.repository_for(orders.Inventory).get("p1")
     assert (inventory.available, inventory.reserved) == (7, 3)
-
-
-# The Money Transfer Example
 
 
 @pytest.fixture
@@ -237,11 +229,11 @@ def test_the_debit_transaction_alone_leaves_the_target_unchanged():
 
         _transfer(example, 30.0)
 
-        # The first transaction changed only the source account
+        # The first transaction changed only the source account.
         assert repo.get("a").balance == 70.0
         assert repo.get("b").balance == 10.0
 
-        # Handing the stored MoneyDebited to the event handler credits the target
+        # The event handler credits the target when it gets the stored MoneyDebited.
         stream = f"{example.Account.meta_.stream_category}-a"
         [message] = [
             m
@@ -255,9 +247,6 @@ def test_the_debit_transaction_alone_leaves_the_target_unchanged():
 
         assert repo.get("a").balance == 70.0
         assert repo.get("b").balance == 40.0
-
-
-# Order Fulfillment Pipeline
 
 
 def test_one_order_feeds_three_downstream_aggregates():
@@ -309,7 +298,7 @@ def test_replaying_the_pipeline_commands_changes_nothing():
             )
         )
 
-        # A redelivered OrderPlaced sends the same commands again
+        # The handler sends the same commands again when OrderPlaced is redelivered.
         domain.process(example.ReserveStock(order_id="o1", product_id="p1", quantity=4))
         domain.process(example.AwardPoints(order_id="o1", customer_id="c1", points=42))
         domain.process(
@@ -346,9 +335,6 @@ def test_without_event_processing_the_pipeline_changes_only_the_order():
         assert domain.repository_for(example.Inventory).get("p1").reserved == 0
         assert domain.repository_for(example.CustomerLoyalty).get("c1").points == 5
         assert domain.repository_for(example.Notification).query.all().items == []
-
-
-# Domain Services: The Exception That Isn't
 
 
 @pytest.fixture
@@ -419,9 +405,6 @@ def test_an_ineligible_transfer_is_rejected_and_changes_nothing(
         eligibility.domain.repository_for(eligibility.Account).get("a").balance
         == balance_before
     )
-
-
-# Bulk Operations
 
 
 def _bulk_orders(example, now):

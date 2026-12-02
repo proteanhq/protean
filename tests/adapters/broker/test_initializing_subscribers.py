@@ -27,5 +27,5 @@ def test_that_subscribers_with_unknown_brokers_cannot_be_initialized(test_domain
 
     assert "Broker `unknown` has not been configured." in str(exc.value)
 
-    # Reset the broker after test
+    # DummySubscriber is shared across tests, so the test restores its broker.
     DummySubscriber.meta_.broker = "default"

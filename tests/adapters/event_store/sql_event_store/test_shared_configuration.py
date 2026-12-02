@@ -274,7 +274,6 @@ class Ledger(BaseAggregate):
 
 
 def row_count_or_none(domain: Domain, table: str) -> int | None:
-    """Count the rows of ``table``, or return None when it does not exist."""
     try:
         return row_count(domain, table)
     except (OperationalError, ProgrammingError):

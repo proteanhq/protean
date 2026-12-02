@@ -33,11 +33,9 @@ def event(test_domain):
     user = User(name="John Doe", email="john.doe@example.com")
     test_domain.repository_for(User).add(user)
 
-    # Read event from event store
     event_messages = test_domain.event_store.read(f"test::user-fact-{user.id}")
     assert len(event_messages) == 1
 
-    # Deserialize event
     event = event_messages[0].to_domain_object()
 
     return event
@@ -63,11 +61,9 @@ def test_fact_event_version_metadata_after_second_edit(test_domain):
     refreshed_user.name = "Jane Doe"
     test_domain.repository_for(User).add(refreshed_user)
 
-    # Read event from event store
     event_messages = test_domain.event_store.read(f"test::user-fact-{user.id}")
     assert len(event_messages) == 2
 
-    # Deserialize event
     event = event_messages[1].to_domain_object()
 
     assert event._metadata.headers.id.endswith("-1.1")

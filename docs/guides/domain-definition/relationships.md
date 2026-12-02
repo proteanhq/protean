@@ -191,8 +191,10 @@ When an aggregate is persisted, all enclosed entities (connected via
 When an aggregate is deleted, its enclosed entities are deleted with it. They
 cannot exist independently.
 
-Removing an entity from a `HasMany` collection (via `remove_<field>`) marks
-it for deletion during the next persistence operation.
+Removing a stored entity from a `HasMany` collection (via `remove_<field>`)
+marks it for deletion during the next persistence operation. Removing an entity
+that was never stored drops it from the pending changes, so the save writes
+nothing for it.
 
 ## Loading Behavior
 

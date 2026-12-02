@@ -1,5 +1,3 @@
-"""How the SQL event store reads: snapshots, categories, times and health."""
-
 import time
 from datetime import UTC, datetime, timedelta, timezone
 

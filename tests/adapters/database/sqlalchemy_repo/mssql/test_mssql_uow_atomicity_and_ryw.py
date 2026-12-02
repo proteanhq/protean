@@ -1,19 +1,22 @@
-"""Unit-of-Work atomicity and read-your-writes guarantees on MSSQL.
+"""Unit of Work atomicity and read-your-writes guarantees on MSSQL.
 
-This mirrors the PostgreSQL suite
-(``postgresql/test_postgresql_uow_atomicity_and_ryw.py``). ADR-0027 applies the
-same real-transaction change to both providers, so both must be pinned. Most
-tests here would fail on the earlier AUTOCOMMIT deferred-write model (issue
-#1256), where a mid-UoW flush committed durably, so read-your-writes was broken
-and a rolled-back UoW could leave a half-written aggregate.
+Read-your-writes means a read inside a Unit of Work sees that Unit of Work's
+pending writes. The maintainer decided in ADR-0027 that the Unit of Work runs as
+one real database transaction on both providers. These tests mirror
+``postgresql/test_postgresql_uow_atomicity_and_ryw.py``.
 
-The one PostgreSQL test with no MSSQL counterpart is the cross-connection
-isolation test: MSSQL's default read-committed uses row locks, so a separate
-connection's ``SELECT`` would block on the uncommitted row rather than return 0.
-Every other guarantee is mirrored.
+Most of the tests fail on the earlier AUTOCOMMIT deferred-write model. In that
+model, a flush in the middle of a Unit of Work committed durably. Read-your-writes
+then failed, and a rolled-back Unit of Work could leave a half-written aggregate (#1256).
 
-Uses aggregates named ``Register``/``Posting``/``Wallet`` to match the PostgreSQL
-file and to avoid colliding with other tables in this directory.
+The PostgreSQL cross-connection isolation test has no MSSQL copy. MSSQL's
+default read-committed level uses row locks. A ``SELECT`` on a separate
+connection would block on the uncommitted row and never return 0. Every other
+test has an MSSQL copy.
+
+The aggregates have the names ``Register``, ``Posting`` and ``Wallet``, as in the
+PostgreSQL file. The names keep their tables apart from other tables in this
+directory.
 """
 
 import pytest
@@ -26,7 +29,6 @@ from protean.exceptions import ExpectedVersionError, ValidationError
 from protean.fields import HasMany, Integer, Reference, String
 from tests.shared import MSSQL_URI, provider_adapter
 
-# Own Domain per the repo convention; also carries the mssql marker.
 pytestmark = [pytest.mark.mssql, pytest.mark.no_test_domain]
 
 
@@ -47,8 +49,10 @@ class Wallet(BaseAggregate):
 
 @pytest.fixture
 def uow_domain():
-    """An MSSQL domain with its own tables, dropped after each test (which also
-    clears any rows a durable-write hole leaked)."""
+    """Yield a domain with its own tables.
+
+    The teardown also removes rows that a failed Unit of Work committed durably.
+    """
     domain = Domain(
         name="UoW guarantees",
         config={
@@ -83,16 +87,16 @@ def uow_domain():
 
 
 def _rows(domain, table: str, where: str = "", params: dict | None = None) -> int:
-    """Count rows on a SEPARATE connection. Always called after the UoW has
-    committed or rolled back, so it never blocks on an open transaction."""
+    """Count rows on a separate connection.
+
+    Callers run it only after the UoW has committed or rolled back. It therefore
+    never blocks on an open transaction.
+    """
     provider = provider_adapter(domain, "default")
     with provider._engine.connect() as conn:
         return conn.execute(
             text(f"SELECT count(*) FROM [{table}] {where}"), params or {}
         ).scalar()
-
-
-# ── Read-your-writes inside a Unit of Work ──────────────────────────────────
 
 
 class TestReadYourWritesInUoW:
@@ -110,9 +114,6 @@ class TestReadYourWritesInUoW:
             assert repo._dao.query.filter(name="bob").all().total == 1
 
     def test_exists_sees_pending_insert(self, uow_domain):
-        """``exists`` is its own code path (``dao.exists``); pin it directly, both
-        the True direction (a pending row is found) and the False direction (an
-        absent one is not)."""
         repo = uow_domain.repository_for(Wallet)
         with UnitOfWork():
             repo.add(Wallet(name="eve", balance=1))
@@ -120,10 +121,11 @@ class TestReadYourWritesInUoW:
             assert repo._dao.exists({}, name="absent") is False
 
     def test_filter_sees_pending_update(self, uow_domain):
-        """Read-your-writes for an UPDATE that emits SQL. Filtering on the updated
-        column forces a query the identity map cannot answer, so on the old
-        AUTOCOMMIT model (autoflush off) the DB still holds the old value and this
-        returns 0 rows."""
+        """A filter on the updated column forces a query the identity map cannot answer.
+
+        The AUTOCOMMIT model ran with autoflush off. There the database still held
+        the old value, and the filter returned 0 rows.
+        """
         repo = uow_domain.repository_for(Wallet)
         acct = Wallet(name="frank", balance=0)
         repo.add(acct)
@@ -134,10 +136,10 @@ class TestReadYourWritesInUoW:
             assert repo._dao.query.filter(balance=500).all().total == 1
 
     def test_get_sees_pending_update(self, uow_domain):
-        """Lock-in: ``get`` after modifying an existing aggregate already sees the
-        change today, because SQLAlchemy's identity map returns the in-memory
-        (modified) object rather than re-reading committed state. This passes on
-        both models and must keep passing after ADR-0027."""
+        """SQLAlchemy's identity map returns the changed object without reading committed state.
+
+        The test passed on the AUTOCOMMIT model too and has to keep passing.
+        """
         repo = uow_domain.repository_for(Wallet)
         acct = Wallet(name="carol", balance=0)
         repo.add(acct)
@@ -146,9 +148,6 @@ class TestReadYourWritesInUoW:
             loaded.balance = 500
             repo.add(loaded)
             assert repo.get(acct.id).balance == 500
-
-
-# ── In-UoW uniqueness validation ────────────────────────────────────────────
 
 
 class TestInUoWUniqueness:
@@ -160,12 +159,9 @@ class TestInUoWUniqueness:
                 repo.add(Wallet(name="dup", balance=2))
 
 
-# ── Unit-of-Work atomicity ──────────────────────────────────────────────────
-
-
 class TestUoWAtomicity:
     def test_single_childless_aggregate_rollback(self, uow_domain):
-        """Lock-in: the one case atomic today must stay atomic."""
+        """This case was atomic on the AUTOCOMMIT model too, and has to stay atomic."""
         repo = uow_domain.repository_for(Wallet)
         uow = UnitOfWork()
         uow.start()
@@ -174,7 +170,6 @@ class TestUoWAtomicity:
         assert _rows(uow_domain, "wallet") == 0
 
     def test_single_childless_aggregate_commit(self, uow_domain):
-        """Lock-in: a committed childless aggregate persists."""
         repo = uow_domain.repository_for(Wallet)
         with UnitOfWork():
             repo.add(Wallet(name="kept", balance=7))
@@ -192,8 +187,6 @@ class TestUoWAtomicity:
         assert _rows(uow_domain, "posting") == 0
 
     def test_child_bearing_commit_persists_parent_and_children(self, uow_domain):
-        """The positive of the orphan test: a committed child-bearing aggregate
-        persists the parent AND its children together."""
         repo = uow_domain.repository_for(Register)
         with UnitOfWork():
             register = Register(title="kept")
@@ -204,9 +197,7 @@ class TestUoWAtomicity:
         assert _rows(uow_domain, "posting") == 2
 
     def test_cross_table_commit_is_atomic(self, uow_domain):
-        """A UoW writing to two tables where one write fails at commit leaves
-        neither. This is also the transactional-outbox shape (domain write +
-        outbox message in different tables)."""
+        """This test and the next cover the transactional outbox shape: a domain write and an outbox message in two tables."""
         provider = provider_adapter(uow_domain, "default")
         wallets = uow_domain.repository_for(Wallet)
         anchor = Wallet(name="anchor", balance=0)
@@ -214,10 +205,10 @@ class TestUoWAtomicity:
 
         with pytest.raises(ExpectedVersionError):
             with UnitOfWork():
-                # INSERT into ``register`` ...
                 uow_domain.repository_for(Register).add(Register(title="L"))
-                # ... plus a stale UPDATE on ``wallet`` that fails at the commit
-                # flush (bump the DB copy out-of-band so WHERE _version=0 matches 0).
+                # Another connection raises the stored version, so WHERE _version=0
+                # matches no row and the UPDATE on ``wallet`` fails at the commit
+                # flush.
                 a = wallets.get(anchor.id)
                 a.balance = 9
                 wallets.add(a)
@@ -228,8 +219,6 @@ class TestUoWAtomicity:
                     )
                     other.commit()
 
-        # Neither table's write from the failed UoW survives: the register INSERT
-        # is gone, and the wallet balance did not move to 9.
         assert _rows(uow_domain, "register") == 0
         assert (
             _rows(
@@ -239,9 +228,6 @@ class TestUoWAtomicity:
         )
 
     def test_cross_table_commit_persists_both(self, uow_domain):
-        """The positive of ``test_cross_table_commit_is_atomic``: a UoW writing to
-        two tables that commits cleanly persists both rows (the atomic-outbox
-        happy path)."""
         with UnitOfWork():
             uow_domain.repository_for(Register).add(Register(title="L"))
             uow_domain.repository_for(Wallet).add(Wallet(name="both", balance=1))
@@ -249,17 +235,11 @@ class TestUoWAtomicity:
         assert _rows(uow_domain, "wallet", "WHERE name = :n", {"n": "both"}) == 1
 
 
-# ── Optimistic concurrency surfaced by an in-UoW read ────────────────────────
-
-
 class TestInUoWOptimisticConcurrency:
     def test_occ_conflict_at_in_uow_read_raises_expected_version_error(
         self, uow_domain
     ):
-        """With autoflush on, a read inside a UoW first flushes a pending
-        version-guarded UPDATE. If a concurrent commit already advanced the
-        version, that flush fails; the read must surface ``ExpectedVersionError``
-        (not a raw ``StaleDataError``) so the version-retry path can handle it."""
+        """The version-retry path handles ``ExpectedVersionError``, so the read never raises a raw ``StaleDataError``."""
         provider = provider_adapter(uow_domain, "default")
         repo = uow_domain.repository_for(Wallet)
         anchor = Wallet(name="occ", balance=0)
@@ -270,22 +250,20 @@ class TestInUoWOptimisticConcurrency:
                 loaded = repo.get(anchor.id)
                 loaded.balance = 99
                 repo.add(loaded)
-                # Advance the DB copy out-of-band so the pending WHERE _version=0
-                # matches nothing.
+                # An out-of-band version bump leaves the pending WHERE _version=0
+                # matching no row.
                 with provider._engine.connect() as other:
                     other.execute(
                         text("UPDATE [wallet] SET _version = 1 WHERE id = :i"),
                         {"i": anchor.id},
                     )
                     other.commit()
-                # A read autoflushes the pending guarded UPDATE, which now conflicts.
+                # The read autoflushes the pending guarded UPDATE, which now conflicts.
                 repo._dao.query.filter(balance=99).all()
 
     def test_occ_conflict_at_in_uow_count_raises_expected_version_error(
         self, uow_domain
     ):
-        """Same as the read case, but the conflicting query is a ``count`` (the
-        ``_count`` path), which also autoflushes and must translate the conflict."""
         provider = provider_adapter(uow_domain, "default")
         repo = uow_domain.repository_for(Wallet)
         anchor = Wallet(name="occ-count", balance=0)

@@ -1,6 +1,8 @@
-"""A command handler called from a ``@use_case`` runs inside the use case's
-UnitOfWork, so it does not retry a version conflict in place. The use case
-has no retry of its own, so its caller receives the conflict."""
+"""A command handler called from a ``@use_case`` does not retry a version conflict.
+
+The handler runs inside the use case's UnitOfWork, so it does not retry in place.
+The use case has no retry of its own, so its caller receives the conflict.
+"""
 
 import contextlib
 from unittest.mock import patch

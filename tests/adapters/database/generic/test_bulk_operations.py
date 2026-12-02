@@ -1,9 +1,3 @@
-"""Generic bulk operation tests that run against all database providers.
-
-Covers update_all(), delete_all(), delete_top() bounded delete, and filtered
-bulk operations on the DAO layer.
-"""
-
 from datetime import datetime
 
 import pytest
@@ -31,7 +25,6 @@ def register_elements(test_domain):
 @pytest.mark.basic_storage
 class TestBulkDeleteOperations:
     def test_delete_all_records_in_repository(self, test_domain):
-        """Delete all objects in a repository"""
         test_domain.repository_for(Person)._dao.create(
             id="1", first_name="Athos", last_name="Musketeer", age=2
         )
@@ -89,10 +82,8 @@ class TestBulkDeleteOperations:
             first_name="d'Artagnan", last_name="Musketeer", age=5
         )
 
-        # Perform delete
         deleted_count = test_domain.repository_for(Person)._dao.delete_all(Q(age__gt=3))
 
-        # Query and check if only the relevant records have been deleted
         assert deleted_count == 2
 
         refreshed_person1 = test_domain.repository_for(Person)._dao.get(person1.id)
@@ -121,12 +112,10 @@ class TestBulkDeleteOperations:
             id="4", first_name="d'Artagnan", last_name="Musketeer", age=5
         )
 
-        # Perform delete
         deleted_count = (
             test_domain.repository_for(Person)._dao.query.filter(age__gt=3).delete()
         )
 
-        # Query and check if only the relevant records have been deleted
         assert deleted_count == 2
         assert test_domain.repository_for(Person)._dao.query.all().total == 2
 
@@ -142,7 +131,6 @@ class TestBulkDeleteOperations:
 @pytest.mark.basic_storage
 class TestBulkUpdateOperations:
     def test_updating_record_through_filter(self, test_domain):
-        """Test that update by query updates only correct records"""
         test_domain.repository_for(Person)._dao.create(
             id="1", first_name="Athos", last_name="Musketeer", age=2
         )
@@ -156,14 +144,12 @@ class TestBulkUpdateOperations:
             id="4", first_name="dArtagnan", last_name="Musketeer", age=5
         )
 
-        # Perform update
         updated_count = (
             test_domain.repository_for(Person)
             ._dao.query.filter(age__gt=3)
             .update(last_name="Fraud")
         )
 
-        # Query and check if only the relevant records have been updated
         assert updated_count == 2
 
         u_person1 = test_domain.repository_for(Person)._dao.get("1")
@@ -176,7 +162,6 @@ class TestBulkUpdateOperations:
         assert u_person4.last_name == "Fraud"
 
     def test_updating_multiple_records_through_filter_with_arg_value(self, test_domain):
-        """Try updating all records satisfying filter in one step, passing a dict"""
         test_domain.repository_for(Person)._dao.create(
             id="1", first_name="Athos", last_name="Musketeer", age=2
         )
@@ -190,12 +175,10 @@ class TestBulkUpdateOperations:
             id="4", first_name="dArtagnan", last_name="Musketeer", age=5
         )
 
-        # Perform update
         updated_count = test_domain.repository_for(Person)._dao.update_all(
             Q(age__gt=3), {"last_name": "Fraud"}
         )
 
-        # Query and check if only the relevant records have been updated
         assert updated_count == 2
 
         u_person1 = test_domain.repository_for(Person)._dao.get("1")
@@ -217,10 +200,8 @@ class DeleteTopTicket(BaseAggregate):
 
 @pytest.mark.basic_storage
 class TestDeleteTop:
-    """``delete_top`` deletes up to ``limit`` matching rows and returns the
-    count, on every provider (SQL single-statement path, Elasticsearch
-    ``delete_by_query``, in-memory serialized delete)."""
-
+    # Each provider runs ``delete_top`` on its own path: one SQL statement,
+    # Elasticsearch ``delete_by_query``, or a serialized delete in memory.
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(DeleteTopTicket)
@@ -228,10 +209,7 @@ class TestDeleteTop:
 
     @pytest.fixture
     def seeded_dao(self, test_domain, db):
-        """Seed seven open tickets and return their DAO.
-
-        Depends on ``db`` so table setup precedes the inserts on SQL adapters.
-        """
+        # Taking ``db`` creates the tables on SQL adapters before these inserts.
         repo = test_domain.repository_for(DeleteTopTicket)
         for i in range(7):
             repo.add(DeleteTopTicket(status="open", rank=i))

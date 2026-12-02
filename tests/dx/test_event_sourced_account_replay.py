@@ -1,17 +1,9 @@
 """The ``Account`` example in the event-sourced-aggregate skill replays to the same state.
 
-The skill's first example defines an event-sourced ``Account`` whose
-``AccountOpened`` event carries ``account_id`` and ``owner_name``. Replay
-through ``Account.from_events()`` starts from a blank aggregate and rebuilds
-state only through the ``@apply`` methods, so the ``opened()`` handler has to
-set every field the event carries, plus ``status``. If it sets only part of
-that state, the live aggregate and the replayed one differ.
-
-The snippet guard (``tests/dx/test_skill_snippets.py``) only checks that the
-blocks run. This test runs the shipped example, opens an account, rebuilds it
-from its own events and compares the two. The negative test puts back the old
-``opened()`` body, which set only ``status``, and shows the comparison catches
-it.
+``Account.from_events()`` starts from a blank aggregate. It sets state only
+through the ``@apply`` methods, so the ``opened()`` handler has to set every
+field ``AccountOpened`` carries, plus ``status``. The snippet guard in
+``tests/dx/test_skill_snippets.py`` runs the blocks without comparing state.
 """
 
 from __future__ import annotations
@@ -27,8 +19,6 @@ import protean.fields
 from protean import Domain, dx
 from tests.support.snippets import extract_blocks
 
-# The test builds its own Domain from the skill's code, so skip the autouse
-# test_domain fixture.
 pytestmark = pytest.mark.no_test_domain
 
 SKILL_FILE = (
@@ -63,9 +53,9 @@ def _account_source() -> str:
 
 
 def _open_and_replay(source: str, monkeypatch: pytest.MonkeyPatch):
-    """Run ``source``, open an account, and rebuild it from its events."""
-    # Run the code as a real module: Protean and Pydantic look a class's module
-    # up in ``sys.modules``.
+    """Run ``source`` and return an opened account and the account rebuilt from its events."""
+    # Protean and Pydantic look up a class's module in ``sys.modules``, so the
+    # code runs as a real module.
     module = types.ModuleType("_event_sourced_account_replay")
     monkeypatch.setitem(sys.modules, module.__name__, module)
     namespace = module.__dict__

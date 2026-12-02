@@ -1,7 +1,6 @@
-"""The examples on ``docs/reference/logging.md`` behave as the page says.
+"""These tests may change the process-wide logging and structlog state.
 
-``tests/conftest.py`` saves the process-wide logging and structlog state
-before each test and restores it afterwards, so these tests may change it.
+``tests/conftest.py`` saves that state before each test and restores it afterwards.
 """
 
 import json
@@ -49,10 +48,10 @@ def no_env_hints(monkeypatch):
 
 
 def _bare_root():
-    """Strip the root logger of handlers, filters and level.
+    """Reset the root logger from inside the test body.
 
-    pytest attaches its capture handlers again just before the test body
-    runs, so the test body calls this, not a fixture.
+    pytest attaches its capture handlers again just before the test body runs,
+    so a fixture cannot do this.
     """
     root = logging.getLogger()
     root.handlers = []
@@ -89,9 +88,6 @@ class _Capture(logging.Handler):
         self.records.append(record)
 
 
-# --- [logging] config section ---
-
-
 def test_logging_toml_reaches_the_domain_config(tmp_path):
     domain = _domain_from(tmp_path, "logging.toml")
 
@@ -117,11 +113,11 @@ def test_logging_toml_drives_configure_logging(tmp_path, no_env_hints, capsys):
 
     assert root.level == logging.INFO
     assert logging.getLogger("protean.server.engine").level == logging.WARNING
-    # An empty log_dir leaves only the console handler, and it writes to stderr
+    # The empty log_dir leaves only the console handler, which writes to stderr.
     [console] = root.handlers
     assert type(console) is logging.StreamHandler
     assert console.stream is sys.stderr
-    # format = "auto" with no environment set picks the console renderer
+    # With format = "auto" and no environment set, Protean picks the console renderer.
     assert not _renders_json(console)
 
     logging.getLogger("myapp.orders").info("order checked")
@@ -189,9 +185,6 @@ def test_explicit_keyword_arguments_override_the_env_var_and_the_toml(
         handler.close()
 
 
-# --- [logging.sampling] ---
-
-
 def test_sampling_toml_reaches_the_domain_config(tmp_path):
     domain = _domain_from(tmp_path, "sampling.toml")
 
@@ -206,7 +199,6 @@ def test_sampling_toml_reaches_the_domain_config(tmp_path):
 
 @pytest.fixture
 def sampled_access(tmp_path, no_env_hints):
-    """A domain configured from sampling.toml, and a handler on protean.access."""
     domain = _domain_from(tmp_path, "sampling.toml", name="Billing")
 
     @domain.aggregate
@@ -265,7 +257,7 @@ def test_errors_are_kept_and_happy_path_events_are_sampled(sampled_access):
     assert error.sampling_rate == 1.0
 
     records.clear()
-    # Evenly spaced draws make the 5% rate keep exactly 10 of 200
+    # Evenly spaced draws make the 5% rate keep exactly 10 of 200 records.
     draws = [i / 200 for i in range(200)]
     with patch("protean.utils.logging.random.random", side_effect=draws):
         for _ in range(200):
@@ -290,9 +282,6 @@ def test_sampling_leaves_other_loggers_alone(sampled_access):
 
     assert len(capture.records) == 20
     assert not hasattr(capture.records[0], "sampling_decision")
-
-
-# --- [logging.http] ---
 
 
 def test_http_toml_reaches_the_domain_config(tmp_path):
@@ -330,9 +319,6 @@ def test_excluded_paths_emit_no_http_wide_event(tmp_path, caplog):
     assert [e.http_path for e in events] == ["/orders"]
     assert not hasattr(events[0], "http_request_headers")
     assert not hasattr(events[0], "http_response_headers")
-
-
-# --- Public API ---
 
 
 @pytest.mark.parametrize(
@@ -378,8 +364,9 @@ def test_domain_configure_logging_applies_explicit_values(no_env_hints, capsys):
 
     example = load_example("reference/logging/002.py")
 
-    # Run the two calls again one at a time: the first applies the domain's
-    # [logging] level, the second's explicit values win over it
+    # The test runs the two calls again one at a time. The first call applies
+    # the domain's [logging] level. The second call's explicit values override
+    # that level.
     first, second = read_include(
         "reference/logging/002.py:domain-configure-logging", [DOCS_SRC]
     ).splitlines()
@@ -390,7 +377,7 @@ def test_domain_configure_logging_applies_explicit_values(no_env_hints, capsys):
 
     assert root.level == logging.DEBUG
     assert protean_correlation_processor in structlog.get_config()["processors"]
-    # Calling it twice leaves one handler and one correlation filter on each
+    # After two calls, the root logger and its one handler each carry one correlation filter.
     [console] = root.handlers
     assert len(_correlation_filters(root)) == 1
     assert len(_correlation_filters(console)) == 1
@@ -401,7 +388,7 @@ def test_domain_configure_logging_applies_explicit_values(no_env_hints, capsys):
     [record] = _json_lines(capsys.readouterr().err)
     assert record["level"] == "debug"
     assert record["correlation_id"] == ""
-    # The domain's default [logging].redact masks the built-in keys
+    # The domain's default [logging].redact masks the built-in keys.
     assert record["password"] == "[REDACTED]"
 
 
@@ -523,9 +510,6 @@ def test_log_snapshot_event_warns_on_the_snapshot_logger(caplog):
     assert record.reason == "extra fields not permitted"
     assert record.correlation_id == ""
     assert record.causation_id == ""
-
-
-# --- Redaction ---
 
 
 @pytest.mark.xfail(

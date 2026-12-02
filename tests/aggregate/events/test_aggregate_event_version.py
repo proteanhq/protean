@@ -91,7 +91,6 @@ def test_aggregate_tracks_event_version(user):
     # The aggregate's event position would have been incremented
     assert user._event_position == 0
 
-    # Check for expected version inside the event
     assert user._events[0]._expected_version == -1
 
 
@@ -122,7 +121,7 @@ def test_aggregate_tracks_event_version_after_multiple_updates(user, test_domain
 
 
 def test_aggregate_manages_event_version_with_an_update_and_no_events(test_domain):
-    # We initialize user directly here to avoid raising events
+    # The constructor raises no events, unlike ``User.register``.
     user = User(name="John Doe", email="john.doe@gmail.com")
 
     assert len(user._events) == 0

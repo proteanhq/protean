@@ -1,10 +1,7 @@
-"""The in-memory adapter enforces ``Index(unique=True)`` declarations.
+"""The memory store renders no DDL, so its DAO repeats the check that a unique index does.
 
-Relational adapters reject duplicate rows via the DDL they render for a unique
-index. The memory store renders no DDL, so it replicates the check in the DAO
-to stay a faithful stand-in for uniqueness invariants. A duplicate
-that violates a declared unique index raises ``ValidationError``, matching the
-logical error relational adapters surface. NULLs are treated as distinct.
+Relational adapters get the check from DDL. The memory DAO raises
+``ValidationError`` to match the error that they raise.
 """
 
 import pytest
@@ -68,8 +65,6 @@ def test_duplicate_insert_on_composite_unique_index_is_rejected(test_domain):
 
 
 def test_composite_unique_index_allows_partial_overlap(test_domain):
-    """Same first column but a different second column is a distinct tuple."""
-
     @test_domain.aggregate(indexes=[Index("message_id", "target_broker", unique=True)])
     class Message(BaseAggregate):
         message_id = String(max_length=50)
@@ -90,13 +85,13 @@ def test_nulls_are_distinct_on_unique_index(test_domain):
 
     @test_domain.aggregate(indexes=[Index("token", unique=True)])
     class Session(BaseAggregate):
-        token = String(max_length=50)  # optional — may be None
+        token = String(max_length=50)
 
     test_domain.init(traverse=False)
     dao = test_domain.repository_for(Session)._dao
 
     dao.save(Session())
-    dao.save(Session())  # second NULL token must be accepted
+    dao.save(Session())
 
     assert dao.query.all().total == 2
 
@@ -133,7 +128,6 @@ def test_partial_unique_index_is_not_enforced(test_domain):
     dao = test_domain.repository_for(Account)._dao
 
     dao.save(Account(email="a@example.com", status="active"))
-    # A global duplicate is accepted: the partial index is not enforced.
     dao.save(Account(email="a@example.com", status="inactive"))
 
     assert dao.query.all().total == 2
@@ -173,8 +167,6 @@ def test_resaving_unchanged_row_does_not_collide_with_itself(test_domain):
 
 
 def test_unique_index_resolves_referenced_as_attribute(test_domain):
-    """The index field name is mapped to the stored attribute (`referenced_as`)."""
-
     @test_domain.aggregate(indexes=[Index("email", unique=True)])
     class Account(BaseAggregate):
         email = String(max_length=100, referenced_as="email_address")
@@ -213,7 +205,6 @@ def test_composite_unique_index_over_value_object_attributes(test_domain):
     dao = test_domain.repository_for(Account)._dao
 
     dao.save(Account(balance=Balance(currency="USD", amount=100)))
-    # A different amount is a distinct composite tuple.
     dao.save(Account(balance=Balance(currency="USD", amount=200)))
 
     with pytest.raises(ValidationError):
@@ -221,8 +212,6 @@ def test_composite_unique_index_over_value_object_attributes(test_domain):
 
 
 def test_raw_index_is_skipped(test_domain):
-    """`Index.from_sql` (RawIndex) declarations are ignored by enforcement."""
-
     @test_domain.aggregate(
         indexes=[
             Index("email", unique=True),
@@ -259,7 +248,6 @@ def test_update_all_bypasses_unique_index_enforcement(test_domain):
     dao.save(Account(email="a@example.com"))
     dao.save(Account(email="b@example.com"))
 
-    # Bulk update onto a colliding value is accepted (no enforcement here).
     updated = dao.update_all(Q(("email", "b@example.com")), {"email": "a@example.com"})
     assert updated == 1
     assert dao.query.filter(email="a@example.com").all().total == 2

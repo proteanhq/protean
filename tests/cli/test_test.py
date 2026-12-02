@@ -51,7 +51,6 @@ from tests.conftest import SERVICE_KEYWORDS, _select_service_tests
 
 @pytest.fixture
 def mock_runner():
-    """Fixture providing a TestRunner with mocked subprocess calls."""
     runner = TestRunner()
     with patch.object(runner, "run_command", return_value=0):
         yield runner
@@ -59,27 +58,21 @@ def mock_runner():
 
 @pytest.fixture
 def cli_runner():
-    """Fixture for Typer CLI testing."""
     return CliRunner()
 
 
 @pytest.fixture
 def html_file(tmp_path):
-    """Fixture providing a temporary HTML file for testing."""
     html = tmp_path / "test.html"
     html.write_text("<html><head></head><body>content</body></html>")
     return html
 
 
 class TestTestRunner:
-    """Test the core TestRunner functionality."""
-
     def test_initialization(self):
-        """Test TestRunner initializes correctly."""
         runner = TestRunner()
         assert runner.exit_status == 0
 
-        # Database capability mappings
         assert runner.database_capabilities == {
             "MEMORY": "IN_MEMORY",
             "POSTGRESQL": "RELATIONAL_FULL",
@@ -97,18 +90,20 @@ class TestTestRunner:
         )
 
     def test_track_exit_code(self, mock_runner):
-        """Test exit code tracking with bitwise OR."""
         mock_runner.track_exit_code(1)
         assert mock_runner.exit_status == 1
 
         mock_runner.track_exit_code(2)
-        assert mock_runner.exit_status == 3  # 1 | 2 = 3
+        assert (
+            mock_runner.exit_status == 3
+        )  # The codes combine by bitwise OR, so 1 | 2 is 3.
 
         mock_runner.track_exit_code(0)
-        assert mock_runner.exit_status == 3  # No change on success
+        assert (
+            mock_runner.exit_status == 3
+        )  # A zero exit code leaves the status unchanged.
 
     def test_run_command_actual_subprocess(self):
-        """Test run_command calls actual subprocess.call."""
         runner = TestRunner()
         with patch("subprocess.call", return_value=42) as mock_call:
             result = runner.run_command(["echo", "test"])
@@ -157,12 +152,10 @@ class TestTestRunner:
     def test_build_test_command(
         self, mock_runner, marker, config_flag, extra_flags, expected
     ):
-        """Test command building with various parameters."""
         result = mock_runner.build_test_command(marker, config_flag, extra_flags)
         assert result == expected
 
     def test_build_coverage_command(self, mock_runner):
-        """Test coverage command wrapping."""
         pytest_cmd = ["pytest", "--version"]
         result = mock_runner.build_coverage_command(pytest_cmd)
         expected = ["coverage", "run", "--parallel-mode", "-m", "pytest", "--version"]
@@ -177,11 +170,9 @@ class TestTestRunner:
         ],
     )
     def test_format_duration(self, mock_runner, seconds, expected):
-        """Test duration formatting for various time periods."""
         assert mock_runner.format_duration(seconds) == expected
 
     def test_generate_test_suites(self, mock_runner):
-        """Test test suite generation."""
         suites = mock_runner.generate_test_suites()
 
         # The two full matrix suites, one per database, one per non-memory
@@ -211,7 +202,6 @@ class TestTestRunner:
         assert "Event Store: MESSAGE_DB" in suite_names
 
     def test_run_single_suite_success(self, mock_runner, capsys):
-        """Test successful single suite execution."""
         suite = TestSuite("Test Suite", ["pytest", "--version"])
 
         result = mock_runner.run_single_suite(suite)
@@ -222,7 +212,6 @@ class TestTestRunner:
         assert "✅ Completed tests for Test Suite" in captured.out
 
     def test_run_single_suite_failure(self, mock_runner, capsys):
-        """Test failed single suite execution."""
         mock_runner.run_command = Mock(return_value=1)
         suite = TestSuite("Failing Suite", ["pytest", "--fail"])
 
@@ -243,7 +232,6 @@ class TestTestRunner:
         ],
     )
     def test_run_category_tests(self, mock_runner, category, expected_runs):
-        """Test category-specific test execution."""
         result = mock_runner.run_category_tests(category)
         assert result == 0
         assert mock_runner.run_command.call_count == expected_runs
@@ -257,22 +245,19 @@ class TestTestRunner:
         assert adapters == ["redis", "redis_pubsub"]
 
     def test_run_category_tests_invalid_category(self, mock_runner):
-        """Test run_category_tests with invalid category returns 0."""
         result = mock_runner.run_category_tests("INVALID_CATEGORY")
         assert result == 0
         assert mock_runner.run_command.call_count == 0
 
     def test_run_full_suite_parallel_default(self, mock_runner, capsys):
-        """Test run_full_suite with default parallel execution (matrix-first)."""
         mock_runner.run_full_suite_with_matrix_first = Mock(return_value=0)
 
-        result = mock_runner.run_full_suite()  # sequential=False by default
+        result = mock_runner.run_full_suite()
 
         assert result == 0
         mock_runner.run_full_suite_with_matrix_first.assert_called_once()
 
     def test_run_full_suite_sequential_mode(self, mock_runner):
-        """Test run_full_suite with sequential=True."""
         mock_runner.run_test_suites_sequentially = Mock(return_value=0)
 
         result = mock_runner.run_full_suite(sequential=True, workers="4")
@@ -284,8 +269,6 @@ class TestTestRunner:
         assert "-n" not in in_memory.command
 
     def test_run_full_suite_with_matrix_first(self, mock_runner, capsys):
-        """Test run_full_suite_with_matrix_first runs matrix first, then parallel."""
-        # Create test suites
         suites = [
             TestSuite(FULL_MATRIX_IN_MEMORY, ["echo", "matrix"]),
             TestSuite("Database: MEMORY", ["echo", "db1"]),
@@ -320,23 +303,17 @@ class TestTestRunner:
 
 
 class TestTestSuite:
-    """Test the TestSuite dataclass."""
-
     def test_creation(self):
-        """Test TestSuite creation."""
         suite = TestSuite("Test Name", ["command", "arg"])
         assert suite.name == "Test Name"
         assert suite.command == ["command", "arg"]
 
 
 class TestCLICommands:
-    """Test CLI command integration."""
-
     @pytest.mark.parametrize(
         "category", ["CORE", "DATABASE", "EVENTSTORE", "BROKER", "FULL", "COVERAGE"]
     )
     def test_all_categories_work(self, cli_runner, category):
-        """Test all categories execute without errors."""
         with patch("protean.cli.test.TestRunner") as mock_runner_class:
             mock_instance = Mock()
             mock_instance.run_category_tests.return_value = 0
@@ -350,7 +327,6 @@ class TestCLICommands:
             assert result.exit_code == 0
 
     def test_sequential_flag(self, cli_runner, monkeypatch):
-        """Test sequential flag is passed correctly."""
         monkeypatch.delenv("PROTEAN_TEST_WORKERS", raising=False)
         with patch("protean.cli.test.TestRunner") as mock_runner_class:
             mock_instance = Mock()
@@ -366,7 +342,6 @@ class TestCLICommands:
             mock_instance.run_full_suite.assert_called_once_with(True, "0")
 
     def test_coverage_with_diff_report(self, cli_runner):
-        """Test coverage category generates diff report on success."""
         with patch("protean.cli.test.TestRunner") as mock_runner_class:
             mock_instance = Mock()
             mock_instance.run_full_suite.return_value = 0
@@ -379,7 +354,6 @@ class TestCLICommands:
             mock_instance.generate_diff_coverage_report.assert_called_once()
 
     def test_coverage_skips_diff_report_on_failure(self, cli_runner, capsys):
-        """Test coverage category skips diff report when tests fail."""
         with patch("protean.cli.test.TestRunner") as mock_runner_class:
             mock_instance = Mock()
             mock_instance.run_full_suite.return_value = 1
@@ -391,7 +365,6 @@ class TestCLICommands:
             mock_instance.generate_diff_coverage_report.assert_not_called()
 
     def test_invalid_category_rejected(self, cli_runner):
-        """Test invalid categories are rejected."""
         result = cli_runner.invoke(
             app, ["test", "--category", "INVALID"], standalone_mode=False
         )
@@ -402,7 +375,6 @@ class TestCLICommands:
         "category", ["core", "database", "eventstore", "broker", "full", "coverage"]
     )
     def test_case_insensitive_categories(self, cli_runner, category):
-        """Test that category validation is case insensitive."""
         with patch("protean.cli.test.TestRunner") as mock_runner_class:
             mock_instance = Mock()
             mock_runner_class.return_value = mock_instance
@@ -420,7 +392,6 @@ class TestCLICommands:
         "category", ["Core", "DataBase", "EventStore", "Broker", "Full", "CoverAge"]
     )
     def test_mixed_case_categories(self, cli_runner, category):
-        """Test that category validation works with mixed case."""
         with patch("protean.cli.test.TestRunner") as mock_runner_class:
             mock_instance = Mock()
             mock_runner_class.return_value = mock_instance
@@ -435,7 +406,6 @@ class TestCLICommands:
             assert result.exit_code == 0
 
     def test_no_category_defaults_to_core(self, cli_runner):
-        """Test that not specifying a category defaults to CORE behavior."""
         with patch("protean.cli.test.TestRunner") as mock_runner_class:
             mock_instance = Mock()
             mock_runner_class.return_value = mock_instance
@@ -444,17 +414,13 @@ class TestCLICommands:
             result = cli_runner.invoke(app, ["test"], standalone_mode=False)
 
             assert result.exit_code == 0
-            # Should call run_command for CORE tests, not run_category_tests
             mock_instance.run_command.assert_called_once()
             mock_instance.run_category_tests.assert_not_called()
             mock_instance.run_full_suite.assert_not_called()
 
 
 class TestCategoryValidation:
-    """Test the validate_category function directly."""
-
     def test_validate_category_none_returns_core(self):
-        """Test that None input returns CORE."""
         result = validate_category(None)
         assert result == "CORE"
 
@@ -482,7 +448,6 @@ class TestCategoryValidation:
         ],
     )
     def test_validate_category_case_insensitive(self, input_value, expected):
-        """Test that validate_category handles case insensitivity correctly."""
         result = validate_category(input_value)
         assert result == expected
 
@@ -490,7 +455,6 @@ class TestCategoryValidation:
         "invalid_value", ["invalid", "INVALID", "Invalid", "xyz", "test", ""]
     )
     def test_validate_category_invalid_raises_bad_parameter(self, invalid_value):
-        """Test that invalid categories raise typer.BadParameter."""
         with pytest.raises(typer.BadParameter) as exc_info:
             validate_category(invalid_value)
 
@@ -508,10 +472,7 @@ class TestCategoryValidation:
 
 
 class TestSequentialExecution:
-    """Test sequential execution functionality."""
-
     def test_sequential_execution_success(self, mock_runner, capsys):
-        """Test successful sequential execution."""
         suites = [
             TestSuite(FULL_MATRIX_IN_MEMORY, ["echo", "test1"]),
             TestSuite("Database: MEMORY", ["echo", "test2"]),
@@ -528,10 +489,7 @@ class TestSequentialExecution:
 
 
 class TestParallelExecution:
-    """Test parallel execution functionality."""
-
     def test_parallel_execution_success(self, mock_runner, capsys):
-        """Test successful parallel execution."""
         suites = [
             TestSuite("Suite 1", ["echo", "test1"]),
             TestSuite("Suite 2", ["echo", "test2"]),
@@ -546,10 +504,8 @@ class TestParallelExecution:
         assert "📊 Progress:" in captured.out
 
     def test_parallel_execution_with_exception(self, mock_runner, capsys):
-        """Test parallel execution handles exceptions."""
         suites = [TestSuite("Failing Suite", ["false"])]
 
-        # Mock executor that raises exception
         class MockFuture:
             def result(self):
                 raise RuntimeError("Test exception")
@@ -634,7 +590,10 @@ class TestSharedDatabaseSuites:
         started = []
 
         def run_command(cmd):
-            if cmd[0] not in ("a", "b"):  # coverage erase / combine / report
+            if cmd[0] not in (
+                "a",
+                "b",
+            ):  # The other commands are coverage erase, combine and report.
                 return 0
             started.append(cmd[0])
             try:
@@ -856,10 +815,7 @@ class TestFullMatrixSplit:
 
 
 class TestStyleInjection:
-    """Test HTML style injection functionality."""
-
     def test_inject_style_success(self, mock_runner, html_file):
-        """Test successful style injection."""
         from protean.cli.test import STYLE_BLOCK
 
         mock_runner.inject_html_style(html_file)
@@ -868,7 +824,6 @@ class TestStyleInjection:
         assert content.count(STYLE_BLOCK) == 1
 
     def test_inject_style_idempotent(self, mock_runner, html_file):
-        """Test style injection is idempotent."""
         from protean.cli.test import STYLE_BLOCK
 
         mock_runner.inject_html_style(html_file)
@@ -878,7 +833,6 @@ class TestStyleInjection:
         assert content.count(STYLE_BLOCK) == 1
 
     def test_inject_style_no_head_tag(self, mock_runner, tmp_path):
-        """Test injection when no </head> tag exists."""
         html_file = tmp_path / "no_head.html"
         html_file.write_text("<html><body>content</body></html>")
         original_content = html_file.read_text()
@@ -887,15 +841,13 @@ class TestStyleInjection:
         assert html_file.read_text() == original_content
 
     def test_inject_style_nonexistent_file(self, mock_runner):
-        """Test injection with nonexistent file doesn't raise exception."""
-        mock_runner.inject_html_style(Path("nonexistent.html"))  # Should not raise
+        mock_runner.inject_html_style(
+            Path("nonexistent.html")
+        )  # The test passes when the call raises nothing.
 
 
 class TestCoverageReporting:
-    """Test coverage and diff report functionality."""
-
     def test_generate_diff_coverage_report_success(self, mock_runner):
-        """Test successful diff coverage report generation."""
         with (
             patch("webbrowser.open") as mock_browser,
             patch.object(mock_runner, "inject_html_style") as mock_inject,
@@ -907,7 +859,6 @@ class TestCoverageReporting:
             mock_browser.assert_called_once()
 
     def test_generate_diff_coverage_report_success_with_real_paths(self):
-        """Test successful diff coverage report with real path operations."""
         runner = TestRunner()
 
         with (
@@ -920,13 +871,11 @@ class TestCoverageReporting:
         ):
             runner.generate_diff_coverage_report()
 
-            # Verify the complete success path is executed
             mock_inject.assert_called_once()
             mock_browser.assert_called_once_with("file:///tmp/test_report.html")
             mock_abspath.assert_called_once()
 
     def test_generate_diff_coverage_report_failure(self, mock_runner):
-        """Test diff coverage report when diff-cover command fails."""
         with (
             patch("webbrowser.open") as mock_browser,
             patch.object(mock_runner, "inject_html_style") as mock_inject,
@@ -939,28 +888,24 @@ class TestCoverageReporting:
 
 
 class TestTimingAndFinalization:
-    """Test timing and finalization functionality."""
-
     def test_finalize_coverage_success(self, capsys):
-        """Test coverage finalization on success."""
         runner = TestRunner()
         runner.exit_status = 0
 
-        # Mock the run_command method properly
         with patch.object(runner, "run_command", return_value=0) as mock_run:
             runner._finalize_coverage_and_timing(100.0)
 
         captured = capsys.readouterr()
         assert "🎯 All tests passed!" in captured.out
         assert "⏱️  Total execution time:" in captured.out
-        assert mock_run.call_count == 3  # combine, xml, report
+        assert (
+            mock_run.call_count == 3
+        )  # The calls are coverage combine, xml and report.
 
     def test_finalize_coverage_failure(self, capsys):
-        """Test coverage finalization on failure."""
         runner = TestRunner()
         runner.exit_status = 1
 
-        # Mock the run_command method properly
         with patch.object(runner, "run_command", return_value=0):
             runner._finalize_coverage_and_timing(100.0)
 
@@ -970,10 +915,7 @@ class TestTimingAndFinalization:
 
 
 class TestConfiguration:
-    """Test configuration constants and data structures."""
-
     def test_test_configs_structure(self):
-        """Test TEST_CONFIGS has expected structure."""
         assert "databases" in TEST_CONFIGS
         assert "brokers" in TEST_CONFIGS
         assert "eventstores" in TEST_CONFIGS
@@ -988,7 +930,6 @@ class TestConfiguration:
         assert {"MEMORY", "MESSAGE_DB"} == set(TEST_CONFIGS["eventstores"])
 
     def test_run_category_enum(self):
-        """Test RunCategory enum has all expected values."""
         expected_categories = {
             "CORE",
             "EVENTSTORE",
@@ -1002,21 +943,16 @@ class TestConfiguration:
         assert actual_categories == expected_categories
 
     def test_elasticsearch_in_databases(self):
-        """Test that ELASTICSEARCH is included in the databases list."""
         assert "ELASTICSEARCH" in TEST_CONFIGS["databases"]
 
 
 class TestDatabaseMarkerExpression:
-    """Test database capability marker expression generation."""
-
     def test_memory_marker_expression(self):
-        """Test Memory produces correct marker expression."""
         runner = TestRunner()
         expr = runner.get_database_marker_expression("MEMORY")
         assert expr == "basic_storage or raw_queries or transactional"
 
     def test_postgresql_marker_expression(self):
-        """Test PostgreSQL produces correct marker expression (RELATIONAL_FULL)."""
         runner = TestRunner()
         expr = runner.get_database_marker_expression("POSTGRESQL")
         assert expr == (
@@ -1025,7 +961,6 @@ class TestDatabaseMarkerExpression:
         )
 
     def test_sqlite_marker_expression(self):
-        """Test SQLite produces correct marker expression (RELATIONAL)."""
         runner = TestRunner()
         expr = runner.get_database_marker_expression("SQLITE")
         assert expr == (
@@ -1034,25 +969,21 @@ class TestDatabaseMarkerExpression:
         )
 
     def test_mssql_marker_expression(self):
-        """Test MSSQL produces correct marker expression (RELATIONAL_FULL)."""
         runner = TestRunner()
         expr = runner.get_database_marker_expression("MSSQL")
-        # Same as PostgreSQL — both are RELATIONAL_FULL
+        # MSSQL and PostgreSQL share the RELATIONAL_FULL capability set.
         assert expr == runner.get_database_marker_expression("POSTGRESQL")
 
     def test_elasticsearch_marker_expression(self):
-        """Test Elasticsearch produces correct marker expression (DOCUMENT_STORE)."""
         runner = TestRunner()
         expr = runner.get_database_marker_expression("ELASTICSEARCH")
         assert expr == "basic_storage or schema_management"
 
     def test_unknown_database_returns_empty(self):
-        """Test unknown database name returns empty string."""
         runner = TestRunner()
         assert runner.get_database_marker_expression("UNKNOWN_DB") == ""
 
     def test_markers_are_sorted_alphabetically(self):
-        """Test that marker expressions are consistently sorted."""
         runner = TestRunner()
         for db in runner.database_capabilities:
             expr = runner.get_database_marker_expression(db)
@@ -1060,21 +991,18 @@ class TestDatabaseMarkerExpression:
             assert markers == sorted(markers)
 
     def test_all_configured_databases_have_expressions(self):
-        """Test every database in TEST_CONFIGS produces a non-empty expression."""
         runner = TestRunner()
         for db in TEST_CONFIGS["databases"]:
             expr = runner.get_database_marker_expression(db)
             assert expr, f"Database {db} produced an empty marker expression"
 
     def test_relational_full_superset_of_relational(self):
-        """Test RELATIONAL_FULL markers are a superset of RELATIONAL markers."""
         runner = TestRunner()
         relational = runner.database_capability_markers["RELATIONAL"]
         relational_full = runner.database_capability_markers["RELATIONAL_FULL"]
         assert relational.issubset(relational_full)
 
     def test_all_databases_include_basic_storage(self):
-        """Test all capability sets include basic_storage marker."""
         runner = TestRunner()
         for capability_set, markers in runner.database_capability_markers.items():
             assert "basic_storage" in markers, (
@@ -1083,10 +1011,7 @@ class TestDatabaseMarkerExpression:
 
 
 class TestDatabaseCategoryTests:
-    """Test capability-based DATABASE category execution."""
-
     def test_database_category_uses_capability_markers(self, capsys):
-        """Test DATABASE category uses capability-based marker expressions."""
         runner = TestRunner()
         commands_run = []
 
@@ -1097,10 +1022,8 @@ class TestDatabaseCategoryTests:
         runner.run_command = capture_command
         runner.run_category_tests("DATABASE")
 
-        # Verify each database was tested with capability markers, not "database"
         assert len(commands_run) == len(TEST_CONFIGS["databases"])
         for cmd in commands_run:
-            # Should use -m with capability markers, not "database"
             assert "-m" in cmd
             marker_idx = cmd.index("-m") + 1
             marker_expr = cmd[marker_idx]
@@ -1108,7 +1031,6 @@ class TestDatabaseCategoryTests:
             assert "basic_storage" in marker_expr
 
     def test_database_category_prints_capability_info(self, capsys):
-        """Test DATABASE category prints capability info for each database."""
         runner = TestRunner()
         runner.run_command = lambda cmd: 0
         runner.run_category_tests("DATABASE")
@@ -1121,7 +1043,6 @@ class TestDatabaseCategoryTests:
         assert "ELASTICSEARCH (DOCUMENT_STORE)" in captured.out
 
     def test_database_category_passes_db_flag(self):
-        """Test DATABASE category passes --db flag for each database."""
         runner = TestRunner()
         commands_run = []
 
@@ -1136,7 +1057,6 @@ class TestDatabaseCategoryTests:
             assert f"--db={db}" in commands_run[i]
 
     def test_database_category_tracks_failures(self):
-        """Test DATABASE category tracks exit codes from failing runs."""
         runner = TestRunner()
         call_count = 0
 
@@ -1152,17 +1072,13 @@ class TestDatabaseCategoryTests:
 
 
 class TestDatabaseTestSuiteGeneration:
-    """Test capability-based database test suite generation."""
-
     @staticmethod
     def _find_pytest_marker(command: list[str]) -> str:
-        """Extract the pytest -m marker expression from a coverage-wrapped command.
+        """Return the pytest ``-m`` marker expression from a coverage-wrapped command.
 
-        Coverage commands look like:
-            coverage run --parallel-mode -m pytest ... -m "marker expr" ...
-        The first -m belongs to coverage (module flag), the second to pytest.
+        In ``coverage run --parallel-mode -m pytest ... -m "marker expr"``, the
+        first ``-m`` is coverage's module flag and the last is pytest's.
         """
-        # Find the last -m flag, which is the pytest marker
         indices = [i for i, arg in enumerate(command) if arg == "-m"]
         assert len(indices) >= 2, (
             f"Expected at least 2 -m flags, got {indices} in {command}"
@@ -1170,7 +1086,6 @@ class TestDatabaseTestSuiteGeneration:
         return command[indices[-1] + 1]
 
     def test_database_suites_use_capability_markers(self):
-        """Test generated database suites use capability markers."""
         runner = TestRunner()
         suites = runner.generate_test_suites()
 
@@ -1179,12 +1094,10 @@ class TestDatabaseTestSuiteGeneration:
 
         for suite in db_suites:
             marker_expr = self._find_pytest_marker(suite.command)
-            # Should not be the old "database" marker
             assert marker_expr != "database"
             assert "basic_storage" in marker_expr
 
     def test_database_suites_include_db_flag(self):
-        """Test generated database suites include --db flag."""
         runner = TestRunner()
         suites = runner.generate_test_suites()
 
@@ -1193,7 +1106,6 @@ class TestDatabaseTestSuiteGeneration:
             assert f"--db={db}" in db_suite.command
 
     def test_elasticsearch_suite_has_limited_markers(self):
-        """Test Elasticsearch suite only gets basic_storage and schema_management."""
         runner = TestRunner()
         suites = runner.generate_test_suites()
 
@@ -1202,12 +1114,10 @@ class TestDatabaseTestSuiteGeneration:
 
         assert "basic_storage" in marker_expr
         assert "schema_management" in marker_expr
-        # Should NOT include transaction or raw query markers
         assert "transactional" not in marker_expr
         assert "raw_queries" not in marker_expr
 
     def test_memory_suite_excludes_atomic_transactions(self):
-        """Test Memory suite does not include atomic_transactions marker."""
         runner = TestRunner()
         suites = runner.generate_test_suites()
 
@@ -1218,7 +1128,6 @@ class TestDatabaseTestSuiteGeneration:
         assert "atomic_transactions" not in marker_expr
 
     def test_database_suites_wrapped_in_coverage(self):
-        """Test generated database suites are wrapped in coverage commands."""
         runner = TestRunner()
         suites = runner.generate_test_suites()
 
@@ -1233,29 +1142,22 @@ class TestDatabaseTestSuiteGeneration:
 
 
 class TestDatabaseEmptyMarkerBranches:
-    """Test branches where a database has no marker expression."""
-
     def test_generate_test_suites_skips_database_with_no_marker(self):
-        """Database with empty marker expression is skipped in suite generation."""
         runner = TestRunner()
         original_dbs = TEST_CONFIGS["databases"]
         try:
-            # Add an unknown database to the config list
             TEST_CONFIGS["databases"] = [*list(original_dbs), "UNKNOWN_DB"]
 
             suites = runner.generate_test_suites()
             suite_names = [s.name for s in suites]
 
-            # UNKNOWN_DB should NOT produce a test suite (empty marker expr)
             assert "Database: UNKNOWN_DB" not in suite_names
-            # All real databases should still have suites
             for db in original_dbs:
                 assert f"Database: {db}" in suite_names
         finally:
             TEST_CONFIGS["databases"] = original_dbs
 
     def test_run_category_tests_skips_database_with_no_marker(self, capsys):
-        """DATABASE category run skips databases with empty marker expression."""
         runner = TestRunner()
         commands_run = []
 
@@ -1264,7 +1166,6 @@ class TestDatabaseEmptyMarkerBranches:
             return 0
 
         runner.run_command = capture_command
-        # Inject an unknown database into the config list
         original_dbs = TEST_CONFIGS["databases"]
         try:
             TEST_CONFIGS["databases"] = ["UNKNOWN_DB_X", *list(original_dbs)]
@@ -1272,17 +1173,13 @@ class TestDatabaseEmptyMarkerBranches:
         finally:
             TEST_CONFIGS["databases"] = original_dbs
 
-        # UNKNOWN_DB_X should not produce a command — only real databases
         for cmd in commands_run:
             assert "--db=UNKNOWN_DB_X" not in cmd
         assert len(commands_run) == len(original_dbs)
 
 
 class TestCapabilityMarkerMap:
-    """Test the CAPABILITY_MARKER_MAP constant."""
-
     def test_all_expected_markers_present(self):
-        """Test that all capability markers are defined."""
         expected = {
             "basic_storage",
             "transactional",
@@ -1295,19 +1192,15 @@ class TestCapabilityMarkerMap:
         assert set(CAPABILITY_MARKER_MAP.keys()) == expected
 
     def test_transactional_has_both_flags(self):
-        """Test transactional maps to both real and simulated transaction flags."""
         assert "TRANSACTIONS" in CAPABILITY_MARKER_MAP["transactional"]
         assert "SIMULATED_TRANSACTIONS" in CAPABILITY_MARKER_MAP["transactional"]
 
     def test_basic_storage_has_four_flags(self):
-        """Test basic_storage maps to the four foundation capabilities."""
         flags = CAPABILITY_MARKER_MAP["basic_storage"]
         assert set(flags) == {"CRUD", "FILTER", "BULK_OPERATIONS", "ORDERING"}
 
 
 class TestProviderHasCapabilityForMarker:
-    """Test _provider_has_capability_for_marker helper."""
-
     def test_memory_has_basic_storage(self):
         from protean.port.database import DatabaseCapabilities
 
@@ -1315,7 +1208,7 @@ class TestProviderHasCapabilityForMarker:
         assert _provider_has_capability_for_marker(caps, "basic_storage") is True
 
     def test_memory_has_transactional(self):
-        """Memory has SIMULATED_TRANSACTIONS which satisfies transactional."""
+        """Memory's SIMULATED_TRANSACTIONS satisfies the transactional marker."""
         from protean.port.database import DatabaseCapabilities
 
         caps = DatabaseCapabilities.IN_MEMORY
@@ -1389,8 +1282,6 @@ class TestProviderHasCapabilityForMarker:
 
 
 class TestGetApplicableMarkers:
-    """Test _get_applicable_markers helper."""
-
     def test_memory_markers(self):
         from protean.port.database import DatabaseCapabilities
 
@@ -1405,7 +1296,6 @@ class TestGetApplicableMarkers:
         assert "native_array" in skip
 
     def test_requested_capabilities_filter(self):
-        """Only requested capabilities should appear in output."""
         from protean.port.database import DatabaseCapabilities
 
         caps = DatabaseCapabilities.IN_MEMORY
@@ -1436,8 +1326,6 @@ class TestGetApplicableMarkers:
 
 
 class TestCapabilityResult:
-    """Test CapabilityResult dataclass."""
-
     def test_default_values(self):
         result = CapabilityResult(name="test", status="PASS")
         assert result.name == "test"
@@ -1457,10 +1345,7 @@ class TestCapabilityResult:
 
 
 class TestRunPytestForMarker:
-    """Test _run_pytest_for_marker with mocked subprocess."""
-
     def test_successful_run(self, tmp_path):
-        """Test parsing a successful pytest run."""
         mock_output = "42 passed in 1.23s\n"
         with patch("subprocess.run") as mock_run:
             mock_run.return_value = Mock(returncode=0, stdout=mock_output, stderr="")
@@ -1475,7 +1360,6 @@ class TestRunPytestForMarker:
         assert result.total == 42
 
     def test_failed_run(self, tmp_path):
-        """Test parsing a failed pytest run."""
         mock_output = "3 failed, 39 passed in 2.50s\n"
         with patch("subprocess.run") as mock_run:
             mock_run.return_value = Mock(returncode=1, stdout=mock_output, stderr="")
@@ -1491,7 +1375,6 @@ class TestRunPytestForMarker:
         assert result.total == 42
 
     def test_no_tests_collected(self, tmp_path):
-        """Test handling when no tests are collected (exit code 5)."""
         with patch("subprocess.run") as mock_run:
             mock_run.return_value = Mock(
                 returncode=5, stdout="no tests ran\n", stderr=""
@@ -1506,7 +1389,6 @@ class TestRunPytestForMarker:
         assert result.reason == "no tests collected"
 
     def test_verbose_mode_flag(self, tmp_path):
-        """Test that verbose mode adds -v flag."""
         with patch("subprocess.run") as mock_run:
             mock_run.return_value = Mock(returncode=0, stdout="1 passed\n", stderr="")
             _run_pytest_for_marker(
@@ -1521,7 +1403,6 @@ class TestRunPytestForMarker:
             assert "--tb=no" not in cmd
 
     def test_quiet_mode_flags(self, tmp_path):
-        """Test that non-verbose mode adds --tb=no -q flags."""
         with patch("subprocess.run") as mock_run:
             mock_run.return_value = Mock(returncode=0, stdout="1 passed\n", stderr="")
             _run_pytest_for_marker(
@@ -1537,7 +1418,6 @@ class TestRunPytestForMarker:
             assert "-v" not in cmd
 
     def test_db_flag_in_command(self, tmp_path):
-        """Test that --db flag is passed to pytest."""
         with patch("subprocess.run") as mock_run:
             mock_run.return_value = Mock(returncode=0, stdout="1 passed\n", stderr="")
             _run_pytest_for_marker(
@@ -1550,7 +1430,6 @@ class TestRunPytestForMarker:
             assert "--db=POSTGRESQL" in cmd
 
     def test_marker_in_command(self, tmp_path):
-        """Test that -m marker is passed to pytest."""
         with patch("subprocess.run") as mock_run:
             mock_run.return_value = Mock(returncode=0, stdout="1 passed\n", stderr="")
             _run_pytest_for_marker(
@@ -1560,15 +1439,13 @@ class TestRunPytestForMarker:
             )
 
             cmd = mock_run.call_args[0][0]
-            # Command is: python -m pytest ... -m schema_management ...
-            # The first -m is the Python module flag, the last is the pytest marker
+            # The first -m is Python's module flag and the last is the pytest marker.
             m_indices = [i for i, arg in enumerate(cmd) if arg == "-m"]
-            assert len(m_indices) >= 2  # python -m pytest ... -m marker
+            assert len(m_indices) >= 2
             last_m_idx = m_indices[-1]
             assert cmd[last_m_idx + 1] == "schema_management"
 
     def test_errors_in_output(self, tmp_path):
-        """Test parsing errors from pytest output."""
         mock_output = "2 errors, 1 failed, 5 passed in 1.00s\n"
         with patch("subprocess.run") as mock_run:
             mock_run.return_value = Mock(returncode=1, stdout=mock_output, stderr="")
@@ -1585,7 +1462,6 @@ class TestRunPytestForMarker:
         assert result.total == 8
 
     def test_mixed_passed_and_skipped_run_is_pass(self, tmp_path):
-        """A run with passed and skipped tests stays PASS, counting only the passed."""
         with patch("subprocess.run") as mock_run:
             mock_run.return_value = Mock(
                 returncode=0, stdout="2 passed, 3 skipped in 0.10s\n", stderr=""
@@ -1602,7 +1478,6 @@ class TestRunPytestForMarker:
         assert result.total == 2
 
     def test_run_with_only_skipped_tests_is_skip(self, tmp_path):
-        """A real pytest run whose tests all skip is a SKIP row with a reason."""
         test_dir = tmp_path / "skipped_only"
         test_dir.mkdir()
         (test_dir / "test_skipped.py").write_text(
@@ -1647,7 +1522,6 @@ class TestRunPytestForMarker:
     def test_skipped_only_summary_with_failing_exit_code_is_fail(
         self, tmp_path, returncode
     ):
-        """A run that exits non-zero stays FAIL even when its summary counts only skips."""
         with patch("subprocess.run") as mock_run:
             mock_run.return_value = Mock(
                 returncode=returncode, stdout="2 skipped in 0.01s\n", stderr=""
@@ -1663,7 +1537,6 @@ class TestRunPytestForMarker:
         assert result.reason == ""
 
     def test_xfailed_only_run_is_not_skip(self, tmp_path):
-        """A run with only an xfailed test and no skip is PASS, never SKIP."""
         with patch("subprocess.run") as mock_run:
             mock_run.return_value = Mock(
                 returncode=0, stdout="1 xfailed in 0.01s\n", stderr=""
@@ -1678,7 +1551,6 @@ class TestRunPytestForMarker:
         assert result.reason == ""
 
     def test_exit_0_without_summary_line_is_pass(self, tmp_path):
-        """A run that exits 0 with no summary line is PASS, never a skip row."""
         with patch("subprocess.run") as mock_run:
             mock_run.return_value = Mock(returncode=0, stdout="", stderr="")
             result = _run_pytest_for_marker(
@@ -1694,7 +1566,6 @@ class TestRunPytestForMarker:
         "stdout", ["1 skipped, 1 xpassed in 0.01s\n", "2 skipped, 1 xfailed in 0.01s\n"]
     )
     def test_skips_mixed_with_xfail_or_xpass_are_pass(self, tmp_path, stdout):
-        """A run that skips some tests and xfails or xpasses another is PASS."""
         with patch("subprocess.run") as mock_run:
             mock_run.return_value = Mock(returncode=0, stdout=stdout, stderr="")
             result = _run_pytest_for_marker(
@@ -1708,8 +1579,6 @@ class TestRunPytestForMarker:
 
 
 class TestParseSummaryCounts:
-    """Test _parse_summary_counts on pytest summary lines."""
-
     def test_skipped_only_summary(self):
         assert _parse_summary_counts("3 skipped in 0.01s") == (0, 0, 0, 3, 0)
 
@@ -1747,10 +1616,7 @@ class TestParseSummaryCounts:
 
 
 class TestPrintConformanceReport:
-    """Test _print_conformance_report output formatting."""
-
     def test_report_output_with_all_pass(self, capsys):
-        """Test report with all capabilities passing."""
         results = [
             CapabilityResult("basic_storage", "PASS", passed=42, total=42),
             CapabilityResult("raw_queries", "PASS", passed=5, total=5),
@@ -1769,7 +1635,6 @@ class TestPrintConformanceReport:
         assert "0 failed" in captured.out
 
     def test_report_output_with_failures(self, capsys):
-        """Test report with failing capabilities."""
         results = [
             CapabilityResult("basic_storage", "FAIL", passed=39, failed=3, total=42),
         ]
@@ -1781,7 +1646,6 @@ class TestPrintConformanceReport:
         assert "3 failed" in captured.out
 
     def test_report_output_with_errors(self, capsys):
-        """Test report shows errors in parenthetical."""
         results = [
             CapabilityResult(
                 "basic_storage", "FAIL", passed=38, failed=2, errors=2, total=42
@@ -1793,7 +1657,6 @@ class TestPrintConformanceReport:
         assert "2 errors" in captured.out
 
     def test_report_output_with_skipped_capabilities(self, capsys):
-        """Test report shows skipped capabilities."""
         results = []
         skipped = ["atomic_transactions", "schema_management", "native_json"]
         _print_conformance_report("memory", "MemoryDatabase", results, skipped)
@@ -1804,7 +1667,6 @@ class TestPrintConformanceReport:
             assert marker in captured.out
 
     def test_report_output_with_all_skipped_row(self, capsys):
-        """A row whose tests all skipped prints SKIP with its reason."""
         results = [
             CapabilityResult(
                 "unmarked", "SKIP", skipped=3, reason="all 3 tests skipped"
@@ -1830,18 +1692,14 @@ class TestPrintConformanceReport:
 
 @pytest.mark.no_test_domain
 class TestTestAdapterCommand:
-    """Tests for the test_adapter CLI function.
+    """Call ``test_adapter`` directly against the real memory provider.
 
-    Uses the real memory provider (fast, no external services).
-    Exercises the full command path including real subprocess pytest runs.
-
-    When called directly (not via Typer CLI), ``typer.Exit`` is raised
-    directly, not ``SystemExit``.
+    The command path includes real pytest subprocess runs and needs no external
+    service. A direct call raises ``typer.Exit`` in place of ``SystemExit``.
     """
 
     def test_success_with_single_capability(self, capsys):
-        """Run conformance against memory for a single capability."""
-        # On success, the function returns normally (no exit raised)
+        # A successful run returns without raising typer.Exit.
         cli_test_adapter(provider="memory", capabilities="CRUD")
 
         captured = capsys.readouterr()
@@ -1849,7 +1707,6 @@ class TestTestAdapterCommand:
         assert "basic_storage" in captured.out
 
     def test_unknown_provider_exits(self, capsys):
-        """Unknown provider name exits with code 1."""
         with pytest.raises(typer.Exit) as exc_info:
             cli_test_adapter(provider="nonexistent_provider_xyz")
         assert exc_info.value.exit_code == 1
@@ -1872,7 +1729,6 @@ class TestTestAdapterCommand:
         assert "Error initializing provider 'memory': cannot connect" in captured.out
 
     def test_invalid_capability_exits(self, capsys):
-        """Unknown capability name exits with code 1."""
         with pytest.raises(typer.Exit) as exc_info:
             cli_test_adapter(provider="memory", capabilities="nonexistent_cap")
         assert exc_info.value.exit_code == 1
@@ -1881,7 +1737,6 @@ class TestTestAdapterCommand:
         assert "Capability 'nonexistent_cap' is unknown" in captured.out
 
     def test_nonexistent_test_dir_exits(self, capsys):
-        """Missing test directory exits with code 1."""
         with (
             pytest.warns(RemovedInProtean020Warning, match="--test-dir"),
             pytest.raises(typer.Exit) as exc_info,
@@ -1893,8 +1748,7 @@ class TestTestAdapterCommand:
         assert "not found" in captured.out
 
     def test_no_applicable_capabilities(self, capsys):
-        """Requested capability not declared by provider exits cleanly."""
-        # Memory doesn't have native_json
+        # Memory declares no NATIVE_JSON capability.
         with pytest.raises(typer.Exit) as exc_info:
             cli_test_adapter(provider="memory", capabilities="NATIVE_JSON")
         assert exc_info.value.exit_code == 0
@@ -1903,7 +1757,6 @@ class TestTestAdapterCommand:
         assert "No applicable capabilities" in captured.out
 
     def test_verbose_flag(self, capsys):
-        """Verbose flag prints per-marker progress."""
         cli_test_adapter(
             provider="memory",
             capabilities="CRUD",
@@ -1914,7 +1767,6 @@ class TestTestAdapterCommand:
         assert "Testing capability: basic_storage" in captured.out
 
     def test_skipped_capabilities_in_report(self, capsys):
-        """Report includes skipped capabilities in output."""
         cli_test_adapter(provider="memory", capabilities="CRUD")
 
         captured = capsys.readouterr()
@@ -1942,10 +1794,10 @@ def _option(cmd: list[str], name: str) -> str:
 
 @pytest.mark.no_test_domain
 class TestPortConformance:
-    """`test-adapter --port` runs a port's suite under tests/conformance/.
+    """Run the port suites under ``tests/conformance/`` through ``test-adapter --port``.
 
-    Uses the real memory and inline adapters and real subprocess pytest runs
-    against the suites under tests/conformance/.
+    The tests use the real memory and inline adapters and real pytest subprocess
+    runs.
     """
 
     def test_the_broker_suite_passes_every_declared_flag_on_inline(self, capsys):
@@ -2024,7 +1876,7 @@ class TestPortConformance:
 
     def test_the_pytest_call_gets_the_configuration_as_given(self):
         # The inline broker adds ``IS_ASYNC`` to the configuration it is
-        # built with; that key must not reach the pytest call.
+        # built with. That key must not reach the pytest call.
         with patch("subprocess.run") as mock_run:
             mock_run.return_value = Mock(returncode=0, stdout="1 passed\n", stderr="")
             cli_test_adapter(port="broker", provider="inline", config='{"TTL": 5}')
@@ -2278,8 +2130,8 @@ class TestPortAdapterConfig:
     def test_uri_sets_the_port_key_on_the_pytest_call(
         self, port, provider, uri, flags, key
     ):
-        # The capability read would connect to the service, so it is stubbed;
-        # the pytest call is built from the real options.
+        # ``_load_port_capabilities`` would connect to the service, so the test
+        # stubs it. The pytest call is built from the real options.
         with (
             patch(
                 "protean.cli.test._load_port_capabilities",
@@ -2291,7 +2143,7 @@ class TestPortAdapterConfig:
             cli_test_adapter(port=port, provider=provider, uri=uri)
 
         calls = _pytest_calls(mock_run)
-        assert len(calls) == 2  # unmarked and the one declared flag
+        assert len(calls) == 2  # The unmarked row and the one declared flag.
         for cmd in calls:
             assert _option(cmd, "--adapter") == provider
             assert json.loads(_option(cmd, "--adapter-config")) == {
@@ -2380,8 +2232,6 @@ class TestPortAdapterConfig:
 
 @pytest.mark.no_test_domain
 class TestDatabaseCapabilityNames:
-    """`--port database` takes flag names; the old marker names warn."""
-
     def test_a_marker_name_warns_and_still_runs(self, capsys):
         with pytest.warns(RemovedInProtean020Warning, match=r"v0\.20\.0") as record:
             cli_test_adapter(
@@ -2459,10 +2309,7 @@ class TestDatabaseCapabilityNames:
 
 @pytest.mark.no_test_domain
 class TestDeprecationWarningVisibility:
-    """The real CLI prints the deprecation warnings of `test-adapter`.
-
-    pytest installs its own warning filters, so these run a fresh interpreter.
-    """
+    """pytest installs its own warning filters, so these tests run a fresh interpreter."""
 
     SCRIPT = (
         "from protean.cli.test import _warn_deprecated_option; "
@@ -2504,10 +2351,7 @@ class TestDeprecationWarningVisibility:
 
 
 class TestFrameworkDevelopmentHelp:
-    """`protean test` and `test-adapter` advertise themselves as framework tooling.
-
-    Rich/Typer may inject ANSI escape codes, so strip them before matching.
-    """
+    """Rich and Typer may add ANSI escape codes, so the tests strip them before matching."""
 
     @staticmethod
     def _strip_ansi(text: str) -> str:
@@ -2516,12 +2360,10 @@ class TestFrameworkDevelopmentHelp:
         return re.sub(r"\x1b\[[0-9;]*m", "", text)
 
     def test_test_help_marks_framework_development(self, cli_runner):
-        """`protean test --help` labels the command as framework development.
+        """Match the marker on the ``test`` callback's own description line.
 
-        Anchored to the ``test`` callback's own description line (not just the
-        phrase appearing anywhere on the page) so it fails if that specific
-        docstring loses the marker — the ``test-adapter`` row carries the same
-        phrase and would otherwise mask the regression.
+        The ``test-adapter`` row carries the same phrase, so a match anywhere on
+        the page would hide a lost marker.
         """
         import re
 
@@ -2531,15 +2373,12 @@ class TestFrameworkDevelopmentHelp:
         assert re.search(r"\[Framework development\] Run tests with", output)
 
     def test_test_adapter_short_help_marks_framework_development(self, cli_runner):
-        """The test-adapter subcommand carries the framework-development marker.
+        """Read the ``test-adapter`` row in the ``protean test --help`` command list.
 
-        It surfaces in the ``protean test --help`` command list; invoking
-        ``test test-adapter --help`` directly would first trigger the ``test``
-        callback (which runs the suite), so the group listing is the seam.
-
-        The marker must appear on the ``test-adapter`` row itself — asserting
-        the two conditions independently is vacuous, since the ``test``
-        callback docstring also renders ``[Framework development]``.
+        Running ``test test-adapter --help`` first runs the ``test`` callback,
+        which runs the suite. The ``test`` callback's docstring also renders
+        ``[Framework development]``, so the marker must sit on the
+        ``test-adapter`` row itself.
         """
         import re
 
@@ -2551,8 +2390,6 @@ class TestFrameworkDevelopmentHelp:
 
 @pytest.mark.no_test_domain
 class TestCoreWorkers:
-    """CORE runs on pytest-xdist; every other category stays in one process."""
-
     def test_core_command_spreads_over_workers_by_file(self):
         assert TestRunner().build_core_command("logical") == [
             *PYTEST_BASE_CMD,
@@ -2654,8 +2491,6 @@ class TestCoreWorkers:
 
 
 class TestConformanceRuns:
-    """Which runs ``protean test`` builds for the port conformance suites."""
-
     MEMORY_SUITE = "Conformance: event_store/memory"
 
     def _invoke(self, args: list[str], return_value: int = 0):
@@ -2687,8 +2522,8 @@ class TestConformanceRuns:
             "--adapter",
             "message_db",
         ]
-        # It and the event-store suite truncate the same store, so they never
-        # run at the same time.
+        # The MESSAGE_DB conformance suite and the event-store suite truncate the
+        # same store, so they never run at the same time.
         assert suite.shared_database == "message_db"
         assert suites["Event Store: MESSAGE_DB"].shared_database == "message_db"
         assert suites["Event Store: MESSAGE_DB"].command == [
@@ -2781,7 +2616,7 @@ class TestConformanceRuns:
 
     @staticmethod
     def _collected_ids(*paths: str) -> list[str]:
-        """The test ids the core command's flags collect from ``paths``."""
+        """Return the test ids the core command's flags collect from ``paths``."""
         command = TestRunner().build_core_command("0")
         command.remove("--cache-clear")
         result = subprocess.run(

@@ -19,7 +19,6 @@ def setup_db():
         name="SQLAlchemy Postgres Repository DB Setup", root_path=__file__
     )
     with domain.domain_context():
-        # Create all associated tables
         from .elements import Alien, ComplexUser, Person, User
         from .test_postgresql_associations import Audit, Comment, Directory, Post
         from .test_postgresql_lifecycle_audit import Ledger
@@ -58,7 +57,6 @@ def setup_db():
 
         yield
 
-        # Drop all tables and dispose the engine to release connections
         default_provider = provider_adapter(domain, "default")
         default_provider._metadata.drop_all(default_provider._engine)
         default_provider.close()

@@ -1,5 +1,3 @@
-"""The examples on the common field arguments reference behave as the page says."""
-
 from datetime import datetime
 
 import pytest

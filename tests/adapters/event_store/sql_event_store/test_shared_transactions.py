@@ -1,6 +1,3 @@
-"""Which transaction a shared store's held messages belong to, and what a
-failed commit does with them."""
-
 import threading
 from pathlib import Path
 

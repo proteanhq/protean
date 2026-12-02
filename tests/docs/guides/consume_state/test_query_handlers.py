@@ -1,5 +1,3 @@
-"""The examples on the query handlers guide behave as the page says."""
-
 import pytest
 
 from protean import Domain, handle

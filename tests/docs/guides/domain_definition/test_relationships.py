@@ -1,5 +1,3 @@
-"""The examples on the relationships guide link parents and children as the page says."""
-
 import pytest
 
 from protean.exceptions import ValidationError

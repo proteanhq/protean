@@ -1,5 +1,3 @@
-"""Run the examples on ``docs/reference/adapters/broker/index.md``."""
-
 import pytest
 
 from protean.adapters.broker.inline import InlineBroker
@@ -20,7 +18,7 @@ def test_capability_checks_read_and_acknowledge_the_message():
 
     with example.domain.domain_context():
         broker = example.domain.brokers["default"]
-        # The example acknowledged the message, so acknowledging it again fails
+        # The example acknowledged the message, so acknowledging it again fails.
         identifier, _ = example.messages[0]
         assert broker.ack("orders", identifier, "order-processor") is False
         assert broker.get_next("orders", "order-processor") is None
@@ -55,7 +53,6 @@ def test_publish_to_named_broker_lands_on_that_broker():
             "to": "user@example.com",
             "subject": "Welcome!",
         }
-        # The default broker never saw the notification
         default = example.domain.brokers["default"]
         assert default.get_next("notifications", "mailer") is None
 
@@ -89,7 +86,7 @@ def test_configuration_shown_builds_three_brokers(tmp_path, monkeypatch):
     assert type(brokers["default"]._adapter) is InlineBroker
     assert type(brokers["notifications"]._adapter) is RedisPubSubBroker
     assert type(brokers["analytics"]._adapter) is RedisBroker
-    # The variable replaces the whole URI, database included
+    # The variable replaces the whole URI, database included.
     dbs = {
         name: brokers[name].get_connection().connection_pool.connection_kwargs["db"]
         for name in ("notifications", "analytics")

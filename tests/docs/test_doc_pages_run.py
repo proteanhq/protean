@@ -1,33 +1,30 @@
-"""Run every Python block on every documentation page.
+"""All pages run once, in one child interpreter.
 
-Each page under ``docs/`` (outside ``docs/adr/`` and ``docs/api/``) that has a
-``python`` or ``py`` block runs through the runner in
-``tests/support/snippets.py``: the blocks of one page run top to bottom in one
-namespace, and the page's domains are initialized after the last block. A
-``--8<-- "<spec>"`` line inside a block is replaced with the code it includes
-from ``docs_src`` or ``examples`` before the block runs, so a later inline
-block can use an element an include defined.
+Each page is its own test case, so a failure names the page. The runner in
+``tests/support/snippets.py`` runs the blocks of one page top to bottom in one
+namespace. After the last block, it initializes the page's domains. Before a
+block runs, the runner replaces a ``--8<-- "<spec>"`` line with the code it
+includes from ``docs_src`` or ``examples``. A later inline block can then use
+the elements of an include.
 
-A block whose first line is ``# fragment`` is not run. The marker is for a
-block that is not meant to run: a signature, part of a class or a method, a
-wrong example shown on purpose, code that needs a service the core lane does
-not run, or code that starts a server or otherwise blocks.
+A block whose first line is ``# fragment`` does not run. The marker suits these
+blocks:
+
+- a signature, or part of a class or a method
+- a wrong example shown on purpose
+- code that needs a service ``protean test`` does not start
+- code that starts a server or otherwise blocks
+
 A page whose blocks fail goes on ``ALLOWLIST``. Marking a block ``# fragment``
 to hide an error is not allowed.
 
-The allowlist is strict. A listed page may fail. A listed page whose blocks all
-pass fails until its entry is removed, and so does an entry for a page that is
-gone or has no Python blocks.
+The allowlist is strict. A listed page may fail. A listed page fails when all
+its blocks pass. The test also fails on an entry for a page that is gone or has
+no Python blocks.
 
 Two checks have no allowlist: every block that is not a fragment must parse,
 and every include must resolve. A ``python`` block that starts with ``>>>`` is
 a REPL transcript and must use a ``pycon`` fence.
-
-All pages run once, in one child interpreter, and each page is its own test
-case, so a failure names the page. The tutorial folder in ``docs_src`` is on
-the child's ``sys.path``, so a tutorial page can import the ``bookshelf``
-package its chapters build. So is the message-enrichment folder, so that page's
-``domain.py`` block can import from the ``saasapp`` package.
 """
 
 from __future__ import annotations
@@ -53,7 +50,9 @@ pytestmark = pytest.mark.no_test_domain
 # match ``pymdownx.snippets.base_path`` in mkdocs.yml.
 SNIPPET_BASES = (REPO_ROOT / "docs_src", REPO_ROOT / "examples")
 
-# Folders the child interpreter imports from, ahead of everything else.
+# Folders the child interpreter imports from, ahead of everything else. A
+# tutorial page imports the ``bookshelf`` package its chapters build, and the
+# message-enrichment page's ``domain.py`` block imports from ``saasapp``.
 PYTHONPATH = (
     REPO_ROOT / "docs_src" / "guides" / "getting-started" / "tutorial",
     REPO_ROOT / "docs_src" / "patterns" / "message-enrichment",
@@ -71,7 +70,6 @@ def in_scope(path: Path) -> bool:
 
 
 def discover_pages(docs: Path = DOCS) -> list[Path]:
-    """Every in-scope page under ``docs`` holding a Python block."""
     return sorted(
         path
         for path in docs.rglob("*.md")

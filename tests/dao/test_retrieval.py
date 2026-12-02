@@ -23,7 +23,6 @@ class TestDAORetrievalFunctionality:
         return person
 
     def test_filtering_of_database_records(self, test_domain):
-        # Add multiple entries to the database
         test_domain.repository_for(Person)._dao.create(
             first_name="John", last_name="Doe", age=22
         )
@@ -34,20 +33,17 @@ class TestDAORetrievalFunctionality:
             first_name="Baby", last_name="Roe", age=2
         )
 
-        # Filter by the last name
         people = test_domain.repository_for(Person)._dao.query.filter(last_name="Doe")
         assert people is not None
         assert people.total == 2
         assert len(people.items) == 2
 
-        # Order the results by age
         people = test_domain.repository_for(Person)._dao.query.order_by("age")
         assert people is not None
         assert people.first.age == 2
         assert people.first.first_name == "Baby"
 
     def test_traversal_of_filter_results(self, test_domain):
-        """Test the traversal of the filter results"""
         for counter in range(1, 5):
             test_domain.repository_for(Person)._dao.create(
                 id=counter, first_name=f"John{counter}", last_name="Doe"
@@ -74,13 +70,11 @@ class TestDAORetrievalFunctionality:
         assert people.has_prev
 
     def test_entity_retrieval_by_its_primary_key(self, test_domain, persisted_person):
-        """Test Entity Retrieval by its primary key"""
         dog = test_domain.repository_for(Person)._dao.get(persisted_person.id)
         assert dog is not None
         assert dog.id == 1234
 
     def test_failed_entity_retrieval_by_its_primary_key(self, test_domain):
-        """Test failed Entity Retrieval by its primary key"""
         with pytest.raises(ObjectNotFoundError):
             test_domain.repository_for(Person)._dao.get(1235)
 
@@ -134,7 +128,6 @@ class TestDAORetrievalFunctionality:
             test_domain.repository_for(Person)._dao.find_by(first_name="Johnny1")
 
     def test_entity_query_initialization(self, test_domain):
-        """Test the initialization of a QuerySet"""
         dao = test_domain.repository_for(Person)._dao
         query = dao.query
 
@@ -178,7 +171,6 @@ class TestDAORetrievalFunctionality:
             assert isinstance(filter, QuerySet)
 
     def test_filter_by_chaining_example_1(self, test_domain):
-        # Add multiple entries to the DB
         test_domain.repository_for(Person)._dao.create(
             id=2, first_name="Murdock", age=7, last_name="John"
         )
@@ -189,7 +181,6 @@ class TestDAORetrievalFunctionality:
             id=4, first_name="Bart", age=6, last_name="Carrie"
         )
 
-        # Filter by Person attributes
         query = (
             test_domain.repository_for(Person)
             ._dao.query.filter(first_name="Jean")
@@ -206,7 +197,6 @@ class TestDAORetrievalFunctionality:
         assert person.id == 3
 
     def test_filter_by_chaining_example_2(self, test_domain):
-        # Add multiple entries to the DB
         test_domain.repository_for(Person)._dao.create(
             id=2, first_name="Murdock", age=7, last_name="John"
         )
@@ -217,7 +207,6 @@ class TestDAORetrievalFunctionality:
             id=4, first_name="Bart", age=6, last_name="Carrie"
         )
 
-        # Filter by Person attributes
         query = test_domain.repository_for(Person)._dao.query.filter(last_name="John")
         people = query.all()
 
@@ -229,7 +218,6 @@ class TestDAORetrievalFunctionality:
         assert person.id == 2
 
     def test_filter_by_chaining_example_3(self, test_domain):
-        # Add multiple entries to the DB
         test_domain.repository_for(Person)._dao.create(
             id=2, first_name="Murdock", age=7, last_name="John"
         )
@@ -240,7 +228,6 @@ class TestDAORetrievalFunctionality:
             id=4, first_name="Bart", age=6, last_name="Carrie"
         )
 
-        # Filter by Dog attributes
         query = (
             test_domain.repository_for(Person)
             ._dao.query.filter(last_name="John")
@@ -256,7 +243,6 @@ class TestDAORetrievalFunctionality:
         assert person.id == 3
 
     def test_results_retrieved_with_filter(self, test_domain):
-        # Add multiple entries to the DB
         test_domain.repository_for(Person)._dao.create(
             id=2, first_name="Murdock", age=7, last_name="John"
         )
@@ -267,13 +253,11 @@ class TestDAORetrievalFunctionality:
             id=4, first_name="Bart", age=6, last_name="Carrie"
         )
 
-        # Filter by the LastName
         people = test_domain.repository_for(Person)._dao.query.filter(last_name="John")
         assert people is not None
         assert people.total == 2
         assert len(people.items) == 2
 
-        # Order the results by age
         people = (
             test_domain.repository_for(Person)
             ._dao.query.filter(last_name="John")
@@ -284,7 +268,6 @@ class TestDAORetrievalFunctionality:
         assert people.first.first_name == "Murdock"
 
     def test_results_retrieved_after_exclusion(self, test_domain):
-        # Add multiple entries to the DB
         test_domain.repository_for(Person)._dao.create(
             id=2, first_name="Murdock", age=7, last_name="John"
         )
@@ -295,7 +278,6 @@ class TestDAORetrievalFunctionality:
             id=4, first_name="Bart", age=6, last_name="Carrie"
         )
 
-        # Filter by Exclusion
         dogs = test_domain.repository_for(Person)._dao.query.exclude(last_name="John")
         assert dogs is not None
         assert dogs.total == 1
@@ -304,7 +286,6 @@ class TestDAORetrievalFunctionality:
         assert dogs.first.first_name == "Bart"
 
     def test_results_retrieved_after_multiple_value_exclusion(self, test_domain):
-        # Add multiple entries to the DB
         test_domain.repository_for(Person)._dao.create(
             id=2, first_name="Murdock", age=7, last_name="John"
         )
@@ -315,7 +296,6 @@ class TestDAORetrievalFunctionality:
             id=4, first_name="Bart", age=6, last_name="Carrie"
         )
 
-        # Filter by the first_name
         people = test_domain.repository_for(Person)._dao.query.exclude(
             first_name__in=["Murdock", "Jean"]
         )
@@ -326,7 +306,6 @@ class TestDAORetrievalFunctionality:
         assert people.first.first_name == "Bart"
 
     def test_comparisons_using_different_operators(self, test_domain):
-        # Add multiple entries to the DB
         test_domain.repository_for(Person)._dao.create(
             id=2, first_name="Murdock", age=7, last_name="John"
         )
@@ -337,7 +316,6 @@ class TestDAORetrievalFunctionality:
             id=4, first_name="Bart", age=6, last_name="Carrie"
         )
 
-        # Filter by the Owner
         people_gte = test_domain.repository_for(Person)._dao.query.filter(age__gte=3)
         people_datetime_gte = test_domain.repository_for(Person)._dao.query.filter(
             created_at__gte=datetime.now() - timedelta(hours=24)
@@ -373,7 +351,6 @@ class TestDAORetrievalFunctionality:
         assert people_icontains.total == 2
 
     def test_exception_on_usage_of_unsupported_comparison_operator(self, test_domain):
-        # Add multiple entries to the DB
         test_domain.repository_for(Person)._dao.create(
             id=2, first_name="Murdock", age=7, last_name="John"
         )
@@ -384,6 +361,5 @@ class TestDAORetrievalFunctionality:
             id=4, first_name="Bart", age=6, last_name="Carrie"
         )
 
-        # Filter by the Owner
         with pytest.raises(NotImplementedError):
             test_domain.repository_for(Person)._dao.query.filter(age__notexact=3).all()

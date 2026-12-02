@@ -1,5 +1,3 @@
-"""The examples on the endpoint tests guide behave as the page says."""
-
 from contextlib import contextmanager
 
 import pytest

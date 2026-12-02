@@ -203,7 +203,7 @@ in detail.
 - [`protean snapshot`](./reference/cli/data/snapshot.md): Create snapshots for event-sourced aggregates.
 - [`protean projection`](./reference/cli/data/projection.md): Rebuild projections by replaying events from the event store.
 - [`protean events`](./reference/cli/data/events.md): Inspect the event store: read streams, view stats, search events, trace aggregate history, and follow causal chains as a tree or flat table.
-- [`protean eventstore`](./reference/cli/data/eventstore.md): Run a read-only integrity check over the event store, reporting gaps, non-monotonic positions, duplicate ids, and snapshots ahead of their stream, and print the SQL that creates the `sql` event store's tables.
+- [`protean eventstore`](./reference/cli/data/eventstore.md): Run a read-only integrity check over the event store, reporting gaps, non-monotonic positions, duplicate ids, and snapshots ahead of their stream, print the SQL that creates the `sql` event store's tables, and delete the `sql` event store's events that snapshots cover and every subscription read.
 - [Type Checking](./reference/type-checking/index.md): Static type checking with the Protean mypy plugin.
 - [Architecture Fitness Functions](./guides/architecture-fitness-functions.md): Enforce DDD architectural decisions on every commit with `protean check`.
 - [Fitness Function Catalog](./reference/fitness-functions.md): Every diagnostic rule, its rationale, and its fix.
@@ -398,6 +398,7 @@ Protean supports but does not enforce.
 ### Operations
 
 - [Running Data Migrations with Priority Lanes](./patterns/running-data-migrations-with-priority-lanes.md): Route migration events to a separate backfill lane so they do not block production event processing.
+- [Moving Between Event Stores](./patterns/moving-between-event-stores.md): Copy events and commands to a new event store at the same stream positions, and move each subscription to the end of the new store.
 - [Classify and Handle Async Processing Errors](./patterns/classify-async-processing-errors.md): Override `handle_error()` to classify failures as transient, data, or logic errors and route each to the right recovery path.
 - [Temporal Queries for Audit, Debugging, and Compliance](./patterns/temporal-queries.md): Use `at_version` and `as_of` on event-sourced repositories for compliance audits, incident investigation, and customer support.
 

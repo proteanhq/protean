@@ -1,26 +1,18 @@
-"""Run the generate-test-scaffold assets as pytest modules and require them to pass.
+"""Run the generate-test-scaffold assets as pytest modules in a child process and require them to pass.
 
 ``tests/dx/test_examples.py`` only imports each asset and initializes its
-domain. That proves nothing about whether the tests a scaffold teaches pass.
-This test copies each ``scaffold_*.py`` asset, renamed ``test_<name>.py``, into
-an empty directory next to the skill's ``conftest.py``, the way a user copies
-them into a project. It then runs pytest there in a child process.
+domain. One run copies each ``scaffold_*.py`` asset into an empty directory
+beside the skill's ``conftest.py``, the way a user copies them into a project.
+The copy is renamed ``test_<name>.py``. That directory has no ``pyproject.toml``, no
+``domain.toml`` and none of this repository's ``conftest.py`` files, so the
+child runs under default configuration. The protean pytest plugin still loads
+through its entry point, as it does in a user's project.
 
-The child runs under default configuration. The directory has no
-``pyproject.toml``, no ``domain.toml`` and none of this repository's
-``conftest.py`` files, and ``PROTEAN_ENV`` and ``DOMAIN_ROOT_PATH`` are removed
-from its environment. The protean pytest plugin still loads through its entry
-point, as it does in a user's project.
-
-A second run copies each scaffold the way SKILL.md tells an agent to use one
+The other run lays each scaffold out the way SKILL.md tells an agent to use one
 in a project. The part above the ``# --- Tests ---`` line becomes the project
-package ``myapp``, the part below it becomes ``tests/test_<name>.py`` importing
-from ``myapp`` only the elements it uses, and the ``tests/conftest.py`` block
-of SKILL.md Step 7 sits at the root of the tests.
-
-A scaffold passes when pytest exits 0 and its JUnit report shows that every
-``test_`` function in the asset passed, by name, so a module that collects no
-tests, or a test pytest does not collect, fails too.
+package ``myapp``. The part below it becomes ``tests/test_<name>.py``, which
+imports from ``myapp`` only the elements it uses. The conftest block of
+SKILL.md Step 7 becomes ``tests/conftest.py``.
 """
 
 from __future__ import annotations
@@ -201,7 +193,11 @@ def run_in_project(scaffold: Path, workdir: Path) -> Outcome:
 
 
 def problems_for(scaffold: Path, outcome: Outcome) -> list[str]:
-    """Return why ``outcome`` is not a clean pass of every test in ``scaffold``."""
+    """Return why ``outcome`` is not a clean pass of every test in ``scaffold``.
+
+    The check matches the JUnit report by test name. That match fails a module
+    that collects no tests and a test that pytest does not collect.
+    """
     expected = declared_tests(scaffold.read_text(encoding="utf-8"))
     problems = []
     if not expected:
@@ -259,7 +255,6 @@ def _calls(source: str) -> set[str]:
 def test_conftests_set_up_the_domain_with_domain_fixture(source):
     calls = _calls(source())
     assert {"DomainFixture", "setup", "teardown", "domain_context"} <= calls
-    # The domain is never set up by hand.
     assert "init" not in calls
 
 
@@ -293,9 +288,6 @@ def test_the_event_driven_scaffold_needs_the_conftest_sync_setting(tmp_path):
             "TestCrossAggregateFlow.test_order_placed_reserves_inventory"
         ),
     ]
-
-
-# --- Negative tests on synthetic scaffolds -----------------------------------
 
 
 def _synthetic(tmp_path: Path, source: str) -> tuple[Path, Path]:

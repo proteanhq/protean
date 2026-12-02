@@ -1,15 +1,11 @@
-"""`RedisCache.keys_matching` returns distinct keys, sorted, decoded as UTF-8.
+"""A stub client stands in for Redis, so these tests run in the core suite.
 
 Redis has no native ordering, so `keys_matching` collects every matching key
-with `scan_iter`, dedupes, sorts the raw bytes ascending, then decodes them.
-That sort, dedupe and decode is the whole behaviour, so it is worth covering
-on its own.
-
-Driven through a stub client rather than a live Redis, so the logic runs in the
-core suite the way `test_redis_ttl_units.py` covers `get_ttl`. The conformance
-suite's `TestGetAllReturnsEveryMatchInKeyOrder` in
-`tests/conformance/cache/test_key_patterns.py` checks the same contract against a
-real Redis when the suite runs on Redis.
+with `scan_iter`, dedupes, sorts the raw bytes ascending, then decodes them as
+UTF-8.
+`TestGetAllReturnsEveryMatchInKeyOrder` in
+`tests/conformance/cache/test_key_patterns.py` checks the same contract against
+a live Redis when the conformance suite runs on Redis.
 """
 
 import fnmatch
@@ -34,14 +30,12 @@ def _encoded(key: str | bytes) -> bytes:
 
 
 class _StubClient:
-    """The parts of the Redis client `put`/`get`/`keys_matching` touch, backed
-    by a dict.
+    """A dict-backed stand-in for the Redis client calls of `put`, `get` and `keys_matching`.
 
-    Keys and values come back as `bytes`, the way redis-py answers without
-    `decode_responses`, so the test exercises the same bytes sort the live
-    adapter does. `scan_iter` yields keys in insertion order, deliberately not
-    sorted, so a `keys_matching` that forgot to sort would return them in the
-    wrong order and the order assertion would catch it.
+    The stub returns keys and values as `bytes`, as redis-py does without
+    `decode_responses`. The test then runs the same bytes sort as the live
+    adapter. `scan_iter` yields keys in insertion order. The order assertion then
+    fails for a `keys_matching` that skips the sort.
     """
 
     def __init__(self) -> None:
@@ -54,7 +48,7 @@ class _StubClient:
         self._store[_encoded(key)] = value.encode()
 
     def scan_iter(self, match: str | None = None):
-        for key in self._store:  # insertion order, not sorted
+        for key in self._store:
             if match is None or fnmatch.fnmatchcase(key.decode("latin-1"), match):
                 yield key
 
@@ -63,7 +57,6 @@ class _StubClient:
 
 
 def _install(monkeypatch, stub):
-    """Point `RedisCache._client` at `stub` and build a domain around it."""
     monkeypatch.setattr(RedisCache, "_client", property(lambda self: stub))
 
     domain = Domain(name="Test")
@@ -79,7 +72,6 @@ def _install(monkeypatch, stub):
 
 @pytest.fixture
 def cache(monkeypatch):
-    """A Redis cache whose client is a dict, so it runs without a server."""
     domain = _install(monkeypatch, _StubClient())
     with domain.domain_context():
         yield domain.cache_for(CacheEntry)
@@ -87,8 +79,8 @@ def cache(monkeypatch):
 
 PATTERN = "cache_entry:::*"
 COUNT = 20
-# As strings/bytes, `k10` sorts before `k2`, so the order is not the k0..k19
-# insertion order the stub yields; that is what makes the sort observable.
+# As strings and bytes, `k10` sorts before `k2`. The sorted order then differs
+# from the k0 to k19 insertion order of the stub.
 EXPECTED_ORDER = sorted(f"k{i}" for i in range(COUNT))
 
 
@@ -115,20 +107,21 @@ def test__get_all_returns_every_match_in_key_order(cache):
 
 
 def test_keys_matching_sorts_non_ascii_keys_by_code_point(cache):
-    """UTF-8 byte order is code-point order, so sorting the raw bytes and
-    then decoding gives the same order as the memory adapter's `str` sort."""
     adapter = cache._adapter
     for key in ["k:::é", "k:::z", "k:::a", "k:::日"]:
         adapter.put(key, {"key": key}, 60.0)
 
+    # UTF-8 byte order is code-point order. The byte sort therefore gives the
+    # order of the `str` sort in the memory adapter.
     assert adapter.keys_matching("k:::*") == sorted(
         ["k:::é", "k:::z", "k:::a", "k:::日"]
     )
 
 
 def test_a_key_that_is_not_utf8_raises(monkeypatch):
-    """The `Cache` service writes every key as a `str`, so a key that does not
-    decode was written by another client and is not silently mangled."""
+    # The `Cache` service writes every key as a `str`. A key that does not
+    # decode came from another client. `keys_matching` raises on such a key
+    # instead of mangling it.
     stub = _StubClient()
     stub._store[b"cache_entry:::\xff"] = b"{}"
     domain = _install(monkeypatch, stub)
@@ -142,10 +135,10 @@ def test_a_key_that_is_not_utf8_raises(monkeypatch):
 class _DuplicatingStub(_StubClient):
     """A stub whose `scan_iter` yields the first matching key twice.
 
-    Redis `SCAN` is documented to return the same element more than once during
-    a full iteration (rehashing, concurrent writes), and `scan_iter` inherits
-    that. This reproduces it so the dedup in `keys_matching` and
-    `count_matching` is covered on the core leg, not only against a live server.
+    Redis documents that `SCAN` can return an element more than once in a full
+    iteration, on rehashing or concurrent writes. `scan_iter` inherits that.
+    The stub covers the dedup in `keys_matching` and `count_matching` in the core
+    suite.
     """
 
     def scan_iter(self, match=None):

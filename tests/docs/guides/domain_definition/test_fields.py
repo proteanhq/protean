@@ -1,5 +1,3 @@
-"""The examples on the fields guide behave as the page says."""
-
 from datetime import UTC, datetime
 
 import pytest

@@ -1,16 +1,3 @@
-"""An application service may take constructor arguments.
-
-A production team on 0.16.3 kept plain orchestrators for 39 of 41 aggregates
-because `@domain.application_service` appeared to forbid the constructor
-injection their unit tests relied on (#1293). It never forbade it on purpose:
-`__new__` forwarded its arguments to `object.__new__`, which accepts only the
-class, so any service defining `__init__` died with
-
-    TypeError: object.__new__() takes exactly one argument
-
-a message naming neither the class nor `__init__`.
-"""
-
 from __future__ import annotations
 
 import pytest
@@ -43,6 +30,7 @@ def domain(test_domain):
 
 class TestConstructorInjection:
     def test_a_positional_argument_reaches_the_instance(self, domain):
+        """A service that defines ``__init__`` accepts constructor arguments (#1293)."""
         assert domain.PlaceOrder("stripe").gateway == "stripe"
 
     def test_keyword_arguments_reach_the_instance(self, domain):
@@ -50,8 +38,6 @@ class TestConstructorInjection:
         assert (service.gateway, service.notifier) == ("stripe", "email")
 
     def test_a_fake_can_be_injected_for_a_unit_test(self, domain):
-        """The thing the team wanted: pass a double, no container required."""
-
         class FakeGateway:
             def charge(self, amount):
                 return f"charged {amount}"
@@ -68,13 +54,7 @@ class TestConstructorInjection:
 
 @pytest.mark.no_test_domain
 class TestUseCaseSaysWhatIsMissing:
-    """`AttributeError: 'NoneType' object has no attribute 'providers'` was the
-    old answer, raised from inside the transaction machinery, naming neither the
-    use case nor the context.
-
-    Marked `no_test_domain` because the autouse fixture activates a context, and
-    the whole point here is what happens without one.
-    """
+    """``no_test_domain`` skips the autouse fixture, which would activate a context."""
 
     def _service(self):
         from protean import Domain
@@ -114,8 +94,11 @@ class TestUseCaseSaysWhatIsMissing:
             assert service_cls(gateway="stripe").run() == "placed via stripe"
 
     def test_the_check_does_not_emit_the_no_domain_warning(self):
-        """`current_domain` is a proxy: touching it with no context formats a
-        full stack trace and warns. The guard reads the context stack instead."""
+        """The guard reads the context stack and never touches ``current_domain``.
+
+        ``current_domain`` is a proxy. Touching it with no context formats a full
+        stack trace and warns.
+        """
         import warnings
 
         _domain, service_cls = self._service()

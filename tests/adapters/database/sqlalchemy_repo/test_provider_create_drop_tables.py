@@ -28,7 +28,6 @@ def provider(test_domain):
 
 @patch("protean.adapters.database.sqlalchemy.create_engine")
 def test_create_schema_creates_tables(mock_create_engine, test_domain, provider):
-    # Setup
     provider.domain = test_domain
     mock_engine = Mock()
     mock_connection = Mock()
@@ -36,24 +35,17 @@ def test_create_schema_creates_tables(mock_create_engine, test_domain, provider)
     mock_create_engine.return_value = mock_engine
     provider._engine = mock_engine
 
-    # Mock metadata methods
     provider._metadata = Mock()
 
-    # Execute
     provider.create_schema()
 
-    # Assert
-    # Verify engine.connect was called
     mock_engine.connect.assert_called()
-    # Verify metadata.create_all was called with connection
     provider._metadata.create_all.assert_called_with(mock_connection)
-    # Verify connection.close was called
     mock_connection.close.assert_called()
 
 
 @patch("protean.adapters.database.sqlalchemy.create_engine")
 def test_drop_schema_drops_tables(mock_create_engine, test_domain, provider):
-    # Setup
     provider.domain = test_domain
     mock_engine = Mock()
     mock_connection = Mock()
@@ -61,20 +53,13 @@ def test_drop_schema_drops_tables(mock_create_engine, test_domain, provider):
     mock_create_engine.return_value = mock_engine
     provider._engine = mock_engine
 
-    # Mock metadata methods
     provider._metadata = Mock()
 
-    # Execute
     provider.drop_schema()
 
-    # Assert
-    # Verify engine.connect was called
     mock_engine.connect.assert_called()
-    # Verify metadata.drop_all was called with connection
     provider._metadata.drop_all.assert_called_with(mock_connection)
-    # Verify connection.close was called
     mock_connection.close.assert_called()
-    # Verify metadata was cleared
     provider._metadata.clear.assert_called()
 
 
@@ -89,16 +74,12 @@ class ESLineItem(BaseEntity):
 
 @pytest.mark.no_test_domain
 def test_create_artifacts_skips_event_sourced_aggregates():
-    """Event-sourced aggregates use the event store, not SQL tables.
-    create_schema should skip them and their child entities."""
     from protean import Domain
 
     domain = Domain(__file__, "ES-Test")
 
-    # Register a regular aggregate so repository_for is called for it
     domain.register(Person)
 
-    # Register an event-sourced aggregate and its entity
     domain.register(ESOrder, event_sourced=True)
     domain.register(ESLineItem, part_of=ESOrder)
     domain.init(traverse=False)
@@ -107,7 +88,6 @@ def test_create_artifacts_skips_event_sourced_aggregates():
         domain=domain, name="default", config={"database_uri": "sqlite://"}
     )
 
-    # Track which classes repository_for is called with
     called_classes: list[type] = []
     original_repo_for = domain.repository_for
 
@@ -125,24 +105,22 @@ def test_create_artifacts_skips_event_sourced_aggregates():
 
     provider.create_schema()
 
-    # Person (regular aggregate) should be processed
     assert Person in called_classes
-    # Event-sourced aggregate and its entity should be skipped
     assert ESOrder not in called_classes
     assert ESLineItem not in called_classes
 
 
 @pytest.mark.no_test_domain
 def test_create_artifacts_skips_cache_backed_projections():
-    """Cache-backed projections persist to a cache (provider is None), not a SQL
-    table. create_schema must skip them; otherwise repository_for
-    raises ConfigurationError ("No provider configured with name 'None'") and the
-    whole database setup fails."""
+    """``create_schema()`` raises nothing for a cache-backed projection.
+
+    The projection's provider is ``None``. Without the skip, ``repository_for``
+    raises ``ConfigurationError`` for it, and the whole schema setup fails.
+    """
     from protean import Domain
 
     domain = Domain(__file__, "Cache-Proj-Test")
 
-    # A regular aggregate (processed) plus a cache-backed projection (skipped).
     domain.register(Person)
     domain.register(CacheLeaderboard, cache="default")
     domain.init(traverse=False)
@@ -166,8 +144,6 @@ def test_create_artifacts_skips_cache_backed_projections():
     provider._engine = mock_engine
     provider._metadata = Mock()
 
-    # Must not raise — before the fix this hit ConfigurationError on the cache
-    # projection's None provider.
     provider.create_schema()
 
     assert Person in called_classes

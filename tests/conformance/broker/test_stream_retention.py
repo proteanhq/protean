@@ -1,6 +1,3 @@
-"""Brokers that declare ``STREAM_RETENTION`` trim acknowledged entries and
-never an entry a consumer group still needs."""
-
 import pytest
 
 from protean.port.broker import BrokerCapabilities
@@ -19,8 +16,6 @@ def _publish_all(broker):
 
 
 def _read_and_ack(broker, group, limit, ack_limit):
-    """Read ``limit`` entries for ``group``, acknowledge the first ``ack_limit``
-    of them, and return the ``n`` of each acknowledged entry."""
     entries = broker.read(STREAM, group, limit)
     assert len(entries) == limit
     acknowledged = set()

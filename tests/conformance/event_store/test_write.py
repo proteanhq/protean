@@ -1,8 +1,3 @@
-"""Writes: the position a write returns and the row it stores.
-
-A test that checks a stored row reads it back with `get_stream_messages`.
-"""
-
 from datetime import datetime
 
 import pytest

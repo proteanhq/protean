@@ -1,10 +1,3 @@
-"""Check what docs/reference/stable-surface.md says about field declaration styles.
-
-The page shows the annotation style, ``placed_at: DateTime(required=True)``, as
-the documented default. It also says a module that uses
-``from __future__ import annotations`` must use the assignment style instead.
-"""
-
 from datetime import UTC, datetime
 
 import pytest
@@ -54,6 +47,9 @@ def test_annotation_style_field_is_required(example):
 
 
 def test_assignment_style_works_under_postponed_annotations():
+    # The annotation style breaks under postponed annotations (PEP 563), so
+    # stable-surface.md tells a module with ``from __future__ import
+    # annotations`` to use the assignment style.
     namespace: dict = {"__name__": "postponed_assignment_style"}
     exec(compile(POSTPONED_ASSIGNMENT_STYLE, "postponed.py", "exec"), namespace)
     domain, order_cls = namespace["domain"], namespace["Order"]

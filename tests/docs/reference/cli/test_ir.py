@@ -1,11 +1,3 @@
-"""Check what docs/reference/cli/ir.md says about reading the IR from Python.
-
-The page says ``domain.to_ir()`` returns the same document that
-``protean ir show`` prints as JSON. The example builds an ``Ordering`` domain
-with an ``Order`` aggregate and an ``OrderPlaced`` event, then calls
-``domain.init()`` and ``domain.to_ir()``.
-"""
-
 import json
 
 import pytest

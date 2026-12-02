@@ -1,5 +1,3 @@
-"""Run the examples on ``docs/patterns/eventual-consistency-in-uis.md``."""
-
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient

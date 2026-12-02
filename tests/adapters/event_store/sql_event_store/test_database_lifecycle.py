@@ -1,5 +1,3 @@
-"""``Domain.setup_database`` and its siblings manage the SQL event store's tables."""
-
 import pytest
 from sqlalchemy import inspect
 

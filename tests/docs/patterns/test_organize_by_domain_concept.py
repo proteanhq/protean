@@ -1,8 +1,7 @@
-"""Run the example on ``docs/patterns/organize-by-domain-concept.md``.
+"""The page lays the ``identity`` domain out as a package with one folder per aggregate.
 
-The page lays the ``identity`` domain out as a package with one folder per
-aggregate. Its folder goes on ``sys.path`` so the package imports by its name,
-as it would in the reader's project.
+Its folder goes on ``sys.path``, so the package imports by its name. A
+reader's project imports it the same way.
 """
 
 import sys

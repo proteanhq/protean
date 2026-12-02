@@ -30,7 +30,6 @@ def test_auto_now_and_aggregate_enricher_persist_and_retrieve(test_domain):
 
     test_domain.init(traverse=False)
 
-    # Create: auto_now/auto_now_add stamped; enricher stamps both audit fields.
     with test_domain.domain_context(current_user="alice"):
         repo = test_domain.repository_for(Ledger)
         ledger = Ledger(name="cash")
@@ -41,9 +40,6 @@ def test_auto_now_and_aggregate_enricher_persist_and_retrieve(test_domain):
         assert got.created_at is not None and got.updated_at is not None
         assert got.created_by == "alice" and got.updated_by == "alice"
 
-    # Update under a different user: auto_now refreshes, auto_now_add is frozen,
-    # created_by is preserved and updated_by is refreshed — all round-tripped
-    # through the SQL columns.
     with test_domain.domain_context(current_user="bob"):
         repo = test_domain.repository_for(Ledger)
         stored = repo.get(ledger_id)
@@ -52,22 +48,17 @@ def test_auto_now_and_aggregate_enricher_persist_and_retrieve(test_domain):
         stored.name = "petty cash"
         repo.add(stored)
 
-        # The SQL DateTime column stores naive timestamps, so compare by year
-        # rather than the tz-aware sentinel: created_at stays at the frozen
-        # sentinel year, updated_at advances to the current year.
+        # The SQL DateTime column stores naive timestamps. A naive timestamp never
+        # equals the tz-aware sentinel, so the asserts compare years.
         got = repo.get(ledger_id)
-        assert got.created_at.year == 2000  # auto_now_add frozen on update
-        assert got.updated_at.year != 2000  # auto_now refreshed off the sentinel
+        assert got.created_at.year == 2000
+        assert got.updated_at.year != 2000
         assert got.created_by == "alice"
         assert got.updated_by == "bob"
 
 
 @pytest.mark.postgresql
 def test_dao_update_lifecycle_and_opt_out_on_sqlalchemy(test_domain):
-    """The DAO update() path stamps auto_now and runs enrichers on SQLAlchemy
-    (round-tripped through the SQL columns), and apply_hooks=False skips both
-    while the write still happens — verifying the behavior beyond the in-memory
-    adapter."""
     test_domain.register(Ledger)
 
     @test_domain.aggregate_enricher
@@ -84,7 +75,6 @@ def test_dao_update_lifecycle_and_opt_out_on_sqlalchemy(test_domain):
         repo.add(ledger)
         ledger_id = ledger.id
 
-    # DAO update() path (not repo.add): auto_now refreshes, enricher runs.
     with test_domain.domain_context(current_user="bob"):
         repo = test_domain.repository_for(Ledger)
         stored = repo.get(ledger_id)
@@ -92,10 +82,9 @@ def test_dao_update_lifecycle_and_opt_out_on_sqlalchemy(test_domain):
         repo._dao.update(stored, name="petty cash")
 
         got = repo.get(ledger_id)
-        assert got.updated_at.year != 2000  # auto_now refreshed via update()
-        assert got.updated_by == "bob"  # enricher ran via update()
+        assert got.updated_at.year != 2000
+        assert got.updated_by == "bob"
 
-    # apply_hooks=False: hooks skipped, write still applied.
     with test_domain.domain_context(current_user="carol"):
         repo = test_domain.repository_for(Ledger)
         stored = repo.get(ledger_id)
@@ -103,6 +92,6 @@ def test_dao_update_lifecycle_and_opt_out_on_sqlalchemy(test_domain):
         repo._dao.update(stored, name="cash box", apply_hooks=False)
 
         got = repo.get(ledger_id)
-        assert got.name == "cash box"  # the write happened
-        assert got.updated_at.year == 2000  # auto_now NOT refreshed (sentinel kept)
-        assert got.updated_by == "bob"  # enricher did NOT run for carol
+        assert got.name == "cash box"
+        assert got.updated_at.year == 2000
+        assert got.updated_by == "bob"

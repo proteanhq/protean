@@ -1,10 +1,3 @@
-"""Conftest for SQLAlchemy-specific repository tests.
-
-Deselects tests marked with @pytest.mark.sa_provider at collection time
-when --db is not a SQLAlchemy-backed database, avoiding noisy SKIPPED messages.
-"""
-
-# Database types backed by SQLAlchemy
 _SA_DATABASES = {
     "POSTGRESQL",
     "POSTGRESQL_PSYCOPG2",
@@ -16,7 +9,10 @@ _SA_DATABASES = {
 
 
 def pytest_collection_modifyitems(config, items):
-    """Deselect sa_provider-marked tests when --db is not an SA database."""
+    """Deselect ``sa_provider`` tests when ``--db`` is not a SQLAlchemy database.
+
+    Deselection keeps them out of the SKIPPED lines of the report.
+    """
     db_option = config.getoption("--db", "MEMORY").upper()
     if db_option in _SA_DATABASES:
         return

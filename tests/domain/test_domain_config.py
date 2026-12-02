@@ -40,9 +40,9 @@ def test_error_on_no_identity_function_if_strategy_is_function():
 
 
 class TestPriorityLanesDefaults:
-    """`server.priority_lanes` defaults must match the runtime `.get()`
-    fallbacks in outbox_processor.py, stream_subscription.py, and dlq.py so
-    that adding an explicit default is behavior-preserving."""
+    # The defaults match the runtime .get() fallbacks in outbox_processor.py,
+    # stream_subscription.py and dlq.py, so the explicit default changes no
+    # behaviour.
 
     def test_default_config_has_priority_lanes(self):
         config = _default_config()
@@ -53,9 +53,7 @@ class TestPriorityLanesDefaults:
         }
 
     def test_partial_override_merges_with_defaults(self):
-        """A user overriding only `enabled` must still get the default
-        `threshold`/`backfill_suffix` — proving `_deep_merge` preserves the
-        unset keys instead of replacing the whole sub-dict."""
+        # _deep_merge keeps the unset keys and does not replace the whole sub-dict.
         config = Config2.load_from_dict(
             {"server": {"priority_lanes": {"enabled": True}}}
         )
@@ -68,15 +66,15 @@ class TestPriorityLanesDefaults:
 
     @pytest.mark.no_test_domain
     def test_domain_with_no_priority_lanes_override_initializes(self):
-        """The always-present default must pass `_validate_priority_lanes_config`
-        for every domain, not just ones that configure it explicitly."""
+        # The default passes _validate_priority_lanes_config in a domain that does
+        # not set priority_lanes.
         domain = Domain(__name__, "TestNoPriorityLanesOverride")
 
         class AutoTest(BaseAggregate):
             auto_field: Auto(identifier=True)
 
         domain.register(AutoTest)
-        domain.init(traverse=False)  # Should not raise
+        domain.init(traverse=False)
 
         assert domain.config["server"]["priority_lanes"] == {
             "enabled": False,
@@ -86,9 +84,7 @@ class TestPriorityLanesDefaults:
 
 
 class _MockEngine:
-    """Minimal stand-in for `Engine` — enough for `OutboxProcessor` /
-    `StreamSubscription.__init__` to read `engine.domain.config` and
-    `engine.loop`."""
+    """Stand-in for ``Engine`` with only what ``OutboxProcessor`` and ``StreamSubscription`` read."""
 
     def __init__(self, domain):
         self.domain = domain
@@ -96,8 +92,6 @@ class _MockEngine:
 
 
 class _FakeHandler:
-    """Minimal stand-in for an event/command handler class."""
-
     __name__ = "FakeHandler"
     __module__ = "tests.domain"
     __qualname__ = "FakeHandler"
@@ -105,10 +99,8 @@ class _FakeHandler:
 
 @pytest.mark.no_test_domain
 class TestPriorityLanesConsumersReadDefault:
-    """Couples the `_default_config()` `priority_lanes` default to the actual
-    runtime consumers (`OutboxProcessor`, `StreamSubscription`), so a `.get()`
-    fallback drifting from the explicit default is caught here, not just by
-    manual inspection of the two literals."""
+    # These tests fail when a runtime .get() fallback differs from the
+    # _default_config() default.
 
     def test_outbox_processor_reads_default_lanes_config(self):
         domain = Domain(config=_default_config())
@@ -132,13 +124,10 @@ class TestPriorityLanesConsumersReadDefault:
 
 @pytest.mark.no_test_domain
 class TestPriorityLanesMustBeATable:
-    """`priority_lanes = true` is the natural guess, and it used to crash.
-
-    Every documented example writes `[server.priority_lanes]` with `enabled`
-    inside it, but the shape a reader reaches for first is the scalar. That used
-    to fail with a bare `AttributeError: 'bool' object has no attribute 'get'`
-    from inside validation, which names neither the key nor the fix.
-    """
+    # A reader's first guess is priority_lanes = true, so the error names the key
+    # and the fix. Every documented example writes [server.priority_lanes] with
+    # enabled inside it. Without the check, validation would fail with a bare
+    # AttributeError: 'bool' object has no attribute 'get'.
 
     def test_a_scalar_names_the_key_and_shows_the_table_form(self):
         domain = Domain(name="ScalarLanes", root_path=".")
@@ -162,7 +151,6 @@ class TestPriorityLanesMustBeATable:
         assert "got str" in str(exc.value)
 
     def test_a_table_still_initializes(self):
-        """The guard must not reject the documented form."""
         domain = Domain(name="TableLanes", root_path=".")
         domain.config["server"]["priority_lanes"] = {"enabled": True}
 
@@ -172,13 +160,9 @@ class TestPriorityLanesMustBeATable:
 
     @pytest.mark.parametrize("falsy", [False, 0, ""])
     def test_a_falsy_scalar_is_rejected_too(self, falsy):
-        """Checking truthiness let `false` through while rejecting `true`.
-
-        That is the wrong way round. `priority_lanes = false` is the likelier
-        thing to write than `= true`, so accepting one and rejecting the other
-        means a user turns lanes off with no complaint and then hits an error
-        the day they turn them on.
-        """
+        # A user is likelier to write priority_lanes = false than = true. A
+        # truthiness check would accept false and reject true. The user would turn
+        # lanes off with no error, then get an error when they turn lanes on.
         domain = Domain(name="FalsyLanes", root_path=".")
         domain.config["server"]["priority_lanes"] = falsy
 
@@ -186,7 +170,7 @@ class TestPriorityLanesMustBeATable:
             domain.init(traverse=False)
 
     def test_an_empty_table_is_accepted(self):
-        """Nothing configured inside it is nothing to validate."""
+        # An empty table configures nothing, so the check has nothing to reject.
         domain = Domain(name="EmptyLanes", root_path=".")
         domain.config["server"]["priority_lanes"] = {}
 

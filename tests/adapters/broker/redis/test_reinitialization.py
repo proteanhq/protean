@@ -1,12 +1,3 @@
-"""Regression tests for #1213 (Redis-specific crash vector).
-
-Re-running ``domain.init()`` in a process that also runs the Engine used to
-close the live ``RedisBroker`` — setting ``redis_instance = None`` on the very
-instance the Engine's subscription still held. Its next blocking read then hit
-``AttributeError: 'NoneType' object has no attribute 'xreadgroup'`` on every
-poll tick, halting consumption until the process restarted.
-"""
-
 import pytest
 
 from protean.adapters.broker.redis import RedisBroker
@@ -19,20 +10,24 @@ def redis_broker(test_domain):
 
 @pytest.mark.redis
 def test_reinit_keeps_redis_connection_alive(redis_broker, test_domain):
+    """Re-running ``domain.init()`` keeps the live Redis connection open.
+
+    The Engine's subscription holds the ``RedisBroker`` instance. ``init()``
+    closed that instance and set ``redis_instance`` to ``None``. Every later
+    blocking read then raised ``AttributeError`` until the process restarted (#1213).
+    """
     assert isinstance(redis_broker._adapter, RedisBroker)
     assert redis_broker._adapter.redis_instance is not None
 
-    # A scheduler cron tick re-initializing the domain.
+    # A scheduler cron tick re-initializes the domain the same way.
     test_domain.init(traverse=False)
 
-    # Same live instance, connection intact — no teardown out from under it.
     assert test_domain.brokers["default"] is redis_broker
     assert redis_broker._adapter.redis_instance is not None
 
 
 @pytest.mark.redis
 def test_redis_broker_still_reads_after_reinit(redis_broker, test_domain):
-    """The captured reference (as the Engine holds) can still read post-reinit."""
     stream = "reinit_stream"
     consumer_group = "reinit_group"
 
@@ -40,7 +35,8 @@ def test_redis_broker_still_reads_after_reinit(redis_broker, test_domain):
 
     test_domain.init(traverse=False)
 
-    # This is the call that used to raise AttributeError on None.
+    # The Engine reads through a reference it captured before ``init()``, like
+    # this one.
     result = redis_broker.get_next(stream, consumer_group)
     assert result is not None
     assert result[1] == {"data": "before-reinit"}

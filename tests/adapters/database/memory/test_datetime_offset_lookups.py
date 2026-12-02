@@ -1,5 +1,3 @@
-"""Memory lookups compare datetimes as UTC instants, with naive read as UTC."""
-
 from datetime import UTC, date, datetime, timedelta, timezone
 
 import pytest

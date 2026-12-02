@@ -28,7 +28,6 @@ def clock(test_domain):
 
 
 def _dead_letter(broker, payload, group=GROUP, stream=STREAM):
-    """Publish ``payload`` and nack it past a zero retry ceiling."""
     broker._adapter._max_retries = 0
     identifier = broker.publish(stream, payload)
     assert broker.get_next(stream, group) is not None
@@ -136,7 +135,6 @@ class TestTheRetryCeilingDeadLetters:
 
 
 def _fail_dlq_writes(broker, monkeypatch):
-    """Make every publication to a DLQ stream raise."""
     real_publish = broker._adapter.publish
 
     def publish(stream, message):
@@ -256,7 +254,6 @@ class TestEntriesWithAMalformedRecord:
 
 class TestTrim:
     def _two_entries(self, broker, clock):
-        """Dead-letter one message at ``START`` and one an hour later."""
         _dead_letter(broker, {"n": "old"})
         clock.advance(timedelta(hours=1))
         _dead_letter(broker, {"n": "new"})
@@ -377,9 +374,6 @@ class TestPurge:
 
 
 class TestAGroupReadingTheDLQStream:
-    """A consumer group can read ``{stream}:dlq`` like any stream. Removing
-    entries before its position must not make it skip an unread entry."""
-
     READER = "dlq-reader"
 
     def _three_entries_one_read(self, broker, clock):
@@ -532,7 +526,6 @@ class _Worker:
         self._thread.join(timeout)
 
     def finish(self):
-        """Wait for the thread, fail on a hang, and re-raise its exception."""
         self._thread.join(5)
         assert not self._thread.is_alive(), "the thread did not finish"
         if self.error is not None:
@@ -658,10 +651,10 @@ class TestEveryPublicMethodHoldsTheLock:
 
 
 class TestANestedCallDoesNotDeadlock:
-    """A locked method that calls another locked method finishes in a worker thread.
+    """Each scenario runs whole in a worker thread.
 
-    Each scenario runs whole in the worker, because ``read`` always calls
-    ``create_group`` and would deadlock the main thread under a plain lock.
+    ``read`` always calls ``create_group``, and under a plain lock that call
+    would deadlock the main thread.
     """
 
     @pytest.fixture(autouse=True)

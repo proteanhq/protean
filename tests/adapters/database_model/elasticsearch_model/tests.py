@@ -18,8 +18,6 @@ from .elements import (
 
 @pytest.mark.elasticsearch
 class TestElasticsearchModelInheritance:
-    """B4: ElasticsearchModel now inherits from BaseDatabaseModel."""
-
     def test_elasticsearch_model_is_subclass_of_base_database_model(self):
         from protean.core.database_model import BaseDatabaseModel
 
@@ -80,7 +78,6 @@ class TestDefaultModel:
         assert person_model_obj.first_name == "John"
         assert person_model_obj.last_name == "Doe"
 
-        # The ID attribute for an Elasticsearch model will be in model_obj.meta.id
         assert person_model_obj.meta.id is not None
         assert person_model_obj.meta.id == person.id
 
@@ -100,7 +97,7 @@ class TestDefaultModel:
         test_domain.register(Receiver)
         test_domain.init(traverse=False)
 
-        # Ensure that index is created for `Receiver` - START
+        # The module setup creates no index for ``Receiver``, so the test creates it.
         provider = test_domain.databases["default"]
         conn = provider.get_connection()
 
@@ -108,7 +105,6 @@ class TestDefaultModel:
             index = Index(aggregate_record.cls.meta_.schema_name, using=conn)
             if not index.exists():
                 index.create()
-        # Ensure that index is created for `Receiver` - END
 
         database_model_cls = test_domain.repository_for(Receiver)._database_model
         assert database_model_cls.__name__ == "ReceiverModel"
@@ -290,8 +286,8 @@ class TestModelWithVO:
         assert user2_model_obj.email_address == "john.doe@gmail.com"
         assert user2_model_obj.password == "d4e5r6"
 
-        # Model's content should reflect only the attributes, not declared_fields
-        # Model's content should reflect only the attributes, not declared_fields
+        # The model holds attributes, so the value object field ``email`` appears
+        # only as ``email_address``.
         assert hasattr(user1_model_obj, "email") is False
         assert hasattr(user2_model_obj, "email") is False
 
@@ -323,7 +319,6 @@ class TestCustomModel:
             ProviderCustomModel, part_of=Provider, schema_name="providers"
         )
 
-        # Aggregate keeps its own schema name; model override wins at persistence time
         assert Provider.meta_.schema_name == "provider"
         assert ProviderCustomModel.meta_.schema_name == "providers"
 
@@ -364,7 +359,7 @@ class TestCustomModel:
 
         test_domain.init(traverse=False)
 
-        # Ensure that index is created for `Receiver` - START
+        # The module setup creates no index for ``Receiver``, so the test creates it.
         provider = test_domain.databases["default"]
         conn = provider.get_connection()
 
@@ -372,7 +367,6 @@ class TestCustomModel:
             index = Index(aggregate_record.cls.meta_.schema_name, using=conn)
             if not index.exists():
                 index.create()
-        # Ensure that index is created for `Receiver` - END
 
         database_model_cls = test_domain.repository_for(Receiver)._database_model
         assert database_model_cls.__name__ == "ReceiverInlineModel"
@@ -388,7 +382,6 @@ class TestCustomModel:
             id = Keyword()
             name = Text(fields={"raw": Keyword()})
 
-        # Create the index
         database_model_cls = test_domain.repository_for(Receiver)._database_model
         conn = test_domain.databases["default"].get_connection()
         if database_model_cls._index.exists(using=conn):

@@ -1,14 +1,12 @@
-"""The database capability table is written down twice; keep the copies equal.
+"""Two copies of the database capability table must stay equal.
 
-``protean test`` picks the marker expression for a ``--db`` leg from
-``TestRunner.database_capabilities`` and ``database_capability_markers`` in
-``src/protean/cli/test.py``. The generic conformance conftest deselects on the
-same information from its own ``_DB_CAPABILITY_MARKERS``. Neither reads the
-other, so adding a provider to one and forgetting the other silently runs a leg
-with the wrong set of tests: too few and the gap is invisible, too many and the
-leg fails for a capability the provider never claimed.
-
-This test diffs the two, so the second copy cannot be forgotten.
+``protean test`` picks the marker expression for a ``--db`` leg in
+``src/protean/cli/test.py``. It reads ``TestRunner.database_capabilities`` and
+``database_capability_markers`` there. The generic conformance conftest
+deselects on the same information from its own ``_DB_CAPABILITY_MARKERS``.
+Neither reads the other. A provider added to one copy alone runs a leg with the
+wrong set of tests. With too few tests, a capability goes untested and nothing
+fails. Too many tests fail the leg for a capability the provider never claimed.
 """
 
 import pytest
@@ -20,7 +18,7 @@ from tests.adapters.database.generic.conftest import (
 )
 
 # This guard compares two dicts and touches no database, so it opts out of the
-# autouse domain rather than standing up one per test.
+# autouse domain.
 pytestmark = pytest.mark.no_test_domain
 
 

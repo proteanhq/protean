@@ -1,5 +1,3 @@
-"""Run the examples on ``docs/reference/adapters/broker/inline.md``."""
-
 import subprocess
 import sys
 
@@ -37,7 +35,7 @@ def test_a_group_gets_each_message_once():
 
         identifier, message = broker.get_next("invoices", "billing")
         assert message == {"invoice_id": "I1"}
-        # Not acknowledged yet, and still not handed out a second time
+        # The message is in flight and not acknowledged, and the group does not get it again.
         assert broker.get_next("invoices", "billing") is None
         assert broker.ack("invoices", identifier, "billing") is True
 

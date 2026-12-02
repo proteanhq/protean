@@ -1,5 +1,3 @@
-"""The examples on ``docs/concepts/async-processing/priority-lanes.md`` behave as the page says."""
-
 import pytest
 
 from protean.server import Engine

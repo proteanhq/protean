@@ -1,8 +1,6 @@
-"""Run the example on ``docs/reference/adapters/broker/custom-brokers.md``.
+"""Import the example's ``delegating_broker`` package by name from ``sys.path``.
 
-The example is the ``delegating_broker`` package. The broker registry stores a
-broker by its dotted import path, so the package's folder goes on ``sys.path``
-and the test imports it by name.
+The broker registry stores a broker by its dotted import path.
 """
 
 import re
@@ -67,7 +65,7 @@ def test_published_message_is_stored_by_the_delegate():
         broker = delegating_broker.domain.brokers["default"]
         broker.publish("invoices", {"invoice_id": "I1"})
 
-        # Read straight from the delegate: the message went through it
+        # Read straight from the delegate: the message went through it.
         messages = broker._adapter._delegate.read("invoices", "billing", 1)
         assert [message for _, message in messages] == [{"invoice_id": "I1"}]
 

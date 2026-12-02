@@ -7,7 +7,6 @@ from protean.domain.config import Config2
 
 @pytest.fixture
 def config():
-    # Load config from a TOML file present in the same folder as this test file
     with open("tests/config/domain.toml", "rb") as f:
         config = tomllib.load(f)
 

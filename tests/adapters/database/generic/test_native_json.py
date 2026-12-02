@@ -1,9 +1,6 @@
-"""Generic native JSON storage tests for providers with NATIVE_JSON capability.
+"""Run only on providers that declare ``NATIVE_JSON``, such as PostgreSQL.
 
-Covers native JSON persistence, nested structures, and null handling.
-These tests only run against providers that declare NATIVE_JSON
-in their capabilities (e.g., PostgreSQL). Memory and SQLite store
-JSON as serialized text.
+Memory and SQLite store JSON as serialized text.
 """
 
 import pytest
@@ -25,8 +22,6 @@ def register_elements(test_domain):
 
 @pytest.mark.native_json
 class TestNativeJsonStorage:
-    """Persist aggregates with JSON data and verify structure is preserved."""
-
     def test_persist_flat_json(self, test_domain):
         doc = JsonDocument(
             name="flat",
@@ -64,14 +59,11 @@ class TestNativeJsonStorage:
 
 @pytest.mark.native_json
 class TestNativeJsonNulls:
-    """Verify null/None handling in native JSON fields."""
-
     def test_persist_default_json_field(self, test_domain):
         doc = JsonDocument(name="default-data")
         test_domain.repository_for(JsonDocument).add(doc)
 
         retrieved = test_domain.repository_for(JsonDocument).get(doc.id)
-        # Dict fields default to empty dict when not provided
         assert retrieved.data == {}
 
     def test_persist_json_with_null_values(self, test_domain):

@@ -1,8 +1,6 @@
-"""Run the example on ``docs/guides/write-an-adapter/cache.md``.
+"""Import the example's ``delegating_cache`` package by name from ``sys.path``.
 
-The example is the ``delegating_cache`` package. The cache registry
-stores the adapter by its dotted import path, so the package's folder goes on
-``sys.path`` and the test imports it by name.
+The cache registry stores an adapter by its dotted import path.
 """
 
 import importlib

@@ -1,9 +1,3 @@
-"""Elasticsearch takes the portable claim, which has no lock to hold across
-its read and its guarded update. Two claimers that read the same row both send
-a guarded ``update_by_query``. Elasticsearch applies at most one of them: the
-other matches no row and claims nothing, or hits a version conflict that the
-adapter raises as ``DatabaseError``."""
-
 import threading
 from uuid import uuid4
 
@@ -57,6 +51,11 @@ class TestPortableClaimRace:
             thread.join(timeout=30)
         assert not any(thread.is_alive() for thread in threads)
 
+        # Elasticsearch takes the portable claim. That claim holds no lock between
+        # its read and its guarded update, so both claimers send a guarded
+        # ``update_by_query``. Elasticsearch applies at most one of them. The
+        # other matches no row and claims nothing, or hits a version conflict
+        # that the adapter raises as ``DatabaseError``.
         claims = [o for o in outcomes.values() if o == [person.id]]
         losers = [o for o in outcomes.values() if o != [person.id]]
         assert len(outcomes) == 2

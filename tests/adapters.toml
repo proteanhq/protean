@@ -220,6 +220,10 @@ paths = [
     "tests/docs/reference/adapters/eventstore/test_sql.py",
     "src/protean/cli/eventstore.py",
     "tests/cli/test_eventstore_ddl.py",
+    "tests/cli/test_eventstore_prune.py",
+    "src/protean/server/subscription_status.py",
+    "src/protean/server/subscription/event_store_subscription.py",
+    "src/protean/utils/dlq.py",
 ]
 markers = ["sqlite"]
 databases = ["SQLITE"]

@@ -1,19 +1,3 @@
-"""Tests for BaseAggregate basics.
-
-Validates:
-- Creation with annotated fields
-- Field mutation with validate_assignment
-- _initialized flag lifecycle
-- _EntityState tracking (new/changed/persisted/destroyed)
-- Invariant pre/post checks
-- Identity-based equality and hashing
-- Root/owner hierarchy setup
-- Version tracking
-- Template dict initialization
-- Serialization via to_dict()
-- Extra fields rejected
-"""
-
 from typing import Annotated
 from uuid import uuid4
 
@@ -25,9 +9,6 @@ from protean.core.entity import BaseEntity, invariant
 from protean.exceptions import NotSupportedError, ValidationError
 
 
-# ---------------------------------------------------------------------------
-# Test domain elements
-# ---------------------------------------------------------------------------
 class Person(BaseAggregate):
     id: str = Field(
         json_schema_extra={"identifier": True},
@@ -88,9 +69,6 @@ def register_elements(test_domain):
     test_domain.init(traverse=False)
 
 
-# ---------------------------------------------------------------------------
-# Tests: Structure
-# ---------------------------------------------------------------------------
 class TestAggregateStructure:
     def test_base_aggregate_cannot_be_instantiated(self):
         with pytest.raises(NotSupportedError) as exc:
@@ -116,9 +94,6 @@ class TestAggregateStructure:
         assert set(cf.keys()) == {"id", "first_name", "last_name", "age", "_version"}
 
 
-# ---------------------------------------------------------------------------
-# Tests: Initialization
-# ---------------------------------------------------------------------------
 class TestAggregateInitialization:
     def test_successful_creation(self):
         role = Role(name="ADMIN")
@@ -171,9 +146,6 @@ class TestAggregateInitialization:
             Role(name="ADMIN", unknown="bad")
 
 
-# ---------------------------------------------------------------------------
-# Tests: Validation
-# ---------------------------------------------------------------------------
 class TestAggregateValidation:
     def test_max_length_constraint(self):
         with pytest.raises(ValidationError):
@@ -189,9 +161,6 @@ class TestAggregateValidation:
         assert "balance" in exc_info.value.messages
 
 
-# ---------------------------------------------------------------------------
-# Tests: Root and Owner
-# ---------------------------------------------------------------------------
 class TestAggregateRootOwner:
     def test_root_is_self(self):
         account = Account(name="Savings")
@@ -202,9 +171,6 @@ class TestAggregateRootOwner:
         assert account._owner is account
 
 
-# ---------------------------------------------------------------------------
-# Tests: Mutation
-# ---------------------------------------------------------------------------
 class TestAggregateMutation:
     def test_mutate_field(self):
         person = Person(first_name="John", last_name="Doe")
@@ -236,9 +202,6 @@ class TestAggregateMutation:
         assert "_entity" in exc_info.value.messages
 
 
-# ---------------------------------------------------------------------------
-# Tests: State tracking
-# ---------------------------------------------------------------------------
 class TestAggregateState:
     def test_new_aggregate_is_new(self):
         person = Person(first_name="John", last_name="Doe")
@@ -254,15 +217,13 @@ class TestAggregateState:
         assert person.state_.is_persisted is True
 
     def test_new_aggregate_not_marked_changed_on_mutation(self):
-        """A new aggregate remains 'new' — not 'changed' — when mutated."""
         person = Person(first_name="John", last_name="Doe")
         assert person.state_.is_changed is False
         person.first_name = "Jane"
-        assert person.state_.is_changed is False  # still new, not changed
+        assert person.state_.is_changed is False
         assert person.state_.is_new is True
 
     def test_persisted_aggregate_marked_changed_on_mutation(self):
-        """After being persisted (mark_saved), mutations mark aggregate as changed."""
         person = Person(first_name="John", last_name="Doe")
         person.state_.mark_saved()
         assert person.state_.is_changed is False
@@ -276,9 +237,6 @@ class TestAggregateState:
         assert person.state_.is_destroyed is True
 
 
-# ---------------------------------------------------------------------------
-# Tests: Version tracking
-# ---------------------------------------------------------------------------
 class TestAggregateVersioning:
     def test_initial_version(self):
         role = Role(name="ADMIN")
@@ -290,9 +248,6 @@ class TestAggregateVersioning:
         assert role._event_position == -1
 
 
-# ---------------------------------------------------------------------------
-# Tests: Identity-based equality
-# ---------------------------------------------------------------------------
 class TestAggregateEquality:
     def test_same_id_equal(self):
         uid = str(uuid4())
@@ -320,9 +275,6 @@ class TestAggregateEquality:
         assert len(s) == 1
 
 
-# ---------------------------------------------------------------------------
-# Tests: Serialization
-# ---------------------------------------------------------------------------
 class TestAggregateSerialization:
     def test_to_dict(self):
         uid = str(uuid4())
@@ -347,9 +299,6 @@ class TestAggregateSerialization:
         assert "_event_position" not in data
 
 
-# ---------------------------------------------------------------------------
-# Tests: Invariant registration
-# ---------------------------------------------------------------------------
 class TestAggregateInvariants:
     def test_post_invariants_discovered(self):
         account = Account(name="Savings", balance=100.0)
@@ -364,9 +313,6 @@ class TestAggregateInvariants:
         assert "price_must_be_positive" in item._invariants.get("post", {})
 
 
-# ---------------------------------------------------------------------------
-# Tests: Entity within aggregate context
-# ---------------------------------------------------------------------------
 class TestEntityInAggregate:
     def test_entity_creation(self):
         item = Item(name="Widget", price=10.0)

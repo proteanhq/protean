@@ -69,7 +69,8 @@ class TestModelWithVO:
         assert user2_model_obj["email_address"] == "john.doe@gmail.com"
         assert user2_model_obj["password"] == "d4e5r6"
 
-        # Model's content should reflect only the attributes, not declared_fields
+        # The model holds attributes, so the value object field ``email`` appears
+        # only as ``email_address``.
         assert "email" not in user1_model_obj
         assert "email" not in user2_model_obj
 

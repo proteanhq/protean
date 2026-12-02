@@ -1,5 +1,3 @@
-"""The examples on the multi-domain applications guide behave as the page says."""
-
 from unittest.mock import patch
 
 import pytest

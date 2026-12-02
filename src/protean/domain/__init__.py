@@ -2369,7 +2369,8 @@ class Domain:
             True if a snapshot was created.
 
         Raises:
-            ObjectNotFoundError: If the aggregate instance does not exist.
+            ObjectNotFoundError: If the aggregate instance does not exist, or
+                ``protean eventstore prune`` has trimmed its stream.
         """
         if (
             fqn(aggregate_cls)
@@ -2392,7 +2393,8 @@ class Domain:
         Call it after ``domain.init()`` and inside ``domain.domain_context()``.
 
         Returns:
-            Number of snapshots created.
+            Number of snapshots created. A stream that ``protean eventstore
+            prune`` has trimmed keeps its snapshot and is not counted.
         """
         if (
             fqn(aggregate_cls)
@@ -2413,7 +2415,9 @@ class Domain:
         Call it after ``domain.init()`` and inside ``domain.domain_context()``.
 
         Returns:
-            Number of snapshots created, keyed by aggregate class name.
+            Number of snapshots created, keyed by aggregate class name. A
+            stream that ``protean eventstore prune`` has trimmed keeps its
+            snapshot and is not counted.
         """
         results: dict[str, int] = {}
         for record in self.registry._elements[DomainObjects.AGGREGATE.value].values():

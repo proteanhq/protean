@@ -1,11 +1,3 @@
-"""Generic conformance tests for ``DAO.save_if_absent`` across providers.
-
-``save_if_absent`` writes a row unless another row holds its unique key: the
-values of the fields of each non-partial ``Index(unique=True)``. The outbox
-relies on it so that a reconcile sweep and a live unit of work can both try to
-write the same row, and the second writer skips its copy instead of failing.
-"""
-
 import threading
 import time
 
@@ -22,6 +14,9 @@ from protean.utils.globals import current_uow
 from protean.utils.query import Q
 from tests.shared import provider_adapter
 
+# The key is the fields of each non-partial ``Index(unique=True)``. The outbox calls
+# ``save_if_absent`` when a reconcile sweep and a live unit of work write the same row,
+# and the second writer skips its copy without an error.
 _KEYED_INDEXES = [Index("key_a", "key_b", unique=True)]
 
 
@@ -112,7 +107,6 @@ def _dao(test_domain, cls=KeyedRow):
 
 
 def _new_dao(test_domain, cls=KeyedRow):
-    """A DAO of its own for ``cls``, not the repository's shared one."""
     provider = provider_adapter(test_domain, "default")
     model = test_domain.repository_for(cls)._database_model
     return DAO(test_domain, provider, provider.dao_for(cls, model))
@@ -426,12 +420,15 @@ def _skip_on_sqlite(test_domain):
 
 
 def _race_a_live_writer(test_domain, live_commits):
-    """Stage ``live`` in a unit of work on another thread, then call
-    ``save_if_absent`` with the same key in this thread's unit of work while
-    ``live`` is still in flight. The other thread then commits or rolls back.
+    """Race ``save_if_absent`` against an in-flight unit of work on another thread.
 
-    Returns the rows that hold the key, the row this thread saved beside it,
-    and any error either thread raised.
+    The other thread stages ``live`` in its unit of work. While ``live`` is still
+    in flight, this thread calls ``save_if_absent`` with the same key in its own
+    unit of work. The other thread then commits or rolls back.
+
+    Returns:
+        The rows that hold the key, the row this thread saved beside it, and any
+        error either thread raised.
     """
     live = KeyedRow(key_a="m1", key_b="internal", note="live")
     mine = KeyedRow(key_a="m1", key_b="internal", note="mine")
@@ -490,8 +487,7 @@ def _race_a_live_writer(test_domain, live_commits):
 
 @pytest.mark.transactional
 class TestSaveIfAbsentBesideALiveWriter:
-    """A second writer calls ``save_if_absent`` while a first writer's unit of
-    work holds the same key, written and not yet committed."""
+    """The first writer's unit of work holds the key, written and not yet committed."""
 
     def test_the_second_writer_skips_its_row_when_the_first_commits(self, test_domain):
         _skip_on_sqlite(test_domain)

@@ -1,6 +1,3 @@
-"""``MemorySession.flush`` checks recorded versions, writes nothing, and holds
-the provider lock until the session commits, rolls back or closes."""
-
 import contextlib
 import threading
 from unittest.mock import patch
@@ -42,8 +39,11 @@ def register_elements(test_domain):
 
 
 def _start_thread(test_domain, work):
-    """Start ``work`` on its own thread and context, outside the open Unit of
-    Work. Return the thread and the list its result lands in."""
+    """Start ``work`` on its own thread and context, outside the open Unit of Work.
+
+    Returns:
+        The thread and the list that receives its result.
+    """
     result = []
 
     def run():
@@ -210,9 +210,10 @@ def test_close_after_a_passed_flush_releases_the_lock(test_domain):
 
 
 def test_no_commit_lands_between_the_flush_and_the_event_append(test_domain):
-    """A commit on another thread cannot land between a Unit of Work's flush
-    and its commit, so that commit cannot cause a version conflict after the
-    Unit of Work's event is stored."""
+    """The lock holds back another thread's commit until the Unit of Work commits.
+
+    No version conflict then arises after the Unit of Work stores its event.
+    """
     user = User(id="u1", name="a")
     test_domain.repository_for(User).add(user)
     identifier = _seed(test_domain)
@@ -257,8 +258,7 @@ def test_no_commit_lands_between_the_flush_and_the_event_append(test_domain):
 def test_opposite_enlistment_orders_across_two_providers_do_not_deadlock(
     test_domain,
 ):
-    """Two Units of Work that enlist two memory providers in opposite orders
-    both commit, since each flushes the providers in the same order."""
+    """Both commit, because each Unit of Work flushes the providers in the same order."""
 
     class Gauge(BaseAggregate):
         value: Integer(default=0)

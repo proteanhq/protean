@@ -1,13 +1,3 @@
-"""The skills' Unit of Work pages say what the Unit of Work does.
-
-The command-handler, application-service and repository skills describe the
-Unit of Work in four places. Each place says that a Unit of Work can hold
-several aggregates, that a nested one joins the outer one, and that a version
-conflict re-runs a handler body up to ``1 + max_retries`` times. Each links
-ADR-0027 and ADR-0031. The first group of tests reads the pages. The second
-group runs the framework to show the pages are right.
-"""
-
 from __future__ import annotations
 
 import re
@@ -110,9 +100,6 @@ def test_the_page_scopes_atomicity_to_providers_with_transactions(site):
     assert "providers with real transactions" in text
     assert "Elasticsearch has no transactions" in text
     assert "commit and rollback are not atomic" in text
-
-
-# --- The framework does what the pages say ----------------------------------
 
 
 def _domain():

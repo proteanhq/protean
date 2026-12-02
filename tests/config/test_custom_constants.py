@@ -1,5 +1,3 @@
-"""Tests to load domain configuration from .toml file"""
-
 import os
 import sys
 from pathlib import Path
@@ -14,7 +12,6 @@ from tests.shared import change_working_directory_to
 class TestConstantsOnDomain:
     @pytest.fixture(autouse=True)
     def reset_path(self):
-        """Reset sys.path after every test run"""
         original_path = sys.path[:]
         cwd = Path.cwd()
         yield

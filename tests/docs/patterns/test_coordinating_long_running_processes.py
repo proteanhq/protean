@@ -1,9 +1,9 @@
-"""Run the examples on ``docs/patterns/coordinating-long-running-processes.md``.
+"""Events reach the process manager through ``_handle()`` as ``Message`` objects.
 
-Events are handed to the process manager with ``_handle()`` as ``Message``
-objects, the way the engine delivers them. The tests read the transitions the process manager wrote to its
-own stream, and the commands it wrote to the command streams. Command
-processing stays asynchronous, so an issued command is stored and not run.
+The engine delivers them the same way. The tests read the transitions the
+process manager wrote to its own stream, and the commands it wrote to the
+command streams. Command processing stays asynchronous, so an issued command is
+stored and not run.
 """
 
 import pytest
@@ -31,7 +31,7 @@ def transitions(module, order_id):
 
 
 def issued_commands(module, order_id):
-    """The commands for ``order_id``, in the order the process manager issued them."""
+    """Return the command names for ``order_id``, in the order the process manager issued them."""
     commands = [
         message.to_domain_object()
         for message in module.domain.event_store.read("$all")

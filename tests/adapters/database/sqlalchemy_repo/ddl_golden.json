@@ -621,27 +621,23 @@
   },
   "mssql/index_widths/JsonKey": {
     "model": {
-      "indexes": [
-        "CREATE INDEX ix_json_key_tags ON dbo.json_key (tags)"
-      ],
-      "table": "CREATE TABLE dbo.json_key (\n\ttags NVARCHAR(max) NULL, \n\tid UNIQUEIDENTIFIER NOT NULL, \n\t_version INTEGER NULL, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
-      "version_id_col": "_version"
+      "error": "IncorrectUsageError",
+      "message": "Index 'over tags' on 'JsonKey' covers tags, which maps to a SQL Server max, TEXT, NTEXT, IMAGE or XML column. SQL Server cannot use any of these as an index key column. Give the field a max_length (e.g. Field(max_length=255)), or narrow the column in its custom database model. A max or XML column may go in include= instead. A TEXT, NTEXT or IMAGE column may not."
     },
-    "rendered": [
-      "CREATE INDEX ix_json_key_tags ON json_key (tags)"
-    ]
+    "rendered": {
+      "error": "IncorrectUsageError",
+      "message": "Index 'over tags' on 'JsonKey' covers tags, which maps to a SQL Server max, TEXT, NTEXT, IMAGE or XML column. SQL Server cannot use any of these as an index key column. Give the field a max_length (e.g. Field(max_length=255)), or narrow the column in its custom database model. A max or XML column may go in include= instead. A TEXT, NTEXT or IMAGE column may not."
+    }
   },
   "mssql/index_widths/PickledVOListKey": {
     "model": {
-      "indexes": [
-        "CREATE INDEX ix_pickled_vo_list_key_measures ON dbo.pickled_vo_list_key (measures)"
-      ],
-      "table": "CREATE TABLE dbo.pickled_vo_list_key (\n\tid UNIQUEIDENTIFIER NOT NULL, \n\tmeasures IMAGE NULL, \n\t_version INTEGER NULL, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
-      "version_id_col": "_version"
+      "error": "IncorrectUsageError",
+      "message": "Index 'over measures' on 'PickledVOListKey' covers measures, which maps to a SQL Server max, TEXT, NTEXT, IMAGE or XML column. SQL Server cannot use any of these as an index key column. Give the field a max_length (e.g. Field(max_length=255)), or narrow the column in its custom database model. A max or XML column may go in include= instead. A TEXT, NTEXT or IMAGE column may not."
     },
-    "rendered": [
-      "CREATE INDEX ix_pickled_vo_list_key_measures ON pickled_vo_list_key (measures)"
-    ]
+    "rendered": {
+      "error": "IncorrectUsageError",
+      "message": "Index 'over measures' on 'PickledVOListKey' covers measures, which maps to a SQL Server max, TEXT, NTEXT, IMAGE or XML column. SQL Server cannot use any of these as an index key column. Give the field a max_length (e.g. Field(max_length=255)), or narrow the column in its custom database model. A max or XML column may go in include= instead. A TEXT, NTEXT or IMAGE column may not."
+    }
   },
   "mssql/index_widths/SizedKeys": {
     "model": {
@@ -661,27 +657,23 @@
   },
   "mssql/index_widths/TextKey": {
     "model": {
-      "indexes": [
-        "CREATE INDEX ix_text_key_body ON dbo.text_key (body)"
-      ],
-      "table": "CREATE TABLE dbo.text_key (\n\tbody VARCHAR(max) NULL, \n\tid UNIQUEIDENTIFIER NOT NULL, \n\t_version INTEGER NULL, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
-      "version_id_col": "_version"
+      "error": "IncorrectUsageError",
+      "message": "Index 'over body' on 'TextKey' covers body, which maps to a SQL Server max, TEXT, NTEXT, IMAGE or XML column. SQL Server cannot use any of these as an index key column. Give the field a max_length (e.g. Field(max_length=255)), or narrow the column in its custom database model. A max or XML column may go in include= instead. A TEXT, NTEXT or IMAGE column may not."
     },
-    "rendered": [
-      "CREATE INDEX ix_text_key_body ON text_key (body)"
-    ]
+    "rendered": {
+      "error": "IncorrectUsageError",
+      "message": "Index 'over body' on 'TextKey' covers body, which maps to a SQL Server max, TEXT, NTEXT, IMAGE or XML column. SQL Server cannot use any of these as an index key column. Give the field a max_length (e.g. Field(max_length=255)), or narrow the column in its custom database model. A max or XML column may go in include= instead. A TEXT, NTEXT or IMAGE column may not."
+    }
   },
   "mssql/index_widths/VOListKey": {
     "model": {
-      "indexes": [
-        "CREATE INDEX ix_vo_list_key_measures ON dbo.vo_list_key (measures)"
-      ],
-      "table": "CREATE TABLE dbo.vo_list_key (\n\tid UNIQUEIDENTIFIER NOT NULL, \n\tmeasures NVARCHAR(max) NULL, \n\t_version INTEGER NULL, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
-      "version_id_col": "_version"
+      "error": "IncorrectUsageError",
+      "message": "Index 'over measures' on 'VOListKey' covers measures, which maps to a SQL Server max, TEXT, NTEXT, IMAGE or XML column. SQL Server cannot use any of these as an index key column. Give the field a max_length (e.g. Field(max_length=255)), or narrow the column in its custom database model. A max or XML column may go in include= instead. A TEXT, NTEXT or IMAGE column may not."
     },
-    "rendered": [
-      "CREATE INDEX ix_vo_list_key_measures ON vo_list_key (measures)"
-    ]
+    "rendered": {
+      "error": "IncorrectUsageError",
+      "message": "Index 'over measures' on 'VOListKey' covers measures, which maps to a SQL Server max, TEXT, NTEXT, IMAGE or XML column. SQL Server cannot use any of these as an index key column. Give the field a max_length (e.g. Field(max_length=255)), or narrow the column in its custom database model. A max or XML column may go in include= instead. A TEXT, NTEXT or IMAGE column may not."
+    }
   },
   "mssql/index_widths/WideKey": {
     "model": {
@@ -878,15 +870,13 @@
   },
   "mssql/string_associations/Book": {
     "model": {
-      "indexes": [
-        "CREATE INDEX ix_book_shelf_id ON dbo.book (shelf_id)"
-      ],
-      "table": "CREATE TABLE dbo.book (\n\ttitle VARCHAR(100) NULL, \n\tpublished_at DATETIME2 NOT NULL, \n\tid VARCHAR(255) NOT NULL, \n\tshelf_id VARCHAR(max) NULL, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
-      "version_id_col": null
+      "error": "IncorrectUsageError",
+      "message": "Index 'over shelf_id' on 'Book' covers shelf_id, which maps to a SQL Server max, TEXT, NTEXT, IMAGE or XML column. SQL Server cannot use any of these as an index key column. shelf_id holds the referenced aggregate's string identity. Use a 'uuid' identity_type, or declare the column in a custom database model. A max or XML column may go in include= instead. A TEXT, NTEXT or IMAGE column may not."
     },
-    "rendered": [
-      "CREATE INDEX ix_book_shelf_id ON book (shelf_id)"
-    ]
+    "rendered": {
+      "error": "IncorrectUsageError",
+      "message": "Index 'over shelf_id' on 'Book' covers shelf_id, which maps to a SQL Server max, TEXT, NTEXT, IMAGE or XML column. SQL Server cannot use any of these as an index key column. shelf_id holds the referenced aggregate's string identity. Use a 'uuid' identity_type, or declare the column in a custom database model. A max or XML column may go in include= instead. A TEXT, NTEXT or IMAGE column may not."
+    }
   },
   "mssql/string_associations/Label": {
     "model": {

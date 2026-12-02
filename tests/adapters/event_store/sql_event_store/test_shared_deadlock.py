@@ -1,5 +1,7 @@
-"""Two Unit of Work commits that lock the same categories in opposite orders
-both commit on PostgreSQL, because each commit takes its locks in key order."""
+"""Each commit takes its category locks in key order, so opposite orders do not deadlock.
+
+The test needs PostgreSQL.
+"""
 
 import threading
 import time

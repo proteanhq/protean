@@ -1,20 +1,8 @@
-"""Tests for the unified ``to_entity()`` in ``BaseDatabaseModel`` and the
-``_get_value()`` hook that adapters override for storage-specific access.
-
-E1: The base class provides a default ``to_entity()`` that iterates attributes,
-applies ``referenced_as`` remapping, and reconstructs the domain entity.
-Adapters customize only ``_get_value()`` — Memory overrides for dict access,
-SQLAlchemy uses the default ``getattr()``, and Elasticsearch keeps a full
-override for its meta.id/version-specific logic.
-"""
-
 import pytest
 
 from protean.core.aggregate import BaseAggregate
 from protean.core.value_object import BaseValueObject
 from protean.fields import Integer, String, ValueObject
-
-# ── Domain elements ──────────────────────────────────────────────────
 
 
 class Address(BaseValueObject):
@@ -38,13 +26,7 @@ class PersonWithReferencedAs(BaseAggregate):
     age = Integer(default=21, referenced_as="years")
 
 
-# ── Tests ────────────────────────────────────────────────────────────
-
-
 class TestBaseToEntity:
-    """The default ``to_entity()`` on ``BaseDatabaseModel`` should work
-    with any record type as long as ``_get_value()`` is appropriate."""
-
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(PersonSimple)
@@ -71,9 +53,6 @@ class TestBaseToEntity:
 
 
 class TestToEntityWithValueObject:
-    """``to_entity()`` must correctly reconstruct value objects from
-    flattened shadow fields."""
-
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(PersonWithVO)
@@ -103,8 +82,6 @@ class TestToEntityWithValueObject:
 
 
 class TestToEntityWithReferencedAs:
-    """``to_entity()`` must remap ``referenced_as`` keys back to field names."""
-
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(PersonWithReferencedAs)
@@ -121,8 +98,6 @@ class TestToEntityWithReferencedAs:
 
 
 class TestMemoryGetValueOverride:
-    """Memory adapter overrides ``_get_value()`` for dict-based access."""
-
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(PersonSimple)
@@ -134,34 +109,25 @@ class TestMemoryGetValueOverride:
         model_cls = test_domain.repository_for(PersonSimple)._database_model
         assert issubclass(model_cls, MemoryModel)
 
-        # MemoryModel.from_entity() returns a dict
         person = PersonSimple(first_name="Frank", last_name="Brown", age=40)
         record = model_cls.from_entity(person)
         assert isinstance(record, dict)
 
-        # _get_value should use dict key access
         assert model_cls._get_value(record, "first_name") == "Frank"
         assert model_cls._get_value(record, "age") == 40
 
     def test_memory_model_to_entity_uses_base_implementation(self, test_domain):
-        """MemoryModel should use the base to_entity() — it no longer overrides it."""
         from protean.adapters.database.memory import MemoryModel
 
-        # Verify that MemoryModel does NOT define its own to_entity
         assert "to_entity" not in MemoryModel.__dict__
-        # But it's still available via inheritance
         assert hasattr(MemoryModel, "to_entity")
 
 
 class TestSqlalchemyGetValueDefault:
-    """SQLAlchemy adapter uses the base ``_get_value()`` default (``getattr``)."""
-
     def test_sqlalchemy_model_does_not_override_to_entity(self):
         from protean.adapters.database.sqlalchemy import SqlalchemyModel
 
-        # SqlalchemyModel should NOT define its own to_entity or _get_value
         assert "to_entity" not in SqlalchemyModel.__dict__
         assert "_get_value" not in SqlalchemyModel.__dict__
-        # Both should be inherited from BaseDatabaseModel
         assert hasattr(SqlalchemyModel, "to_entity")
         assert hasattr(SqlalchemyModel, "_get_value")

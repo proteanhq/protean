@@ -1,5 +1,3 @@
-"""Module to setup Factories and other required artifacts for tests"""
-
 import asyncio
 import contextlib
 import logging
@@ -26,28 +24,24 @@ from tests.shared import (
 
 
 def pytest_configure(config):
-    # Insert the docs_src path into sys.path so that we can import elements from there
-    #   in our tests
+    # Tests import elements from the `docs_src` examples.
     docs_src_path = os.path.abspath(
         os.path.join(os.path.dirname(__file__), "../docs_src")
     )
     sys.path.insert(0, docs_src_path)
 
-    # Pin the terminal width every CLI test sees. Click wraps its own error and
-    # help output to the terminal, and `CliRunner` inherits the ambient
-    # environment, so an assertion on a message passes or fails depending on the
-    # width of whatever ran the suite and on how long that machine's `tmp_path`
-    # is: a long path pushes a wrap into the middle of the phrase being
-    # asserted, and the substring stops matching. `test_empty_note_aborts`
-    # asserts "non-empty string 'note'" and gets "non-empty string \n'note'"
-    # on a machine whose temp paths run long, while CI never sees it. Set here
-    # so it covers every `CliRunner()` in the suite at once, including any added
-    # later, which no per-instance argument would.
+    # Click wraps its error and help output to the terminal width.
+    # `CliRunner` inherits the ambient environment. A long `tmp_path` can make
+    # Click break the line inside an asserted phrase. The substring assertion
+    # then fails. For example, `test_empty_note_aborts` asserts
+    # "non-empty string 'note'". On a machine with long temp paths it gets
+    # "non-empty string \n'note'". CI never sees this. Setting the width here
+    # covers every `CliRunner()` in the suite, including one added later. A
+    # per-instance argument would miss a new runner.
     os.environ["COLUMNS"] = "1000"
 
 
 def pytest_addoption(parser):
-    """Additional options for running tests with pytest"""
     parser.addoption(
         "--slow", action="store_true", default=False, help="Run slow tests"
     )
@@ -92,7 +86,6 @@ def pytest_addoption(parser):
         ),
     )
 
-    # Options to run Database tests
     parser.addoption(
         "--database",
         action="store_true",
@@ -106,7 +99,6 @@ def pytest_addoption(parser):
         help="Run tests against a Database type",
     )
 
-    # Options to run EventStore tests
     parser.addoption(
         "--eventstore",
         action="store_true",
@@ -120,7 +112,6 @@ def pytest_addoption(parser):
         help="Run tests against a Eventstore type",
     )
 
-    # Options to run Broker tests
     parser.addoption(
         "--broker_common",
         action="store_true",
@@ -200,7 +191,6 @@ DATABASE_CAPABILITY_MARKERS = (
 
 
 def _skip_opt_in_tests(config, items) -> None:
-    """Skip each test that carries an opt-in marker whose option was not given."""
     skips = {
         marker: pytest.mark.skip(reason=f"need --{marker} option to run")
         for marker in OPT_IN_MARKERS
@@ -213,7 +203,6 @@ def _skip_opt_in_tests(config, items) -> None:
 
 
 def _needs_database(item) -> bool:
-    """Whether ``item`` is marked ``database`` or with a database capability."""
     if item.get_closest_marker("database"):
         return True
     return any(
@@ -223,12 +212,9 @@ def _needs_database(item) -> bool:
 
 
 def pytest_collection_modifyitems(config, items):
-    """Configure special markers on tests, so as to control execution"""
     _select_service_tests(config, items)
     _skip_opt_in_tests(config, items)
 
-    # Add the `db` fixture to tests that need a database, to setup and
-    #   destroy database artifacts
     for item in items:
         if _needs_database(item):
             item.fixturenames.append("db")
@@ -305,14 +291,7 @@ def db_config(request, tmp_path_factory):
 
 @pytest.fixture(scope="session")
 def broker_config(request):
-    """
-    Returns the broker configuration based on the command line option.
-
-    The default broker is `INLINE`.
-
-    Redis brokers are connected to different databases, because tests
-    may run in parallel, and we don't want them to interfere with each other.
-    """
+    # Redis brokers use separate databases because tests may run in parallel.
     return {
         "INLINE": {"provider": "inline"},
         "REDIS": {
@@ -345,16 +324,13 @@ def test_domain(db_config, store_config, broker_config, request):
         domain.config["event_processing"] = "sync"
         domain.config["message_processing"] = "sync"
 
-        # We initialize and load default configuration into the domain here
-        #   so that test cases that don't need explicit domain setup can
-        #   still function.
+        # Tests that do no domain setup of their own rely on this initialization.
         domain._initialize()
 
         with domain.domain_context():
             yield domain
 
 
-# Page size used by ``small_read_page``.
 SMALL_READ_PAGE = 10
 
 
@@ -362,13 +338,11 @@ SMALL_READ_PAGE = 10
 def small_read_page(monkeypatch, test_domain):
     """Make one event store read page ``SMALL_READ_PAGE`` rows instead of 1,000.
 
-    Lowers the page-size default of the ``EventStore`` service readers
-    (``read``, ``read_all``, ``_read_raw``, ``_read_all_raw``,
-    ``_read_stream_fully`` and ``_read_with_snapshot_positions``) and the
-    configured adapter class's stream, category and all readers, so a test can
-    write a stream longer than one page in a few rows. Writing 1,000 rows to
-    the memory store takes minutes. A caller that passes its own page size,
-    such as ``limit=1_000_000``, keeps it.
+    It lowers the default page size of the ``EventStore`` service readers and the
+    configured adapter's readers. A test can then write a stream longer than one
+    page in a few rows. Writing 1,000 rows to the memory store takes
+    minutes. A caller that passes its own page size, such as
+    ``limit=1_000_000``, keeps it.
     """
     store_cls = type(test_domain.event_store._adapter)
     for func in (
@@ -401,23 +375,19 @@ def broker(test_domain):
 
 @pytest.fixture
 def db(test_domain):
-    """This fixture is automatically associated with all tests marked
-    `database`. The association is done in `pytest_collection_modifyitems`
-    method.
+    """Create the database structures of registered elements, and drop them after.
 
-    It helps create and drop db structures of registered
-    aggregates, entities, and projections.
+    ``pytest_collection_modifyitems`` adds this fixture to every test that needs
+    a database.
     """
-    # Call provider to create structures
     provider_adapter(test_domain, "default").create_schema()
 
     yield
 
-    # Drop structures
     provider_adapter(test_domain, "default").drop_schema()
 
-    # Remove registry content so that `clear()` called on providers
-    #   later (in `run_around_tests`) has no effect
+    # An empty registry makes the providers' `clear()` in `run_around_tests` a
+    # no-op.
     test_domain.registry._reset()
 
 
@@ -431,8 +401,8 @@ def run_around_tests(test_domain, request):
             try:
                 provider.clear()
             finally:
-                # Always close provider connections to prevent connection leaks,
-                # even if clear() fails (e.g., tables already dropped)
+                # A failed `clear()`, such as on tables already dropped, must
+                # still close the connections, or they leak.
                 provider.close()
 
         for broker_name in test_domain.brokers:
@@ -445,15 +415,14 @@ def run_around_tests(test_domain, request):
 
         if test_domain.event_store._adapter:
             try:
-                # ``_isolate_message_db`` already truncates the shared Message-DB
-                # store before each ``message_db`` test, so skip the redundant
-                # teardown truncate for those and only release the pool. Other
-                # stores (memory) still reset here.
+                # `_isolate_message_db` truncates the shared Message-DB store
+                # before each `message_db` test. Teardown then only releases the
+                # pool for those tests. Other stores, such as memory, reset here.
                 if "message_db" not in request.keywords:
                     test_domain.event_store._adapter.clear()
             finally:
-                # Always close event store connections to prevent pool exhaustion,
-                # even if clear() fails
+                # A failed `clear()` must still release the connections, or the
+                # pool runs out.
                 test_domain.event_store._adapter.close()
 
 
@@ -461,25 +430,22 @@ def run_around_tests(test_domain, request):
 def _isolate_message_db(request):
     """Give every ``message_db``-marked test a clean shared store.
 
-    The Message-DB adapter tests all run against one Postgres ``message-db``
-    database, whose ``$all`` stream tail and per-stream version counters are
-    global to the process. When the full matrix runs in a single process,
-    residue from an earlier Message-DB test skews a later ``$all``-tail read,
-    which fails intermittently and depends on execution order. Truncating the
-    store before each marked test gives it a clean start regardless of what ran
-    before, so every Message-DB test is order-independent and tests no longer
-    need per-class ``clear()`` scaffolding. Resetting before (not after)
-    is what breaks the dependence on a predecessor cleaning up after itself.
+    The Message-DB adapter tests share one Postgres ``message-db`` database. Its
+    ``$all`` stream tail and per-stream version counters are global to the
+    process. In a single-process run of the full matrix, data from an earlier
+    Message-DB test changes the result of a later ``$all``-tail read. That read
+    then fails intermittently, depending on execution order. The fixture resets
+    the store before each marked test, so no test depends on a predecessor
+    cleaning up after itself.
 
-    The reset is a whole-store ``TRUNCATE``, so it assumes Message-DB tests run
+    The reset is a whole-store ``TRUNCATE``. It assumes that Message-DB tests run
     in a single process against the shared database. The ``protean test`` full
-    matrix runs them that way and there is no ``pytest-xdist`` in play; two
-    processes truncating the same store at once would wipe each other's
-    in-flight writes.
+    matrix runs them that way, with no ``pytest-xdist``. With two processes, one
+    process's truncate would wipe the other's in-flight writes.
 
-    Non-``message_db`` tests take the early return below, so they never touch
-    the store or import ``psycopg2``. A marked test reaches the reset only under
-    ``--message_db``: without it the test is skipped before fixture setup runs.
+    A test without the marker never imports ``psycopg2`` or touches the store. A
+    marked test reaches the reset only under ``--message_db``. Without that
+    option, pytest skips the test before fixture setup runs.
     """
     if "message_db" not in request.keywords:
         yield
@@ -505,21 +471,15 @@ def _child_pytest_keeps_default_order(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def auto_set_and_close_loop(monkeypatch):
-    # Track and close every event loop created during a test.
-    #
-    # ``Engine.__init__`` eagerly creates its own loop via
-    # ``asyncio.new_event_loop()`` and only closes it at the end of ``run()``.
-    # A test that constructs an Engine without running it (there are dozens),
-    # or any code that creates a loop and forgets to close it, leaks that
-    # loop's file descriptors. Because such a loop is never installed as the
-    # thread's current loop, the previous teardown here — which only closed the
-    # *current* loop — never reclaimed them. Across the ~11k-test suite these
-    # accumulate until the process exhausts its descriptor limit
-    # ("OSError: Too many open files").
-    #
-    # We wrap ``asyncio.new_event_loop`` for the duration of the test so every
-    # loop created — the test's own, Engine's private loops, ad-hoc loops in
-    # tests — is recorded and closed at teardown, keeping the suite hermetic.
+    # `Engine.__init__` creates its own loop with `asyncio.new_event_loop()`.
+    # It closes that loop only at the end of `run()`. If a test constructs an
+    # Engine and never runs it, the loop's file descriptors leak. The same leak
+    # happens when any code creates a loop and never closes it. Such a loop is
+    # never the thread's current loop. Closing only the current loop misses it.
+    # Across the suite the leaked descriptors reach the process limit, and the
+    # process raises "OSError: Too many open files". Wrapping
+    # `asyncio.new_event_loop` for the test records every loop created, and
+    # teardown closes each one.
     created_loops: list[asyncio.AbstractEventLoop] = []
     real_new_event_loop = asyncio.new_event_loop
 
@@ -528,15 +488,12 @@ def auto_set_and_close_loop(monkeypatch):
         created_loops.append(loop)
         return loop
 
-    # Patch both the ``asyncio`` re-export and the underlying
-    # ``asyncio.events`` name: ``Engine`` and tests call
-    # ``asyncio.new_event_loop()`` (the re-export), while ``asyncio.Runner``
-    # (pytest-asyncio) reaches ``events.new_event_loop()`` directly — cover both
-    # so the tracker sees every loop it claims to.
+    # `Engine` and tests call the `asyncio.new_event_loop()` re-export, and
+    # `asyncio.Runner` (pytest-asyncio) calls `events.new_event_loop()`
+    # directly, so the tracker patches both names.
     monkeypatch.setattr(asyncio, "new_event_loop", tracking_new_event_loop)
     monkeypatch.setattr(asyncio.events, "new_event_loop", tracking_new_event_loop)
 
-    # Create and set a fresh loop for the test itself.
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
 
@@ -567,21 +524,18 @@ def auto_set_and_close_loop(monkeypatch):
             )
         active_loop.close()
 
-    asyncio.set_event_loop(None)  # Explicitly unset the loop
+    asyncio.set_event_loop(None)
 
 
 @pytest.fixture(autouse=True)
 def _close_test_clients(monkeypatch):
-    # Close every Starlette/FastAPI ``TestClient`` created during a test.
-    #
-    # ``TestClient`` subclasses ``httpx.Client``; its connection pool holds
-    # sockets open until ``close()`` is called. Observatory and FastAPI
-    # integration tests build ~185 clients in fixtures and inline without ever
-    # closing them, so their descriptors accumulate across the suite and drive
-    # the exhaustion. Tracking construction and closing at teardown
-    # makes the suite hermetic without editing every call site. ``fastapi``'s
-    # ``TestClient`` is a re-export of Starlette's, so patching the one class
-    # covers both import paths.
+    # `TestClient` subclasses `httpx.Client`, whose connection pool holds
+    # sockets open until `close()`. Observatory and FastAPI integration tests
+    # build clients in fixtures and inline without closing them. Their
+    # descriptors add up across the suite until the process runs out. Closing
+    # each tracked client at teardown covers every call site without editing
+    # it. `fastapi`'s `TestClient` re-exports Starlette's, so patching the one
+    # class covers both import paths.
     try:
         from starlette.testclient import TestClient
     except ImportError:
@@ -606,10 +560,10 @@ def _close_test_clients(monkeypatch):
 
 @pytest.fixture(scope="module", autouse=True)
 def _fd_report(request):
-    # Opt-in file-descriptor probe. Set ``PROTEAN_FD_REPORT=1`` to log the
-    # change in open descriptors across each test module, used to locate the
-    # descriptor leaks. ``num_fds()`` covers Linux and macOS (unlike
-    # ``/proc/self/fd``); on Windows psutil exposes ``num_handles()`` instead.
+    # Set `PROTEAN_FD_REPORT=1` to log the change in open descriptors across
+    # each test module and find descriptor leaks. `num_fds()` covers Linux and
+    # macOS, where `/proc/self/fd` covers only Linux. On Windows, psutil gives
+    # `num_handles()` instead.
     if not os.environ.get("PROTEAN_FD_REPORT"):
         yield
         return
@@ -617,8 +571,6 @@ def _fd_report(request):
     import psutil
 
     proc = psutil.Process()
-    # ``num_fds`` is UNIX-only; fall back to ``num_handles`` on Windows, and
-    # skip the report entirely if neither metric is available.
     count = getattr(proc, "num_fds", None) or getattr(proc, "num_handles", None)
     if count is None:  # pragma: no cover - no descriptor metric on this platform
         yield
@@ -691,9 +643,9 @@ def _isolate_logging_state():
 
 @pytest.fixture(scope="session", autouse=True)
 def cleanup_logging_handlers():
-    """This fixture avoids closed resources error on logging module
-    after the async app tests have been actually finished.
-    See: https://github.com/pytest-dev/pytest/issues/5502
+    """Avoid a logging closed-resource error after the async app tests finish.
+
+    See https://github.com/pytest-dev/pytest/issues/5502.
     """
     try:
         yield

@@ -1,9 +1,3 @@
-"""Generic value object persistence tests that run against all database providers.
-
-Covers embedded ValueObject persistence, update, and round-trip fidelity
-for both required and optional value objects.
-"""
-
 import pytest
 
 from protean.core.aggregate import BaseAggregate
@@ -48,8 +42,6 @@ def register_elements(test_domain):
 
 @pytest.mark.basic_storage
 class TestValueObjectPersistence:
-    """Persist aggregates with embedded VOs and verify retrieval."""
-
     def test_persist_aggregate_with_required_value_object(self, test_domain):
         customer = Customer(
             name="Alice",
@@ -107,8 +99,6 @@ class TestValueObjectPersistence:
 
 @pytest.mark.basic_storage
 class TestValueObjectUpdate:
-    """Update VO fields on a persisted aggregate and verify changes."""
-
     def test_update_required_value_object(self, test_domain):
         customer = Customer(
             name="Alice",
@@ -116,7 +106,6 @@ class TestValueObjectUpdate:
         )
         test_domain.repository_for(Customer).add(customer)
 
-        # Retrieve, update, and re-persist
         retrieved = test_domain.repository_for(Customer).get(customer.id)
         retrieved.email = Email(address="newalice@example.com")
         test_domain.repository_for(Customer).add(retrieved)
@@ -131,7 +120,6 @@ class TestValueObjectUpdate:
         )
         test_domain.repository_for(Customer).add(customer)
 
-        # Set previously-None optional VO
         retrieved = test_domain.repository_for(Customer).get(customer.id)
         retrieved.billing_address = Address(
             street="456 Oak Ave", city="Shelbyville", zip_code="62705"
@@ -152,7 +140,6 @@ class TestValueObjectUpdate:
         )
         test_domain.repository_for(Customer).add(customer)
 
-        # Replace the optional VO with new values
         retrieved = test_domain.repository_for(Customer).get(customer.id)
         retrieved.billing_address = Address(
             street="101 New St", city="New City", zip_code="99999"
@@ -174,7 +161,6 @@ class TestValueObjectUpdate:
         )
         test_domain.repository_for(Customer).add(customer)
 
-        # Clear the optional VO
         retrieved = test_domain.repository_for(Customer).get(customer.id)
         retrieved.billing_address = None
         test_domain.repository_for(Customer).add(retrieved)
@@ -185,8 +171,6 @@ class TestValueObjectUpdate:
 
 @pytest.mark.basic_storage
 class TestValueObjectRoundTrip:
-    """Verify complete round-trip fidelity of all VO attributes."""
-
     def test_full_round_trip_with_all_value_objects(self, test_domain):
         customer = Customer(
             name="Diana",

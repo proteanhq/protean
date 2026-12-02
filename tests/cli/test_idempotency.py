@@ -1,5 +1,3 @@
-"""Tests for CLI idempotency commands (protean idempotency ...)."""
-
 from unittest.mock import MagicMock, patch
 
 from typer.testing import CliRunner

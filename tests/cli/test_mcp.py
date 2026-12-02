@@ -1,11 +1,3 @@
-"""Tests for the ``protean mcp`` CLI command.
-
-These cover the command's help, the two transports, and the missing-extra guard.
-The server itself is exercised in ``tests/mcp``; here ``build_server`` is
-replaced with a stand-in so the command's wiring is tested without launching a
-real stdio/HTTP server.
-"""
-
 from unittest.mock import MagicMock, patch
 
 from typer.testing import CliRunner
@@ -14,6 +6,9 @@ from protean.cli import app
 from tests.shared import module_unavailable
 
 runner = CliRunner()
+
+# The tests replace ``build_server`` with a stand-in, so no stdio or HTTP server
+# starts. ``tests/mcp`` covers the server itself.
 
 
 def test_help_lists_the_tools():
@@ -29,7 +24,6 @@ def test_default_transport_is_stdio():
         result = runner.invoke(app, ["mcp"])
 
     assert result.exit_code == 0
-    # stdio is the default: run() is called with no transport arguments.
     fake_server.run.assert_called_once_with()
 
 
@@ -48,9 +42,9 @@ def test_logs_are_routed_to_stderr_before_serving():
 
 
 def test_log_routing_is_skipped_when_the_cli_already_configured_it():
-    # A global --log-level configures logging in the root callback; the command
-    # must pass that through so route_logs_to_stderr does not rebuild (and discard)
-    # the operator's configuration.
+    # A global --log-level configures logging in the root callback. The mcp command
+    # passes log_already_configured=True, so route_logs_to_stderr keeps the
+    # operator's configuration.
     fake_server = MagicMock()
     with (
         patch("protean.mcp.server.build_server", return_value=fake_server),
@@ -76,8 +70,6 @@ def test_http_transport_passes_host_and_port():
 
 
 def test_missing_extra_aborts_with_install_hint():
-    # Simulate the `mcp` SDK being absent and force the server module to
-    # re-import so it hits the missing dependency.
     with module_unavailable("mcp", reload=("protean.mcp.server",)):
         result = runner.invoke(app, ["mcp"])
 

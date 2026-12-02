@@ -1,6 +1,3 @@
-"""A user model declared with ``@domain.database_model`` stores and loads an
-aggregate on Elasticsearch."""
-
 import pytest
 from elasticsearch.dsl import Keyword, Text
 

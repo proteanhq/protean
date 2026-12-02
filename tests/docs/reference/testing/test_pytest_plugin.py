@@ -1,8 +1,7 @@
-"""The claims on ``docs/reference/testing/pytest-plugin.md`` hold under pytest.
+"""The option and marker checks run in an empty directory with no ini file.
 
-The option and marker checks run in an empty directory with no ini file, so
-everything they find comes from the auto-registered plugin, not from the
-repository's ``pyproject.toml``.
+Everything those checks find then comes from the auto-registered plugin. The
+repository's ``pyproject.toml`` adds nothing.
 """
 
 import pytest
@@ -46,7 +45,8 @@ def test_the_plugin_registers_the_documented_markers(bare_root):
     }
     assert result.returncode == 0, result.stdout + result.stderr
     assert {"domain", "application", "integration", "slow", "bdd"} <= registered
-    assert "no_test_domain" not in registered  # only the conformance opt-in adds it
+    # Only the conformance opt-in registers the no_test_domain marker.
+    assert "no_test_domain" not in registered
 
 
 @pytest.mark.parametrize(

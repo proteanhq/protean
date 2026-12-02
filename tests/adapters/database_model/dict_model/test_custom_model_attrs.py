@@ -1,6 +1,3 @@
-"""Tests verifying that custom model attributes survive dynamic class
-creation via ``type()`` in ``model_for``."""
-
 import pytest
 
 from .elements import Widget, WidgetCustomModel
@@ -18,7 +15,6 @@ class TestCustomModelAttributePreservation:
         widget = Widget(name="bolt", weight=10)
         model_obj = model_cls.from_entity(widget)
 
-        # The custom from_entity upper-cases the name
         assert model_obj["name"] == "BOLT"
 
     def test_custom_staticmethod_is_callable(self, test_domain):
@@ -27,6 +23,6 @@ class TestCustomModelAttributePreservation:
 
     def test_custom_property_is_accessible(self, test_domain):
         model_cls = test_domain.repository_for(Widget)._database_model
-        # Properties need an instance; use a dummy instance
+        # A property needs an instance to read.
         instance = model_cls.__new__(model_cls)
         assert instance.custom_property == "property-ok"

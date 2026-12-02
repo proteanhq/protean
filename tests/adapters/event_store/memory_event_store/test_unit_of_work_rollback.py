@@ -1,5 +1,3 @@
-"""An append to the memory event store survives a Unit of Work rollback."""
-
 from uuid import uuid4
 
 import pytest

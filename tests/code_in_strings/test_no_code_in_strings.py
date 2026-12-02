@@ -1,20 +1,21 @@
 """No test runs Python code that it keeps in a string.
 
-Ruff and mypy never check code inside a string, so a stale name in it fails
-only at run time, with the child's output as the only error message. The
+Ruff and mypy never check code inside a string. A stale name in that code
+fails only at run time, in the child process that runs it. The output of that
+process is then the only error message. The
 failure message says where to put the code instead.
 
-The guard finds every string constant under ``tests/`` that parses as a Python
-module with a top-level ``import``, ``def`` or ``class``, and that a test runs:
-writes to a file, passes to ``exec``, or hands to ``python -c``. It follows a
-string through a name bound to it and through helper functions that write or
-run one of their parameters. A string reached through a loop variable or a
-container is not followed.
+The guard looks at every string constant under ``tests/`` that parses as a
+Python module with a top-level ``import``, ``def`` or ``class``. It reports the
+string when a test writes it to a file, passes it to ``exec`` or hands it to
+``python -c``. It follows a string through a name bound to it and through
+helper functions that write or run one of their parameters. The guard does not
+follow a string through a loop variable or a container.
 
-``snapshot.txt`` lists the strings that were on ``main`` when the
-guard was added. A new string fails the guard, and a converted string must leave
-the snapshot, so the list only shrinks. ``EXEMPT`` holds strings that stay
-strings on purpose, each with its reason.
+``snapshot.txt`` lists the code strings that were on ``main`` when the guard was
+added. A new string fails the guard, and a converted string must leave the
+snapshot, so the list only shrinks. ``EXEMPT`` holds strings that stay strings on purpose, each with its
+reason.
 """
 
 from __future__ import annotations

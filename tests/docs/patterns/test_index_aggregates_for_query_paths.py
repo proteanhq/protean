@@ -1,5 +1,3 @@
-"""Run the examples on ``docs/patterns/index-aggregates-for-query-paths.md``."""
-
 import pytest
 
 from protean import Domain, Index, Q

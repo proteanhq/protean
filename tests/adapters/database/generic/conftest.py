@@ -1,12 +1,9 @@
-"""Conftest for generic database capability tests.
+"""Deselect each test whose capability marker the ``--db`` provider lacks.
 
-Deselects tests at collection time when the current --db provider
-does not support the capability required by the test's marker.
-This avoids noisy SKIPPED messages in default (Memory) test runs.
+A deselected test prints no SKIPPED line in the default memory run.
 """
 
-# Static mapping from --db option to supported capability markers.
-# Mirrors the database_capability_markers in src/protean/cli/test.py.
+# This map must match ``database_capability_markers`` in ``src/protean/cli/test.py``.
 _DB_CAPABILITY_MARKERS: dict[str, set[str]] = {
     "MEMORY": {"basic_storage", "transactional", "raw_queries"},
     "POSTGRESQL": {
@@ -62,7 +59,6 @@ _DB_CAPABILITY_MARKERS: dict[str, set[str]] = {
     "ELASTICSEARCH": {"basic_storage", "schema_management"},
 }
 
-# All capability markers that gate tests in this directory
 _ALL_CAPABILITY_MARKERS = {
     "basic_storage",
     "transactional",
@@ -75,7 +71,6 @@ _ALL_CAPABILITY_MARKERS = {
 
 
 def pytest_collection_modifyitems(config, items):
-    """Deselect tests whose capability marker is not supported by the current --db."""
     db_option = config.getoption("--db", "MEMORY").upper()
     supported = _DB_CAPABILITY_MARKERS.get(db_option, set())
 

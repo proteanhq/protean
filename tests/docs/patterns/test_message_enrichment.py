@@ -1,9 +1,8 @@
-"""Run the examples on ``docs/patterns/message-enrichment.md``.
+"""The functional-registration example is the ``saasapp`` package.
 
-The functional-registration section splits its code into ``enrichers.py`` and
-``domain.py``, so that example is the ``saasapp`` package. Its folder goes on
-``sys.path`` so ``domain.py`` imports the enrichers by the package name, as it
-would in the reader's project.
+That section splits its code into ``enrichers.py`` and ``domain.py``. The
+package folder goes on ``sys.path``, so ``domain.py`` imports the enrichers by
+the package name. A reader's project imports them the same way.
 """
 
 import asyncio

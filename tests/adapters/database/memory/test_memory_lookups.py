@@ -18,13 +18,11 @@ from protean.adapters.database.memory import (
 
 
 class TestLookup:
-    """This class holds tests for Lookup Class"""
-
     from protean.adapters.database.memory import MemoryDatabase, MemoryLookup
 
     @MemoryDatabase.register_lookup
     class SampleLookup(MemoryLookup):
-        """A simple implementation of lookup class"""
+        """Match when the source equals the target."""
 
         lookup_name = "sample"
 

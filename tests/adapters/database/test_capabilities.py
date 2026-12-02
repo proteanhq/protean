@@ -6,10 +6,7 @@ from tests.shared import provider_adapter
 
 
 class TestDatabaseCapabilities:
-    """Test suite for DatabaseCapabilities flag algebra."""
-
     def test_individual_capabilities_are_truthy(self):
-        """Test that individual capability flags are truthy."""
         assert DatabaseCapabilities.CRUD
         assert DatabaseCapabilities.FILTER
         assert DatabaseCapabilities.BULK_OPERATIONS
@@ -27,84 +24,68 @@ class TestDatabaseCapabilities:
         assert DatabaseCapabilities.FILTERED_CLAIM_CANDIDATES
 
     def test_capability_combination(self):
-        """Test combining capabilities using bitwise operations."""
         combined = DatabaseCapabilities.CRUD | DatabaseCapabilities.FILTER
         assert DatabaseCapabilities.CRUD in combined
         assert DatabaseCapabilities.FILTER in combined
         assert DatabaseCapabilities.TRANSACTIONS not in combined
 
     def test_basic_storage_capability_set(self):
-        """Test BASIC_STORAGE contains expected individual flags."""
         caps = DatabaseCapabilities.BASIC_STORAGE
         assert DatabaseCapabilities.CRUD in caps
         assert DatabaseCapabilities.FILTER in caps
         assert DatabaseCapabilities.BULK_OPERATIONS in caps
         assert DatabaseCapabilities.ORDERING in caps
 
-        # Should not include higher-tier capabilities
         assert DatabaseCapabilities.TRANSACTIONS not in caps
         assert DatabaseCapabilities.SIMULATED_TRANSACTIONS not in caps
         assert DatabaseCapabilities.RAW_QUERIES not in caps
         assert DatabaseCapabilities.SCHEMA_MANAGEMENT not in caps
 
     def test_relational_capability_set(self):
-        """Test RELATIONAL contains expected flags."""
         caps = DatabaseCapabilities.RELATIONAL
-        # BASIC_STORAGE flags
         assert DatabaseCapabilities.CRUD in caps
         assert DatabaseCapabilities.FILTER in caps
         assert DatabaseCapabilities.BULK_OPERATIONS in caps
         assert DatabaseCapabilities.ORDERING in caps
-        # Additional relational flags
         assert DatabaseCapabilities.TRANSACTIONS in caps
         assert DatabaseCapabilities.OPTIMISTIC_LOCKING in caps
         assert DatabaseCapabilities.RAW_QUERIES in caps
         assert DatabaseCapabilities.SCHEMA_MANAGEMENT in caps
         assert DatabaseCapabilities.CONNECTION_POOLING in caps
 
-        # Should NOT include
         assert DatabaseCapabilities.SIMULATED_TRANSACTIONS not in caps
         assert DatabaseCapabilities.NATIVE_JSON not in caps
         assert DatabaseCapabilities.NATIVE_ARRAY not in caps
 
     def test_document_store_capability_set(self):
-        """Test DOCUMENT_STORE contains expected flags."""
         caps = DatabaseCapabilities.DOCUMENT_STORE
-        # BASIC_STORAGE flags
         assert DatabaseCapabilities.CRUD in caps
         assert DatabaseCapabilities.FILTER in caps
         assert DatabaseCapabilities.BULK_OPERATIONS in caps
         assert DatabaseCapabilities.ORDERING in caps
-        # Additional document store flags
         assert DatabaseCapabilities.SCHEMA_MANAGEMENT in caps
         assert DatabaseCapabilities.OPTIMISTIC_LOCKING in caps
 
-        # Should NOT include
         assert DatabaseCapabilities.TRANSACTIONS not in caps
         assert DatabaseCapabilities.SIMULATED_TRANSACTIONS not in caps
         assert DatabaseCapabilities.RAW_QUERIES not in caps
         assert DatabaseCapabilities.CONNECTION_POOLING not in caps
 
     def test_in_memory_capability_set(self):
-        """Test IN_MEMORY contains expected flags."""
         caps = DatabaseCapabilities.IN_MEMORY
-        # BASIC_STORAGE flags
         assert DatabaseCapabilities.CRUD in caps
         assert DatabaseCapabilities.FILTER in caps
         assert DatabaseCapabilities.BULK_OPERATIONS in caps
         assert DatabaseCapabilities.ORDERING in caps
-        # Additional in-memory flags
         assert DatabaseCapabilities.SIMULATED_TRANSACTIONS in caps
         assert DatabaseCapabilities.OPTIMISTIC_LOCKING in caps
         assert DatabaseCapabilities.RAW_QUERIES in caps
 
-        # Should NOT include
         assert DatabaseCapabilities.TRANSACTIONS not in caps
         assert DatabaseCapabilities.SCHEMA_MANAGEMENT not in caps
         assert DatabaseCapabilities.CONNECTION_POOLING not in caps
 
     def test_convenience_set_completeness(self):
-        """Test that convenience sets equal their explicit flag combinations."""
         assert DatabaseCapabilities.BASIC_STORAGE == (
             DatabaseCapabilities.CRUD
             | DatabaseCapabilities.FILTER
@@ -135,25 +116,21 @@ class TestDatabaseCapabilities:
         )
 
     def test_basic_storage_is_subset_of_relational(self):
-        """Test that RELATIONAL includes all BASIC_STORAGE flags."""
         basic = DatabaseCapabilities.BASIC_STORAGE
         relational = DatabaseCapabilities.RELATIONAL
         assert (relational & basic) == basic
 
     def test_basic_storage_is_subset_of_document_store(self):
-        """Test that DOCUMENT_STORE includes all BASIC_STORAGE flags."""
         basic = DatabaseCapabilities.BASIC_STORAGE
         document = DatabaseCapabilities.DOCUMENT_STORE
         assert (document & basic) == basic
 
     def test_basic_storage_is_subset_of_in_memory(self):
-        """Test that IN_MEMORY includes all BASIC_STORAGE flags."""
         basic = DatabaseCapabilities.BASIC_STORAGE
         in_memory = DatabaseCapabilities.IN_MEMORY
         assert (in_memory & basic) == basic
 
     def test_capability_subtraction(self):
-        """Test removing capabilities from a set."""
         relational = DatabaseCapabilities.RELATIONAL
         without_transactions = relational & ~DatabaseCapabilities.TRANSACTIONS
 
@@ -162,29 +139,23 @@ class TestDatabaseCapabilities:
         assert DatabaseCapabilities.RAW_QUERIES in without_transactions
 
     def test_orthogonal_capabilities(self):
-        """Test that database capabilities are orthogonal (not strictly hierarchical).
+        """Broker capability sets form a strict hierarchy, and database capability sets do not.
 
-        Unlike broker capabilities, DOCUMENT_STORE has SCHEMA_MANAGEMENT
-        but not TRANSACTIONS, while IN_MEMORY has neither SCHEMA_MANAGEMENT
-        nor TRANSACTIONS (real).
+        DOCUMENT_STORE has SCHEMA_MANAGEMENT without TRANSACTIONS.
         """
         document = DatabaseCapabilities.DOCUMENT_STORE
         in_memory = DatabaseCapabilities.IN_MEMORY
 
-        # DOCUMENT_STORE has SCHEMA_MANAGEMENT, IN_MEMORY does not
         assert DatabaseCapabilities.SCHEMA_MANAGEMENT in document
         assert DatabaseCapabilities.SCHEMA_MANAGEMENT not in in_memory
 
-        # IN_MEMORY has RAW_QUERIES, DOCUMENT_STORE does not
         assert DatabaseCapabilities.RAW_QUERIES in in_memory
         assert DatabaseCapabilities.RAW_QUERIES not in document
 
-        # Neither is a subset of the other
         assert (document & in_memory) != document
         assert (document & in_memory) != in_memory
 
     def test_capability_union(self):
-        """Test union of two capability sets."""
         combined = (
             DatabaseCapabilities.RELATIONAL
             | DatabaseCapabilities.NATIVE_JSON
@@ -195,39 +166,32 @@ class TestDatabaseCapabilities:
         assert DatabaseCapabilities.NATIVE_ARRAY in combined
 
     def test_capability_intersection(self):
-        """Test intersection of two capability sets."""
         relational = DatabaseCapabilities.RELATIONAL
         document = DatabaseCapabilities.DOCUMENT_STORE
 
         common = relational & document
-        # Both have BASIC_STORAGE + SCHEMA_MANAGEMENT + OPTIMISTIC_LOCKING
         assert DatabaseCapabilities.CRUD in common
         assert DatabaseCapabilities.SCHEMA_MANAGEMENT in common
         assert DatabaseCapabilities.OPTIMISTIC_LOCKING in common
-        # TRANSACTIONS only in relational
         assert DatabaseCapabilities.TRANSACTIONS not in common
 
     def test_capability_checking_methods(self):
         """``in`` checks one flag or all of a set; ``&`` checks any of a set."""
         in_memory = DatabaseCapabilities.IN_MEMORY
 
-        # has single capability
         assert DatabaseCapabilities.CRUD in in_memory
         assert DatabaseCapabilities.SIMULATED_TRANSACTIONS in in_memory
         assert DatabaseCapabilities.TRANSACTIONS not in in_memory
 
-        # has all
         basic = DatabaseCapabilities.CRUD | DatabaseCapabilities.FILTER
         assert basic in in_memory
 
-        # has any
         mixed = (
             DatabaseCapabilities.TRANSACTIONS
             | DatabaseCapabilities.SIMULATED_TRANSACTIONS
         )
         assert in_memory & mixed
 
-        # does not have all of mixed
         assert mixed not in in_memory
 
     def test_claim_and_delete_flags_are_in_no_tier(self):
@@ -443,8 +407,6 @@ class TestProviderDeclaredCapabilities:
 
     @pytest.mark.parametrize("class_name", sorted(_DECLARED_CAPABILITIES))
     def test_row_names_every_flag(self, class_name):
-        """Adding a flag to ``DatabaseCapabilities`` fails here until each
-        provider's row says whether it declares the flag."""
         single_bit_flags = {flag.name for flag in DatabaseCapabilities}
         assert single_bit_flags, "DatabaseCapabilities has no members"
 
@@ -490,8 +452,6 @@ class TestProviderCapabilityChecks:
 
 
 class TestRequiredLookups:
-    """``REQUIRED_LOOKUPS`` in ``protean.port.dao`` and the built-in providers."""
-
     def test_required_lookups_is_frozenset(self):
         assert isinstance(REQUIRED_LOOKUPS, frozenset)
 
@@ -562,8 +522,6 @@ class TestSchemaMigrationsCapability:
     def test_base_method_raises_when_flag_is_declared_but_not_implemented(
         self, tmp_path
     ):
-        """A provider that declares the flag and does not override
-        ``_schema_migrator`` reaches the base method, which refuses."""
         from protean.adapters.database.memory import MemoryDatabase
         from protean.domain import Domain
         from protean.exceptions import NotSupportedError

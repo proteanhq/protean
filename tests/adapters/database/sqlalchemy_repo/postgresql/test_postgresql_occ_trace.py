@@ -1,16 +1,17 @@
 """The SQLAlchemy OCC commit path emits the trace the spec checks (:issue:`#1382`).
 
-The version-guarded ``update`` observes the same compare-and-set ``specs/OCC.tla``
-models: a standalone update flushes ``UPDATE ... SET _version = base + 1 WHERE
-_version = base`` and, if the row's live version already moved past the base, the
-version check rejects it as an ``ExpectedVersionError``. With the recorder active,
-each of those decisions is emitted with the raw values the spec talks about.
+The version-guarded ``update`` performs the compare-and-set that ``specs/OCC.tla``
+models. A standalone update flushes ``UPDATE ... SET _version = base + 1 WHERE
+_version = base``. When the row's live version has already moved past the base,
+the version check raises ``ExpectedVersionError``. With the recorder active, the
+adapter emits each of those decisions with the raw values the spec names.
 
-Two stale copies of one aggregate, saved in turn, produce the same shape the
-Memory adapter's contention does: one ``committed`` advancing the version, then one
-``conflicted`` against the same base. ``specs/check.sh`` validates the Memory log
-against ``OCC.tla``; this pins that the SQLAlchemy path emits the matching raw
-observations.
+A test saves two stale copies of one aggregate in turn. The recorder then gets one
+``committed`` that advances the version and one ``conflicted`` against the same
+base. The Memory adapter records the same pair under contention.
+``specs/check.sh``
+validates the Memory log against ``OCC.tla``, and these tests pin that the
+SQLAlchemy path emits the matching raw observations.
 
 Most updates go through the DAO directly, so each one commits on its own
 through ``SADatabase.commit``. An update inside a Unit of Work commits through
@@ -62,7 +63,8 @@ def trace_domain():
 
     provider = provider_adapter(domain, "default")
     with domain.domain_context():
-        # Materialize the model before create_all.
+        # ``_dao`` registers the model's table in the metadata, which create_all()
+        # needs.
         domain.repository_for(OCCTraceCounter)._dao
         domain.repository_for(OCCTraceTally)._dao
         provider._metadata.create_all(provider._engine)
@@ -86,23 +88,21 @@ def test_update_emits_committed_then_conflicted(trace_domain):
 
     with occ_trace.capture() as events:
         first.value = 10
-        repo._dao.save(first)  # standalone: flushes the guarded UPDATE, commits
+        repo._dao.save(first)
         second.value = 20
         with pytest.raises(ExpectedVersionError):
-            repo._dao.save(second)  # its base 0 no longer matches the stored 1
+            repo._dao.save(second)  # This copy has base 0, and the stored version is 1.
         recorded = list(events)
 
     assert [e["outcome"] for e in recorded] == ["committed", "conflicted"]
     assert {e["stream"] for e in recorded} == {f"occ_trace_counter:{counter_id}"}
-    # Both writers read base 0; the winner advanced the stored version to 1, and
-    # the loser observed that same version 1 that no longer matched its base.
+    # The winner advanced the stored version from base 0 to 1. The loser saw that
+    # same version 1, which no longer matched its base 0.
     assert all(e["base"] == 0 for e in recorded), recorded
     assert all(e["version_after"] == 1 for e in recorded), recorded
 
 
 def test_update_through_a_unit_of_work_records_its_commit(trace_domain):
-    """The Unit of Work commits its session through ``SADatabase.commit``, so an
-    update inside it records ``committed`` against the version it loaded."""
     repo = trace_domain.repository_for(OCCTraceCounter)
     with UnitOfWork():
         seed = OCCTraceCounter(value=0)
@@ -124,9 +124,11 @@ def test_update_through_a_unit_of_work_records_its_commit(trace_domain):
 def test_an_update_to_a_row_inserted_in_the_same_unit_of_work_records_nothing(
     trace_domain,
 ):
-    """A row the Unit of Work inserted has no stored version to check, so a
-    second save of it records no ``committed`` that the stored row would
-    contradict."""
+    """The version check finds no stored version for a row the Unit of Work inserted.
+
+    A second save of it therefore records no ``committed`` that the stored row
+    would contradict.
+    """
     repo = trace_domain.repository_for(OCCTraceCounter)
 
     with occ_trace.capture() as events:
@@ -145,8 +147,10 @@ def test_an_update_to_a_row_inserted_in_the_same_unit_of_work_records_nothing(
 def test_an_update_to_an_inserted_row_with_a_database_assigned_key_records_nothing(
     trace_domain,
 ):
-    """The database assigns an ``Auto(increment=True)`` key at flush, after
-    the insert, so the update still finds the row the Unit of Work inserted."""
+    """The database assigns an ``Auto(increment=True)`` key at flush, after the insert.
+
+    The update still finds the row the Unit of Work inserted.
+    """
     repo = trace_domain.repository_for(OCCTraceTally)
 
     with occ_trace.capture() as events:
@@ -166,9 +170,7 @@ def test_an_update_to_an_inserted_row_with_a_database_assigned_key_records_nothi
 def test_a_rejected_insert_if_absent_leaves_later_updates_of_the_row_checked(
     trace_domain,
 ):
-    """An ``insert_if_absent`` that the stored row's identifier rejects rolls
-    back only its savepoint and inserts nothing, so a later update of the
-    stored row in the same session still records its commit."""
+    """A rejected ``insert_if_absent`` rolls back only its savepoint and inserts nothing."""
     repo = trace_domain.repository_for(OCCTraceCounter)
     adapter = repo._dao._adapter
     provider = provider_adapter(trace_domain, "default")
@@ -194,22 +196,22 @@ def test_a_rejected_insert_if_absent_leaves_later_updates_of_the_row_checked(
 
 
 def _provoke_standalone_flush_conflict(domain, monkeypatch):
-    """Return a ``save()`` that hits a standalone flush-time version conflict.
+    """Return a ``save()`` call whose flush meets a version conflict outside any Unit of Work.
 
-    A standalone ``update`` reads and commits back to back, so there is no window
-    to race it single-threaded. This injects an out-of-band version bump *between*
-    the read and the flush by wrapping ``SADatabase.commit`` for the session that
-    holds the pending update, making the flush's
-    ``WHERE _version = 0`` match zero rows deterministically (the same trick as
-    ``test_flush_time_version_conflict_raises_expected_version_error``, adapted to
-    the standalone path)."""
+    A standalone ``update`` commits right after its read. A single thread cannot
+    run another write between the two. The helper wraps ``SADatabase.commit`` for
+    the session that holds the pending update and bumps the version out-of-band
+    between the read and the flush. The flush's ``WHERE _version = 0`` then always
+    matches zero rows. ``test_flush_time_version_conflict_raises_expected_version_error``
+    does the same on the Unit of Work path.
+    """
     repo = domain.repository_for(OCCTraceCounter)
     with UnitOfWork():
         seed = OCCTraceCounter(value=0)
         repo.add(seed)
     counter_id = seed.id
 
-    entity = repo.get(counter_id)  # loaded at version 0, before the patch below
+    entity = repo.get(counter_id)  # The read runs at version 0, before the patch.
     entity.value = 7
 
     provider = provider_adapter(domain, "default")
@@ -236,19 +238,23 @@ def _provoke_standalone_flush_conflict(domain, monkeypatch):
 def test_standalone_flush_conflict_raises_expected_version_error(
     trace_domain, monkeypatch
 ):
-    """A standalone flush that loses the version-id race raises StaleDataError; it
-    must surface as ExpectedVersionError, matching the UoW path and flush/fetch/
-    count, so callers see one optimistic-concurrency error everywhere
-    (:issue:`#1382`)."""
+    """``save()`` raises ``ExpectedVersionError`` when a standalone flush loses the version race.
+
+    SQLAlchemy raises ``StaleDataError``, and the adapter replaces it with
+    ``ExpectedVersionError``. Callers then see the same error as on the UoW, flush,
+    fetch and count paths (:issue:`#1382`).
+    """
     _, do_save = _provoke_standalone_flush_conflict(trace_domain, monkeypatch)
     with pytest.raises(ExpectedVersionError):
-        do_save()  # no capture active: exercises the translation on its own
+        do_save()  # No capture is active, so only the translation runs.
 
 
 def test_standalone_flush_conflict_is_recorded_as_a_conflict(trace_domain, monkeypatch):
-    """The losing standalone writer records a ``conflicted`` event against its base;
-    the row was rolled back and the connection closed, so the resulting version is
-    unknown and recorded as ``None`` (:issue:`#1382`)."""
+    """The losing standalone writer records ``conflicted`` against its base.
+
+    The adapter rolled the row back and closed the connection. The resulting
+    version is unknown, so the event records ``None`` (:issue:`#1382`).
+    """
     counter_id, do_save = _provoke_standalone_flush_conflict(trace_domain, monkeypatch)
     with occ_trace.capture() as events:
         with pytest.raises(ExpectedVersionError):
@@ -262,9 +268,6 @@ def test_standalone_flush_conflict_is_recorded_as_a_conflict(trace_domain, monke
 
 
 def test_a_stale_update_through_a_unit_of_work_records_its_conflict(trace_domain):
-    """A stale update inside a Unit of Work is refused, records ``conflicted``
-    against the version it loaded, and raises ``ExpectedVersionError``. The
-    winning commit, also made through a Unit of Work, records ``committed``."""
     repo = trace_domain.repository_for(OCCTraceCounter)
     with UnitOfWork():
         seed = OCCTraceCounter(value=0)
@@ -299,8 +302,11 @@ def _seed_counters(domain, count):
 
 
 def _stage_updates(domain, session, counter_ids):
-    """Version-check and stage an update of each counter from base 0, with no
-    statement sent before the caller flushes or commits ``session``."""
+    """Version-check and stage an update of each counter from base 0.
+
+    No statement goes to the database before the caller flushes or commits
+    ``session``.
+    """
     repo = domain.repository_for(OCCTraceCounter)
     adapter = repo._dao._adapter
     with session.no_autoflush:
@@ -323,8 +329,7 @@ def _bump_version(domain, counter_id):
 
 
 def test_a_commit_that_checked_two_rows_records_no_conflict(trace_domain):
-    """SQLAlchemy does not say which row lost the race, so ``SADatabase.commit``
-    records nothing when the session version-checked two rows."""
+    """SQLAlchemy does not say which row failed the version check, so ``SADatabase.commit`` records nothing."""
     provider = provider_adapter(trace_domain, "default")
     first_id, second_id = _seed_counters(trace_domain, 2)
 

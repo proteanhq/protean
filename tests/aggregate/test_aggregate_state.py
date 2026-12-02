@@ -45,8 +45,6 @@ def register_elements(test_domain):
 @pytest.mark.database
 @pytest.mark.usefixtures("db")
 class TestState:
-    """Class that holds tests for Entity State Management"""
-
     def test_that_a_default_state_is_available_when_the_entity_instantiated(self):
         person = Person(first_name="John", last_name="Doe")
         assert person.state_ is not None
@@ -144,8 +142,6 @@ class TestState:
 @pytest.mark.database
 @pytest.mark.usefixtures("db")
 class TestValueObjectFieldState:
-    """Tests that ValueObject field changes correctly mark the aggregate as dirty"""
-
     @pytest.fixture(autouse=True)
     def register_vo_elements(self, test_domain):
         test_domain.register(Account)
@@ -195,9 +191,7 @@ class TestValueObjectFieldState:
 
         repo.add(account)
 
-        # Events should be cleared after successful commit (dispatched)
         assert len(account._events) == 0
 
-        # Verify the value was also persisted
         refreshed = repo.get(account.id)
         assert refreshed.balance.amount == 250.0

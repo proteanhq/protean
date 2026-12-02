@@ -1,11 +1,11 @@
 """Tests for trimming a Redis stream by consumer progress (XTRIM MINID).
 
-``RedisBroker.trim`` removes only entries that every consumer group has read
-and acknowledged. Each group's bound is its oldest pending entry when it has
-pending entries, else its ``last-delivered-id``; the stream is trimmed at the
-smallest bound. The trim is approximate (``~``), so Redis removes whole
-macro-nodes of up to 100 entries and the stream can stay a little above the
-bound. The tests publish 1,000 entries so a whole node falls below the bound.
+``RedisBroker.trim`` keeps every entry that a consumer group has not
+acknowledged. A group's bound is its oldest pending entry when it has
+pending entries, and its ``last-delivered-id`` otherwise. The broker trims the
+stream at the smallest bound. The trim is approximate (``~``), so Redis removes
+whole macro-nodes of up to 100 entries and the stream can stay a little above
+the bound. The tests publish 1,000 entries so a whole node falls below the bound.
 """
 
 import json
@@ -30,7 +30,6 @@ def _publish(broker: RedisBroker, count: int = TOTAL) -> list[str]:
 
 
 def _read(broker: RedisBroker, group: str, count: int) -> list[str]:
-    """XREADGROUP ``count`` new entries for ``group`` and return their ids."""
     response = broker._client.xreadgroup(
         group, f"{group}-c", {STREAM: ">"}, count=count
     )
@@ -78,7 +77,7 @@ class TestTrimByConsumerProgress:
         removed = broker.trim(STREAM)
 
         remaining = _remaining_ids(broker)
-        # B's last-delivered id is ids[199]; MINID keeps it and everything after.
+        # B's last-delivered id is ids[199]. MINID keeps it and every later entry.
         assert removed > 0
         assert remaining[-(TOTAL - 199) :] == ids[199:]
         assert ids[0] not in remaining
@@ -151,9 +150,10 @@ class TestTrimByConsumerProgress:
         assert "WRONGTYPE" in caplog.text
 
     def test_ids_above_2_pow_53_compare_exactly(self, test_domain):
-        # Both millisecond parts round to 2**53 as Lua numbers. Compared that
-        # way, group B's bound looks lower than group A's pending entry and the
-        # trim removes the entry group A has not acknowledged.
+        # Lua numbers round both millisecond parts to 2**53. Compared as Lua
+        # numbers, group B's bound looks lower than group A's pending entry. A trim
+        # that compared them that way would remove the entry group A has not
+        # acknowledged.
         broker = _broker(test_domain)
         low, high = 2**53, 2**53 + 1
         ids = [

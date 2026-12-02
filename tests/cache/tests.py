@@ -21,8 +21,6 @@ class TestMemoryCacheHealth:
 
 
 class TestAddWithAnExplicitTTL:
-    """`add(..., ttl=...)` used to be read with `if ttl:`, so `0` was ignored."""
-
     def _token(self):
         return Token(key="tok-1", user_id="u-1", email="a@example.com")
 
@@ -46,7 +44,6 @@ class TestAddWithAnExplicitTTL:
         assert cache.get_ttl("token:::tok-1") == pytest.approx(DEFAULT_TTL, abs=1)
 
     def test_a_zero_ttl_is_rejected_not_silently_replaced(self, test_domain):
-        """It used to fall through to the default, caching for 5 minutes."""
         from protean.exceptions import ConfigurationError
 
         cache = test_domain.cache_for(Token)
@@ -55,14 +52,6 @@ class TestAddWithAnExplicitTTL:
 
 
 class TestSetTTLTakesTheSameShapesAsAdd:
-    """`set_ttl` had the string bug that `add` had, one method along.
-
-    Both are public and both take a TTL, so a value that works in one has to
-    work in the other. `set_ttl(key, "45")` used to raise
-    `TypeError: unsupported operand type(s) for +: 'float' and 'str'` from
-    inside the TTL bookkeeping, nowhere near the call.
-    """
-
     def _stored(self, test_domain):
         cache = test_domain.cache_for(Token)
         cache.add(Token(key="tok-2", user_id="u-1", email="a@example.com"))
@@ -95,14 +84,6 @@ class TestSetTTLTakesTheSameShapesAsAdd:
 
 
 class TestAFailedAddLeavesNothingBehind:
-    """`add` wrote the value and *then* validated the TTL.
-
-    So an invalid TTL raised `ConfigurationError` with the projection already
-    cached: the call reports failure and the data is there anyway. The Redis
-    adapter resolved before writing and did not have this, which is the kind of
-    divergence between two adapters of one port that should not exist.
-    """
-
     def test_a_rejected_ttl_caches_nothing(self, test_domain):
         from protean.exceptions import ConfigurationError
 
@@ -141,18 +122,20 @@ class TestTTLDictGetTTLOrNone:
     """The atomic read `MemoryCache.get_ttl` delegates to."""
 
     def test_evicts_and_returns_none_for_an_expired_but_present_entry(self):
-        """An entry that has expired but is not yet evicted answers `None` and
-        is evicted in the same locked read, so `get_ttl` never returns a stale
-        negative. Deterministic: back-date the expiry instead of sleeping."""
+        """`get_ttl_or_none` evicts an expired entry in the same locked read.
+
+        `MemoryCache.get_ttl` therefore never returns a stale negative TTL. The
+        test back-dates the expiry instead of sleeping.
+        """
         from protean.adapters.cache.memory import TTLDict
 
         ttl_dict = TTLDict(default_ttl=300)
         ttl_dict["k"] = "v"
-        ttl_dict.expire_at("k", 0.0)  # far in the past; still present in _values
+        ttl_dict.expire_at("k", 0.0)
         assert "k" in ttl_dict._values
 
         assert ttl_dict.get_ttl_or_none("k") is None
-        assert "k" not in ttl_dict._values  # evicted during the read
+        assert "k" not in ttl_dict._values
 
     def test_returns_seconds_for_a_live_entry(self):
         from protean.adapters.cache.memory import TTLDict
@@ -167,9 +150,10 @@ class TestTTLDictGetTTLOrNone:
         assert TTLDict(default_ttl=300).get_ttl_or_none("nope") is None
 
     def test_returns_math_inf_for_a_never_expiring_entry(self):
-        """A TTLDict built with default_ttl=None writes entries with no expiry.
-        MemoryCache never does this, but the helper still answers math.inf for
-        that entry, the port's shared no-expiry contract, rather than raising."""
+        """The helper follows the port's shared no-expiry contract instead of raising.
+
+        `MemoryCache` itself never writes an entry with no expiry.
+        """
         from protean.adapters.cache.memory import TTLDict
 
         ttl_dict = TTLDict(default_ttl=None)
@@ -245,8 +229,7 @@ class TestTTLDictSetTTL:
     def test_an_entry_that_expires_while_set_ttl_waits_for_the_lock_stays_expired(
         self, monkeypatch
     ):
-        """`set_ttl` reads the clock after it takes the lock, so an entry that
-        expires while the call waits for the lock is evicted, not revived."""
+        """`set_ttl` reads the clock after it takes the lock."""
         import threading
 
         from protean.adapters.cache import memory

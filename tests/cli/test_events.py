@@ -1,5 +1,3 @@
-"""Tests for CLI events commands (protean events ...)."""
-
 import json
 import logging
 import os
@@ -56,7 +54,6 @@ def _mock_domain_with_store(
     identifiers_return: list | None = None,
     aggregates: dict | None = None,
 ) -> MagicMock:
-    """Create a MagicMock domain with an event store configured."""
     mock_domain = MagicMock()
     mock_store = MagicMock()
     # The service's private readers forward to the adapter's, so each pair
@@ -89,17 +86,11 @@ def _mock_domain_with_store(
 def _make_aggregate_record(
     name: str, stream_category: str = "", is_event_sourced: bool = True
 ) -> MagicMock:
-    """Create a mock aggregate registry record."""
     record = MagicMock()
     record.cls.__name__ = name
     record.cls.meta_.stream_category = stream_category or f"test::{name.lower()}"
     record.cls.meta_.is_event_sourced = is_event_sourced
     return record
-
-
-# ---------------------------------------------------------------------------
-# protean events read
-# ---------------------------------------------------------------------------
 
 
 class TestEventsRead:
@@ -224,11 +215,6 @@ class TestEventsRead:
             assert "Error loading Protean domain" in result.output
 
 
-# ---------------------------------------------------------------------------
-# protean events stats
-# ---------------------------------------------------------------------------
-
-
 class TestEventsStats:
     @pytest.fixture(autouse=True)
     def reset_path(self):
@@ -282,8 +268,8 @@ class TestEventsStats:
             assert result.exit_code == 0
             assert "User" in result.output
             assert "Order" in result.output
-            assert "Yes" in result.output  # User is ES
-            assert "No" in result.output  # Order is not ES
+            assert "Yes" in result.output  # User is event-sourced.
+            assert "No" in result.output  # Order is not event-sourced.
             assert "Total:" in result.output
 
     def test_stats_no_aggregates(self):
@@ -328,11 +314,6 @@ class TestEventsStats:
             result = runner.invoke(app, ["events", "stats", "--domain", "invalid.py"])
             assert result.exit_code != 0
             assert "Error loading Protean domain" in result.output
-
-
-# ---------------------------------------------------------------------------
-# protean events search
-# ---------------------------------------------------------------------------
 
 
 class TestEventsSearch:
@@ -395,7 +376,7 @@ class TestEventsSearch:
                 ],
             )
             assert result.exit_code == 0
-            # Should match both User events (partial, case-insensitive)
+            # The partial, case-insensitive match finds both User events.
             assert "Found 2 event(s) matching type 'User'" in result.output
 
     def test_search_with_category_filter(self):
@@ -484,11 +465,6 @@ class TestEventsSearch:
             assert "Error loading Protean domain" in result.output
 
 
-# ---------------------------------------------------------------------------
-# protean events history
-# ---------------------------------------------------------------------------
-
-
 class TestEventsHistory:
     @pytest.fixture(autouse=True)
     def reset_path(self):
@@ -512,7 +488,7 @@ class TestEventsHistory:
             read_return=events,
             aggregates=aggregates,
         )
-        # get_last_stream_message for the snapshot check returns None
+        # The snapshot check reads `get_last_stream_message`, and None means no snapshot.
         mock_domain.event_store._adapter.get_last_stream_message.return_value = None
 
         with patch("protean.cli._helpers.derive_domain", return_value=mock_domain):
@@ -680,11 +656,6 @@ class TestEventsHistory:
             assert "Error loading Protean domain" in result.output
 
 
-# ---------------------------------------------------------------------------
-# Helper function unit tests
-# ---------------------------------------------------------------------------
-
-
 class TestFormatTime:
     def test_none_returns_dash(self):
         assert _format_time(None) == "-"
@@ -717,11 +688,6 @@ class TestDataKeysSummary:
         data = {f"key{i}": i for i in range(8)}
         result = _data_keys_summary(data)
         assert "(+3 more)" in result
-
-
-# ---------------------------------------------------------------------------
-# Stats exception handling
-# ---------------------------------------------------------------------------
 
 
 class TestEventsStatsExceptions:
@@ -787,11 +753,6 @@ class TestEventsStatsExceptions:
         )
 
 
-# ---------------------------------------------------------------------------
-# Search with --data flag
-# ---------------------------------------------------------------------------
-
-
 class TestEventsSearchData:
     @pytest.fixture(autouse=True)
     def reset_path(self):
@@ -826,11 +787,6 @@ class TestEventsSearchData:
             assert "test@example.com" in result.output
 
 
-# ---------------------------------------------------------------------------
-# Helper: raw event with trace metadata
-# ---------------------------------------------------------------------------
-
-
 def _make_raw_event_with_trace(
     position: int = 0,
     global_position: int = 0,
@@ -859,11 +815,6 @@ def _make_raw_event_with_trace(
     return event
 
 
-# ---------------------------------------------------------------------------
-# Helper unit tests: _extract_trace_ids, _truncate_id
-# ---------------------------------------------------------------------------
-
-
 class TestExtractTraceIds:
     def test_with_valid_metadata(self):
         msg = _make_raw_event_with_trace(
@@ -881,7 +832,7 @@ class TestExtractTraceIds:
 
     def test_with_no_metadata_key(self):
         msg = _make_raw_event()
-        # _make_raw_event doesn't add metadata key
+        # `_make_raw_event` adds no metadata key.
         corr, cause = _extract_trace_ids(msg)
         assert corr == ""
         assert cause == ""
@@ -925,11 +876,6 @@ class TestTruncateId:
         assert _truncate_id("") == ""
 
 
-# ---------------------------------------------------------------------------
-# protean events read --trace
-# ---------------------------------------------------------------------------
-
-
 class TestEventsReadTrace:
     @pytest.fixture(autouse=True)
     def reset_path(self):
@@ -969,7 +915,7 @@ class TestEventsReadTrace:
                 ],
             )
             assert result.exit_code == 0
-            # Rich may truncate column headers; check for partial match
+            # Rich may truncate the column headers, so match a prefix.
             assert "Correlat" in result.output
             assert "Causat" in result.output
             assert "corr-111" in result.output
@@ -998,11 +944,6 @@ class TestEventsReadTrace:
             assert result.exit_code == 0
             assert "Correlation ID" not in result.output
             assert "Causation ID" not in result.output
-
-
-# ---------------------------------------------------------------------------
-# protean events search --trace
-# ---------------------------------------------------------------------------
 
 
 class TestEventsSearchTrace:
@@ -1038,7 +979,7 @@ class TestEventsSearchTrace:
                 ],
             )
             assert result.exit_code == 0
-            # Rich may truncate column headers; check for partial match
+            # Rich may truncate the column headers, so match a prefix.
             assert "Correlat" in result.output or "Correl" in result.output
             assert "Causat" in result.output or "Causa" in result.output
 
@@ -1085,7 +1026,7 @@ def test_history_reads_the_whole_stream_past_one_read_page(
 
 @pytest.mark.eventstore
 class TestEventsAgainstARealStore:
-    """The commands read through the domain's `EventStore` service."""
+    """Drive the real `EventStore` service, where the other classes mock its adapter."""
 
     @pytest.fixture(autouse=True)
     def account_events(self, test_domain):
@@ -1151,11 +1092,6 @@ class TestEventsAgainstARealStore:
         assert f"Found {expected} event(s) for correlation ID" in output
 
 
-# ---------------------------------------------------------------------------
-# protean events history --trace
-# ---------------------------------------------------------------------------
-
-
 class TestEventsHistoryTrace:
     @pytest.fixture(autouse=True)
     def reset_path(self):
@@ -1209,7 +1145,7 @@ class TestEventsHistoryTrace:
                 ],
             )
             assert result.exit_code == 0
-            # Rich may truncate column headers; check for partial match
+            # Rich may truncate the column headers, so match a prefix.
             assert "Correlation" in result.output or "Correlat" in result.output
             assert "Causation" in result.output or "Causat" in result.output
             assert "hist-cor" in result.output
@@ -1254,14 +1190,7 @@ class TestEventsHistoryTrace:
             assert "Causation ID" not in result.output
 
 
-# ---------------------------------------------------------------------------
-# protean events trace
-# ---------------------------------------------------------------------------
-
-
 class TestEventsTraceFlat:
-    """Tests for ``protean events trace --flat`` (flat table output)."""
-
     @pytest.fixture(autouse=True)
     def reset_path(self):
         original_path = sys.path[:]
@@ -1410,14 +1339,7 @@ class TestEventsTraceFlat:
             assert "Error loading Protean domain" in result.output
 
 
-# ---------------------------------------------------------------------------
-# protean events trace (tree view — default)
-# ---------------------------------------------------------------------------
-
-
 class TestEventsTraceTree:
-    """Tests for ``protean events trace`` (tree output, default mode)."""
-
     @pytest.fixture(autouse=True)
     def reset_path(self):
         original_path = sys.path[:]
@@ -1557,13 +1479,8 @@ class TestEventsTraceTree:
             assert "OrderConfirmed" in result.output
 
 
-# ---------------------------------------------------------------------------
-# events catalog (IR-sourced)
-# ---------------------------------------------------------------------------
-
-
 def _write_catalog_ir(tmp_path: Path) -> Path:
-    """Write an IR file exercising versions, deprecation, upcasters, consumers."""
+    """Write an IR file that covers versions, deprecation, upcasters and consumers."""
     ir = {
         "clusters": {
             "app.Order": {
@@ -1646,12 +1563,12 @@ class TestEventsCatalog:
         assert "Event Catalog" in out
         assert "OrderPlaced" in out
         assert "OrderCreated" in out
-        assert "OrderNotifications" in out  # consumer column
-        assert "v1→v2→v3" in out  # upcaster chain column
+        assert "OrderNotifications" in out
+        assert "v1→v2→v3" in out
         assert "2 event(s)" in out
 
     def test_catalog_from_live_domain(self, tmp_path: Path):
-        # Exercises the --domain path (load_domain_ir), not just --ir.
+        # The `--domain` path loads the IR through `load_domain_ir`.
         domain_file = tmp_path / "shopdomain.py"
         domain_file.write_text(
             "from protean import Domain\n"
@@ -1694,8 +1611,6 @@ class TestEventsCatalog:
         assert "mutually exclusive" in result.stderr
 
     def test_json_usage_error_is_envelope(self):
-        """A usage error under --json is the error envelope on stdout, exit 2,
-        with no rich markup leaking onto the machine payload."""
         result = runner.invoke(app, ["events", "catalog", "--json"])
         assert result.exit_code == EXIT_USAGE
         env = assert_envelope(result.stdout)
@@ -1704,8 +1619,6 @@ class TestEventsCatalog:
         assert "[red]" not in result.stdout
 
     def test_json_missing_ir_file_is_envelope(self, tmp_path: Path):
-        """A missing --ir file under --json is the error envelope on stdout,
-        exit 2, not a rich line."""
         missing = tmp_path / "nope.json"
         result = runner.invoke(app, ["events", "catalog", f"--ir={missing}", "--json"])
         assert result.exit_code == EXIT_USAGE
@@ -1715,8 +1628,6 @@ class TestEventsCatalog:
         assert "[red]" not in result.stdout
 
     def test_json_unloadable_domain_is_envelope(self):
-        """An unloadable --domain under --json is the error envelope on stdout,
-        exit 2 (the load path through load_domain_ir)."""
         result = runner.invoke(
             app, ["events", "catalog", "--domain=nonexistent.module", "--json"]
         )
@@ -1727,8 +1638,6 @@ class TestEventsCatalog:
         assert "[red]" not in result.stdout
 
     def test_json_init_failure_is_envelope(self):
-        """A domain that derives but fails to init, under --json, is the error
-        envelope (the _ir_utils.load_domain init branch)."""
         mock_domain = MagicMock()
         mock_domain.init.side_effect = RuntimeError("adapter down")
         with patch("protean.cli._ir_utils.derive_domain", return_value=mock_domain):
@@ -1742,8 +1651,6 @@ class TestEventsCatalog:
         assert "[red]" not in result.stdout
 
     def test_json_to_ir_failure_is_envelope(self):
-        """A domain that inits but fails to build IR, under --json, is the error
-        envelope (the load_domain_ir to_ir branch)."""
         mock_domain = MagicMock()
         mock_domain.to_ir.side_effect = RuntimeError("bad ir")
         with patch("protean.cli._ir_utils.derive_domain", return_value=mock_domain):
@@ -1756,8 +1663,6 @@ class TestEventsCatalog:
         assert "Error generating IR" in env["data"]["error"]
 
     def test_json_invalid_ir_file_is_envelope(self, tmp_path: Path):
-        """Invalid JSON in an --ir file, under --json, is the error envelope
-        (the load_ir_file JSONDecodeError branch)."""
         bad = tmp_path / "bad.json"
         bad.write_text("not valid json {{{", encoding="utf-8")
         result = runner.invoke(app, ["events", "catalog", f"--ir={bad}", "--json"])
@@ -1767,8 +1672,6 @@ class TestEventsCatalog:
         assert "invalid JSON" in env["data"]["error"]
 
     def test_json_non_object_ir_file_is_envelope(self, tmp_path: Path):
-        """An --ir file that parses to a non-object (here a list), under --json,
-        is the error envelope (the load_ir_file dict-check branch)."""
         f = tmp_path / "list.json"
         f.write_text("[]", encoding="utf-8")
         result = runner.invoke(app, ["events", "catalog", f"--ir={f}", "--json"])
@@ -1778,8 +1681,6 @@ class TestEventsCatalog:
         assert "not a JSON object" in env["data"]["error"]
 
     def test_json_unreadable_ir_file_is_envelope(self, tmp_path: Path, monkeypatch):
-        """An --ir file that exists but cannot be read (OSError), under --json,
-        is the error envelope (the load_ir_file OSError branch)."""
         f = tmp_path / "ir.json"
         f.write_text("{}", encoding="utf-8")
 
@@ -1794,19 +1695,15 @@ class TestEventsCatalog:
         assert "could not read" in env["data"]["error"]
 
     def test_non_json_load_error_stays_exit_1_and_not_an_envelope(self):
-        """Without --json a load failure keeps its historical shape: a human
-        message and exit 1, never the envelope. Pins the format-dependent exit
-        class so a regression flipping the default path is caught."""
         result = runner.invoke(
             app, ["events", "catalog", "--domain=nonexistent.module"]
         )
+        # Only the ``--json`` path exits 2 on a load failure.
         assert result.exit_code == 1
         assert '"status": "error"' not in result.stdout
         assert not result.stdout.strip().startswith("{")
 
     def test_json_stdout_clean_when_domain_logs(self, tmp_path: Path, monkeypatch):
-        """route_logs_to_stderr: a domain that logs at import must not corrupt
-        the envelope on stdout — the log lands on stderr instead."""
         marker = "LEAKY_CATALOG_LOG_1394"
         # Unique module stem: derive_domain imports by file stem and caches in
         # sys.modules, so a name shared with another test's throwaway domain
@@ -1842,9 +1739,8 @@ class TestEventsCatalog:
         assert calls, "catalog did not route logs to stderr on the --json path"
         env = assert_envelope(result.stdout)
         assert env["status"] == "pass"
-        # The log must not have corrupted the payload...
         assert marker not in result.stdout
-        # ...and it must actually have fired (else this asserts nothing).
+        # This proves the log fired. Without it, the stdout check passes on a silent domain.
         assert marker in result.stderr
 
     def test_empty_ir_reports_no_events(self, tmp_path: Path):
@@ -1887,7 +1783,7 @@ class TestCatalogFormatters:
         assert _format_deprecated(None) == "-"
 
     def test_deprecated_empty_dict_is_deprecated(self):
-        # A present-but-detail-less marker still means deprecated.
+        # An empty marker still means deprecated.
         assert _format_deprecated({}) == "yes"
 
     def test_upcaster_chain_empty(self):
@@ -1908,7 +1804,6 @@ class TestCatalogFormatters:
         assert _format_upcaster_chain(edges) == "v1→v2→v3"
 
     def test_upcaster_chain_gap_is_shown(self):
-        # A non-contiguous chain must not hide the gap.
         edges = [
             {"from_version": 1, "to_version": 2},
             {"from_version": 3, "to_version": 4},
@@ -1916,7 +1811,6 @@ class TestCatalogFormatters:
         assert _format_upcaster_chain(edges) == "v1→v2→…→v3→v4"
 
     def test_upcaster_chain_skips_malformed_edges(self):
-        # A malformed --ir edge must not crash the catalog.
         assert _format_upcaster_chain([{"to_version": 2}]) == "-"
         assert (
             _format_upcaster_chain([{"from_version": 1, "to_version": 2}, {"bogus": 1}])

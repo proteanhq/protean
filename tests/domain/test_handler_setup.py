@@ -1,9 +1,4 @@
-"""Tests for HandlerConfigurator — the extracted handler wiring logic.
-
-These tests exercise the handler setup methods through the Domain's
-``init()`` pipeline (the same way they run in production) to verify
-that the extracted ``HandlerConfigurator`` class wires handlers correctly.
-"""
+"""The tests reach ``HandlerConfigurator`` through ``Domain.init()``, the path production uses."""
 
 import pytest
 
@@ -20,8 +15,6 @@ from protean.exceptions import IncorrectUsageError, NotSupportedError
 from protean.fields import Identifier, String
 from protean.utils.mixins import handle, read
 
-# ─── Shared fixtures ────────────────────────────────────────────────────
-
 
 class Account(BaseAggregate):
     name: String(required=True)
@@ -35,12 +28,7 @@ class AccountCreated(BaseEvent):
     name: String(required=True)
 
 
-# ─── Command Handler Setup ──────────────────────────────────────────────
-
-
 class TestCommandHandlerSetup:
-    """Verify that command handler methods are discovered and wired."""
-
     def test_command_handler_is_wired(self, test_domain):
         class AccountCommandHandler(BaseCommandHandler):
             @handle(CreateAccount)
@@ -73,7 +61,7 @@ class TestCommandHandlerSetup:
 
     def test_command_handler_targeting_non_command_raises_error(self, test_domain):
         class BadHandler(BaseCommandHandler):
-            @handle(AccountCreated)  # Event, not Command
+            @handle(AccountCreated)
             def handle_event(self, event: AccountCreated) -> None:
                 pass
 
@@ -134,12 +122,7 @@ class TestCommandHandlerSetup:
                 test_domain.init(traverse=False)
 
 
-# ─── Event Handler Setup ────────────────────────────────────────────────
-
-
 class TestEventHandlerSetup:
-    """Verify that event handler methods are discovered and wired."""
-
     def test_event_handler_is_wired(self, test_domain):
         class AccountEventHandler(BaseEventHandler):
             @handle(AccountCreated)
@@ -166,12 +149,7 @@ class TestEventHandlerSetup:
         assert "$any" in CatchAllHandler._handlers
 
 
-# ─── Projector Setup ────────────────────────────────────────────────────
-
-
 class TestProjectorSetup:
-    """Verify that projector handler methods are discovered and wired."""
-
     def test_projector_is_wired(self, test_domain):
         class AccountProjection(BaseProjection):
             name: String()
@@ -200,7 +178,7 @@ class TestProjectorSetup:
             account_id: Identifier(identifier=True)
 
         class BadProjector(BaseProjector):
-            @handle(CreateAccount)  # Command, not Event
+            @handle(CreateAccount)
             def on_command(self, command: CreateAccount) -> None:
                 pass
 
@@ -249,13 +227,7 @@ class TestProjectorSetup:
                 test_domain.init(traverse=False)
 
 
-# ─── Process Manager Setup ──────────────────────────────────────────────
-
-
 class TestProcessManagerSetup:
-    """Verify that process manager handler methods are discovered, validated,
-    and wired, including transition event generation and stream inference."""
-
     def test_process_manager_missing_start_raises_error(self, test_domain):
         from protean.core.process_manager import BaseProcessManager
 
@@ -318,12 +290,7 @@ class TestProcessManagerSetup:
         assert len(ValidPM.meta_.stream_categories) > 0
 
 
-# ─── Query Handler Setup ────────────────────────────────────────────────
-
-
 class TestQueryHandlerSetup:
-    """Verify that query handler methods are discovered and wired."""
-
     def test_query_handler_is_wired(self, test_domain):
         class AccountProjection(BaseProjection):
             name: String()
@@ -434,12 +401,7 @@ class TestQueryHandlerSetup:
             test_domain.init(traverse=False)
 
 
-# ─── Query Type Assignment ──────────────────────────────────────────────
-
-
 class TestQueryTypeAssignment:
-    """Verify that __type__ is set on query classes."""
-
     def test_query_type_is_set(self, test_domain):
         class AccountProjection(BaseProjection):
             name: String()

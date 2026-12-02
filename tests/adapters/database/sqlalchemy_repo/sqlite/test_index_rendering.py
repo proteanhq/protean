@@ -1,10 +1,3 @@
-"""SQLAlchemy rendering of portable Index declarations.
-
-Covers table-level index emission (create_all), partial/unique/desc handling,
-the per-dialect ``render_index_ddl`` output, RawIndex escape-hatch emission,
-and dialect fallback warnings.
-"""
-
 import logging
 
 import pytest
@@ -47,8 +40,8 @@ JOB_INDEXES = [
 def indexed_domain(test_domain):
     test_domain.register(IndexedJob, indexes=JOB_INDEXES)
     test_domain.init(traverse=False)
-    # Touch the DAO so the table is registered in the provider metadata before
-    # create_all runs.
+    # Reading the DAO registers the table in the provider metadata, which has to
+    # happen before create_all().
     test_domain.repository_for(IndexedJob)._dao
     provider = provider_adapter(test_domain, "default")
     provider._metadata.create_all(provider._engine)
@@ -59,7 +52,7 @@ def indexed_domain(test_domain):
 class TestIndexCreation:
     def test_indexes_created_in_database(self, indexed_domain):
         provider = provider_adapter(indexed_domain, "default")
-        indexed_domain.repository_for(IndexedJob)._dao  # ensure table registered
+        indexed_domain.repository_for(IndexedJob)._dao  # Registers the table.
         insp = inspect(provider._engine)
         names = {i["name"] for i in insp.get_indexes("indexed_job")}
         assert {
@@ -120,8 +113,7 @@ class TestRenderIndexDDL:
         assert render_index_ddl(IndexedJob, "sqlite") == []
 
     def test_an_entry_that_is_not_an_index_renders_nothing(self, test_domain):
-        """``domain.init()`` rejects such an entry. Rendering an element before
-        ``init()`` skips it and renders the declared indexes."""
+        """``domain.init()`` rejects such an entry, so the test renders before ``init()``."""
         test_domain.register(
             IndexedJob,
             indexes=[Index("status", name="ix_status"), "status"],
@@ -141,9 +133,11 @@ class TestRenderIndexDDL:
 
 
 class TestRenderUnknownDialect:
-    """There is no compiler for a dialect outside ``RENDERED_INDEX_DIALECTS``.
-    Compiling with another dialect's would write that dialect's DDL under the
-    requested name, so the renderer raises instead."""
+    """No compiler exists for a dialect outside ``RENDERED_INDEX_DIALECTS``.
+
+    Compiling with another dialect's compiler would write that dialect's DDL under
+    the requested name, so the renderer raises.
+    """
 
     def test_unknown_dialect_raises(self, test_domain):
         test_domain.register(IndexedJob, indexes=JOB_INDEXES)
@@ -167,15 +161,17 @@ class TestRenderUnknownDialect:
             render_index_ddl(Plain, "oracle")
 
     def test_factory_map_covers_every_rendered_dialect(self):
-        # Drift guard: ``render_index_ddl`` indexes the factory map with any
-        # name the core constant accepts, so a dialect added to one and not the
-        # other is a KeyError at render time.
+        # ``render_index_ddl`` looks up the factory map with any name that the core
+        # constant accepts. A dialect added to only one of the two raises KeyError
+        # at render time.
         assert set(_SA_DIALECT_FACTORIES) == set(RENDERED_INDEX_DIALECTS)
 
 
 class TestMergeTableArgs:
-    """`__table_args__` may be a dict or a tuple ending in a dict (SQLAlchemy
-    table kwargs); the trailing dict must stay last when indexes are appended."""
+    """`__table_args__` may be a dict or a tuple that ends in a dict of table kwargs.
+
+    The trailing dict has to stay last when indexes are appended.
+    """
 
     def test_empty_returns_indexes(self):
         assert _merge_table_args(None, ["i1", "i2"]) == ("i1", "i2")
@@ -208,13 +204,12 @@ class TestMergeTableArgs:
         )
 
     def test_the_provider_s_charset_and_collation_win(self):
-        """A model keeps every kwarg of its own, except the charset and
-        collation the provider manages.
+        """The provider overrides only the charset and collation in a model's kwargs.
 
-        The pair has to agree: a model setting only `mysql_charset` used to get
-        the provider's collation over a different character set, which MySQL
-        rejects with error 1253. Setting both would drop the case-sensitive
-        collation every string lookup depends on.
+        The pair has to agree. Suppose a model sets only `mysql_charset`. It would
+        then get the provider's collation over a different character set, and MySQL
+        rejects that pair with error 1253. If a model set both, it would drop the
+        case-sensitive collation. Every string lookup depends on that collation.
         """
         declared = {"mysql_charset": "latin1", "schema": "reporting"}
         extra = {"mysql_charset": "utf8mb4", "mysql_collate": "utf8mb4_bin"}
@@ -233,7 +228,7 @@ class TestMergeTableArgs:
 
 @pytest.mark.sqlite
 class TestPartialIndexPredicate:
-    """The where= predicate reuses Q; cover OR, negation, and lookups."""
+    """The ``where=`` predicate reuses ``Q``."""
 
     def _ddl(self, test_domain, predicate):
         test_domain.register(IndexedJob, indexes=[Index("status", where=predicate)])

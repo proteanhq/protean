@@ -1,5 +1,3 @@
-"""`add`/`get`/`clear`/`remove` round trips through the `Cache` service."""
-
 from __future__ import annotations
 
 import time
@@ -80,9 +78,8 @@ class TestRemoveByProjection:
         assert cache.get(_key("alpha")) is None
 
     def test_remove_is_silent_when_the_projection_is_absent(self, cache):
-        # A neighbor must survive an absent-projection `remove` untouched, so
-        # an implementation that clears the whole store (or the wrong key)
-        # cannot pass by accident.
+        # If an implementation clears the whole store or the wrong key, it deletes
+        # this neighbor entry too.
         cache.add(CacheEntry(key="alpha", value="one"))
 
         cache.remove(CacheEntry(key="does-not-exist", value="x"))

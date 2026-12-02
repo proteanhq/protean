@@ -1,5 +1,3 @@
-"""A database model that names its aggregate by string stores through SQLite."""
-
 import pytest
 from sqlalchemy import inspect
 

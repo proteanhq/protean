@@ -33,12 +33,10 @@ class User(BaseAggregate):
 class Email(BaseValueObject):
     REGEXP = r"\"?([-a-zA-Z0-9.`?{}]+@\w+\.\w+)\"?"
 
-    # This is the external facing data attribute
     address = String(max_length=254, required=True)
 
     @invariant.post
     def validate_email_address(self):
-        """Business rules of Email address"""
         if not bool(re.match(Email.REGEXP, self.address)):
             raise ValidationError({"address": ["email address"]})
 

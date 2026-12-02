@@ -9,18 +9,13 @@ class MockObject:
 
 
 class TestConfig2FromObject:
-    """Tests for Config2.from_object() method."""
-
     def test_from_object_with_dict(self):
-        """from_object with a dict normalizes and updates config."""
         config = Config2.load_from_dict()
         config.from_object({"debug": True, "secret_key": "test-secret"})
         assert config["debug"] is True
         assert config["secret_key"] == "test-secret"
 
     def test_from_object_with_class(self):
-        """from_object with a class loads uppercase attributes."""
-
         class MyConfig:
             DEBUG = True
             SECRET_KEY = "from-class"
@@ -33,8 +28,6 @@ class TestConfig2FromObject:
         assert "lowercase_ignored" not in config
 
     def test_from_object_with_module_like_object(self):
-        """from_object with an object having uppercase attrs."""
-
         class FakeModule:
             TESTING = True
             ENV = "production"
@@ -72,9 +65,7 @@ class TestConfigAttribute:
         example = Example()
         example.config = {"test_attribute": "initial_value"}
 
-        # Test getting the attribute
         assert example.test_attribute == "initial_value"
 
-        # Test setting the attribute
         example.test_attribute = "updated_value"
         assert example.config["test_attribute"] == "updated_value"

@@ -1,9 +1,6 @@
-"""Check what docs/guides/change-state/snapshots.md says about snapshots.
+"""The page's example raises a few events on one account and snapshots it by hand.
 
-The page's example builds an event-sourced ``Account`` with one account,
-``acc-001``, raises a few events on it, then snapshots it by hand. Each test loads
-the example fresh, so every test gets its own domain and its own memory event
-store.
+The account is ``acc-001``, an event-sourced ``Account``.
 """
 
 import pytest

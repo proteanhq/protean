@@ -1,5 +1,3 @@
-"""The domain service examples check stock against the order's total per product."""
-
 import pytest
 
 from protean.exceptions import ValidationError

@@ -1,8 +1,3 @@
-"""Test fact event class generation for aggregate with ValueObject field.
-
-Covers ValueObject descriptor handling in _pydantic_element_to_fact_event.
-"""
-
 import pytest
 
 from protean.core.aggregate import BaseAggregate, element_to_fact_event
@@ -30,7 +25,6 @@ def register_elements(test_domain):
 
 
 def test_fact_event_includes_value_object_field():
-    """ValueObject field is included in fact event."""
     event_cls = element_to_fact_event(Resource)
 
     assert event_cls.__name__ == "ResourceFactEvent"

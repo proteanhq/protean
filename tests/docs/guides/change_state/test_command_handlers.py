@@ -1,9 +1,3 @@
-"""Check what docs/guides/change-state/command-handlers.md says.
-
-Each test loads its example fresh, so every test gets its own domain and its
-own memory stores.
-"""
-
 import logging
 import re
 import subprocess

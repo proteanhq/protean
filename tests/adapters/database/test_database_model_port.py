@@ -37,8 +37,10 @@ def test_each_member_is_a_class_method_with_the_contract_parameters(member):
 
 class TestMemoryModel:
     def test_subclasses_the_port_after_the_base_database_model(self):
-        """`BaseDatabaseModel` comes first so its concrete `to_entity` and
-        `to_records` win over the Port's abstract stubs, which return `None`."""
+        """`BaseDatabaseModel` comes first, so Python finds its `to_entity` and `to_records` first.
+
+        The port's abstract stubs return `None`.
+        """
         assert MemoryModel.__bases__ == (BaseDatabaseModel, DatabaseModelPort)
 
     def test_implements_every_port_member(self):

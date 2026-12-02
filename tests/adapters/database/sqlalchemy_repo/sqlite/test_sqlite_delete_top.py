@@ -1,7 +1,3 @@
-"""SQLite coverage for ``DAO.delete_top`` dispatch: a provider that
-declares ``BOUNDED_DELETE`` runs the single-statement ``SADAO.delete_top``,
-and one that does not falls back to the portable ``portable_delete_top``."""
-
 import pytest
 
 from protean.core.aggregate import BaseAggregate
@@ -24,7 +20,7 @@ def prune_domain(test_domain):
     dao = test_domain.repository_for(Prunable)._dao
     provider = provider_adapter(test_domain, "default")
     provider._metadata.create_all(provider._engine)
-    # Start from a clean slate; the table is shared across tests in this module.
+    # The tests in this module share the table and its rows.
     dao.delete_all()
     yield test_domain
 
@@ -36,7 +32,6 @@ def _seed(domain, count):
 
 
 def _spy_on_portable_default(monkeypatch):
-    """Record calls into the portable ``portable_delete_top``."""
     calls = []
     original = dao_module.portable_delete_top
 

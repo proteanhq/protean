@@ -32,9 +32,8 @@ def module_name_for(path: str) -> str:
     """Return the ``sys.modules`` name for an example path relative to ``docs_src``.
 
     ``guides/getting-started/hello.py`` becomes
-    ``docs_src_guides_getting_started_hello``. Every character that is not a
-    letter, digit or underscore becomes an underscore, so hyphenated folders
-    and numbered file names give a valid, unique module name.
+    ``docs_src_guides_getting_started_hello``. A hyphenated folder or a numbered
+    file name also gives a valid, unique module name.
     """
     stem = path.removesuffix(".py")
     return "docs_src_" + re.sub(r"[^0-9A-Za-z_]", "_", stem)
@@ -94,11 +93,10 @@ def domain_from_config(
 ) -> Domain:
     """Return a ``Domain`` configured by the ``docs_src`` TOML file at ``path``.
 
-    The file is written to ``folder/domain.toml`` and the domain is built with
-    ``root_path=folder``, so ``Config2.load_from_path`` reads it as a reader's
-    project would, ``${VAR}`` substitution included. ``text`` replaces the
-    file's content, for a test that edits a value. The domain is not
-    initialized, so no adapter is built.
+    ``Config2.load_from_path`` reads the file from ``folder/domain.toml`` as a
+    reader's project would, ``${VAR}`` substitution included. ``text``, when
+    given, replaces the file's content, for a test that edits a value. The
+    domain is not initialized, so no adapter is built.
     """
     filepath = DOCS_SRC / path
     if not filepath.is_file():
@@ -117,36 +115,43 @@ def run_example_tests(
 ) -> subprocess.CompletedProcess[str]:
     """Run the pytest tests in the example at ``path`` in a child process.
 
-    ``path`` is relative to ``root``, as in :func:`load_example`. The child runs
-    ``python -m pytest <file>`` from a fresh temporary folder, so files the
-    tests write (a SQLite database, say) land there and not in the repo.
-    ``root`` and the parent folder of every package under it go on
-    ``PYTHONPATH``, as in ``test_docs_src_runs.py``, so an example imports a
-    ``docs_src`` package such as ``myapp`` by its folder name. The parent's
-    ``PYTHONPATH`` follows them. ``env`` adds environment variables, and
-    ``args`` adds pytest options after the file.
+    The child runs in a fresh temporary folder. Files the tests write, such as
+    a SQLite database, go there and not into the repo.
 
-    The child gets an empty config file from the temporary folder with ``-c``,
-    so the repo's ``[tool.pytest.ini_options]`` (``--doctest-modules``,
-    ``testpaths``, the warning filters) does not apply: a reader's project would
-    not have it. pytest still loads every ``conftest.py`` in the example's
-    folder and the folders above it. Protean's pytest plugin loads through its
-    ``pytest11`` entry point. The cache plugin is off, so no ``.pytest_cache``
-    folder is written next to the example, and ``PYTHONDONTWRITEBYTECODE`` is
-    set, so no ``__pycache__`` folder is written either. ``-p no:randomly``
-    turns pytest-randomly off, because the empty config does not carry the
-    repo's ``addopts``, so the example's tests run in file order. The
-    ``PYTEST_*`` variables and ``PROTEAN_ENV`` in the parent's environment do
-    not reach the child unless ``env`` passes them, so a developer's shell
-    settings do not change the result.
+    ``PYTHONPATH`` holds ``root``, then the parent folder of every package under
+    ``root``, then the parent's ``PYTHONPATH``, as in ``test_docs_src_runs.py``.
+    An example can then import a ``docs_src`` package such as ``myapp`` by its
+    folder name.
 
-    A run that takes longer than ``EXAMPLE_TESTS_TIMEOUT`` seconds raises
-    ``TimeoutError`` with the output the child wrote so far in its message.
+    The child reads an empty config file, because a reader's project would not
+    have the repo's ``[tool.pytest.ini_options]`` (``--doctest-modules``,
+    ``testpaths``, the warning filters). Inside the child, pytest still loads
+    every ``conftest.py`` in the example's folder and the folders above it. Protean's
+    pytest plugin loads through its ``pytest11`` entry point. The cache plugin
+    is off, so the run writes no ``.pytest_cache`` folder next to the example.
+    With ``PYTHONDONTWRITEBYTECODE`` set, it writes no ``__pycache__`` folder
+    either. The empty config leaves out the repo's ``addopts`` too. The child
+    therefore passes ``-p no:randomly`` itself, and the tests run in file order.
 
-    Returns the finished process with its output. The caller checks
-    ``returncode``; pytest exits with 5 when it collects no tests.
+    The ``PYTEST_*`` variables and ``PROTEAN_ENV`` reach the child only through
+    ``env``. A developer's shell settings then cannot change the result.
+
     ``test_docs_src_is_tested.py`` reads the string literal passed as ``path``,
     so pass a literal.
+
+    Args:
+        path: The example's path relative to ``root``, as in :func:`load_example`.
+        root: The folder that holds the examples and the packages they import.
+        env: Environment variables to add.
+        args: pytest options to add after the file.
+
+    Returns:
+        The finished process with its output. The caller checks ``returncode``:
+        pytest exits with 5 when it collects no tests.
+
+    Raises:
+        TimeoutError: The run took longer than ``EXAMPLE_TESTS_TIMEOUT`` seconds.
+            The message holds the output the child wrote so far.
     """
     filepath = root / path
     if not filepath.is_file():
@@ -237,7 +242,7 @@ def package_dirs(root: Path) -> dict[str, Path]:
 
     A package is a folder with an ``__init__.py``. Code imports a ``docs_src``
     package by its folder name alone, so two packages with the same folder name
-    would shadow each other. That raises ``ValueError``.
+    would shadow each other. Such a pair raises ``ValueError``.
     """
     packages: dict[str, Path] = {}
     for init in sorted(root.rglob("__init__.py")):

@@ -1,6 +1,3 @@
-"""A field annotated as ``list[str]`` or ``list[int]`` is a native PostgreSQL
-array of that item type, and saves and loads back."""
-
 import pytest
 from sqlalchemy.dialects import postgresql
 

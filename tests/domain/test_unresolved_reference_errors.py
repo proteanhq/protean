@@ -1,11 +1,3 @@
-"""Tests that unresolved reference errors include contextual details.
-
-When ``_check_for_unresolved_references()`` detects pending string references
-it should produce a ``ConfigurationError`` whose message names the owner
-element, field, target, and the kind of reference (HasOne, HasMany, Reference,
-ValueObject, part_of, projector_for).
-"""
-
 import pytest
 
 from protean.core.aggregate import BaseAggregate
@@ -16,8 +8,6 @@ from protean.core.query import BaseQuery
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError
 from protean.fields import HasMany, HasOne, Reference, String, ValueObject
-
-# ── Association resolution types ────────────────────────────────────────
 
 
 class TestUnresolvedHasMany:
@@ -74,7 +64,7 @@ class TestUnresolvedReference:
         class LineItem(BaseEntity):
             sku: String(max_length=50)
             order = Reference("Order")
-            supplier = Reference("Supplier")  # unregistered
+            supplier = Reference("Supplier")  # Supplier is never registered.
 
         domain.register(Order)
         domain.register(LineItem, part_of=Order)
@@ -96,7 +86,7 @@ class TestUnresolvedValueObject:
 
         class Product(BaseAggregate):
             name: String(max_length=100)
-            price = ValueObject("Money")  # unregistered
+            price = ValueObject("Money")
 
         domain.register(Product)
 
@@ -108,9 +98,6 @@ class TestUnresolvedValueObject:
         assert "Product.price" in msg
         assert "Money" in msg
         assert "ValueObject" in msg
-
-
-# ── Meta linkage resolution types ───────────────────────────────────────
 
 
 class TestUnresolvedPartOf:
@@ -199,14 +186,9 @@ class TestUnresolvedQueryPartOf:
         assert "part_of" in msg
 
 
-# ── Multiple unresolved references ──────────────────────────────────────
-
-
 class TestMultipleUnresolvedReferences:
     @pytest.mark.no_test_domain
     def test_multiple_unresolved_are_listed_together(self):
-        """When multiple references are unresolved, all should appear
-        in the same error message, separated by semicolons."""
         domain = Domain(__name__, "Tests")
 
         class Shipment(BaseAggregate):
@@ -221,9 +203,9 @@ class TestMultipleUnresolvedReferences:
 
         msg = exc.value.args[0]["element"]
         assert "Unresolved references" in msg
-        # Both unresolved targets should be mentioned
+        # The message joins the unresolved references with semicolons.
         assert "ShipmentItem" in msg
         assert "Address" in msg
-        # Both fields should be named
+
         assert "Shipment.items" in msg
         assert "Shipment.destination" in msg

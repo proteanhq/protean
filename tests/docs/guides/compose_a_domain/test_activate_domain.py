@@ -1,5 +1,3 @@
-"""The examples on the Activate the domain guide behave as the page says."""
-
 import warnings
 
 import pytest

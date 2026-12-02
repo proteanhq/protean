@@ -1,5 +1,3 @@
-"""The examples on the event sourcing pathway behave as the page says."""
-
 import pytest
 
 from protean.exceptions import IncorrectUsageError

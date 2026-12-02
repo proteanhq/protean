@@ -1,5 +1,3 @@
-"""The examples on ``docs/reference/server/sequential-by.md`` behave as the page says."""
-
 import re
 
 import pytest
@@ -37,7 +35,7 @@ def test_each_category_is_partitioned_by_the_key_its_handler_names():
     assert example.domain._partition_keys == {
         "shop::order": "client_id",
         "shop::product": "product_id",
-        # The process manager's ``correlate="order_id"`` field.
+        # The process manager correlates by ``order_id``.
         "shop::payment": "order_id",
     }
 

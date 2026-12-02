@@ -1,5 +1,3 @@
-"""Module to test Elasticsearch Provider specific functionality"""
-
 import traceback
 
 import pytest
@@ -19,8 +17,6 @@ from .elements import Alien, Person
 
 @pytest.mark.elasticsearch
 class TestESDatabase:
-    """Test Elasticsearch-specific provider functionality"""
-
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Person)
@@ -28,19 +24,16 @@ class TestESDatabase:
         test_domain.init(traverse=False)
 
     def test_provider_type_is_elasticsearch(self, test_domain):
-        """Test that provider is of correct Elasticsearch type"""
         provider = test_domain.databases["default"]
         assert isinstance(provider, ESDatabase)
 
     def test_provider_get_connection_returns_elasticsearch_client(self, test_domain):
-        """Test that get_connection returns Elasticsearch client"""
         conn = test_domain.databases["default"].get_connection()
         assert conn is not None
         assert isinstance(conn, Elasticsearch)
 
     @pytest.mark.no_test_domain
     def test_exception_on_invalid_elasticsearch_provider(self):
-        """Test exception on invalid Elasticsearch provider"""
         domain = Domain()
         domain.config["databases"]["default"] = {
             "provider": "elasticsearch",
@@ -55,75 +48,52 @@ class TestESDatabase:
         assert "imaginary" not in str(exc.value)
 
     def test_elasticsearch_raw_query_raises_not_supported(self, test_domain):
-        """Elasticsearch does not support raw queries — both provider.raw() and
-        QuerySet.raw() should raise NotSupportedError."""
         provider = test_domain.databases["default"]
 
-        # Provider-level gate
         with pytest.raises(
             NotSupportedError,
             match=r"'default' \(ESDatabase\) does not support raw queries",
         ):
             provider.raw("SELECT * FROM person")
 
-        # QuerySet-level gate
         with pytest.raises(NotSupportedError, match="does not support raw queries"):
             test_domain.repository_for(Person)._dao.query.raw("SELECT * FROM person")
 
     def test_keyword_fields_precomputed_for_constructed_model(self, test_domain):
-        """Test that keyword fields are precomputed and cached during model construction.
-
-        With explicit Keyword mappings, auto-generated models have no fields
-        needing .keyword suffix (all strings are Keyword type natively).
-        """
         provider = provider_adapter(test_domain, "default")
 
-        # Get the database model class for Person
         person_model_cls = provider.model_for(Person)
 
-        # Verify that keyword fields are cached
         assert hasattr(person_model_cls, "_keyword_fields")
         keyword_fields = person_model_cls._keyword_fields
 
-        # With explicit Keyword mapping, no fields need .keyword subfield
+        # Strings map to Keyword, so no field needs the ``.keyword`` subfield.
         assert keyword_fields == set()
 
     def test_keyword_fields_cached_on_dao_database_model(self, test_domain):
-        """Test that keyword fields are cached on DAO's database model class"""
         dao = test_domain.repository_for(Person)._dao
 
-        # Verify that keyword fields are cached on the DAO's database model class
         assert hasattr(dao.database_model_cls, "_keyword_fields")
         keyword_fields = dao.database_model_cls._keyword_fields
 
-        # With explicit Keyword mapping, auto-generated models have empty set
         assert keyword_fields == set()
 
     def test_compute_keyword_fields_method(self, test_domain):
-        """Test the _compute_keyword_fields method directly"""
         provider = provider_adapter(test_domain, "default")
 
-        # Test with Person entity (has String, Integer, DateTime fields)
-        # Without custom attrs, all fields are auto-mapped as Keyword (no .keyword needed)
         keyword_fields = provider._compute_keyword_fields(Person)
 
-        # Should be a set
         assert isinstance(keyword_fields, set)
 
-        # With explicit Keyword mapping, no fields need .keyword subfield
         assert keyword_fields == set()
 
     def test_keyword_fields_cached_across_dao_instances(self, test_domain):
-        """Test that keyword fields are shared across DAO instances for same entity"""
-        # Get two DAO instances for the same entity
         dao1 = test_domain.repository_for(Person)._dao
         dao2 = test_domain.repository_for(Person)._dao
 
-        # Both should have the same cached keyword fields
         assert hasattr(dao1.database_model_cls, "_keyword_fields")
         assert hasattr(dao2.database_model_cls, "_keyword_fields")
 
-        # Should be the same object (cached)
         assert (
             dao1.database_model_cls._keyword_fields
             is dao2.database_model_cls._keyword_fields
@@ -147,14 +117,9 @@ class CacheLeaderboard(BaseProjection):
 @pytest.mark.elasticsearch
 @pytest.mark.no_test_domain
 class TestCreateArtifactsEventSourcedFilter:
-    """Test that create_schema skips event-sourced aggregates."""
-
     def test_create_artifacts_skips_event_sourced_aggregates(self):
-        """Event-sourced aggregates use the event store, not ES indices.
-        create_schema should skip them and their child entities."""
         domain = initialize_domain(name="ES-EventSourced-Test", root_path=__file__)
 
-        # Register a regular aggregate and an event-sourced aggregate with entity
         domain.register(Person)
         domain.register(ESOrder, event_sourced=True)
         domain.register(ESLineItem, part_of=ESOrder)
@@ -165,17 +130,16 @@ class TestCreateArtifactsEventSourcedFilter:
             conn = provider.get_connection()
 
             try:
+                # The event store holds event-sourced aggregates and their
+                # entities, so they get no index.
                 provider.create_schema()
 
-                # Person (regular aggregate) should have its index created
                 person_model = domain.repository_for(Person)._database_model
                 assert conn.indices.exists(index=person_model._index._name)
 
-                # Event-sourced aggregate should NOT have an index
                 es_order_schema = provider.namespaced_schema_name("es_order")
                 assert not conn.indices.exists(index=es_order_schema)
 
-                # Entity of event-sourced aggregate should NOT have an index
                 es_line_item_schema = provider.namespaced_schema_name("es_line_item")
                 assert not conn.indices.exists(index=es_line_item_schema)
             finally:
@@ -185,15 +149,12 @@ class TestCreateArtifactsEventSourcedFilter:
 @pytest.mark.elasticsearch
 @pytest.mark.no_test_domain
 class TestCreateArtifactsCacheBackedProjectionFilter:
-    """Test that create_schema skips cache-backed projections."""
-
     def test_create_artifacts_skips_cache_backed_projection(self):
-        """A cache-backed projection carries ``meta_.database is None``. Before the
-        consolidation onto ``BaseDatabase.owns()``, the Elasticsearch index loops
-        resolved ``providers[None]`` unconditionally and raised ``KeyError``,
-        breaking index setup for the whole domain (an analogue of the break
-        fixed for SQLAlchemy). Index setup must skip it and succeed for the real
-        aggregate."""
+        """Index setup skips a cache-backed projection and creates the aggregate's index.
+
+        A lookup of the projection's ``None`` provider once raised ``KeyError``
+        and failed index setup for the whole domain.
+        """
         domain = initialize_domain(name="ES-Cache-Projection-Test", root_path=__file__)
 
         domain.register(Person)
@@ -205,22 +166,20 @@ class TestCreateArtifactsCacheBackedProjectionFilter:
             conn = provider.get_connection()
 
             try:
-                # Must not raise on the cache projection's ``None`` provider.
+                # The cache-backed projection has no provider, because its
+                # ``meta_.database`` is None.
                 provider.create_schema()
 
-                # Person (regular aggregate) should have its index created
                 person_model = domain.repository_for(Person)._database_model
                 assert conn.indices.exists(index=person_model._index._name)
 
-                # Cache-backed projection should NOT have an index
                 leaderboard_schema = provider.namespaced_schema_name(
                     CacheLeaderboard.meta_.schema_name
                 )
                 assert not conn.indices.exists(index=leaderboard_schema)
 
-                # Data reset applies the same ownership gate: it must skip the
-                # cache-backed projection (no index to clear) and complete
-                # without raising for the owned aggregate.
+                # The data reset skips the cache-backed projection the same way,
+                # because the projection has no index to clear.
                 provider.clear()
                 assert conn.indices.exists(index=person_model._index._name)
             finally:
@@ -260,8 +219,8 @@ class TestElasticsearchHostNormalization:
         assert _base_urls([host]) == [base_url]
 
     def test_https_url_without_a_port_keeps_the_client_default(self):
-        # The client gives an https URL without a port port 443, which hosted
-        # services such as Elastic Cloud listen on.
+        # For an https URL with no port, the client uses port 443. Hosted
+        # services such as Elastic Cloud listen on that port.
         assert _base_urls(["https://es"]) == ["https://es:443"]
 
     def test_bare_host_with_use_ssl_gets_https_and_port_9200(self):

@@ -1,5 +1,3 @@
-"""Run the example on ``docs/reference/adapters/broker/redis-pubsub.md``."""
-
 import pytest
 import redis
 
@@ -43,7 +41,7 @@ def test_each_group_keeps_its_own_position(example):
     assert client.get("position:orders:billing") == b"1"
     assert client.get("position:orders:shipping") == b"1"
 
-    # Both groups have read past the only message
+    # Both groups have read past the only message.
     with example.domain.domain_context():
         broker = example.domain.brokers["notifications"]
         assert broker.get_next("orders", "billing") is None

@@ -1,5 +1,3 @@
-# Test that the optional config is loaded correctly into Domain object
-
 from protean.domain import Domain
 
 
