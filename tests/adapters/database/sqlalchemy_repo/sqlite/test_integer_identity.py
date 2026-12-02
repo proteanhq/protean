@@ -273,6 +273,34 @@ class TestANonIntegerIdentityOnAnIntegerDomainIsStored:
 
         assert column.type.compile(dialect=dialect) == column_type
         assert loaded.ticket_id == ticket.ticket_id
+        assert type(loaded.ticket_id) is str
+
+
+@pytest.mark.sqlite
+class TestAnIntegerIdentityOnAnotherDomainGetsAnIntegerColumn:
+    @pytest.mark.parametrize("domain_type", ["string", "uuid"])
+    def test_a_field_that_sets_the_integer_type(self, domain_type):
+        domain = sqlite_domain(
+            identity_type=domain_type,
+            identity_strategy="function",
+            identity_function=next_int,
+        )
+
+        @domain.aggregate
+        class Ticket(BaseAggregate):
+            ticket_id: Auto(identifier=True, identity_type="integer")
+
+        domain.init(traverse=False)
+        ticket, loaded = round_trip(domain, Ticket)
+        with domain.domain_context():
+            dao = domain.repository_for(Ticket)._dao
+            column = dao.database_model_cls.__table__.columns["ticket_id"]
+            dialect = provider_adapter(domain, "default")._engine.dialect
+
+        assert column.type.compile(dialect=dialect) == "INTEGER"
+        assert loaded.ticket_id == ticket.ticket_id
+        # The field holds an ``Auto`` identity as a string.
+        assert type(loaded.ticket_id) is str
 
 
 @pytest.mark.sqlite

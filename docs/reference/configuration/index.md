@@ -120,8 +120,9 @@ Default: `string`
     holds the 128-bit value. Elasticsearch stores it as a string, so it
     loads back as a string. The rule does not apply to either provider.
 
-    An identifier that sets `identity_type="string"` or `"uuid"` itself
-    gets a column of that type, so an `integer` domain stores it.
+    On an `integer` domain, an `Auto` identifier that sets
+    `identity_type="string"` or `"uuid"` itself gets a `VARCHAR(255)` or UUID
+    column.
 
 ### `command_processing`
 

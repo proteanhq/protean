@@ -216,7 +216,7 @@ measured against both servers:
 | a `DOUBLE` or `REAL` column | `DOUBLE` | 8 |
 | `DateTime` | `DATETIME(6)` | 8 |
 | `Decimal(precision, scale)` | `DECIMAL` | 4 per 9 digits |
-| Identity, and any reference to one | `CHAR(32)`, `VARCHAR(255)` or `INT` | 128, 1020 or 4 |
+| A UUID, string or integer identifier, and any reference to one | `CHAR(32)`, `VARCHAR(255)` or `INT` | 128, 1020 or 4 |
 
 The check counts a type missing from this table as zero bytes instead of
 guessing its width. So a key that goes over the limit because of such a type
@@ -226,10 +226,11 @@ An index may name a value object's shadow column (`Index("address_city")` for a
 `city` field on an embedded `Address`), and those are measured the same way,
 from the value object's own field.
 
-An association column holds the referenced aggregate's identity, so it has the
-type and width of that aggregate's identifier column. A string identifier
+An association column holds the identity of the entity it references, so it
+has the type and width of that entity's identifier column. A string identifier
 column is `VARCHAR(255)`, a UUID one is `CHAR(32)` and an integer one is `INT`.
-Each counts toward the key.
+An identifier of another type, such as `Date` or `DateTime`, has the width of
+that type. Each counts toward the key.
 
 A [custom database model](../../../guides/change-state/database-models.md)
 declares its own columns. InnoDB applies the cap to those declared columns. So

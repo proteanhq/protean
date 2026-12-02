@@ -5,6 +5,7 @@ from enum import Enum
 
 import pytest
 from sqlalchemy import types as sa_types
+from sqlalchemy.dialects import postgresql
 
 from protean.adapters.database.sqlalchemy import (
     GUID,
@@ -17,7 +18,7 @@ from protean.core.aggregate import BaseAggregate
 from protean.core.entity import BaseEntity
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError
-from protean.fields import Reference, String
+from protean.fields import Auto, Integer, Reference, String
 from protean.utils.reflection import attributes, fields
 
 pytestmark = pytest.mark.no_test_domain
@@ -55,3 +56,34 @@ def test_a_link_to_an_unresolved_class_takes_the_domain_identity_type(identity_t
 def test_an_unknown_identity_type_is_refused():
     with pytest.raises(ConfigurationError, match="Unknown Identity Type bigint"):
         _identity_type_column("bigint")
+
+
+def test_an_integer_identifier_and_a_link_to_an_increment_bind_a_string_as_int():
+    # PostgreSQL has no ``integer = character varying`` operator, so a value
+    # that arrives as a string has to bind as an integer.
+    domain = Domain(name="Binding")
+
+    @domain.aggregate
+    class Invoice(BaseAggregate):
+        number: Integer(identifier=True)
+
+    @domain.aggregate
+    class Counter(BaseAggregate):
+        seq: Auto(identifier=True, increment=True)
+
+    @domain.aggregate
+    class Tally(BaseAggregate):
+        counter: Reference("Counter")
+
+    domain.init(traverse=False)
+    dialect = postgresql.dialect()
+    with domain.domain_context():
+        column_types = [
+            _identifier_column_type(fields(Invoice)["number"])(),
+            _link_column_type(attributes(Tally)["counter_seq"])(),
+        ]
+
+    for column_type in column_types:
+        bind = column_type.bind_processor(dialect)
+        assert bind is not None
+        assert bind("7") == 7

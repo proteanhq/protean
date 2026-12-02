@@ -434,19 +434,32 @@ def _identifier_column_type(field_obj: ResolvedField) -> typing.Any:
 
     The implicit ``id``, and an ``Auto`` or ``Identifier`` field, take the
     ``identity_type`` the field sets, or the domain's when it sets none. Any
-    other identifier takes the column of its own Python type.
+    other identifier takes the column of its own Python type, and a union of
+    several types takes a string column.
     """
     if field_obj._auto_generated or field_obj.field_kind in ("auto", "identifier"):
         if field_obj._identity_type:
             return _identity_type_column(field_obj._identity_type)
         return _get_identity_type()
+    if _is_multi_type_union(field_obj._python_type):
+        return sa_types.String
     python_type = _resolve_python_type(field_obj)
     # ``_IntegerIdentity`` also binds an integer that arrives as a string.
     if python_type is int:
         return _IntegerIdentity
+    if python_type is uuid.UUID:
+        return GUID
     if python_type is None:
         return sa_types.String
     return _PYTHON_TYPE_TO_SA.get(python_type, sa_types.String)
+
+
+def _is_multi_type_union(python_type: typing.Any) -> bool:
+    """Return whether ``python_type`` is a union of more than one type besides ``None``."""
+    if typing.get_origin(python_type) not in (types.UnionType, typing.Union):
+        return False
+    args = [a for a in typing.get_args(python_type) if a is not type(None)]
+    return len(args) > 1
 
 
 def _link_target_id_field(field_obj: _ReferenceField) -> ResolvedField | None:
@@ -1121,9 +1134,9 @@ def _mysql_identity_key_width(column_type: typing.Any) -> int:
 
     ``column_type`` is ``String``, ``GUID`` or a key of
     ``_MYSQL_FIXED_KEY_WIDTHS``. A string identity is VARCHAR(255), a UUID is
-    CHAR(32), and an integer is INT, which takes four bytes. A ``VARCHAR(768)`` fills the 3072-byte cap
-    alone, so an index over it and an integer identity needs 3076 bytes, and
-    MySQL refuses it.
+    CHAR(32), and an integer is INT, which takes four bytes. A
+    ``VARCHAR(768)`` fills the 3072-byte cap alone, so an index over it and an
+    integer identity needs 3076 bytes, and MySQL refuses it.
     """
     if column_type is sa_types.String:
         return _IDENTITY_STRING_LENGTH * _MYSQL_BYTES_PER_CHAR
@@ -1771,6 +1784,9 @@ def _link_column_type(field_obj: _ReferenceField) -> typing.Any:
     target_id = _link_target_id_field(field_obj)
     if target_id is None:
         return _get_identity_type()
+    # ``_IntegerIdentity`` also binds a link value that arrives as a string.
+    if target_id.increment:
+        return _IntegerIdentity
     return _resolved_field_column_type(target_id)
 
 

@@ -2,18 +2,31 @@
 identifier's own type on every ``identity_type``.
 
 The implicit ``id``, and an ``Auto`` or ``Identifier`` field that sets no
-``identity_type``, keep the column the domain's ``identity_type`` sets.
+``identity_type`` and is not ``Auto(increment=True)``, keep the column the
+domain's ``identity_type`` sets.
 """
 
 import itertools
+import uuid
+from decimal import Decimal
+from typing import Annotated
 
 import pytest
+from pydantic import Field
 from sqlalchemy import inspect
 
 from protean.core.aggregate import BaseAggregate
 from protean.core.entity import BaseEntity
 from protean.domain import Domain
-from protean.fields import Auto, HasMany, Identifier, Integer, Reference, String
+from protean.fields import (
+    Auto,
+    Float,
+    HasMany,
+    Identifier,
+    Integer,
+    Reference,
+    String,
+)
 from protean.fields.association import _ReferenceField
 from protean.utils.reflection import attributes
 from tests.shared import provider_adapter
@@ -61,8 +74,11 @@ def base_type(column_type: str) -> str:
 
 
 def round_trip(domain: Domain, aggregate, identity):
+    """Save ``aggregate`` and load it back by ``identity``, or by its own id when ``None``."""
     repo = domain.repository_for(type(aggregate))
     repo.add(aggregate)
+    if identity is None:
+        identity = aggregate.id
     return repo.get(identity)
 
 
@@ -161,6 +177,18 @@ class TestALinkColumnTakesTheParentIdentifierType:
         class Loan(BaseAggregate):
             invoice: Reference("IntegerParent")
 
+        @domain.aggregate
+        class Lease(BaseAggregate):
+            book: Reference("StringParent")
+
+        @domain.aggregate
+        class Counter(BaseAggregate):
+            seq: Auto(identifier=True, increment=True)
+
+        @domain.aggregate
+        class Tally(BaseAggregate):
+            counter: Reference("Counter")
+
         domain.init(traverse=False)
         with domain.domain_context():
             yield domain
@@ -172,6 +200,8 @@ class TestALinkColumnTakesTheParentIdentifierType:
             ("integer_parent", "number", "integer_child", "integer_parent_number"),
             ("implicit_parent", "id", "implicit_child", "implicit_parent_id"),
             ("integer_parent", "number", "loan", "invoice_number"),
+            ("string_parent", "code", "lease", "book_code"),
+            ("counter", "seq", "tally", "counter_seq"),
         ],
     )
     def test_the_link_column_has_the_parent_identifier_type(
@@ -190,6 +220,8 @@ class TestALinkColumnTakesTheParentIdentifierType:
             ("string_child", "string_parent_code", "VARCHAR"),
             ("integer_child", "integer_parent_number", "INTEGER"),
             ("loan", "invoice_number", "INTEGER"),
+            ("lease", "book_code", "VARCHAR"),
+            ("tally", "counter_seq", "INTEGER"),
         ],
     )
     def test_a_link_to_a_declared_identifier_has_its_type(
@@ -211,12 +243,19 @@ class TestALinkColumnTakesTheParentIdentifierType:
     def test_every_link_resolves_its_target_after_init(self, domain):
         links = [
             field_obj
-            for name in ("StringChild", "IntegerChild", "ImplicitChild", "Loan")
+            for name in (
+                "StringChild",
+                "IntegerChild",
+                "ImplicitChild",
+                "Loan",
+                "Lease",
+                "Tally",
+            )
             for field_obj in attributes(_element(domain, name)).values()
             if type(field_obj) is _ReferenceField
         ]
 
-        assert len(links) == 4
+        assert len(links) == 6
         assert all(isinstance(link.reference.to_cls, type) for link in links)
 
     def test_child_links_save_and_load_back(self, domain):
@@ -238,6 +277,25 @@ class TestALinkColumnTakesTheParentIdentifierType:
         assert string_loaded.children[0].string_parent_code == "P-1"
         assert [c.name for c in integer_loaded.children] == ["b"]
         assert integer_loaded.children[0].integer_parent_number == 7
+
+    def test_a_reference_holder_loads_the_link_value_from_its_column(self, domain):
+        # A ``HasMany`` child takes its link value from the parent object, so
+        # only an aggregate that holds a ``Reference`` reads the link column.
+        create_tables(domain)
+        Loan = _element(domain, "Loan")
+        Lease = _element(domain, "Lease")
+        Tally = _element(domain, "Tally")
+
+        loan = round_trip(domain, Loan(invoice_number=7), None)
+        lease = round_trip(domain, Lease(book_code="P-1"), None)
+        tally = round_trip(domain, Tally(counter_seq=3), None)
+
+        assert loan.invoice_number == 7
+        assert type(loan.invoice_number) is int
+        assert lease.book_code == "P-1"
+        assert type(lease.book_code) is str
+        assert tally.counter_seq == 3
+        assert type(tally.counter_seq) is int
 
 
 @pytest.mark.sqlite
@@ -273,3 +331,63 @@ class TestAnIdentifierWithNoTypeFollowsTheDomain:
         columns = create_tables(domain)
 
         assert columns[table][column] == DOMAIN_COLUMNS[identity_type]
+
+
+@pytest.mark.sqlite
+@pytest.mark.parametrize("identity_type", IDENTITY_TYPES)
+class TestAnIdentifierOfAnotherTypeGetsItsOwnColumn:
+    @pytest.fixture
+    def domain(self, identity_type):
+        domain = sqlite_domain(identity_type)
+
+        @domain.aggregate
+        class Device(BaseAggregate):
+            serial: Annotated[uuid.UUID, Field(json_schema_extra={"identifier": True})]
+
+        @domain.aggregate
+        class Mixed(BaseAggregate):
+            key: Annotated[int | str, Field(json_schema_extra={"identifier": True})]
+
+        @domain.aggregate
+        class Priced(BaseAggregate):
+            price: Annotated[Decimal, Field(json_schema_extra={"identifier": True})]
+
+        @domain.aggregate
+        class Weighed(BaseAggregate):
+            weight: Float(identifier=True)
+
+        domain.init(traverse=False)
+        with domain.domain_context():
+            yield domain
+
+    @pytest.mark.parametrize(
+        "table, column, column_type",
+        [
+            ("device", "serial", "CHAR(32)"),
+            ("mixed", "key", "VARCHAR(255)"),
+            ("priced", "price", "NUMERIC"),
+            ("weighed", "weight", "FLOAT"),
+        ],
+    )
+    def test_the_column_type(self, domain, table, column, column_type):
+        columns = create_tables(domain)
+
+        assert columns[table][column] == column_type
+
+    def test_a_uuid_identifier_saves_and_loads_back(self, domain):
+        create_tables(domain)
+        Device = _element(domain, "Device")
+        serial = uuid.uuid4()
+
+        loaded = round_trip(domain, Device(serial=serial), serial)
+
+        assert loaded.serial == serial
+        assert type(loaded.serial) is uuid.UUID
+
+    def test_a_union_identifier_stores_a_string_value(self, domain):
+        create_tables(domain)
+        Mixed = _element(domain, "Mixed")
+
+        loaded = round_trip(domain, Mixed(key="abc"), "abc")
+
+        assert loaded.key == "abc"
