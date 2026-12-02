@@ -1,14 +1,15 @@
-"""SQLite schema setup for an aggregate whose ``Reference`` names its target
-by class (#2296)."""
+"""``setup_database`` creates the table of an aggregate whose ``Reference``
+names its target by class, and the row round-trips (#2296)."""
 
 import pytest
 
 from protean.core.aggregate import BaseAggregate
 from protean.fields import Reference, String
 
-# The class names are unique in this directory, because other tests leave
-# their tables in the shared SQLite file and ``setup_database`` skips a
-# table that exists.
+# The class names are unique in this directory. Other tests leave their
+# tables in the shared SQLite file, and ``setup_database`` skips a table that
+# exists. A stale ``order`` table from another test has no ``buyer_id``
+# column, so an ``Order`` class here would fail on save.
 
 
 class Shopper(BaseAggregate):

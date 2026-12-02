@@ -24,6 +24,13 @@ def _order_cls(target):
     return Order
 
 
+def _plain_order_cls(target):
+    class Order:
+        buyer = Reference(target)
+
+    return Order
+
+
 def _register(test_domain, order_cls, registration):
     if registration == "decorator":
         return test_domain.aggregate(order_cls)
@@ -37,6 +44,19 @@ def test_reference_shadow_is_bound_and_round_trips(test_domain, target, registra
     order_cls = _register(test_domain, _order_cls(target), registration)
     test_domain.init(traverse=False)
 
+    _assert_bound_and_round_trips(test_domain, order_cls)
+
+
+@pytest.mark.parametrize("target", [Customer, "Customer"], ids=["class", "string"])
+def test_plain_class_reference_shadow_is_bound_and_round_trips(test_domain, target):
+    test_domain.register(Customer)
+    order_cls = test_domain.aggregate(_plain_order_cls(target))
+    test_domain.init(traverse=False)
+
+    _assert_bound_and_round_trips(test_domain, order_cls)
+
+
+def _assert_bound_and_round_trips(test_domain, order_cls):
     shadow = attributes(order_cls)["buyer_id"]
     assert shadow.field_name == "buyer_id"
     assert shadow.attribute_name == "buyer_id"
