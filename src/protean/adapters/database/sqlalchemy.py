@@ -1328,9 +1328,10 @@ def _reject_unindexable_mysql_key(
 def _is_unbounded_mssql_type(column_type: typing.Any) -> bool:
     """Return whether SQL Server stores ``column_type`` as a ``max`` type.
 
-    A ``String`` with no length is ``VARCHAR(max)``, and ``Text`` is one too
-    whatever length it declares. ``MSSQLJSON`` is ``NVARCHAR(max)``, and a
-    binary column is ``VARBINARY(max)``.
+    A ``String`` with no length is ``VARCHAR(max)``. A SQLAlchemy ``Text``
+    column, which only a custom model declares, is unbounded whatever length
+    it carries. ``MSSQLJSON`` is ``NVARCHAR(max)``, and a binary column is
+    ``VARBINARY(max)``.
     """
     # ``MSSQLJSON`` and ``PickleType`` are ``TypeDecorator`` subclasses, so
     # neither is an instance of the type it stores.

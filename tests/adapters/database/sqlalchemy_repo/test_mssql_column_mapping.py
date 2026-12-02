@@ -257,6 +257,7 @@ class User(BaseAggregate):
     prefs: Dict()
     tags: List()
     zip_code: String(max_length=255)
+    summary: Text(max_length=200)
 
 
 class TestIndexKeyColumnsOnSqlServer:
@@ -300,6 +301,14 @@ class TestIndexKeyColumnsOnSqlServer:
 
         assert "ix_zip" in mssql_index_names(User, [index])
         assert rendered(User, [index]) == ["CREATE INDEX ix_zip ON [user] (zip_code)"]
+
+    def test_a_text_field_with_a_max_length_is_accepted(self):
+        index = Index("summary", name="ix_summary")
+
+        assert "ix_summary" in mssql_index_names(User, [index])
+        assert rendered(User, [index]) == [
+            "CREATE INDEX ix_summary ON [user] (summary)"
+        ]
 
     def test_an_unbounded_include_column_is_accepted(self):
         index = Index("zip_code", include=["city", "bio"], name="ix_zip")
