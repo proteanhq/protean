@@ -106,8 +106,12 @@ class Customer(Aggregate):
   A string is converted, and a bad string raises.
 - Each type has one JSON form, taken from its published standard: RFC 4122 text
   for a `UUID`, ISO 8601 for a `time` and a `timedelta`, base64 for `bytes`,
-  and a sorted list for a `set`. `to_dict()` writes this form, and
-  `from_dict()` reads it back.
+  and a list for a `set`. `to_dict()` writes this form, and `from_dict()`
+  reads it back.
+- `to_dict()` orders a set's items by each item's canonical JSON text
+  (RFC 8785, the JSON Canonicalization Scheme). The order holds for every legal
+  item type, including `None`, a mix of `None` and a number, and a value
+  object written as a JSON object, so one set always gives the same list.
 
 One legal list gives every field one IR type, one column type and one JSON
 form. A refused type gets a message that names the form to write, which is the
