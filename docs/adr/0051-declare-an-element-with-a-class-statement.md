@@ -129,8 +129,8 @@ registry maps it.
     - When two of `domain=`, the base class and the `part_of` class name
       different domains, the class raises at class creation.
     - A `part_of` written as a string gives no domain at class creation. Outside
-      every domain's folder such a class also needs `domain=`, or
-      `register(cls)` before that domain's `init()`.
+      every domain's folder such a class also needs `domain=` or
+      `register(cls)`.
     - `domain.register(cls)` registers a class that has no domain yet, before or
       after `init()`. It takes no options, because the class statement holds
       them, and it raises for a class that has a domain.
@@ -138,19 +138,20 @@ registry maps it.
       folder and no class. Its classes use `domain=`, a `part_of` class or
       `register(cls)`.
     - At the end of `init()`, a concrete class with no domain raises when the
-      domain's traversal created it, or when its string `part_of` names one of
-      the domain's aggregates.
+      domain's traversal created it. A value object with no `part_of` and a
+      class the domain mapped with `register_external_event()` are exempt.
     - Building a concrete class that no domain holds raises "not registered in a
       domain", and the message names the domain's folder and `register(cls)`.
       Two kinds build with no domain: a value object outside every domain's
       folder with no `part_of`, and an event class that a live domain mapped
       with `register_external_event()`.
 
-    These paths serve a library class that cannot import the application's
-    domain, and a test domain. The end-of-`init()` check covers only the
-    domain's own classes, because a process can hold several domains. One
-    domain's `init()` can end while another domain's classes still wait for
-    theirs.
+    These paths serve a test domain and a domain started with
+    `init(traverse=False)`. Outside every domain's folder, application code
+    declares only value objects and events (decision 16). The end-of-`init()`
+    check covers only the classes the domain's traversal created, because a
+    process can hold several domains. One domain's `init()` can end while
+    another domain's classes still wait for theirs.
 
 5. **Every kind takes `abstract=True`.** An abstract class registers in no
    domain, gets no added `id`, passes its domain to its subclasses and is exempt
@@ -292,6 +293,25 @@ registry maps it.
     constructor and the plugin builds none. A mixin listed as a base stays in
     the class.
 
+16. **Domains share only value objects and events.** Every other element lives
+    in one domain's folder. It names only that domain's elements, shared value
+    objects and events from other domains.
+
+    - A domain uses another domain's event through `register_external_event()`
+      (decision 9).
+    - A value object outside every domain's folder with no `part_of` serves
+      every domain that uses it in a field (decision 7).
+    - A class in a domain's folder whose `domain=`, `part_of` class or concrete
+      parent class is in another domain raises (decision 3).
+    - A concrete class of any other kind outside every domain's folder raises at
+      the end of `init()` when the domain's traversal is the first to import it
+      (decision 4).
+    - Outside every domain's folder, `domain=` and `register(cls)` serve test
+      domains and domains started with `init(traverse=False)`.
+
+    Protean assumes that each domain could later run in its own process, so
+    each domain's elements stay inside that domain.
+
 ## Consequences
 
 **Positive:**
@@ -319,9 +339,6 @@ registry maps it.
 - `init()` imports every module at any depth of the domain's folder. Before
   this decision it went one subfolder deep. A script or test module inside the
   folder runs its module-level code at `init()`.
-- For a class outside every domain's folder with a string `part_of`, the error
-  for a missing domain comes at the end of `init()` instead of at class
-  creation.
 - Two running domains cannot share one class, apart from a value object outside
   every domain's folder with no `part_of`.
 - A consumer's copy of an external event looks like any event in its class
@@ -340,9 +357,11 @@ registry maps it.
 - No stub keeps a removed decorator. An AI author with no Protean skills or
   agent context gets Python's own error, such as
   `'Domain' object has no attribute 'aggregate'`, which names no fix.
-- A class outside every domain's folder that no traversal loads, and that names
-  none of a domain's aggregates, is checked by no domain at `init()`. The error
-  comes when code builds the class or asks for its repository.
+- A class outside every domain's folder that no traversal loads is checked by
+  no domain at `init()`. The error comes when code builds the class or asks
+  for its repository. A handler of that kind that nobody registers never runs
+  and raises nothing. Under decision 16 only a test or a domain started with
+  `init(traverse=False)` declares one.
 
 ## Alternatives Considered
 
@@ -364,9 +383,14 @@ registry maps it.
 - **Let `domain=` override the folder, as Django's `app_label` does.**
   Rejected: a class would have two sources for its domain. Django documents
   `app_label` only for a model outside every installed application.
-- **Remove `register()` from the public surface.** Rejected: a library class
-  that cannot import the application's domain, and a test domain, need a way
-  to register a class with no domain.
+- **Raise at the end of `init()` for a class with no domain whose string
+  `part_of` names one of the domain's aggregates.** Rejected: under decision
+  16 the check reaches only test classes. A test process imports every test
+  module before the first test, so one test domain's `init()` would raise for
+  another module's class that waits for `register(cls)`.
+- **Remove `register()` from the public surface.** Rejected: a test domain and
+  a domain started with `init(traverse=False)` need a way to register a class
+  with no domain.
 - **Raise at class creation for a concrete class with no domain.** Rejected: a
   class with a string `part_of` gets its domain only at `init()`, because the
   aggregate's module imports its events.
