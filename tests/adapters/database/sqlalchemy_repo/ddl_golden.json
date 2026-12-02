@@ -252,7 +252,7 @@
       "indexes": [
         "CREATE INDEX ix_counter_id_total ON counter (id, total)"
       ],
-      "table": "CREATE TABLE counter (\n\ttotal INTEGER, \n\tid INTEGER AUTO_INCREMENT, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE counter (\n\ttotal INTEGER, \n\tid INTEGER, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -262,14 +262,14 @@
   "mariadb/integer_identity_function_strategy/CounterItem": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE counter_item (\n\tamount INTEGER, \n\tid INTEGER AUTO_INCREMENT, \n\tcounter_with_items_id INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE counter_item (\n\tamount INTEGER, \n\tid INTEGER, \n\tcounter_with_items_id INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": null
     }
   },
   "mariadb/integer_identity_function_strategy/CounterWithItems": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE counter_with_items (\n\tid INTEGER AUTO_INCREMENT, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE counter_with_items (\n\tid INTEGER, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
@@ -308,7 +308,7 @@
   "mariadb/integer_identity_uuid_strategy/IntegerKeyed": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE integer_keyed (\n\tcode INTEGER NOT NULL AUTO_INCREMENT, \n\t_version INTEGER, \n\tPRIMARY KEY (code), \n\tUNIQUE (code)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE integer_keyed (\n\tcode INTEGER NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (code), \n\tUNIQUE (code)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
@@ -713,7 +713,7 @@
       "indexes": [
         "CREATE INDEX ix_counter_id_total ON dbo.counter (id, total)"
       ],
-      "table": "CREATE TABLE dbo.counter (\n\ttotal INTEGER NULL, \n\tid INTEGER NOT NULL IDENTITY, \n\t_version INTEGER NULL, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE dbo.counter (\n\ttotal INTEGER NULL, \n\tid INTEGER NOT NULL, \n\t_version INTEGER NULL, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -723,14 +723,14 @@
   "mssql/integer_identity_function_strategy/CounterItem": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE dbo.counter_item (\n\tamount INTEGER NULL, \n\tid INTEGER NOT NULL IDENTITY, \n\tcounter_with_items_id INTEGER NULL, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE dbo.counter_item (\n\tamount INTEGER NULL, \n\tid INTEGER NOT NULL, \n\tcounter_with_items_id INTEGER NULL, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": null
     }
   },
   "mssql/integer_identity_function_strategy/CounterWithItems": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE dbo.counter_with_items (\n\tid INTEGER NOT NULL IDENTITY, \n\t_version INTEGER NULL, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE dbo.counter_with_items (\n\tid INTEGER NOT NULL, \n\t_version INTEGER NULL, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
@@ -769,7 +769,7 @@
   "mssql/integer_identity_uuid_strategy/IntegerKeyed": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE dbo.integer_keyed (\n\tcode INTEGER NOT NULL IDENTITY, \n\t_version INTEGER NULL, \n\tPRIMARY KEY (code), \n\tUNIQUE (code)\n)",
+      "table": "CREATE TABLE dbo.integer_keyed (\n\tcode INTEGER NOT NULL, \n\t_version INTEGER NULL, \n\tPRIMARY KEY (code), \n\tUNIQUE (code)\n)",
       "version_id_col": "_version"
     }
   },
@@ -1172,7 +1172,7 @@
       "indexes": [
         "CREATE INDEX ix_counter_id_total ON counter (id, total)"
       ],
-      "table": "CREATE TABLE counter (\n\ttotal INTEGER, \n\tid INTEGER AUTO_INCREMENT, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE counter (\n\ttotal INTEGER, \n\tid INTEGER, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -1182,14 +1182,14 @@
   "mysql/integer_identity_function_strategy/CounterItem": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE counter_item (\n\tamount INTEGER, \n\tid INTEGER AUTO_INCREMENT, \n\tcounter_with_items_id INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE counter_item (\n\tamount INTEGER, \n\tid INTEGER, \n\tcounter_with_items_id INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": null
     }
   },
   "mysql/integer_identity_function_strategy/CounterWithItems": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE counter_with_items (\n\tid INTEGER AUTO_INCREMENT, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE counter_with_items (\n\tid INTEGER, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
@@ -1228,7 +1228,7 @@
   "mysql/integer_identity_uuid_strategy/IntegerKeyed": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE integer_keyed (\n\tcode INTEGER NOT NULL AUTO_INCREMENT, \n\t_version INTEGER, \n\tPRIMARY KEY (code), \n\tUNIQUE (code)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE integer_keyed (\n\tcode INTEGER NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (code), \n\tUNIQUE (code)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
@@ -1641,7 +1641,7 @@
       "indexes": [
         "CREATE INDEX ix_counter_id_total ON public.counter (id, total)"
       ],
-      "table": "CREATE TABLE public.counter (\n\ttotal INTEGER, \n\tid SERIAL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.counter (\n\ttotal INTEGER, \n\tid INTEGER, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -1651,14 +1651,14 @@
   "postgresql/integer_identity_function_strategy/CounterItem": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.counter_item (\n\tamount INTEGER, \n\tid SERIAL, \n\tcounter_with_items_id INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.counter_item (\n\tamount INTEGER, \n\tid INTEGER, \n\tcounter_with_items_id INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": null
     }
   },
   "postgresql/integer_identity_function_strategy/CounterWithItems": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.counter_with_items (\n\tid SERIAL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.counter_with_items (\n\tid INTEGER, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
@@ -1697,7 +1697,7 @@
   "postgresql/integer_identity_uuid_strategy/IntegerKeyed": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.integer_keyed (\n\tcode SERIAL NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (code), \n\tUNIQUE (code)\n)",
+      "table": "CREATE TABLE public.integer_keyed (\n\tcode INTEGER NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (code), \n\tUNIQUE (code)\n)",
       "version_id_col": "_version"
     }
   },

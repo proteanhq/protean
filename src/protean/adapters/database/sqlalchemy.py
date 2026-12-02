@@ -2046,6 +2046,11 @@ def _build_column(
         "nullable": not required,
         "unique": field_obj.unique,
     }
+    if field_obj.identifier:
+        # The database assigns a key only for ``Auto(increment=True)``. Left
+        # to SQLAlchemy's default, any integer key becomes IDENTITY on SQL
+        # Server, which rejects the value the domain supplies.
+        col_args["autoincrement"] = bool(getattr(field_obj, "increment", False))
 
     type_kwargs = _column_type_kwargs(
         field_obj, sa_type_cls, resolved_type, dialect_name
