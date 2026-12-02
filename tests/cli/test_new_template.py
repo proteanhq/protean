@@ -1,4 +1,5 @@
 import re
+import tomllib
 from fnmatch import fnmatch
 from pathlib import Path
 
@@ -804,3 +805,105 @@ class TestGitignore:
         assert database_file == "shop.db"
         assert any(fnmatch(database_file, pattern) for pattern in patterns)
         assert any(fnmatch(f"{database_file}-journal", pattern) for pattern in patterns)
+
+
+def _event_store_choices(tmp_path: Path, database: str) -> list[str]:
+    """Return the `event_store` choices copier offers for *database*.
+
+    Copier's error for an answer outside the choices names every valid one.
+    """
+    result = runner.invoke(
+        app,
+        [
+            *("new", "shop", "-o", str(tmp_path), "--defaults", "--skip-setup"),
+            *("--dry-run", "-d", f"database={database}", "-d", "event_store=none"),
+        ],
+    )
+    assert isinstance(result.exception, ValueError), result.output
+    match = re.fullmatch(
+        r"Invalid choice for 'event_store': 'none' is not in \[(.*)\]",
+        str(result.exception),
+    )
+    assert match, str(result.exception)
+    return re.findall(r"'([^']+)'", match.group(1))
+
+
+SQL_EVENT_STORE_DATABASES = [
+    pytest.param("postgresql", id="postgresql database"),
+    pytest.param("sqlite", id="sqlite database"),
+]
+
+
+class TestSqlEventStoreChoice:
+    @pytest.mark.parametrize(
+        ("database", "choices"),
+        [
+            pytest.param("memory", ["memory", "message-db"], id="memory database"),
+            pytest.param(
+                "sqlite", ["memory", "message-db", "sql"], id="sqlite database"
+            ),
+            pytest.param(
+                "postgresql",
+                ["memory", "message-db", "sql"],
+                id="postgresql database",
+            ),
+            pytest.param("mssql", ["memory", "message-db"], id="mssql database"),
+            pytest.param(
+                "elasticsearch",
+                ["memory", "message-db"],
+                id="elasticsearch database",
+            ),
+        ],
+    )
+    def test_sql_is_offered_only_with_sqlite_or_postgresql(
+        self, tmp_path, database, choices
+    ):
+        assert _event_store_choices(tmp_path, database) == choices
+
+    @pytest.mark.parametrize(
+        "database",
+        [
+            pytest.param("memory", id="memory database"),
+            pytest.param("mssql", id="mssql database"),
+            pytest.param("elasticsearch", id="elasticsearch database"),
+        ],
+    )
+    def test_sql_with_another_database_fails_validation(self, tmp_path, database):
+        result = runner.invoke(
+            app,
+            [
+                *("new", "shop", "-o", str(tmp_path), "--defaults", "--skip-setup"),
+                *("-d", f"database={database}", "-d", "event_store=sql"),
+            ],
+        )
+
+        assert result.exit_code != 0
+        assert str(result.exception) == (
+            "Invalid choice for 'event_store': 'sql' is not in ['memory', 'message-db']"
+        )
+        assert not (tmp_path / "shop").exists()
+
+    @pytest.mark.parametrize("database", SQL_EVENT_STORE_DATABASES)
+    def test_sql_shares_the_default_database(self, tmp_path, database):
+        project = _render(tmp_path, f"database={database}", "event_store=sql")
+        domain_toml = (project / "src" / "shop" / "domain.toml").read_text(
+            encoding="utf-8"
+        )
+
+        assert tomllib.loads(domain_toml)["event_store"] == {"provider": "sql"}
+
+    @pytest.mark.parametrize("database", SQL_EVENT_STORE_DATABASES)
+    def test_sql_adds_no_docker_service(self, tmp_path, database):
+        (tmp_path / "plain").mkdir()
+        (tmp_path / "sql").mkdir()
+        plain = _render(tmp_path / "plain", f"database={database}")
+        sql = _render(tmp_path / "sql", f"database={database}", "event_store=sql")
+
+        for name in (
+            "docker-compose.yml",
+            "docker-compose.override.yml",
+            "docker-compose.prod.yml",
+        ):
+            assert (sql / name).read_text(encoding="utf-8") == (plain / name).read_text(
+                encoding="utf-8"
+            ), f"{name} differs with event_store=sql"

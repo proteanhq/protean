@@ -40,9 +40,15 @@ database:
 
 event_store:
   type: str
-  choices:
+  # The SQL event store runs only on SQLite and PostgreSQL, so `sql` is listed
+  # only for those databases. Copier renders this string with the earlier
+  # answers and reads it as YAML.
+  choices: |
     Memory: memory
     MessageDB (PostgreSQL): message-db
+    {%- if database in ["sqlite", "postgresql"] %}
+    SQL (SQLite or PostgreSQL): sql
+    {%- endif %}
   default: memory
 
 broker:
