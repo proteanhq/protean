@@ -1,6 +1,6 @@
 # ADR-0044: The custom-field extension point is a public `Custom` factory
 
-**Status:** Accepted
+**Status:** Superseded by [ADR-0050](0050-annotation-states-the-type-field-states-the-rules.md)
 
 **Date:** September 2026
 

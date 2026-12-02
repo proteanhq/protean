@@ -2,6 +2,8 @@
 
 **Status:** Accepted
 
+> Superseded in part by [ADR-0050](0050-annotation-states-the-type-field-states-the-rules.md): the field examples, and `Text` as a domain declaration.
+
 **Date:** March 2026
 
 This is not a decision record. It is a meta-document that captures the principles governing
