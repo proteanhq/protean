@@ -76,6 +76,9 @@ registry maps it.
       meaning.
     - Each kind gets the same added fields as in the decorator form, a process
       manager's `id` included.
+    - A parametrized generic class, such as `Query[OrderSummary]`, registers in
+      no domain. Pydantic builds it in the caller's module, and only the class
+      that subclasses it is an element.
 
     The class in the registry is the class the author wrote, with its own bases.
     A domain expert reads one statement that names the kind and the options.
@@ -100,7 +103,9 @@ registry maps it.
 
     - A domain's folder is the folder of its domain file and every subfolder at
       any depth. A subfolder that holds its own `domain.toml`, `.domain.toml`
-      or `pyproject.toml` starts another domain's folder.
+      or `pyproject.toml` starts another domain's folder. A folder that the
+      traversal skips, such as a virtual environment, a hidden folder or
+      `__pycache__`, is outside the domain's folder.
     - `domain.init()` imports every module in the folder, and assigns each class
       it finds there to the domain.
     - Inside a domain's folder a class states no domain:
@@ -182,6 +187,7 @@ registry maps it.
     - `domain.close()` releases the domain's classes and its folder, and resets
       every value registration wrote on the classes, so another domain can
       register them.
+    - `init()` after `close()` holds the domain's classes and its folder again.
     - A value object outside every domain's folder with no `part_of` serves every
       domain whose elements name it in a field. Each such domain registers it
       at `init()`. Code can build it when no domain has registered it.
@@ -214,6 +220,10 @@ registry maps it.
       class that a consumer domain in the same code base maps.
     - A mapped class with a `part_of`, such as a foreign type string mapped onto
       one of the domain's own events, registers as usual.
+    - A domain that maps a class another live domain holds uses that domain's
+      type string. A different string raises at the mapping or at the holder's
+      `init()`, whichever runs second, and the error names both domains. With
+      two strings on one class, one domain's handlers would never run.
     - An event with no `part_of` and no mapping raises at `init()`, and the
       message names `part_of` and `register_external_event()`.
 
@@ -263,7 +273,9 @@ registry maps it.
     register that way. A class the framework builds on an element base for its
     own use, such as an adapter's model or a default repository, carries a
     private mark and registers in no domain. A marked class is exempt from the
-    end-of-`init()` check and from the "not registered in a domain" error.
+    end-of-`init()` check and from the "not registered in a domain" error. The
+    mark is the class's own and is not inherited, so a subclass of an adapter's
+    model registers as usual.
 
     The framework registers its own classes with options that authors may not
     use, such as `internal=True`, and the outbox options differ per database.
