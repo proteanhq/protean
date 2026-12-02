@@ -622,21 +622,21 @@
   "mssql/index_widths/JsonKey": {
     "model": {
       "error": "IncorrectUsageError",
-      "message": "Index 'over tags' on 'JsonKey' covers tags, which maps to a SQL Server max type. SQL Server cannot use a max type as an index key column. Give the field a max_length (e.g. Field(max_length=255)). An unbounded field may go in include= instead."
+      "message": "Index 'over tags' on 'JsonKey' covers tags, which maps to a SQL Server max type. SQL Server cannot use a max type as an index key column. Give the field a max_length (e.g. Field(max_length=255)), or narrow the column in its custom database model. An unbounded field may go in include= instead."
     },
     "rendered": {
       "error": "IncorrectUsageError",
-      "message": "Index 'over tags' on 'JsonKey' covers tags, which maps to a SQL Server max type. SQL Server cannot use a max type as an index key column. Give the field a max_length (e.g. Field(max_length=255)). An unbounded field may go in include= instead."
+      "message": "Index 'over tags' on 'JsonKey' covers tags, which maps to a SQL Server max type. SQL Server cannot use a max type as an index key column. Give the field a max_length (e.g. Field(max_length=255)), or narrow the column in its custom database model. An unbounded field may go in include= instead."
     }
   },
   "mssql/index_widths/PickledVOListKey": {
     "model": {
       "error": "IncorrectUsageError",
-      "message": "Index 'over measures' on 'PickledVOListKey' covers measures, which maps to a SQL Server max type. SQL Server cannot use a max type as an index key column. Give the field a max_length (e.g. Field(max_length=255)). An unbounded field may go in include= instead."
+      "message": "Index 'over measures' on 'PickledVOListKey' covers measures, which maps to a SQL Server max type. SQL Server cannot use a max type as an index key column. Give the field a max_length (e.g. Field(max_length=255)), or narrow the column in its custom database model. An unbounded field may go in include= instead."
     },
     "rendered": {
       "error": "IncorrectUsageError",
-      "message": "Index 'over measures' on 'PickledVOListKey' covers measures, which maps to a SQL Server max type. SQL Server cannot use a max type as an index key column. Give the field a max_length (e.g. Field(max_length=255)). An unbounded field may go in include= instead."
+      "message": "Index 'over measures' on 'PickledVOListKey' covers measures, which maps to a SQL Server max type. SQL Server cannot use a max type as an index key column. Give the field a max_length (e.g. Field(max_length=255)), or narrow the column in its custom database model. An unbounded field may go in include= instead."
     }
   },
   "mssql/index_widths/SizedKeys": {
@@ -658,21 +658,21 @@
   "mssql/index_widths/TextKey": {
     "model": {
       "error": "IncorrectUsageError",
-      "message": "Index 'over body' on 'TextKey' covers body, which maps to a SQL Server max type. SQL Server cannot use a max type as an index key column. Give the field a max_length (e.g. Field(max_length=255)). An unbounded field may go in include= instead."
+      "message": "Index 'over body' on 'TextKey' covers body, which maps to a SQL Server max type. SQL Server cannot use a max type as an index key column. Give the field a max_length (e.g. Field(max_length=255)), or narrow the column in its custom database model. An unbounded field may go in include= instead."
     },
     "rendered": {
       "error": "IncorrectUsageError",
-      "message": "Index 'over body' on 'TextKey' covers body, which maps to a SQL Server max type. SQL Server cannot use a max type as an index key column. Give the field a max_length (e.g. Field(max_length=255)). An unbounded field may go in include= instead."
+      "message": "Index 'over body' on 'TextKey' covers body, which maps to a SQL Server max type. SQL Server cannot use a max type as an index key column. Give the field a max_length (e.g. Field(max_length=255)), or narrow the column in its custom database model. An unbounded field may go in include= instead."
     }
   },
   "mssql/index_widths/VOListKey": {
     "model": {
       "error": "IncorrectUsageError",
-      "message": "Index 'over measures' on 'VOListKey' covers measures, which maps to a SQL Server max type. SQL Server cannot use a max type as an index key column. Give the field a max_length (e.g. Field(max_length=255)). An unbounded field may go in include= instead."
+      "message": "Index 'over measures' on 'VOListKey' covers measures, which maps to a SQL Server max type. SQL Server cannot use a max type as an index key column. Give the field a max_length (e.g. Field(max_length=255)), or narrow the column in its custom database model. An unbounded field may go in include= instead."
     },
     "rendered": {
       "error": "IncorrectUsageError",
-      "message": "Index 'over measures' on 'VOListKey' covers measures, which maps to a SQL Server max type. SQL Server cannot use a max type as an index key column. Give the field a max_length (e.g. Field(max_length=255)). An unbounded field may go in include= instead."
+      "message": "Index 'over measures' on 'VOListKey' covers measures, which maps to a SQL Server max type. SQL Server cannot use a max type as an index key column. Give the field a max_length (e.g. Field(max_length=255)), or narrow the column in its custom database model. An unbounded field may go in include= instead."
     }
   },
   "mssql/index_widths/WideKey": {
@@ -871,11 +871,11 @@
   "mssql/string_associations/Book": {
     "model": {
       "error": "IncorrectUsageError",
-      "message": "Index 'over shelf_id' on 'Book' covers shelf_id, which maps to a SQL Server max type. SQL Server cannot use a max type as an index key column. shelf_id holds the referenced aggregate's string identity. Use a 'uuid' or 'integer' identity_type, or declare the column in a custom database model. An unbounded field may go in include= instead."
+      "message": "Index 'over shelf_id' on 'Book' covers shelf_id, which maps to a SQL Server max type. SQL Server cannot use a max type as an index key column. shelf_id holds the referenced aggregate's string identity. Use a 'uuid' identity_type, or declare the column in a custom database model. An unbounded field may go in include= instead."
     },
     "rendered": {
       "error": "IncorrectUsageError",
-      "message": "Index 'over shelf_id' on 'Book' covers shelf_id, which maps to a SQL Server max type. SQL Server cannot use a max type as an index key column. shelf_id holds the referenced aggregate's string identity. Use a 'uuid' or 'integer' identity_type, or declare the column in a custom database model. An unbounded field may go in include= instead."
+      "message": "Index 'over shelf_id' on 'Book' covers shelf_id, which maps to a SQL Server max type. SQL Server cannot use a max type as an index key column. shelf_id holds the referenced aggregate's string identity. Use a 'uuid' identity_type, or declare the column in a custom database model. An unbounded field may go in include= instead."
     }
   },
   "mssql/string_associations/Label": {
