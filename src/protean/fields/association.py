@@ -733,11 +733,18 @@ def _identity_or_none(entity: Any) -> Any:
 def _link_has_one_child(field: HasOne, instance: Any, value: Any) -> None:
     id_value = getattr(instance, _id_field_name(instance))
     linked_attribute = field._linked_attribute(instance.__class__)
-    if hasattr(value, linked_attribute):
+    # Each write marks the child changed, so a write of an equal value would make the
+    # save store an unchanged child again.
+    if (
+        hasattr(value, linked_attribute)
+        and getattr(value, linked_attribute) != id_value
+    ):
         setattr(value, linked_attribute, id_value)  # Replaces any link on purpose.
 
     # The link from the child to the parent object is temporary.
-    setattr(value, field._linked_reference(type(instance)), instance)
+    linked_reference = field._linked_reference(type(instance))
+    if value.__dict__.get(linked_reference) is not instance:
+        setattr(value, linked_reference, instance)
 
 
 def _record_has_one_change(

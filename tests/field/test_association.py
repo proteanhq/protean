@@ -82,6 +82,42 @@ class TestHasOneSetEdgeCases:
         cache = blog._temp_cache.get("meta")
         assert cache is None or cache.change is None
 
+    def test_has_one_set_same_stored_unchanged_entity_no_change(self, test_domain):
+        """Assigning a stored, unchanged child back to its field records no change."""
+        test_domain.register(Blog)
+        test_domain.register(BlogMeta, part_of=Blog)
+        test_domain.register(BlogPost, part_of=Blog)
+        test_domain.init(traverse=False)
+
+        meta = BlogMeta(description="About blog")
+        blog = Blog(title="My Blog", meta=meta)
+        meta.state_.mark_saved()
+        blog._temp_cache["meta"].change = None
+
+        blog.meta = meta
+
+        assert meta.state_.is_changed is False
+        assert blog._temp_cache["meta"].change is None
+        assert blog._temp_cache["meta"].old_value is None
+
+    def test_has_one_set_stored_entity_of_another_parent_relinks_it(self, test_domain):
+        """A stored child moved to another parent takes the new link and is changed."""
+        test_domain.register(Blog)
+        test_domain.register(BlogMeta, part_of=Blog)
+        test_domain.register(BlogPost, part_of=Blog)
+        test_domain.init(traverse=False)
+
+        meta = BlogMeta(description="About blog")
+        Blog(title="First Blog", meta=meta)
+        meta.state_.mark_saved()
+
+        second = Blog(title="Second Blog")
+        second.meta = meta
+
+        assert meta.blog_id == second.id
+        assert meta.blog is second
+        assert meta.state_.is_changed is True
+
     def test_has_one_set_updated_entity(self, test_domain):
         """Assigning same entity with changed state -> UPDATED."""
         test_domain.register(Blog)
@@ -278,9 +314,8 @@ class TestHasOneSetContract:
         blog.meta = BlogMeta(description="Unsaved")
         blog.meta = stored
 
-        # Linking the stored child marks it changed, so the save writes it again.
         cache = blog._temp_cache["meta"]
-        assert cache.change == "UPDATED"
+        assert cache.change is None
         assert cache.old_value is None
         assert blog.meta is stored
 
