@@ -96,8 +96,8 @@ def move_event_store(source: Domain, target: Domain) -> int:
 
     Run it with every process that writes to ``source`` stopped.
     """
-    # The writes run in the target's context, so the target's clock stamps
-    # each row.
+    # The writes run in the target's context, so a memory or sql target
+    # stamps each row with the target's clock.
     with target.domain_context():
         positions = read_positions(source)
         copy_messages(source, target)
