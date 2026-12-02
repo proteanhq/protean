@@ -185,8 +185,11 @@ A value object can also name a nested value object by a string, such as
 its registered value objects at `domain.init()`. The nested class can then come
 later in the module or live in another module. A string annotation such as
 `location: "GeoLocation | None" = None` resolves the same way.
-`domain.init()` raises `ConfigurationError` when the name matches no
-registered value object, or matches more than one.
+When no registered value object holds the name, Python's usual lookup
+applies: the module that defines the value object can supply it. A name that
+two registered value objects share counts as missing from the registry.
+`domain.init()` raises `ConfigurationError` when neither the registry nor the
+module holds the name.
 
 When a value object is embedded in an aggregate, its fields are flattened
 one level for persistence. Each column name joins the aggregate's field name

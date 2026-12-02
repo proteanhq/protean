@@ -101,7 +101,9 @@ class ElementResolver:
         A name that stays unresolved is recorded in
         ``_pending_class_resolutions`` for each field that holds it, and
         ``DomainValidator`` reports it. A name shared by two registered value
-        objects is ambiguous and stays unresolved.
+        objects stays out of the namespace. Pydantic still searches the
+        defining module, so such a name stays unresolved only when that module
+        does not define it either.
         """
         classes: list[type[BaseValueObject]] = [
             record.cls for record in self._domain.registry.value_objects.values()
