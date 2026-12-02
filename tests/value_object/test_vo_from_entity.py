@@ -10,6 +10,7 @@ from protean.core.aggregate import BaseAggregate
 from protean.core.command import BaseCommand
 from protean.core.entity import BaseEntity
 from protean.core.value_object import BaseValueObject
+from protean.exceptions import IncorrectUsageError
 from protean.fields import (
     DateTime,
     Float,
@@ -282,6 +283,75 @@ class TestValueObjectFromEntityField:
         cmd_b = CmdB(items=data)
 
         assert cmd_a.items[0].to_dict() == cmd_b.items[0].to_dict()
+
+
+# ---------------------------------------------------------------------------
+# Tests for association targets still named by a string
+# ---------------------------------------------------------------------------
+class TestUnresolvedAssociationTarget:
+    """Projection refuses an association whose target is still a name string."""
+
+    def test_has_one_with_string_target_raises(self):
+        class Notebook(BaseAggregate):
+            title: String()
+            note = HasOne("Note")
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            value_object_from_entity(Notebook)
+
+        message = str(exc.value)
+        assert "Notebook.note" in message
+        assert "'Note'" in message
+
+    def test_has_many_with_string_target_raises(self):
+        class Article(BaseAggregate):
+            title: String()
+            tags = HasMany("Tag")
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            value_object_from_entity(Article)
+
+        message = str(exc.value)
+        assert "Article.tags" in message
+        assert "'Tag'" in message
+
+    def test_value_object_from_entity_field_with_string_target_raises(self):
+        class Journal(BaseAggregate):
+            title: String()
+            entry = HasOne("Entry")
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            ValueObjectFromEntity(Journal)
+
+        message = str(exc.value)
+        assert "Journal.entry" in message
+        assert "'Entry'" in message
+
+    def test_string_targets_project_after_domain_init(self, test_domain):
+        class Ledger(BaseAggregate):
+            title: String()
+            memo = HasOne("Memo")
+            lines = HasMany("LedgerLine")
+
+        class Memo(BaseEntity):
+            text: String()
+
+        class LedgerLine(BaseEntity):
+            amount: Float()
+
+        test_domain.register(Ledger)
+        test_domain.register(Memo, part_of=Ledger)
+        test_domain.register(LedgerLine, part_of=Ledger)
+        test_domain.init(traverse=False)
+
+        VO = value_object_from_entity(Ledger)
+        vo = VO(title="Q1", memo={"text": "checked"}, lines=[{"amount": 5.0}])
+
+        assert isinstance(vo.memo, BaseValueObject)
+        assert vo.memo.text == "checked"
+        assert len(vo.lines) == 1
+        assert isinstance(vo.lines[0], BaseValueObject)
+        assert vo.lines[0].amount == 5.0
 
 
 # ---------------------------------------------------------------------------

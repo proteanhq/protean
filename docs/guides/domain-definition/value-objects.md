@@ -459,6 +459,7 @@ of those entities.
 | `IncorrectUsageError` | Trying to modify a value object attribute after creation (value objects are immutable). Use `replace()` instead. |
 | `IncorrectUsageError` | Passing an unknown field name to `replace()`. |
 | `IncorrectUsageError` | Defining a field with `unique=True` or `identifier=True`, value objects have no concept of identity. |
+| `IncorrectUsageError` | Projecting an entity with `value_object_from_entity()` or `ValueObjectFromEntity` while a `HasOne` or `HasMany` target is still a string. Pass the target class itself, or project after `domain.init()`. |
 
 ---
 
