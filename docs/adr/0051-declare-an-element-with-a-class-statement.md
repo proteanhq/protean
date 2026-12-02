@@ -106,8 +106,10 @@ registry maps it.
     - Inside a domain's folder a class states no domain:
       `class Order(Aggregate):`. The docs, the scaffolds and `protean upgrade`
       write this form.
-    - A class in the folder that is created after `init()` registers in the
-      domain when its class statement runs.
+    - `init()` creates every class declared at module level in the folder. A
+      class statement that runs in the folder after `init()`, as one inside a
+      function does, raises. The message says that the domain has initialised
+      and that element classes are declared at module level.
     - A `domain=` that names another domain, a `part_of` class in another
       domain, or a concrete parent class in another domain raises.
     - `init()` raises for a class in its folder that another domain holds, and
@@ -134,6 +136,9 @@ registry maps it.
     - `domain.register(cls)` registers a class that has no domain yet, before or
       after `init()`. It takes no options, because the class statement holds
       them, and it raises for a class that has a domain.
+    - A class registered after `init()` waits for the next `init()`. Building
+      it or dispatching to it before then raises, and the message names
+      `init()`.
     - A domain started with `init(traverse=False)` or with no folder claims no
       folder and no class. Its classes use `domain=`, a `part_of` class or
       `register(cls)`.
@@ -277,9 +282,9 @@ registry maps it.
       statement like every other element.
     - The same command rewrites the field forms that ADR-0050 removes.
     - `protean upgrade --check` replaces `protean upgrade-check`. It runs the
-      source checks first, and when the domain loads, the readiness checks and
-      options of `upgrade-check`. Code with an old decorator loads only after
-      the rewrite, so the source checks come first.
+      old-form checks first, and when `--domain` is given, the readiness checks
+      and options of `upgrade-check`. Code with an old decorator loads only
+      after the rewrite, so the old-form checks come first.
 
     This departs from the warn-first rule of ADR-0004. Before this decision, no
     code base ran Protean in production. An old form that still runs keeps
@@ -301,6 +306,9 @@ registry maps it.
       (decision 9).
     - A value object outside every domain's folder with no `part_of` serves
       every domain that uses it in a field (decision 7).
+    - An abstract base outside every domain's folder with no `domain=` serves
+      every domain that subclasses it, as a mixin does. No domain holds an
+      abstract class, so it carries no domain's values.
     - A class in a domain's folder whose `domain=`, `part_of` class or concrete
       parent class is in another domain raises (decision 3).
     - A concrete class of any other kind outside every domain's folder raises at
