@@ -376,16 +376,21 @@ class Order(Aggregate):
   function reads the domain clock and converts it in a named zone. For
   `on="save"` it names a `datetime` field, from which a reader derives the
   date in the zone it needs.
-- Protean fills both roles from the domain clock when the object is
-  constructed and the caller gives no value. A caller may pass either value, in
-  the constructor and by assignment. `on="save"` is refreshed just before each
+- Outside an event-sourced aggregate, Protean fills both roles from the domain
+  clock when the object is constructed and the caller gives no value. The
+  caller may pass either value, in the constructor and by assignment. `on="save"` is refreshed just before each
   save. A load keeps both as stored. `timestamp(on="save", frozen=True)` raises
   at class creation, because a frozen field never changes after construction.
-- On an event-sourced aggregate and its child entities the save is the write of
-  its new events. A time field that no `@apply` method sets takes the first
-  event's recorded time (`on="create"`) or the last event's (`on="save"`) on a
-  rebuild. An `@apply` method may set either from its event, and that value is
-  kept.
+- On an event-sourced aggregate and its child entities, Protean sets both roles
+  from the events and never from the clock, on the live write and on a rebuild
+  alike. Each applied event sets `on="save"` to the event's `headers.time`.
+  `on="create"` takes the `headers.time` of the event that creates the object:
+  the first event for the aggregate, and for a child the event whose `@apply`
+  method adds it. An `@apply` method may set either from its event, and
+  Protean keeps that value. A time value passed to the constructor, or
+  assigned outside an `@apply` method, raises with a message that names
+  `@apply`. Before the first event, a time field holds no value, and reading
+  it raises.
 - `on="create"` is legal on every element kind. `on="save"` raises at class
   creation on a value object, a command, an event and a query, which are never
   saved again after construction, and the message names `on="create"`. On a
@@ -395,8 +400,8 @@ class Order(Aggregate):
 - A business time beyond these two roles, such as a delivery date, is a plain
   `datetime` field.
 
-A time filled at construction exists before the first save, so an invariant and
-an event can read it.
+Outside an event-sourced aggregate, a time filled at construction exists
+before the first save, so an invariant and an event can read it.
 
 ### 8. A value object or an entity named in the annotation is embedded or associated
 
@@ -557,8 +562,8 @@ Order.from_dict(stored, rebuild=True)     # rebuild mode
   entities included. It serves a request body, a message, a test, an import
   and a load. In rebuild mode it is the inverse of `to_dict()`.
 - Create mode, the default, behaves as the constructor does. It refuses an
-  `init=False` key and a `@computed` key, and fills `auto` and time fields when
-  they are absent.
+  `init=False` key and a `@computed` key. It fills `auto` fields when they are
+  absent, and time fields too outside an event-sourced aggregate.
 - Rebuild mode (`rebuild=True`) takes every stored value: `init=False` fields,
   both time fields as stored, the identifier with no `auto` call, and a
   `@computed` key, which it accepts and ignores. A load by the repository uses
@@ -768,8 +773,9 @@ under a new IR schema version.
   domain init, with a message that names the form to write.
 - The domain declaration holds no storage choice, and every adapter reads the
   same declaration.
-- An identifier and both time roles exist at construction, so every event
-  carries them.
+- An identifier exists at construction, so every event carries it.
+- On an event-sourced aggregate, the live object and the rebuilt object hold
+  the same times, because both take them from the events.
 - Every path that builds an object runs every check, so no object is built
   invalid.
 - The IR derives each kind from the declaration and records the target of each
@@ -822,7 +828,11 @@ under a new IR schema version.
   the parent object as unknown.
 - pyright types a `converter` keyword by the converter's input type.
 - `timestamp(on="create", init=False)` reads as a default to both checkers, so
-  they accept a caller's value, which raises `TypeError` when run.
+  they accept a caller's value, which raises `TypeError` when run. The same
+  holds for a time value passed to an event-sourced aggregate's constructor.
+- On an event-sourced aggregate, a time field holds no value between
+  construction and the first event, so an invariant that reads it at
+  construction raises.
 - `mypy --strict` asks for an annotation on a database model's rename column.
 - `protean ir diff` judges every edit to an invariant or a validator as
   breaking, an edit that loosens it included.
