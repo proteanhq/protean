@@ -23,7 +23,6 @@ def setup_db():
         name="SQLAlchemy SQLite Repository DB Setup", root_path=__file__
     )
     with domain.domain_context():
-        # Create all associated tables
         from .elements import Alien, ComplexUser, Person, User
 
         domain.register(Person)
@@ -42,7 +41,6 @@ def setup_db():
 
         yield
 
-        # Drop all tables and dispose the engine to release connections
         default_provider = provider_adapter(domain, "default")
         default_provider._metadata.drop_all(default_provider._engine)
         default_provider.close()

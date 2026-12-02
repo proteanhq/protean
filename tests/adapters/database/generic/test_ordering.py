@@ -1,8 +1,3 @@
-"""Generic ordering tests that run against all database providers.
-
-Covers ORDER BY support for query results.
-"""
-
 from datetime import datetime
 
 import pytest
@@ -36,7 +31,6 @@ class TestDAOOrderingFunctionality:
             first_name="Baby", last_name="Roe", age=2
         )
 
-        # Order the results by age
         people = test_domain.repository_for(Person)._dao.query.order_by("age")
         assert people is not None
         assert people.first.age == 2
@@ -53,7 +47,6 @@ class TestDAOOrderingFunctionality:
             id="4", first_name="Bart", age=6, last_name="Carrie"
         )
 
-        # Order the results by age descending
         people = (
             test_domain.repository_for(Person)
             ._dao.query.filter(last_name="John")

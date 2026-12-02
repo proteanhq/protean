@@ -11,7 +11,6 @@ from tests.shared import REDIS_URI
 @pytest.mark.redis
 class TestRedisConnectionAndConfiguration:
     def test_that_redis_is_the_configured_broker(self, test_domain):
-        """Test Redis-specific broker configuration and instance type"""
         assert "default" in test_domain.brokers
         broker = test_domain.brokers["default"]
 
@@ -22,16 +21,13 @@ class TestRedisConnectionAndConfiguration:
         assert isinstance(broker._adapter.redis_instance, redis.Redis)
 
     def test_broker_capabilities_simple_queuing(self, broker):
-        """Test that broker reports simple queuing capabilities"""
         from protean.port.broker import BrokerCapabilities
 
         assert broker.capabilities == BrokerCapabilities.SIMPLE_QUEUING
 
     def test_redis_specific_health_configuration(self, broker):
-        """Test Redis-specific health configuration"""
         stats = broker.health()
 
-        # Configuration should be under details
         assert "details" in stats
         details = stats["details"]
         assert "configuration" in details
@@ -43,14 +39,11 @@ class TestRedisConnectionAndConfiguration:
         assert config["simple_queuing_only"] is True
 
     def test_redis_specific_health_redis_info(self, broker):
-        """Test that the health envelope includes Redis-specific information"""
         stats = broker.health()
 
-        # Redis info should be under details
         assert "details" in stats
         details = stats["details"]
 
-        # Should include Redis-specific keys
         assert "used_memory" in details
         assert "used_memory_human" in details
         assert "keyspace_hits" in details
@@ -64,44 +57,36 @@ class TestRedisConnectionAndConfiguration:
 @pytest.mark.redis
 class TestRedisSpecificBehavior:
     def test_redis_message_uuid_format(self, broker):
-        """Test that Redis broker generates UUID format identifiers"""
         stream = "test_stream"
         message = {"key": "value"}
 
         identifier = broker.publish(stream, message)
 
-        # Should be a UUID string (36 characters with 4 hyphens)
         assert isinstance(identifier, str)
         assert len(identifier) == 36
         assert identifier.count("-") == 4
 
     def test_ack_not_supported_returns_false(self, broker):
-        """Test that ACK operations return False for simple queuing broker"""
         stream = "test_stream"
         consumer_group = "test_consumer_group"
         message = {"data": "test"}
 
-        # Publish and get message
         identifier = broker.publish(stream, message)
         retrieved_message = broker.get_next(stream, consumer_group)
         assert retrieved_message is not None
 
-        # ACK should not be supported
         ack_result = broker.ack(stream, identifier, consumer_group)
         assert ack_result is False
 
     def test_nack_not_supported_returns_false(self, broker):
-        """Test that NACK operations return False for simple queuing broker"""
         stream = "test_stream"
         consumer_group = "test_consumer_group"
         message = {"data": "test"}
 
-        # Publish and get message
         identifier = broker.publish(stream, message)
         retrieved_message = broker.get_next(stream, consumer_group)
         assert retrieved_message is not None
 
-        # NACK should not be supported
         nack_result = broker.nack(stream, identifier, consumer_group)
         assert nack_result is False
 
@@ -109,19 +94,15 @@ class TestRedisSpecificBehavior:
 @pytest.mark.redis
 class TestRedisHealthAndStats:
     def test_message_count_calculation_uses_redis_llen(self, broker):
-        """Test that message count calculation uses Redis LLEN"""
-        # Create consumer groups to track the streams
         broker.get_next("test_stream", "test_group")
         broker.get_next("another_stream", "another_group")
 
-        # Publish some messages
         broker.publish("test_stream", {"message": "test1"})
         broker.publish("test_stream", {"message": "test2"})
         broker.publish("another_stream", {"message": "test3"})
 
         stats = broker.health()
 
-        # Check that message counts are available under details
         assert "details" in stats
         details = stats["details"]
         assert "message_counts" in details
@@ -131,8 +112,6 @@ class TestRedisHealthAndStats:
         assert message_counts["total_messages"] == 3
 
     def test_health_hit_rate_calculation_with_hits_and_misses(self, broker):
-        """Test hit rate calculation when there are hits and misses"""
-        # Mock Redis info to return specific hit/miss values
         mock_redis_info = {
             "connected_clients": 1,
             "used_memory": 1024,
@@ -148,18 +127,14 @@ class TestRedisHealthAndStats:
         ):
             stats = broker.health()
 
-            # Check that hit rate is calculated correctly
             assert "details" in stats
             details = stats["details"]
             assert "hit_rate" in details
 
-            # Hit rate should be hits / (hits + misses) = 100 / (100 + 50) = 0.6667
             expected_hit_rate = 100 / (100 + 50)
             assert abs(details["hit_rate"] - expected_hit_rate) < 0.0001
 
     def test_health_hit_rate_calculation_with_no_hits_or_misses(self, broker):
-        """Test hit rate calculation when there are no hits or misses"""
-        # Mock Redis info to return zero hits and misses
         mock_redis_info = {
             "connected_clients": 1,
             "used_memory": 1024,
@@ -175,22 +150,19 @@ class TestRedisHealthAndStats:
         ):
             stats = broker.health()
 
-            # Check that hit rate is set to 0.0
             assert "details" in stats
             details = stats["details"]
             assert "hit_rate" in details
             assert details["hit_rate"] == 0.0
 
     def test_health_detects_loading_state(self, broker):
-        """Test that health detects when Redis is loading data from disk"""
-        # Mock Redis info to indicate loading state
         mock_redis_info = {
             "connected_clients": 1,
             "used_memory": 1024,
             "used_memory_human": "1K",
             "keyspace_hits": 10,
             "keyspace_misses": 5,
-            "loading": 1,  # Redis is loading data from disk
+            "loading": 1,
             "rejected_connections": 0,
         }
 
@@ -199,7 +171,6 @@ class TestRedisHealthAndStats:
         ):
             stats = broker.health()
 
-            # Check that loading state is detected
             assert "details" in stats
             details = stats["details"]
             assert details["healthy"] is False
@@ -207,8 +178,6 @@ class TestRedisHealthAndStats:
             assert "Redis is loading data from disk" in details["warning"]
 
     def test_health_detects_rejected_connections(self, broker):
-        """Test that health detects when Redis has rejected connections"""
-        # Mock Redis info to indicate rejected connections
         mock_redis_info = {
             "connected_clients": 1,
             "used_memory": 1024,
@@ -216,7 +185,7 @@ class TestRedisHealthAndStats:
             "keyspace_hits": 10,
             "keyspace_misses": 5,
             "loading": 0,
-            "rejected_connections": 5,  # Redis has rejected connections
+            "rejected_connections": 5,
         }
 
         with patch.object(
@@ -224,7 +193,6 @@ class TestRedisHealthAndStats:
         ):
             stats = broker.health()
 
-            # Check that rejected connections are detected
             assert "details" in stats
             details = stats["details"]
             assert details["healthy"] is False
@@ -232,20 +200,14 @@ class TestRedisHealthAndStats:
             assert "Redis has rejected connections" in details["warning"]
 
     def test_health_exception_handling(self, broker, caplog):
-        """Test that the adapter's health method handles exceptions properly"""
-        # Mock Redis instance to raise exception when calling info()
         with patch.object(broker._adapter.redis_instance, "info") as mock_info:
             mock_info.side_effect = redis.ConnectionError("Connection failed")
 
-            # Clear any existing logs
             caplog.clear()
 
-            # Set log level to capture error messages
             with caplog.at_level(logging.ERROR):
-                # Call health, which should handle the exception
                 stats = broker.health()
 
-                # Should return error stats structure
                 assert "details" in stats
                 details = stats["details"]
                 assert details["healthy"] is False
@@ -264,7 +226,6 @@ class TestRedisHealthAndStats:
                 )
                 assert details["configuration"]["simple_queuing_only"] is True
 
-                # Should log error message
                 assert len(caplog.records) == 1
                 assert caplog.records[0].levelname == "ERROR"
                 assert (
@@ -295,27 +256,20 @@ class TestRedisDataReset:
             other_db.close()
 
     def test_clear_exception_handling(self, broker, caplog):
-        """Test that clear handles exceptions properly"""
-        # Create some consumer groups to verify they get cleared even with exceptions
         broker.get_next("test_stream", "test_group")
 
-        # Mock Redis instance to raise exception when calling flushdb()
         with patch.object(broker._adapter.redis_instance, "flushdb") as mock_flushdb:
             mock_flushdb.side_effect = redis.ConnectionError("Connection failed")
 
-            # Clear any existing logs
             caplog.clear()
 
-            # Set log level to capture error messages
             with caplog.at_level(logging.ERROR):
-                # Call clear, which should handle the exception
                 broker.clear()
 
                 # Consumer groups should NOT be cleared if Redis flushdb fails,
                 # because the adapter clears them in the try block after flushdb()
                 assert len(broker._adapter._consumer_groups) == 1
 
-                # Should log error message
                 assert len(caplog.records) == 1
                 assert caplog.records[0].levelname == "ERROR"
                 assert (
@@ -325,81 +279,57 @@ class TestRedisDataReset:
 
 @pytest.mark.redis
 class TestRedisErrorHandling:
-    """Test Redis-specific error handling behavior"""
-
     def test_redis_response_error_handling(self, broker):
-        """Test that Redis ResponseError is properly raised"""
-        # Mock Redis instance to raise ResponseError
         with patch.object(broker._adapter.redis_instance, "lindex") as mock_lindex:
             mock_lindex.side_effect = redis.ResponseError("Invalid operation")
 
-            # The broker should let the Redis exception bubble up
             with pytest.raises(redis.ResponseError, match="Invalid operation"):
                 broker.get_next("test_stream", "test_group")
 
     def test_redis_timeout_error_handling(self, broker):
-        """Test that Redis TimeoutError is properly raised"""
-        # Mock Redis instance to raise TimeoutError
         with patch.object(broker._adapter.redis_instance, "lindex") as mock_lindex:
             mock_lindex.side_effect = redis.TimeoutError("Operation timed out")
 
-            # The broker should let the Redis exception bubble up
             with pytest.raises(redis.TimeoutError, match="Operation timed out"):
                 broker.get_next("test_stream", "test_group")
 
     def test_ping_exception_handling(self, broker, caplog):
-        """Test that the adapter's ping handles exceptions properly"""
-        # Mock Redis instance to raise exception on ping
         with patch.object(broker._adapter.redis_instance, "ping") as mock_ping:
             mock_ping.side_effect = redis.ConnectionError("Connection failed")
 
-            # Clear any existing logs
             caplog.clear()
 
-            # Set log level to capture debug messages
             with caplog.at_level(logging.DEBUG):
-                # Call ping which should handle the exception
                 result = broker._adapter.ping()
 
-                # Should return False when exception occurs
                 assert result is False
 
-                # Should log debug message about the failure
                 assert len(caplog.records) == 1
                 assert caplog.records[0].levelname == "DEBUG"
                 assert "Redis PubSub ping failed" in caplog.records[0].message
                 assert "Connection failed" in caplog.records[0].message
 
     def test_calculate_message_counts_exception_handling(self, broker, caplog):
-        """Test that _calculate_message_counts method handles exceptions properly"""
-        # Create consumer groups and streams to track
         broker.get_next("test_stream", "test_group")
         broker.get_next("another_stream", "another_group")
         broker._adapter.redis_instance.rpush("test_stream", "m1")
 
-        # Mock Redis llen to raise exception
         with patch.object(broker._adapter.redis_instance, "llen") as mock_llen:
             mock_llen.side_effect = redis.ConnectionError("Connection failed")
 
-            # Clear any existing logs
             caplog.clear()
 
-            # Set log level to capture debug messages
             with caplog.at_level(logging.DEBUG):
-                # Call _calculate_message_counts which should handle the exception
                 result = broker._adapter._calculate_message_counts()
 
-                # Should return default counts when exception occurs
                 assert result == {"total_messages": 0}
 
-                # Should log debug message about the failure
                 assert len(caplog.records) == 1
                 assert caplog.records[0].levelname == "DEBUG"
                 assert "Error calculating message counts" in caplog.records[0].message
                 assert "Connection failed" in caplog.records[0].message
 
     def test_ping_lets_other_errors_through(self, broker):
-        """An error that is neither a Redis nor a socket error reaches the caller"""
         with patch.object(broker._adapter.redis_instance, "ping") as mock_ping:
             mock_ping.side_effect = RuntimeError("bug in ping")
 
@@ -407,7 +337,6 @@ class TestRedisErrorHandling:
                 broker._adapter.ping()
 
     def test_calculate_message_counts_lets_other_errors_through(self, broker):
-        """An error that is not a Redis error reaches the caller"""
         broker.get_next("test_stream", "test_group")
         broker._adapter.redis_instance.rpush("test_stream", "m1")
 
@@ -418,7 +347,7 @@ class TestRedisErrorHandling:
                 broker._adapter._calculate_message_counts()
 
     def test_reconnect_logs_a_bad_reconnect_uri(self, broker, caplog):
-        """A failed ping triggers a reconnect; a bad URI is logged, not raised"""
+        """A failed ping starts the reconnect."""
         with (
             patch.object(broker._adapter.redis_instance, "ping") as mock_ping,
             patch("redis.Redis.from_url", side_effect=ValueError("bad URI scheme")),
@@ -453,7 +382,7 @@ class TestRedisErrorHandling:
             assert broker._adapter.reconnect() is True
 
     def test_reconnect_lets_other_reconnect_errors_through(self, broker):
-        """from_url() raises only ValueError for a bad URI; other errors reach the caller"""
+        """Reconnect catches only the ValueError `from_url()` raises for a bad URI."""
         with (
             patch.object(
                 broker._adapter.redis_instance,
@@ -469,7 +398,6 @@ class TestRedisErrorHandling:
                 broker._adapter.reconnect()
 
     def test_reconnect_lets_other_errors_through(self, broker):
-        """A ping error that is neither a Redis nor a socket error reaches the caller"""
         with patch.object(broker._adapter.redis_instance, "ping") as mock_ping:
             mock_ping.side_effect = RuntimeError("bug in ping")
 
@@ -479,7 +407,6 @@ class TestRedisErrorHandling:
     def test_calculate_message_counts_skips_keys_that_are_not_lists(
         self, broker, caplog
     ):
-        """A missing key or a key of another type is not counted"""
         broker.get_next("test_stream", "test_group")
         broker.get_next("another_stream", "another_group")
         broker.get_next("missing_stream", "missing_group")
@@ -497,28 +424,22 @@ class TestRedisErrorHandling:
 @pytest.mark.redis
 class TestRedisConsumerGroupInfo:
     def test_consumer_groups_aggregates_groups_across_streams(self, broker):
-        """Test that _consumer_groups aggregates consumer groups across multiple streams"""
-        # Create same consumer group name across different streams
         broker.get_next("stream1", "shared_group")
         broker.get_next("stream2", "shared_group")
         broker.get_next("stream1", "unique_group")
 
-        # The groups are keyed by group name, summed over streams
         consumer_groups = broker._consumer_groups()
 
-        # Should have both groups, once each
         assert sorted(consumer_groups) == ["shared_group", "unique_group"]
 
-        # Shared group should be aggregated (not duplicated)
         shared_group_info = consumer_groups["shared_group"]
         assert "consumers" in shared_group_info
         assert "created_at" in shared_group_info
         assert "consumer_count" in shared_group_info
         assert isinstance(shared_group_info["consumers"], list)
         assert isinstance(shared_group_info["created_at"], float)
-        assert shared_group_info["consumer_count"] == 0  # No active consumers
+        assert shared_group_info["consumer_count"] == 0
 
-        # Unique group should also be present
         unique_group_info = consumer_groups["unique_group"]
         assert "consumers" in unique_group_info
         assert "created_at" in unique_group_info

@@ -48,7 +48,6 @@ class _FakeRedisClient:
 
 
 def _broker(client):
-    """Build a RedisBroker bypassing __init__ (no live connection needed)."""
     broker = object.__new__(RedisBroker)
     broker.redis_instance = client
     broker._created_groups_set = set()
@@ -85,7 +84,7 @@ class TestPendingRead:
         assert kwargs["count"] == 7
 
     def test_pending_entries_are_returned_without_new_read(self):
-        # The reply lists the backfill stream first; the result keeps the
+        # The reply lists the backfill stream first, and the result keeps the
         # requested order.
         pending = [
             [b"orders:backfill", [_entry("2-0", 2)]],

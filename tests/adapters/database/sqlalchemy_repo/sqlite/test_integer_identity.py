@@ -1,6 +1,7 @@
-"""An integer identity on SQLite: the column mapping, and the refusal of an
-identity the column cannot hold, such as the 128-bit integer the ``uuid``
-strategy makes."""
+"""An integer identity on SQLite gets an integer column and refuses a value too large for it.
+
+The ``uuid`` strategy makes such a value: a 128-bit integer.
+"""
 
 import itertools
 from typing import Annotated
@@ -41,7 +42,6 @@ def sqlite_domain(identity_function=None, **config) -> Domain:
 
 
 def round_trip(domain, aggregate_cls, **values):
-    """Save a new aggregate and load it back by its id."""
     with domain.domain_context():
         repo = domain.repository_for(aggregate_cls)
         provider = provider_adapter(domain, "default")
@@ -139,7 +139,7 @@ class TestIntegerIdentityUnderUuidStrategyIsRefused:
         _assert_refused(exc, "Ticket")
 
     def test_the_integer_type_from_the_field_is_refused(self):
-        domain = sqlite_domain()  # string identity, uuid strategy
+        domain = sqlite_domain()  # A string identity with the uuid strategy.
 
         @domain.aggregate
         class Ticket(BaseAggregate):
@@ -191,7 +191,7 @@ class TestIntegerIdentityUnderUuidStrategyIsRefused:
         class InMemory(BaseAggregate):
             title: String(max_length=50)
 
-        domain.init(traverse=False)  # memory holds a 128-bit integer
+        domain.init(traverse=False)  # The memory adapter holds a 128-bit integer.
 
         @domain.aggregate(database="sqlite")
         class OnSqlite(BaseAggregate):

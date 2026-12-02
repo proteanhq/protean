@@ -1,11 +1,3 @@
-"""Tests for ``DAO.session_scope``: the one place a standalone operation's
-session is opened, committed or rolled back, and closed.
-
-The adapter DAO reads and writes in the session it is given and never commits.
-The service picks the session: the Unit of Work's inside one, else a new one
-from the provider that it ends itself.
-"""
-
 import pytest
 
 from protean import UnitOfWork
@@ -26,9 +18,6 @@ def register_elements(test_domain):
 
 
 class RecordingSession(MemorySession):
-    """A memory session that records when it is committed, rolled back or
-    closed."""
-
     def __init__(self, provider, events, fail_commit=False):
         super().__init__(provider, new_connection=True)
         self.events = events
@@ -50,9 +39,6 @@ class RecordingSession(MemorySession):
 
 
 class RecordingProvider:
-    """Delegates to the real memory provider, and hands out recording
-    sessions."""
-
     def __init__(self, provider, fail_commit=False):
         self._provider = provider
         self.events: list[str] = []

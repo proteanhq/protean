@@ -1,5 +1,3 @@
-"""Test `atomic_change` context manager"""
-
 import pytest
 
 from protean.core.aggregate import BaseAggregate, atomic_change

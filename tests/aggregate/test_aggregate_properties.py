@@ -34,8 +34,6 @@ class TestProperties:
 
 
 class TestIdentity:
-    """Grouping of Identity related test cases"""
-
     def test_for_id_field_presence(self):
         assert hasattr(Role, _ID_FIELD_NAME)
         assert isinstance(id_field(Role), ResolvedField)
@@ -69,8 +67,6 @@ class TestIdentity:
 
 
 class TestIdentityValues:
-    """Grouping of Identity value related test cases"""
-
     def test_default_id_field_value(self):
         role = Role(name="ADMIN")
         assert role.id is not None
@@ -83,7 +79,6 @@ class TestIdentityValues:
         assert str(uuid_obj) == role.id
 
     def test_that_ids_are_immutable(self):
-        """Test that `id` cannot be changed once assigned"""
         role = Role(id=12, name="ADMIN")
 
         with pytest.raises(InvalidOperationError):
@@ -123,37 +118,28 @@ class TestEquivalence:
         role1 = Role(id=12345, name="ADMIN1")
         role2 = Role(id=12346, name="ADMIN1")
 
-        assert role1 != role2  # Because their identities are different
-        assert role2 != role1  # Because their identities are different
+        assert role1 != role2
+        assert role2 != role1
 
         role3 = Role(id=12345, name="ADMIN1")
-        assert (
-            role1 == role3
-        )  # Because it's the same record even though attributes differ
+        assert role1 == role3
         assert role3 == role1
 
     def test_that_two_entities_of_different_types_are_different_even_with_same_id(self):
-        """Test that two entities are not considered equal even if they have the same ID
-        and one belongs to a different Entity class
-        """
         role = Role(id=1, name="ADMIN")
         role_clone = RoleClone(id=1, name="ADMIN")
 
-        assert role != role_clone  # Even though their identities are the same
-        assert role_clone != role  # Even though their identities are the same
+        assert role != role_clone
+        assert role_clone != role
 
     def test_that_two_entities_of_inherited_types_are_different_even_with_same_id(self):
-        """Test that two entities are not considered equal even if they have the same ID
-        and one is subclassed from the other
-        """
         role = Role(id=1, name="ADMIN")
         subclass_role = SubclassRole(id=1, name="ADMIN")
 
-        assert role != subclass_role  # Even though their identities are the same
-        assert subclass_role != role  # Even though their identities are the same
+        assert role != subclass_role
+        assert subclass_role != role
 
     def test_generated_aggregate_hash(self):
-        """Test that the entity's hash is based on its identity"""
         hashed_id = hash(1)
 
         role = Role(id=1, name="ADMIN")

@@ -19,19 +19,15 @@ def test_for_any_lookup(test_domain):
     user_repo.add(User(emails=["baz@example.com", "bar@example.com"]))
     user_repo.add(User(emails=["qux@example.com"]))
 
-    # One result
     users = user_repo.query.filter(emails__any=["foo@example.com"]).all().items
     assert len(users) == 1
 
-    # Scalar value to `any`
     users = user_repo.query.filter(emails__any="foo@example.com").all().items
     assert len(users) == 1
 
-    # Multiple results
     users = user_repo.query.filter(emails__any=["bar@example.com"]).all().items
     assert len(users) == 2
 
-    # Multiple input values
     users = (
         user_repo.query.filter(emails__any=["foo@example.com", "baz@example.com"])
         .all()
@@ -39,7 +35,6 @@ def test_for_any_lookup(test_domain):
     )
     assert len(users) == 2
 
-    # Single value in target list
     users = user_repo.query.filter(emails__any=["qux@example.com"]).all().items
     assert len(users) == 1
 
@@ -53,11 +48,9 @@ def test_for_overlap_lookup(test_domain):
     user_repo.add(User(emails=["baz@example.com", "bar@example.com"]))
     user_repo.add(User(emails=["qux@example.com"]))
 
-    # Shares "bar" with the first two rows
     users = user_repo.query.filter(emails__overlap=["bar@example.com"]).all().items
     assert len(users) == 2
 
-    # Shares an element with every row
     users = (
         user_repo.query.filter(
             emails__overlap=["foo@example.com", "baz@example.com", "qux@example.com"]
@@ -67,7 +60,6 @@ def test_for_overlap_lookup(test_domain):
     )
     assert len(users) == 3
 
-    # No shared element
     users = user_repo.query.filter(emails__overlap=["nope@example.com"]).all().items
     assert len(users) == 0
 

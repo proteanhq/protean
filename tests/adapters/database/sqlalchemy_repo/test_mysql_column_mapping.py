@@ -1,14 +1,14 @@
 """Column mapping, DDL and dialect handling for the MySQL provider.
 
 Nothing here opens a connection. ``create_engine`` resolves a dialect from the
-URI without talking to a server, and a provider constructed on its own (rather
-than through ``domain.init()``) skips the liveness check, so every mapping
-decision the adapter makes at model-construction time is pinned in the core
-suite. The tests that need a live MySQL or MariaDB live in ``mysql/``.
+URI without a server. A provider constructed outside ``domain.init()`` skips the
+liveness check. The core suite can then check each column mapping of the
+adapter. The ``mysql/`` folder holds the tests that need a live MySQL or
+MariaDB server.
 
-Most of what is checked here fails silently on MySQL — a truncated timestamp, a
-case-insensitive match, index DDL compiled for the wrong database — so the
-assertion is the only thing standing between the adapter and a wrong answer.
+Many wrong mappings fail on MySQL without an error, such as a truncated
+timestamp, a case-insensitive match, or index DDL compiled for the wrong
+database.
 """
 
 import logging
@@ -62,11 +62,10 @@ pytestmark = pytest.mark.no_test_domain
 
 
 def host_domain(aggregates, indexes=None, identity_type="uuid"):
-    """A memory-backed domain that owns the registered aggregates.
+    """Return a memory-backed domain that owns ``aggregates``.
 
-    The MySQL provider is built separately against this domain, so nothing in
-    this module needs a running server. Column mapping reads ``identity_type``
-    off the active domain, hence the explicit ``uuid`` setting.
+    Column mapping reads ``identity_type`` off the active domain, so the domain
+    sets it explicitly.
     """
     domain = Domain(
         name="MySQL mapping",
@@ -92,7 +91,6 @@ def mysql_provider(domain, uri=MYSQL_URI, **config):
 def table_for(
     aggregate_cls, uri=MYSQL_URI, indexes=None, identity_type="uuid", **config
 ):
-    """The SQLAlchemy ``Table`` the MySQL provider builds for ``aggregate_cls``."""
     domain = host_domain([aggregate_cls], indexes=indexes, identity_type=identity_type)
     provider = mysql_provider(domain, uri, **config)
     with domain.domain_context():
@@ -146,25 +144,26 @@ class TestProviderConfiguration:
         assert args["connect_args"]["charset"] == "utf8mb4"
 
     def test_caller_connect_args_cannot_drop_the_charset(self):
-        """``_additional_engine_args`` overlays every unrecognised config key
-        onto the defaults, so a caller's own ``connect_args`` replaced this
-        provider's dict wholesale and took ``charset`` with it — silently
-        restoring the 4-byte-character failure the pin exists to prevent."""
+        """``_additional_engine_args`` overlays every unrecognised config key on the defaults.
+
+        A caller's own ``connect_args`` would replace the provider's whole dict
+        and drop ``charset``. That would bring back the 4-byte-character failure
+        that the pin prevents, with no error.
+        """
         provider = mysql_provider(
             host_domain([]), connect_args={"read_timeout": 5, "charset": "latin1"}
         )
         connect_args = provider._additional_engine_args()["connect_args"]
 
         assert connect_args["charset"] == "utf8mb4"
-        # The caller's other keys survive; only charset is reasserted.
         assert connect_args["read_timeout"] == 5
 
     def test_collation_is_not_forwarded_to_create_engine(self):
-        """It is provider config, not a SQLAlchemy engine argument.
+        """``collation`` is a provider setting that the SQLAlchemy engine does not accept.
 
-        ``_additional_engine_args`` forwards every unrecognised ``config``
-        key to ``create_engine``, which rejects an unknown keyword, so a
-        provider adding a config key has to exclude it explicitly.
+        ``_additional_engine_args`` forwards every unrecognised ``config`` key to
+        ``create_engine``, which rejects an unknown keyword. A provider that adds
+        a config key has to exclude it explicitly.
         """
         provider = mysql_provider(host_domain([]), collation="utf8mb4_bin")
         args = provider._additional_engine_args()
@@ -180,15 +179,15 @@ class TestProviderConfiguration:
         )
 
     def test_the_charset_is_pinned(self):
-        """A narrower charset cannot hold the 4-byte characters Protean stores,
-        so it is not a config key."""
+        """A narrower charset cannot hold the 4-byte characters Protean stores, so no key sets it."""
         assert mysql_provider(host_domain([])).charset == "utf8mb4"
 
     @pytest.mark.parametrize("value", ["", "   ", False, 0, 123, None])
     def test_a_falsy_or_non_string_collation_is_rejected(self, value):
-        """A plain ``or`` default would let every falsy value through in
-        silence, so a config wrong in a falsy way would be accepted while the
-        same mistake spelled truthily raised."""
+        """A plain ``or`` default would accept every falsy value with no error.
+
+        The same mistake spelled with a truthy value would raise.
+        """
         with pytest.raises(ConfigurationError) as exc:
             mysql_provider(host_domain([]), collation=value)
 
@@ -199,8 +198,10 @@ class TestProviderConfiguration:
         assert mysql_provider(host_domain([])).collation == _MYSQL_DEFAULT_COLLATION
 
     def test_a_collation_from_another_charset_is_rejected(self):
-        """MySQL rejects the pair at CREATE TABLE with "COLLATION ... is not
-        valid for CHARACTER SET ..."; this names the config key instead."""
+        """MySQL rejects the pair at CREATE TABLE with "COLLATION ... is not valid for CHARACTER SET ...".
+
+        The provider error names the config key.
+        """
         with pytest.raises(ConfigurationError) as exc:
             mysql_provider(host_domain([]), collation="latin1_general_cs")
 
@@ -219,8 +220,8 @@ class TestColumnTypes:
     def test_a_string_with_no_length_becomes_text(self, attribute):
         """MySQL cannot create a VARCHAR with no length.
 
-        Every other provider accepts the field, so the column is widened rather
-        than the domain rejected.
+        Every other provider accepts the field, so the adapter widens the column
+        and the domain keeps the field.
         """
         column = table_for(Article).c[attribute]
 
@@ -309,10 +310,12 @@ class TestKeyColumnGuards:
         assert table_for(AtLimit).c["slug"].type.length == 768
 
     def test_a_unique_pickled_value_object_list_is_rejected(self):
-        """``ValueObjectList`` keeps a live ``pickled`` flag, and a pickled one
-        maps to ``PickleType``, which is a BLOB. A unique constraint on it
-        reached ``create_all()`` and failed with 1170, and there is no declared
-        ``Index`` for the width guard to catch it by."""
+        """A pickled ``ValueObjectList`` maps to ``PickleType``, which is a BLOB.
+
+        ``ValueObjectList`` keeps a live ``pickled`` flag. Without this guard, a
+        unique constraint on the BLOB reaches ``create_all()`` and fails with
+        error 1170. The width guard has no declared ``Index`` to catch.
+        """
 
         class Item(BaseValueObject):
             sku: String(max_length=20)
@@ -333,8 +336,6 @@ class TestKeyColumnGuards:
         assert "BLOB" in str(exc.value)
 
     def test_a_pickled_value_object_list_that_is_not_a_key_is_accepted(self):
-        """The constraint is the problem, not the column."""
-
         class Item(BaseValueObject):
             sku: String(max_length=20)
 
@@ -362,10 +363,12 @@ class TestKeyColumnGuards:
 
 
 class TestDeclaredIndexKeyWidths:
-    """InnoDB caps the whole index key at 3072 bytes. The column-level guard
-    only sees a field's own identifier/unique flags, so an index declared
-    through the public ``Index(...)`` API used to reach ``create_all()`` and
-    fail there with MySQL's own message."""
+    """InnoDB caps the whole index key at 3072 bytes.
+
+    The column-level guard reads only a field's own identifier and unique flags.
+    Without this check, ``create_all()`` fails with MySQL's own message on an
+    index declared through the public ``Index(...)`` API.
+    """
 
     def test_a_single_wide_field_is_rejected(self):
         class WideIndexed(BaseAggregate):
@@ -379,8 +382,6 @@ class TestDeclaredIndexKeyWidths:
         assert "3072" in str(exc.value)
 
     def test_a_composite_index_sums_its_fields(self):
-        """Each field fits on its own; together they overrun the key."""
-
         class Composite(BaseAggregate):
             first: String(max_length=500)
             second: String(max_length=500)
@@ -392,8 +393,7 @@ class TestDeclaredIndexKeyWidths:
         assert "4000 bytes" in str(exc.value)
 
     def test_a_text_field_cannot_be_indexed(self):
-        """An unbounded string maps to TEXT, which InnoDB cannot index without
-        a prefix length."""
+        """An unbounded string maps to TEXT, and InnoDB indexes TEXT only with a prefix length."""
 
         class Prose(BaseAggregate):
             essay: Text()
@@ -412,9 +412,8 @@ class TestDeclaredIndexKeyWidths:
         assert "ix_fits" in {index.name for index in table.indexes}
 
     def test_a_mixed_index_well_inside_the_cap_is_accepted(self):
-        """700 characters is 2800 bytes, an Integer 4, a UUID identity 128:
-        2932 in total, and under the cap."""
-
+        # A 700-character string takes 2800 bytes, an Integer 4 bytes and a UUID
+        # identity 128 bytes, so the key takes 2932 bytes.
         class Mixed(BaseAggregate):
             slug: String(max_length=700)
             rank: Integer()
@@ -435,11 +434,11 @@ class TestDeclaredIndexKeyWidths:
         ids=["integer", "float", "boolean", "date", "datetime"],
     )
     def test_a_fixed_width_column_pushes_a_full_key_over(self, field, width):
-        """InnoDB caps the whole key, so a non-string column counts. A
-        VARCHAR(768) fills the 3072-byte budget exactly, and anything added to
-        the index puts it over. Measured against both servers: the widths here
-        are what each type costs, and a DateTime is DATETIME(6), so 8."""
+        """InnoDB caps the whole key, so a non-string column counts."""
 
+        # VARCHAR(768) fills the 3072-byte key, so any other column exceeds it.
+        # Each width is the byte cost measured on MySQL and on MariaDB. A
+        # DateTime is DATETIME(6), which takes 8 bytes.
         class Edge(BaseAggregate):
             slug: String(max_length=768)
             other = field
@@ -450,8 +449,7 @@ class TestDeclaredIndexKeyWidths:
         assert f"{3072 + width} bytes" in str(exc.value)
 
     def test_the_key_that_exactly_fills_the_budget_is_accepted(self):
-        """The other side of the boundary: 767 characters plus an Integer is
-        3072 on the nose, which both servers create."""
+        """767 characters and an Integer take exactly 3072 bytes, and both servers create the index."""
 
         class Fits(BaseAggregate):
             slug: String(max_length=767)
@@ -463,8 +461,10 @@ class TestDeclaredIndexKeyWidths:
 
     @staticmethod
     def edge_at_767(column_type):
-        """A 767-character string is 3068 bytes, four short of the cap, so the
-        verdict turns on whether the other column is a FLOAT or a DOUBLE."""
+        """Return a table whose index fits only when ``column_type`` is a 4-byte FLOAT.
+
+        The 767-character string takes 3068 bytes, 4 short of the cap.
+        """
 
         class Edge(BaseAggregate):
             slug: String(max_length=767)
@@ -489,10 +489,10 @@ class TestDeclaredIndexKeyWidths:
         ids=["double", "mysql-double", "real", "float-25", "float-53"],
     )
     def test_an_eight_byte_float_is_not_measured_as_four(self, column_type):
-        """`Double`, `DOUBLE` and `REAL` all subclass `Float`, so measuring by
-        MRO alone gave them the four-byte FLOAT width and let the key through.
-        MySQL also turns `FLOAT(p)` into a DOUBLE, and both servers put that
-        switch at p=25, not the 24 the manual says."""
+        """`Double`, `DOUBLE` and `REAL` all subclass `Float`."""
+        # A width read from the MRO alone would be the 4-byte FLOAT width. From
+        # p=25, MySQL and MariaDB store `FLOAT(p)` as an 8-byte DOUBLE. The
+        # manual gives 24 as the switch point.
         with pytest.raises(IncorrectUsageError) as exc:
             self.edge_at_767(column_type)
 
@@ -521,9 +521,9 @@ class TestDeclaredIndexKeyWidths:
         assert "3077 bytes" in str(exc.value)
 
     def test_a_string_identity_counts_toward_the_key(self):
-        """An identifier is sized by the domain's identity_type, not by its own
-        max_length: a string identity is VARCHAR(255), 1020 bytes."""
-
+        # The domain's identity_type sets the width of the identifier, whatever
+        # its max_length. A string identity is VARCHAR(255), which takes 1020
+        # bytes.
         class KeyedByString(BaseAggregate):
             slug: String(max_length=600)
 
@@ -542,10 +542,12 @@ class TestDeclaredIndexKeyWidths:
         ids=["exactly-fills-the-budget", "four-bytes-over"],
     )
     def test_an_integer_identity_counts_its_four_bytes(self, max_length, fits):
-        """An INT identity is small, and four bytes is the whole margin at the
-        boundary: a VARCHAR(768) fills the budget, so an index over it and the
-        identity is 3076 and InnoDB refuses it. Measured on the render path,
-        which needs no MySQL server."""
+        """An INT identity takes 4 bytes.
+
+        A VARCHAR(768) fills the 3072-byte budget. An index over it and the
+        identity takes 3076 bytes, and InnoDB refuses it. The render path
+        computes the widths and needs no MySQL server.
+        """
 
         class Keyed(BaseAggregate):
             slug: String(max_length=max_length)
@@ -566,9 +568,8 @@ class TestDeclaredIndexKeyWidths:
         assert "3076 bytes" in str(exc.value)
 
     def test_a_uuid_identity_is_char_32_not_varchar_255(self):
-        """The same index fits when the identity is a UUID, because CHAR(32) is
-        128 bytes rather than 1020."""
-
+        # CHAR(32) takes 128 bytes, where a string identity's VARCHAR(255) takes
+        # 1020 bytes.
         class KeyedByUuid(BaseAggregate):
             slug: String(max_length=600)
 
@@ -577,14 +578,14 @@ class TestDeclaredIndexKeyWidths:
         assert "ix_uuid_id" in {index.name for index in table.indexes}
 
     def test_a_value_object_field_is_not_measured(self):
-        """A value object flattens into shadow columns and is not a
-        ``ResolvedField``, so it contributes no width of its own.
+        """A value object flattens into shadow columns and adds no width of its own.
 
-        Checked against the helper rather than a built model: indexing a value
-        object by its logical name fails later in the index builder, which
-        resolves `price` against the model's `price_amount` / `price_currency`
-        shadow columns. That is a pre-existing limitation shared by every SQL
-        provider, so it is not what this test is about.
+        A value object field is no ``ResolvedField``, the wrapper Protean builds
+        around each annotated field. The test calls the helper directly. The
+        index builder fails on an index that names a value object by its logical
+        name, such as `price`. The builder looks for `price` among the shadow
+        columns `price_amount` and `price_currency`. Every SQL provider has that
+        limitation. This test does not cover it.
         """
 
         class Money(BaseValueObject):
@@ -600,16 +601,13 @@ class TestDeclaredIndexKeyWidths:
         domain.register(Priced)
         domain.init(traverse=False)
 
-        # 700 chars is 2800 bytes; the value object adds nothing, so this is
-        # under the cap and must not raise.
+        # 700 characters take 2800 bytes and the value object adds nothing, so
+        # the key stays under the cap.
         _check_mysql_index_key_widths(
             [Index("price", "slug", name="ix_priced")], Priced
         )
 
     def test_a_non_field_index_entry_is_skipped(self):
-        """``Index.from_sql`` produces a RawIndex, whose verbatim DDL the
-        framework does not measure."""
-
         class Raw(BaseAggregate):
             slug: String(max_length=769)
 
@@ -625,8 +623,9 @@ class TestDeclaredIndexKeyWidths:
         assert table is not None
 
     def test_a_value_object_shadow_column_is_measured(self):
-        """``validate_indexes`` accepts an index over a value object's shadow
-        column, so the guard has to resolve one. A ``_ShadowField`` carries no
+        """``validate_indexes`` accepts an index over a value object's shadow column.
+
+        A ``_ShadowField`` carries no
         ``max_length`` of its own, so the width comes from the value object's
         field underneath it.
         """
@@ -649,8 +648,7 @@ class TestDeclaredIndexKeyWidths:
         assert "3600 bytes" in str(exc.value)
 
     def test_an_unbounded_value_object_shadow_column_is_rejected(self):
-        """The case that used to reach ``create_all()`` and fail with MySQL's
-        own 1071, which is the error this guard exists to replace."""
+        """The guard raises before MySQL can fail ``create_all()`` with error 1071."""
 
         class Handle(BaseValueObject):
             nickname: String(max_length=None)
@@ -686,8 +684,6 @@ class TestDeclaredIndexKeyWidths:
         _check_mysql_index_key_widths([Index("address_city", name="ix_city")], Store)
 
     def test_the_guard_is_mysql_only(self):
-        """PostgreSQL has no such cap, so the same declaration is fine there."""
-
         class WideElsewhere(BaseAggregate):
             slug: String(max_length=769)
 
@@ -710,9 +706,11 @@ class JsonHolder(BaseAggregate):
 
 
 class TestJsonKeyColumns:
-    """MySQL indexes a JSON column only through a generated column on a JSON
-    path, which Protean does not emit. Both routes to one reached
-    ``create_all()`` and failed there with MySQL's error 3152.
+    """MySQL indexes a JSON column only through a generated column on a JSON path.
+
+    Protean emits no such generated column. Without these guards,
+    ``create_all()`` fails with MySQL's error 3152 for a unique JSON field and
+    for an index over a JSON field.
     """
 
     def test_a_unique_json_field_is_rejected(self):
@@ -746,10 +744,6 @@ class TestJsonKeyColumns:
         ids=["json", "pickled-blob"],
     )
     def test_a_value_object_list_is_rejected_on_both_paths(self, pickled, expected):
-        """A ``ValueObjectList`` is not a ``ResolvedField``, so the renderer
-        skipped it and wrote `CREATE INDEX` for a column MySQL refuses, while
-        the live path read the mapped column and raised. Both agree now."""
-
         class Item(BaseValueObject):
             sku: String(max_length=20)
 
@@ -788,19 +782,10 @@ class TestJsonKeyColumns:
 
 
 class TestMappedColumnKeyWidths:
-    """On the live path the guard measures the columns the model will really
-    index. A custom database model keeps its own column definitions, so the
-    declared field is not what InnoDB ends up capping.
-    """
-
     @staticmethod
     def table_with_custom_model(aggregate_cls, model_cls, indexes):
-        """The table built from a user-declared database model.
-
-        A custom model goes through ``model_for``, not
-        ``model_for``, which is the path the repository
-        takes when an aggregate has a model registered against it.
-        """
+        # The repository calls ``model_for`` with the model class when an
+        # aggregate has a database model registered against it.
         domain = host_domain([])
         domain.register(aggregate_cls, indexes=indexes)
         domain.register(model_cls, part_of=aggregate_cls)
@@ -811,8 +796,10 @@ class TestMappedColumnKeyWidths:
             return decorated.__table__
 
     def test_a_narrowed_column_is_accepted(self):
-        """The field is past the cap, the column the model declares is not.
-        Measuring the field rejected a schema MySQL accepts."""
+        """The field is past the cap, and the column the model declares fits.
+
+        If the guard measured the field, it would reject a schema MySQL accepts.
+        """
 
         class Doc(BaseAggregate):
             slug: String(max_length=900)
@@ -828,8 +815,11 @@ class TestMappedColumnKeyWidths:
         assert "ix_narrow" in {index.name for index in table.indexes}
 
     def test_a_widened_column_is_rejected(self):
-        """The field fits and the column does not. Measuring the field let this
-        through to ``create_all()``, which is where MySQL raises 1071."""
+        """The field fits, and the column the model declares is past the cap.
+
+        If the guard measured the field, MySQL would raise error 1071 at
+        ``create_all()``.
+        """
 
         class Note(BaseAggregate):
             slug: String(max_length=50)
@@ -857,12 +847,15 @@ class TestMappedColumnKeyWidths:
         ids=["text", "text-with-a-length-hint", "large-binary", "blob", "pickle"],
     )
     def test_a_column_mapped_to_text_or_blob_cannot_be_indexed(self, column_type):
-        """``Text`` subclasses ``String`` and takes a length hint that MySQL
-        ignores, so ``Text(100)`` is still a TEXT column. A binary column is a
-        BLOB and needs a prefix just the same, and ``PickleType`` is a
-        ``TypeDecorator`` over one, so it is not an instance of ``LargeBinary``
-        and has to be named. Every one of these answered with 1170,
-        "BLOB/TEXT column used in key specification without a key length"."""
+        """MySQL raises error 1170 for an index on each of these columns.
+
+        The message is "BLOB/TEXT column used in key specification without a
+        key length". ``Text`` subclasses ``String`` and takes a length hint that
+        MySQL ignores. ``Text(100)`` is still a TEXT column. A binary column is
+        a BLOB and needs a prefix too. ``PickleType`` wraps a BLOB as a
+        ``TypeDecorator``, so it is no instance of ``LargeBinary``. The test
+        lists it by name.
+        """
 
         class Essay(BaseAggregate):
             body: String(max_length=100)
@@ -879,8 +872,10 @@ class TestMappedColumnKeyWidths:
         assert "TEXT or BLOB" in str(exc.value)
 
     def test_a_value_object_shadow_column_is_measured_on_the_live_path(self):
-        """The shadow column is a real column, so it needs no name resolution
-        here. The offline renderer has no columns and resolves the name."""
+        """The live path measures the real shadow column and resolves no name.
+
+        The offline renderer has no columns and resolves the name.
+        """
 
         class Bio(BaseValueObject):
             text: String(max_length=900)
@@ -903,10 +898,11 @@ class TestMappedColumnKeyWidths:
 
 
 class TestAssociationColumns:
-    """An association column holds the referenced aggregate's identity, so it
-    takes that column's width. Under a string identity it had no length at all,
-    which MySQL maps to TEXT: unindexable, and a mismatch with the VARCHAR(255)
-    it points at.
+    """A reference column holds the identity of the referenced aggregate, so it takes that width.
+
+    A string identity column with no length maps to TEXT on MySQL. InnoDB
+    cannot index TEXT. A TEXT column also differs in type from the VARCHAR(255)
+    identity it refers to.
     """
 
     @staticmethod
@@ -941,8 +937,6 @@ class TestAssociationColumns:
         assert isinstance(table.c["post_id"].type, GUID)
 
     def test_an_index_over_a_string_identity_reference_is_accepted(self):
-        """It used to be rejected, with a message telling the caller to declare
-        max_length on a column they never wrote."""
         table, _ = self.build("string", indexes=[Index("post_id", name="ix_post")])
 
         assert "ix_post" in {index.name for index in table.indexes}
@@ -953,9 +947,12 @@ class TestAssociationColumns:
         ids=["string-identity", "uuid-identity"],
     )
     def test_the_render_path_counts_the_reference_column(self, identity_type, expected):
-        """The renderer reads the field, and a reference field is not a
-        ResolvedField, so it used to contribute nothing and the two paths
-        disagreed by the width of the identity column."""
+        """A reference field is no ``ResolvedField``, so the renderer adds its identity width.
+
+        ``ResolvedField`` is the wrapper Protean builds around each annotated
+        field. Without the added width, the render path and the live path would
+        disagree by the width of the identity column.
+        """
 
         class Note(BaseEntity):
             text: String(max_length=750)
@@ -979,10 +976,11 @@ class TestAssociationColumns:
 
 
 class TestConnectArgsValidation:
-    """``_additional_engine_args`` reads ``connect_args`` as
-    ``dict(value or {})``. Without a type check the falsy wrong shapes are
-    accepted in silence while the truthy ones raise out of ``dict()``, and
-    turning a setting off is the likelier thing to write than turning it on.
+    """``_additional_engine_args`` reads ``connect_args`` as ``dict(value or {})``.
+
+    Without a type check, ``dict()`` accepts each falsy wrong shape with no
+    error. It raises on each truthy wrong shape. A user is more likely to write a
+    setting that turns something off than one that turns it on.
     """
 
     @pytest.mark.parametrize(
@@ -995,8 +993,7 @@ class TestConnectArgsValidation:
         assert "connect_args" in str(exc.value)
 
     def test_an_empty_mapping_is_accepted(self):
-        """Absent and empty both mean "nothing of my own", and neither is a
-        mistake."""
+        """An absent mapping and an empty one both mean "nothing of my own"."""
         provider = mysql_provider(host_domain([]), connect_args={})
 
         assert provider._additional_engine_args()["connect_args"] == {
@@ -1016,9 +1013,11 @@ class TestConnectArgsValidation:
 
 class TestCustomTableArgs:
     def test_a_model_cannot_take_over_the_charset(self):
-        """MySQL rejects a charset and collation that disagree with error 1253,
-        and a model that set both would drop the case-sensitive collation every
-        string lookup depends on."""
+        """MySQL rejects a charset and collation that disagree with error 1253.
+
+        A model that set both would drop the case-sensitive collation. Protean's
+        string lookups match case-sensitively through that collation.
+        """
 
         class Doc(BaseAggregate):
             slug: String(max_length=50)
@@ -1043,8 +1042,8 @@ class TestCustomTableArgs:
 
 
 class TestRenderWithACustomModel:
-    """A custom model declares its own columns and the renderer cannot see
-    them, so it measures nothing rather than measuring the wrong thing.
+    """The renderer reads only declared fields, so it skips the columns of a custom model.
+
     ``protean db setup`` still guards against the real columns.
     """
 
@@ -1064,7 +1063,7 @@ class TestRenderWithACustomModel:
             return render_index_ddl(Doc, "mysql")
 
     def test_a_narrowed_column_is_not_rejected(self):
-        """Measuring the field rejected DDL the server accepts."""
+        """A guard that measures the field would reject DDL the server accepts."""
         assert self.render(900, 100) == ["CREATE INDEX ix_slug ON doc (slug)"]
 
     def test_a_widened_column_is_left_to_db_setup(self):
@@ -1073,9 +1072,11 @@ class TestRenderWithACustomModel:
 
 
 class TestTableArgs:
-    """SQLAlchemy ignores a dialect table-kwarg prefix that does not match the
-    dialect — ``mysql_charset`` on the ``mariadb`` dialect emits no CHARSET
-    clause and raises nothing — so the prefix comes from the live dialect name.
+    """The table-kwarg prefix comes from the live dialect name.
+
+    SQLAlchemy ignores a table keyword argument whose prefix differs from the
+    dialect name. ``mysql_charset`` on the ``mariadb`` dialect emits no CHARSET
+    clause and raises nothing.
     """
 
     @pytest.mark.parametrize(
@@ -1101,13 +1102,10 @@ class TestTableArgs:
         assert f"COLLATE {expected}" in ddl
 
     def test_no_kwargs_for_a_dialect_that_is_not_mysql(self):
-        """The helper runs for every dialect; only MySQL gets table kwargs."""
         assert _mysql_table_kwargs("postgresql", {}) == {}
         assert _mysql_table_kwargs("sqlite", {"collation": "utf8mb4_bin"}) == {}
 
     def test_a_non_mysql_provider_carries_no_type_options(self):
-        """`_type_options` is the seam the MySQL provider fills; the base
-        provider leaves it empty, so nothing else changes shape."""
         provider = SqliteDatabase(
             name="sqlite",
             domain=host_domain([]),
@@ -1131,11 +1129,13 @@ class TestTableArgs:
         ids=["mysql-uri", "mariadb-uri"],
     )
     def test_table_names_the_engine_and_row_format(self, uri, dialect):
-        """Both are server settings, and two guarantees rest on them. A MyISAM
-        table cannot give the Unit of Work a real transaction (ADR-0027), and
-        the 3072-byte key the width guard checks against is the DYNAMIC limit:
-        under COMPACT it is 767, so the guard would pass a key the server then
-        refuses with 1071."""
+        """The engine and the row format are server settings.
+
+        A MyISAM table cannot give the Unit of Work a real transaction
+        (ADR-0027). The 3072-byte key that the width guard checks is the
+        DYNAMIC limit. Under COMPACT the limit is 767. The guard would then pass
+        a key that the server refuses with error 1071.
+        """
         domain = host_domain([Article])
         provider = mysql_provider(domain, uri)
         with domain.domain_context():
@@ -1165,7 +1165,7 @@ class TestIndexDdl:
         ]
 
     def test_an_unknown_dialect_is_rejected(self):
-        """It used to fall through to SQLite and emit DDL for the wrong database."""
+        """An unknown dialect never falls through to SQLite DDL."""
         host_domain([IndexedJob], indexes=[Index("owner", name="ix_owner")])
 
         with pytest.raises(IncorrectUsageError) as exc:
@@ -1180,9 +1180,10 @@ class WideSlug(BaseAggregate):
 
 
 class TestRenderPathKeyWidths:
-    """The rendered ``.sql`` artifact is meant to be applied, so the offline
-    renderer runs the same key-width guard the live model builder runs. It used
-    to emit DDL InnoDB rejects at apply time.
+    """The offline renderer runs the key-width guard of the live model builder.
+
+    Users apply the rendered ``.sql`` file to a server. The guard makes DDL that
+    InnoDB would reject fail at render time.
     """
 
     @pytest.mark.parametrize(
@@ -1198,7 +1199,6 @@ class TestRenderPathKeyWidths:
         assert "3076 bytes" in str(exc.value)
 
     def test_other_dialects_still_render_the_same_declaration(self):
-        """PostgreSQL has no such cap, so nothing changes there."""
         host_domain([WideSlug], indexes=[Index("slug", name="ix_wide")])
 
         assert render_index_ddl(WideSlug, "postgresql") == [
@@ -1212,9 +1212,11 @@ class PartialJob(BaseAggregate):
 
 
 class TestUnsupportedIndexFeatures:
-    """MySQL has neither partial nor covering indexes; both degrade to a full
-    index with a warning, which is behaviour the adapter already had for any
-    unlisted dialect. These pin that it holds for MySQL."""
+    """MySQL has no partial or covering indexes.
+
+    The adapter falls back to a full index with a warning for any dialect not on
+    its list. MySQL gets no special handling.
+    """
 
     def test_partial_index_warns_and_emits_a_full_index(self, caplog):
         host_domain(
@@ -1242,8 +1244,6 @@ class TestUnsupportedIndexFeatures:
 
 
 class TestPortableStatementPaths:
-    """Two single-statement fast paths are PostgreSQL-shaped; MySQL takes neither."""
-
     @pytest.mark.parametrize(
         "uri", [MYSQL_URI, MARIADB_URI], ids=["mysql-dialect", "mariadb-dialect"]
     )
@@ -1262,8 +1262,5 @@ class TestPortableStatementPaths:
 
 
 class TestRepositoryBinding:
-    """``@domain.repository(database_type=...)`` is checked at ``domain.init()``
-    against the ``database_type`` of every registered database adapter."""
-
     def test_mysql_declares_its_database_type(self):
         assert MysqlDatabase.database_type == "mysql"

@@ -1,5 +1,3 @@
-"""Tests for retry mechanism and exponential backoff in InlineBroker."""
-
 import time
 
 from tests.adapters.broker.inline.retry_queue import (
@@ -17,31 +15,24 @@ _CLOCK_EPSILON = 1e-6
 
 
 def test_basic_retry_mechanism(broker):
-    """Test basic retry mechanism after NACK."""
     stream = "test_stream"
     consumer_group = "test_consumer_group"
     message = {"foo": "bar"}
 
-    # Configure short retry delay
-    broker._adapter._retry_delay = 0.05  # 50ms
+    broker._adapter._retry_delay = 0.05
 
-    # Publish and get message
     identifier = broker.publish(stream, message)
     result = broker.get_next(stream, consumer_group)
     assert result is not None
 
-    # NACK the message
     nack_result = broker.nack(stream, identifier, consumer_group)
     assert nack_result is True
 
-    # Message should not be immediately available
     result = broker.get_next(stream, consumer_group)
     assert result is None
 
-    # Wait for retry delay
     time.sleep(0.06)
 
-    # Message should be available again
     result = broker.get_next(stream, consumer_group)
     assert result is not None
     assert result[0] == identifier
@@ -51,15 +42,9 @@ def test_basic_retry_mechanism(broker):
 def test_exponential_backoff(broker):
     """Each retry waits `retry_delay * multiplier ** retries_already_made`.
 
-    This used to sleep 40ms against a 50ms delay and assert the message was
-    still withheld, so a 10ms scheduling hiccup between the `nack` and the
-    `get_next` failed it. It went red about 80% of the time in isolation
-    (issue #1297).
-
-    The schedule is now read rather than raced: `nack` records the time a
-    message next becomes eligible, so the delay it chose can be asserted
-    exactly. Redelivery is still exercised by moving that recorded time into
-    the past, which is what waiting for it would have proved.
+    The test reads the retry time that `nack` records and asserts the delay
+    exactly. It moves that time into the past to check redelivery. A test that
+    sleeps instead races the scheduler and fails on a slow machine (#1297).
     """
     stream = "test_stream"
     consumer_group = "test_consumer_group"
@@ -81,7 +66,6 @@ def test_exponential_backoff(broker):
         broker.nack(stream, identifier, consumer_group)
         after = time.time()
 
-        # Still withheld: its retry time has not arrived.
         assert broker.get_next(stream, consumer_group) is None
 
         scheduled = scheduled_retry_time(broker, stream, consumer_group, identifier)
@@ -96,22 +80,17 @@ def test_exponential_backoff(broker):
 
 
 def test_max_retries_enforcement(broker):
-    """Test that max retries limit is enforced."""
     stream = "test_stream"
     consumer_group = "test_consumer_group"
     message = {"foo": "bar"}
 
-    # Configure with low max retries
     broker._adapter._retry_delay = 0.01
     broker._adapter._max_retries = 2
     broker._adapter._enable_dlq = True
 
-    # Publish message
     identifier = broker.publish(stream, message)
 
-    # Exhaust all retries
-    for i in range(3):  # Initial + 2 retries
-        # Wait for any retry delay
+    for i in range(3):
         if i > 0:
             time.sleep(0.02 * (2 ** (i - 1)))
 
@@ -119,55 +98,43 @@ def test_max_retries_enforcement(broker):
         assert result is not None
         broker.nack(stream, identifier, consumer_group)
 
-    # Message should be in DLQ
     [entry] = broker.dlq_list([f"{stream}:dlq"])
     assert entry.original_id == identifier
     assert entry.consumer_group == consumer_group
 
-    # Message should not be available for retry
     time.sleep(0.1)
     result = broker.get_next(stream, consumer_group)
     assert result is None
 
 
 def test_retry_count_persistence(broker):
-    """Test that retry count persists across retries."""
     stream = "test_stream"
     consumer_group = "test_consumer_group"
     message = {"foo": "bar"}
 
-    # Configure retry
     broker._adapter._retry_delay = 0.01
     broker._adapter._max_retries = 5
 
-    # Publish message
     identifier = broker.publish(stream, message)
 
-    # Track retry counts
     expected_counts = []
 
     for retry_num in range(4):
-        # Wait for retry if not first attempt
         if retry_num > 0:
             time.sleep(0.02 * (2 ** (retry_num - 1)))
 
-        # Get message
         result = broker.get_next(stream, consumer_group)
         assert result is not None
 
-        # Check retry count
         count = broker._adapter._get_retry_count(stream, consumer_group, identifier)
         expected_counts.append(count)
 
-        # NACK to trigger retry
         broker.nack(stream, identifier, consumer_group)
 
-    # Verify counts increased monotonically
     assert expected_counts == [0, 1, 2, 3]
 
 
 def test_retry_with_multiple_messages(broker):
-    """Test retry mechanism with multiple messages."""
     stream = "test_stream"
     consumer_group = "test_consumer_group"
     messages = [{"id": i} for i in range(3)]
@@ -176,148 +143,119 @@ def test_retry_with_multiple_messages(broker):
     # are never ready for retry before the explicit sleep below.
     broker._adapter._retry_delay = 0.5
 
-    # Publish messages
     identifiers = [broker.publish(stream, msg) for msg in messages]
 
-    # Get and NACK all messages
     nacked_at = time.time()
     for _i in range(3):
         result = broker.get_next(stream, consumer_group)
         assert result is not None
         broker.nack(stream, result[0], consumer_group)
 
-    # No messages immediately available
     result = broker.get_next(stream, consumer_group)
     assert result is None
 
-    # Bring the retries forward instead of sleeping until they are due
     for identifier in identifiers:
         assert (
             scheduled_retry_time(broker, stream, consumer_group, identifier) > nacked_at
         )
         make_retry_due(broker, stream, consumer_group, identifier)
 
-    # All messages should be available for retry
     retried = []
     for _ in range(3):
         result = broker.get_next(stream, consumer_group)
         assert result is not None
         retried.append(result[0])
 
-    # All original messages should have been retried
     assert set(retried) == set(identifiers)
 
 
 def test_retry_with_mixed_ack_nack(broker):
-    """Test retry with some messages ACKed and some NACKed."""
     stream = "test_stream"
     consumer_group = "test_consumer_group"
 
     # Configure retry with a delay large enough to avoid race conditions on slow CI
     broker._adapter._retry_delay = 0.5
 
-    # Publish messages
     broker.publish(stream, {"id": 1})
     id2 = broker.publish(stream, {"id": 2})
     broker.publish(stream, {"id": 3})
 
-    # Process messages
     msg1 = broker.get_next(stream, consumer_group)
-    broker.ack(stream, msg1[0], consumer_group)  # ACK first
+    broker.ack(stream, msg1[0], consumer_group)
 
     msg2 = broker.get_next(stream, consumer_group)
-    broker.nack(stream, msg2[0], consumer_group)  # NACK second
+    broker.nack(stream, msg2[0], consumer_group)
 
     msg3 = broker.get_next(stream, consumer_group)
-    broker.ack(stream, msg3[0], consumer_group)  # ACK third
+    broker.ack(stream, msg3[0], consumer_group)
 
-    # No messages immediately available
     result = broker.get_next(stream, consumer_group)
     assert result is None
 
-    # Bring the retry forward instead of sleeping until it is due
     make_retry_due(broker, stream, consumer_group, id2)
 
-    # Only NACKed message should be available
     result = broker.get_next(stream, consumer_group)
     assert result is not None
     assert result[0] == id2
 
-    # No more messages
     result = broker.get_next(stream, consumer_group)
     assert result is None
 
 
 def test_retry_cleanup_on_ack(broker):
-    """Test that retry count is cleaned up on ACK."""
     stream = "test_stream"
     consumer_group = "test_consumer_group"
     message = {"foo": "bar"}
 
-    # Configure retry
     broker._adapter._retry_delay = 0.01
 
-    # Publish message
     identifier = broker.publish(stream, message)
 
-    # Get and NACK to create retry count
     result = broker.get_next(stream, consumer_group)
     broker.nack(stream, identifier, consumer_group)
 
-    # Verify retry count exists
     count = broker._adapter._get_retry_count(stream, consumer_group, identifier)
     assert count == 1
 
-    # Wait and get message again
     time.sleep(0.02)
     result = broker.get_next(stream, consumer_group)
     assert result is not None
 
-    # ACK the message
     broker.ack(stream, identifier, consumer_group)
 
-    # Retry count should be cleaned up
     count = broker._adapter._get_retry_count(stream, consumer_group, identifier)
     assert count == 0
 
 
 def test_retry_failed_message_structure(broker):
-    """Test the structure of failed messages awaiting retry."""
     stream = "test_stream"
     consumer_group = "test_consumer_group"
     message = {"test": "data"}
 
-    # Configure retry
     broker._adapter._retry_delay = 0.05
 
-    # Publish and get message
     identifier = broker.publish(stream, message)
     broker.get_next(stream, consumer_group)
 
-    # NACK to create failed message
     broker.nack(stream, identifier, consumer_group)
 
-    # Check failed message structure
     group_key = retry_group_key(stream, consumer_group)
     assert len(broker._adapter._failed_messages[group_key]) == 1
 
     failed_msg = broker._adapter._failed_messages[group_key][0]
-    assert failed_msg[0] == identifier  # Message ID
-    assert failed_msg[1] == message  # Message content
-    assert failed_msg[2] == 1  # Retry count
-    assert isinstance(failed_msg[3], float)  # Next retry time
-    assert failed_msg[3] > time.time()  # Future retry time
+    assert failed_msg[0] == identifier
+    assert failed_msg[1] == message
+    assert failed_msg[2] == 1
+    assert isinstance(failed_msg[3], float)
+    assert failed_msg[3] > time.time()
 
 
 def test_get_retry_ready_messages(broker):
-    """Test getting messages ready for retry."""
     stream = "test_stream"
     consumer_group = "test_consumer_group"
 
-    # Configure short retry with enough buffer
-    broker._adapter._retry_delay = 0.05  # 50ms retry delay
+    broker._adapter._retry_delay = 0.05
 
-    # Publish and NACK multiple messages
     ids = []
     messages = []
     for i in range(3):
@@ -329,40 +267,31 @@ def test_get_retry_ready_messages(broker):
         broker.get_next(stream, consumer_group)
         broker.nack(stream, msg_id, consumer_group)
 
-    # Initially no messages ready (they all have future retry times)
     ready = broker._adapter._get_retry_ready_messages(stream, consumer_group)
     assert len(ready) == 0
 
-    # Wait for messages to be ready
-    time.sleep(0.06)  # Wait longer than retry delay
+    time.sleep(0.06)
     ready = broker._adapter._get_retry_ready_messages(stream, consumer_group)
     assert len(ready) == 3
 
-    # Verify message IDs match
     ready_ids = [msg[0] for msg in ready]
     assert set(ready_ids) == set(ids)
 
 
 def test_cleanup_operations_during_nack(broker):
-    """Test that cleanup operations work correctly during NACK."""
     stream = "test_stream"
     consumer_group = "test_consumer_group"
     message = {"foo": "bar"}
 
-    # Publish and get message
     identifier = broker.publish(stream, message)
     broker.get_next(stream, consumer_group)
 
-    # Verify message is in-flight before NACK
     assert broker._adapter._is_in_flight_message(stream, consumer_group, identifier)
 
-    # NACK the message
     broker.nack(stream, identifier, consumer_group)
 
-    # Verify cleanup occurred
     assert not broker._adapter._is_in_flight_message(stream, consumer_group, identifier)
 
-    # Verify message is in failed queue
     group_key = retry_group_key(stream, consumer_group)
     assert len(broker._adapter._failed_messages[group_key]) == 1
     assert broker._adapter._failed_messages[group_key][0][0] == identifier

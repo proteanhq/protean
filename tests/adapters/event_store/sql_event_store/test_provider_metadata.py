@@ -1,5 +1,3 @@
-"""A shared SQL event store's tables in the ``default`` provider's ``metadata``."""
-
 import sys
 import threading
 import warnings

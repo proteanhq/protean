@@ -1,10 +1,3 @@
-"""Elasticsearch coverage for the ``any`` and ``overlap`` array lookups.
-
-Elasticsearch fields are natively multivalued, so both lookups render as a
-``terms`` query and match documents whose array field shares any element with
-the given values.
-"""
-
 import contextlib
 
 import pytest
@@ -21,10 +14,10 @@ class Tagged(BaseAggregate):
     tags = List(content_type=String)
 
 
+# Elasticsearch fields hold several values natively, so ``Any`` and ``Overlap``
+# both render a ``terms`` query. The query matches any shared element.
 @pytest.mark.elasticsearch
 class TestArrayLookupExpressions:
-    """Unit-level: the lookups build the expected ``terms`` query."""
-
     def test_any_builds_terms_query(self, test_domain):
         lookup = repo.Any("tags", ["red", "blue"])
         assert lookup.as_expression().to_dict() == {"terms": {"tags": ["red", "blue"]}}
@@ -54,7 +47,7 @@ class TestArrayLookupExpressions:
 
 @pytest.mark.elasticsearch
 class TestArrayLookupQueries:
-    """End-to-end against a live Elasticsearch index."""
+    """Run against a live Elasticsearch index."""
 
     @pytest.fixture
     def repo_with_data(self, test_domain):

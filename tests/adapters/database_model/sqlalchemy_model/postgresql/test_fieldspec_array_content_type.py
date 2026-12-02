@@ -1,11 +1,3 @@
-"""Tests for FieldSpec-based content_type resolution in PostgreSQL ARRAY columns.
-
-When a List field uses a FieldSpec as content_type (e.g. ``List(content_type=Dict())``,
-``List(content_type=String())``, ``List(content_type=Integer())``), the SQLAlchemy
-adapter must resolve the FieldSpec's python_type to the correct SA column type.
-This includes unwrapping Union types like ``dict | list`` from ``Dict()``.
-"""
-
 import pytest
 from sqlalchemy import types as sa_types
 from sqlalchemy.dialects import postgresql as psql
@@ -15,6 +7,8 @@ from protean.fields import Dict, Float, Integer, List, String
 from protean.utils.globals import current_domain
 
 
+# ``Dict()`` resolves to ``dict | list``. The adapter unwraps that union to pick
+# the ARRAY item type.
 class DictListAggregate(BaseAggregate):
     label = String(max_length=50)
     payloads = List(content_type=Dict())
@@ -37,8 +31,6 @@ class FloatListAggregate(BaseAggregate):
 
 @pytest.mark.postgresql
 class TestFieldSpecArrayColumnType:
-    """Verify that FieldSpec content_type produces the correct SA ARRAY item type."""
-
     def test_list_of_dict_maps_to_json_array(self, test_domain):
         test_domain.register(DictListAggregate)
 
@@ -78,8 +70,6 @@ class TestFieldSpecArrayColumnType:
 
 @pytest.mark.postgresql
 class TestFieldSpecArrayPersistence:
-    """End-to-end persistence tests for List fields with FieldSpec content_type."""
-
     def test_list_of_dict_roundtrip(self, test_domain):
         test_domain.register(DictListAggregate)
 

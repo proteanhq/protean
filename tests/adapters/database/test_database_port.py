@@ -25,8 +25,7 @@ CONCRETE_PROVIDERS = [MemoryDatabase, ESDatabase, *SQL_PROVIDERS]
 
 
 def _stub_provider(port: type[DatabasePort], *, without: str | None = None) -> type:
-    """A subclass of `port` that implements every abstract member except
-    `without`."""
+    """Return a subclass of `port` that implements every abstract member except `without`."""
     members: dict[str, Any] = {
         name: (lambda self, *args, **kwargs: None)
         for name in port.__abstractmethods__

@@ -1,7 +1,7 @@
-"""The SQLAlchemy type the adapter picks for embedded fields and array items.
+"""SQLAlchemy types the adapter picks for embedded fields and array items.
 
-These helpers are pure functions of a field object, so the tests call them
-directly. Nothing here opens a connection.
+The helpers are pure functions of a field object, so the tests call them
+directly, with no connection.
 """
 
 import typing
@@ -56,7 +56,8 @@ class TestPostgresqlArrayItemType:
         assert _postgresql_array_item_type(Float(), pickled=False) is sa_types.Float
 
     def test_field_spec_union_item_maps_the_first_arm(self):
-        # Dict() resolves to ``dict | list``; the item takes the ``dict`` column.
+        # ``Dict()`` resolves to ``dict | list``. The item takes the column of
+        # the first type, ``dict``.
         assert _postgresql_array_item_type(Dict(), pickled=False) is sa_types.JSON
 
     def test_plain_type_item_maps_through_the_type_table(self):

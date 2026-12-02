@@ -1,16 +1,16 @@
 """The DDL the SQLAlchemy providers emit, pinned against a committed golden file.
 
 Each case registers a set of elements in a memory-backed domain. For every
-SQLAlchemy dialect, a provider built on its own (no liveness check, so no
-server) constructs the model class of each element, and the test records the
-``CREATE TABLE``, every ``CREATE INDEX`` and every raw ``after_create`` DDL the
-table would emit, compiled for that dialect. Where building the model raises,
+SQLAlchemy dialect, the test builds a provider on its own. The provider
+constructs the model class of each element. A provider built that way skips the
+liveness check and needs no server. The test records the ``CREATE TABLE``, every ``CREATE INDEX`` and every
+raw ``after_create`` DDL that the table would emit, compiled for that dialect.
+Where building the model raises,
 the test records the exception type and message instead, so the key-column
 guards are pinned too.
 
-The golden file was generated from the model builder before its column-mapping
-code was split into helpers, so any change to the emitted schema shows up as a
-diff. To regenerate it after a deliberate schema change, run this module with
+Any change to the emitted schema fails the comparison with the golden file.
+To regenerate the file after a deliberate schema change, run this module with
 ``PROTEAN_REGEN_DDL_GOLDEN=1`` and review the diff of ``ddl_golden.json``.
 """
 
@@ -492,7 +492,7 @@ def build_domain(name, config, registrations, models):
 
 
 def error_entry(exc):
-    """A guard's refusal, recorded in place of the DDL it prevented."""
+    """Return a guard's refusal, recorded in place of the DDL it prevented."""
     return {"error": type(exc).__name__, "message": str(exc)}
 
 
@@ -513,7 +513,7 @@ def sorted_table_options(create_table):
 
 
 def emitted_ddl(model_cls, dialect):
-    """The table, index and raw DDL that creating the model's table emits."""
+    """Return the table, index and raw DDL that creating the model's table emits."""
     statements = []
 
     def capture(sql, *multiparams, **params):

@@ -1,8 +1,8 @@
-"""SQL Server needs a length on a key column, and a ``String`` with ``choices``
-used to lose its ``max_length`` on the way to the column.
+"""A ``String`` with ``choices`` keeps its ``max_length`` on a SQL Server key column.
 
-The provider is built without a connection, so these tests compile the table
-and stop there. They need ``pyodbc``, which is why they sit in this directory.
+SQL Server needs a length on a key column. The provider is built without a
+connection, so these tests compile the table and stop there. They need
+``pyodbc``, so they belong in the ``mssql`` directory.
 """
 
 import pytest

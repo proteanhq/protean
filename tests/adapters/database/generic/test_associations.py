@@ -1,9 +1,3 @@
-"""Generic HasMany association tests that run against all database providers.
-
-Covers child entity persistence, update, and removal through the parent
-aggregate's repository.
-"""
-
 from datetime import UTC, datetime
 
 import pytest
@@ -35,8 +29,6 @@ def register_elements(test_domain):
 
 @pytest.mark.basic_storage
 class TestHasManyPersistence:
-    """Persist aggregates with child entities and verify retrieval."""
-
     def test_persist_aggregate_with_child_entities(self, test_domain):
         post = Post(title="Hello World", body="First post")
         post.add_comments(Comment(content="Great post!", added_on=datetime.now(UTC)))
@@ -72,13 +64,10 @@ class TestHasManyPersistence:
 
 @pytest.mark.basic_storage
 class TestHasManyUpdate:
-    """Add and update child entities on existing aggregates."""
-
     def test_add_child_to_existing_aggregate(self, test_domain):
         post = Post(title="Growing Post", body="Will get comments")
         test_domain.repository_for(Post).add(post)
 
-        # Retrieve, add a child, re-persist
         retrieved = test_domain.repository_for(Post).get(post.id)
         retrieved.add_comments(
             Comment(content="Late comment", added_on=datetime.now(UTC))
@@ -94,7 +83,6 @@ class TestHasManyUpdate:
         post.add_comments(Comment(content="First", added_on=datetime.now(UTC)))
         test_domain.repository_for(Post).add(post)
 
-        # Add a second comment
         retrieved = test_domain.repository_for(Post).get(post.id)
         retrieved.add_comments(Comment(content="Second", added_on=datetime.now(UTC)))
         test_domain.repository_for(Post).add(retrieved)
@@ -107,7 +95,6 @@ class TestHasManyUpdate:
         post.add_comments(Comment(content="Original", added_on=datetime.now(UTC)))
         test_domain.repository_for(Post).add(post)
 
-        # Retrieve, modify child, re-persist via parent
         retrieved = test_domain.repository_for(Post).get(post.id)
         comment = retrieved.comments[0]
         comment.content = "Edited"
@@ -121,15 +108,12 @@ class TestHasManyUpdate:
 
 @pytest.mark.basic_storage
 class TestHasManyRemoval:
-    """Remove child entities from aggregates."""
-
     def test_remove_single_child(self, test_domain):
         post = Post(title="Shrinking Post", body="Will lose a comment")
         comment = Comment(content="Doomed comment", added_on=datetime.now(UTC))
         post.add_comments(comment)
         test_domain.repository_for(Post).add(post)
 
-        # Retrieve and remove the child
         retrieved = test_domain.repository_for(Post).get(post.id)
         retrieved.remove_comments(retrieved.comments[0])
         test_domain.repository_for(Post).add(retrieved)
@@ -145,7 +129,6 @@ class TestHasManyRemoval:
         post.add_comments(comment2)
         test_domain.repository_for(Post).add(post)
 
-        # Remove only one child
         retrieved = test_domain.repository_for(Post).get(post.id)
         to_remove = next(c for c in retrieved.comments if c.content == "Remove me")
         retrieved.remove_comments(to_remove)

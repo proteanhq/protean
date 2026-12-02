@@ -1,10 +1,3 @@
-"""Typed-annotation association and value object fields, on every provider.
-
-``items: list[Item] = HasMany(Item)``, ``label: Label | None = HasOne(Label)``
-and ``price: Price | None = ValueObject(Price)`` persist and load the same way
-as their assignment-style forms.
-"""
-
 import pytest
 
 from protean.core.aggregate import BaseAggregate

@@ -15,7 +15,6 @@ def test_domain():
 def setup_db():
     domain = initialize_domain(name="Elasticsearch Model DB Setup", root_path=__file__)
     with domain.domain_context():
-        # Create all indexes
         from .elements import (
             Alien,
             ComplexUser,

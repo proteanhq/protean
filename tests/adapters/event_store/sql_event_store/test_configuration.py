@@ -1,5 +1,3 @@
-"""What the SQL event store accepts and refuses when it is built."""
-
 import importlib
 
 import pytest

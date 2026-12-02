@@ -120,8 +120,7 @@ class ExpiringPatternCache(KeyValueCache, CachePatternPort):
 
 
 class DuckTypedTTL(KeyValueCache):
-    """Declares `TTL` and has both TTL members, but does not subclass
-    `CacheTTLPort`."""
+    """Declares `TTL` and has both TTL members, but does not subclass `CacheTTLPort`."""
 
     @property
     def capabilities(self) -> CacheCapabilities:

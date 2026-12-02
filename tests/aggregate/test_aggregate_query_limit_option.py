@@ -1,5 +1,3 @@
-# Test that limit provided in Aggregate options is respected
-
 import pytest
 
 from protean.core.aggregate import BaseAggregate

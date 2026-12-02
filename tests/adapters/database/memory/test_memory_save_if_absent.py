@@ -1,12 +1,3 @@
-"""The in-memory ``save_if_absent`` inside a Unit of Work only stages its row.
-
-When another writer commits a row with the same unique key before the Unit of
-Work commits, the commit drops the staged row. These tests check that the
-commit compares the key the staged row holds when the commit runs, and leaves
-alone a staged row the Unit of Work deleted. One test checks that the portable
-check-then-save compares the key as a custom database model stores it.
-"""
-
 import logging
 
 import pytest
@@ -54,8 +45,10 @@ def register_elements(test_domain):
 
 
 def _outside_dao(test_domain, cls):
-    """A DAO of its own that writes outside the Unit of Work, so the flag does
-    not stick to the repository's shared DAO."""
+    """Build a DAO of its own that writes outside the Unit of Work.
+
+    The ``outside_uow`` flag would otherwise stay set on the repository's shared DAO.
+    """
     repo = test_domain.repository_for(cls)
     provider = provider_adapter(test_domain, "default")
     dao = DAO(test_domain, provider, provider.dao_for(cls, repo._database_model))

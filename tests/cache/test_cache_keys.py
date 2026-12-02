@@ -1,5 +1,3 @@
-"""The `Cache` service builds every key and pattern for a projection."""
-
 import pytest
 
 from protean.core.projection import BaseProjection

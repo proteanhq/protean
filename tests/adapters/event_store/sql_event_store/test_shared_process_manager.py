@@ -1,6 +1,3 @@
-"""A process manager on a shared store stores its transition and its commands
-only when its handler's Unit of Work commits."""
-
 from pathlib import Path
 from uuid import uuid4
 

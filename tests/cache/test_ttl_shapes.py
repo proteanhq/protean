@@ -83,9 +83,7 @@ class TestTTLShapesAreRejected:
 
 
 class TestTTLShapesAreAccepted:
-    """A string, and specifically a string holding a float, is a valid TTL:
-    env-substituted config (`TTL = "${CACHE_TTL|3600}"`) arrives as one.
-    """
+    """Env-substituted config (`TTL = "${CACHE_TTL|3600}"`) arrives as a string."""
 
     @pytest.mark.parametrize("good_ttl", ACCEPTED_TTLS)
     def test_add_accepts_a_valid_ttl(self, cache, good_ttl):

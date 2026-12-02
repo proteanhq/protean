@@ -84,7 +84,8 @@ class TestModelWithVO:
         assert user2_model_obj.email_address == "john.doe@gmail.com"
         assert user2_model_obj.password == "d4e5r6"
 
-        # Model's content should reflect only the attributes, not declared_fields
+        # The model holds attributes, so the value object field ``email`` appears
+        # only as ``email_address``.
         assert hasattr(user1_model_obj, "email") is False
         assert hasattr(user2_model_obj, "email") is False
 
@@ -115,7 +116,9 @@ class TestCustomModel:
         class ReceiverInlineModel:
             name = Column(Text)
 
-        test_domain.repository_for(Receiver)._dao  # Registers and refreshes DB objects
+        test_domain.repository_for(
+            Receiver
+        )._dao  # Reading the DAO registers the model and refreshes the database objects.
 
         default_provider = provider_adapter(test_domain, "default")
         default_provider._metadata.create_all(default_provider._engine)

@@ -59,8 +59,6 @@ class TestLookup:
 
 @pytest.mark.elasticsearch
 class TestLookupFieldTypeDetection:
-    """Test the optimized field type detection in lookup operations"""
-
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         from .elements import Alien, Person
@@ -68,49 +66,39 @@ class TestLookupFieldTypeDetection:
         test_domain.register(Person)
         test_domain.register(Alien)
         test_domain.init(traverse=False)
-        # Make entities available to test methods
         self.Person = Person
         self.Alien = Alien
 
     def test_exact_lookup_queries_keyword_mapped_string_fields_directly(
         self, test_domain
     ):
-        """Test that Exact lookup queries Keyword-mapped string fields directly"""
         dao = test_domain.repository_for(self.Person)._dao
 
-        # Create lookup with database model class attached (as done in _build_filters)
         lookup = repo.Exact(
             "first_name", "John", database_model_cls=dao.database_model_cls
         )
 
-        # String fields are mapped as Keyword — query directly, no .keyword subfield
+        # String fields map to Keyword, so the query needs no ``.keyword`` subfield.
         query_dict = lookup.as_expression().to_dict()
         assert query_dict == {"term": {"first_name": "John"}}
 
     def test_exact_lookup_no_keyword_for_numeric_fields(self, test_domain):
-        """Test that Exact lookup doesn't use .keyword subfield for numeric fields"""
         dao = test_domain.repository_for(self.Person)._dao
 
-        # Create lookup with database model class attached
         lookup = repo.Exact("age", 25, database_model_cls=dao.database_model_cls)
 
-        # Numeric field should NOT use .keyword subfield
         query_dict = lookup.as_expression().to_dict()
         assert query_dict == {"term": {"age": 25}}
 
     def test_exact_lookup_no_keyword_for_id_field(self, test_domain):
-        """Test that Exact lookup doesn't use .keyword subfield for id field"""
         dao = test_domain.repository_for(self.Person)._dao
 
-        # Create lookup with database model class attached
         lookup = repo.Exact("id", "some-id", database_model_cls=dao.database_model_cls)
 
-        # ID field should NOT use .keyword subfield (already keyword mapped)
         query_dict = lookup.as_expression().to_dict()
         assert query_dict == {"term": {"id": "some-id"}}
 
     def test_in_lookup_uses_keyword_for_string_fields(self, test_domain):
-        """Test that In lookup uses .keyword subfield for string fields"""
         dao = test_domain.repository_for(self.Person)._dao
 
         lookup = repo.In(
@@ -121,7 +109,6 @@ class TestLookupFieldTypeDetection:
         assert query_dict == {"terms": {"first_name": ["John", "Jane"]}}
 
     def test_in_lookup_no_keyword_for_numeric_fields(self, test_domain):
-        """Test that In lookup doesn't use .keyword subfield for numeric fields"""
         dao = test_domain.repository_for(self.Person)._dao
 
         lookup = repo.In("age", [25, 30], database_model_cls=dao.database_model_cls)
@@ -130,7 +117,6 @@ class TestLookupFieldTypeDetection:
         assert query_dict == {"terms": {"age": [25, 30]}}
 
     def test_contains_lookup_uses_keyword_for_string_fields(self, test_domain):
-        """Test that Contains lookup uses .keyword subfield for string fields"""
         dao = test_domain.repository_for(self.Person)._dao
 
         lookup = repo.Contains(
@@ -141,7 +127,6 @@ class TestLookupFieldTypeDetection:
         assert query_dict == {"wildcard": {"first_name": {"value": "*Jo*"}}}
 
     def test_contains_lookup_no_keyword_for_numeric_fields(self, test_domain):
-        """Test that Contains lookup doesn't use .keyword for numeric fields"""
         dao = test_domain.repository_for(self.Person)._dao
 
         lookup = repo.Contains("age", "2", database_model_cls=dao.database_model_cls)
@@ -150,7 +135,6 @@ class TestLookupFieldTypeDetection:
         assert query_dict == {"wildcard": {"age": {"value": "*2*"}}}
 
     def test_startswith_lookup_uses_keyword_for_string_fields(self, test_domain):
-        """Test that Startswith lookup uses .keyword subfield for string fields"""
         dao = test_domain.repository_for(self.Person)._dao
 
         lookup = repo.Startswith(
@@ -161,7 +145,6 @@ class TestLookupFieldTypeDetection:
         assert query_dict == {"wildcard": {"last_name": {"value": "Doe*"}}}
 
     def test_endswith_lookup_uses_keyword_for_string_fields(self, test_domain):
-        """Test that Endswith lookup uses .keyword subfield for string fields"""
         dao = test_domain.repository_for(self.Person)._dao
 
         lookup = repo.Endswith(
@@ -172,23 +155,20 @@ class TestLookupFieldTypeDetection:
         assert query_dict == {"wildcard": {"last_name": {"value": "*son"}}}
 
     def test_lookup_fallback_when_no_cached_info(self, test_domain):
-        """Test that lookups query field directly when no cached info available"""
-        # Create lookup without database model class (missing cached info)
         lookup = repo.Exact("first_name", "John")
 
-        # With explicit Keyword mappings, fallback queries directly (no .keyword)
+        # String fields map to Keyword, so a lookup with no model class also
+        # queries the field with no ``.keyword`` subfield.
         query_dict = lookup.as_expression().to_dict()
         assert query_dict == {"term": {"first_name": "John"}}
 
     def test_iexact_lookup_uses_case_insensitive_flag(self, test_domain):
-        """Test that IExact lookup uses case_insensitive on term query"""
         dao = test_domain.repository_for(self.Person)._dao
 
         lookup = repo.IExact(
             "first_name", "John", database_model_cls=dao.database_model_cls
         )
 
-        # IExact uses case_insensitive flag (works on Keyword fields)
         query_dict = lookup.as_expression().to_dict()
         assert query_dict == {
             "term": {"first_name": {"value": "John", "case_insensitive": True}}

@@ -35,7 +35,6 @@ class PersonRepository(BaseRepository):
     pass
 
 
-# Aggregates to test Identity
 class PersonAutoSSN(BaseAggregate):
     ssn: Auto(identifier=True)
     name: String(max_length=25)
@@ -46,12 +45,10 @@ class PersonExplicitID(BaseAggregate):
     name: String(max_length=25)
 
 
-# Aggregates to test Subclassing
 class SubclassRole(Role):
     pass
 
 
-# Aggregates to test Abstraction # START #
 class AbstractRole(BaseAggregate):
     foo: String(max_length=25)
 
@@ -60,10 +57,6 @@ class ConcreteRole(AbstractRole):
     bar: String(max_length=25)
 
 
-# Aggregates to test Abstraction # END #
-
-
-# Aggregates to test associations # START #
 class Post(BaseAggregate):
     content: Text(required=True)
     comments = HasMany("tests.aggregate.elements.Comment")
@@ -105,6 +98,3 @@ class AccountWithId(BaseAggregate):
 class ProfileWithAccountId(BaseEntity):
     about_me: Text()
     account = Reference("tests.aggregate.elements.AccountWithId")
-
-
-# Aggregates to test associations # END #

@@ -1,9 +1,3 @@
-"""Generic CRUD tests that run against all database providers.
-
-Covers create(), save(), update(), delete(), get(), find_by() operations
-on the DAO layer.
-"""
-
 from datetime import datetime
 
 import pytest
@@ -47,14 +41,12 @@ class TestDAOCreateFunctionality:
         assert persisted_person.last_name == "Doe"
 
     def test_creation_throws_error_on_missing_fields(self, test_domain):
-        """Add an entity to the repository missing a required attribute"""
         with pytest.raises(ValidationError) as err:
             test_domain.repository_for(Person)._dao.create(last_name="Doe")
 
         assert err.value.messages == {"first_name": ["is required"]}
 
     def test_error_on_attempt_to_create_duplicate_entity(self, test_domain):
-        """Error on attempt to create a duplicate entity"""
         test_domain.repository_for(User)._dao.create(
             email="john.doe@example.com", password="password"
         )
@@ -116,13 +108,11 @@ class TestDAOGetFunctionality:
         assert conn is not None
 
     def test_entity_retrieval_by_its_primary_key(self, test_domain, persisted_person):
-        """Test Entity Retrieval by its primary key"""
         person = test_domain.repository_for(Person)._dao.get(persisted_person.id)
         assert person is not None
         assert person.id == persisted_person.id
 
     def test_failed_entity_retrieval_by_its_primary_key(self, test_domain):
-        """Test failed Entity Retrieval by its primary key"""
         with pytest.raises(ObjectNotFoundError):
             test_domain.repository_for(Person)._dao.get("1235")
 
@@ -185,7 +175,6 @@ class TestDAOSaveFunctionality:
         test_domain.register(Person)
 
     def test_creation_throws_error_on_missing_fields(self, test_domain):
-        """Add an entity to the repository missing a required attribute"""
         with pytest.raises(ValidationError) as err:
             test_domain.repository_for(Person)._dao.create(last_name="Doe")
 
@@ -205,7 +194,6 @@ class TestDAOSaveFunctionality:
         assert db_person == person
 
     def test_multiple_persistence_for_an_aggregate(self, test_domain):
-        """Test that save can be invoked again on an already existing entity, to update values"""
         person = Person(first_name="Johnny", last_name="John")
         test_domain.repository_for(Person)._dao.save(person)
 
@@ -235,7 +223,6 @@ class TestDAOUpdateFunctionality:
     def test_that_updating_a_deleted_aggregate_raises_object_not_found_error(
         self, test_domain
     ):
-        """Try to update a non-existing entry"""
         person = test_domain.repository_for(Person)._dao.create(
             id="11344234", first_name="Johnny", last_name="John"
         )
@@ -244,7 +231,6 @@ class TestDAOUpdateFunctionality:
             test_domain.repository_for(Person)._dao.update(person, {"age": 10})
 
     def test_updating_record_with_dictionary_args(self, test_domain):
-        """Update an existing entity in the repository"""
         person = test_domain.repository_for(Person)._dao.create(
             id="2", first_name="Johnny", last_name="John", age=2
         )
@@ -255,7 +241,6 @@ class TestDAOUpdateFunctionality:
         assert u_person.age == 10
 
     def test_updating_record_with_kwargs(self, test_domain):
-        """Update an existing entity in the repository"""
         person = test_domain.repository_for(Person)._dao.create(
             id="2", first_name="Johnny", last_name="John", age=2
         )
@@ -266,7 +251,6 @@ class TestDAOUpdateFunctionality:
         assert u_person.age == 10
 
     def test_updating_record_with_both_dictionary_args_and_kwargs(self, test_domain):
-        """Update an existing entity in the repository"""
         person = test_domain.repository_for(Person)._dao.create(
             id="2", first_name="Johnny", last_name="John", age=2
         )
@@ -287,23 +271,20 @@ class TestDAODeleteFunctionality:
         test_domain.register(Person)
 
     def test_delete_a_non_existing_object_in_repository_by_id(self, test_domain):
-        """Delete a non-existing object in the repository by ID"""
         person = test_domain.repository_for(Person)._dao.create(
             id="3", first_name="John", last_name="Doe", age=22
         )
 
-        # Keep a copy of the object to be deleted
         reloaded_person = test_domain.repository_for(Person)._dao.get(person.id)
 
         test_domain.repository_for(Person)._dao.delete(person)
 
-        # This situation would occur if the same object was loaded in different requests.
-        #   The first delete request would succeed, but the second one would fail
+        # Two requests that load the same object reach this state. The first
+        # delete succeeds and the second fails.
         with pytest.raises(ObjectNotFoundError):
             test_domain.repository_for(Person)._dao.delete(reloaded_person)
 
     def test_delete_an_object_in_repository_by_id(self, test_domain):
-        """Delete an object in the repository by ID"""
         person = test_domain.repository_for(Person)._dao.create(
             id="3", first_name="John", last_name="Doe", age=22
         )
@@ -319,7 +300,6 @@ class TestDAODeleteFunctionality:
             test_domain.repository_for(Person)._dao.get("3")
 
     def test_deleting_a_persisted_entity(self, test_domain):
-        """Delete an object in the repository by ID"""
         person = test_domain.repository_for(Person)._dao.create(
             first_name="Jim", last_name="Carrey"
         )
@@ -333,15 +313,12 @@ class TestDAODeleteFunctionality:
 
 @pytest.mark.basic_storage
 class TestDAOValidations:
-    """This class holds tests for DAO class"""
-
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Person)
         test_domain.register(User)
 
     def test_unique(self, test_domain):
-        """Test the unique constraints for the entity"""
         test_domain.repository_for(User)._dao.create(
             email="john.doe@gmail.com", password="a1b2c3"
         )
@@ -357,15 +334,13 @@ class TestDAOValidations:
     def test_that_field_required_validations_are_triggered_on_incorrect_attribute_setting(
         self,
     ):
-        """Test failed `save()` because of validation errors"""
         person = Person(first_name="Johnny", last_name="John")
 
         with pytest.raises(ValidationError) as error:
-            person.first_name = ""  # Simulate an error by force-resetting an attribute
+            person.first_name = ""
 
         assert "first_name" in error.value.messages
 
-        # Setting None on a required field raises a validation error
         with pytest.raises(ValidationError) as error:
             person.first_name = None
 
@@ -393,9 +368,7 @@ class TestDAOValidations:
         )
 
         with pytest.raises(ValidationError) as error:
-            test_domain.repository_for(Person)._dao.update(
-                person, age="x"
-            )  # Age should be an integer
+            test_domain.repository_for(Person)._dao.update(person, age="x")
 
         assert error.value.messages == {
             "age": [
@@ -406,21 +379,17 @@ class TestDAOValidations:
 
 @pytest.mark.basic_storage
 class TestDAOHasTable:
-    """Test has_table method functionality"""
-
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(User)
 
     def test_has_table_returns_false_before_creation(self, test_domain):
-        """Test that has_table returns False before any entity is created"""
         dao = test_domain.repository_for(User)._dao
 
         result = dao.has_table()
         assert isinstance(result, bool)
 
     def test_has_table_returns_true_after_creation(self, test_domain):
-        """Test that has_table returns True after creating an entity"""
         dao = test_domain.repository_for(User)._dao
 
         dao.create(email="john.doe@example.com", password="password")
@@ -428,7 +397,6 @@ class TestDAOHasTable:
         assert dao.has_table() is True
 
     def test_has_table_returns_true_after_multiple_creations(self, test_domain):
-        """Test that has_table returns True after creating multiple entities"""
         dao = test_domain.repository_for(User)._dao
 
         dao.create(email="john.doe.1@example.com", password="password")

@@ -31,7 +31,6 @@ def _seed(
     original_id: str,
     consumer_group: str = "group1",
 ) -> str:
-    """Publish a DLQ-formatted message and return its DLQ id."""
     message = {
         **payload,
         "_dlq_metadata": {

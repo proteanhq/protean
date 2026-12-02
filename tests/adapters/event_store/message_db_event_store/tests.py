@@ -42,9 +42,11 @@ class TestMessageDBEventStore:
         assert 'FATAL:  database "dummy" does not exist' in str(exc.value)
 
     def test_recovery_reconstruction_round_trip(self, test_domain):
-        """The recovery reconstruction, re-read, and reset run end to end against a
-        real MessageDB store, not only the in-memory adapter, so an adapter-level
-        cursor or tail-read mismatch in the shared paths would surface here."""
+        """Recovery reconstruction, re-read and reset work on a live Message DB store.
+
+        This test catches a cursor or tail-read mismatch in the shared paths of
+        the Message DB adapter. The in-memory adapter tests cannot catch one.
+        """
         store = test_domain.event_store._adapter
         event_meta = {"domain": {"kind": "EVENT"}}
         store.write_message("order-1", "Placed", {"n": 1}, event_meta)
@@ -109,10 +111,11 @@ class TestMessageDBEventStore:
         assert collect_recovery_checkpoint_statuses(test_domain, [status]) == []
 
     def test_checkpoint_ahead_of_failed_stream_is_unknown(self, test_domain):
-        """A restore that leaves the checkpoint watermark ahead of the failed
-        stream is reported ``unknown``, exercised against a live MessageDB store so
-        the adapter's tail-read of both streams (the ahead-of check) is covered,
-        not only the in-memory one."""
+        """The scan reports ``unknown`` for a watermark ahead of the failed stream.
+
+        The test runs on a live Message DB store. It covers the adapter's
+        tail-read of both streams. The ahead-of check uses that tail-read.
+        """
         store = test_domain.event_store._adapter
         failed_stream = "failed-Handler-order"
         rec_stream = "recovery-checkpoint-Handler-order"

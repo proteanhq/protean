@@ -1,10 +1,10 @@
-"""A ``Custom`` field against a real database.
+"""Run the save, reload and uniqueness paths of a ``Custom`` field against SQLite.
 
-The in-memory store keeps whatever Python object it is handed, so it cannot show
-whether a custom value reaches the adapter in a form a driver accepts. SQLAlchemy
-maps a type it does not know to a string column, so an unserialized instance is
-rejected when the driver binds it. These tests run the save, reload and
-uniqueness paths against SQLite.
+The in-memory store keeps whatever Python object it gets. Tests on it cannot show
+whether a driver accepts a custom value in the form that reaches the adapter.
+SQLAlchemy
+maps an unknown type to a string column. The driver then rejects an unserialized
+instance when it binds it.
 """
 
 import pytest
@@ -126,8 +126,6 @@ def product_repository(test_domain):
 
 @pytest.mark.sqlite
 class TestCustomFieldInsideValueObjectAgainstSqlite:
-    """An embedded value object is flattened into shadow columns."""
-
     def test_custom_value_in_a_value_object_round_trips(
         self, product_repository, test_domain
     ):

@@ -1,7 +1,3 @@
-"""A failed commit of a standalone memory operation rolls back, closes the
-session, re-raises the commit's own exception, and leaves the store
-unchanged."""
-
 import pytest
 
 from protean import UnitOfWork
@@ -23,9 +19,6 @@ def register_elements(test_domain):
 
 
 class FailingSession(MemorySession):
-    """A memory session whose commit raises ``error`` when the session holds
-    a pending write, and that records each commit, rollback and close."""
-
     def __init__(self, provider, events, error):
         super().__init__(provider, new_connection=True)
         self.events = events
@@ -47,9 +40,6 @@ class FailingSession(MemorySession):
 
 
 class FailingProvider:
-    """Delegates to the real memory provider, and hands out sessions whose
-    write commits fail."""
-
     def __init__(self, provider, error):
         self._provider = provider
         self.error = error
@@ -90,7 +80,7 @@ def _seed(test_domain, *pairs):
 
 
 def _write_commit_ends(events):
-    """The events of the session whose write commit failed."""
+    """Return the events of the session whose write commit failed."""
     return events[events.index("commit") :]
 
 
@@ -151,7 +141,6 @@ def test_failed_delete_all_commit_rolls_back(test_domain):
 
 
 def test_a_read_commits_normally(test_domain):
-    """The failure is tied to pending writes: a read's commit succeeds."""
     _seed(test_domain, ("Read", 1))
     dao, provider = _failing_dao(test_domain, RuntimeError("never raised"))
 
@@ -160,8 +149,7 @@ def test_a_read_commits_normally(test_domain):
 
 
 def test_a_write_inside_a_uow_uses_the_uow_session(test_domain):
-    """Inside a Unit of Work the provider opens no session, so its failing
-    commit is never reached; the Unit of Work commits the write."""
+    """Inside a Unit of Work the provider opens no session, so its commit never runs."""
     dao, provider = _failing_dao(test_domain, RuntimeError("never raised"))
 
     with UnitOfWork():

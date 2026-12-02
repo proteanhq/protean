@@ -1,11 +1,3 @@
-"""`repository_for()` on a cache-backed projection should say what to use instead.
-
-It used to fail with `No provider configured with name 'None'`, which names the
-wrong problem: the projection is not misconfigured, the caller is at the wrong
-door. Reported from the ShopStream reference app as a first-user friction point,
-where the working API had to be found by reading source (#1286).
-"""
-
 from __future__ import annotations
 
 import pytest
@@ -38,6 +30,7 @@ def domain():
 
 class TestTheErrorNamesTheWorkingApi:
     def test_it_says_the_projection_is_cache_backed(self, domain):
+        """`repository_for()` on a cache-backed projection names the working API (#1286)."""
         with pytest.raises(IncorrectUsageError) as exc:
             with domain.domain_context():
                 domain.repository_for(domain.Token)
@@ -54,7 +47,6 @@ class TestTheErrorNamesTheWorkingApi:
         assert f"domain.{api}(Token)" in str(exc.value)
 
     def test_it_no_longer_talks_about_providers(self, domain):
-        """The old message sent readers hunting through provider config."""
         with pytest.raises(IncorrectUsageError) as exc:
             with domain.domain_context():
                 domain.repository_for(domain.Token)
@@ -62,7 +54,6 @@ class TestTheErrorNamesTheWorkingApi:
         assert "No provider configured" not in str(exc.value)
 
     def test_the_api_it_recommends_actually_works(self, domain):
-        """An error naming an API that does not work would be worse than none."""
         with domain.domain_context():
             assert domain.cache_for(domain.Token) is not None
             assert domain.view_for(domain.Token) is not None

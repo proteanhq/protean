@@ -1,8 +1,6 @@
-"""Tests for the portable Index API and ``indexes=`` decorator option.
+"""Index declarations, tested with no adapter.
 
-Covers the Index/RawIndex surface, registration-time validation, and that
-declarations land on the element's ``meta_.indexes``. DDL rendering is covered
-under tests/adapters; this file is adapter-agnostic.
+The DDL rendering tests are in ``tests/adapters``.
 """
 
 import pytest
@@ -114,8 +112,10 @@ class TestIndexDecoratorOption:
 
 
 class TestIndexValidation:
-    """Index declarations are validated during ``Domain.init()`` (after
-    reference resolution), via ``DomainValidator``."""
+    """``Domain.init()`` validates index declarations through ``DomainValidator``.
+
+    The validation runs after reference resolution.
+    """
 
     def test_unknown_field_rejected(self, test_domain):
         @test_domain.aggregate(indexes=[Index("nonexistent")])
@@ -170,9 +170,11 @@ class TestIndexValidation:
 
 
 class TestRawIndexDialectValidation:
-    """A ``RawIndex`` names one dialect. A name the framework cannot render for
-    (a typo, or a dialect with no provider) would be dropped silently at every
-    call site, so validation rejects it at ``Domain.init()``."""
+    """``Domain.init()`` rejects a ``RawIndex`` dialect the framework cannot render.
+
+    Such a name (a typo, or a dialect with no provider) would be dropped silently
+    at every call site.
+    """
 
     def test_misspelt_dialect_rejected(self, test_domain):
         @test_domain.aggregate(
@@ -191,8 +193,8 @@ class TestRawIndexDialectValidation:
             test_domain.init(traverse=False)
 
         message = str(exc.value)
-        assert "Job" in message  # the element
-        assert "ix_job_gin" in message  # the index (name)
+        assert "Job" in message
+        assert "ix_job_gin" in message
         # The whole clause, not a bare "postgres": that substring is already in
         # the allowed "postgresql" the message lists, so a looser assertion
         # would still pass if the message stopped naming the offending value.

@@ -1,5 +1,3 @@
-"""The guarantees each event store declares through ``capabilities``."""
-
 from typing import Any
 
 import pytest

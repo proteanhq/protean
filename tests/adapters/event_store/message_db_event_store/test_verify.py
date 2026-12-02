@@ -1,14 +1,12 @@
-"""MessageDB integration tests for ``verify()``.
+"""``verify()`` reads a real Message DB store.
 
-``verify`` reads any store through its port members, so its detection logic is
-exercised exhaustively over a list double (``tests/event_store/test_verify.py``). These
-tests confirm it runs end to end against a real MessageDB store: that ``$all``
-paging and the raw-dict keys (``id``, ``position``, ``global_position``,
-``stream_name``, ``data``) line up with what the adapter actually returns. The
-clean path is what the adapter produces through its normal write API. The one
-violation asserted here is a NULL or non-object ``data`` column, which Message
-DB allows and which the client must hand to ``verify`` instead of failing on it;
-the other violation branches are driven over the list double.
+The tests in ``tests/event_store/test_verify.py`` run every violation branch
+over a Python list that stands in for a store. These tests check ``$all`` paging
+on Message DB. They also check that the adapter returns the raw-dict keys
+``verify`` reads: ``id``, ``position``, ``global_position``, ``stream_name`` and
+``data``. The one violation asserted here is a NULL or non-object ``data``
+column. Message DB accepts such a value. The Message DB client passes the row to
+``verify`` instead of raising.
 """
 
 import pytest

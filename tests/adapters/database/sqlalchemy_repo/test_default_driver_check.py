@@ -24,14 +24,12 @@ MSSQL_PARTS = (
 
 
 def halted(module: str) -> str:
-    """The message Python gives for importing a module blocked in ``sys.modules``."""
+    """Return the message Python gives for importing a module blocked in ``sys.modules``."""
     return f"import of {module} halted; None in sys.modules"
 
 
 @pytest.fixture
 def block(monkeypatch):
-    """Make the named modules fail to import."""
-
     def _block(*names: str) -> None:
         for name in names:
             monkeypatch.setitem(sys.modules, name, None)
@@ -76,7 +74,7 @@ class TestDriverImportCheck:
         assert isinstance(error, ModuleNotFoundError)
 
     def test_a_module_that_fails_to_load_returns_its_error(self, monkeypatch):
-        """pyodbc installed without the unixODBC system library."""
+        """Simulate pyodbc installed without the unixODBC system library."""
 
         def fail(name: str) -> None:
             raise ImportError("libodbc.so.2: cannot open shared object file")

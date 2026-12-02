@@ -1,9 +1,3 @@
-"""Generic persistence tests that run against all database providers.
-
-Covers repository-level persistence, retrieval, and concurrency control.
-Merged from test_generic.py and test_persistence.py.
-"""
-
 import re
 from datetime import datetime
 from uuid import uuid4
@@ -33,12 +27,10 @@ class PersonRepository(BaseRepository):
 class Email(BaseValueObject):
     REGEXP = r"\"?([-a-zA-Z0-9.`?{}]+@\w+\.\w+)\"?"
 
-    # This is the external facing data attribute
     address: String(max_length=254, required=True)
 
     @invariant.post
     def validate_email_address(self):
-        """Business rules of Email address"""
         if not bool(re.match(Email.REGEXP, self.address)):
             raise ValidationError({"address": ["email address"]})
 
@@ -86,10 +78,7 @@ class TestPersistenceViaRepository:
 
 @pytest.mark.basic_storage
 class TestBasicPersistence:
-    """Test basic persistence operations across databases"""
-
     def test_persist_and_retrieve_entity(self, test_domain):
-        """Test basic entity persistence and retrieval"""
         event = Event(name="TestEvent", sequence_id=1)
         test_domain.repository_for(Event).add(event)
 
@@ -100,19 +89,15 @@ class TestBasicPersistence:
         assert retrieved_event.sequence_id == event.sequence_id
 
     def test_entity_update(self, test_domain):
-        """Test entity update operations"""
         event = Event(name="TestEvent", sequence_id=1)
         test_domain.repository_for(Event).add(event)
 
-        # Fetch the event again
         retrieved_event = test_domain.repository_for(Event).get(event.id)
 
-        # Update the event
         retrieved_event.name = "UpdatedEvent"
         retrieved_event.sequence_id = 2
         test_domain.repository_for(Event).add(retrieved_event)
 
-        # Retrieve and verify
         retrieved_event = test_domain.repository_for(Event).get(event.id)
         assert retrieved_event.name == "UpdatedEvent"
         assert retrieved_event.sequence_id == 2
@@ -139,8 +124,7 @@ class TestConcurrency:
             person_dup2.first_name = "Baby"
             repo.add(person_dup2)
 
-        # After _validate_and_update_version, person_dup2._version has been
-        # advanced to _next_version (1).  The expected_version passed to
-        # _update was the original version (0), and the stored version is 1.
+        # The update expected version 0 and found version 1. ``person_dup2._version``
+        # had already advanced before the raise.
         assert "Wrong expected version:" in exc.value.args[0]
         assert f"Aggregate: Person({identifier})" in exc.value.args[0]

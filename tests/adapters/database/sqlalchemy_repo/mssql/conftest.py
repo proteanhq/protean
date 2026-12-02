@@ -19,7 +19,6 @@ def setup_db():
         name="SQLAlchemy MSSQL Repository DB Setup", root_path=__file__
     )
     with domain.domain_context():
-        # Create all associated tables
         from .elements import MssqlTestEntity, MssqlTimestampedEntity
 
         domain.register(MssqlTestEntity)

@@ -29,10 +29,10 @@ def build_domain(tmp_path: Path) -> Domain:
 
 
 def append_events(tmp_path: Path, writer: str, errors: Any, start: Any) -> None:
-    """Append ``APPENDS_PER_PROCESS`` events, one Unit of Work each, once
-    both processes reach ``start``.
+    """Append ``APPENDS_PER_PROCESS`` events in one Unit of Work each.
 
-    Runs in a child process, so it reports a failure through ``errors``.
+    The appends start once both processes reach ``start``. The function runs in
+    a child process, so it reports a failure through ``errors``.
     """
     try:
         domain = build_domain(tmp_path)

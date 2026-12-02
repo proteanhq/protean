@@ -1,6 +1,3 @@
-"""SQLite coverage for the adapter DAO writing in the session it is given and
-leaving the commit to the caller."""
-
 import pytest
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
@@ -21,10 +18,11 @@ class Label(BaseAggregate):
 def label_domain(test_domain):
     test_domain.register(Label)
     test_domain.init(traverse=False)
-    test_domain.repository_for(Label)._dao  # materialize the model
+    # Accessing the DAO registers the table in the provider metadata.
+    test_domain.repository_for(Label)._dao
     provider = provider_adapter(test_domain, "default")
     provider._metadata.create_all(provider._engine)
-    # Start from a clean slate; the table is shared across tests in this module.
+    # The tests in this module share the table and its rows.
     test_domain.repository_for(Label)._dao.delete_all()
     yield test_domain
 
@@ -79,9 +77,6 @@ class TestSqliteAdapterSession:
 
 
 def _forbid_ending(session):
-    """Make ``session`` fail the test if anything commits, rolls back or
-    closes it."""
-
     def forbidden(name):
         def end(*args, **kwargs):
             raise AssertionError(f"an adapter DAO called {name} on its session")

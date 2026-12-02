@@ -1,5 +1,3 @@
-"""SQLite coverage for the Decimal field → NUMERIC(precision, scale) mapping."""
-
 import pytest
 from sqlalchemy import Numeric
 
@@ -11,7 +9,7 @@ from tests.shared import provider_adapter
 class Invoice(BaseAggregate):
     name = String(max_length=50)
     total = Decimal(precision=19, scale=4)
-    discount = Decimal()  # no explicit precision/scale
+    discount = Decimal()
 
 
 @pytest.fixture

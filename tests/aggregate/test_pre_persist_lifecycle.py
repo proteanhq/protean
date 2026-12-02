@@ -1,15 +1,3 @@
-"""Save-path tests for lifecycle/audit support.
-
-Covers the two mechanisms that fire in ``DAO.save``:
-
-- **Part A** — ``auto_now`` / ``auto_now_add`` timestamp stamping.
-- **Part B** — registered aggregate pre-persist enrichers that stamp
-  cross-cutting audit fields (``created_by`` / ``updated_by``) from ``g``.
-- **Part C** — how both hooks interact with the aggregate's invariants:
-  ``@invariant.pre`` does not run on the hook writes, ``@invariant.post``
-  runs once after each hook and names the hook when it fails.
-"""
-
 from datetime import UTC, date, datetime, timedelta
 from enum import Enum
 
@@ -37,8 +25,8 @@ class Post(BaseAggregate):
     title: String(max_length=50)
     created_at: DateTime(auto_now_add=True)
     updated_at: DateTime(auto_now=True)
-    on_date: Date(auto_now=True)  # a Date (not DateTime) auto_now field
-    plain_ts: DateTime()  # a plain temporal field — must never be stamped
+    on_date: Date(auto_now=True)
+    plain_ts: DateTime()
     created_by: String(max_length=50)
     updated_by: String(max_length=50)
     comments = HasMany(Comment)
@@ -155,9 +143,6 @@ def register_elements(test_domain):
     test_domain.init(traverse=False)
 
 
-# ---------------------------------------------------------------------------
-# Part A — auto_now / auto_now_add stamping
-# ---------------------------------------------------------------------------
 class TestAutoNowStamping:
     def test_both_flags_are_stamped_on_create(self, test_domain):
         repo = test_domain.repository_for(Post)
@@ -167,7 +152,6 @@ class TestAutoNowStamping:
         got = repo.get(post.id)
         assert got.created_at is not None
         assert got.updated_at is not None
-        # Stamped to "now" — after the year-2000 sentinel, not left unset.
         assert got.created_at > _SENTINEL and got.updated_at > _SENTINEL
 
     def test_auto_now_refreshes_on_update_but_auto_now_add_is_frozen(self, test_domain):
@@ -175,9 +159,6 @@ class TestAutoNowStamping:
         post = Post(title="hello")
         repo.add(post)
 
-        # Freeze both timestamps to a sentinel, then trigger an update. On save,
-        # auto_now (updated_at) must overwrite the sentinel with the current
-        # time; auto_now_add (created_at) must leave it untouched.
         stored = repo.get(post.id)
         stored.created_at = _SENTINEL
         stored.updated_at = _SENTINEL
@@ -185,12 +166,12 @@ class TestAutoNowStamping:
         repo.add(stored)
 
         got = repo.get(post.id)
-        assert got.created_at == _SENTINEL  # auto_now_add: not refreshed on update
-        assert got.updated_at > _SENTINEL  # auto_now: refreshed past the sentinel
+        assert got.created_at == _SENTINEL
+        assert got.updated_at > _SENTINEL
 
     def test_auto_now_refreshes_via_the_dao_update_path(self, test_domain):
-        # The DAO ``update()`` path stamps ``auto_now`` too, since it now
-        # persists through ``save`` (previously it skipped lifecycle stamping).
+        # The DAO ``update()`` path persists through ``save``, so it stamps
+        # ``auto_now`` too.
         repo = test_domain.repository_for(Post)
         post = Post(title="hello")
         repo.add(post)
@@ -201,11 +182,10 @@ class TestAutoNowStamping:
         repo._dao.update(stored, title="hello again")
 
         got = repo.get(post.id)
-        assert got.created_at == _SENTINEL  # auto_now_add: not refreshed on update
-        assert got.updated_at > _SENTINEL  # auto_now: refreshed via update()
+        assert got.created_at == _SENTINEL
+        assert got.updated_at > _SENTINEL
 
     def test_apply_hooks_false_skips_stamping_on_update(self, test_domain):
-        # ``apply_hooks=False`` opts out of the hooks for a raw write.
         repo = test_domain.repository_for(Post)
         post = Post(title="hello")
         repo.add(post)
@@ -215,9 +195,9 @@ class TestAutoNowStamping:
         repo._dao.update(stored, title="raw", apply_hooks=False)
 
         got = repo.get(post.id)
-        assert got.title == "raw"  # the write still happened
-        assert got.updated_at == _SENTINEL  # auto_now NOT refreshed
-        assert got._version == 1  # but OCC/version is still applied (not gated)
+        assert got.title == "raw"
+        assert got.updated_at == _SENTINEL
+        assert got._version == 1
 
     def test_apply_hooks_false_skips_stamping_on_save(self, test_domain):
         repo = test_domain.repository_for(Post)
@@ -231,7 +211,7 @@ class TestAutoNowStamping:
 
         got = repo.get(post.id)
         assert got.title == "raw"
-        assert got.updated_at == _SENTINEL  # auto_now NOT refreshed
+        assert got.updated_at == _SENTINEL
 
     def test_apply_hooks_flag_threads_through_queryset_update(self, test_domain):
         # The flag reaches each row of the per-item QuerySet.update() loop.
@@ -239,24 +219,19 @@ class TestAutoNowStamping:
         post = Post(title="hello")
         repo.add(post)
 
-        # Seed a sentinel via a raw update (which does not re-stamp).
         stored = repo.get(post.id)
         stored.updated_at = _SENTINEL
         repo._dao.update(stored, title="seed", apply_hooks=False)
         assert repo.get(post.id).updated_at == _SENTINEL
 
-        # Bulk update with the flag off must NOT re-stamp.
         repo._dao.query.filter(title="seed").update(title="bulk", apply_hooks=False)
         assert repo.get(post.id).updated_at == _SENTINEL
 
-        # Control: the default bulk update DOES re-stamp — so the assertion above
-        # is not vacuous.
+        # The default bulk update re-stamps, which shows the check above can fail.
         repo._dao.query.filter(title="bulk").update(title="bulk2")
         assert repo.get(post.id).updated_at > _SENTINEL
 
     def test_a_plain_temporal_field_is_never_stamped(self, test_domain):
-        # Only auto_now/auto_now_add fields are touched; a plain DateTime stays
-        # exactly as constructed (None here).
         repo = test_domain.repository_for(Post)
         post = Post(title="hello")
         repo.add(post)
@@ -284,7 +259,7 @@ class TestAutoNowStamping:
         repo.add(post)
 
         got = repo.get(post.id)
-        assert got.created_at != _SENTINEL  # stamped fresh, not the supplied value
+        assert got.created_at != _SENTINEL
 
     def test_stamps_read_the_domain_injectable_clock(self, test_domain):
         # auto_now* uses the same clock as field defaults, so a frozen clock
@@ -306,13 +281,10 @@ class TestAutoNowStamping:
         repo.add(stored)
 
         got = repo.get(post.id)
-        assert got.created_at == t0  # auto_now_add: pinned to the create instant
-        assert got.updated_at == t0 + timedelta(hours=3)  # auto_now: advanced
+        assert got.created_at == t0
+        assert got.updated_at == t0 + timedelta(hours=3)
 
 
-# ---------------------------------------------------------------------------
-# Part B — aggregate pre-persist enricher registration
-# ---------------------------------------------------------------------------
 class TestAggregateEnricherRegistration:
     def test_register_via_method(self, test_domain):
         calls = []
@@ -360,13 +332,10 @@ class TestAggregateEnricherRegistration:
         repo.add(post)
 
         got = repo.get(post.id)
-        assert got.updated_by == "stamped"  # the mutation, not the returned dict
-        assert not hasattr(got, "bogus")  # returned keys are not applied
+        assert got.updated_by == "stamped"
+        assert not hasattr(got, "bogus")
 
 
-# ---------------------------------------------------------------------------
-# Part B — aggregate pre-persist enricher behavior (the audit case)
-# ---------------------------------------------------------------------------
 class TestAggregateEnricherAuditStamping:
     @staticmethod
     def _register_audit_enricher(domain):
@@ -405,8 +374,8 @@ class TestAggregateEnricherAuditStamping:
             repo.add(stored)
 
             got = repo.get(post_id)
-            assert got.created_by == "alice"  # set once, preserved
-            assert got.updated_by == "bob"  # refreshed every save
+            assert got.created_by == "alice"
+            assert got.updated_by == "bob"
 
     def test_enricher_runs_on_the_dao_update_path(self, test_domain):
         # The DAO ``update()`` path runs pre-persist enrichers too (it persists
@@ -425,11 +394,10 @@ class TestAggregateEnricherAuditStamping:
             repo._dao.update(stored, title="y")
 
             got = repo.get(post_id)
-            assert got.created_by == "alice"  # preserved
-            assert got.updated_by == "bob"  # refreshed via update()'s enricher run
+            assert got.created_by == "alice"
+            assert got.updated_by == "bob"
 
     def test_enricher_skipped_when_apply_hooks_false(self, test_domain):
-        # ``apply_hooks=False`` opts out of enrichers on the update path.
         self._register_audit_enricher(test_domain)
 
         with test_domain.domain_context(current_user="alice"):
@@ -444,8 +412,8 @@ class TestAggregateEnricherAuditStamping:
             repo._dao.update(stored, title="y", apply_hooks=False)
 
             got = repo.get(post_id)
-            assert got.title == "y"  # the write still happened
-            assert got.updated_by == "alice"  # enricher did NOT run for "bob"
+            assert got.title == "y"
+            assert got.updated_by == "alice"
 
     def test_enricher_runs_for_each_row_of_a_queryset_update(self, test_domain):
         self._register_audit_enricher(test_domain)
@@ -488,21 +456,17 @@ class TestAggregateEnricherAuditStamping:
         test_domain.repository_for(Post).add(post)
 
         assert len(received) > 0
-        assert set(received) == {"Post"}  # never "Comment"
+        assert set(received) == {"Post"}
 
 
-# ---------------------------------------------------------------------------
-# Part B — negative paths
-# ---------------------------------------------------------------------------
 class TestAggregateEnricherNegativePaths:
     def test_save_is_clean_when_no_enricher_registered(self, test_domain):
-        # auto_now still works; audit fields stay unset without an enricher.
         repo = test_domain.repository_for(Post)
         post = Post(title="x")
         repo.add(post)
 
         got = repo.get(post.id)
-        assert got.created_at is not None  # Part A is independent of Part B
+        assert got.created_at is not None
         assert got.created_by is None
         assert got.updated_by is None
 
@@ -526,9 +490,6 @@ class TestAggregateEnricherNegativePaths:
         assert stored._version == version_before
 
 
-# ---------------------------------------------------------------------------
-# Part C — pre-persist hooks and invariants
-# ---------------------------------------------------------------------------
 def _closed_account(domain):
     repo = domain.repository_for(Account)
     account = Account()

@@ -1,16 +1,3 @@
-"""Tests for SQL query latency logging on the SQLAlchemy SQLite adapter.
-
-Verifies that:
-- Queries exceeding ``[logging].slow_query_threshold_ms`` produce a WARNING
-  on ``protean.adapters.database.sqlalchemy.slow_query``.
-- Queries below the threshold are silent at WARNING but produce a DEBUG
-  record on ``protean.adapters.database.sqlalchemy.query`` when enabled.
-- Statements longer than ``slow_query_truncate_chars`` are truncated in log
-  records (to avoid dumping megabyte-sized bulk inserts).
-- ``correlation_id`` / ``causation_id`` flow onto every record automatically
-  when ``ProteanCorrelationFilter`` is installed on the root logger.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -43,7 +30,6 @@ def _query_records(caplog) -> list[logging.LogRecord]:
 
 
 def _run_trivial_query(test_domain) -> None:
-    """Execute a trivial query via the SADatabase engine."""
     provider = provider_adapter(test_domain, "default")
     with provider._engine.connect() as conn:
         conn.execute(text("SELECT 1"))
@@ -51,8 +37,6 @@ def _run_trivial_query(test_domain) -> None:
 
 @pytest.mark.sqlite
 class TestSlowQueryWarningEmitted:
-    """Threshold of 0 forces every query to be classified as slow."""
-
     @pytest.fixture(autouse=True)
     def lower_threshold(self, test_domain):
         test_domain.config["logging"]["slow_query_threshold_ms"] = 0
@@ -72,8 +56,6 @@ class TestSlowQueryWarningEmitted:
 
 @pytest.mark.sqlite
 class TestFastQueryNoWarning:
-    """A high threshold keeps the slow-query logger silent."""
-
     @pytest.fixture(autouse=True)
     def raise_threshold(self, test_domain):
         test_domain.config["logging"]["slow_query_threshold_ms"] = 10_000
@@ -87,11 +69,8 @@ class TestFastQueryNoWarning:
 
 @pytest.mark.sqlite
 class TestDebugQueryLogging:
-    """Every query emits a DEBUG record on the general query logger."""
-
     @pytest.fixture(autouse=True)
     def raise_threshold(self, test_domain):
-        # Keep threshold high so the event is DEBUG, not WARNING.
         test_domain.config["logging"]["slow_query_threshold_ms"] = 10_000
 
     def test_debug_query_logging(self, test_domain, caplog):
@@ -109,8 +88,6 @@ class TestDebugQueryLogging:
 
 @pytest.mark.sqlite
 class TestStatementTruncation:
-    """Large statements are truncated per slow_query_truncate_chars."""
-
     @pytest.fixture(autouse=True)
     def configure_truncation(self, test_domain):
         test_domain.config["logging"]["slow_query_threshold_ms"] = 0
@@ -119,7 +96,7 @@ class TestStatementTruncation:
     def test_statement_truncation(self, test_domain, caplog):
         long_predicate = " OR ".join("1 = 1" for _ in range(400))
         big_sql = f"SELECT 1 WHERE {long_predicate}"
-        assert len(big_sql) > 1000  # sanity: statement is long
+        assert len(big_sql) > 1000
 
         with caplog.at_level(logging.DEBUG, logger=SLOW_QUERY_LOGGER):
             provider = provider_adapter(test_domain, "default")
@@ -129,22 +106,18 @@ class TestStatementTruncation:
         slow = _slow_query_records(caplog)
         assert len(slow) >= 1
         record = slow[0]
-        # Truncated to 100 chars + "..." suffix
         assert record.statement.endswith("...")
         assert len(record.statement) == 100 + len("...")
 
 
 @pytest.mark.sqlite
 class TestSlowQueryIncludesCorrelationId:
-    """With the correlation filter installed, records carry correlation_id."""
-
     @pytest.fixture(autouse=True)
     def install_filter(self, test_domain):
         test_domain.config["logging"]["slow_query_threshold_ms"] = 0
-        # The filter is installed on the dedicated slow-query logger so it
-        # runs at record emission time. In production ``Domain.configure_logging()``
-        # places the same filter on the root logger; caplog intercepts records
-        # before that chain, so we attach it here for deterministic assertion.
+        # ``Domain.configure_logging()`` puts the filter on the root logger.
+        # Caplog captures records before the root logger's filters run, so the
+        # test puts the filter on the slow-query logger.
         slow_logger = logging.getLogger(SLOW_QUERY_LOGGER)
         filt = ProteanCorrelationFilter()
         slow_logger.addFilter(filt)
@@ -180,10 +153,11 @@ class TestSlowQueryIncludesCorrelationId:
 
 @pytest.mark.sqlite
 class TestHelperFunctions:
-    """Direct unit tests for small helpers. Marked ``sqlite`` because the test
-    module itself imports from the SQLAlchemy adapter and the parent conftest
-    boots a SQLite schema; grouping these here keeps all adapter-specific
-    coverage in one place."""
+    """Carry the ``sqlite`` marker with the rest of the adapter tests.
+
+    The module imports the SQLAlchemy adapter. The parent conftest builds a
+    SQLite schema.
+    """
 
     def test_truncate_statement_noop_when_within_limit(self):
         assert sqlalchemy_adapter._truncate_statement("SELECT 1", 100) == "SELECT 1"
@@ -199,14 +173,11 @@ class TestHelperFunctions:
 
 @pytest.mark.sqlite
 class TestQueryTimingGuards:
-    """Query timing never breaks or mislabels the query it measures."""
-
     @pytest.fixture(autouse=True)
     def lower_threshold(self, test_domain):
         test_domain.config["logging"]["slow_query_threshold_ms"] = 0
 
     def test_a_query_with_no_recorded_start_is_not_logged(self, test_domain, caplog):
-        """When the start time is missing, the query runs and no latency is logged."""
         engine = provider_adapter(test_domain, "default")._engine
 
         def drop_start_time(conn, cursor, statement, parameters, context, many):

@@ -1,10 +1,3 @@
-"""Generic filtering tests that run against all database providers.
-
-Covers filter(), exclude(), lookups (exact, contains, in, gt, gte, lt, lte,
-isnull), F() column-to-column comparison, and query chaining operations on the
-DAO layer.
-"""
-
 from datetime import datetime, timedelta
 
 import pytest
@@ -32,7 +25,6 @@ def register_elements(test_domain):
 @pytest.mark.basic_storage
 class TestDAOFilterFunctionality:
     def test_filtering_of_database_records(self, test_domain):
-        # Add multiple entries to the database
         test_domain.repository_for(Person)._dao.create(
             first_name="John", last_name="Doe", age=22
         )
@@ -43,14 +35,12 @@ class TestDAOFilterFunctionality:
             first_name="Baby", last_name="Roe", age=2
         )
 
-        # Filter by the last name
         people = test_domain.repository_for(Person)._dao.query.filter(last_name="Doe")
         assert people is not None
         assert people.total == 2
         assert len(people.items) == 2
 
     def test_traversal_of_filter_results(self, test_domain):
-        """Test the traversal of the filter results"""
         for counter in range(1, 5):
             test_domain.repository_for(Person)._dao.create(
                 id=str(counter), first_name=f"John{counter}", last_name="Doe"
@@ -79,7 +69,6 @@ class TestDAOFilterFunctionality:
         assert people.has_prev
 
     def test_entity_query_initialization(self, test_domain):
-        """Test the initialization of a QuerySet"""
         dao = test_domain.repository_for(Person)._dao
         query = dao.query
 
@@ -123,7 +112,6 @@ class TestDAOFilterFunctionality:
             assert isinstance(filter, QuerySet)
 
     def test_filter_by_chaining_example_1(self, test_domain):
-        # Add multiple entries to the DB
         test_domain.repository_for(Person)._dao.create(
             id="2", first_name="Murdock", age=7, last_name="John"
         )
@@ -134,7 +122,6 @@ class TestDAOFilterFunctionality:
             id="4", first_name="Bart", age=6, last_name="Carrie"
         )
 
-        # Filter by Person attributes
         query = (
             test_domain.repository_for(Person)
             ._dao.query.filter(first_name="Jean")
@@ -151,7 +138,6 @@ class TestDAOFilterFunctionality:
         assert person.id == "3"
 
     def test_filter_by_chaining_example_2(self, test_domain):
-        # Add multiple entries to the DB
         test_domain.repository_for(Person)._dao.create(
             id="2", first_name="Murdock", age=7, last_name="John"
         )
@@ -162,7 +148,6 @@ class TestDAOFilterFunctionality:
             id="4", first_name="Bart", age=6, last_name="Carrie"
         )
 
-        # Filter by Person attributes
         query = test_domain.repository_for(Person)._dao.query.filter(last_name="John")
         people = query.all()
 
@@ -174,7 +159,6 @@ class TestDAOFilterFunctionality:
         assert person.id == "2"
 
     def test_filter_by_chaining_example_3(self, test_domain):
-        # Add multiple entries to the DB
         test_domain.repository_for(Person)._dao.create(
             id="2", first_name="Murdock", age=7, last_name="John"
         )
@@ -185,7 +169,6 @@ class TestDAOFilterFunctionality:
             id="4", first_name="Bart", age=6, last_name="Carrie"
         )
 
-        # Filter with ordering
         query = (
             test_domain.repository_for(Person)
             ._dao.query.filter(last_name="John")
@@ -201,7 +184,6 @@ class TestDAOFilterFunctionality:
         assert person.id == "3"
 
     def test_results_retrieved_with_filter(self, test_domain):
-        # Add multiple entries to the DB
         test_domain.repository_for(Person)._dao.create(
             id="2", first_name="Murdock", age=7, last_name="John"
         )
@@ -212,13 +194,11 @@ class TestDAOFilterFunctionality:
             id="4", first_name="Bart", age=6, last_name="Carrie"
         )
 
-        # Filter by the LastName
         people = test_domain.repository_for(Person)._dao.query.filter(last_name="John")
         assert people is not None
         assert people.total == 2
         assert len(people.items) == 2
 
-        # Order the results by age
         people = (
             test_domain.repository_for(Person)
             ._dao.query.filter(last_name="John")
@@ -229,7 +209,6 @@ class TestDAOFilterFunctionality:
         assert people.first.first_name == "Murdock"
 
     def test_results_retrieved_after_exclusion(self, test_domain):
-        # Add multiple entries to the DB
         test_domain.repository_for(Person)._dao.create(
             id="2", first_name="Murdock", age=7, last_name="John"
         )
@@ -240,7 +219,6 @@ class TestDAOFilterFunctionality:
             id="4", first_name="Bart", age=6, last_name="Carrie"
         )
 
-        # Filter by Exclusion
         people = test_domain.repository_for(Person)._dao.query.exclude(last_name="John")
         assert people is not None
         assert people.total == 1
@@ -249,7 +227,6 @@ class TestDAOFilterFunctionality:
         assert people.first.first_name == "Bart"
 
     def test_results_retrieved_after_multiple_value_exclusion(self, test_domain):
-        # Add multiple entries to the DB
         test_domain.repository_for(Person)._dao.create(
             id="2", first_name="Murdock", age=7, last_name="John"
         )
@@ -260,7 +237,6 @@ class TestDAOFilterFunctionality:
             id="4", first_name="Bart", age=6, last_name="Carrie"
         )
 
-        # Filter by the first_name
         people = test_domain.repository_for(Person)._dao.query.exclude(
             first_name__in=["Murdock", "Jean"]
         )
@@ -285,7 +261,6 @@ class TestDAOFilterFunctionality:
 @pytest.mark.basic_storage
 class TestDAOLookups:
     def test_comparisons_using_different_operators(self, test_domain):
-        # Add multiple entries to the DB
         test_domain.repository_for(Person)._dao.create(
             id="2", first_name="Murdock", age=7, last_name="John"
         )
@@ -296,7 +271,6 @@ class TestDAOLookups:
             id="4", first_name="Bart", age=6, last_name="Carrie"
         )
 
-        # Filter by various operators
         people_gte = test_domain.repository_for(Person)._dao.query.filter(age__gte=3)
         people_datetime_gte = test_domain.repository_for(Person)._dao.query.filter(
             created_at__gte=datetime.now() - timedelta(hours=24)
@@ -324,7 +298,6 @@ class TestDAOLookups:
         assert people_iexact.total == 2
 
     def test_filtering_using_contains(self, test_domain):
-        # Add multiple entries to the DB
         test_domain.repository_for(Person)._dao.create(
             id="2", first_name="Murdock", age=7, last_name="John"
         )
@@ -388,7 +361,6 @@ class TestDAOLookups:
         assert people_endswith_no_match.total == 0
 
     def test_exception_on_usage_of_unsupported_comparison_operator(self, test_domain):
-        # Add multiple entries to the DB
         test_domain.repository_for(Person)._dao.create(
             id="2", first_name="Murdock", age=7, last_name="John"
         )
@@ -399,7 +371,6 @@ class TestDAOLookups:
             id="4", first_name="Bart", age=6, last_name="Carrie"
         )
 
-        # Filter by unsupported operator
         with pytest.raises(NotImplementedError):
             test_domain.repository_for(Person)._dao.query.filter(age__notexact=3).all()
 
@@ -440,8 +411,6 @@ class TestDAOLookups:
 
 @pytest.mark.basic_storage
 class TestDAOLookupRegistration:
-    """Test lookup class registration and instantiation"""
-
     @pytest.fixture
     def sample_lookup_cls(self):
         from protean.adapters.database.sqlalchemy import SADatabase
@@ -449,8 +418,6 @@ class TestDAOLookupRegistration:
 
         @SADatabase.register_lookup
         class SampleLookup(LookupPort):
-            """A simple implementation of lookup class"""
-
             lookup_name = "sample"
 
             def __init__(self, source, target, *, database_model_cls=None):
@@ -476,14 +443,11 @@ class Contact(BaseAggregate):
     first_name: String(max_length=50, required=True)
     last_name: String(max_length=50, required=True)
     age: Integer(default=21)
-    nickname: String(max_length=50)  # nullable — not required, no default
+    nickname: String(max_length=50)
 
 
 @pytest.mark.basic_storage
 class TestIsNullAndRangeLookups:
-    """``isnull`` matches null/non-null rows, and ``lt``/``lte`` honour the
-    boundary consistently on every provider (Elasticsearch included)."""
-
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Contact)
@@ -491,7 +455,6 @@ class TestIsNullAndRangeLookups:
 
     def _seed(self, test_domain):
         repo = test_domain.repository_for(Contact)
-        # Alice has a nickname; Bob and Carol do not.
         repo.add(
             Contact(first_name="Alice", last_name="Wonder", age=30, nickname="Ace")
         )
@@ -513,7 +476,6 @@ class TestIsNullAndRangeLookups:
     def test_isnull_combined_with_other_predicates(self, test_domain):
         self._seed(test_domain)
         repo = test_domain.repository_for(Contact)
-        # Bob has null nickname AND age >= 35.
         result = repo.query.filter(nickname__isnull=True, age__gte=35).all().items
         assert len(result) == 1
         assert result[0].first_name == "Bob"
@@ -521,14 +483,13 @@ class TestIsNullAndRangeLookups:
     def test_lt_excludes_the_boundary_value(self, test_domain):
         self._seed(test_domain)
         repo = test_domain.repository_for(Contact)
-        # Ages are 30, 40, 25. ``lt=30`` excludes the boundary (30) → only 25.
+        # The ages are 30, 40 and 25.
         result = repo.query.filter(age__lt=30).all().items
         assert {c.age for c in result} == {25}
 
     def test_lte_includes_the_boundary_value(self, test_domain):
         self._seed(test_domain)
         repo = test_domain.repository_for(Contact)
-        # ``lte=30`` includes the boundary (30) → 25 and 30.
         result = repo.query.filter(age__lte=30).all().items
         assert {c.age for c in result} == {25, 30}
 
@@ -540,15 +501,12 @@ class RetryTask(BaseAggregate):
 
 @pytest.mark.transactional
 class TestFColumnExpression:
-    """``F`` compares two columns of the same row.
+    """Skip Elasticsearch, whose adapter raises ``NotImplementedError`` for ``F``.
 
-    Resolved natively by the in-memory and SQLAlchemy adapters. The
-    Elasticsearch adapter raises ``NotImplementedError`` for ``F``-bearing
-    predicates (column-to-column comparison there needs a Painless script
-    query, which is not implemented), so this conformance test is gated to the
-    ``transactional`` tier (memory + SQL). Elasticsearch's loud-fail contract is
-    covered by ``tests/adapters/database/elasticsearch_repo/test_f_expression.py``.
-    See ADR-0023 for why this tier was chosen.
+    Elasticsearch needs a Painless script query to compare two columns, and the
+    adapter does not build one. The Elasticsearch tests check that error in
+    ``elasticsearch_repo/test_f_expression.py``. The reason for this tier is in
+    ADR-0023.
     """
 
     @pytest.fixture(autouse=True)
@@ -558,9 +516,9 @@ class TestFColumnExpression:
 
     def _seed(self, test_domain):
         repo = test_domain.repository_for(RetryTask)
-        repo.add(RetryTask(retry_count=1, max_retries=3))  # below max
-        repo.add(RetryTask(retry_count=3, max_retries=3))  # at max
-        repo.add(RetryTask(retry_count=5, max_retries=3))  # above max
+        repo.add(RetryTask(retry_count=1, max_retries=3))
+        repo.add(RetryTask(retry_count=3, max_retries=3))
+        repo.add(RetryTask(retry_count=5, max_retries=3))
 
     def test_lt_compares_two_columns(self, test_domain):
         self._seed(test_domain)

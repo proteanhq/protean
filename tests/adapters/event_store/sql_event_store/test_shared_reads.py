@@ -1,9 +1,3 @@
-"""Reads and snapshot writes of a store that shares ``default``.
-
-Inside a Unit of Work they run on its connection. Outside one, a read runs on
-a connection of its own and returns it to the pool.
-"""
-
 import pytest
 
 import protean.adapters.event_store.sql.store as sql_store

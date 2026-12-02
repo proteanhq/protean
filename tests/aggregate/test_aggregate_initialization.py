@@ -122,8 +122,6 @@ class TestAggregateInitialization:
         assert type(role.created_on) is datetime
 
     def test_individuality(self):
-        """Test successful Account Entity initialization"""
-
         role1 = Role(name="ADMIN")
         role2 = Role(name="USER")
         assert role1.name == "ADMIN"
@@ -148,13 +146,11 @@ class TestAggregateInitialization:
         )
 
     def test_error_message_content_on_validation_error(self):
-        # Single error message
         try:
             Person(last_name="Doe")
         except ValidationError as err:
             assert err.messages == {"first_name": ["is required"]}
 
-        # Test multiple error messages
         try:
             Person(last_name="Doe", age="old")
         except ValidationError as err:
@@ -172,23 +168,19 @@ class TestAggregateFieldValues:
             Role(id=123423)
 
     def test_that_field_values_are_defaulted_when_not_provided(self):
-        """Test that values are defaulted properly"""
         person = Person(first_name="John", last_name="Doe")
         assert person.age == 21
 
     def test_that_field_values_with_default_settings_can_be_specified_explicitly(self):
-        """Test that values are defaulted properly"""
         person = Person(first_name="John", last_name="Doe", age=35)
         assert person.age == 35
 
     def test_that_validation_error_is_raised_when_specified_string_length_is_breached(
         self,
     ):
-        """Test validation of String length checks"""
         with pytest.raises(ValidationError):
             Role(name="THIS_IS_A_VERY_LONG_ROLE_NAME")
 
     def test_that_values_are_validated_against_specified_data_types(self):
-        """Test validation of data types of values"""
         with pytest.raises(ValidationError):
             Person(first_name="John", age="Young")

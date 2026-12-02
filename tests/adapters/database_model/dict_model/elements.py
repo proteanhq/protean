@@ -23,12 +23,10 @@ class PersonRepository(BaseRepository):
 class Email(BaseValueObject):
     REGEXP = r"\"?([-a-zA-Z0-9.`?{}]+@\w+\.\w+)\"?"
 
-    # This is the external facing data attribute
     address = String(max_length=254, required=True)
 
     @invariant.post
     def validate_email_address(self):
-        """Business rules of Email address"""
         if not bool(re.match(Email.REGEXP, self.address)):
             raise ValidationError({"address": ["email address"]})
 
@@ -58,12 +56,13 @@ class Widget(BaseAggregate):
 
 
 class WidgetCustomModel(BaseDatabaseModel):
-    """Custom model with method overrides, staticmethods, and properties to
-    verify that dynamic class creation via ``type()`` preserves them."""
+    """A database model with attributes of its own.
+
+    ``model_for`` must keep them when it rebuilds the model class with ``type()``.
+    """
 
     @classmethod
     def from_entity(cls, entity) -> dict:
-        """Override from_entity to upper-case the name."""
         item_dict = cls._entity_to_dict(entity)
         if item_dict.get("name"):
             item_dict["name"] = item_dict["name"].upper()

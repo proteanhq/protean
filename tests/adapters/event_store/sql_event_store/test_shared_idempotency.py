@@ -1,7 +1,6 @@
-"""An idempotency key for a command a shared store holds is recorded only when
-the Unit of Work commits.
+"""Protean records a command's idempotency key only when the Unit of Work commits.
 
-Requires a running Redis and the ``--redis`` flag. The redis leg also passes
+The command goes to a SQL event store that shares ``default``. Requires a running Redis and the ``--redis`` flag. The redis leg also passes
 ``--postgresql``, so the shared store runs on PostgreSQL here.
 """
 

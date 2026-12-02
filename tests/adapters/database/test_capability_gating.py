@@ -1,10 +1,3 @@
-"""Tests for capability-gated methods on BaseDatabase and QuerySet.
-
-Verifies that operations requiring specific capabilities raise
-NotSupportedError when invoked on providers that lack those capabilities,
-and succeed on providers that declare them.
-"""
-
 import logging
 from unittest.mock import PropertyMock, patch
 
@@ -23,56 +16,45 @@ class Widget(BaseAggregate):
 
 
 class TestRawQueryCapabilityGating:
-    """Test that raw() is gated by RAW_QUERIES capability."""
-
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Widget)
         test_domain.init(traverse=False)
 
     def test_provider_raw_succeeds_when_capable(self, test_domain):
-        """Providers with RAW_QUERIES can call raw() without error."""
         provider = provider_adapter(test_domain, "default")
         if DatabaseCapabilities.RAW_QUERIES not in provider.capabilities:
-            return  # Not applicable to this provider
+            return
 
-        # Should not raise — exact query format varies by adapter,
-        # but the gate itself should let the call through.
-        # Memory accepts JSON queries, SA accepts SQL strings.
         if provider.__class__.__name__ == "MemoryDatabase":
             result = provider.raw('{"name":"nonexistent"}')
             assert isinstance(result, list)
         else:
-            # For SQL providers, use a simple query
             result = provider.raw("SELECT 1")
             assert result is not None
 
     def test_provider_raw_raises_when_not_capable(self, test_domain):
-        """Providers without RAW_QUERIES raise NotSupportedError from raw()."""
         provider = test_domain.databases["default"]
         if DatabaseCapabilities.RAW_QUERIES in provider.capabilities:
-            return  # Not applicable to this provider
+            return
 
         with pytest.raises(NotSupportedError, match="does not support raw queries"):
             provider.raw("SELECT 1")
 
     def test_queryset_raw_raises_when_not_capable(self, test_domain):
-        """QuerySet.raw() raises NotSupportedError for providers without RAW_QUERIES."""
         provider = test_domain.databases["default"]
         if DatabaseCapabilities.RAW_QUERIES in provider.capabilities:
-            return  # Not applicable to this provider
+            return
 
         dao = test_domain.repository_for(Widget)._dao
         with pytest.raises(NotSupportedError, match="does not support raw queries"):
             dao.query.raw("SELECT * FROM widget")
 
     def test_queryset_raw_succeeds_when_capable(self, test_domain):
-        """QuerySet.raw() works for providers with RAW_QUERIES."""
         provider = provider_adapter(test_domain, "default")
         if DatabaseCapabilities.RAW_QUERIES not in provider.capabilities:
-            return  # Not applicable to this provider
+            return
 
-        # Create a record first
         test_domain.repository_for(Widget).add(Widget(name="Sprocket", weight=10))
 
         dao = test_domain.repository_for(Widget)._dao
@@ -86,10 +68,7 @@ class TestRawQueryCapabilityGating:
 
 
 class TestRawQueryErrorMessage:
-    """Verify error messages include provider name and class."""
-
     def test_error_includes_provider_details(self):
-        """NotSupportedError from raw() includes provider name and class name."""
 
         class NoRawProvider(BaseDatabase, DatabasePort):
             @property
@@ -125,13 +104,10 @@ class TestRawQueryErrorMessage:
 
 
 class TestTransactionCapabilityWarnings:
-    """Test that UoW.start() emits appropriate warnings for transaction capabilities."""
-
     def test_simulated_transactions_logs_debug(self, test_domain, caplog):
-        """Provider with SIMULATED_TRANSACTIONS logs a debug message."""
         provider = test_domain.databases["default"]
         if DatabaseCapabilities.SIMULATED_TRANSACTIONS not in provider.capabilities:
-            return  # Not applicable to this provider
+            return
 
         from protean.core.unit_of_work import UnitOfWork
 
@@ -145,13 +121,12 @@ class TestTransactionCapabilityWarnings:
         )
 
     def test_no_transactions_logs_warning(self, test_domain, caplog):
-        """Provider without TRANSACTIONS or SIMULATED_TRANSACTIONS logs a warning."""
         provider = test_domain.databases["default"]
         if (
             DatabaseCapabilities.TRANSACTIONS in provider.capabilities
             or DatabaseCapabilities.SIMULATED_TRANSACTIONS in provider.capabilities
         ):
-            return  # Not applicable to this provider
+            return
 
         from protean.core.unit_of_work import UnitOfWork
 
@@ -166,10 +141,9 @@ class TestTransactionCapabilityWarnings:
         )
 
     def test_real_transactions_no_warning(self, test_domain, caplog):
-        """Provider with TRANSACTIONS should not emit any transaction warning."""
         provider = test_domain.databases["default"]
         if DatabaseCapabilities.TRANSACTIONS not in provider.capabilities:
-            return  # Not applicable to this provider
+            return
 
         from protean.core.unit_of_work import UnitOfWork
 
@@ -187,11 +161,10 @@ class TestTransactionCapabilityWarnings:
         assert len(transaction_messages) == 0
 
     def test_real_transactions_skips_warning_branch(self, test_domain, caplog):
-        """Force TRANSACTIONS capability to cover the no-warning branch (97->96)."""
         from protean.core.unit_of_work import UnitOfWork
 
         provider = test_domain.databases["default"]
-        real_caps = DatabaseCapabilities.RELATIONAL  # includes TRANSACTIONS
+        real_caps = DatabaseCapabilities.RELATIONAL  # RELATIONAL includes TRANSACTIONS.
 
         with (
             caplog.at_level(logging.DEBUG, logger="protean.core.unit_of_work"),
@@ -216,19 +189,15 @@ class TestTransactionCapabilityWarnings:
 
 
 class TestQuerySetRawCapabilityGatingForced:
-    """Force the RAW_QUERIES guard in QuerySet.raw()."""
-
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Widget)
         test_domain.init(traverse=False)
 
     def test_queryset_raw_raises_when_capability_removed(self, test_domain):
-        """QuerySet.raw() raises NotSupportedError when provider lacks RAW_QUERIES."""
         dao = test_domain.repository_for(Widget)._dao
         provider = dao.provider
 
-        # Strip RAW_QUERIES from the provider's capabilities
         caps_without_raw = provider.capabilities & ~DatabaseCapabilities.RAW_QUERIES
 
         with (

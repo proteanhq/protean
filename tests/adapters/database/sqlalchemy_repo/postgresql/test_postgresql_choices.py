@@ -1,7 +1,7 @@
-"""An ``Integer`` field with ``choices`` saves and loads back on PostgreSQL.
+"""An ``Integer`` field with ``choices`` gets an ``INTEGER`` column on PostgreSQL.
 
-The field used to get a ``VARCHAR`` column, so the value came back as a string
-that failed the field's ``Literal[1, 2, 3]`` check.
+A ``VARCHAR`` column loads the value back as a string, which fails the field's
+``Literal[1, 2, 3]`` check.
 """
 
 import pytest

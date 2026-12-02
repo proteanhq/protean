@@ -20,7 +20,7 @@ from protean.fields import (
 
 class ArrayUser(BaseAggregate):
     email = String(max_length=255, required=True, unique=True)
-    roles = List()  # Defaulted to String Content Type
+    roles = List()  # The content type defaults to String.
 
 
 class IntegerArrayUser(BaseAggregate):

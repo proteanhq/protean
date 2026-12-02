@@ -1,15 +1,9 @@
-"""Execute the `domain.toml` snippets in the MySQL provider doc.
+"""Run the `domain.toml` snippets in the MySQL provider doc against a live server.
 
-A config example in `docs/` that no test runs can break and survive for
-releases. Three shipped at once in the 0.17.0 audit: a key that crashed
-`Domain.init()`, an unquoted `${VAR|default}` that made every generated
-project fail to parse its own config, and five keys no adapter reads. A regex
-over the text cannot catch "spelled right, nobody reads it", which is exactly
-how those got through.
-
-So this reads the published page, with its `docs_src` includes expanded, and
-runs each configuration block through `Domain.init()` against a live server.
-An option renamed in the code without being renamed in the doc fails here.
+The tests read the published page with its `docs_src` includes expanded and run
+each configuration block through `Domain.init()`. An option renamed in the code
+and left unchanged in the doc fails here. A key can be spelled right and still be
+read by no adapter. A text search over the page cannot find such a key.
 """
 
 import re
@@ -24,14 +18,13 @@ from tests.support.snippets import expand_includes, extract_toml_blocks
 
 pytestmark = [pytest.mark.mysql, pytest.mark.no_test_domain]
 
-# tests/adapters/database/sqlalchemy_repo/mysql/ -> repo root is five up.
 REPO_ROOT = Path(__file__).parents[5]
 DOCS_SRC = REPO_ROOT / "docs_src"
 DOC = REPO_ROOT / "docs" / "reference" / "adapters" / "database" / "mysql.md"
 
-# The doc's URIs name an example host that does not exist in CI. Everything else
-# in the snippet — the provider name, the option names, the TOML itself — is
-# used as published; only the address is repointed at the test server.
+# The doc's URIs name an example host that does not exist in CI. The tests point
+# only the address at the test server and use the provider name, the option names
+# and the TOML of each snippet as published.
 LIVE_URI = {
     "mysql+pymysql://": MYSQL_URI,
     "mariadb+pymysql://": MARIADB_URI,
@@ -39,13 +32,12 @@ LIVE_URI = {
 
 
 def toml_snippets():
-    """Every ```toml fence in the doc that configures a whole database.
+    """Return every ```toml fence in the doc that configures a whole database.
 
-    The page includes each complete config from a file under `docs_src`, so the
-    includes are expanded first, as the docs build renders them. The page also
-    carries fragments meant to be pasted into a database block (the TLS
-    `connect_args` line), which are not domains on their own and are marked
-    `# fragment`.
+    The page includes each complete config from a file under `docs_src`. The
+    function expands those includes first, as the docs build does. A fence marked
+    `# fragment`, such as the TLS `connect_args` line, goes inside a database
+    block and is left out.
     """
     text = expand_includes(DOC.read_text(encoding="utf-8"), [DOCS_SRC])
     return [block.source for block in extract_toml_blocks(text) if not block.fragment]
@@ -54,9 +46,8 @@ def toml_snippets():
 def repoint(snippet):
     """Swap the example address for the live test server's.
 
-    Counts the substitution rather than assuming it: if the key were renamed in
-    the doc, a silent no-op here would leave the snippet unchanged and the test
-    would fail for whatever reason came next, or pass by luck.
+    After a key rename in the doc, a silent no-op would leave the snippet
+    unchanged. The test would then fail for an unrelated reason or pass by luck.
     """
     for scheme, uri in LIVE_URI.items():
         if scheme not in snippet:
@@ -73,8 +64,7 @@ def repoint(snippet):
 
 
 def test_the_doc_still_carries_both_snippets():
-    """A page rewrite that drops a snippet would otherwise make the tests below
-    pass by testing nothing."""
+    """A page rewrite that drops a snippet would make the tests below pass empty."""
     schemes = {repoint(s)[1] for s in toml_snippets()}
 
     assert schemes == set(LIVE_URI)

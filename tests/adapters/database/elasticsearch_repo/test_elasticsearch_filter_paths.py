@@ -1,6 +1,3 @@
-"""Filter paths of the Elasticsearch DAO: the unmapped-sort retry, and OR criteria
-in filters, counts, updates and deletes."""
-
 import logging
 
 import pytest

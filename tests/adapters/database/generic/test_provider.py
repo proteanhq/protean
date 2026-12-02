@@ -1,9 +1,3 @@
-"""Generic provider tests that run against all database providers.
-
-Covers provider initialization, connection management, lifecycle methods,
-and configuration error messages.
-"""
-
 import pytest
 
 from protean import Domain
@@ -24,15 +18,12 @@ class User(BaseAggregate):
 
 @pytest.fixture
 def user_cls():
-    """Provide the User class to tests, ensuring class identity
-    matches what is registered in the db fixture."""
     return User
 
 
 @pytest.fixture
 def db(test_domain):
-    """Override root db fixture to register User before creating
-    database artifacts, ensuring the index exists for ES tests."""
+    """Register ``User`` before ``create_schema``, so the Elasticsearch index exists."""
     test_domain.register(User)
     test_domain.init(traverse=False)
 
@@ -46,34 +37,25 @@ def db(test_domain):
 
 @pytest.mark.basic_storage
 class TestBasicProvider:
-    """Test basic provider functionality across all databases"""
-
     def test_initialization_of_providers_on_first_call(self, test_domain):
-        """Test that providers object is available"""
         assert isinstance(test_domain.databases, Databases)
         assert test_domain.databases._databases is not None
         assert "default" in test_domain.databases
 
     def test_connection_to_db_is_successful(self, test_domain):
-        """Test connection to database"""
         provider = test_domain.databases["default"]
         assert provider.ping()
 
     def test_provider_name(self, test_domain):
-        """Test that provider name is correctly set"""
         provider = test_domain.databases["default"]
         assert provider.name == "default"
 
     def test_provider_has_database_setting(self, test_domain):
-        """Test that provider has a database setting"""
         provider = provider_adapter(test_domain, "default")
         assert hasattr(provider.__class__, "database_type")
         assert provider.__class__.database_type is not None
 
     def test_health_reports_a_pool_only_for_sql_databases(self, test_domain):
-        """``pool`` carries counters for a SQL database on a file or server
-        engine, which pools through a ``QueuePool``. Memory and Elasticsearch
-        report no pool counters."""
         provider = provider_adapter(test_domain, "default")
         health = provider.health()
 
@@ -93,11 +75,7 @@ class TestBasicProvider:
 
 @pytest.mark.basic_storage
 class TestLifecycleMethodsIntegration:
-    """Test that lifecycle methods work correctly through the domain."""
-
     def test_clear_removes_persisted_data(self, test_domain, user_cls):
-        """clear flushes data so previously persisted records
-        are no longer retrievable."""
         test_domain.repository_for(user_cls).add(
             user_cls(name="Alice", email="alice@example.com")
         )
@@ -109,18 +87,13 @@ class TestLifecycleMethodsIntegration:
         assert test_domain.repository_for(user_cls)._dao.query.all().total == 0
 
     def test_create_schema_is_idempotent(self, test_domain):
-        """Calling create_schema multiple times does not error."""
         provider = provider_adapter(test_domain, "default")
-        # Should not raise on repeated calls
         provider.create_schema()
         provider.create_schema()
 
     def test_domain_setup_database_delegates_to_provider(self, test_domain, user_cls):
-        """domain.setup_database() delegates to provider.create_schema()."""
-        # setup_database should succeed without error (idempotent)
         test_domain.setup_database()
 
-        # Verify we can persist and retrieve data afterward
         test_domain.repository_for(user_cls).add(
             user_cls(name="Bob", email="bob@example.com")
         )
@@ -129,7 +102,6 @@ class TestLifecycleMethodsIntegration:
     def test_domain_truncate_database_delegates_to_provider(
         self, test_domain, user_cls
     ):
-        """domain.truncate_database() delegates to provider.clear()."""
         test_domain.repository_for(user_cls).add(
             user_cls(name="Charlie", email="charlie@example.com")
         )
@@ -140,23 +112,18 @@ class TestLifecycleMethodsIntegration:
         assert test_domain.repository_for(user_cls)._dao.query.all().total == 0
 
     def test_domain_drop_database_delegates_to_provider(self, test_domain):
-        """domain.drop_database() delegates to provider.drop_schema()."""
-        # Should succeed without error
         test_domain.drop_database()
 
 
 @pytest.mark.no_test_domain
 class TestConfigurationErrorMessages:
-    """Test that provider misconfiguration produces helpful error messages."""
-
     def test_unknown_provider_type_raises_with_available_list(self):
-        """A typo in the provider name raises ConfigurationError listing available providers."""
         from protean.domain import Domain
 
         domain = Domain(name="TestBadProvider")
         domain.config["databases"] = {
             "default": {
-                "provider": "postgresqll",  # typo
+                "provider": "postgresqll",
                 "database_uri": "postgresql://localhost/test",
             }
         }
@@ -174,14 +141,12 @@ class TestConfigurationErrorMessages:
                 assert name in error_msg
 
     def test_none_provider_type_raises_with_available_list(self):
-        """Missing 'provider' key in config raises ConfigurationError."""
         from protean.domain import Domain
 
         domain = Domain(name="TestNoneProvider")
         domain.config["databases"] = {
             "default": {
                 "database_uri": "memory://",
-                # 'provider' key missing entirely
             }
         }
 
@@ -194,7 +159,6 @@ class TestConfigurationErrorMessages:
             assert "'None'" in str(exc_info.value)
 
     def test_get_connection_unknown_name_raises_with_configured_list(self):
-        """get_connection with unknown name raises ConfigurationError listing configured providers."""
         from protean.domain import Domain
 
         domain = Domain(name="TestUnknownConn")
@@ -218,7 +182,6 @@ class TestConfigurationErrorMessages:
             assert "default" in error_msg
 
     def test_repository_for_unknown_provider_raises_with_configured_list(self):
-        """repository_for with aggregate pointing to unknown provider raises ConfigurationError."""
         from protean.core.aggregate import BaseAggregate
         from protean.domain import Domain
         from protean.fields import String
@@ -249,7 +212,6 @@ class TestConfigurationErrorMessages:
             assert "default" in error_msg
 
     def test_missing_default_provider_raises_configuration_error(self):
-        """_initialize raises ConfigurationError when no 'default' provider."""
         from protean.domain import Domain
 
         domain = Domain(name="TestNoDefault")
@@ -271,8 +233,6 @@ class TestConfigurationErrorMessages:
 
 @pytest.mark.no_test_domain
 class TestProvidersBeforeInit:
-    """`domain.databases` initializes the configured providers on first use."""
-
     def test_get_connection_before_init_initializes_the_providers(self):
         domain = Domain(name="Test")
         assert len(domain.databases) == 0
@@ -297,8 +257,6 @@ class TestProvidersBeforeInit:
 
 @pytest.mark.no_test_domain
 class TestProvidersMapping:
-    """`domain.databases` reads and writes like a mapping of name to provider."""
-
     def test_a_provider_set_before_init_can_be_read_back(self):
         domain = Domain(name="Test")
         provider = MemoryDatabase("extra", domain, {"provider": "memory"})

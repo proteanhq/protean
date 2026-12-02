@@ -24,7 +24,6 @@ def scheduled_retry_time(broker, stream, consumer_group, identifier) -> float:
 
 
 def make_retry_due(broker, stream, consumer_group, identifier) -> None:
-    """Bring a queued retry forward instead of sleeping until it is due."""
     group_key = retry_group_key(stream, consumer_group)
     queue = _retry_queue(broker, stream, consumer_group)
     broker._adapter._failed_messages[group_key] = [

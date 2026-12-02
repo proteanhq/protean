@@ -54,11 +54,6 @@ class Slot(BaseAggregate):
 
 
 def host_domain(aggregate_cls):
-    """A memory-backed domain that owns ``aggregate_cls``.
-
-    The SQL providers are built separately against it, so nothing in this
-    module needs a running server.
-    """
     domain = Domain(
         name="MSSQL mapping",
         config={
@@ -72,7 +67,7 @@ def host_domain(aggregate_cls):
 
 
 def stub_dbapi():
-    """A DBAPI module that stands in for pyodbc.
+    """Return a DBAPI module that stands in for pyodbc.
 
     pyodbc loads only where the unixODBC library is installed, and nothing here
     connects, so the SQL Server engine gets this module instead.
@@ -85,7 +80,6 @@ def stub_dbapi():
 
 
 def table_for(aggregate_cls, provider_cls=MssqlDatabase, uri=MSSQL_URI):
-    """The SQLAlchemy ``Table`` ``provider_cls`` builds for ``aggregate_cls``."""
     domain = host_domain(aggregate_cls)
     config = {"provider": provider_cls.database_type, "database_uri": uri}
     if provider_cls is MssqlDatabase:
@@ -96,7 +90,7 @@ def table_for(aggregate_cls, provider_cls=MssqlDatabase, uri=MSSQL_URI):
 
 
 def sql_server_2016():
-    """The SQL Server dialect as it is set up after connecting to a 2016 server.
+    """Return the SQL Server dialect as it is set up after connecting to a 2016 server.
 
     A bare ``mssql.dialect()`` assumes a server older than 2008 and compiles
     ``Date`` as ``DATETIME``.
@@ -108,7 +102,7 @@ def sql_server_2016():
 
 
 def column_ddl(table, name):
-    """The line ``CREATE TABLE`` emits on SQL Server for column ``name``."""
+    """Return the line ``CREATE TABLE`` emits on SQL Server for column ``name``."""
     ddl = str(CreateTable(table).compile(dialect=sql_server_2016()))
     lines = [line.strip().rstrip(",") for line in ddl.splitlines()]
     matching = [line for line in lines if line.startswith(f"{name} ")]
@@ -170,8 +164,6 @@ class TestDateTimeOnSqlServer:
 
 
 class TestDateTimeOnOtherDatabases:
-    """The ``DATETIME2`` swap is gated on the SQL Server dialect."""
-
     def test_postgresql_keeps_timestamp(self):
         column = table_for(Booking, PostgresqlDatabase, POSTGRES_URI).c["booked_at"]
 

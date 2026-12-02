@@ -1,14 +1,11 @@
-"""Generic find-and-claim conformance tests across database providers.
+"""Run each claim test on the providers that have its capability.
 
-``claim`` correctness (single worker) runs on every transactional adapter
-(in-memory + SQL). No-double-claim under concurrency requires real
-database-level atomicity, so it runs on SQL only (``atomic_transactions``).
-
-Elasticsearch is exempt from ``claim`` conformance: it has neither the
-``transactional`` nor the ``atomic_transactions`` capability, and its
-document-versioning surfaces a lost race as a version conflict rather than a
-graceful skip, so it is not a supported concurrent claim store. See ADR-0013
-(claim contract) and ADR-0023 (conformance tiers).
+The single-worker tests run on the memory and SQL providers. The
+no-double-claim tests need real database-level atomicity, so they run on SQL
+only. Elasticsearch has neither capability. It reports a lost race as a version
+conflict, so Protean does not support it as a store for concurrent claims.
+These rules come from the claim contract (ADR-0013) and the conformance tiers
+(ADR-0023).
 """
 
 import threading
@@ -66,8 +63,6 @@ def _seed(test_domain, count, status="ready"):
 
 @pytest.mark.transactional
 class TestClaimConformance:
-    """``claim`` correctness for any transactional adapter (in-memory + SQL)."""
-
     def test_claimed_rows_return_in_post_claim_state(self, test_domain):
         _seed(test_domain, 5)
         dao = test_domain.repository_for(ClaimJob)._dao
@@ -97,7 +92,6 @@ class TestClaimConformance:
         assert dao.claim(Q(status="ready"), {"status": "claimed"}, limit=10) == []
 
     def test_criteria_restricts_eligible_rows(self, test_domain):
-        # Seed a mix: only the "ready" rows satisfy the claim criteria.
         _seed(test_domain, 3, status="ready")
         _seed(test_domain, 2, status="done")
         dao = test_domain.repository_for(ClaimJob)._dao
@@ -106,7 +100,6 @@ class TestClaimConformance:
 
         assert len(claimed) == 3
         assert all(j.status == "claimed" for j in claimed)
-        # The never-eligible "done" rows are left untouched.
         assert dao.query.filter(status="done").count() == 2
 
     def test_limit_and_order_by_select_the_top_rows(self, test_domain):
@@ -214,7 +207,6 @@ class TestClaimConformance:
 
         assert dao.claim(Q(status="ready"), {"status": "claimed"}, 0) == []
         assert dao.claim(Q(status="ready"), {"status": "claimed"}, -1) == []
-        # A non-positive limit is a no-op: no row was mutated.
         assert dao.query.filter(status="ready").count() == 3
 
 
@@ -260,21 +252,18 @@ def _drain_claims(
 
 @pytest.mark.atomic_transactions
 class TestClaimNoDoubleClaim:
-    """No two workers ever claim the same row.
+    """Run on PostgreSQL, SQLite and MSSQL, which each keep a row from a second claim.
 
-    Requires real database-level atomicity, so this runs on SQL adapters only
-    (``atomic_transactions``): PostgreSQL, SQLite, and MSSQL. Each upholds
-    no-double-claim by its own mechanism — ``FOR UPDATE SKIP LOCKED`` (the
-    PostgreSQL fast path), serialized writers (SQLite), or the portable guarded
-    ``UPDATE ... WHERE`` re-evaluated under row-lock contention (MSSQL) — so
-    each seeded row is claimed exactly once.
+    PostgreSQL uses ``FOR UPDATE SKIP LOCKED``, SQLite serializes writers, and
+    MSSQL re-evaluates the portable guarded ``UPDATE ... WHERE`` under row-lock
+    contention.
     """
 
     def test_no_double_claim_under_contention(self, test_domain):
         total = 20
         _seed(test_domain, total)
 
-        n_workers = 2  # SQL test pools are small (e.g. pool_size=1, overflow=2)
+        n_workers = 2  # The SQL test pools are small, such as pool_size=1, overflow=2.
         start = threading.Barrier(n_workers, timeout=15)
         results: dict[int, list] = {i: [] for i in range(n_workers)}
         errors: list[Exception] = []
@@ -285,12 +274,11 @@ class TestClaimNoDoubleClaim:
             join_timeout=20,
         )
 
-        # A worker that died by raising would otherwise leave the other to drain
-        # every row, masking the crash behind a green count — surface it.
+        # A worker that died by raising would leave the other to drain every
+        # row, and the count would pass with the crash hidden.
         assert not errors, f"worker(s) raised during claim: {errors}"
 
         all_ids = [jid for ids in results.values() for jid in ids]
-        # Every row claimed, and none claimed twice.
         assert len(all_ids) == total
         assert len(set(all_ids)) == total
 
@@ -323,8 +311,6 @@ def _row(
 
 
 def _keyed(test_domain, *rows: tuple[str, int, str | None, str, int]) -> None:
-    """Add ``(label, seq, key, status, priority)`` rows, using the label as
-    the id."""
     repo = test_domain.repository_for(KeyedJob)
     for label, seq, key, status, priority in rows:
         repo.add(KeyedJob(id=label, seq=seq, key=key, status=status, priority=priority))
@@ -528,8 +514,6 @@ HOLD_BACK_CASES = [
 
 @pytest.mark.transactional
 class TestClaimHoldBack:
-    """``claim`` with ``hold_back`` on any transactional adapter."""
-
     @pytest.mark.parametrize(
         ("rows", "hold_back", "limit", "expected"), HOLD_BACK_CASES
     )
@@ -650,9 +634,6 @@ class TestClaimHoldBack:
     def test_a_held_back_claim_reads_pages_through_claim_candidates(
         self, test_domain, monkeypatch
     ):
-        """A provider that declares ``FILTERED_CLAIM_CANDIDATES`` but not
-        ``NATIVE_CLAIM`` reads each page of a held-back claim through the
-        adapter's ``claim_candidates``, so a held key's backlog never fills a page."""
         dao = test_domain.repository_for(KeyedJob)._dao
         _skip_unless_declared(dao, DatabaseCapabilities.FILTERED_CLAIM_CANDIDATES)
         if DatabaseCapabilities.NATIVE_CLAIM in dao.provider.capabilities:
@@ -687,9 +668,6 @@ class TestClaimHoldBack:
 
 @pytest.mark.transactional
 class TestClaimDispatch:
-    """``DAO.claim`` runs the adapter's own ``claim`` when the provider declares
-    ``NATIVE_CLAIM``, and the portable claim otherwise."""
-
     def test_a_native_claim_provider_runs_the_dao_claim(self, test_domain, monkeypatch):
         dao = test_domain.repository_for(ClaimJob)._dao
         _skip_unless_declared(dao, DatabaseCapabilities.NATIVE_CLAIM)
@@ -745,7 +723,7 @@ class TestClaimDispatch:
 
 
 def _saved_twice(test_domain) -> ClaimJob:
-    """A stored ``ClaimJob`` whose version is past the first write."""
+    """Return a stored ``ClaimJob`` whose version is past the first write."""
     repo = test_domain.repository_for(ClaimJob)
     job = ClaimJob(status="ready")
     repo.add(job)
@@ -756,9 +734,6 @@ def _saved_twice(test_domain) -> ClaimJob:
 
 @pytest.mark.transactional
 class TestClaimAdvancesVersion:
-    """A claim advances each claimed row's ``_version`` by one, and the
-    returned entity can be saved at that version."""
-
     def test_the_stored_row_and_the_returned_entity_carry_the_next_version(
         self, test_domain
     ):
@@ -807,9 +782,6 @@ class TestClaimAdvancesVersion:
     def test_a_candidate_written_since_it_was_read_is_not_claimed(
         self, test_domain, monkeypatch
     ):
-        """The portable claim's guarded update checks the version it read, so
-        a row written between the read and the update, and still matching
-        the criteria, is left to the writer."""
         _skip_if_postgresql(test_domain)
         repo = test_domain.repository_for(ClaimJob)
         job = _saved_twice(test_domain)
@@ -834,8 +806,6 @@ class TestClaimAdvancesVersion:
 
 @pytest.mark.transactional
 def test_a_class_with_no_version_is_claimed_as_before(test_domain):
-    """A projection has no ``_version``, so the claim writes only
-    ``claim_fields``, on the portable and the native claim alike."""
     repo = test_domain.repository_for(ClaimJobView)
     repo.add(ClaimJobView(job_id="j1"))
 
@@ -884,8 +854,8 @@ def _claim_in_key_order(test_domain, run: _KeyOrderRun) -> None:
                 continue
             idle = 0
             _record_out_of_order(claimed, run)
-            # Hold the claim open so the other worker tries to claim
-            # while these rows are still unfinished.
+            # Hold the claim open so the other worker tries to claim while these
+            # rows are still unfinished.
             time.sleep(0.02)
             _finish(repo, claimed, run)
     except Exception as exc:
@@ -895,8 +865,11 @@ def _claim_in_key_order(test_domain, run: _KeyOrderRun) -> None:
 
 
 def _record_out_of_order(claimed: list, run: _KeyOrderRun) -> None:
-    """Record each claimed row that has an earlier row of its key neither
-    finished nor claimed in the same batch."""
+    """Record each claimed row that comes out of key order.
+
+    A row is out of order when an earlier row of its key is neither finished nor
+    claimed in the same batch.
+    """
     claimed_ids = {job.id for job in claimed}
     with run.lock:
         for job in claimed:
@@ -907,7 +880,6 @@ def _record_out_of_order(claimed: list, run: _KeyOrderRun) -> None:
 
 
 def _finish(repo, claimed: list, run: _KeyOrderRun) -> None:
-    """Mark each claimed row done and save it."""
     for job in claimed:
         # Recorded before the commit, so a claim that already
         # sees the row finished never finds it missing here.
@@ -920,9 +892,9 @@ def _finish(repo, claimed: list, run: _KeyOrderRun) -> None:
 
 @pytest.mark.atomic_transactions
 class TestClaimHoldBackUnderContention:
-    """Two workers on separate connections never take a key's rows out of
-    order on PostgreSQL's single-statement claim.
+    """Run on PostgreSQL, whose single-statement claim keeps each key's order.
 
+    Two workers on separate connections never take a key's rows out of order.
     The portable claim on other databases reads and updates in separate
     statements, so it makes no such promise under contention.
     """

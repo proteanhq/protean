@@ -21,7 +21,7 @@ from protean.utils.globals import current_domain
 
 class ArrayUser(BaseAggregate):
     email = String(max_length=255, required=True, unique=True)
-    roles = List()  # Defaulted to Text Content Type
+    roles = List()  # The content type defaults to Text.
     integers = List(content_type=Integer)
 
 

@@ -1,5 +1,3 @@
-"""``render_ddl`` prints the statements that create the SQL event store's tables."""
-
 from pathlib import Path
 
 import pytest

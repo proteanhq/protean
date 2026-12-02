@@ -81,12 +81,11 @@ class TestAdapterDeclarations:
 
 
 def _stub_cache(*, with_capabilities: bool) -> type[CachePort]:
-    """A `CachePort` subclass that implements every abstract member, except
-    `capabilities` when `with_capabilities` is false.
+    """Build a `CachePort` subclass that stubs the abstract members, with or without `capabilities`.
 
-    The member set comes from `CachePort.__abstractmethods__`, so a member
-    added to the port later cannot make the missing-`capabilities` case fail
-    for the wrong reason.
+    The member set comes from `CachePort.__abstractmethods__`, so a member added to the
+    port later cannot make the missing-`capabilities` case fail for the wrong
+    reason.
     """
     members: dict[str, Any] = {
         name: (lambda self, *args, **kwargs: None)

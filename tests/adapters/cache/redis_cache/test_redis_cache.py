@@ -1,7 +1,5 @@
-"""Behaviour of the Redis cache adapter that the cache conformance suite does
-not reach: the connection type, the JSON storage format, batched deletes,
-`decode_responses` keys, `FLUSHDB` scope, the `PTTL` answer for a key with no
-expiry, and the health record."""
+# The cache conformance suite covers the rest of the Redis cache. These tests
+# cover only the behaviour that suite does not reach.
 
 import json
 import math
@@ -46,8 +44,8 @@ class TestRemovalByKeyPattern:
     def test_removal_by_key_pattern_deletes_across_batches(
         self, test_domain, monkeypatch
     ):
-        # Shrink the batch so the keys cross the mid-loop flush, not just the
-        # final one, exercising the batched delete path end to end.
+        # The test sets a batch size of two, so the five deletes run through the
+        # mid-loop flush and the final flush.
         monkeypatch.setattr(RedisCache, "_DELETE_BATCH_SIZE", 2)
 
         cache = test_domain.cache_for(Token)
@@ -106,8 +104,7 @@ class TestFlushing:
 
 
 class TestGetTTLOnANeverExpiringKey:
-    """A key written with no TTL has no expiry in Redis, which `PTTL` answers
-    with `-1`. The adapter reports that as `math.inf`."""
+    """Redis `PTTL` returns `-1` for a key written with no TTL."""
 
     def test_get_ttl_of_a_never_expiring_key_is_math_inf(self, test_domain):
         adapter = test_domain.caches["default"]._adapter

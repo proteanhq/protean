@@ -1,13 +1,3 @@
-"""Tests for the ``event_sourced`` aggregate option and its deprecated
-``is_event_sourced`` alias.
-
-``event_sourced`` is the canonical, user-facing spelling. ``is_event_sourced``
-is retained as a deprecated alias that maps to the same internal
-``meta_.is_event_sourced`` storage key. The alias emits a
-``RemovedInProtean019Warning`` and surfaces a ``DEPRECATED_OPTION`` diagnostic
-from ``domain.check()``.
-"""
-
 import inspect
 import warnings
 
@@ -133,9 +123,6 @@ def _only_removal_warning(caught):
 
 
 class TestAliasWarningNamesTheUserLine:
-    """The alias warning points at the user's registration line, whichever
-    entry point they used."""
-
     def test_decorator_on_class(self, test_domain):
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")

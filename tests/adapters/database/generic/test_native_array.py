@@ -1,9 +1,4 @@
-"""Generic native array storage tests for providers with NATIVE_ARRAY capability.
-
-Covers native array persistence, order preservation, empty lists, and
-multiple element types. These tests only run against providers that declare
-NATIVE_ARRAY in their capabilities (e.g., PostgreSQL).
-"""
+"""Run only on providers that declare ``NATIVE_ARRAY``, such as PostgreSQL."""
 
 import pytest
 
@@ -24,8 +19,6 @@ def register_elements(test_domain):
 
 @pytest.mark.native_array
 class TestNativeArrayStorage:
-    """Persist aggregates with list data and verify values and order."""
-
     def test_persist_string_list(self, test_domain):
         holder = ArrayHolder(
             name="strings",
@@ -58,14 +51,11 @@ class TestNativeArrayStorage:
         test_domain.repository_for(ArrayHolder).add(holder)
 
         retrieved = test_domain.repository_for(ArrayHolder).get(holder.id)
-        # List fields default to empty list when not provided
         assert retrieved.items == []
 
 
 @pytest.mark.native_array
 class TestNativeArrayTypes:
-    """Test lists of various element types stored as native arrays."""
-
     def test_list_of_strings(self, test_domain):
         holder = ArrayHolder(
             name="string-list",

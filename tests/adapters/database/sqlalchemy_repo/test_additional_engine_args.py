@@ -3,8 +3,6 @@ from tests.shared import POSTGRES_URI
 
 
 class TestAdditionalEngineArgs:
-    """Test suite for SADatabase._additional_engine_args method"""
-
     def test_basic_extraction_of_arguments(self, test_domain):
         provider = PostgresqlDatabase(
             name="test_provider",
@@ -28,7 +26,7 @@ class TestAdditionalEngineArgs:
         assert result["pool_recycle"] == 1800
 
     def test_sqlite_strips_incompatible_pool_args(self, test_domain):
-        """SQLite uses SingletonThreadPool which does not support pool configuration."""
+        """SQLite's ``SingletonThreadPool`` takes no pool configuration."""
         provider = SqliteDatabase(
             name="test_provider",
             domain=test_domain,
@@ -46,7 +44,6 @@ class TestAdditionalEngineArgs:
 
         assert "echo" in result
         assert result["echo"] is True
-        # pool_size, max_overflow, and pool_recycle should be stripped for SQLite
         assert "pool_size" not in result
         assert "max_overflow" not in result
         assert "pool_recycle" not in result
@@ -85,12 +82,11 @@ class TestAdditionalEngineArgs:
 
         assert "echo" in result
         assert result["echo"] is True
-        # ADR-0027: the PostgreSQL provider no longer defaults to AUTOCOMMIT
-        # (the Unit of Work is a real transaction at read-committed isolation).
+        # The Unit of Work runs a real transaction at read-committed isolation,
+        # so the PostgreSQL provider sets no AUTOCOMMIT default (ADR-0027).
         assert "isolation_level" not in result
 
     def test_database_specific_args_override_config_args(self, test_domain):
-        """Test that args in config override default database-specific args with the same key"""
         provider = PostgresqlDatabase(
             name="test_provider",
             domain=test_domain,
@@ -105,7 +101,7 @@ class TestAdditionalEngineArgs:
         result = provider._additional_engine_args()
 
         assert "isolation_level" in result
-        assert result["isolation_level"] == "SERIALIZABLE"  # Overridden value
+        assert result["isolation_level"] == "SERIALIZABLE"
 
     def test_minimal_config(self, test_domain):
         provider = SqliteDatabase(
@@ -136,8 +132,8 @@ class TestAdditionalEngineArgs:
 
         assert "echo" in result
         assert result["echo"] is True
-        # ADR-0027: the PostgreSQL provider no longer defaults to AUTOCOMMIT
-        # (the Unit of Work is a real transaction at read-committed isolation).
+        # The Unit of Work runs a real transaction at read-committed isolation,
+        # so the PostgreSQL provider sets no AUTOCOMMIT default (ADR-0027).
         assert "isolation_level" not in result
 
     def test_integration_with_sqlite_provider(self, test_domain):
@@ -158,7 +154,7 @@ class TestAdditionalEngineArgs:
         assert "isolation_level" not in result
 
     def test_managed_key_excluded_from_engine_args(self, test_domain):
-        """The ``managed`` key is a framework concern, not a SQLAlchemy engine arg."""
+        """``managed`` is a Protean setting that the SQLAlchemy engine does not accept."""
         provider = PostgresqlDatabase(
             name="test_provider",
             domain=test_domain,

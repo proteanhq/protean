@@ -19,7 +19,6 @@ class Customer(BaseEntity):
     addresses: List(content_type=ValueObject(Address))
 
 
-# Aggregate that encloses Customer Entity
 class Order(BaseAggregate):
     customer = HasOne(Customer)
 

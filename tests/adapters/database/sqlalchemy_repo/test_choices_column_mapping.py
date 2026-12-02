@@ -1,10 +1,10 @@
-"""Column mapping for fields declared with ``choices``.
+"""Column mapping for fields declared with ``choices``, with no database connection.
 
-A field with ``choices`` resolves to a ``Literal`` of its values, so the adapter
-has to read the column type off those values. Nothing here opens a connection:
-each provider is built on its own against a memory-backed domain, and the DDL
-is compiled offline. The live round trips sit in ``sqlite/`` and
-``postgresql/``, and the SQL Server key-column check in ``mssql/``.
+A ``choices`` field resolves to a ``Literal`` of its values, and the adapter reads
+the column type off those values. Each test builds its provider against a
+memory-backed domain and compiles the DDL offline. The live round trips are in
+``sqlite/`` and ``postgresql/``. The SQL Server key-column check is in
+``mssql/``.
 """
 
 import datetime
@@ -174,9 +174,11 @@ class TestResolvedType:
         ["mixed", "bool_and_int", "mixed_enum", "literal_union", "literal_or_str"],
     )
     def test_choices_of_mixed_types_stay_unresolved(self, attribute):
-        """``True`` is an ``int`` to ``isinstance``, so ``[True, 1]`` is checked
-        by exact type and counts as mixed. A union led by a ``Literal`` arm is
-        mixed too."""
+        """The check compares exact types, so ``[True, 1]`` is mixed.
+
+        ``isinstance`` counts ``True`` as an ``int``. A union whose first member
+        is a ``Literal`` is mixed too.
+        """
         assert _resolve_python_type(attributes(Graded)[attribute]) is None
 
     def test_choices_of_an_unmapped_type_stay_unresolved(self):
@@ -263,8 +265,7 @@ class TestColumnDdl:
 class TestElasticsearchMapping:
     @pytest.mark.parametrize("attribute", ["level", "ratio", "flag", "day"])
     def test_choices_fields_stay_keyword_fields(self, attribute):
-        """The Elasticsearch adapter has its own resolver, which does not read
-        the type off a ``Literal``."""
+        """The Elasticsearch adapter's own resolver never reads a ``Literal`` type."""
         assert _es_field_mapping_for(attributes(Graded)[attribute]).name == "keyword"
 
 
@@ -279,7 +280,7 @@ class TestMysqlKeyWidths:
         assert table.c["status"].unique is True
 
     def test_a_unique_string_with_choices_and_no_max_length_is_rejected(self):
-        """MySQL cannot index TEXT, so an unbounded key column still fails."""
+        """MySQL cannot index TEXT, so an unbounded key column fails despite choices."""
 
         class UnboundedStatus(BaseAggregate):
             status: String(max_length=None, choices=["draft", "published"], unique=True)
@@ -291,9 +292,9 @@ class TestMysqlKeyWidths:
         assert "max_length" in str(exc.value)
 
     def test_a_string_with_choices_counts_its_max_length(self):
-        """700 characters is 2800 bytes and 70 more is 280: 3080 overruns the
-        3072-byte cap only if the choices field is counted."""
-
+        # A 700-character string takes 2800 bytes and a 70-character string
+        # takes 280 bytes. The 3080-byte key exceeds the 3072-byte limit only
+        # when the check counts the choices field.
         class WideChoices(BaseAggregate):
             slug: String(max_length=700)
             status: String(max_length=70, choices=["draft", "published"])
@@ -307,9 +308,8 @@ class TestMysqlKeyWidths:
         assert "3080 bytes" in str(exc.value)
 
     def test_an_integer_with_choices_counts_four_bytes(self):
-        """A VARCHAR(768) fills the key exactly, so the four bytes of the
-        Integer column put it over."""
-
+        # VARCHAR(768) fills the 3072-byte key. The 4 bytes of the Integer
+        # column exceed it.
         class FullKey(BaseAggregate):
             slug: String(max_length=768)
             level: Integer(choices=[1, 2, 3])

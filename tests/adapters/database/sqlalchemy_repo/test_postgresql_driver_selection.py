@@ -54,7 +54,7 @@ class TestDriverImportCheck:
         assert isinstance(error, ModuleNotFoundError)
 
     def test_a_module_that_fails_to_load_returns_its_error(self, monkeypatch):
-        """psycopg 3 without its binary package or a system libpq."""
+        """Simulate psycopg 3 without its binary package or a system libpq."""
 
         def fail(name: str) -> None:
             raise ImportError("no pq wrapper available")

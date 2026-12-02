@@ -20,7 +20,6 @@ def setup_db():
     )
 
     with domain.domain_context():
-        # Create all indexes
         from .elements import Alien, ComplexUser, Person, User
         from .test_field_type_detection import DummyEntity, MinimalEntity, NumericEntity
 

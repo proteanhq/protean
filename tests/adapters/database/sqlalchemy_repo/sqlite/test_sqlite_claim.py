@@ -1,11 +1,3 @@
-"""SQLite coverage for ``claim``.
-
-SQLite has no row-level locking or ``SKIP LOCKED``, so the SQLite provider
-does not declare ``NATIVE_CLAIM`` and ``claim`` takes the portable path,
-which is correct because SQLite serializes writers. The claim contract itself
-is covered by the generic claim tests.
-"""
-
 import itertools
 
 import pytest
@@ -31,15 +23,13 @@ class ClaimJob(BaseAggregate):
 def claim_domain(test_domain):
     test_domain.register(ClaimJob)
     test_domain.init(traverse=False)
-    # Accessing the DAO registers ClaimJob's table in the provider metadata,
-    # which must happen before create_all(). create_all is idempotent; the
-    # autouse data-reset fixture clears rows between tests, so the table is left
-    # in place (dropping it here would race that reset's DELETE).
+    # Accessing the DAO registers the table in the provider metadata, so it
+    # comes before ``create_all()``. The fixture never drops the table, because
+    # a drop would race the DELETE of the autouse data-reset fixture.
     dao = test_domain.repository_for(ClaimJob)._dao
     provider = provider_adapter(test_domain, "default")
     provider._metadata.create_all(provider._engine)
-    # Start each test from a clean slate — rows persist across tests in this
-    # module (the table is shared and not dropped between tests).
+    # Rows persist between the tests in this module.
     dao.delete_all()
     yield test_domain
 
@@ -53,8 +43,11 @@ def _seed(domain, count, status="ready"):
 @pytest.mark.sqlite
 class TestSqliteClaim:
     def test_claim_takes_the_portable_path(self, claim_domain, monkeypatch):
-        """SQLite does not declare ``NATIVE_CLAIM``, so ``claim`` runs
-        ``portable_claim`` and never the DAO's single-statement ``claim``."""
+        """SQLite has no row locking and no ``SKIP LOCKED``, so ``claim`` takes the portable path.
+
+        The portable path is safe because SQLite runs one writer at a time. The
+        generic claim tests cover the claim contract.
+        """
         _seed(claim_domain, 3)
         dao = claim_domain.repository_for(ClaimJob)._dao
         assert DatabaseCapabilities.NATIVE_CLAIM not in dao.provider.capabilities

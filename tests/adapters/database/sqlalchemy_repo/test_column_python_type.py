@@ -1,9 +1,8 @@
-"""The column type the SQLAlchemy adapter picks from a field's Python type.
+"""Column types the SQLAlchemy adapter picks from a field's Python type.
 
-Fields declared with ``choices`` resolve through a ``Literal`` and are covered
-in ``test_choices_column_mapping.py``. Nothing here opens a connection: the
-providers are built against a memory-backed domain and the DDL is compiled
-offline.
+The providers run against a memory-backed domain and compile the DDL offline,
+with no connection. ``test_choices_column_mapping.py`` covers fields declared
+with ``choices``. Those fields resolve through a ``Literal``.
 """
 
 import pytest
@@ -62,7 +61,7 @@ class TestColumnTypeFromPythonType:
 
     @on_both
     def test_an_optional_string_is_a_sized_varchar(self, dialect_name):
-        """An optional field is ``str | None``; the ``None`` arm is dropped."""
+        """The adapter drops the ``None`` arm of an optional ``str | None`` field."""
         assert column_type(dialect_name, "nickname") == "VARCHAR(50)"
 
     @pytest.mark.parametrize(
@@ -76,6 +75,8 @@ class TestColumnTypeFromPythonType:
     @on_both
     @pytest.mark.parametrize("attribute", ["settings", "counts"])
     def test_a_dict_field_is_a_json_column(self, dialect_name, attribute):
-        """``Dict()`` is ``dict | list`` and maps by its first arm.
-        ``dict[str, int]`` maps without its type arguments."""
+        """Map ``Dict()``, which is ``dict | list``, by its first arm.
+
+        ``dict[str, int]`` maps without its type arguments.
+        """
         assert column_type(dialect_name, attribute) == "JSON"

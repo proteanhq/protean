@@ -1,5 +1,3 @@
-"""Both supported PostgreSQL drivers connect to a live server."""
-
 import pytest
 from sqlalchemy import text
 from sqlalchemy.engine.url import make_url

@@ -1,10 +1,3 @@
-"""Generic tests for negated filter expressions on every database provider.
-
-``~`` negates the whole expression it wraps, including one that combines
-conditions with ``|`` or ``&``. ``exclude()`` with several keywords keeps its
-meaning and drops a record that matches any of them.
-"""
-
 import pytest
 
 from protean.core.aggregate import BaseAggregate
