@@ -16,8 +16,8 @@ def read_positions(source: Domain) -> dict[str, dict[str, Any]]:
     name.
 
     Raises:
-        RuntimeError: A subscription's stored position is before the last
-            message in the stream it reads.
+        RuntimeError: A subscription reads a single stream, or its stored
+            position is before the last message in the stream it reads.
     """
     positions: dict[str, dict[str, Any]] = {}
     # The global position of the last event or command, by category and for $all.
@@ -33,6 +33,10 @@ def read_positions(source: Domain) -> dict[str, dict[str, Any]]:
 
     for stream, last_read in positions.items():
         origin = last_read["metadata"]["domain"]["origin_stream"]
+        # A single-stream subscription stores a stream position, which the
+        # target's global positions cannot replace.
+        if origin != "$all" and source.event_store.category(origin) != origin:
+            raise RuntimeError(f"{stream} reads the single stream {origin}")
         stored = last_read["data"]["position"]
         if stored < last_message.get(origin, 0):
             raise RuntimeError(

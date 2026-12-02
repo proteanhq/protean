@@ -268,6 +268,22 @@ def test_a_lagging_subscription_stops_the_move_before_any_write(script, stores):
     assert _streams(target) == {}
 
 
+def test_a_single_stream_subscription_stops_the_move_before_any_write(script, stores):
+    source, target, _ = stores()
+    stream = "position-app.handlers.Statement-bank::account-acc-1"
+    with source.domain_context():
+        source.event_store._write_message(
+            stream,
+            "Read",
+            {"position": 1},
+            _subscription_metadata(stream, "Read", "bank::account-acc-1"),
+        )
+
+    with pytest.raises(RuntimeError, match="reads the single stream"):
+        script.move_event_store(source, target)
+    assert _streams(target) == {}
+
+
 def test_a_target_stream_that_holds_a_message_stops_the_copy(script, stores):
     source, target, _ = stores()
     with target.domain_context():

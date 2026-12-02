@@ -93,7 +93,10 @@ as they are, so neither domain needs the application's elements registered.
 
 `read_positions` keeps the last `Read` message of each `position-*` stream.
 It raises `RuntimeError` when a subscription's position is before the last
-message in the stream it reads, and the move then writes nothing. A
+message in the stream it reads, and the move then writes nothing. It also
+raises `RuntimeError` for a subscription to a single stream, such as
+`bank::account-acc-1`, because that subscription stores a stream position
+and the script moves only global positions. A
 subscription with no `position-*` stream in the old store has no record for
 the script to check. In the new store it processes every copied message again.
 
