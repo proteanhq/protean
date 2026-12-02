@@ -193,8 +193,8 @@ cannot exist independently.
 
 Removing a stored entity from a `HasMany` collection (via `remove_<field>`)
 marks it for deletion during the next persistence operation. Removing an entity
-added since the last save drops it from the pending changes, so the save
-writes nothing for it.
+that was never stored drops it from the pending changes, so the save writes
+nothing for it.
 
 ## Loading Behavior
 
