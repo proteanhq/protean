@@ -251,7 +251,8 @@ value. If not provided, the function defined at the domain level is used.
 - **`identity_type`**: The type of the identity value. If not provided, the
 type defined at the domain level is used. On a SQL provider, an `Auto` field
 with `identifier=True` gets a column of this type. A column that links to its
-aggregate gets the same type.
+aggregate gets the same type. An `Auto` field with `increment=True` gets an
+`INTEGER` column whatever its `identity_type`, and so does a link to it.
 
 The identity params are useful when constructing an entity whose identity
 schema differs from the default.

@@ -11,7 +11,7 @@ from protean.adapters.database.sqlalchemy import (
 from protean.core.aggregate import BaseAggregate
 from protean.core.entity import BaseEntity
 from protean.domain import Domain
-from protean.fields import Auto, HasMany, Integer, String
+from protean.fields import Auto, DateTime, HasMany, Integer, Reference, String
 from protean.utils.reflection import attributes, fields
 
 pytestmark = pytest.mark.no_test_domain
@@ -49,6 +49,10 @@ def domain(request):
     @domain.entity(part_of=Ticket)
     class Note(BaseEntity):
         body: String()
+
+    @domain.aggregate
+    class Reading(BaseAggregate):
+        taken_at: DateTime(identifier=True)
 
     domain.init(traverse=False)
     with domain.domain_context():
@@ -95,3 +99,24 @@ def test_a_link_to_an_auto_increment_identifier_takes_four_bytes(domain):
     note = attributes(_element(domain, "Note"))["ticket_ticket_id"]
 
     assert _key_width(note) == 4
+
+
+def test_a_datetime_identifier_takes_a_datetime_6_key(domain):
+    # DATETIME(6) is five bytes plus three for the six fractional digits.
+    assert _key_width(fields(_element(domain, "Reading"))["taken_at"]) == 8
+
+
+class Loan(BaseEntity):
+    borrower = Reference("Borrower")
+
+
+def test_a_link_to_an_unresolved_class_takes_the_domain_identity_width(domain):
+    link = attributes(Loan)["borrower_id"]
+    assert isinstance(link.reference.to_cls, str)
+
+    expected = {
+        "string": STRING_KEY_WIDTH,
+        "integer": 4,
+        "uuid": 32 * _MYSQL_BYTES_PER_CHAR,
+    }
+    assert _key_width(link) == expected[domain.config["identity_type"]]
