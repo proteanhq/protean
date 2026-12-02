@@ -373,6 +373,9 @@ def _add_identifier_default(
     if not spec.identifier:
         return
     json_extra["identifier"] = True
+    # The SQL adapter types the identifier column from it.
+    if getattr(spec, "_identity_type", None):
+        json_extra["_identity_type"] = spec._identity_type
     if spec.default is not _UNSET:
         return
     if getattr(spec, "_increment", False):

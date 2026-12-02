@@ -227,8 +227,9 @@ An index may name a value object's shadow column (`Index("address_city")` for a
 from the value object's own field.
 
 An association column holds the referenced aggregate's identity, so it has the
-width of that identity column. That width is `CHAR(32)` under a UUID identity
-and `VARCHAR(255)` under a string one. Both count toward the key.
+type and width of that aggregate's identifier column. A string identifier
+column is `VARCHAR(255)`, a UUID one is `CHAR(32)` and an integer one is `INT`.
+Each counts toward the key.
 
 A [custom database model](../../../guides/change-state/database-models.md)
 declares its own columns. InnoDB applies the cap to those declared columns. So

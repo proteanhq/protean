@@ -250,7 +250,6 @@ the aggregate during that save.
 | `ConfigurationError` | `identity_strategy="function"` is configured but no `identity_function` was passed to `Domain(...)` or `Auto(...)`. |
 | `ConfigurationError` | An unknown `identity_strategy` or `identity_type` value is set in configuration. |
 | `ConfigurationError` | On a SQL provider, a generated identifier gets an `integer` identity under the `uuid` strategy. Raised by `Domain.init()`. |
-| `ConfigurationError` | On a SQL provider with `identity_type = "integer"`, a generated identifier sets `identity_type="string"` or `"uuid"` itself. Its column is an integer column, so the value does not fit. Raised by `Domain.init()`. |
 
 ---
 

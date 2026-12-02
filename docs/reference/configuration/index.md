@@ -103,9 +103,8 @@ Default: `string`
     `integer` identity cannot use the `uuid` strategy. That strategy makes a
     128-bit integer, and the integer column an `integer` domain gets cannot
     hold it. The rule also applies when the identifier sets
-    `identity_type="integer"` or `identity_strategy="uuid"` itself, even
-    though the column then follows the domain's `identity_type`. Use one of
-    these:
+    `identity_type="integer"` or `identity_strategy="uuid"` itself. Use one
+    of these:
 
     - `identity_strategy = "function"`, with an `identity_function` that
       returns integers that fit the column. The id is set when the object
