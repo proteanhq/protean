@@ -1,6 +1,7 @@
 import pytest
 
 from protean.core.aggregate import BaseAggregate
+from protean.core.unit_of_work import UnitOfWork
 from protean.fields import Auto, String
 from protean.infra import dao_write
 
@@ -13,6 +14,11 @@ class AutoEntity(BaseAggregate):
 class AutoIdentifierEntity(BaseAggregate):
     id: Auto(identifier=True, increment=True)
     name: String(max_length=100)
+
+
+class UniqueAutoEntity(BaseAggregate):
+    name: String(max_length=100)
+    number: Auto(increment=True, unique=True)
 
 
 class NoAutoEntity(BaseAggregate):
@@ -29,6 +35,7 @@ class MultipleAutoEntity(BaseAggregate):
 def register_elements(test_domain):
     test_domain.register(AutoEntity)
     test_domain.register(AutoIdentifierEntity)
+    test_domain.register(UniqueAutoEntity)
     test_domain.register(NoAutoEntity)
     test_domain.register(MultipleAutoEntity)
 
@@ -37,7 +44,6 @@ def test_auto_field_increment_starts_from_zero_and_increments(test_domain):
     entity1 = AutoEntity(name="First")
     test_domain.repository_for(AutoEntity).add(entity1)
 
-    # The adapter treats a counter value of 0 as unset and calls ``next()`` again.
     saved_entity1 = test_domain.repository_for(AutoEntity).get(entity1.id)
     assert saved_entity1.sequence == 1
 
@@ -167,25 +173,160 @@ def test_auto_field_counters_are_per_schema(test_domain):
     assert saved_multi.seq1 == 1
 
 
-def test_auto_field_counter_handles_zero_start_correctly(test_domain):
+def test_set_auto_fields_starts_an_unused_counter_at_one(test_domain):
     dao = test_domain.repository_for(AutoEntity)._dao
     conn = dao.provider.new_session()
-
     counter_key = f"{dao.schema_name}_sequence"
+    assert conn._db["counters"][counter_key] == 0
 
-    first_counter = next(conn._db["counters"][counter_key])
-    assert first_counter == 0
-
-    second_counter = next(conn._db["counters"][counter_key])
-    assert second_counter == 1
-
-    entity = AutoEntity(name="TestCounter")
-    model_dict = dao.database_model_cls.from_entity(entity)
-
-    if "sequence" in model_dict:
-        del model_dict["sequence"]
+    model_dict = dao.database_model_cls.from_entity(AutoEntity(name="TestCounter"))
+    model_dict.pop("sequence", None)
 
     updated_model = dao._adapter._set_auto_fields(conn, model_dict)
 
-    # The two ``next()`` calls above took 0 and 1, so the adapter's next value is 2.
-    assert updated_model["sequence"] == 2
+    assert updated_model["sequence"] == 1
+    assert conn._db["counters"][counter_key] == 1
+
+
+def _numbers_by_name(test_domain, aggregate_cls, field_name):
+    items = test_domain.repository_for(aggregate_cls).query.all().items
+    return {item.name: getattr(item, field_name) for item in items}
+
+
+def test_unique_auto_field_skips_an_explicitly_stored_number(test_domain):
+    repo = test_domain.repository_for(UniqueAutoEntity)
+    repo.add(UniqueAutoEntity(name="explicit", number=1))
+    repo.add(UniqueAutoEntity(name="auto"))
+
+    assert _numbers_by_name(test_domain, UniqueAutoEntity, "number") == {
+        "explicit": 1,
+        "auto": 2,
+    }
+
+
+def test_auto_identifier_skips_an_explicitly_stored_id(test_domain):
+    repo = test_domain.repository_for(AutoIdentifierEntity)
+    repo.add(AutoIdentifierEntity(id=1, name="explicit"))
+    repo.add(AutoIdentifierEntity(name="auto"))
+
+    stored = repo.query.all().items
+    assert sorted((item.id, item.name) for item in stored) == [
+        (1, "explicit"),
+        (2, "auto"),
+    ]
+
+
+def test_auto_field_continues_after_an_explicit_number_in_an_empty_store(
+    test_domain,
+):
+    repo = test_domain.repository_for(UniqueAutoEntity)
+    repo.add(UniqueAutoEntity(name="explicit", number=3))
+    repo.add(UniqueAutoEntity(name="first"))
+    repo.add(UniqueAutoEntity(name="second"))
+
+    assert _numbers_by_name(test_domain, UniqueAutoEntity, "number") == {
+        "explicit": 3,
+        "first": 4,
+        "second": 5,
+    }
+
+
+def test_auto_field_assigns_one_two_three_without_explicit_numbers(test_domain):
+    repo = test_domain.repository_for(UniqueAutoEntity)
+    for name in ["a", "b", "c"]:
+        repo.add(UniqueAutoEntity(name=name))
+
+    assert _numbers_by_name(test_domain, UniqueAutoEntity, "number") == {
+        "a": 1,
+        "b": 2,
+        "c": 3,
+    }
+
+
+def test_unique_auto_field_skips_an_explicit_number_in_one_unit_of_work(
+    test_domain,
+):
+    with UnitOfWork():
+        repo = test_domain.repository_for(UniqueAutoEntity)
+        repo.add(UniqueAutoEntity(name="explicit", number=1))
+        repo.add(UniqueAutoEntity(name="auto"))
+
+    assert _numbers_by_name(test_domain, UniqueAutoEntity, "number") == {
+        "explicit": 1,
+        "auto": 2,
+    }
+
+
+def test_auto_identifier_skips_an_explicit_id_in_one_unit_of_work(test_domain):
+    with UnitOfWork():
+        repo = test_domain.repository_for(AutoIdentifierEntity)
+        repo.add(AutoIdentifierEntity(id=1, name="explicit"))
+        repo.add(AutoIdentifierEntity(name="auto"))
+
+    stored = test_domain.repository_for(AutoIdentifierEntity).query.all().items
+    assert sorted((item.id, item.name) for item in stored) == [
+        (1, "explicit"),
+        (2, "auto"),
+    ]
+
+
+def test_explicit_number_in_one_unit_of_work_moves_the_counter_for_the_next(
+    test_domain,
+):
+    with UnitOfWork():
+        test_domain.repository_for(UniqueAutoEntity).add(
+            UniqueAutoEntity(name="explicit", number=1)
+        )
+
+    with UnitOfWork():
+        test_domain.repository_for(UniqueAutoEntity).add(UniqueAutoEntity(name="auto"))
+
+    assert _numbers_by_name(test_domain, UniqueAutoEntity, "number") == {
+        "explicit": 1,
+        "auto": 2,
+    }
+
+
+def test_update_to_an_explicit_number_moves_the_counter(test_domain):
+    repo = test_domain.repository_for(AutoEntity)
+    entity = AutoEntity(name="updated")
+    repo.add(entity)
+    assert entity.sequence == 1
+
+    entity.sequence = 10
+    repo.add(entity)
+    assert repo.get(entity.id).sequence == 10
+
+    repo.add(AutoEntity(name="next"))
+
+    assert _numbers_by_name(test_domain, AutoEntity, "sequence") == {
+        "updated": 10,
+        "next": 11,
+    }
+
+
+def test_explicit_number_below_the_counter_leaves_it_unchanged(test_domain):
+    repo = test_domain.repository_for(AutoEntity)
+    repo.add(AutoEntity(name="first"))
+    repo.add(AutoEntity(name="second"))
+    repo.add(AutoEntity(name="explicit", sequence=1))
+    repo.add(AutoEntity(name="third"))
+
+    assert _numbers_by_name(test_domain, AutoEntity, "sequence") == {
+        "first": 1,
+        "second": 2,
+        "explicit": 1,
+        "third": 3,
+    }
+
+
+def test_boolean_in_an_auto_field_leaves_the_counter_unchanged(test_domain):
+    dao = test_domain.repository_for(AutoEntity)._dao
+    conn = dao.provider.new_session()
+    counter_key = f"{dao.schema_name}_sequence"
+
+    model_dict = dao.database_model_cls.from_entity(AutoEntity(name="Flag"))
+    model_dict["sequence"] = True
+    dao._adapter._set_auto_fields(conn, model_dict)
+
+    assert conn._db["counters"][counter_key] == 0
