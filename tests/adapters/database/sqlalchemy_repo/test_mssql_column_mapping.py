@@ -1,4 +1,4 @@
-"""Date and time column types for the SQL Server provider.
+"""Date and time column types, and index key columns, for the SQL Server provider.
 
 Nothing here opens a connection. A provider constructed on its own skips the
 liveness check, so the core suite can pin the column types the adapter picks
@@ -12,9 +12,11 @@ written microseconds apart can read back equal without any error.
 import types
 
 import pytest
+from sqlalchemy import Column
 from sqlalchemy import types as sa_types
 from sqlalchemy.dialects import mssql as mssql_dialect
 from sqlalchemy.dialects import mysql as mysql_dialect
+from sqlalchemy.dialects import postgresql as postgresql_dialect
 from sqlalchemy.schema import CreateTable
 
 from protean import Domain
@@ -25,10 +27,24 @@ from protean.adapters.database.sqlalchemy import (
     PostgresqlDatabase,
     SqliteDatabase,
     UTCDateTime,
+    render_index_ddl,
 )
 from protean.core.aggregate import BaseAggregate
+from protean.core.database_model import BaseDatabaseModel
+from protean.core.entity import BaseEntity
+from protean.core.index import Index
 from protean.core.value_object import BaseValueObject
-from protean.fields import Date, DateTime, Dict, String, ValueObject
+from protean.exceptions import IncorrectUsageError
+from protean.fields import (
+    Date,
+    DateTime,
+    Dict,
+    HasMany,
+    List,
+    String,
+    Text,
+    ValueObject,
+)
 from protean.utils.consume_idempotency import ProcessedMessage
 from protean.utils.outbox import Outbox
 from tests.shared import MSSQL_URI, MYSQL_URI, POSTGRES_URI
@@ -181,3 +197,336 @@ class TestDateTimeOnOtherDatabases:
         assert isinstance(column.type, UTCDateTime)
         assert isinstance(column.type.impl, mysql_dialect.DATETIME)
         assert column.type.impl.fsp == 6
+
+
+def index_domain(aggregate_cls, indexes, *, models=()):
+    """A memory-backed domain that owns ``aggregate_cls`` with ``indexes``.
+
+    Each entry of ``models`` is a ``(model_cls, database_type)`` pair
+    registered as a custom database model of ``aggregate_cls``.
+    """
+    domain = Domain(
+        name="MSSQL indexes",
+        config={
+            "identity_type": "uuid",
+            "databases": {"default": {"provider": "memory"}},
+        },
+    )
+    domain.register(aggregate_cls, indexes=indexes)
+    for model_cls, database_type in models:
+        domain.register(model_cls, part_of=aggregate_cls, database_type=database_type)
+    domain.init(traverse=False)
+    return domain
+
+
+def mssql_index_names(aggregate_cls, indexes, model_cls=None, **engine_args):
+    """The index names on the table the SQL Server provider builds.
+
+    With ``model_cls``, the table is built from that custom model.
+    ``engine_args`` go to ``create_engine`` through the provider config.
+    """
+    models = [(model_cls, "mssql")] if model_cls else []
+    domain = index_domain(aggregate_cls, indexes, models=models)
+    provider = MssqlDatabase(
+        name="sql",
+        domain=domain,
+        config={
+            "provider": "mssql",
+            "database_uri": MSSQL_URI,
+            "module": stub_dbapi(),
+            **engine_args,
+        },
+    )
+    with domain.domain_context():
+        table = provider.model_for(aggregate_cls, model_cls).__table__
+    return {index.name for index in table.indexes}
+
+
+def rendered(aggregate_cls, indexes, dialect="mssql", models=()):
+    """The ``CREATE INDEX`` statements rendered offline for ``dialect``."""
+    domain = index_domain(aggregate_cls, indexes, models=models)
+    with domain.domain_context():
+        return render_index_ddl(aggregate_cls, dialect)
+
+
+class User(BaseAggregate):
+    name: String(max_length=100)
+    city: String(max_length=None)
+    bio: Text()
+    prefs: Dict()
+    tags: List()
+    zip_code: String(max_length=255)
+    summary: Text(max_length=200)
+    alias: String(max_length=None, referenced_as="alias_col")
+    windows: List(content_type=ValueObject(Window))
+
+
+class TestIndexKeyColumnsOnSqlServer:
+    """SQL Server refuses a ``max`` type as an index key column at
+    ``CREATE INDEX``, so Protean refuses the declaration first."""
+
+    UNBOUNDED = ["city", "bio", "prefs", "tags", "windows", "alias"]
+
+    @pytest.mark.parametrize("field_name", UNBOUNDED)
+    def test_the_model_refuses_an_unbounded_key_column(self, field_name):
+        with pytest.raises(IncorrectUsageError) as exc:
+            mssql_index_names(User, [Index(field_name, name="ix_key")])
+
+        message = str(exc.value)
+        assert f"on 'User' covers {field_name}, which maps" in message
+        assert "'ix_key'" in message
+        assert "max_length" in message
+        assert "include=" in message
+
+    @pytest.mark.parametrize("field_name", UNBOUNDED)
+    def test_the_renderer_refuses_an_unbounded_key_column(self, field_name):
+        with pytest.raises(IncorrectUsageError) as exc:
+            rendered(User, [Index(field_name, name="ix_key")])
+
+        assert f"on 'User' covers {field_name}, which maps" in str(exc.value)
+
+    @pytest.mark.parametrize("fields", [("name", "city"), ("city", "name")])
+    def test_one_unbounded_column_in_a_composite_key_is_refused(self, fields):
+        for build in (mssql_index_names, rendered):
+            with pytest.raises(IncorrectUsageError) as exc:
+                build(User, [Index(*fields, name="ix_both")])
+
+            assert "covers city, which maps" in str(exc.value)
+
+    def test_every_unbounded_column_is_named_once(self):
+        for build in (mssql_index_names, rendered):
+            with pytest.raises(IncorrectUsageError) as exc:
+                build(User, [Index("city", "bio", "city", name="ix_many")])
+
+            assert "covers city, bio, which map to" in str(exc.value)
+
+    def test_an_unnamed_index_is_named_by_its_fields(self):
+        with pytest.raises(IncorrectUsageError) as exc:
+            rendered(User, [Index("city")])
+
+        assert "'over city'" in str(exc.value)
+
+    def test_a_bounded_key_column_is_accepted(self):
+        index = Index("zip_code", name="ix_zip")
+
+        assert "ix_zip" in mssql_index_names(User, [index])
+        assert rendered(User, [index]) == ["CREATE INDEX ix_zip ON [user] (zip_code)"]
+
+    def test_a_text_field_with_a_max_length_is_accepted(self):
+        index = Index("summary", name="ix_summary")
+
+        assert "ix_summary" in mssql_index_names(User, [index])
+        assert rendered(User, [index]) == [
+            "CREATE INDEX ix_summary ON [user] (summary)"
+        ]
+
+    def test_an_unbounded_include_column_is_accepted(self):
+        index = Index("zip_code", include=["city", "bio"], name="ix_zip")
+
+        assert "ix_zip" in mssql_index_names(User, [index])
+        statements = rendered(User, [index])
+        assert len(statements) == 1
+        assert "INCLUDE (city, bio)" in statements[0]
+
+    def test_a_raw_index_is_not_checked(self):
+        raw = Index.from_sql("mssql", "CREATE INDEX ix_raw ON [user] (city)")
+
+        assert rendered(User, [raw]) == ["CREATE INDEX ix_raw ON [user] (city)"]
+
+    def test_other_dialects_render_the_same_index(self):
+        assert rendered(User, [Index("city", name="ix_city")], "postgresql") == [
+            'CREATE INDEX ix_city ON "user" (city)'
+        ]
+
+
+class Place(BaseAggregate):
+    city: String(max_length=None)
+    window: ValueObject(Window)
+
+
+class TestValueObjectNameInAKeyOnSqlServer:
+    def test_the_renderer_checks_the_other_key_columns(self):
+        with pytest.raises(IncorrectUsageError) as exc:
+            rendered(Place, [Index("window", "city", name="ix_place")])
+
+        assert "covers city, which maps" in str(exc.value)
+
+    def test_the_model_checks_the_other_key_columns(self):
+        with pytest.raises(IncorrectUsageError) as exc:
+            mssql_index_names(Place, [Index("window", "city", name="ix_place")])
+
+        assert "covers city, which maps" in str(exc.value)
+
+
+class Doc(BaseAggregate):
+    slug: String(max_length=None)
+
+
+class DocModel(BaseDatabaseModel):
+    slug = Column(sa_types.String(100))
+
+
+class TestRenderWithACustomModelOnSqlServer:
+    """The renderer cannot see the columns a custom model declares, so it
+    leaves the entity to ``protean db setup``, which reads the real columns."""
+
+    @pytest.mark.parametrize(
+        "database_type", ["mssql", None], ids=["sql-server-model", "any-database"]
+    )
+    def test_a_custom_model_skips_the_check(self, database_type):
+        statements = rendered(
+            Doc, [Index("slug", name="ix_slug")], models=[(DocModel, database_type)]
+        )
+
+        assert statements == ["CREATE INDEX ix_slug ON doc (slug)"]
+
+    def test_a_model_for_another_database_does_not_skip_it(self):
+        with pytest.raises(IncorrectUsageError):
+            rendered(Doc, [Index("slug", name="ix_slug")], models=[(DocModel, "mysql")])
+
+
+class Note(BaseAggregate):
+    summary: String(max_length=None)
+    body: String(max_length=None)
+    digest: String(max_length=None)
+    blob: String(max_length=None)
+    wide: String(max_length=None)
+    nwide: String(max_length=None)
+    doc: String(max_length=None)
+    tags: String(max_length=None)
+    legacy: String(max_length=None)
+    nlegacy: String(max_length=None)
+
+
+class NoteModel(BaseDatabaseModel):
+    summary = Column(sa_types.Text(200))
+    body = Column(sa_types.Text())
+    digest = Column(sa_types.LargeBinary(64))
+    blob = Column(sa_types.LargeBinary())
+    wide = Column(sa_types.String("max"))
+    nwide = Column(mssql_dialect.NVARCHAR("max"))
+    doc = Column(sa_types.JSON())
+    tags = Column(postgresql_dialect.ARRAY(sa_types.Integer))
+    legacy = Column(mssql_dialect.TEXT(collation="Latin1_General_CI_AS"))
+    nlegacy = Column(mssql_dialect.NTEXT(collation="Latin1_General_CI_AS"))
+
+
+class TestCustomModelKeyColumnsOnSqlServer:
+    """The model builder reads a custom model's real column types."""
+
+    @pytest.mark.parametrize("field_name", ["summary", "digest"])
+    def test_a_lengthed_text_or_binary_column_is_accepted(self, field_name):
+        index = Index(field_name, name="ix_key")
+
+        assert "ix_key" in mssql_index_names(Note, [index], model_cls=NoteModel)
+
+    @pytest.mark.parametrize("field_name", ["body", "blob", "wide", "nwide", "doc"])
+    def test_a_max_column_is_refused(self, field_name):
+        with pytest.raises(IncorrectUsageError) as exc:
+            mssql_index_names(
+                Note, [Index(field_name, name="ix_key")], model_cls=NoteModel
+            )
+
+        message = str(exc.value)
+        assert f"covers {field_name}, which maps" in message
+        assert "narrow the column in its custom database model" in message
+
+    @pytest.mark.parametrize("field_name", ["legacy", "nlegacy"])
+    def test_a_collated_text_or_ntext_column_is_refused(self, field_name):
+        with pytest.raises(IncorrectUsageError) as exc:
+            mssql_index_names(
+                Note, [Index(field_name, name="ix_key")], model_cls=NoteModel
+            )
+
+        message = str(exc.value)
+        assert f"covers {field_name}, which maps" in message
+        assert "A TEXT, NTEXT or IMAGE column may not." in message
+
+    @pytest.mark.parametrize("field_name", ["summary", "digest"])
+    def test_without_large_types_a_lengthed_column_is_refused(self, field_name):
+        """With ``deprecate_large_types=False`` the engine emits ``Text(200)``
+        as ``TEXT`` and ``LargeBinary(64)`` as ``IMAGE``."""
+        with pytest.raises(IncorrectUsageError) as exc:
+            mssql_index_names(
+                Note,
+                [Index(field_name, name="ix_key")],
+                model_cls=NoteModel,
+                deprecate_large_types=False,
+            )
+
+        assert f"covers {field_name}, which maps" in str(exc.value)
+
+    def test_a_column_sql_server_cannot_compile_is_left_to_create_table(self):
+        index = Index("tags", name="ix_tags")
+
+        assert "ix_tags" in mssql_index_names(Note, [index], model_cls=NoteModel)
+
+
+class Rack(BaseAggregate):
+    name: String(max_length=50)
+    slots = HasMany("Bin")
+
+
+class Bin(BaseEntity):
+    label: String(max_length=50)
+
+
+class TestAssociationKeyColumnOnSqlServer:
+    """Under a string identity an association column on SQL Server has no
+    length, and the entity never declared the column, so the error gives a
+    remedy other than ``max_length``."""
+
+    @staticmethod
+    def bin_domain(identity_type, field_name):
+        domain = Domain(
+            name="MSSQL references",
+            config={
+                "identity_type": identity_type,
+                "databases": {"default": {"provider": "memory"}},
+            },
+        )
+        domain.register(Rack)
+        domain.register(Bin, part_of=Rack, indexes=[Index(field_name, name="ix_rack")])
+        domain.init(traverse=False)
+        return domain
+
+    def render(self, identity_type, field_name):
+        domain = self.bin_domain(identity_type, field_name)
+        with domain.domain_context():
+            return render_index_ddl(Bin, "mssql")
+
+    def model_index_names(self, identity_type, field_name):
+        domain = self.bin_domain(identity_type, field_name)
+        provider = MssqlDatabase(
+            name="sql",
+            domain=domain,
+            config={
+                "provider": "mssql",
+                "database_uri": MSSQL_URI,
+                "module": stub_dbapi(),
+            },
+        )
+        with domain.domain_context():
+            table = provider.model_for(Bin).__table__
+        return {index.name for index in table.indexes}
+
+    @pytest.mark.parametrize("field_name", ["rack_id", "rack"])
+    def test_a_string_identity_reference_is_refused(self, field_name):
+        for build in (self.render, self.model_index_names):
+            with pytest.raises(IncorrectUsageError) as exc:
+                build("string", field_name)
+
+            message = str(exc.value)
+            assert f"covers {field_name}, which maps" in message
+            assert (
+                f"{field_name} holds the referenced aggregate's string identity"
+                in message
+            )
+            assert "max_length" not in message
+
+    @pytest.mark.parametrize("field_name", ["rack_id", "rack"])
+    def test_a_uuid_identity_reference_is_accepted(self, field_name):
+        assert self.render("uuid", field_name) == [
+            "CREATE INDEX ix_rack ON bin (rack_id)"
+        ]
+        assert "ix_rack" in self.model_index_names("uuid", field_name)

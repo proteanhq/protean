@@ -87,8 +87,23 @@ fails with its own message about a column being invalid as a key:
 `String()` has a default `max_length` of 255, so it is a valid key column.
 Protean raises `IncorrectUsageError` for a column with no length, such as
 `max_length=None`. A column with no length is fine on MSSQL as an ordinary
-column. Protean raises only when that column is a primary key or
-is `unique=True`.
+column. Protean raises when that column is a primary key, is `unique=True`, or
+is a key column of a declared `Index`.
+
+SQL Server refuses a `max` type as a key column of an index. A string field
+or `Text` field with no `max_length` maps to `VARCHAR(max)`, and a `Dict` or
+`List` field maps to `NVARCHAR(max)`. When a declared `Index` names such a
+field as a key column, Protean raises `IncorrectUsageError` with the index and
+the field. The model builder raises, and so does
+`protean schema render --indexes` for `mssql`. The model builder reads the
+column types of a custom database model. The renderer cannot see those types,
+so it skips the check for an entity with a custom model registered for `mssql`
+or for every database. Protean accepts the same field as an `include=` column.
+
+With `deprecate_large_types: false` in the database config, SQLAlchemy emits
+`Text` as `TEXT` and `LargeBinary` as `IMAGE` at any length. Protean refuses
+those as key columns too, along with `NTEXT` and `XML`. SQL Server also
+refuses `TEXT`, `NTEXT` and `IMAGE` as `include=` columns.
 
 ## Date and time columns
 

@@ -49,7 +49,7 @@ from sqlalchemy.dialects import sqlite as sqlite_dialect
 from sqlalchemy.dialects.mysql import mariadb as mariadb_dialect
 from sqlalchemy.engine import CursorResult, Engine
 from sqlalchemy.engine.url import URL, make_url
-from sqlalchemy.exc import ArgumentError, DatabaseError, IntegrityError
+from sqlalchemy.exc import ArgumentError, CompileError, DatabaseError, IntegrityError
 from sqlalchemy.orm import Session, scoped_session, sessionmaker
 from sqlalchemy.orm.exc import StaleDataError
 from sqlalchemy.pool import QueuePool
@@ -962,13 +962,18 @@ def _mysql_table_kwargs(
     }
 
 
-def _owns_schema_through_a_custom_model(entity_cls: typing.Any) -> bool:
-    """Return whether a custom database model declares this entity's MySQL columns.
+def _owns_schema_through_a_custom_model(
+    entity_cls: typing.Any, database_type: str
+) -> bool:
+    """Return whether a custom database model declares this entity's columns.
+
+    ``database_type`` is the provider's database type, ``mysql`` or ``mssql``.
+    A model registered with no database type counts for every provider.
 
     The offline renderer has no engine and builds a temporary table. It cannot
     see the columns a custom model declares. A check on the entity's fields
     would reject an index over a column the model narrowed. It would also pass
-    an index over a column the model widened past the cap. The renderer skips these
+    an index over a column the model widened. The renderer skips these
     entities, and ``protean db setup`` checks them against the real columns.
 
     MariaDB has no database type of its own, so a model for either server is
@@ -979,7 +984,7 @@ def _owns_schema_through_a_custom_model(entity_cls: typing.Any) -> bool:
     registered = current_domain._database_models.get(
         _fully_qualified_name(entity_cls), {}
     )
-    return bool(registered.get(MysqlDatabase.database_type) or registered.get(None))
+    return bool(registered.get(database_type) or registered.get(None))
 
 
 # InnoDB sizes an index key part by the column's storage width, and applies the
@@ -1320,8 +1325,185 @@ def _reject_unindexable_mysql_key(
         )
 
 
+# Keyed by ``deprecate_large_types``. With ``True``, as on SQL Server 2012 and
+# later, ``Text`` and ``LargeBinary`` compile to ``VARCHAR(max)`` and
+# ``VARBINARY(max)``. With ``False`` they compile to ``TEXT`` and ``IMAGE``.
+_MSSQL_DDL_DIALECTS = {flag: _SA_DIALECT_FACTORIES["mssql"]() for flag in (True, False)}
+for _flag, _dialect in _MSSQL_DDL_DIALECTS.items():
+    _dialect.deprecate_large_types = _flag
+
+# Types SQL Server refuses as an index key column besides the ``(max)`` forms.
+_MSSQL_UNINDEXABLE_TYPES = frozenset({"TEXT", "NTEXT", "IMAGE", "XML"})
+
+
+def _is_unbounded_mssql_type(
+    column_type: typing.Any, deprecate_large_types: bool = True
+) -> bool:
+    """Return whether SQL Server refuses ``column_type`` as an index key column.
+
+    True for a ``max`` type, such as ``VARCHAR(max)``, ``NVARCHAR(max)`` or
+    ``VARBINARY(max)``, and for ``TEXT``, ``NTEXT``, ``IMAGE`` and ``XML``.
+    """
+    if column_type is None:
+        return False
+    # Reading the compiled DDL covers custom-model types, ``TypeDecorator``
+    # subclasses and explicit ``"max"`` lengths alike.
+    try:
+        ddl = str(
+            column_type.compile(dialect=_MSSQL_DDL_DIALECTS[deprecate_large_types])
+        ).upper()
+    except CompileError:
+        # A type the dialect cannot compile also fails at CREATE TABLE, which
+        # reports it there. Refusing it here would break a model whose
+        # table already exists.
+        return False
+    # The base type is the first token, ahead of a length or a ``COLLATE``.
+    base_type = ddl.split("(")[0].split()[0] if ddl.strip() else ""
+    return "(MAX)" in ddl or base_type in _MSSQL_UNINDEXABLE_TYPES
+
+
+def _mssql_field_column_type(field_obj: typing.Any) -> typing.Any:
+    """Return the column type ``_build_column`` gives ``field_obj`` on SQL Server.
+
+    The date and time adjustments ``_build_column`` makes afterwards are left
+    out, because they never change whether the type is bounded.
+
+    Needs an active domain context when the field is an identifier or an
+    association column, which take the domain's ``identity_type``.
+    """
+    resolved_type = _column_resolved_type(field_obj)
+    sa_type_cls, type_args = _dialect_column_type(
+        _field_mapping_for(field_obj), field_obj, resolved_type, "mssql"
+    )
+    sa_type_cls = sa_type_cls or sa_types.String
+    type_kwargs = _column_type_kwargs(field_obj, sa_type_cls, resolved_type, "mssql")
+    return sa_type_cls(*type_args, **type_kwargs)
+
+
+def _mssql_column_fields(entity_cls: typing.Any) -> dict[str, typing.Any]:
+    """Map each name an index may use to the field stored in that column.
+
+    An index may name a declared field or the persisted attribute behind it.
+    A declared name maps to its attribute's field, so ``Index("rack")`` on a
+    ``HasMany`` child reads the ``rack_id`` column field.
+    """
+    columns = attributes(entity_cls)
+    # A value object's logical name has no single column, so it is left out
+    # and the check skips it.
+    return {
+        **columns,
+        **{
+            name: columns[field_obj.attribute_name or name]
+            for name, field_obj in fields(entity_cls).items()
+            if (field_obj.attribute_name or name) in columns
+        },
+    }
+
+
+def _unbounded_mssql_key_fields(
+    index: ProteanIndex,
+    entity_fields: Mapping[str, typing.Any],
+    column_for: Callable[[str], typing.Any] | None,
+    deprecate_large_types: bool,
+) -> list[str]:
+    """Return the names in ``index.fields`` whose column SQL Server cannot index."""
+    unbounded: list[str] = []
+    for field_name in dict.fromkeys(index.fields):
+        if column_for is not None:
+            column_type = getattr(column_for(field_name), "type", None)
+        else:
+            field_obj = entity_fields.get(field_name)
+            if field_obj is None:
+                continue
+            if isinstance(field_obj, _ShadowField):
+                field_obj = field_obj.field_obj
+            column_type = _mssql_field_column_type(field_obj)
+
+        if _is_unbounded_mssql_type(column_type, deprecate_large_types):
+            unbounded.append(field_name)
+    return unbounded
+
+
+def _check_mssql_index_key_columns(
+    declared: typing.Any,
+    entity_cls: typing.Any,
+    column_for: Callable[[str], typing.Any] | None = None,
+    deprecate_large_types: bool = True,
+) -> None:
+    """Reject a declared ``Index`` whose key columns include a type SQL Server cannot index.
+
+    SQL Server refuses such an index at ``CREATE INDEX``. The check reads
+    ``Index.fields`` only, because SQL Server accepts a ``max`` column in
+    ``include=``.
+
+    With ``column_for``, the check reads the model's columns. The offline
+    renderer passes no ``column_for``, because its temporary table has no real
+    column types. The check then derives each column type from the declared
+    field.
+
+    ``deprecate_large_types`` is the engine dialect's setting of that name. It
+    decides whether ``Text`` and ``LargeBinary`` compile to ``max`` types or to
+    ``TEXT`` and ``IMAGE``.
+
+    Raises:
+        IncorrectUsageError: A key column of a declared index has no bounded
+            length on SQL Server.
+    """
+    entity_fields = _mssql_column_fields(entity_cls)
+    for index in declared:
+        if not isinstance(index, ProteanIndex):
+            continue
+
+        unbounded = _unbounded_mssql_key_fields(
+            index, entity_fields, column_for, deprecate_large_types
+        )
+        if unbounded:
+            _reject_unbounded_mssql_key(index, entity_cls, unbounded, entity_fields)
+
+
+def _reject_unbounded_mssql_key(
+    index: ProteanIndex,
+    entity_cls: typing.Any,
+    unbounded: list[str],
+    entity_fields: Mapping[str, typing.Any],
+) -> None:
+    """Raise ``IncorrectUsageError`` naming the unbounded key columns of ``index``."""
+    name = index.name or f"over {', '.join(index.fields)}"
+    # An association column holds the referenced aggregate's identity, which
+    # the entity never declared, so a max_length remedy would not apply.
+    references = [
+        field_name
+        for field_name in unbounded
+        if type(entity_fields.get(field_name)) is _ReferenceField
+    ]
+    if references:
+        remedy = (
+            f"{', '.join(references)} "
+            f"{'hold' if len(references) > 1 else 'holds'} the referenced "
+            f"aggregate's string identity. Use a 'uuid' identity_type, or "
+            f"declare the column in a custom database model."
+        )
+    else:
+        remedy = (
+            "Give the field a max_length (e.g. Field(max_length=255)), or "
+            "narrow the column in its custom database model."
+        )
+
+    raise IncorrectUsageError(
+        f"Index {name!r} on '{entity_cls.__name__}' covers "
+        f"{', '.join(unbounded)}, which "
+        f"{'map' if len(unbounded) > 1 else 'maps'} to a SQL Server max, "
+        f"TEXT, NTEXT, IMAGE or XML column. SQL Server cannot use any of "
+        f"these as an index key column. {remedy} A max or XML column may go "
+        f"in include= instead. A TEXT, NTEXT or IMAGE column may not."
+    )
+
+
 def _build_sa_indexes(
-    model_cls: typing.Any, entity_cls: typing.Any, dialect_name: str
+    model_cls: typing.Any,
+    entity_cls: typing.Any,
+    dialect_name: str,
+    deprecate_large_types: bool = True,
 ) -> tuple[list[SAIndex], list[RawIndex]]:
     """Translate an entity's ``Index`` declarations into SQLAlchemy constructs.
 
@@ -1342,6 +1524,10 @@ def _build_sa_indexes(
 
     if dialect_name in _MYSQL_DIALECTS:
         _check_mysql_index_key_widths(declared, entity_cls, declared_column_for)
+    elif dialect_name == "mssql":
+        _check_mssql_index_key_columns(
+            declared, entity_cls, declared_column_for, deprecate_large_types
+        )
 
     return _make_sa_indexes(
         declared,
@@ -1356,9 +1542,10 @@ def _build_sa_indexes(
 def render_index_ddl(entity_cls: typing.Any, dialect_name: str) -> list[str]:
     """Render an entity's index declarations to ``CREATE INDEX`` DDL strings.
 
-    Needs no database connection. On the MySQL and MariaDB dialects it needs an
-    active domain context, because an identifier column is sized from the
-    domain's ``identity_type``. ``write_index_ddl`` pushes one.
+    Needs no database connection. On the MySQL, MariaDB and SQL Server
+    dialects it needs an active domain context, because the type of an
+    identifier or association column depends on the domain's
+    ``identity_type``. ``write_index_ddl`` pushes one.
 
     Returns:
         One statement per declared index for ``dialect_name``, including the
@@ -1368,7 +1555,8 @@ def render_index_ddl(entity_cls: typing.Any, dialect_name: str) -> list[str]:
     Raises:
         IncorrectUsageError: ``dialect_name`` is not a member of
             :data:`~protean.core.index.RENDERED_INDEX_DIALECTS`, or, on MySQL
-            and MariaDB, an index key is wider than InnoDB allows.
+            and MariaDB, an index key is wider than InnoDB allows, or, on SQL
+            Server, an index key column is a ``max`` type.
     """
     # Falling back to another dialect's compiler would emit that dialect's DDL
     # under the requested name, so an unknown dialect is refused.
@@ -1378,13 +1566,16 @@ def render_index_ddl(entity_cls: typing.Any, dialect_name: str) -> list[str]:
     if not declared:
         return []
 
+    # Same guards as the live model builder. Without them, the rendered DDL
+    # fails only when someone applies it to the server.
     if dialect_name in _MYSQL_DIALECTS and not _owns_schema_through_a_custom_model(
-        entity_cls
+        entity_cls, MysqlDatabase.database_type
     ):
-        # Same guard as the live model builder. Rendering is offline, but the
-        # DDL it writes is meant to be applied, and InnoDB rejects an oversized
-        # key at apply time with an error that names no fields.
         _check_mysql_index_key_widths(declared, entity_cls)
+    elif dialect_name == "mssql" and not _owns_schema_through_a_custom_model(
+        entity_cls, MssqlDatabase.database_type
+    ):
+        _check_mssql_index_key_columns(declared, entity_cls)
 
     attr_for = _attribute_map(entity_cls)
     table_name = entity_cls.meta_.schema_name or entity_cls.derive_schema_name()
@@ -1703,7 +1894,8 @@ def _refuse_mssql_unbounded_key(
         IncorrectUsageError: The column is a primary key or unique, and has
             no ``max_length``.
     """
-    # SQL Server's own error, "invalid for use as a key column", names no field.
+    # SQL Server's own error, "invalid for use as a key column", names neither
+    # the entity nor the remedy.
     if (
         dialect_name == "mssql"
         and sa_type_cls == sa_types.String
@@ -1845,8 +2037,16 @@ class SqlalchemyModel(orm.DeclarativeBase, BaseDatabaseModel):
         raw_dialect = None
         if "meta_" in cls.__dict__:
             entity_cls = cls.__dict__["meta_"].part_of
-            raw_dialect = cls.__dict__["engine"].dialect.name
-            sa_indexes, raw_indexes = _build_sa_indexes(cls, entity_cls, raw_dialect)
+            engine_dialect = cls.__dict__["engine"].dialect
+            raw_dialect = engine_dialect.name
+            # An unconnected SQL Server dialect holds ``None``, and sets
+            # ``True`` on connect to SQL Server 2012 or later.
+            sa_indexes, raw_indexes = _build_sa_indexes(
+                cls,
+                entity_cls,
+                raw_dialect,
+                getattr(engine_dialect, "deprecate_large_types", None) is not False,
+            )
             table_kwargs = _mysql_table_kwargs(
                 raw_dialect, cls.__dict__.get("_type_options") or {}
             )
