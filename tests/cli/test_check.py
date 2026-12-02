@@ -21,6 +21,7 @@ from protean.cli.check import (
     _workspace_relative_uri,
 )
 from protean.utils import fqn
+from tests.cli._envelope import assert_envelope
 
 runner = CliRunner()
 
@@ -30,6 +31,10 @@ RAISING_DOMAIN = str(
 )
 RAISING_DOMAIN_ERROR = (
     "Error loading Protean domain: RuntimeError: domain40 intentionally fails to import"
+)
+# Raises an exception whose __str__ raises.
+UNPRINTABLE_DOMAIN = str(
+    Path(__file__).resolve().parents[1] / "support/domains/test42/domain42.py"
 )
 
 
@@ -86,12 +91,23 @@ class TestCheckDomainLoadFailure:
         assert "Traceback" not in result.stdout
         assert "Traceback" not in result.stderr
         if fmt == "json":
-            data = json.loads(result.stdout)
-            assert data["status"] == "error"
-            assert RAISING_DOMAIN_ERROR in data["data"]["error"]
+            env = assert_envelope(result.stdout)
+            assert env["status"] == "error"
+            assert RAISING_DOMAIN_ERROR in env["data"]["error"]
         else:
             assert result.stdout == ""
             assert RAISING_DOMAIN_ERROR in result.stderr
+
+    # The fixture restores sys.path and the working directory after the load.
+    @pytest.mark.usefixtures("raising_domain")
+    def test_import_error_with_unprintable_message_exits_2(self):
+        result = runner.invoke(app, ["check", "-d", UNPRINTABLE_DOMAIN, "-f", "json"])
+
+        assert result.exit_code == 2
+        env = assert_envelope(result.stdout)
+        assert env["data"]["error"] == (
+            "Error loading Protean domain: UnprintableError"
+        )
 
 
 @pytest.mark.no_test_domain

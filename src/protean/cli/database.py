@@ -13,7 +13,12 @@ from protean.adapters.database.schema_migrator import (
     migration_provider,
 )
 from protean.cli._helpers import handle_cli_exceptions, load_domain
-from protean.cli.result import EXIT_FAILURE, emit_usage_error, stdout_to_stderr
+from protean.cli.result import (
+    EXIT_FAILURE,
+    describe_exception,
+    emit_usage_error,
+    stdout_to_stderr,
+)
 from protean.exceptions import (
     ConfigurationError,
     NoDomainException,
@@ -329,7 +334,7 @@ def _differences(domain_path: str, directory: Path) -> list[str]:
     except Exception as exc:  # noqa: BLE001 - importing the domain runs user code
         emit_usage_error(
             as_json=False,
-            message=f"Error loading Protean domain: {type(exc).__name__}: {exc}",
+            message=f"Error loading Protean domain: {describe_exception(exc)}",
         )
     assert derived_domain is not None
 

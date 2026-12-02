@@ -45,6 +45,16 @@ EnvelopeStatus = Literal["pass", "fail", "error"]
 _ERR_CONSOLE = Console(stderr=True)
 
 
+def describe_exception(exc: BaseException) -> str:
+    """Return ``"<Type>: <message>"``, or the bare type name when the message is
+    empty or its ``__str__`` raises."""
+    try:
+        text = str(exc)
+    except Exception:  # noqa: BLE001 - a user exception's __str__ can raise anything
+        text = ""
+    return f"{type(exc).__name__}: {text}" if text else type(exc).__name__
+
+
 def emit_usage_error(*, as_json: bool, message: str) -> NoReturn:
     """Report a usage or environment error and exit with :data:`EXIT_USAGE`.
 

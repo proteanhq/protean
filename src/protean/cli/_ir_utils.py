@@ -10,7 +10,11 @@ import typer
 from rich import print
 from rich.markup import escape
 
-from protean.cli.result import emit_usage_error, stdout_to_stderr
+from protean.cli.result import (
+    describe_exception,
+    emit_usage_error,
+    stdout_to_stderr,
+)
 from protean.exceptions import NoDomainException
 from protean.utils.domain_discovery import derive_domain
 from protean.utils.logging import get_logger
@@ -68,11 +72,11 @@ def load_domain(
             exc=exc,
         )
     except Exception as exc:  # noqa: BLE001 - CLI boundary: importing user code can raise anything
-        # Discovery converts only ImportError to NoDomainException. Any other
-        # error at import, such as a SyntaxError or a RuntimeError, also means
-        # the domain did not load.
+        # At import, discovery converts only ImportError to NoDomainException.
+        # Any other error at import, such as a SyntaxError or a RuntimeError,
+        # also means the domain did not load.
         _abort_load(
-            f"Error loading Protean domain: {type(exc).__name__}: {exc}",
+            f"Error loading Protean domain: {describe_exception(exc)}",
             as_json=as_json,
             usage_exit=usage_exit,
             exc=exc,

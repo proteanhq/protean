@@ -14,7 +14,11 @@ from typing import TYPE_CHECKING, Any, NoReturn
 import typer
 from rich import print
 
-from protean.cli.result import emit_usage_error, stdout_to_stderr
+from protean.cli.result import (
+    describe_exception,
+    emit_usage_error,
+    stdout_to_stderr,
+)
 from protean.exceptions import NoDomainException
 from protean.utils.dependencies import (
     FEATURE_EXTRA_MODULES,
@@ -150,11 +154,11 @@ def load_domain(
         print(msg)
         raise typer.Abort() from exc
     except Exception as exc:
-        # Discovery converts only ImportError to NoDomainException. Any other
-        # error at import, such as a SyntaxError or a RuntimeError, also means
-        # the domain did not load.
+        # At import, discovery converts only ImportError to NoDomainException.
+        # Any other error at import, such as a SyntaxError or a RuntimeError,
+        # also means the domain did not load.
         if as_json:
-            msg = f"Error loading Protean domain: {type(exc).__name__}: {exc}"
+            msg = f"Error loading Protean domain: {describe_exception(exc)}"
             logger.error(msg)
             emit_usage_error(as_json=True, message=msg)
         raise

@@ -17,6 +17,7 @@ from protean.cli._helpers import (
 )
 from protean.cli.result import (
     EXIT_FAILURE,
+    describe_exception,
     emit_usage_error,
     route_logs_to_stderr,
     stdout_to_stderr,
@@ -168,7 +169,7 @@ def _load_domain(domain_path: str) -> Domain:
         # ``sys.exit`` call, still means the domain did not load. The traceback
         # goes to stderr at debug level.
         logger.debug("domain import failed", exc_info=True)
-        msg = f"Error loading Protean domain: {_describe(exc)}"
+        msg = f"Error loading Protean domain: {describe_exception(exc)}"
         logger.error(msg)
         emit_usage_error(as_json=False, message=msg)
 
@@ -218,12 +219,7 @@ def _collect_findings(
         # as clean or as warnings. The handler also catches a bug in Protean's
         # check framework, so the traceback goes to stderr at debug level.
         logger.debug("upgrade-check failed", exc_info=True)
-        emit_usage_error(as_json=False, message=f"Error: {_describe(exc)}")
-
-
-def _describe(exc: BaseException) -> str:
-    """Return the exception's type and message, so an empty message still names what failed."""
-    return f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
+        emit_usage_error(as_json=False, message=f"Error: {describe_exception(exc)}")
 
 
 def _print_rich(domain_name: str, findings: list[UpgradeFinding]) -> None:
