@@ -24,7 +24,7 @@ class Deposited:
     amount = Float(required=True)
 
 
-@domain.aggregate(is_event_sourced=True)
+@domain.aggregate(event_sourced=True)
 class Account:
     balance = Float(default=0.0)
 

@@ -178,6 +178,7 @@ PAGES = (
     "patterns/message-enrichment.md",
     "patterns/message-tracing.md",
     "patterns/model-reference-data.md",
+    "patterns/moving-between-event-stores.md",
     "patterns/multi-tenancy.md",
     "patterns/one-aggregate-per-transaction.md",
     "patterns/optimistic-concurrency-as-design-tool.md",
@@ -391,8 +392,13 @@ def test_adapter_page_toml_includes_name_a_tested_file(page: str):
 
 
 GUIDE_TOML_INCLUDES = {
+    "guides/change-state/event-store-setup.md": [
+        "guides/change-state/event-store-setup/sql_own_database.toml",
+        "guides/change-state/event-store-setup/sql_shared.toml",
+    ],
     "guides/compose-a-domain/choosing-adapters.md": [
         "guides/compose-a-domain/choosing-adapters/production.toml",
+        "guides/compose-a-domain/choosing-adapters/sql_event_store.toml",
     ],
     "guides/compose-a-domain/production-configuration.md": [
         "guides/compose-a-domain/production-configuration/elasticsearch.toml",

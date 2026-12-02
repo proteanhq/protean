@@ -398,6 +398,7 @@ Protean supports but does not enforce.
 ### Operations
 
 - [Running Data Migrations with Priority Lanes](./patterns/running-data-migrations-with-priority-lanes.md): Route migration events to a separate backfill lane so they do not block production event processing.
+- [Moving Between Event Stores](./patterns/moving-between-event-stores.md): Copy events and commands to a new event store at the same stream positions, and move each subscription to the end of the new store.
 - [Classify and Handle Async Processing Errors](./patterns/classify-async-processing-errors.md): Override `handle_error()` to classify failures as transient, data, or logic errors and route each to the right recovery path.
 - [Temporal Queries for Audit, Debugging, and Compliance](./patterns/temporal-queries.md): Use `at_version` and `as_of` on event-sourced repositories for compliance audits, incident investigation, and customer support.
 

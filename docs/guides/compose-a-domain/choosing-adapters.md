@@ -120,6 +120,18 @@ provider = "message_db"
 database_uri = "postgresql://message_store@localhost:5433/message_store"
 ```
 
+**Pick `sql` to keep events in your application's database.** Choose it when
+you run SQLite or PostgreSQL, want durable events, and need no consumer groups.
+Without a `database_uri`, the store shares the `default` database, and its
+writes commit with the Unit of Work:
+
+```toml
+--8<-- "guides/compose-a-domain/choosing-adapters/sql_event_store.toml"
+```
+
+See [Event Store Setup](../change-state/event-store-setup.md#sql-sqlite-or-postgresql)
+for its two modes and for creating its tables in production.
+
 If you're not event-sourcing any aggregates, leave the event store on `memory`.
 Protean still uses it internally for event-handler delivery in sync mode, but
 no persistence is needed.

@@ -18,8 +18,21 @@ the conceptual background, see
 | `sql` | Production, durable storage without a database extension | A SQLite file or PostgreSQL |
 
 All three providers implement the same interface. Your domain code is
-identical regardless of provider. The `sql` provider does not support consumer
-groups.
+identical regardless of provider.
+
+Use `memory` in development and tests. It keeps events in process memory, so
+they are lost when the process stops.
+
+Use `message_db` when you need consumer groups, which split a category's
+messages across several workers. Message DB is a schema of PostgreSQL
+functions, so you run it in a PostgreSQL database where you can install it.
+
+Use `sql` when you want durable events on the database your application
+already uses, with nothing to install in it. It runs on a SQLite file or a
+PostgreSQL database and does not support consumer groups. On SQLite, one write
+runs at a time, so a SQLite file suits an application that runs as a single
+process. `protean new` offers `sql` for a project whose database is SQLite or
+PostgreSQL.
 
 ---
 
@@ -61,26 +74,43 @@ database_uri = "${MESSAGEDB_URL}"
 
 ### SQL (SQLite or PostgreSQL)
 
-The `sql` event store needs the `sqlite` or `postgresql` extra. Without a
-`database_uri`, it shares the `default` database. Its writes inside a Unit of
-Work commit with the Unit of Work, and a write outside one commits at once:
+The `sql` event store needs the `sqlite` or `postgresql` extra. It runs in one
+of two modes.
+
+**Shared mode:** without a `database_uri`, the store keeps its tables in the
+`default` database and writes on the Unit of Work's connection. Events written
+inside a Unit of Work commit or roll back with the rows that Unit of Work
+writes to the `default` database:
 
 ```toml
-[event_store]
-provider = "sql"
+--8<-- "guides/change-state/event-store-setup/sql_shared.toml"
 ```
 
-With a `database_uri`, it keeps its tables in that database and commits each
-write at once:
+**Separate mode:** with a `database_uri`, the store opens its own connection
+and commits each write at once. On PostgreSQL the URI can name the
+application's database or another one. On SQLite it must name a different
+file from the application's, because SQLite allows one writer per file:
 
 ```toml
-[event_store]
-provider = "sql"
-database_uri = "postgresql://postgres:postgres@localhost:5432/events"
+--8<-- "guides/change-state/event-store-setup/sql_own_database.toml"
 ```
 
-Run `protean db setup` once to create its tables. See
-[SQL event store](../../reference/adapters/eventstore/sql.md) for the options.
+The store keeps events in a `messages` table and snapshots in a `snapshots`
+table. In development and tests, `protean db setup` creates them with your
+other tables. In production, print their SQL with `protean eventstore ddl` and
+apply it with your database tooling:
+
+```bash
+protean eventstore ddl --domain=myapp > event_store.sql
+```
+
+In shared mode, the `default` provider's metadata also holds both tables, so a
+migration that Alembic writes for the `default` database creates them.
+
+See [SQL event store](../../reference/adapters/eventstore/sql.md) for the
+options, and [`protean eventstore ddl`](../../reference/cli/data/eventstore.md#protean-eventstore-ddl)
+for the command's options. To copy an application's events from one store to
+another, see [Moving Between Event Stores](../../patterns/moving-between-event-stores.md).
 
 ---
 

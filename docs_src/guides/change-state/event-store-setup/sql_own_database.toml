@@ -1,0 +1,7 @@
+[databases.default]
+provider = "postgresql"
+database_uri = "${DATABASE_URL}"
+
+[event_store]
+provider = "sql"
+database_uri = "${SQL_EVENT_STORE_URL}"
