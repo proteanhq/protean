@@ -1325,17 +1325,20 @@ def _reject_unindexable_mysql_key(
         )
 
 
-# SQL Server 2012 and later, where ``Text`` and ``LargeBinary`` compile to
-# ``VARCHAR(max)`` and ``VARBINARY(max)``. The dialect sets this flag on
-# connect, and an unconnected dialect would compile them to ``TEXT``/``IMAGE``.
-_MSSQL_DDL_DIALECT = _SA_DIALECT_FACTORIES["mssql"]()
-_MSSQL_DDL_DIALECT.deprecate_large_types = True
+# Keyed by ``deprecate_large_types``. With ``True``, as on SQL Server 2012 and
+# later, ``Text`` and ``LargeBinary`` compile to ``VARCHAR(max)`` and
+# ``VARBINARY(max)``. With ``False`` they compile to ``TEXT`` and ``IMAGE``.
+_MSSQL_DDL_DIALECTS = {flag: _SA_DIALECT_FACTORIES["mssql"]() for flag in (True, False)}
+for _flag, _dialect in _MSSQL_DDL_DIALECTS.items():
+    _dialect.deprecate_large_types = _flag
 
 # Types SQL Server refuses as an index key column besides the ``(max)`` forms.
 _MSSQL_UNINDEXABLE_TYPES = frozenset({"TEXT", "NTEXT", "IMAGE", "XML"})
 
 
-def _is_unbounded_mssql_type(column_type: typing.Any) -> bool:
+def _is_unbounded_mssql_type(
+    column_type: typing.Any, deprecate_large_types: bool = True
+) -> bool:
     """Return whether SQL Server refuses ``column_type`` as an index key column.
 
     True for a ``max`` type, such as ``VARCHAR(max)``, ``NVARCHAR(max)`` or
@@ -1346,13 +1349,17 @@ def _is_unbounded_mssql_type(column_type: typing.Any) -> bool:
     # Reading the compiled DDL covers custom-model types, ``TypeDecorator``
     # subclasses and explicit ``"max"`` lengths alike.
     try:
-        ddl = str(column_type.compile(dialect=_MSSQL_DDL_DIALECT)).upper()
+        ddl = str(
+            column_type.compile(dialect=_MSSQL_DDL_DIALECTS[deprecate_large_types])
+        ).upper()
     except CompileError:
         # A type the dialect cannot compile also fails at CREATE TABLE, which
         # reports it there. Refusing it here would break a model whose
         # table already exists.
         return False
-    return "(MAX)" in ddl or ddl.split("(")[0].strip() in _MSSQL_UNINDEXABLE_TYPES
+    # The base type is the first token, ahead of a length or a ``COLLATE``.
+    base_type = ddl.split("(")[0].split()[0] if ddl.strip() else ""
+    return "(MAX)" in ddl or base_type in _MSSQL_UNINDEXABLE_TYPES
 
 
 def _mssql_field_column_type(field_obj: typing.Any) -> typing.Any:
@@ -1397,8 +1404,9 @@ def _unbounded_mssql_key_fields(
     index: ProteanIndex,
     entity_fields: Mapping[str, typing.Any],
     column_for: Callable[[str], typing.Any] | None,
+    deprecate_large_types: bool,
 ) -> list[str]:
-    """Return the names in ``index.fields`` whose column is a SQL Server ``max`` type."""
+    """Return the names in ``index.fields`` whose column SQL Server cannot index."""
     unbounded: list[str] = []
     for field_name in dict.fromkeys(index.fields):
         if column_for is not None:
@@ -1411,7 +1419,7 @@ def _unbounded_mssql_key_fields(
                 field_obj = field_obj.field_obj
             column_type = _mssql_field_column_type(field_obj)
 
-        if _is_unbounded_mssql_type(column_type):
+        if _is_unbounded_mssql_type(column_type, deprecate_large_types):
             unbounded.append(field_name)
     return unbounded
 
@@ -1420,8 +1428,9 @@ def _check_mssql_index_key_columns(
     declared: typing.Any,
     entity_cls: typing.Any,
     column_for: Callable[[str], typing.Any] | None = None,
+    deprecate_large_types: bool = True,
 ) -> None:
-    """Reject a declared ``Index`` whose key columns include a SQL Server ``max`` type.
+    """Reject a declared ``Index`` whose key columns include a type SQL Server cannot index.
 
     SQL Server refuses such an index at ``CREATE INDEX``. The check reads
     ``Index.fields`` only, because SQL Server accepts a ``max`` column in
@@ -1432,6 +1441,10 @@ def _check_mssql_index_key_columns(
     column types. The check then derives each column type from the declared
     field.
 
+    ``deprecate_large_types`` is the engine dialect's setting of that name. It
+    decides whether ``Text`` and ``LargeBinary`` compile to ``max`` types or to
+    ``TEXT`` and ``IMAGE``.
+
     Raises:
         IncorrectUsageError: A key column of a declared index has no bounded
             length on SQL Server.
@@ -1441,7 +1454,9 @@ def _check_mssql_index_key_columns(
         if not isinstance(index, ProteanIndex):
             continue
 
-        unbounded = _unbounded_mssql_key_fields(index, entity_fields, column_for)
+        unbounded = _unbounded_mssql_key_fields(
+            index, entity_fields, column_for, deprecate_large_types
+        )
         if unbounded:
             _reject_unbounded_mssql_key(index, entity_cls, unbounded, entity_fields)
 
@@ -1477,14 +1492,18 @@ def _reject_unbounded_mssql_key(
     raise IncorrectUsageError(
         f"Index {name!r} on '{entity_cls.__name__}' covers "
         f"{', '.join(unbounded)}, which "
-        f"{'map' if len(unbounded) > 1 else 'maps'} to a SQL Server max "
-        f"type. SQL Server cannot use a max type as an index key column. "
-        f"{remedy} An unbounded field may go in include= instead."
+        f"{'map' if len(unbounded) > 1 else 'maps'} to a SQL Server max, "
+        f"TEXT, NTEXT, IMAGE or XML column. SQL Server cannot use any of "
+        f"these as an index key column. {remedy} A max or XML column may go "
+        f"in include= instead. A TEXT, NTEXT or IMAGE column may not."
     )
 
 
 def _build_sa_indexes(
-    model_cls: typing.Any, entity_cls: typing.Any, dialect_name: str
+    model_cls: typing.Any,
+    entity_cls: typing.Any,
+    dialect_name: str,
+    deprecate_large_types: bool = True,
 ) -> tuple[list[SAIndex], list[RawIndex]]:
     """Translate an entity's ``Index`` declarations into SQLAlchemy constructs.
 
@@ -1506,7 +1525,9 @@ def _build_sa_indexes(
     if dialect_name in _MYSQL_DIALECTS:
         _check_mysql_index_key_widths(declared, entity_cls, declared_column_for)
     elif dialect_name == "mssql":
-        _check_mssql_index_key_columns(declared, entity_cls, declared_column_for)
+        _check_mssql_index_key_columns(
+            declared, entity_cls, declared_column_for, deprecate_large_types
+        )
 
     return _make_sa_indexes(
         declared,
@@ -2016,8 +2037,16 @@ class SqlalchemyModel(orm.DeclarativeBase, BaseDatabaseModel):
         raw_dialect = None
         if "meta_" in cls.__dict__:
             entity_cls = cls.__dict__["meta_"].part_of
-            raw_dialect = cls.__dict__["engine"].dialect.name
-            sa_indexes, raw_indexes = _build_sa_indexes(cls, entity_cls, raw_dialect)
+            engine_dialect = cls.__dict__["engine"].dialect
+            raw_dialect = engine_dialect.name
+            # An unconnected SQL Server dialect holds ``None``, and sets
+            # ``True`` on connect to SQL Server 2012 or later.
+            sa_indexes, raw_indexes = _build_sa_indexes(
+                cls,
+                entity_cls,
+                raw_dialect,
+                getattr(engine_dialect, "deprecate_large_types", None) is not False,
+            )
             table_kwargs = _mysql_table_kwargs(
                 raw_dialect, cls.__dict__.get("_type_options") or {}
             )

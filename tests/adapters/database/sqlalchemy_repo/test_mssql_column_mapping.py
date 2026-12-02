@@ -227,10 +227,11 @@ def index_domain(aggregate_cls, indexes, *, models=()):
     return domain
 
 
-def mssql_index_names(aggregate_cls, indexes, model_cls=None):
+def mssql_index_names(aggregate_cls, indexes, model_cls=None, **engine_args):
     """The index names on the table the SQL Server provider builds.
 
     With ``model_cls``, the table is built from that custom model.
+    ``engine_args`` go to ``create_engine`` through the provider config.
     """
     models = [(model_cls, "mssql")] if model_cls else []
     domain = index_domain(aggregate_cls, indexes, models=models)
@@ -241,6 +242,7 @@ def mssql_index_names(aggregate_cls, indexes, model_cls=None):
             "provider": "mssql",
             "database_uri": MSSQL_URI,
             "module": stub_dbapi(),
+            **engine_args,
         },
     )
     with domain.domain_context():
@@ -400,6 +402,8 @@ class Note(BaseAggregate):
     nwide: String(max_length=None)
     doc: String(max_length=None)
     tags: String(max_length=None)
+    legacy: String(max_length=None)
+    nlegacy: String(max_length=None)
 
 
 class NoteModel(BaseDatabaseModel):
@@ -411,6 +415,8 @@ class NoteModel(BaseDatabaseModel):
     nwide = Column(mssql_dialect.NVARCHAR("max"))
     doc = Column(sa_types.JSON())
     tags = Column(postgresql_dialect.ARRAY(sa_types.Integer))
+    legacy = Column(mssql_dialect.TEXT(collation="Latin1_General_CI_AS"))
+    nlegacy = Column(mssql_dialect.NTEXT(collation="Latin1_General_CI_AS"))
 
 
 class TestCustomModelKeyColumnsOnSqlServer:
@@ -432,6 +438,31 @@ class TestCustomModelKeyColumnsOnSqlServer:
         message = str(exc.value)
         assert f"covers {field_name}, which maps" in message
         assert "narrow the column in its custom database model" in message
+
+    @pytest.mark.parametrize("field_name", ["legacy", "nlegacy"])
+    def test_a_collated_text_or_ntext_column_is_refused(self, field_name):
+        with pytest.raises(IncorrectUsageError) as exc:
+            mssql_index_names(
+                Note, [Index(field_name, name="ix_key")], model_cls=NoteModel
+            )
+
+        message = str(exc.value)
+        assert f"covers {field_name}, which maps" in message
+        assert "A TEXT, NTEXT or IMAGE column may not." in message
+
+    @pytest.mark.parametrize("field_name", ["summary", "digest"])
+    def test_without_large_types_a_lengthed_column_is_refused(self, field_name):
+        """With ``deprecate_large_types=False`` the engine emits ``Text(200)``
+        as ``TEXT`` and ``LargeBinary(64)`` as ``IMAGE``."""
+        with pytest.raises(IncorrectUsageError) as exc:
+            mssql_index_names(
+                Note,
+                [Index(field_name, name="ix_key")],
+                model_cls=NoteModel,
+                deprecate_large_types=False,
+            )
+
+        assert f"covers {field_name}, which maps" in str(exc.value)
 
     def test_a_column_sql_server_cannot_compile_is_left_to_create_table(self):
         index = Index("tags", name="ix_tags")

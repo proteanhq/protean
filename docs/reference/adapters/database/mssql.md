@@ -100,6 +100,11 @@ column types of a custom database model. The renderer cannot see those types,
 so it skips the check for an entity with a custom model registered for `mssql`
 or for every database. Protean accepts the same field as an `include=` column.
 
+With `deprecate_large_types: false` in the database config, SQLAlchemy emits
+`Text` as `TEXT` and `LargeBinary` as `IMAGE` at any length. Protean refuses
+those as key columns too, along with `NTEXT` and `XML`. SQL Server also
+refuses `TEXT`, `NTEXT` and `IMAGE` as `include=` columns.
+
 ## Date and time columns
 
 | Field      | Column      |
