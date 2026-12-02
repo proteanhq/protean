@@ -22,6 +22,7 @@ from protean._deprecation import (
 )
 from protean.core.entity import (
     BaseEntity,
+    _bind_reference_shadows,
     _EntitySnapshot,
     _EntityState,
     _restore_entities,
@@ -812,6 +813,9 @@ def aggregate_factory(element_cls: type[_T], domain: Any, **opts: Any) -> type[_
     )
 
     _register_apply_handlers(aggregate_cls)
+
+    if not aggregate_cls.meta_.abstract:
+        _bind_reference_shadows(aggregate_cls)
 
     return element_cls
 
