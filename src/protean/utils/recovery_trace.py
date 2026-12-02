@@ -1,32 +1,10 @@
-"""Record the subscription failure-recovery protocol as the real code runs it.
+"""Internal recorder of recovery steps for the TLA+ check of ``specs/Recovery.tla``.
 
-``specs/Recovery.tla`` states what the record-before-advance protocol is *allowed*
-to do; TLC never reads the Python, so nothing today confirms the shipped
-``EventStoreSubscription`` behaves the way the model says. This recorder closes that
-gap the other way round. When a capture is in progress, the real recovery path emits
-the raw transitions the spec talks about, in the order they happen:
-
-- ``handle_ok`` — the cursor advanced past a message that did not fail (a successful
-  handle, or a skipped sync/idempotent message).
-- ``fail`` — the handler failed on the message at the cursor.
-- ``record`` — a durable ``Failed`` record was written to the recovery stream.
-- ``advance`` — the read cursor advanced past a failed position.
-- ``flush`` — the durable cursor checkpoint advanced (``write_position``).
-- ``recover`` — the recovery pass took a position terminal; ``delivered`` says whether
-  the retry delivered (``True`` = resolved) or gave up (``False`` = exhausted).
-- ``crash`` — the recording harness dropped and rebuilt the subscription. A crash is a
-  process event, not a code branch, so it is recorded by the harness, not emitted from
-  the subscription.
-
-``specs/check.sh`` feeds that log to TLC and confirms it is a behaviour
-``Recovery.tla`` permits (see ``specs/RecoveryTrace.tla``), that it witnesses the
-redelivery from a crash after the record but before the durable flush (the window
-the protocol exists for), and that a seeded advance-without-record is rejected.
-
-The recorder is inactive by default, so the subscription pays nothing on the normal
-path: :func:`record` returns on its first line unless a :func:`capture` is in
-progress. This mirrors :mod:`protean.utils.occ_trace`; like that module it is an
-internal diagnostic seam, not part of the public surface.
+``specs/check.sh`` runs TLC on the log with the trace spec
+``specs/RecoveryTrace.tla``. TLC confirms that ``Recovery.tla`` permits the recorded
+behaviour. The check also confirms that the log shows a redelivery after a crash
+between the record and the durable flush. The protocol exists for that window. The
+check rejects a seeded advance without a record.
 """
 
 from __future__ import annotations
@@ -45,32 +23,46 @@ Action = Literal[
     "recover",
     "crash",
 ]
+"""Step of the subscription failure-recovery protocol.
+
+- ``handle_ok``: the cursor moved past a message that did not fail, after a
+  successful handle or a skipped sync or idempotent message.
+- ``fail``: the handler failed on the message at the cursor.
+- ``record``: the subscription wrote a durable ``Failed`` record to the recovery
+  stream.
+- ``advance``: the read cursor moved past a failed position.
+- ``flush``: the durable cursor checkpoint moved forward (``write_position``).
+- ``recover``: the recovery pass took a position to a final state.
+- ``crash``: the test harness dropped and rebuilt the subscription.
+
+``crash`` is a process event with no code branch, so the test harness records it.
+``EventStoreSubscription`` records the other steps, in the order they run.
+"""
 
 
 class RecoveryEvent(TypedDict):
-    """One observed transition of the recovery protocol.
-
-    ``action`` is the transition; ``position`` is the global position it concerns
-    (the durable cursor for ``flush``/``crash``, informational there since the model
-    ignores it). ``delivered`` is meaningful only for ``recover`` — ``True`` when the
-    retry resolved the position, ``False`` when it exhausted; ``None`` otherwise.
-    """
+    """One recorded step of the recovery protocol."""
 
     action: Action
     position: int
+    """Global position of the step.
+
+    For ``flush`` and ``crash`` it is the durable cursor, which the model ignores.
+    """
     delivered: bool | None
+    """For ``recover``, ``True`` when the retry resolved the position and ``False``
+    when it ran out of retries. ``None`` for the other steps.
+    """
 
 
-# The active log, or None when no capture is in progress. Guarded by _lock so the
-# pointer swap in capture() cannot race an append. Unlike occ_trace the recovery
-# recording is single-threaded (one subscription driven step by step), but the lock
-# keeps the two modules' contract identical and costs nothing on the inactive path.
+# The recording runs on one thread. The lock keeps the contract the same as in
+# ``occ_trace``, and it costs nothing when no capture is in progress.
 _lock = threading.Lock()
 _events: list[RecoveryEvent] | None = None
 
 
 def is_active() -> bool:
-    """Whether a capture is in progress."""
+    """Return whether a capture is in progress."""
     return _events is not None
 
 
@@ -80,16 +72,17 @@ def record(
     position: int,
     delivered: bool | None = None,
 ) -> None:
-    """Append one observed recovery transition to the active log.
+    """Append one recovery step to the log of the active capture.
 
-    A no-op unless a :func:`capture` is in progress, so the subscription can call it
-    unconditionally on the recovery path. See :class:`RecoveryEvent` for the fields.
+    Does nothing unless a :func:`capture` is in progress. The subscription can
+    therefore call it on every recovery step.
     """
     if _events is None:
-        return  # fast, lock-free path when inactive (the common case)
+        return  # Most calls find no capture in progress and return here.
     with _lock:
-        # Re-read under the lock so a nested capture() swap (also taken under the
-        # lock) can never land this append on a list that has already been restored.
+        # Read the log again under the lock, because a nested capture() can swap it
+        # after the check above. The append then never goes to a list that capture()
+        # has already swapped out.
         events = _events
         if events is None:
             return
@@ -100,11 +93,10 @@ def record(
 
 @contextmanager
 def capture() -> Iterator[list[RecoveryEvent]]:
-    """Activate the recorder for the duration of the block, yielding the shared log.
+    """Turn the recorder on for the block and yield the shared log.
 
-    Restores the previous recorder on exit, so captures nest and an error inside the
-    block cannot leave the recorder wedged on. The pointer swap is taken under the
-    same lock as the appends.
+    The previous log comes back on exit, so captures can nest. An error in the block
+    cannot leave the recorder on. The swap takes the same lock as the appends.
     """
     global _events
     fresh: list[RecoveryEvent] = []

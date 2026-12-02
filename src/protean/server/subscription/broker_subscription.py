@@ -1,3 +1,5 @@
+"""Broker stream subscription with retries and a dead letter queue."""
+
 import asyncio
 import logging
 import os
@@ -22,40 +24,38 @@ logger = logging.getLogger(__name__)
 
 
 class BrokerSubscription(BaseSubscription):
-    """Subscription to a broker stream with retry tracking and dead letter queue.
+    """Read a broker stream for one subscriber, with retries and a dead letter queue.
 
-    Reads messages from an external broker stream via a subscriber handler.
-    Messages are acknowledged on success and retried on failure up to
-    ``max_retries`` attempts. After exhausting retries, messages are routed
-    to a dead letter queue (DLQ) if enabled.
+    A message is acknowledged (ACK) when the handler succeeds. When the handler fails,
+    the subscription counts the failure in memory per message identifier, and retries
+    the message up to ``max_retries`` attempts:
 
-    Error Handling
-    ~~~~~~~~~~~~~~
+    1. While retries remain, the subscription waits ``retry_delay_seconds`` and
+       returns the message to the broker for redelivery (NACK). It emits a
+       ``message.nacked`` trace event.
+    2. When retries run out, the subscription moves the message to the dead letter
+       queue (DLQ) stream ``{stream_name}:dlq`` and ACKs it on the original stream.
+       It emits a ``message.dlq`` trace event. When ``enable_dlq`` is False, it ACKs and
+       discards the message and logs a warning.
 
-    When a handler fails to process a message:
+    ``domain.toml`` sets ``max_retries`` (default 3), ``retry_delay_seconds``
+    (default 1) and ``enable_dlq`` (default True) under
+    ``[server.broker_subscription]``. A constructor argument overrides the setting for
+    one handler.
 
-    1. **Retry count is incremented** — tracked in-memory per message identifier.
-    2. **If retries remain** — the message is NACKed (returned to the broker for
-       re-delivery) after a configurable delay. A ``message.nacked`` trace event
-       is emitted.
-    3. **If retries are exhausted** — the message is moved to a DLQ stream
-       (``{stream_name}:dlq``), ACKed from the original stream, and a
-       ``message.dlq`` trace event is emitted.
-
-    When ``enable_dlq`` is ``False``, exhausted messages are simply ACKed and
-    discarded (logged as a warning).
-
-    Configuration
-    ~~~~~~~~~~~~~
-
-    All parameters can be set in ``domain.toml`` under
-    ``[server.broker_subscription]``:
-
-    - ``max_retries`` (default 3) — retry attempts before DLQ routing.
-    - ``retry_delay_seconds`` (default 1) — delay between retries.
-    - ``enable_dlq`` (default True) — set to False to discard exhausted messages.
-
-    Per-handler overrides can be passed via the constructor.
+    Args:
+        engine: The engine that runs the subscription.
+        broker: The broker that holds the stream.
+        stream_name: The stream to subscribe to.
+        handler: The subscriber that handles each message.
+        messages_per_tick: The number of messages to process in one tick.
+        tick_interval: The seconds between ticks.
+        max_retries: The retry attempts before the DLQ. ``None`` uses the domain
+            setting.
+        retry_delay_seconds: The delay between retries. ``None`` uses the domain
+            setting.
+        enable_dlq: Whether exhausted messages go to the DLQ. ``None`` uses the domain
+            setting.
     """
 
     def __init__(
@@ -70,51 +70,33 @@ class BrokerSubscription(BaseSubscription):
         retry_delay_seconds: float | None = None,
         enable_dlq: bool | None = None,
     ) -> None:
-        """
-        Initialize the BrokerSubscription object.
-
-        Args:
-            engine: The Protean engine instance.
-            broker: The broker instance.
-            stream_name: The name of the stream to subscribe to.
-            handler: The subscriber handler.
-            messages_per_tick: The number of messages to process per tick.
-            tick_interval: The interval between ticks.
-            max_retries: Maximum retry attempts before DLQ. None uses config default.
-            retry_delay_seconds: Delay between retries. None uses config default.
-            enable_dlq: Enable dead letter queue. None uses config default.
-        """
-        # Initialize parent class
         super().__init__(engine, messages_per_tick, tick_interval)
 
         self.handler = handler
         self.subscriber_name = fqn(self.handler)
         self.subscriber_class_name = handler.__name__
 
-        # Generate unique subscription ID
         hostname = socket.gethostname()
         pid = os.getpid()
-        random_hex = secrets.token_hex(3)  # 3 bytes = 6 hex digits
+        random_hex = secrets.token_hex(3)
         self.subscription_id = (
             f"{self.subscriber_class_name}-{hostname}-{pid}-{random_hex}"
         )
 
-        # Broker specific attributes
         self.broker: Broker = broker
         self.stream_name = stream_name
         self.dlq_stream = f"{stream_name}:dlq"
 
-        # Ensure consumer group exists for this stream
         self.broker._create_group(self.stream_name, self.subscriber_name)
 
-        # The subscription owns retry and dead-lettering for this stream: it
-        # counts handler failures and publishes exhausted messages to
-        # {stream}:dlq. Tell the broker to hold-and-redeliver nacks with no
-        # independent ceiling, so it never dead-letters underneath us. No-op on
-        # brokers without an independent ceiling (all production adapters).
+        # The subscription owns retry and dead-lettering for this stream. It counts
+        # handler failures and publishes exhausted messages to {stream}:dlq. The call
+        # tells the broker to hold and redeliver nacks with no retry ceiling of its
+        # own. The broker then dead-letters no message on this stream for this
+        # group. The call does nothing on a broker without its own ceiling.
+        # No production adapter has one.
         self.broker._mark_subscription_owned(self.stream_name, self.subscriber_name)
 
-        # Resolve retry/DLQ configuration from domain config
         server_config = engine.domain.config.get("server", {})
         bs_config = server_config.get("broker_subscription", {})
 
@@ -134,7 +116,7 @@ class BrokerSubscription(BaseSubscription):
             else bool(bs_config.get("enable_dlq", True))
         )
 
-        # In-memory retry tracking (message identifier -> count)
+        # Message identifier to retry count, held in memory only.
         self.retry_counts: dict[str, int] = {}
 
     @override
@@ -155,7 +137,7 @@ class BrokerSubscription(BaseSubscription):
                 None,
                 self.engine.reclaim_idle_ms,
             )
-        except Exception:  # non-critical: the entries stay pending for a later start
+        except Exception:  # Not critical: the entries stay pending for a later start.
             logger.warning(
                 f"Failed to claim idle pending messages for "
                 f"{self.subscriber_name} on '{self.stream_name}'",
@@ -171,18 +153,13 @@ class BrokerSubscription(BaseSubscription):
 
     @override
     async def get_next_batch_of_messages(self) -> list[Any]:
-        """
-        Get the next batch of messages to process.
+        """Read up to ``messages_per_tick`` messages for this consumer group.
 
-        This method reads messages from the broker for the specified consumer group.
-        It retrieves a specified number of messages per tick.
-
-        Returns:
-            List[tuple]: The next batch of messages to process as (identifier, payload) tuples.
+        Each message is an ``(identifier, payload)`` tuple.
         """
         messages = self.broker.read(
             self.stream_name,
-            self.subscriber_name,  # Use subscriber_name as consumer group
+            self.subscriber_name,
             limit=self.messages_per_tick,
         )
 
@@ -190,18 +167,10 @@ class BrokerSubscription(BaseSubscription):
 
     @override
     async def process_batch(self, messages: list[tuple[str, dict[str, Any]]]) -> int:
-        """
-        Process a batch of messages.
+        """Pass each message to the subscriber, and retry or dead-letter a failed one.
 
-        This method takes a batch of messages and processes each message by calling
-        the ``handle_broker_message`` method of the engine. On failure, messages are
-        retried up to ``max_retries`` times before being routed to the DLQ.
-
-        Args:
-            messages: The batch of messages to process as (identifier, payload) tuples.
-
-        Returns:
-            int: The number of messages processed successfully.
+        A failed message is retried up to ``max_retries`` times before it goes to the
+        DLQ.
         """
         logger.debug(f"Processing {len(messages)} messages...")
         successful_count = 0
@@ -214,7 +183,6 @@ class BrokerSubscription(BaseSubscription):
 
         for message in messages:
             identifier, payload = message
-            # Process the message and get a success/failure result
             msg_start = time.monotonic()
             is_successful = await self.engine.handle_broker_message(
                 self.handler,
@@ -233,43 +201,26 @@ class BrokerSubscription(BaseSubscription):
             )
 
             if is_successful:
-                # Acknowledge successful processing
                 ack_result = self.broker.ack(
                     self.stream_name, identifier, self.subscriber_name
                 )
                 if ack_result:
                     successful_count += 1
-                    # Clear retry count on success
                     self.retry_counts.pop(identifier, None)
                 else:
                     logger.warning(f"Failed to acknowledge message {identifier}")
             else:
-                # Handle failure with retry/DLQ logic
                 await self._handle_failed_message(identifier, payload)
 
         return successful_count
 
-    # ──────────────────────────────────────────────────────────────────────
-    # Retry / DLQ
-    # ──────────────────────────────────────────────────────────────────────
-
     def _increment_retry_count(self, identifier: str) -> int:
-        """Increment and return the retry count for a message."""
         self.retry_counts[identifier] = self.retry_counts.get(identifier, 0) + 1
         return self.retry_counts[identifier]
 
     async def _handle_failed_message(
         self, identifier: str, payload: dict[str, Any]
     ) -> None:
-        """Handle a message that failed processing.
-
-        Increments the retry count and either retries (NACK) or exhausts
-        (DLQ + ACK) based on the current count vs ``max_retries``.
-
-        Args:
-            identifier: The broker message identifier.
-            payload: The message payload dict.
-        """
         retry_count = self._increment_retry_count(identifier)
 
         if retry_count < self.max_retries:
@@ -278,15 +229,7 @@ class BrokerSubscription(BaseSubscription):
             await self._exhaust_retries(identifier, payload)
 
     async def _retry_message(self, identifier: str, retry_count: int) -> None:
-        """Retry a failed message after a delay.
-
-        NACKs the message so the broker re-delivers it on the next read.
-        Emits a ``message.nacked`` trace event.
-
-        Args:
-            identifier: The broker message identifier.
-            retry_count: The current retry attempt number.
-        """
+        """Wait ``retry_delay_seconds``, then NACK the message for redelivery."""
         metrics = get_domain_metrics(self.engine.domain)
         metrics.subscription_retries.add(
             1,
@@ -303,7 +246,6 @@ class BrokerSubscription(BaseSubscription):
             f"after {self.retry_delay_seconds}s delay"
         )
 
-        # Emit trace event
         self.engine.emitter.emit(
             event="message.nacked",
             stream=self.stream_name,
@@ -321,7 +263,6 @@ class BrokerSubscription(BaseSubscription):
         if self.retry_delay_seconds > 0:
             await asyncio.sleep(self.retry_delay_seconds)
 
-        # NACK to make the message available for reprocessing
         nack_result = self.broker.nack(
             self.stream_name, identifier, self.subscriber_name
         )
@@ -331,18 +272,13 @@ class BrokerSubscription(BaseSubscription):
             )
 
     async def _exhaust_retries(self, identifier: str, payload: dict[str, Any]) -> None:
-        """Handle a message that has exhausted all retry attempts.
+        """Move a message with no retries left to the DLQ, then ACK it.
 
-        Moves the message to the DLQ (if enabled) and then ACKs it from the
-        original stream, clearing the retry count. If the DLQ publish fails, the
-        message is NOT ACKed and the retry count is retained: it is NACKed so the
-        broker redelivers it and the DLQ move is retried, rather than the message
-        being silently lost. When the DLQ is disabled, the message is discarded
-        (ACKed without a DLQ move), which is the intended behaviour.
-
-        Args:
-            identifier: The broker message identifier.
-            payload: The message payload dict.
+        The ACK removes the message from the original stream and clears its retry
+        count. With the DLQ disabled, the method ACKs and discards the message without
+        a DLQ move. When the DLQ publish fails, the method does not ACK the message.
+        It NACKs the message and keeps its retry count. The broker then redelivers
+        the message, and the redelivery retries the DLQ move.
         """
         logger.warning(
             f"[{self.subscriber_class_name}] Message {identifier} exhausted retries "
@@ -351,11 +287,8 @@ class BrokerSubscription(BaseSubscription):
         )
 
         if not await self._move_to_dlq(identifier, payload):
-            # DLQ publish failed: hold the message for redelivery instead of
-            # ACKing it away. Back off first (as the retry path does) so a downed
-            # DLQ is retried at the retry cadence, not hammered at poll speed. Keep
-            # the retry count so the redelivery stays on the exhaust path and
-            # re-attempts the DLQ move.
+            # Back off first, as the retry path does. A DLQ that is down then gets
+            # retried at the retry delay and not at poll speed.
             if self.retry_delay_seconds > 0:
                 await asyncio.sleep(self.retry_delay_seconds)
             nack_result = self.broker.nack(
@@ -368,26 +301,16 @@ class BrokerSubscription(BaseSubscription):
                 )
             return
 
-        # DLQ move succeeded, or the DLQ is disabled (intentional discard): ACK
-        # to remove from pending and clear the retry count.
         self.broker.ack(self.stream_name, identifier, self.subscriber_name)
         self.retry_counts.pop(identifier, None)
 
     async def _move_to_dlq(self, identifier: str, payload: dict[str, Any]) -> bool:
-        """Move a failed message to the dead letter queue.
-
-        Publishes the message to the DLQ stream with enriched metadata
-        and emits a ``message.dlq`` trace event.
-
-        Args:
-            identifier: The broker message identifier.
-            payload: The message payload dict.
+        """Publish the message to the DLQ stream and emit a ``message.dlq`` trace event.
 
         Returns:
-            bool: True if the message was published to the DLQ (or the DLQ is
-            disabled, so there is nothing to hold); False if the publish failed,
-            so the caller can hold the message for redelivery rather than ACKing
-            it away.
+            True when the message was published. True also when the DLQ is disabled,
+            because there is nothing to hold. False when the publish failed, so the
+            caller can hold the message for redelivery.
         """
         if not self.enable_dlq:
             return True
@@ -411,7 +334,6 @@ class BrokerSubscription(BaseSubscription):
                 },
             )
 
-            # Emit trace event
             msg_metadata = payload.get("metadata") or {}
             message_type = msg_metadata.get("headers", {}).get("type", "unknown")
             domain_meta = msg_metadata.get("domain") or {}
@@ -431,7 +353,7 @@ class BrokerSubscription(BaseSubscription):
                 causation_id=domain_meta.get("causation_id"),
             )
             return True
-        except Exception:  # a failed DLQ move returns False; logged
+        except Exception:  # The caller holds the message when the DLQ move fails.
             logger.exception(
                 f"[{self.subscriber_class_name}] Failed to move message "
                 f"{identifier} to DLQ"
@@ -441,18 +363,6 @@ class BrokerSubscription(BaseSubscription):
     def _create_dlq_message(
         self, identifier: str, payload: dict[str, Any]
     ) -> dict[str, Any]:
-        """Create a DLQ message with failure metadata.
-
-        Preserves the original payload and adds a ``_dlq_metadata`` dict
-        with provenance information.
-
-        Args:
-            identifier: The broker message identifier.
-            payload: The original message payload.
-
-        Returns:
-            dict: The enriched DLQ message.
-        """
         return {
             **payload,
             "_dlq_metadata": {

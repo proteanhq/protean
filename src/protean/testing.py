@@ -1,73 +1,6 @@
-"""Testing DSL for Protean.
+"""Test helpers for event-sourced aggregates, process managers and projections.
 
-Provides fluent, Pythonic DSLs for testing event-sourced aggregates,
-process managers, projections, and domain invariants.
-
-Event-sourcing tests
---------------------
-
-The three words::
-
-    given(Order, order_created, order_confirmed).process(initiate_payment)
-
-"Given an Order after order_created and order_confirmed, process initiate_payment."
-
-After ``.process()``, assert with plain Python::
-
-    assert order.accepted
-    assert PaymentPending in order.events
-    assert order.events[PaymentPending].payment_id == "pay-001"
-    assert order.status == "Payment_Pending"
-
-Multi-command chaining::
-
-    order = (
-        given(Order)
-        .process(CreateOrder(order_id=oid, customer="Alice", amount=99.99))
-        .process(ConfirmOrder(order_id=oid))
-        .process(InitiatePayment(order_id=oid, payment_id="pay-001"))
-    )
-
-    assert order.accepted
-    assert order.status == "Payment_Pending"
-
-Process manager tests
----------------------
-
-When the first argument is a process manager class, ``given()`` returns
-a ``ProcessManagerResult`` that feeds events through the PM's handlers::
-
-    result = given(
-        OrderFulfillmentPM,
-        OrderPlaced(order_id="o1", customer_id="c1", total=100.0),
-        PaymentConfirmed(payment_id="p1", order_id="o1", amount=100.0),
-    )
-    assert result.status == "awaiting_shipment"
-    assert not result.is_complete
-    assert result.transition_count == 2
-
-Or events first with ``.results_in()``::
-
-    result = given(
-        OrderPlaced(order_id="o1", ...),
-        PaymentConfirmed(order_id="o1", ...),
-    ).results_in(OrderFulfillmentPM, id="o1")
-
-Projection tests
-----------------
-
-When called with event instances only (no class), ``given()`` returns
-an ``EventSequence`` for testing projections::
-
-    result = given(
-        Registered(user_id="u1", name="Alice"),
-        Transacted(user_id="u1", amount=100),
-    ).then(Balances, id="u1")
-
-    result.has(name="Alice", balance=100)
-    assert result.projection.balance == 100
-
-To test invariants, use ``pytest.raises(ValidationError)`` directly.
+To test an invariant, use ``pytest.raises(ValidationError)`` directly.
 """
 
 from __future__ import annotations
@@ -116,11 +49,10 @@ from protean.utils.globals import current_domain
 from protean.utils.reflection import _ID_FIELD_NAME
 from protean.utils.sync_dispatch import dispatch_events_sync
 
-# The public testing DSL surface. ``import *`` yields exactly these names,
-# keeping incidental imports (``Message``, ``fqn``, ``warnings``, …) out of the
-# star-export.
-# The returned ``*Result``/``EventLog``/``EventSequence`` types stay in because
-# callers type-annotate against them.
+# ``import *`` imports exactly these names. Incidental imports such as
+# ``Message``, ``fqn`` and ``warnings`` stay out. Callers annotate with the
+# returned result, ``EventLog`` and ``EventSequence`` types, so the list includes
+# them.
 __all__ = [
     "AggregateResult",
     "EventLog",
@@ -141,7 +73,7 @@ def _event_store_of(domain: Domain) -> EventStore:
     """Return the domain's `EventStore` service once its adapter is built.
 
     Raises:
-        ConfigurationError: Before ``domain.init()`` builds the adapter.
+        ConfigurationError: If ``domain.init()`` has not built the adapter yet.
     """
     return domain._require_event_store()
 
@@ -149,12 +81,6 @@ def _event_store_of(domain: Domain) -> EventStore:
 def _flatten_messages(
     messages: dict[str, list[str]] | list[str] | str,
 ) -> list[str]:
-    """Flatten a `ProteanExceptionWithMessage.messages` value.
-
-    ``messages`` can be a ``{field: [msg, ...]}`` dict, a flat list of
-    messages, or a single string. Normalise all three into a flat
-    ``list[str]``.
-    """
     if isinstance(messages, dict):
         return [msg for msgs in messages.values() for msg in msgs]
     if isinstance(messages, str):
@@ -167,14 +93,12 @@ def given(
 ) -> AggregateResult | ProcessManagerResult | EventSequence:
     """Start a test sentence.
 
-    Polymorphic entry point:
-
-    - ``given(AggregateClass, *events)``: Returns an ``AggregateResult`` for
+    - ``given(AggregateClass, *events)`` returns an ``AggregateResult`` for
       event-sourcing tests.
-    - ``given(ProcessManagerClass, *events)``: Returns a
-      ``ProcessManagerResult`` for process manager tests.
-    - ``given(event, *events)``: Returns an ``EventSequence`` for projection
-      or process manager tests (via ``.results_in()``).
+    - ``given(ProcessManagerClass, *events)`` returns a ``ProcessManagerResult``
+      for process manager tests.
+    - ``given(event, *events)`` returns an ``EventSequence`` for projection tests,
+      or for process manager tests through ``.results_in()``.
 
     Examples::
 
@@ -194,16 +118,16 @@ def given(
         if issubclass(cls_or_event, BaseProcessManager):
             return ProcessManagerResult(cls_or_event, list(events))
         return AggregateResult(cast("type[BaseAggregate]", cls_or_event), list(events))
-    # All arguments are event instances → projection / PM testing path
     return EventSequence([cls_or_event, *events])
 
 
 class EventLog:
-    """A collection of domain events with Pythonic access.
+    """An ordered collection of domain events that a test queries by event class.
 
-    Supports ``in`` (contains by type), ``[]`` (getitem by type or index),
-    ``len``, ``bool``, iteration, ``.get()``, ``.of_type()``, ``.types``,
-    ``.first``, and ``.last``.
+    ``event_cls in log`` is true when an event of that class is present.
+    ``log[event_cls]`` returns the first event of that class and raises
+    ``KeyError`` when there is none. ``log[index]`` returns the event at that
+    position.
 
     Examples::
 
@@ -220,14 +144,9 @@ class EventLog:
         self._events = list(events)
 
     def __contains__(self, event_cls: type) -> bool:
-        """Check if an event of this type exists."""
         return any(isinstance(e, event_cls) for e in self._events)
 
     def __getitem__(self, key: type | int) -> Any:
-        """Access by event class (first match) or by index.
-
-        Raises ``KeyError`` if an event class is not found.
-        """
         if isinstance(key, type):
             for e in self._events:
                 if isinstance(e, key):
@@ -236,7 +155,7 @@ class EventLog:
         return self._events[key]
 
     def get(self, event_cls: type, default: Any = None) -> Any:
-        """Safe access by event class. Returns *default* if not found."""
+        """Return the first event of ``event_cls``, or ``default`` when there is none."""
         for e in self._events:
             if isinstance(e, event_cls):
                 return e
@@ -248,7 +167,7 @@ class EventLog:
 
     @property
     def types(self) -> list[type]:
-        """Ordered list of event types."""
+        """Event classes, in event order."""
         return [type(e) for e in self._events]
 
     @property
@@ -277,13 +196,11 @@ class EventLog:
 
 
 class AggregateResult:
-    """The result of processing a command against an event-sourced aggregate.
+    """The result of processing commands against an event-sourced aggregate.
 
-    Proxies attribute access to the underlying aggregate, so
-    ``order.status`` works directly.
-
-    Supports multi-command chaining: call ``.process()`` repeatedly
-    to build up aggregate state through the real pipeline::
+    The result forwards attribute access to the aggregate, so ``order.status``
+    works on the result. Each ``.process()`` call runs one more command through the real
+    pipeline::
 
         order = (
             given(Order)
@@ -292,7 +209,7 @@ class AggregateResult:
             .process(InitiatePayment(order_id=oid, payment_id="pay-001"))
         )
 
-    Created by ``given()``, not directly.
+    Create it with ``given()``.
     """
 
     def __init__(
@@ -312,9 +229,9 @@ class AggregateResult:
         self._seeded: bool = False
 
     def after(self, *events: Any) -> AggregateResult:
-        """Accumulate more history events (for BDD "And given" steps).
+        """Add more history events, for a BDD "And given" step.
 
-        Returns self for chaining::
+        Returns this result for chaining::
 
             order = given(Order, order_created)
             order = order.after(order_confirmed)
@@ -328,11 +245,9 @@ class AggregateResult:
     ) -> AggregateResult:
         """Dispatch a command through the domain's full processing pipeline.
 
-        Seeds the event store with given events (on first call only),
-        then calls ``domain.process(command)`` which routes through the
-        real command handler, repository, and unit of work.
-
-        Can be called multiple times to chain commands::
+        The first call seeds the event store with the given events. Each call
+        then runs ``domain.process(command)`` through the real command handler,
+        repository and unit of work. Calls chain::
 
             result = (
                 given(Order)
@@ -340,34 +255,30 @@ class AggregateResult:
                 .process(ConfirmOrder(...))
             )
 
-        After each call:
+        After each call, ``.events`` holds the events from the last command only.
+        ``.all_events`` holds the events from all commands. ``.accepted`` and
+        ``.rejected`` describe the last command.
 
-        - ``.events`` contains events from the **last** command only.
-        - ``.all_events`` contains events from **all** commands.
-        - ``.accepted`` / ``.rejected`` reflects the **last** command.
-
-        Returns self for chaining.
+        Returns this result for chaining.
         """
         domain = current_domain
         store = _event_store_of(domain)
         self._processed = True
-        self._rejection = None  # Reset for this command
+        self._rejection = None
 
-        # Seed event store with given events (first call only)
         if self._given_events and not self._seeded:
             self._aggregate_id = self._seed_events(domain)
             self._event_count = len(self._given_events)
             self._seeded = True
 
-        # Process command through the domain
         try:
             result = domain.process(
                 command, asynchronous=False, correlation_id=correlation_id
             )
         except Exception as exc:  # noqa: BLE001 - recorded as the rejection for the test to assert
             self._rejection = exc
-            # On rejection, load aggregate from event store to reflect
-            # the state before the failed command
+            # Reload the aggregate so it shows the state before the failed
+            # command.
             if self._aggregate_id is not None:
                 self._aggregate = store.load_aggregate(
                     self._aggregate_cls, str(self._aggregate_id)
@@ -375,16 +286,14 @@ class AggregateResult:
             self._new_events = EventLog([])
             return self
 
-        # Determine aggregate_id if not known (e.g. create commands)
+        # A create command returns the new aggregate's identifier.
         if self._aggregate_id is None:
             self._aggregate_id = result
 
         aggregate_id_str = str(self._aggregate_id)
 
-        # Load aggregate from event store
         self._aggregate = store.load_aggregate(self._aggregate_cls, aggregate_id_str)
 
-        # Read new events (those beyond previously seen events)
         stream = f"{self._aggregate_cls.meta_.stream_category}-{aggregate_id_str}"
         all_messages = list(store.read_all(stream))
         new_events = [m.to_domain_object() for m in all_messages[self._event_count :]]
@@ -394,23 +303,19 @@ class AggregateResult:
 
         return self
 
-    # ------------------------------------------------------------------
-    # Result properties
-    # ------------------------------------------------------------------
-
     @property
     def events(self) -> EventLog:
-        """New events raised by the last command (``EventLog``)."""
+        """Events raised by the last command."""
         return self._new_events
 
     @property
     def all_events(self) -> EventLog:
-        """All events raised across all ``.process()`` calls (``EventLog``)."""
+        """Events raised across all ``.process()`` calls."""
         return EventLog(self._all_events)
 
     @property
     def rejection(self) -> Exception | None:
-        """The exception if the command was rejected, or ``None``."""
+        """The exception that rejected the last command, or ``None``."""
         return self._rejection
 
     @property
@@ -443,16 +348,11 @@ class AggregateResult:
 
     @property
     def aggregate(self) -> Any:
-        """The raw aggregate instance, if needed directly."""
+        """The aggregate instance, or ``None`` when none was loaded."""
         return self._aggregate
 
     def __getattr__(self, name: str) -> Any:
-        """Proxy attribute access to the underlying aggregate.
-
-        This makes ``order.status``, ``order.items``, ``order.pricing``
-        work directly on the result object.
-        """
-        # Avoid infinite recursion on private/dunder attrs
+        # Raising on private and dunder names avoids infinite recursion.
         if name.startswith("_"):
             raise AttributeError(name)
         if self._aggregate is not None:
@@ -470,28 +370,23 @@ class AggregateResult:
         agg_name = self._aggregate_cls.__name__
         return f"<AggregateResult({agg_name}) {status}>"
 
-    # ------------------------------------------------------------------
-    # Internal
-    # ------------------------------------------------------------------
-
     def _seed_events(self, domain: Domain) -> Any:
-        """Write given events to the event store and process handlers.
+        """Write the given events to the event store and run their handlers.
 
-        Reconstitutes the aggregate from events to determine its identity,
-        then enriches each event with proper metadata and appends to the
-        event store so that ``domain.process()`` can load the aggregate
-        via its repository.
+        The aggregate is rebuilt from the events to find its identity. The
+        function then adds full metadata to each event and appends it to the event
+        store. ``domain.process()`` can then load the aggregate through its
+        repository.
+        Under synchronous event processing, the projectors and event handlers run
+        for each seeded event, as a unit of work commit runs them. Projections
+        and other side effects are then in place when the command under test
+        runs.
 
-        Also runs synchronous event handlers (projectors, etc.) for each
-        seeded event, mirroring what UoW commit does. This ensures
-        projections and other side effects are in place when the command
-        under test is processed.
-
-        Returns the aggregate identifier.
+        Returns:
+            The aggregate identifier.
         """
         event_store = _event_store_of(domain)
 
-        # Reconstitute aggregate to discover its identity
         temp_aggregate = self._aggregate_cls.from_events(self._given_events)
         id_field_name = getattr(self._aggregate_cls, _ID_FIELD_NAME)
         aggregate_id = getattr(temp_aggregate, id_field_name)
@@ -539,39 +434,19 @@ class AggregateResult:
             event_store.append(enriched)
             enriched_events.append(enriched)
 
-        # Process event handlers (projectors, etc.) for seeded events,
-        # just like UoW commit does for synchronous processing — breadth-first
-        # via the shared drain so a seeded event that starts a multi-step
-        # process manager cascades correctly (ADR-0016).
+        # ``dispatch_events_sync`` handles events breadth-first. When a seeded
+        # event starts a multi-step process manager, ``dispatch_events_sync`` runs
+        # every step of it (ADR-0016).
         if domain.config["event_processing"] == Processing.SYNC.value:
             dispatch_events_sync(enriched_events, domain.handlers_for)
 
         return aggregate_id
 
 
-# ---------------------------------------------------------------------------
-# Integration-test helpers: process_and_wait / drain
-# ---------------------------------------------------------------------------
-
-
 class ProcessResult:
     """The outcome of [`process_and_wait`][protean.testing.process_and_wait].
 
-    Exposes three things about the processed command:
-
-    - ``result``: The command handler's return value (synchronous
-      processing) or the store position of the enqueued command
-      (asynchronous processing).
-    - ``events``: An [`EventLog`][protean.testing.EventLog] of every event raised in the
-      command's correlation chain, ordered chronologically.
-    - ``error``: The exception raised by [`Domain.process`][protean.domain.Domain.process], or
-      ``None``. This covers a synchronous handler error and any
-      submission-time rejection (unregistered command, expired deadline,
-      duplicate key, enrichment ``ValidationError``) in either mode.
-      Asynchronous *handler* failures happen after the command is enqueued,
-      are absorbed by the engine (retries / DLQ), and are not surfaced here.
-
-    Created by [`process_and_wait`][protean.testing.process_and_wait], not directly.
+    Create it with [`process_and_wait`][protean.testing.process_and_wait].
 
     Example::
 
@@ -595,20 +470,27 @@ class ProcessResult:
 
     @property
     def result(self) -> Any:
-        """The command handler's return value, or the enqueue position."""
+        """The command handler's return value, or the enqueued command's position.
+
+        Synchronous processing gives the return value. Asynchronous processing
+        gives the store position of the enqueued command.
+        """
         return self._result
 
     @property
     def events(self) -> EventLog:
-        """Events raised in the command's correlation chain (``EventLog``)."""
+        """Every event raised in the command's correlation chain, in time order."""
         return self._events
 
     @property
     def error(self) -> Exception | None:
         """The exception raised by [`Domain.process`][protean.domain.Domain.process], or ``None``.
 
-        A synchronous handler error, or a submission-time rejection in either
-        mode. Asynchronous handler failures (after enqueue) are not captured.
+        It covers a synchronous handler error and any submission-time rejection in
+        either mode: an unregistered command, an expired deadline, a duplicate key,
+        or an enrichment ``ValidationError``. An asynchronous handler fails after
+        the command is enqueued. The engine absorbs that failure through retries
+        and the DLQ, and it does not appear here.
         """
         return self._error
 
@@ -616,9 +498,8 @@ class ProcessResult:
     def succeeded(self) -> bool:
         """``True`` if [`Domain.process`][protean.domain.Domain.process] raised no exception.
 
-        In asynchronous mode this reflects *submission* success, not the
-        eventual async handler outcome. Engine failures are absorbed and
-        never flip this to ``False``.
+        In asynchronous mode it reports whether the submission succeeded. The
+        engine absorbs handler failures, so they never make it ``False``.
         """
         return self._error is None
 
@@ -626,7 +507,9 @@ class ProcessResult:
     def failed(self) -> bool:
         """``True`` if [`Domain.process`][protean.domain.Domain.process] raised an exception.
 
-        Mirrors [`succeeded`][protean.testing.ProcessResult.succeeded] (submission-level in async mode).
+        It is the opposite of
+        [`succeeded`][protean.testing.ProcessResult.succeeded], so in asynchronous
+        mode it also reports only on the submission.
         """
         return not self.succeeded
 
@@ -637,12 +520,7 @@ class ProcessResult:
 
 
 def _events_for_correlation(domain: Domain, correlation_id: str) -> list[Any]:
-    """Load every event in a correlation chain as domain objects.
-
-    Reads the correlation group from the event store and returns the
-    ``EVENT`` messages (commands excluded) as reconstituted domain
-    objects, ordered by ``global_position``.
-    """
+    """Load every event in a correlation chain as domain objects."""
     group = load_correlation_group(
         _event_store_of(domain)._require_adapter(), correlation_id
     )
@@ -666,22 +544,22 @@ def drain(
     until: Callable[[], bool] | None = None,
     max_cycles: int = 5,
 ) -> int:
-    """Run the engine in test mode until *until* is satisfied or the budget runs out.
+    """Run the engine in test mode until ``until`` is truthy or the budget runs out.
 
     Each cycle runs one test-mode engine pass, which processes the outbox,
     the broker, the subscriptions and their handlers until nothing is left.
 
     Args:
         domain: The domain to drain. Defaults to ``current_domain``.
-        until: Optional predicate. Draining stops early once it returns
-            truthy. When omitted, a single engine pass is run.
-        max_cycles: Upper bound on engine passes, so a never-satisfied
-            *until* cannot hang the test. Must be at least 1.
+        until: Predicate that stops draining once it returns truthy. When
+            omitted, one engine pass runs.
+        max_cycles: Upper bound on engine passes, so an ``until`` that never
+            holds cannot hang the test. Must be at least 1.
 
     Returns:
-        The number of engine passes run. If *until* was supplied but never
-        became truthy, this equals ``max_cycles`` and a ``UserWarning`` is
-        emitted.
+        The number of engine passes run. When ``until`` is given and never
+        becomes truthy, this is ``max_cycles`` and the call emits a
+        ``UserWarning``.
 
     Raises:
         ValueError: If ``max_cycles`` is less than 1.
@@ -695,8 +573,8 @@ def drain(
 
     domain = domain if domain is not None else current_domain
 
-    # Local import: the server engine is a heavy subsystem, kept out of the
-    # module top so importing `protean.testing` stays cheap.
+    # The server engine is a large subsystem. Importing it here keeps
+    # ``import protean.testing`` fast.
     from protean.server.engine import Engine  # noqa: PLC0415
 
     for cycle in range(max_cycles):
@@ -704,9 +582,8 @@ def drain(
         if until is None or until():
             return cycle + 1
 
-    # Reaching here means `until` was supplied (a `None` predicate returns on
-    # the first cycle above) but stayed falsey for every pass. Surface the
-    # exhausted bound rather than swallowing it: no silent caps.
+    # Only an ``until`` that stayed falsy on every pass reaches here, because a
+    # ``None`` predicate returns after the first pass.
     warnings.warn(
         f"drain() exhausted max_cycles={max_cycles} before `until` became "
         "truthy; the awaited effect may not have settled. Raise max_cycles "
@@ -726,28 +603,24 @@ def process_and_wait(
 ) -> ProcessResult:
     """Process a command and wait for its effects to settle.
 
-    Makes the *same test body work in both processing modes*:
-
-    - **Synchronous** (``event_processing``/``command_processing`` set to
-      ``"sync"``): the whole chain runs inline during the call; the result
-      is returned immediately.
-    - **Asynchronous** (the default): the command is enqueued and a
-      bounded test-mode engine drains the outbox, broker, and handlers
-      before returning.
+    The same test body works in both processing modes. With ``event_processing``
+    and ``command_processing`` set to ``"sync"``, the whole chain runs inline
+    during the call, and the call returns at once. In asynchronous mode, the
+    default, the command is enqueued. A bounded test-mode engine then drains the
+    outbox, broker and handlers before the call returns.
 
     Args:
         command: The command instance to process.
         domain: The domain to process against. Defaults to
             ``current_domain``.
-        until: Optional predicate forwarded to [`drain`][protean.testing.drain]; draining
-            stops early once it returns truthy (async mode only).
+        until: Predicate passed to [`drain`][protean.testing.drain]. Only in
+            asynchronous mode, draining stops once it returns truthy.
         max_cycles: Upper bound on engine passes when draining (see
             [`drain`][protean.testing.drain]).
 
     Returns:
-        A [`ProcessResult`][protean.testing.ProcessResult] exposing the command result, the events
-        that fired, and any synchronous/submission-time error (see
-        [`ProcessResult`][protean.testing.ProcessResult] for what is and isn't captured).
+        A [`ProcessResult`][protean.testing.ProcessResult] with the command
+        result, the events raised, and any synchronous or submission-time error.
 
     Example::
 
@@ -766,8 +639,8 @@ def process_and_wait(
         error = exc
 
     # Drain only when something is left to process asynchronously. A
-    # synchronous failure already ran (and rolled back) inline, so there is
-    # nothing for the engine to do.
+    # synchronous failure already ran and rolled back inline, so the engine has
+    # nothing to do.
     needs_drain = error is None and Processing.ASYNC.value in (
         domain.config["command_processing"],
         domain.config["event_processing"],
@@ -779,17 +652,10 @@ def process_and_wait(
     return ProcessResult(result=result, events=events, error=error)
 
 
-# ---------------------------------------------------------------------------
-# Projection testing DSL
-# ---------------------------------------------------------------------------
-
-
 class EventSequence:
     """A sequence of domain events for testing projections.
 
-    Created by ``given()`` when all arguments are event instances.
-    Use ``.then()`` to query the resulting projection state after
-    processing the events through their projector handlers.
+    ``given()`` returns it when every argument is an event instance.
 
     Example::
 
@@ -805,11 +671,10 @@ class EventSequence:
         self._events = list(events)
 
     def then(self, projection_cls: type, **identity: Any) -> ProjectionResult:
-        """Process events through projector handlers and query the projection.
+        """Run the events through their handlers and load the projection record.
 
-        Dispatches each event to its registered handlers (projectors, event
-        handlers) and then retrieves the projection record identified by
-        the given keyword arguments.
+        Each event goes to its registered projectors and event handlers,
+        breadth-first (ADR-0016).
 
         Args:
             projection_cls: The projection class to query.
@@ -818,8 +683,7 @@ class EventSequence:
                 record.
 
         Returns:
-            ProjectionResult: Result object with ``.has()``, ``.found``,
-            and ``.projection`` for assertions.
+            A result whose ``found`` is False when no record has the identifier.
 
         Raises:
             ValueError: If no identity keyword is given.
@@ -832,10 +696,7 @@ class EventSequence:
 
         domain = current_domain
 
-        # Process each event through its handlers — breadth-first (ADR-0016).
         dispatch_events_sync(self._events, domain.handlers_for)
-
-        # Retrieve the projection
 
         repo = domain.repository_for(projection_cls)
         identifier_value = next(iter(identity.values()))
@@ -850,8 +711,8 @@ class EventSequence:
     def results_in(self, pm_cls: type, **identity: Any) -> ProcessManagerResult:
         """Feed events through a process manager and return the result.
 
-        An alternative to ``given(PMClass, *events)`` when you want to
-        start with events and specify the PM class afterward::
+        It does the same as ``given(PMClass, *events)``, with the events written
+        first::
 
             result = given(
                 OrderPlaced(order_id="o1", ...),
@@ -860,12 +721,9 @@ class EventSequence:
 
         Args:
             pm_cls: The process manager class.
-            **identity: Optional keyword arguments to identify the PM
-                instance to retrieve. If provided, uses the first value
-                as the correlation value for loading the PM.
-
-        Returns:
-            ProcessManagerResult with the PM state after processing.
+            **identity: Keyword that identifies the process manager instance to
+                load. Its first value is the correlation value. When omitted,
+                the correlation value comes from the first event.
         """
         identifier_value = next(iter(identity.values()), None) if identity else None
         return ProcessManagerResult(
@@ -883,11 +741,9 @@ class EventSequence:
 class ProcessManagerResult:
     """The result of feeding events through a process manager.
 
-    Proxies attribute access to the underlying PM instance, so
-    ``result.status`` works directly.
-
-    Created by ``given(PMClass, *events)`` or
-    ``given(*events).results_in(PMClass)``, not directly.
+    The result forwards attribute access to the process manager instance, so
+    ``result.status`` works on the result. Create it with
+    ``given(PMClass, *events)`` or ``given(*events).results_in(PMClass)``.
 
     Example::
 
@@ -915,21 +771,22 @@ class ProcessManagerResult:
         self._correlation_value = correlation_value
         self._processed: bool = False
 
-        # Auto-process if events were given
         if self._events:
             self._process_events()
 
     def _process_events(self) -> None:
-        """Feed all events through the PM's _handle() method, breadth-first
-        via the shared drain so a multi-step PM cascades to completion under
-        synchronous processing (ADR-0016)."""
+        """Feed all events through the process manager, breadth-first.
+
+        ``dispatch_events_sync`` handles events breadth-first, so a multi-step
+        process manager runs to completion under synchronous processing
+        (ADR-0016).
+        """
         dispatch_events_sync(self._events, lambda _event: [self._pm_cls])
         self._processed = True
         self._load_pm()
 
     def _load_pm(self) -> None:
         """Load the PM instance from the event store after processing."""
-        # Determine correlation value from the first event's matching handler
         correlation_value = self._correlation_value
         if correlation_value is None:
             correlation_value = self._infer_correlation_value()
@@ -952,15 +809,10 @@ class ProcessManagerResult:
             self._transition_count = 0
 
     def _infer_correlation_value(self) -> str | None:
-        """Infer the correlation value from the first event and the PM's handlers.
-
-        Inspects the PM's handler methods to find the correlate spec,
-        then extracts the correlation value from the first event.
-        """
+        """Infer the correlation value from the first event and the PM's handlers."""
         if not self._events:
             return None
 
-        # Find the correlation spec from the first event's handler
         first_event = self._events[0]
         handlers = self._pm_cls._handlers.get(
             first_event.__class__.__type__
@@ -976,10 +828,6 @@ class ProcessManagerResult:
 
         return _resolve_correlation_value(first_event, correlate_spec)
 
-    # ------------------------------------------------------------------
-    # Result properties
-    # ------------------------------------------------------------------
-
     @property
     def is_complete(self) -> bool:
         """``True`` if the process manager has been marked as complete."""
@@ -989,7 +837,7 @@ class ProcessManagerResult:
 
     @property
     def not_started(self) -> bool:
-        """``True`` if no PM instance was found (no start event matched)."""
+        """``True`` if no instance was found because no start event matched."""
         return self._pm_instance is None
 
     @property
@@ -999,14 +847,10 @@ class ProcessManagerResult:
 
     @property
     def process_manager(self) -> Any:
-        """The raw process manager instance, or ``None`` if not found."""
+        """The process manager instance, or ``None`` if not found."""
         return self._pm_instance
 
     def __getattr__(self, name: str) -> Any:
-        """Proxy attribute access to the underlying PM instance.
-
-        This makes ``result.status``, ``result.order_id`` work directly.
-        """
         if name.startswith("_"):
             raise AttributeError(name)
         if self._pm_instance is not None:
@@ -1031,8 +875,7 @@ class ProcessManagerResult:
 class ProjectionResult:
     """The result of querying a projection after processing events.
 
-    Provides ``.has()`` for fluent attribute assertions, ``.found``
-    to check existence, and ``.projection`` for direct access.
+    The result forwards attribute access to the projection record.
 
     Example::
 
@@ -1065,10 +908,10 @@ class ProjectionResult:
     def has(self, **expected: Any) -> ProjectionResult:
         """Assert that the projection has the expected attribute values.
 
-        Raises ``AssertionError`` with a descriptive message if any
-        attribute does not match.
+        Returns this result for chaining.
 
-        Returns self for chaining.
+        Raises:
+            AssertionError: If any attribute does not match.
 
         Example::
 
@@ -1093,7 +936,6 @@ class ProjectionResult:
         return self
 
     def __getattr__(self, name: str) -> Any:
-        """Proxy attribute access to the underlying projection."""
         if name.startswith("_"):
             raise AttributeError(name)
         if self._projection is not None:
@@ -1110,11 +952,6 @@ class ProjectionResult:
         return f"<ProjectionResult({proj_name}) {status}>"
 
 
-# ---------------------------------------------------------------------------
-# Correlation chain assertions
-# ---------------------------------------------------------------------------
-
-
 def assert_chain(
     chain: Sequence[CausationNode],
     expected: Sequence[str | type],
@@ -1126,11 +963,11 @@ def assert_chain(
     names, in order.
 
     Args:
-        chain: Ordered list of ``CausationNode`` objects, typically from
+        chain: Nodes in order, usually from
             ``domain.correlation_trace(correlation_id)``.
-        expected: Sequence of expected message types.  Each element can be
-            a string (matched against ``CausationNode.message_type``) or
-            a domain element class whose ``__type__`` attribute is used.
+        expected: Expected message types. Each one is a string matched against
+            ``CausationNode.message_type``, or a domain element class whose
+            ``__type__`` is used.
 
     Raises:
         AssertionError: If the chain length or any message type does not
@@ -1160,24 +997,11 @@ def assert_chain(
         )
 
 
-# ---------------------------------------------------------------------------
-# Snapshot testing
-# ---------------------------------------------------------------------------
-
-# Module-level flag set by the pytest plugin when --update-snapshots is passed.
+# The pytest plugin sets this when ``--update-snapshots`` is passed.
 _update_snapshots: bool = False
 
 
 def _snapshot_data(obj: Any, exclude: list[str] | None = None) -> dict[str, Any]:
-    """Convert *obj* to a JSON-serialisable dict suitable for snapshotting.
-
-    Supports domain objects (via ``.to_dict()``), plain dicts, and Pydantic
-    models (via ``.model_dump()``).
-
-    Args:
-        obj: The object to snapshot.
-        exclude: Field names to remove from the resulting dict.
-    """
     if isinstance(obj, dict):
         data = dict(obj)
     elif hasattr(obj, "to_dict"):
@@ -1198,11 +1022,11 @@ def _snapshot_data(obj: Any, exclude: list[str] | None = None) -> dict[str, Any]
 
 
 def _snapshot_json_default(obj: Any) -> Any:
-    """JSON serializer for known stable types only.
+    """Serialize a value of a known stable type to JSON.
 
-    Raises ``TypeError`` for anything else so that non-deterministic
-    representations (e.g. ``str(obj)`` with memory addresses) never
-    silently slip into snapshots.
+    Raises:
+        TypeError: For any other type, so that an unstable form such as
+            ``str(obj)`` with a memory address never reaches a snapshot.
     """
     if isinstance(obj, (datetime, date)):
         return obj.isoformat()
@@ -1221,24 +1045,17 @@ def _snapshot_json_default(obj: Any) -> Any:
 
 
 def _snapshot_dir_for_caller() -> Path:
-    """Return the ``__snapshots__/<test_module>`` directory for the calling test.
-
-    Walks up the call stack to find the first frame in a file whose name
-    starts with ``test_``, and uses that module's name (without the ``.py``
-    extension) as the snapshot subdirectory.
-    """
+    """Return the ``__snapshots__/<test_module>`` directory for the calling test."""
     stack = inspect.stack(context=0)
     for frame_info in stack:
         filename = Path(frame_info.filename)
         if filename.name.startswith("test_"):
             return filename.parent / "__snapshots__" / filename.stem
-    # Fallback: use the first frame outside this module
     this_file = Path(__file__).name
     for frame_info in stack:
         filename = Path(frame_info.filename)
         if filename.name != this_file:
             return filename.parent / "__snapshots__" / filename.stem
-    # Ultimate fallback: direct caller
     caller = Path(stack[1].filename)
     return caller.parent / "__snapshots__" / caller.stem
 
@@ -1249,31 +1066,28 @@ def assert_snapshot(
     *,
     exclude: list[str] | None = None,
 ) -> None:
-    """Compare *obj* against a stored JSON snapshot.
+    """Compare ``obj`` against a stored JSON snapshot.
 
-    On first run (or when ``--update-snapshots`` is passed to pytest) the
-    snapshot file is created automatically.  On subsequent runs the current
-    state is compared against the stored snapshot and a unified diff is
-    shown on mismatch.
-
-    Snapshot files are stored under::
+    The first run writes the snapshot file, and so does a run with
+    ``--update-snapshots`` passed to pytest. Later runs compare the current state
+    with the stored snapshot and show a unified diff on a mismatch. The function
+    stores snapshot files under::
 
         <test_file_dir>/__snapshots__/<test_module_name>/<name>.json
 
     Args:
         obj: A domain object (with ``.to_dict()``), a plain dict, or a
             Pydantic model (with ``.model_dump()``).
-        name: A short, descriptive name for this snapshot (used as the
-            file stem).
-        exclude: Field names to strip before comparison (useful for
-            volatile fields like ``id`` or ``created_at``).
+        name: Short name for the snapshot, used as the file stem.
+        exclude: Field names to strip before comparison, such as volatile fields
+            like ``id`` or ``created_at``.
 
     Raises:
         AssertionError: If the current state does not match the stored
             snapshot.
-        TypeError: If *obj* cannot be converted to a dict.
-        ValueError: If *name* is not a plain file name (it contains a path
-            separator, ``.`` or ``..``, or is absolute).
+        TypeError: If ``obj`` cannot be converted to a dict.
+        ValueError: If ``name`` is not a plain file name: it contains a path
+            separator, ``.`` or ``..``, or is absolute.
 
     Examples::
 
@@ -1295,7 +1109,7 @@ def assert_snapshot(
 
     snapshot_dir = _snapshot_dir_for_caller()
 
-    # Validate snapshot name to prevent path traversal
+    # A path in the name could write outside the snapshot directory.
     name_path = Path(name)
     if (
         name_path.is_absolute()
@@ -1324,7 +1138,6 @@ def assert_snapshot(
     if current_json == stored_json:
         return
 
-    # Build a human-readable unified diff
     diff = difflib.unified_diff(
         stored_json.splitlines(keepends=True),
         current_json.splitlines(keepends=True),
@@ -1338,29 +1151,24 @@ def assert_snapshot(
     )
 
 
-# ---------------------------------------------------------------------------
-# Generic database adapter conformance tests
-# ---------------------------------------------------------------------------
-
-
 def get_generic_test_dir() -> Path:
     """Return the path to the generic database adapter conformance tests.
 
-    These tests can be run against any database provider to verify it
-    correctly implements the required capabilities.  Use this path with
-    ``pytest`` or pass it to ``protean test test-adapter``.
+    Any database provider can run these tests to check that it implements the
+    required capabilities. Pass the path to ``pytest`` or to
+    ``protean test test-adapter``.
 
     Deprecated since 0.19.0 and removed in 0.20.0. Each call raises
     ``RemovedInProtean020Warning``. Run ``protean test test-adapter --provider
     <name>`` from a source checkout instead.
 
     Returns:
-        Path to the ``tests/adapters/database/generic/`` directory.
+        The ``tests/adapters/database/generic/`` directory.
 
     Raises:
-        FileNotFoundError: If the generic test directory is not available
-            (e.g. when Protean is installed from a wheel rather than a
-            source checkout).
+        FileNotFoundError: If the generic test directory is not available, for
+            example when Protean is installed from a wheel and not from a source
+            checkout.
 
     Example::
 
@@ -1371,8 +1179,7 @@ def get_generic_test_dir() -> Path:
         # Pass to pytest: pytest.main([str(generic_dir), "--db=MY_ADAPTER"])
     """
     warn_from_registry("get_generic_test_dir", "protean.testing.get_generic_test_dir()")
-    # Relative to this file: src/protean/testing.py
-    # Tests live at: <repo>/tests/adapters/database/generic/
+    # This file is src/protean/testing.py, so the repo root is three levels up.
     candidate = Path(__file__).resolve().parent.parent.parent / (
         "tests/adapters/database/generic"
     )

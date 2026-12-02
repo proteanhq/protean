@@ -3,9 +3,9 @@
 All OTEL interaction is funneled through this module. The rest of
 the codebase never imports ``opentelemetry`` directly.
 
-When the ``opentelemetry`` packages are not installed or telemetry
-is disabled, every public function gracefully returns a no-op tracer
-or meter, so instrumentation code never needs conditional guards.
+When the ``opentelemetry`` packages are not installed or telemetry is disabled,
+every public function returns a no-op tracer or meter. Instrumentation code
+therefore needs no conditional guards.
 """
 
 from __future__ import annotations
@@ -17,10 +17,10 @@ from typing import TYPE_CHECKING, Any, Self
 from protean.utils.eventing import TraceParent
 
 if TYPE_CHECKING:
-    # Import the OTEL SDK names for static analysis so both mypy and pyright
-    # resolve them at every (``_OTEL_AVAILABLE``-gated) call site. At runtime
-    # they are provided by the ``try``/``except ImportError`` block below, which
-    # binds them only when the optional ``opentelemetry`` packages are present.
+    # These imports let mypy and pyright resolve the names at each call site that
+    # ``_OTEL_AVAILABLE`` guards. At run time the ``try``/``except ImportError``
+    # block below binds them only when the optional ``opentelemetry`` packages are
+    # installed.
     from opentelemetry import metrics as otel_metrics
     from opentelemetry import trace as otel_trace
     from opentelemetry.sdk.metrics import MeterProvider as SDKMeterProvider
@@ -32,10 +32,6 @@ if TYPE_CHECKING:
     from protean.domain import Domain
 
 logger = logging.getLogger(__name__)
-
-# ---------------------------------------------------------------------------
-# Detect whether the OpenTelemetry SDK is available
-# ---------------------------------------------------------------------------
 
 _OTEL_AVAILABLE = False
 
@@ -51,10 +47,6 @@ with contextlib.suppress(ImportError):
     _OTEL_AVAILABLE = True
 
 
-# ---------------------------------------------------------------------------
-# Public helpers
-# ---------------------------------------------------------------------------
-
 _TRACER_PROVIDER_KEY = "_otel_tracer_provider"
 _METER_PROVIDER_KEY = "_otel_meter_provider"
 _TELEMETRY_INIT_KEY = "_otel_init_attempted"
@@ -62,12 +54,11 @@ _PROMETHEUS_READER_KEY = "_otel_prometheus_reader"
 
 
 def init_telemetry(domain: Domain) -> Any:
-    """Initialize TracerProvider and MeterProvider from domain config.
+    """Create the tracer and meter providers from the domain's ``telemetry`` config.
 
-    Returns the ``TracerProvider`` when telemetry is enabled, ``None``
-    otherwise.  Marks the domain so initialization is only attempted once.
+    Returns the ``TracerProvider`` when telemetry is enabled, and ``None`` otherwise.
+    Marks the domain, so the ``Domain`` properties attempt the setup only once.
     """
-    # Mark that init was attempted so Domain properties don't retry
     setattr(domain, _TELEMETRY_INIT_KEY, True)
 
     config = domain.config.get("telemetry", {})
@@ -88,20 +79,18 @@ def init_telemetry(domain: Domain) -> Any:
     resource_attrs.update(config.get("resource_attributes", {}))
     resource = Resource.create(resource_attrs)
 
-    # --- Tracer Provider ---------------------------------------------------
     tracer_provider = SDKTracerProvider(resource=resource)
 
     exporter = _build_span_exporter(config)
     if exporter is not None:
         tracer_provider.add_span_processor(BatchSpanProcessor(exporter))
 
-    # --- Meter Provider ----------------------------------------------------
     metric_readers = []
     metric_reader = _build_metric_reader(config)
     if metric_reader:
         metric_readers.append(metric_reader)
 
-    # Add PrometheusMetricReader for the /metrics endpoint when available
+    # The Prometheus reader serves the /metrics endpoint.
     prometheus_reader = _build_prometheus_reader()
     if prometheus_reader is not None:
         metric_readers.append(prometheus_reader)
@@ -111,9 +100,9 @@ def init_telemetry(domain: Domain) -> Any:
         metric_readers=metric_readers,
     )
 
-    # Stash on the domain for later shutdown — get_tracer()/get_meter()
-    # resolve from these domain-scoped providers rather than relying on
-    # the OTEL global, which is single-assignment.
+    # Keep the providers on the domain, because the OTEL global provider can be set
+    # only once. The functions get_tracer(), get_meter() and shutdown_telemetry()
+    # read them from the domain.
     setattr(domain, _TRACER_PROVIDER_KEY, tracer_provider)
     setattr(domain, _METER_PROVIDER_KEY, meter_provider)
     if prometheus_reader is not None:
@@ -138,20 +127,19 @@ def get_meter_provider(domain: Domain) -> Any:
 
 
 def get_tracer(domain: Domain, name: str = "protean") -> Any:
-    """Return a configured ``Tracer``, or a no-op tracer."""
+    """Return the domain's ``Tracer``, or a no-op tracer when it has none."""
     if not _OTEL_AVAILABLE:
         return _NoOpTracer()
 
     provider = getattr(domain, _TRACER_PROVIDER_KEY, None)
     if provider is None:
-        # Return an OTEL no-op tracer
         return otel_trace.get_tracer(name)
 
     return provider.get_tracer(name)
 
 
 def get_meter(domain: Domain, name: str = "protean") -> Any:
-    """Return a configured ``Meter``, or a no-op meter."""
+    """Return the domain's ``Meter``, or a no-op meter when it has none."""
     if not _OTEL_AVAILABLE:
         return _NoOpMeter()
 
@@ -163,7 +151,11 @@ def get_meter(domain: Domain, name: str = "protean") -> Any:
 
 
 def shutdown_telemetry(domain: Domain) -> None:
-    """Flush and shutdown providers attached to *domain*."""
+    """Flush and shut down the providers of *domain*, and clear its telemetry state.
+
+    A later call can then set up telemetry, the metric instruments and the engine
+    gauges again.
+    """
     tracer_provider = getattr(domain, _TRACER_PROVIDER_KEY, None)
     if tracer_provider is not None and hasattr(tracer_provider, "shutdown"):
         tracer_provider.shutdown()
@@ -174,30 +166,21 @@ def shutdown_telemetry(domain: Domain) -> None:
         meter_provider.shutdown()
         setattr(domain, _METER_PROVIDER_KEY, None)
 
-    # Reset the init sentinel so telemetry can be re-initialized if needed
     setattr(domain, _TELEMETRY_INIT_KEY, False)
 
-    # Clear the prometheus reader reference
     if hasattr(domain, _PROMETHEUS_READER_KEY):
         delattr(domain, _PROMETHEUS_READER_KEY)
 
-    # Clear cached metric instruments so they are re-created on next access
     if hasattr(domain, _DOMAIN_METRICS_KEY):
         delattr(domain, _DOMAIN_METRICS_KEY)
 
-    # Clear engine gauge sentinel so gauges can be re-registered
     _engine_gauges_key = "_otel_engine_gauges_registered"
     if hasattr(domain, _engine_gauges_key):
         delattr(domain, _engine_gauges_key)
 
 
-# ---------------------------------------------------------------------------
-# Internal helpers
-# ---------------------------------------------------------------------------
-
-
 def _build_span_exporter(config: dict[str, Any]) -> Any:
-    """Build a span exporter from config. Returns ``None`` on failure."""
+    """Return the span exporter the config names, or ``None`` on failure."""
     exporter_name = config.get("exporter", "otlp")
     endpoint = config.get("endpoint")
 
@@ -229,7 +212,7 @@ def _build_span_exporter(config: dict[str, Any]) -> Any:
 
 
 def _build_metric_reader(config: dict[str, Any]) -> Any:
-    """Build a metric reader from config. Returns ``None`` on failure."""
+    """Return a reader for the configured metric exporter, or ``None`` on failure."""
     exporter_name = config.get("exporter", "otlp")
 
     if exporter_name == "otlp":
@@ -266,10 +249,6 @@ def _build_metric_reader(config: dict[str, Any]) -> Any:
 
 
 def _build_prometheus_reader() -> Any:
-    """Build a ``PrometheusMetricReader`` if the exporter package is installed.
-
-    Returns ``None`` when the package is not available.
-    """
     try:
         from opentelemetry.exporter.prometheus import (  # noqa: PLC0415
             PrometheusMetricReader,
@@ -281,14 +260,13 @@ def _build_prometheus_reader() -> Any:
 
 
 def get_prometheus_text(domain: Domain) -> str | None:
-    """Return Prometheus text exposition from the domain's PrometheusMetricReader.
+    """Return the domain's metrics in the Prometheus text format.
 
-    Returns ``None`` when no PrometheusMetricReader is configured (i.e. the
-    exporter package is not installed or telemetry is disabled).
+    Returns ``None`` when the domain has no Prometheus reader. The domain has none
+    when the exporter package is not installed or telemetry is disabled.
     """
-    # Only consider domains that went through init_telemetry().
-    # This prevents MagicMock or other test doubles from accidentally
-    # matching because getattr returns a truthy mock object.
+    # Only a domain that ran init_telemetry() counts. A MagicMock returns a truthy
+    # attribute, and the ``is not True`` test keeps such a test double from matching.
     if getattr(domain, _TELEMETRY_INIT_KEY, False) is not True:
         return None
 
@@ -304,19 +282,13 @@ def get_prometheus_text(domain: Domain) -> str | None:
         return None
 
 
-# ---------------------------------------------------------------------------
-# Span error helpers
-# ---------------------------------------------------------------------------
-
-
 def extract_context_from_traceparent(traceparent: Any) -> Any:
     """Convert a Protean ``TraceParent`` value object into an OTEL ``Context``.
 
-    The returned context can be passed as the ``context`` keyword to
-    ``tracer.start_as_current_span()`` so the new span becomes a child
-    of the trace described by *traceparent*.
-
-    Returns ``None`` when OTEL is not available or *traceparent* is ``None``.
+    Pass the context as the ``context`` keyword of
+    ``tracer.start_as_current_span()``. The new span then becomes a child of the
+    trace that *traceparent* describes. Returns ``None`` when OTEL is not available or
+    *traceparent* is ``None``.
     """
     if traceparent is None:
         return None
@@ -331,12 +303,9 @@ def extract_context_from_traceparent(traceparent: Any) -> Any:
 
 
 def inject_traceparent_from_context() -> Any:
-    """Capture the current OTEL span context as a Protean ``TraceParent``.
+    """Return the context of the active OTEL span as a Protean ``TraceParent``.
 
-    If an active span exists, the function serialises its context into
-    the W3C ``traceparent`` header format and returns a ``TraceParent``
-    value object.  Returns ``None`` when OTEL is not available or there
-    is no active span.
+    Returns ``None`` when OTEL is not available or no span is active.
     """
     if not _OTEL_AVAILABLE:
         return None
@@ -353,24 +322,23 @@ def inject_traceparent_from_context() -> Any:
 
 
 def create_observation(value: float, attributes: dict[str, Any] | None = None) -> Any:
-    """Create an OpenTelemetry ``Observation`` without leaking the OTel import.
+    """Create an OpenTelemetry ``Observation``, so the caller never imports OTel.
 
-    Returns a no-op named tuple when the SDK is not installed so that
-    callback code never needs conditional guards.
+    Returns a no-op named tuple when the SDK is not installed. Callback code then
+    needs no conditional guards.
     """
     if _OTEL_AVAILABLE:
         from opentelemetry.metrics import Observation  # noqa: PLC0415
 
         return Observation(value, attributes)
 
-    # Lightweight stand-in when OTel is absent
     return _NoOpObservation(value, attributes)
 
 
 def instrument_fastapi_app(app: Any, **kwargs: Any) -> bool:
-    """Apply ``FastAPIInstrumentor`` to a FastAPI app.
+    """Instrument a FastAPI app with ``FastAPIInstrumentor``.
 
-    Returns ``True`` if instrumentation was applied, ``False`` if the
+    Returns ``True`` when it instruments the app. Returns ``False`` when the
     instrumentor package is not installed or the app is already instrumented.
     """
     if getattr(app, "_is_instrumented_by_opentelemetry", False):
@@ -392,32 +360,29 @@ def instrument_fastapi_app(app: Any, **kwargs: Any) -> bool:
     return True
 
 
-# Bounds for `describe_exception`. Depth stops a self-referencing or absurdly
-# nested group from recursing; length stops a wide group from pushing thousands
-# of characters into a span description or a trace field.
+# Limits for `describe_exception`. The depth limit stops recursion into a
+# self-referencing or deeply nested group. The length limit keeps a wide group from
+# putting thousands of characters into a span description or a trace field.
 _DESCRIBE_MAX_DEPTH = 5
 _DESCRIBE_MAX_LENGTH = 2000
 
 
 def describe_exception(exc: BaseException, _depth: int = 0) -> str:
-    """Name *exc*, or every member when it is a group.
+    """Return the type and message of *exc*, or of every member when it is a group.
 
-    ``str()`` of an exception group gives its own message and a count, dropping
-    the members. Anywhere a failure is recorded as a single string (a span
-    description, a trace field), that would leave the reader with "2
-    sub-exceptions" and no cause, so flatten instead.
+    ``str()`` of an exception group gives its own message and a member count, with
+    no member. A span description or a trace field holds one string, and would show
+    "2 sub-exceptions" with no cause, so this function lists the members.
 
-    Never raises. It runs on paths that are already handling a failure, and a
-    user exception whose ``__str__`` blows up would otherwise replace the
-    exception being reported.
+    Never raises. It runs on paths that already handle a failure. A user exception
+    whose ``__str__`` raises would otherwise replace the reported one.
     """
     try:
         if isinstance(exc, BaseExceptionGroup):
             if _depth >= _DESCRIBE_MAX_DEPTH:
                 return f"{type(exc).__name__}: <nested too deeply to render>"
-            # Stop rendering once there is enough output, so a group with
-            # hundreds of members does not build a large string on a path that
-            # is already handling a failure.
+            # Stop at the length budget. A group with hundreds of members would
+            # otherwise build a large string on a failure path.
             parts: list[str] = []
             budget = _DESCRIBE_MAX_LENGTH
             for inner in exc.exceptions:
@@ -427,8 +392,8 @@ def describe_exception(exc: BaseException, _depth: int = 0) -> str:
                 if budget <= 0:
                     parts.append("... <truncated>")
                     break
-            # Falls through to the length cap below: the group's own message can
-            # be arbitrarily long, and the last member can overshoot the budget.
+            # The length cap below still applies, because the group's own message
+            # has no length limit and the last member can pass the budget.
             described = f"{exc.message}: " + "; ".join(parts)
         else:
             described = f"{type(exc).__name__}: {exc}"
@@ -444,8 +409,8 @@ def describe_exception(exc: BaseException, _depth: int = 0) -> str:
 def set_span_error(span: Any, exc: BaseException) -> None:
     """Record an exception on a span and set its status to ERROR.
 
-    Centralizes OTEL ``StatusCode`` access so that other modules never
-    need to import ``opentelemetry`` directly.
+    Keeps the OTEL ``StatusCode`` access here, so other modules never need to import
+    ``opentelemetry`` directly.
     """
     span.record_exception(exc)
     description = describe_exception(exc)
@@ -457,14 +422,7 @@ def set_span_error(span: Any, exc: BaseException) -> None:
         span.set_status("ERROR", description=description)
 
 
-# ---------------------------------------------------------------------------
-# Lightweight no-op fallbacks (used when OTEL is not installed)
-# ---------------------------------------------------------------------------
-
-
 class _NoOpSpan:
-    """Minimal no-op span that supports the context-manager protocol."""
-
     def __enter__(self) -> Self:
         return self
 
@@ -489,8 +447,6 @@ class _NoOpSpan:
 
 
 class _NoOpTracer:
-    """Minimal no-op tracer returned when OTEL is not installed."""
-
     def start_span(self, name: str, **kwargs: Any) -> _NoOpSpan:
         return _NoOpSpan()
 
@@ -499,7 +455,7 @@ class _NoOpTracer:
 
 
 class _NoOpObservation:
-    """Lightweight stand-in for ``opentelemetry.metrics.Observation``."""
+    """Stand-in for ``opentelemetry.metrics.Observation`` when OTEL is not installed."""
 
     def __init__(self, value: float, attributes: dict[str, Any] | None = None) -> None:
         self.value = value
@@ -517,12 +473,10 @@ class _NoOpHistogram:
 
 
 class _NoOpObservableGauge:
-    """Minimal no-op observable gauge returned when OTEL is not installed."""
+    """No-op observable gauge for when OTEL is not installed."""
 
 
 class _NoOpMeter:
-    """Minimal no-op meter returned when OTEL is not installed."""
-
     def create_counter(self, name: str, **kwargs: Any) -> _NoOpCounter:
         return _NoOpCounter()
 
@@ -538,24 +492,22 @@ class _NoOpMeter:
         return _NoOpObservableGauge()
 
 
-# ---------------------------------------------------------------------------
-# Domain-scoped metric instruments
-# ---------------------------------------------------------------------------
-
 _DOMAIN_METRICS_KEY = "_otel_domain_metrics"
 
 
 class DomainMetrics:
-    """Lazily created, domain-scoped OTel metric instruments.
+    """OTel metric instruments of one domain.
 
-    One instance per domain.  All counters and histograms are created
-    here and cached for the domain's lifetime.
+    :func:`get_domain_metrics` creates one instance per domain on first use. The
+    domain caches it for its lifetime.
+
+    Args:
+        domain: The domain whose meter creates the counters and histograms.
     """
 
     def __init__(self, domain: Domain) -> None:
         meter = get_meter(domain)
 
-        # --- Counters ---------------------------------------------------------
         self.command_processed = meter.create_counter(
             "protean.command.processed",
             description="Commands processed",
@@ -592,7 +544,6 @@ class DomainMetrics:
             unit="{message}",
         )
 
-        # --- Subscription counters --------------------------------------------
         self.subscription_messages_processed = meter.create_counter(
             "protean.subscription.messages_processed",
             description="Messages processed by subscriptions",
@@ -614,7 +565,6 @@ class DomainMetrics:
             unit="{transition}",
         )
 
-        # --- DLQ maintenance counters -----------------------------------------
         self.dlq_trimmed = meter.create_counter(
             "protean.dlq.trimmed",
             description="DLQ messages trimmed by retention policy",
@@ -626,7 +576,6 @@ class DomainMetrics:
             unit="{alert}",
         )
 
-        # --- Histograms -------------------------------------------------------
         self.command_duration = meter.create_histogram(
             "protean.command.duration",
             description="Command processing latency",
@@ -648,7 +597,6 @@ class DomainMetrics:
             unit="s",
         )
 
-        # --- Subscription histograms ------------------------------------------
         self.subscription_processing_duration = meter.create_histogram(
             "protean.subscription.processing_duration",
             description="Per-message processing duration in a subscription",
@@ -657,7 +605,7 @@ class DomainMetrics:
 
 
 def get_domain_metrics(domain: Domain) -> DomainMetrics:
-    """Return (and lazily create) the ``DomainMetrics`` for *domain*."""
+    """Return the ``DomainMetrics`` of *domain*, and create it on first use."""
     metrics = getattr(domain, _DOMAIN_METRICS_KEY, None)
     if metrics is None:
         metrics = DomainMetrics(domain)

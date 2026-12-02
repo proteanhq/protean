@@ -1,37 +1,8 @@
-"""Consume-side idempotency — a processed-message marker for exactly-once consumers.
+"""Skip a redelivered message that a projector or subscriber has already processed.
 
-Event delivery to projectors is **at-least-once**: after a publish-then-crash the
-outbox lock expires and the message is re-published, and a broker redelivery
-replays a message whose read-model write already committed but was not yet
-acked. A non-idempotent projector (``total += 1``) therefore double-applies a
-redelivered event and corrupts its read model.
-
-A projector marked ``idempotent=True`` records a ``(message_id, handler)`` marker
-in the **same UnitOfWork** as its read-model write. On redelivery the marker is
-found and the handler is skipped.
-
-The strength of the guarantee depends on the projection's provider:
-
-- On a **transactional (relational) provider** the marker and the read-model
-  write share one transaction (truly atomic), and the composite unique index is
-  materialized, so two *concurrent* redeliveries collide on the index and only
-  one commits — exactly-once even under concurrency.
-- On the **in-memory** provider the marker table exists but the provider
-  enforces neither the unique index nor real transactions, so only the
-  sequential ``is_processed`` skip applies. That still fixes the common
-  redelivery case (the reported bug), but it is not atomic and not
-  concurrency-safe. In-memory is a development provider; production idempotency
-  wants a relational projection.
-- For a **cache-backed** projection there is no marker at all (the option
-  no-ops); such projectors must be written as idempotent upserts.
-
-A broker subscriber marked ``idempotent=True`` gets the same marker, keyed on
-the payload's ``metadata.headers.id`` and the subscriber's fully-qualified name,
-and written to the subscriber's ``database`` in the same UnitOfWork as its
-writes. A payload with no such id, or one longer than the marker column, is an
-error: the subscriber does not run.
-
-See ADR-0017.
+Event delivery to projectors is at-least-once. After a crash the outbox lock
+expires and the outbox publishes the message again. A broker also redelivers a
+message whose read-model write committed before the ack. See ADR-0017.
 """
 
 from __future__ import annotations
@@ -58,51 +29,52 @@ MESSAGE_ID_MAX_LENGTH = 255
 
 
 class ProcessedMessage(BaseAggregate):
-    """A marker recording that a handler has processed a message.
+    """A record that a handler has processed a message.
 
-    ``handler`` is the fully-qualified handler identity: ``module.Class.method``
-    for a projector method and ``module.Class`` for a subscriber, so that each
-    distinct handler dedupes the same message independently.
+    ``handler`` is the fully qualified name of the handler: ``module.Class.method``
+    for a projector method and ``module.Class`` for a subscriber. Each handler then
+    deduplicates the same message on its own.
     """
 
     id = Auto(identifier=True)
 
-    # ``message_id`` is a composite Protean message id (headers.id), e.g.
-    # ``testdomain::order-<aggregate-id>-3``, not a bare UUID — so it needs the
-    # same 255 ceiling as the outbox table for the (message_id, handler) index.
+    # A Protean message id (``headers.id``) is composite, such as
+    # ``testdomain::order-<aggregate-id>-3``, and longer than a bare UUID. The
+    # (message_id, handler) index needs the same 255-character limit as the outbox.
     message_id: Annotated[str, Field(max_length=MESSAGE_ID_MAX_LENGTH)]
     handler: Annotated[str, Field(max_length=255)]
-    # ``mark()`` stamps this from the domain clock, so a marker's age is measured
-    # on the same clock ``cleanup_old_markers`` reads. The default factory only
-    # covers direct construction: it gets no domain argument and may run with no
-    # domain context active, so it falls back to real UTC.
+    # ``mark()`` sets this from the domain clock, which ``cleanup_old_markers`` also
+    # reads. The default factory serves direct construction only. It gets no domain
+    # and may run with no domain context, so it uses real UTC.
     processed_at: StdlibDatetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
-# On a relational provider the composite unique index is the concurrency
-# guarantee: it rejects a second marker for the same (message_id, handler), so
-# concurrent redeliveries cannot both commit. Providers that do not materialize
-# the index (in-memory) fall back to the sequential is_processed() check only.
+# On a relational provider the marker and the read-model write share one
+# transaction. The unique index there rejects a second marker for the same
+# (message_id, handler), so two concurrent redeliveries cannot both commit. Without
+# the index, as on the in-memory provider, only the sequential ``is_processed()``
+# check runs. That check is neither atomic nor safe under
+# concurrency, so production idempotency needs a relational projection.
 PROCESSED_MESSAGE_INDEXES = [
     Index("message_id", "handler", unique=True),
 ]
 
 
 class ProcessedMessageRepository(BaseRepository):
-    """Repository for the consume-side idempotency marker."""
+    """Store the markers that record which handler processed which message."""
 
     def is_processed(self, message_id: str, handler: str) -> bool:
-        """Whether ``handler`` has already processed ``message_id``."""
+        """Return whether *handler* has already processed *message_id*."""
         rows = (
             self._dao.query.filter(message_id=message_id, handler=handler)
-            .limit(1)  # existence check — the pair is unique, one row suffices
+            .limit(1)  # The pair is unique, so one row is enough.
             .all(with_total=False)
             .items
         )
         return len(rows) > 0
 
     def mark(self, message_id: str, handler: str) -> None:
-        """Record that ``handler`` has processed ``message_id`` (in the active UoW)."""
+        """Record in the active Unit of Work that *handler* processed *message_id*."""
         self._dao.save(
             ProcessedMessage(
                 message_id=message_id,
@@ -112,16 +84,18 @@ class ProcessedMessageRepository(BaseRepository):
         )
 
     def cleanup_old_markers(self, retention_hours: int, batch_size: int) -> int:
-        """Delete markers older than ``retention_hours``, in bounded batches.
+        """Delete markers older than *retention_hours* and return how many it deleted.
 
-        A marker is only useful while its event can still be redelivered, so
-        markers older than the redelivery/recovery window are safe to prune.
-        Delegates to :meth:`BaseRepository._delete_in_batches` so a large backlog
-        clears without one long-held lock. Returns the number of markers deleted.
+        A marker matters only while its event can still be redelivered, so markers
+        older than the redelivery and recovery window are safe to delete. The method
+        deletes in batches of *batch_size*, so a large backlog holds no long lock.
+
+        Raises:
+            ValueError: When *retention_hours* is negative.
         """
-        # A negative window puts the threshold in the future, which would delete
-        # every marker (including just-written ones) and reopen the double-apply
-        # window — reject it rather than silently wiping the table.
+        # A negative window puts the threshold in the future. The delete would then
+        # remove every marker, including new ones, and a redelivered event would
+        # apply twice.
         if retention_hours < 0:
             raise ValueError("retention_hours cannot be negative")
 
@@ -132,18 +106,16 @@ class ProcessedMessageRepository(BaseRepository):
 def resolve_dispatch_context(
     instance: Any, handler_fn: Any, event: Any
 ) -> tuple[Any, str, str] | None:
-    """Resolve consume-side idempotency for a handler invocation, or ``None``.
+    """Return ``(repo, message_id, handler_id)`` for an idempotent handler, or None.
 
-    Returns ``(repo, message_id, handler_id)`` when the handler opts in
-    (``idempotent=True`` projector) AND the event carries a stable id AND the
-    projection's provider has a marker repository (a managed, DB-backed
-    provider). Otherwise returns ``None`` and the handler runs without
-    deduplication: cache-backed projections have no atomic marker and must be
-    written as idempotent upserts. See ADR-0017.
-
-    Kept here (rather than in the generic ``@handle`` wrapper) so the handler
-    machinery stays free of projector/projection/provider knowledge.
+    The function returns the tuple only when the projector has ``idempotent=True``,
+    the event carries a stable id, and the provider of the projection has a marker
+    repository. Only a managed, database-backed provider has one. Otherwise the
+    handler runs without deduplication. A cache-backed projection has no atomic
+    marker, so its projector must write idempotent upserts.
     """
+    # This module defines the function, so the ``@handle`` wrapper holds no projector,
+    # projection or provider logic.
     meta = getattr(instance, "meta_", None)
     if not getattr(meta, "idempotent", False):
         return None
@@ -173,11 +145,11 @@ def resolve_dispatch_context(
 
 
 def extract_payload_message_id(message: dict[str, Any]) -> str | None:
-    """Return the stripped ``metadata.headers.id`` of a broker payload, or ``None``.
+    """Return the stripped ``metadata.headers.id`` of a broker payload, or None.
 
-    Protean embeds the source message id at ``metadata.headers.id`` when it
-    publishes to a broker. Returns ``None`` when the payload has no such key or
-    the value is not a non-blank string (e.g. a raw external message).
+    Protean puts the source message id there when it publishes to a broker. The
+    function returns None when the payload has no such key. It also returns None when
+    the value is not a non-blank string, as in a raw external message.
     """
     try:
         value = message["metadata"]["headers"]["id"]
@@ -190,13 +162,13 @@ def extract_payload_message_id(message: dict[str, Any]) -> str | None:
 
 
 def dispatch_to_subscriber(subscriber_cls: Any, message: dict[str, Any]) -> None:
-    """Deliver ``message`` to a new instance of ``subscriber_cls``.
+    """Call a new instance of *subscriber_cls* with *message*.
 
-    A subscriber without ``idempotent=True`` is called directly. An idempotent
-    subscriber runs inside a ``UnitOfWork`` that also checks and writes its
-    marker in ``meta_.database``, keyed on the payload's ``metadata.headers.id``
-    and the subscriber's fully-qualified name; a message already marked is
-    skipped. Exceptions from the subscriber propagate, and leave no marker.
+    A subscriber without ``idempotent=True`` gets the call directly. An idempotent
+    subscriber runs inside a ``UnitOfWork`` that also checks and writes its marker
+    in ``meta_.database``. The marker key is the payload's ``metadata.headers.id``
+    and the fully qualified name of the subscriber. A message already marked is
+    skipped. An exception from the subscriber propagates and leaves no marker.
 
     Raises:
         InsufficientDataError: The subscriber is idempotent and the payload has
@@ -216,13 +188,13 @@ def dispatch_to_subscriber(subscriber_cls: Any, message: dict[str, Any]) -> None
     )
     with UnitOfWork():
         if repo.is_processed(message_id, handler_id):
-            return  # redelivery — already applied, skip
+            return
         subscriber_cls()(message)
         repo.mark(message_id, handler_id)
 
 
 def _subscriber_message_id(handler_id: str, message: dict[str, Any]) -> str:
-    """Return the payload id an idempotent subscriber dedupes on.
+    """Return the payload id an idempotent subscriber deduplicates on.
 
     Raises:
         InsufficientDataError: The id is missing, blank, not a string, or too
@@ -257,13 +229,12 @@ def cleanup_processed_messages(
     retention_hours: int | None = None,
     batch_size: int | None = None,
 ) -> int:
-    """Prune consume-side idempotency markers older than the retention window.
+    """Delete markers older than the retention window and return how many it deleted.
 
-    Deletes markers older than ``retention_hours`` across every managed provider
-    that has a marker table, in bounded batches, and returns the total deleted.
-    Defaults come from ``[consume_idempotency.cleanup]`` (7 days / 5000 rows).
-    Intended to be run periodically (e.g. ``protean idempotency cleanup`` from a
-    cron job). A no-op when no projector or subscriber opts into idempotency.
+    The function deletes in batches on every managed provider that has a marker
+    table. The defaults come from ``[consume_idempotency.cleanup]``: 7 days and 5000
+    rows. Run it on a schedule, such as ``protean idempotency cleanup`` from a cron
+    job. It does nothing when no projector or subscriber opts into idempotency.
     """
     if not getattr(domain, "has_idempotent_consumers", False):
         return 0

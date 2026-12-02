@@ -1,18 +1,4 @@
-"""Subscription lag monitoring for Protean applications.
-
-Provides a unified view of all subscription statuses without requiring
-the Engine to be running.  Works by walking the domain registry to discover
-subscriptions, then querying infrastructure (event store, Redis, outbox)
-directly for position and lag data.
-
-Usage::
-
-    from protean.server.subscription_status import collect_subscription_statuses
-
-    statuses = collect_subscription_statuses(domain)
-    for s in statuses:
-        print(f"{s.handler_name}: lag={s.lag}, status={s.status}")
-"""
+"""Read subscription lag and recovery-tracking status without a running Engine."""
 
 from __future__ import annotations
 
@@ -52,38 +38,32 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-# ---------------------------------------------------------------------------
-# Data model
-# ---------------------------------------------------------------------------
-
-
 @dataclass
 class SubscriptionStatus:
-    """Status snapshot for a single subscription or outbox processor."""
+    """A status snapshot of one subscription or outbox processor."""
 
     name: str
-    """Subscription key.
+    """Key of the subscription in ``Engine._subscriptions``.
 
-    Matches the ``Engine._subscriptions`` key, except for a ``sequential_by``
-    process manager on a partitioning broker: the Engine keys its one subscription
-    ``{pm_name}-partitioned``, and this name is ``{pm_name}-{category}``, one per
-    stream category.
+    A ``sequential_by`` process manager on a partitioning broker is the exception.
+    The Engine keys its one subscription ``{pm_name}-partitioned``, and the status
+    for each stream category is named ``{pm_name}-{category}``.
     """
 
     handler_name: str
-    """Short class name (e.g. ``"OrderProjector"``)."""
+    """Short class name, such as ``"OrderProjector"``."""
 
     subscription_type: str
     """One of ``"stream"``, ``"event_store"``, ``"broker"``, or ``"outbox"``."""
 
     stream_category: str
-    """The stream being consumed (or ``"db → broker"`` for outbox)."""
+    """Stream the subscription reads, or ``"db → broker"`` for an outbox processor."""
 
     lag: int | None
-    """Messages behind head.  ``None`` when unavailable."""
+    """Number of messages behind the stream head, or ``None`` when unavailable."""
 
     pending: int
-    """Messages delivered but not yet acknowledged."""
+    """Number of messages delivered and not yet acknowledged."""
 
     current_position: str | None
     """Last known processed position."""
@@ -92,64 +72,71 @@ class SubscriptionStatus:
     """Current head of the stream."""
 
     status: str
-    """``"ok"`` | ``"lagging"`` | ``"unknown"``."""
+    """One of ``"ok"``, ``"lagging"`` or ``"unknown"``."""
 
     consumer_count: int
     """Number of active consumers (stream subscriptions only)."""
 
     dlq_depth: int
-    """Messages in the dead-letter queue."""
+    """Number of messages in the dead-letter queue."""
 
     last_updated: str | None = None
     """ISO timestamp of the last processed position (event-store subscriptions only)."""
 
     lag_seconds: float | None = None
-    """Seconds behind head: ``0.0`` when caught up, time-since-last-update when
-    lagging, ``None`` when unknown (event-store subscriptions only)."""
+    """Seconds behind the stream head, for event-store subscriptions only.
+
+    ``0.0`` when caught up, the seconds since ``last_updated`` when lagging, and
+    ``None`` when unknown.
+    """
 
     position_stream: str | None = None
-    """The durable checkpoint stream (``position-{subscriber_name}-{category}``)
-    for an event-store subscription, ``None`` for other subscription types and
-    when the store was unreachable. ``subscriber_name`` is the handler ``fqn`` for
-    event handlers, projectors and process managers, and the dispatcher name for
-    command handlers. This is the stream ``protean recover --reset-beyond-head``
-    writes a fresh position to."""
+    """Durable checkpoint stream of an event-store subscription.
+
+    The stream is named ``position-{subscriber_name}-{category}``.
+    ``subscriber_name`` is the handler ``fqn`` for event handlers, projectors and
+    process managers, and the dispatcher name for command handlers. The field is
+    ``None`` for other subscription types and when the store was unreachable.
+    ``protean recover --reset-beyond-head`` writes a fresh position to this stream.
+    """
 
     recovery_checkpoint_stream: str | None = None
-    """The durable recovery-checkpoint stream
-    (``recovery-checkpoint-{subscriber_name}-{category}``) for an event-store
-    subscription, ``None`` for other subscription types. The name is derived
-    without a store read, so it is set even on an unknown event-store status (an
-    unconfigured store, or a failed read-position read), which lets ``protean
-    recover`` still scan the recovery streams. It holds the ``watermark`` and the
-    ``unresolved`` snapshot of failed positions the recovery pass rebuilds from on
-    restart, and is the stream ``protean recover --reset-beyond-head`` prunes
-    stale entries from."""
+    """Durable recovery-checkpoint stream of an event-store subscription.
+
+    The stream is named ``recovery-checkpoint-{subscriber_name}-{category}``, and
+    the field is ``None`` for other subscription types. The name needs no store
+    read, so it is set even on an unknown event-store status: an unconfigured
+    store, or a failed read of the read position. ``protean recover`` then still
+    scans the recovery streams. The stream holds the ``watermark`` and the
+    ``unresolved`` snapshot of failed positions that the recovery pass rebuilds
+    from on restart. ``protean recover --reset-beyond-head`` prunes stale entries
+    from it.
+    """
 
     failed_positions_stream: str | None = None
-    """The durable failed-positions stream
-    (``failed-{subscriber_name}-{category}``) for an event-store subscription,
-    ``None`` for other subscription types (set even on an unknown event-store
-    status, like ``recovery_checkpoint_stream``). It holds the
-    ``Failed``/``Resolved``/``Exhausted`` records the recovery pass merges after
-    the checkpoint watermark to reconstruct the unresolved set."""
+    """Durable failed-positions stream of an event-store subscription.
+
+    The stream is named ``failed-{subscriber_name}-{category}``. The field is
+    ``None`` for other subscription types, and is set even on an unknown
+    event-store status, like ``recovery_checkpoint_stream``. The stream holds the
+    ``Failed``, ``Resolved`` and ``Exhausted`` records that the recovery pass
+    merges after the checkpoint watermark to rebuild the unresolved set.
+    """
 
     def to_dict(self) -> dict[str, Any]:
+        """Return the status fields as a plain dict."""
         return asdict(self)
-
-
-# ---------------------------------------------------------------------------
-# Stream category
-# ---------------------------------------------------------------------------
 
 
 def _infer_stream_category(handler_cls: type[Any]) -> str:
     """Return the stream category a registered handler reads.
 
-    Registration derives ``meta_.stream_category`` from ``part_of`` when the
-    handler does not name one, and the resolver fills it in once a string
-    ``part_of`` resolves. So this reads ``meta_`` and never ``part_of``.
+    Raises:
+        ValueError: If the handler has no stream category.
     """
+    # Registration derives ``meta_.stream_category`` from ``part_of`` when the
+    # handler names none. The resolver fills it in once a string ``part_of``
+    # resolves. This function reads only ``meta_``.
     stream_category: str | None = handler_cls.meta_.stream_category
     if stream_category:
         return stream_category
@@ -157,11 +144,6 @@ def _infer_stream_category(handler_cls: type[Any]) -> str:
     raise ValueError(
         f"Cannot infer stream category for handler '{handler_cls.__name__}'."
     )
-
-
-# ---------------------------------------------------------------------------
-# EventStore subscription status
-# ---------------------------------------------------------------------------
 
 
 def _collect_event_store_status(
@@ -190,15 +172,12 @@ def _collect_event_store_status(
                     failed_stream,
                 )
 
-            # Current position (and when it was last written) from the stream
             last_msg = event_store._get_last_stream_message(position_stream)
             current_position = row_data(last_msg)["position"] if last_msg else -1
             last_updated = _extract_position_time(last_msg)
 
-            # Head of the category stream
             head_position = event_store.category_head_position(stream_category)
 
-            # Lag
             if head_position >= 0:
                 lag = max(0, head_position - current_position)
             else:
@@ -208,7 +187,8 @@ def _collect_event_store_status(
 
             lag_seconds = _lag_seconds(lag, last_updated, domain.clock.now())
 
-            # A failed-stream read fault costs only the depth, not the row.
+            # When the failed stream cannot be read, the status reports a DLQ depth
+            # of 0 and keeps its other fields.
             try:
                 dlq_depth = len(exhausted_records(event_store, failed_stream))
             except Exception as exc:  # noqa: BLE001 - status probe: depth falls back to 0
@@ -255,13 +235,10 @@ def _event_store_unknown(
     recovery_stream: str,
     failed_stream: str,
 ) -> SubscriptionStatus:
-    """An ``unknown`` event-store status that still carries its recovery-tracking
-    stream names.
+    """Return an ``unknown`` event-store status that keeps its recovery stream names.
 
-    The names are derived from the subscriber name and category with no store
-    read, so keeping them on every unknown path (an unconfigured store, or a
-    failed read-position read) lets ``protean recover`` still scan the recovery
-    streams for this subscription instead of skipping it as untracked.
+    ``protean recover`` then still scans this subscription's recovery streams and
+    does not skip it as untracked.
     """
     status = _unknown_status(name, handler_name, "event_store", stream_category)
     status.recovery_checkpoint_stream = recovery_stream
@@ -269,18 +246,13 @@ def _event_store_unknown(
     return status
 
 
-# ---------------------------------------------------------------------------
-# Stream subscription status
-# ---------------------------------------------------------------------------
-
-
 def _is_partitioned_category(domain: Domain, stream_category: str) -> bool:
-    """Whether events on *stream_category* are physically split per key.
+    """Return whether events on ``stream_category`` are split into per-key streams.
 
-    Mirrors ``SubscriptionFactory._is_partitioned_category``: a category is
-    partitioned only when some handler declares ``sequential_by`` on it *and*
-    the default broker advertises ``STREAM_PARTITIONING``. Under a
-    non-partitioning broker ``sequential_by`` is a no-op and consumers stay on
+    A category is partitioned only when some handler declares ``sequential_by`` on
+    it and the default broker advertises ``STREAM_PARTITIONING``.
+    ``SubscriptionFactory._is_partitioned_category`` applies the same rule. Under a
+    non-partitioning broker, ``sequential_by`` has no effect and consumers stay on
     the base stream (ADR-0028 decision 8).
     """
     from protean.server.subscription.factory import (  # noqa: PLC0415
@@ -299,23 +271,18 @@ def _collect_partitioned_stream_status(
     stream_category: str,
     consumer_group: str,
 ) -> SubscriptionStatus:
-    """Sum lag across a partitioned category's per-key streams.
+    """Return a partitioned category's status, summed across its per-key streams.
 
-    Under ``sequential_by`` the publisher writes to ``{category}:{key}`` and the
-    base stream stays empty, so reading the base stream reports nothing and
-    classifies as ``unknown``. That is the framework's own definition of a stuck
-    subscription producing no signal, so the partitions are read instead and
-    their lag summed. The broker keeps a live index of a category's partition
-    keys, which is what makes this cheap enough to do per collection.
-
-    Lag, pending and length add up across partitions. Consumers do not: they are
-    counted by name, because one worker appears once in every partition it reads.
+    Lag, pending and length add up across partitions. Consumers are counted once
+    by name.
     """
     broker = domain.brokers.get("default")
     redis_conn: Any = redis_client(broker)
     if broker is None or redis_conn is None:
         return _unknown_status(name, handler_cls.__name__, "stream", stream_category)
 
+    # The broker keeps a live index of a category's partition keys, so listing
+    # them on every collection is cheap.
     try:
         keys = broker._partition_keys(stream_category)
     except Exception as exc:  # noqa: BLE001 - status probe: any fault means unknown
@@ -381,8 +348,8 @@ def _read_partition(
 ) -> _PartitionReading:
     """Read one partition's length, the group's pending and lag, and its consumers.
 
-    ``lag`` is ``None`` when no reading of it was possible. A partition whose
-    groups cannot be read reports its length and nothing else.
+    ``lag`` is ``None`` when it cannot be read. A partition whose groups cannot be
+    read reports only its length.
     """
     length = 0
     try:
@@ -391,7 +358,7 @@ def _read_partition(
         logger.debug("Could not read length of %s: %r", partition, exc)
     try:
         groups = redis_conn.xinfo_groups(partition)
-    except Exception:  # a status probe skips a partition it cannot read; logged
+    except Exception:  # A status probe logs and skips a partition it cannot read.
         logger.debug("Could not read groups of partition %s", partition, exc_info=True)
         return _PartitionReading(length, 0, None, set())
     pending, lag = _partition_group_reading(
@@ -420,20 +387,17 @@ def _partition_group_reading(
         if get_field_value(group, "name") != consumer_group:
             continue
         pending = get_field_value(group, "pending", convert_to_int=True) or 0
-        # Only a real reading counts as knowing the lag. Finding the group
-        # is not enough: a broker that reports neither would otherwise
-        # contribute 0 from every partition and describe a caught-up
-        # subscription whose lag was never read, which is the failure this
-        # whole function exists to remove.
+        # Finding the group does not make the lag known. A broker that reports
+        # neither value would otherwise add 0 from every partition. The status
+        # would then show a caught-up subscription whose lag was never read.
         native_lag = get_field_value(group, "lag", convert_to_int=True)
         if native_lag is not None:
             return pending, native_lag
-        # No native `lag` (Redis before 7.0, or nil). Count what is left after
-        # the group's last delivered entry, which is what the
-        # non-partitioned path does and what the subscription reference
-        # already promises for stream subscriptions. Without this, a
-        # partitioned category on Redis 6 reports `unknown` while an
-        # identical unpartitioned one reports a number.
+        # Redis before 7.0 reports no native `lag`. A later Redis may report it
+        # as nil. Count the entries after the group's last delivered entry, as the
+        # non-partitioned path does and the subscription reference promises for
+        # stream subscriptions. Otherwise a partitioned category on Redis 6
+        # reports `unknown` where an identical unpartitioned one reports a number.
         last_delivered_id = get_field_value(group, "last-delivered-id")
         return pending, _count_remaining(redis_conn, partition, last_delivered_id)
     return 0, None
@@ -442,16 +406,13 @@ def _partition_group_reading(
 def _partition_consumer_names(
     redis_conn: Any, partition: str, consumer_group: str
 ) -> set[str]:
-    """Return the names of the group's consumers on one partition."""
     # The Redis adapter module imports redis, an optional extra, so it is
     # imported only once a Redis client is known to exist.
     from protean.adapters.broker.redis import get_field_value  # noqa: PLC0415
 
-    # Consumers are counted by name, not summed. Each partition is its own
-    # stream with its own copy of the consumer group, so a single worker
-    # reading five partitions is five consumers by `XINFO GROUPS` and one
-    # worker in reality. Summing reports the partition count dressed up as a
-    # consumer count. The names are what identify a worker across streams.
+    # Names identify a worker across partitions. Each partition has its own copy
+    # of the consumer group, so `XINFO GROUPS` counts one worker once for every
+    # partition it reads.
     try:
         consumers = redis_conn.xinfo_consumers(partition, consumer_group)
     except Exception as exc:  # noqa: BLE001 - status probe: count no consumers
@@ -479,8 +440,8 @@ def _collect_stream_status(
     try:
         with domain.domain_context():
             # A `sequential_by` category is published to `{category}:{key}`
-            # streams, so the base stream this function reads is empty and would
-            # report `unknown`. Read the partitions instead.
+            # streams, so the base stream stays empty and would report `unknown`,
+            # the status of a stuck subscription. Read the partitions instead.
             if _is_partitioned_category(domain, stream_category):
                 return _collect_partitioned_stream_status(
                     domain, name, handler_cls, stream_category, consumer_group
@@ -533,7 +494,8 @@ def _redis_stream_status(
     group = _read_group(redis_conn, stream, consumer_group)
 
     lag = group.lag
-    # Fallback: count messages after last-delivered-id via xrange
+    # Redis before 7.0 reports no native lag, and a later Redis can return a nil
+    # lag.
     if lag is None:
         lag = _count_remaining(redis_conn, stream, group.last_delivered_id)
 
@@ -579,7 +541,6 @@ def _read_group(redis_conn: Any, stream: str, consumer_group: str) -> _GroupRead
             reading = reading._replace(
                 last_delivered_id=get_field_value(g, "last-delivered-id")
             )
-            # Redis 7.0+ native lag field
             reading = reading._replace(
                 lag=get_field_value(g, "lag", convert_to_int=True)
             )
@@ -587,7 +548,7 @@ def _read_group(redis_conn: Any, stream: str, consumer_group: str) -> _GroupRead
                 consumer_count=get_field_value(g, "consumers", convert_to_int=True) or 0
             )
             break
-    # a status probe reports unknown lag instead of raising; logged
+    # A status probe logs the error and reports unknown lag.
     except Exception:
         logger.debug(
             "Could not read group %s on stream %s",
@@ -599,7 +560,6 @@ def _read_group(redis_conn: Any, stream: str, consumer_group: str) -> _GroupRead
 
 
 def _stream_length(redis_conn: Any, stream: str) -> int:
-    """Return a stream's length, or 0 when it cannot be read."""
     try:
         length: int = redis_conn.xlen(stream)
         return length
@@ -611,34 +571,26 @@ def _stream_length(redis_conn: Any, stream: str) -> int:
 def _count_remaining(
     redis_conn: Any, stream: str, last_delivered_id: str | None
 ) -> int | None:
-    """Count the entries after ``last_delivered_id``, or ``None`` when unknown."""
     if last_delivered_id is None:
         return None
     try:
         remaining = redis_conn.xrange(stream, min=f"({last_delivered_id}")
     except Exception as exc:  # noqa: BLE001 - status probe: lag stays unknown
         logger.debug("Could not count lag of %s: %r", stream, exc)
-        # Leave lag unknown rather than falling back to `pending`.
-        # With nothing pending that fallback yields lag=0, which
-        # classifies as "ok" and reports a subscription as healthy
-        # when its lag could not be read at all.
+        # A fallback to `pending` would give lag 0 when nothing is pending. That
+        # classifies as "ok" and reports a subscription whose lag could not be
+        # read as healthy.
         return None
     return len(remaining)
 
 
 def _dlq_depth(redis_conn: Any, stream_category: str) -> int:
-    """Return the depth of a category's DLQ stream, or 0 when it cannot be read."""
     try:
         depth: int = redis_conn.xlen(f"{stream_category}:dlq")
         return depth
     except Exception as exc:  # noqa: BLE001 - status probe: show DLQ depth 0
         logger.debug("Could not read DLQ depth of %s: %r", stream_category, exc)
         return 0
-
-
-# ---------------------------------------------------------------------------
-# Broker subscription status
-# ---------------------------------------------------------------------------
 
 
 def _group_counts(broker: Broker, consumer_group: str) -> tuple[int, int]:
@@ -649,7 +601,7 @@ def _group_counts(broker: Broker, consumer_group: str) -> tuple[int, int]:
     info = broker._consumer_groups().get(consumer_group)
     if info is None:
         return 0, 0
-    # A third-party adapter may leave out a key ``ConsumerGroupInfo`` requires
+    # A third-party adapter may leave out a key ``ConsumerGroupInfo`` requires.
     return info.get("pending") or 0, info.get("consumer_count") or 0
 
 
@@ -660,7 +612,7 @@ def _collect_broker_status(
     stream_name: str,
     broker_name: str,
 ) -> SubscriptionStatus:
-    """Query broker for consumer group info on an external subscriber stream."""
+    """Query the broker for consumer group info on an external subscriber stream."""
     consumer_group = fqn(handler_cls)
 
     try:
@@ -671,7 +623,6 @@ def _collect_broker_status(
                     name, handler_cls.__name__, "broker", stream_name
                 )
 
-            # Try Redis-style introspection if available
             redis_conn: Any = redis_client(base_broker)
             if redis_conn is not None:
                 return _redis_stream_status(
@@ -683,7 +634,6 @@ def _collect_broker_status(
                     consumer_group,
                 )
 
-            # Non-Redis brokers: read the consumer group records
             pending, consumer_count = _group_counts(base_broker, consumer_group)
             status = "ok" if pending == 0 else "lagging"
 
@@ -707,24 +657,19 @@ def _collect_broker_status(
         return _unknown_status(name, handler_cls.__name__, "broker", stream_name)
 
 
-# ---------------------------------------------------------------------------
-# Outbox processor status
-# ---------------------------------------------------------------------------
-
-
 def _outbox_processor_names(
     domain: Domain,
 ) -> list[tuple[str, str, str, str | None]]:
     """Return the Engine's outbox processors as ``(name, provider, label, broker)``.
 
-    The list matches the processors ``Engine._wire_components`` starts: one per
-    provider from ``_outbox_provider_names`` for the primary broker, and one per
-    such provider for each broker in ``outbox.external_brokers``, with an
-    ``-external`` suffix on its name.
+    The list matches the processors ``Engine._wire_components`` starts. Each
+    provider from ``_outbox_provider_names`` gets one processor for the primary
+    broker. It also gets one for each broker in ``outbox.external_brokers``, named
+    with an ``-external`` suffix.
 
-    ``broker`` is the broker whose rows that processor claims. It is ``None``
-    when no external brokers are configured, and then the processor claims
-    every row, so the caller must not filter by broker.
+    ``broker`` is the broker whose rows the processor claims. It is ``None`` when
+    no external brokers are configured. The processor then claims every row, so
+    the caller must not filter by broker.
     """
     outbox_config = domain.config.get("outbox", {})
     primary_broker = outbox_config.get("broker", "default")
@@ -812,11 +757,6 @@ def _collect_outbox_statuses(domain: Domain) -> list[SubscriptionStatus]:
     return statuses
 
 
-# ---------------------------------------------------------------------------
-# Public collection function
-# ---------------------------------------------------------------------------
-
-
 def collect_subscription_statuses(domain: Domain) -> list[SubscriptionStatus]:
     """Collect status for the subscriptions the domain's Engine would run.
 
@@ -832,21 +772,15 @@ def collect_subscription_statuses(domain: Domain) -> list[SubscriptionStatus]:
     config_resolver = ConfigResolver(domain)
 
     return [
-        # 1. Event handlers
         *_collect_event_handler_statuses(domain, config_resolver),
-        # 2. Command handlers — grouped by stream category
         *_collect_command_handler_statuses(domain, config_resolver),
-        # 3. Projectors
         *_collect_category_statuses(
             domain, config_resolver, domain.registry.projectors
         ),
-        # 4. Process managers
         *_collect_category_statuses(
             domain, config_resolver, domain.registry.process_managers
         ),
-        # 5. Broker subscribers
         *_collect_subscriber_statuses(domain),
-        # 6. Outbox processors
         *_collect_outbox_statuses(domain),
     ]
 
@@ -858,7 +792,6 @@ def _collect_handler_status(
     handler_cls: type[Any],
     stream_category: str,
 ) -> SubscriptionStatus:
-    """Collect one handler's status from the store its subscription type reads."""
     config = config_resolver.resolve(handler_cls, stream_category=stream_category)
     if config.subscription_type == SubscriptionType.EVENT_STORE:
         return _collect_event_store_status(domain, name, handler_cls, stream_category)
@@ -956,7 +889,6 @@ def _collect_category_statuses(
 
 
 def _collect_subscriber_statuses(domain: Domain) -> list[SubscriptionStatus]:
-    """Collect one status per broker subscriber."""
     statuses: list[SubscriptionStatus] = []
     for subscriber_name, record in domain.registry.subscribers.items():
         subscriber_cls = record.cls
@@ -970,11 +902,6 @@ def _collect_subscriber_statuses(domain: Domain) -> list[SubscriptionStatus]:
     return statuses
 
 
-# ---------------------------------------------------------------------------
-# Checkpoint reset
-# ---------------------------------------------------------------------------
-
-
 def reset_checkpoint_to_head(domain: Domain, status: SubscriptionStatus) -> int:
     """Move an event-store subscription's checkpoint back to its stream head.
 
@@ -985,6 +912,7 @@ def reset_checkpoint_to_head(domain: Domain, status: SubscriptionStatus) -> int:
     subscription starts again from the beginning of the stream.
 
     Args:
+        domain: The domain whose event store holds the checkpoint.
         status: The event-store subscription to reset, flagged beyond head.
 
     Returns:
@@ -1004,8 +932,8 @@ def reset_checkpoint_to_head(domain: Domain, status: SubscriptionStatus) -> int:
             f"Cannot reset checkpoint for {status.name!r}: no checkpoint stream "
             f"is known for it."
         )
-    # A beyond-head status always carries a numeric head_position (the verdict
-    # parsed it to decide beyond-head); guard for a directly-constructed status.
+    # The beyond-head check parses head_position, so a status it flags has a
+    # numeric head. This guard covers a status built directly.
     if status.head_position is None:
         raise ValueError(
             f"Cannot reset checkpoint for {status.name!r}: its stream head is unknown."
@@ -1046,33 +974,23 @@ def reset_checkpoint_to_head(domain: Domain, status: SubscriptionStatus) -> int:
     return head
 
 
-# ---------------------------------------------------------------------------
-# Recovery-tracking checkpoints
-# ---------------------------------------------------------------------------
-
-
 @dataclass
 class RecoveryCheckpointStatus:
     """A recovery-tracking finding for one event-store subscription.
 
-    An event-store subscription keeps the failed positions it still has to
-    retry in the ``recovery-checkpoint-{subscriber_name}-{category}`` and
-    ``failed-{subscriber_name}-{category}`` streams. A restore can leave that
-    set naming positions whose message the restored store no longer holds. The
-    subscription then retries those positions on every pass and never
-    resolves them.
-
-    A ``"stale"`` finding names those positions in ``stale_positions``, and
-    :func:`reset_recovery_checkpoint` drops them. An ``"unknown"`` finding means
-    the recovery streams could not be read, so the subscription could not be
-    verified.
+    An event-store subscription keeps the failed positions it still has to retry
+    in its recovery-checkpoint and failed-positions streams. A restore can leave
+    that set naming positions whose message the restored store no longer holds.
+    The subscription then retries those positions on every pass and never
+    resolves them. :func:`reset_recovery_checkpoint` drops them from a ``"stale"``
+    finding.
     """
 
     name: str
-    """Subscription key (matches ``SubscriptionStatus.name``)."""
+    """Subscription key, the same as ``SubscriptionStatus.name``."""
 
     handler_name: str
-    """Short class name (e.g. ``"OrderProjector"``)."""
+    """Short class name, such as ``"OrderProjector"``."""
 
     stream_category: str
     """The category stream the failed positions belong to."""
@@ -1081,26 +999,36 @@ class RecoveryCheckpointStatus:
     """The durable recovery-checkpoint stream the reset rewrites."""
 
     head_position: int
-    """The category stream head at collection time, reported as context (staleness
-    is decided by re-reading each position, not by comparing it to this head)."""
+    """Category stream head at collection time, reported as context only.
+
+    The check re-reads each position to decide staleness, and compares no position
+    to this head.
+    """
 
     verdict: str
-    """``"stale"`` when the subscription tracks a position whose message is gone,
-    ``"unknown"`` when its recovery streams could not be read."""
+    """``"stale"`` when the subscription tracks a position whose message is gone.
+
+    ``"unknown"`` when its recovery streams could not be read, so the subscription
+    could not be verified.
+    """
 
     stale_positions: list[int]
     """The ``unresolved`` ``global_position`` values whose message the restored
-    store no longer holds, sorted ascending. Empty for a ``"unknown"`` finding."""
+    store no longer holds, sorted ascending. Empty for an ``"unknown"`` finding."""
 
     unresolved: dict[int, dict[str, Any]] = field(repr=False, compare=False)
-    """The full reconstructed unresolved set (``global_position`` -> info),
-    carried so the reset can rewrite the checkpoint without a second store read.
-    Kept out of reprs and equality, and not part of the reported payload."""
+    """Full rebuilt unresolved set, mapping ``global_position`` to its info.
+
+    The reset rewrites the checkpoint from it without a second store read. It is
+    not part of the reported payload.
+    """
 
     watermark: int = field(repr=False, compare=False)
-    """The failed-stream position the reconstruction read up to, written back so
-    the next restart's rebuild resumes past the records already read. Kept out of
-    reprs and equality, and not part of the reported payload."""
+    """Failed-stream position the rebuild read up to.
+
+    The reset writes it back, so the next restart's rebuild resumes past the
+    records already read. It is not part of the reported payload.
+    """
 
 
 def _collect_one_recovery_checkpoint(
@@ -1125,11 +1053,10 @@ def _collect_one_recovery_checkpoint(
     if not status.recovery_checkpoint_stream or not status.failed_positions_stream:
         return None
 
-    # A best-effort head, reported as context only (the per-position re-reads
-    # decide staleness). Reuse the head the read-position collection already read,
-    # and only read it from the store when that collection did not record one (it
-    # failed), so a domain with many subscriptions on a large category does not
-    # pay a second, potentially expensive head read per subscription.
+    # The head is context only. The function reuses the head that the
+    # read-position collection read. It reads the store only when that collection
+    # failed and recorded no head, so a domain with many subscriptions on a large
+    # category pays one head read per subscription, not two.
     parsed_head = _parse_position(status.head_position)
     head = parsed_head if parsed_head is not None else -1
     try:
@@ -1137,10 +1064,9 @@ def _collect_one_recovery_checkpoint(
             event_store = domain.event_store
             if event_store._adapter is None:
                 return _recovery_unknown(status, head)
-            # Reading the head lets the recovery lane run even when the
-            # read-position collection failed (its ``status`` then carries no
-            # head), so a subscription with an unreadable read-position checkpoint
-            # but readable recovery streams is not skipped.
+            # When the read-position checkpoint could not be read, ``status`` has
+            # no head. The function reads the head here, so the recovery check
+            # still runs.
             if parsed_head is None:
                 head = _read_recovery_head(event_store, status, head)
             if _recovery_checkpoint_ahead(
@@ -1159,10 +1085,10 @@ def _collect_one_recovery_checkpoint(
                 event_store, status, unresolved
             )
     except Exception as exc:  # noqa: BLE001 - report any failure as unverified
-        # The reconstruction (or a store-wide failure) can raise on its own: a
-        # store error, or a corrupt checkpoint record left by a partial restore.
-        # Report it as unverified rather than folding it into "clean", which is
-        # the exact falsehood this command exists to catch.
+        # The rebuild or a store-wide failure raises on a store error, or on a
+        # corrupt checkpoint record from a partial restore. A clean verdict would
+        # hide the fault the scan looks for, so the function reports the
+        # subscription as unverified.
         logger.warning(
             "Could not verify recovery tracking for %s (stream %s): %s",
             status.name,
@@ -1193,8 +1119,6 @@ def _collect_one_recovery_checkpoint(
 def _read_recovery_head(
     event_store: EventStore, status: SubscriptionStatus, head: int
 ) -> int:
-    """Return the category's head position, or ``head`` when it cannot be read."""
-    # A head-read failure must not block the scan, so fall back to the seeded head.
     try:
         position: int = event_store.category_head_position(status.stream_category)
         return position
@@ -1206,20 +1130,22 @@ def _read_recovery_head(
 def _recovery_checkpoint_ahead(
     event_store: EventStore, name: str, checkpoint_stream: str, failed_stream: str
 ) -> bool:
-    """Return whether the recovery checkpoint is ahead of its failed stream, warning when it is."""
+    """Return whether the recovery checkpoint is ahead of its failed stream.
+
+    Logs a warning when it is.
+    """
     if not checkpoint_ahead_of_failed_stream(
         event_store, checkpoint_stream, failed_stream
     ):
         return False
-    # A restore left the recovery checkpoint ahead of the failed
-    # stream it references (the checkpoint was captured after that
-    # stream). The failed stream reuses per-stream positions after
-    # such a truncation and the snapshot records only unresolved
-    # positions, not which ones were resolved, so the tracked set
-    # cannot be rebuilt reliably: re-reading the surviving records
-    # could resurrect a resolved position or miss one appended after
-    # the restore. Report it unverifiable rather than trust a set that
-    # may be wrong; the reset already refuses a non-stale finding.
+    # A restore left the recovery checkpoint ahead of the failed stream it
+    # references. The checkpoint was captured after that stream. After such a
+    # truncation the failed stream reuses per-stream positions. The snapshot
+    # records only the unresolved positions. A re-read of the surviving records
+    # could bring back a resolved position or miss one appended after the
+    # restore, so the function cannot rebuild the tracked set reliably and reports
+    # it as unverifiable. ``reset_recovery_checkpoint`` refuses any finding that is
+    # not stale.
     logger.warning(
         "Recovery checkpoint for %s is ahead of its failed-positions "
         "stream; a restore left it inconsistent, so its recovery "
@@ -1232,16 +1158,15 @@ def _recovery_checkpoint_ahead(
 def _find_stale_positions(
     event_store: EventStore, status: SubscriptionStatus, unresolved: Mapping[int, Any]
 ) -> tuple[list[int], bool]:
-    """Return the sorted positions whose message is gone, and whether any re-read failed."""
+    """Return the sorted stale positions, and whether any re-read failed."""
     stale_positions: list[int] = []
     any_unverified = False
-    # A position is stale when the recovery pass's own re-read would find
-    # nothing. Comparing the global position to the category head alone
-    # would miss a removed specific stream whose position still sits below
-    # the head (another aggregate has a later event). Re-read each on its
-    # own: a read error on one position (say a corrupt message in its
-    # stream) must not discard the stale entries already confirmed, which
-    # a plain comprehension would by aborting the whole scan.
+    # A position is stale when the recovery pass's own re-read finds nothing. A
+    # removed specific stream can have a position below the category head, because
+    # another aggregate has a later event. A comparison with the head alone would
+    # miss it. The loop re-reads each position on its own, so a read error on one
+    # position, such as a corrupt message, keeps the stale entries already
+    # confirmed. In a comprehension, the first error would stop the whole scan.
     for pos, info in unresolved.items():
         try:
             found = read_recovery_message(
@@ -1265,13 +1190,12 @@ def _find_stale_positions(
 def _recovery_unknown(
     status: SubscriptionStatus, head: int
 ) -> RecoveryCheckpointStatus:
-    """Build an unverified recovery finding for a subscription whose recovery
-    tracking could not be read.
+    """Return an ``unknown`` finding for a subscription with unreadable tracking.
 
-    ``head`` is the best head the caller knows (a fresh read when one succeeded,
-    else the read-position collection's head, else ``-1``). It is reported as
-    context only; an unverifiable head is not what makes the finding
-    ``unknown``."""
+    ``head`` is the best head the caller knows. That is a fresh read when one
+    succeeded, else the read-position collection's head, else ``-1``. The finding
+    reports ``head`` as context, and the verdict ignores it.
+    """
     return RecoveryCheckpointStatus(
         name=status.name,
         handler_name=status.handler_name,
@@ -1288,13 +1212,12 @@ def _recovery_unknown(
 def collect_recovery_checkpoint_statuses(
     domain: Domain, statuses: list[SubscriptionStatus]
 ) -> list[RecoveryCheckpointStatus]:
-    """Return the recovery-tracking findings across the given subscriptions.
+    """Return the recovery-tracking findings for the given subscriptions.
 
-    One :class:`RecoveryCheckpointStatus` per event-store subscription that tracks
-    a position whose message is gone (verdict ``"stale"``) or whose recovery
-    streams could not be read (verdict ``"unknown"``); a subscription that
-    verifies clean is omitted. This is read-only: it never writes to any
-    recovery-tracking stream.
+    The list holds one :class:`RecoveryCheckpointStatus` for each event-store
+    subscription with a ``"stale"`` or ``"unknown"`` verdict. A subscription that
+    verifies clean gets no finding. It writes nothing to the recovery-tracking
+    streams.
     """
     findings: list[RecoveryCheckpointStatus] = []
     for status in statuses:
@@ -1305,12 +1228,9 @@ def collect_recovery_checkpoint_statuses(
 
 
 def _parse_position(position: str | None) -> int | None:
-    """Parse a stored position string to an int, or ``None`` if it cannot.
+    """Return a stored position as an int, or ``None`` when it is not a number.
 
-    Event-store positions are numeric strings (``"-1"``, ``"42"``), but this
-    runs against restored or foreign stores, so a position can be missing
-    (``None``) or non-numeric. Either way it cannot be compared, so treat it as
-    unknown instead of raising.
+    A restored or foreign store can hold a missing or non-numeric position.
     """
     if position is None:
         return None
@@ -1323,14 +1243,15 @@ def _parse_position(position: str | None) -> int | None:
 def reset_recovery_checkpoint(
     domain: Domain, finding: RecoveryCheckpointStatus
 ) -> list[int]:
-    """Drop the stale positions from a subscription's recovery checkpoint.
+    """Remove the stale positions from a subscription's recovery checkpoint.
 
-    Writes one ``Checkpoint`` record to ``finding.recovery_checkpoint_stream``
-    that holds the finding's unresolved set without ``finding.stale_positions``,
-    together with ``finding.watermark``. Every other tracked position is kept.
+    Writes one ``Checkpoint`` record to ``finding.recovery_checkpoint_stream``.
+    The record holds the finding's unresolved set without
+    ``finding.stale_positions``, and ``finding.watermark``. Every other tracked position is kept.
     After a restart, the subscription does not add the dropped positions back.
 
     Args:
+        domain: The domain whose event store holds the recovery checkpoint.
         finding: A ``"stale"`` recovery finding, from
             :func:`collect_recovery_checkpoint_statuses`.
 
@@ -1342,9 +1263,9 @@ def reset_recovery_checkpoint(
             has no event store.
     """
     if finding.verdict != "stale":
-        # An "unknown" finding could not be reconstructed, so its `unresolved` is
-        # empty; writing it would replace the subscription's real snapshot with a
-        # blank one. Refuse rather than reset destructively.
+        # An "unknown" finding could not be rebuilt, so its `unresolved` is empty.
+        # Writing it would replace the subscription's real snapshot with an empty
+        # one.
         raise ValueError(
             f"Cannot reset recovery checkpoint for {finding.name!r}: its verdict "
             f"is {finding.verdict!r}, not 'stale'."
@@ -1375,13 +1296,7 @@ def reset_recovery_checkpoint(
     return finding.stale_positions
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-
 def _as_dict(value: object) -> dict[str, Any] | None:
-    """Return *value* as a dict, JSON-decoding a string first, else ``None``."""
     if isinstance(value, str):
         try:
             value = json.loads(value)
@@ -1391,12 +1306,11 @@ def _as_dict(value: object) -> dict[str, Any] | None:
 
 
 def _extract_position_time(last_msg: Mapping[str, Any] | None) -> str | None:
-    """Pull the ISO timestamp of a position write from its stored message.
+    """Return the ISO timestamp of a stored position write, or ``None`` if absent.
 
-    ``write_position`` stamps ``metadata.headers.time``; some stores also expose a
-    top-level ``time``. Some adapters return that value as a ``datetime`` rather
-    than a string, so normalize to ISO format. Returns ``None`` when no message or
-    timestamp is present.
+    ``write_position`` stamps ``metadata.headers.time``. Some stores also expose
+    a top-level ``time``. Some adapters return the value as a ``datetime``, and the
+    function converts it to ISO format.
     """
     if not last_msg:
         return None
@@ -1411,7 +1325,6 @@ def _extract_position_time(last_msg: Mapping[str, Any] | None) -> str | None:
 
 
 def _parse_time(iso_value: str | None) -> datetime | None:
-    """Parse an ISO timestamp into an aware UTC datetime, or ``None``."""
     if not iso_value:
         return None
     try:
@@ -1425,12 +1338,12 @@ def _parse_time(iso_value: str | None) -> datetime | None:
 def _lag_seconds(
     lag: int | None, last_updated: str | None, now: datetime
 ) -> float | None:
-    """Seconds a subscription is behind head, mirroring projection staleness.
+    """Return how many seconds a subscription is behind head.
 
-    ``None`` lag stays ``None`` (unknown seconds). A caught-up subscription
-    (``lag == 0``) is ``0.0``. Otherwise the seconds are the wall-clock gap
-    since ``last_updated``, clamped to ``0.0`` for clock skew; if
-    ``last_updated`` is missing or unparseable the result is ``None``.
+    It uses the same rule as projection staleness. ``None`` lag gives ``None``,
+    and a caught-up subscription (``lag == 0``) gives ``0.0``. Otherwise the
+    result is the wall-clock time since ``last_updated``, clamped to ``0.0`` for
+    clock skew. A missing or unparseable ``last_updated`` gives ``None``.
     """
     if lag is None:
         return None
@@ -1439,12 +1352,10 @@ def _lag_seconds(
     parsed = _parse_time(last_updated)
     if parsed is None:
         return None
-    # Clamp clock skew (position timestamp slightly ahead of now) to 0.
     return max(0.0, (now - parsed).total_seconds())
 
 
 def _classify_status(lag: int | None, pending: int = 0) -> str:
-    """Classify a subscription's health status."""
     if lag is None:
         return "unknown"
     if lag == 0 and pending == 0:
@@ -1458,7 +1369,6 @@ def _unknown_status(
     subscription_type: str,
     stream_category: str,
 ) -> SubscriptionStatus:
-    """Return a status entry when infrastructure is unreachable."""
     return SubscriptionStatus(
         name=name,
         handler_name=handler_name,

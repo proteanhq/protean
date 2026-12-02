@@ -1,28 +1,7 @@
-"""Record the aggregate optimistic-concurrency (OCC) protocol as the real code runs it.
+"""Recorder of aggregate version checks for the TLA+ check of ``specs/OCC.tla``.
 
-``specs/OCC.tla`` states what the OCC compare-and-set is *allowed* to do; TLC never
-reads the Python, so nothing today confirms the shipped adapters behave the way the
-model says. This recorder closes that gap the other way round. When a capture is in
-progress, the real commit paths in the Memory and SQLAlchemy adapters emit, for each
-version-checked aggregate write (a single unit of work can produce several), the
-state observed at its compare-and-set: the version read as the base, whether the
-commit went through or conflicted, and the resulting stored version. ``specs/check.sh``
-feeds that log to TLC and confirms it is a behaviour ``OCC.tla`` permits (see
-``specs/OCCTrace.tla``).
-
-The values are captured under the same lock or transaction as the real operation.
-Almost all are read straight from the store rather than derived, so the log cannot
-share a blind spot with the spec: the Memory path reads the stored version back after
-its merge, and both adapters read the live version for a conflict. The one exception
-is the SQLAlchemy *committed* ``version_after``, which is recorded as ``base + 1`` —
-the value the ``version_id_col`` guard is guaranteed to set on a successful update,
-since the commit ends the transaction before the row can be read back.
-
-The recorder is inactive by default, so the adapters pay nothing on the normal path:
-:func:`record` returns on its first line unless a :func:`capture` is in progress. A
-capture is process-wide on purpose: concurrent writer threads emit into one shared
-log, because their interleaving is exactly what the check validates. Appends are
-guarded by a lock, since the writers race.
+``specs/check.sh`` runs TLC on the log with the trace spec ``specs/OCCTrace.tla``.
+TLC confirms that ``OCC.tla`` permits the recorded behaviour.
 """
 
 from __future__ import annotations
@@ -37,31 +16,46 @@ Outcome = Literal["committed", "conflicted"]
 
 
 class OCCEvent(TypedDict):
-    """One unit of work's observed compare-and-set against a single version cell.
+    """Optimistic-concurrency check of one unit of work on one aggregate version.
 
-    ``stream`` groups events that contend for the same aggregate (one trace per
-    stream). ``writer`` identifies the unit of work (a thread id, diagnostic
-    only). ``base`` is the version this writer read as its expected base;
-    ``outcome`` is the verdict; ``version_after`` is the resulting stored version
-    (``base + 1`` on a commit), or ``None`` when a conflict left no readable row.
+    The Memory and SQLAlchemy adapters record one event for each version-checked
+    aggregate write, under the lock or transaction of the write. They read almost
+    every value from the store, so the log does not share an assumption with the
+    spec. The one exception is the SQLAlchemy ``version_after`` on a commit.
     """
 
     stream: str
+    """Groups the events that contend for one aggregate.
+
+    The check builds one trace per stream.
+    """
     writer: str
+    """Identifies the unit of work, for diagnosis only."""
     base: int
+    """The version this writer read as its expected base."""
     outcome: Outcome
     version_after: int | None
+    """The stored version after the write (``base + 1`` on a commit), or ``None``
+    when a conflict left no readable row.
+
+    The Memory adapter reads it back after its merge, and both adapters read the
+    live version on a conflict. The SQLAlchemy adapter records ``base + 1`` on a
+    commit, which its ``version_id_col`` guard sets. The commit ends the transaction
+    before the adapter can read the row back.
+    """
 
 
-# The active log, or None when no capture is in progress. Process-wide on purpose:
-# concurrent writer threads append to one shared log so their interleaving is what the
-# check sees. Guarded by _lock, which both the racing writers and capture() contend for.
+# The log is process-wide, because the check reads the interleaving of the concurrent
+# writer threads from one shared log.
 _lock = threading.Lock()
 _events: list[OCCEvent] | None = None
 
 
 def is_active() -> bool:
-    """Whether a capture is in progress. The adapters test this before doing any work."""
+    """Return whether a capture is in progress.
+
+    The adapters call it before they do any recording work.
+    """
     return _events is not None
 
 
@@ -73,20 +67,19 @@ def record(
     version_after: int | None,
     writer: str | None = None,
 ) -> None:
-    """Append one unit of work's observed compare-and-set to the active log.
+    """Append one optimistic-concurrency check to the log of the active capture.
 
-    A no-op unless a :func:`capture` is in progress, so the adapters can call it
-    unconditionally on the commit path. ``writer`` defaults to the current thread
-    id, which uniquely tags each concurrent unit of work. See :class:`OCCEvent`
-    for the fields.
+    Does nothing unless a :func:`capture` is in progress. An adapter can therefore
+    call it without a guard. A ``writer`` of ``None`` records the current thread id,
+    which tags each concurrent unit of work uniquely.
     """
     if _events is None:
-        return  # fast, lock-free path when inactive (the common case)
+        return  # Most calls find no capture in progress and return here.
     with _lock:
-        # Re-read under the lock so a concurrent or nested capture() swap (also
-        # taken under the lock) can never land this append on a list that has
-        # already been restored. The None case here is only reachable if record()
-        # races a capture() exit, which the single-driver usage never does.
+        # Read the log again under the lock, because a concurrent or nested capture()
+        # can swap it after the check above. The append then never goes to a list
+        # that capture() has already swapped out. The log is None here only when
+        # record() races the exit of capture(). A single driver never does that.
         events = _events
         if events is None:
             return
@@ -103,12 +96,12 @@ def record(
 
 @contextmanager
 def capture() -> Iterator[list[OCCEvent]]:
-    """Activate the recorder for the duration of the block, yielding the shared log.
+    """Turn the recorder on for the block and yield the shared log.
 
-    Restores the previous recorder on exit, so captures nest and an error inside the
-    block cannot leave the recorder wedged on. All writer threads spawned inside the
-    block append to the one list this yields. The pointer swap is taken under the
-    same lock as the appends, so a nested or concurrent capture cannot clobber it.
+    The previous log comes back on exit, so captures can nest. An error in the block
+    cannot leave the recorder on. Every writer thread started in the block appends to
+    the yielded list. The swap takes the same lock as the appends, so a nested or
+    concurrent capture cannot overwrite it.
     """
     global _events
     fresh: list[OCCEvent] = []

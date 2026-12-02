@@ -1,33 +1,10 @@
-"""Record the transactional-outbox two-phase publish as the real code runs it.
+"""Internal recorder of outbox steps for the TLA+ check of ``specs/Outbox.tla``.
 
-``specs/Outbox.tla`` states what the claim/publish/mark protocol is *allowed* to do;
-TLC never reads the Python, so nothing today confirms the shipped ``OutboxProcessor``
-behaves the way the model says. This recorder closes that gap the other way round.
-When a capture is in progress, the real outbox path emits the raw transitions the
-spec talks about, in the order they happen:
-
-- ``claim`` — a row was atomically claimed and marked PROCESSING under a lock (the
-  production ``OutboxRepository.claim_batch`` path), held by the recorded worker.
-- ``publish`` — the broker publish was attempted; ``outcome`` is ``"ok"`` when the
-  broker received the message, ``"fail"`` when it did not.
-- ``mark`` — the row's terminal status was set inside the commit; ``outcome`` is the
-  resulting status (``"published"``, ``"failed"``, or ``"abandoned"``).
-- ``crash`` — a worker dropped the message mid-flight without marking it. A crash is a
-  process event, not a code branch, so it is recorded by the harness, not emitted from
-  the processor.
-- ``lock_expire`` — the claim lock on a crashed row lapsed, returning it to the
-  claimable pool. Like ``crash`` this is a time/process event the harness records.
-
-``specs/check.sh`` feeds that log to TLC and confirms it is a behaviour
-``Outbox.tla`` permits (see ``specs/OutboxTrace.tla``), that it witnesses the
-redelivery from a crash after the broker publish but before the mark (the window the
-protocol exists for), and that a seeded mark-without-publish is rejected.
-
-The recorder is inactive by default, so the outbox path pays nothing on the normal
-path: :func:`record` returns on its first line unless a :func:`capture` is in
-progress. This mirrors :mod:`protean.utils.occ_trace` and
-:mod:`protean.utils.recovery_trace`; like those it is an internal diagnostic seam,
-not part of the public surface.
+``specs/check.sh`` runs TLC on the log with the trace spec
+``specs/OutboxTrace.tla``. TLC confirms that ``Outbox.tla`` permits the recorded
+behaviour. The check also confirms that the log shows a redelivery after a crash
+between the broker publish and the mark. The protocol exists for that window. The
+check rejects a seeded mark without a publish.
 """
 
 from __future__ import annotations
@@ -38,34 +15,49 @@ from contextlib import contextmanager
 from typing import Literal, TypedDict
 
 Action = Literal["claim", "publish", "mark", "crash", "lock_expire"]
+"""Step of the outbox two-phase publish.
+
+- ``claim``: ``OutboxRepository.claim_batch`` claimed a row and marked it PROCESSING
+  atomically under a lock, held by the recorded worker.
+- ``publish``: the processor tried the broker publish.
+- ``mark``: the processor set the row's final status inside the commit.
+- ``crash``: a worker dropped the message without marking it.
+- ``lock_expire``: the claim lock on a crashed row expired, and the row became
+  claimable again.
+
+``crash`` and ``lock_expire`` are process events with no code branch, so the test
+harness records them. The processor records the other steps, in the order they run.
+"""
 
 
 class OutboxEvent(TypedDict):
-    """One observed transition of the outbox two-phase publish.
+    """One recorded step of the outbox two-phase publish.
 
-    ``action`` is the transition; ``worker`` and ``message`` are the raw identifiers
-    the transition concerns (the converter maps each distinct value to a small
-    integer, so their exact form does not matter here). ``outcome`` is meaningful for
-    ``publish`` (``"ok"``/``"fail"``) and ``mark`` (the resulting status); it is
-    ``None`` for ``claim``, ``crash``, and ``lock_expire``.
+    The converter maps each distinct ``worker`` and ``message`` value to a small
+    integer, so their exact form does not matter.
     """
 
     action: Action
     worker: str
     message: str
     outcome: str | None
+    """Result of a ``publish`` or ``mark`` step, and ``None`` for the other steps.
+
+    For ``publish`` it is ``"ok"`` when the broker received the message and ``"fail"``
+    when it did not. For ``mark`` it is the final status: ``"published"``,
+    ``"failed"`` or ``"abandoned"``.
+    """
 
 
-# The active log, or None when no capture is in progress. Guarded by _lock so the
-# pointer swap in capture() cannot race an append. The claim emit runs on a worker
-# thread (claim_batch is dispatched via asyncio.to_thread), so, like occ_trace, the
-# lock keeps concurrent appends safe rather than relying on single-threaded use.
+# The claim step records from a worker thread, because ``claim_batch`` runs through
+# ``asyncio.to_thread``. The lock keeps concurrent appends and the swap in capture()
+# safe.
 _lock = threading.Lock()
 _events: list[OutboxEvent] | None = None
 
 
 def is_active() -> bool:
-    """Whether a capture is in progress."""
+    """Return whether a capture is in progress."""
     return _events is not None
 
 
@@ -76,16 +68,17 @@ def record(
     message: str,
     outcome: str | None = None,
 ) -> None:
-    """Append one observed outbox transition to the active log.
+    """Append one outbox step to the log of the active capture.
 
-    A no-op unless a :func:`capture` is in progress, so the outbox path can call it
-    unconditionally. See :class:`OutboxEvent` for the fields.
+    Does nothing unless a :func:`capture` is in progress. The outbox path can
+    therefore call it on every step.
     """
     if _events is None:
-        return  # fast, lock-free path when inactive (the common case)
+        return  # Most calls find no capture in progress and return here.
     with _lock:
-        # Re-read under the lock so a nested capture() swap (also taken under the
-        # lock) can never land this append on a list that has already been restored.
+        # Read the log again under the lock, because a nested capture() can swap it
+        # after the check above. The append then never goes to a list that capture()
+        # has already swapped out.
         events = _events
         if events is None:
             return
@@ -96,11 +89,10 @@ def record(
 
 @contextmanager
 def capture() -> Iterator[list[OutboxEvent]]:
-    """Activate the recorder for the duration of the block, yielding the shared log.
+    """Turn the recorder on for the block and yield the shared log.
 
-    Restores the previous recorder on exit, so captures nest and an error inside the
-    block cannot leave the recorder wedged on. The pointer swap is taken under the
-    same lock as the appends.
+    The previous log comes back on exit, so captures can nest. An error in the block
+    cannot leave the recorder on. The swap takes the same lock as the appends.
     """
     global _events
     fresh: list[OutboxEvent] = []

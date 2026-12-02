@@ -1,4 +1,4 @@
-"""Utility classes and methods for DB Adapters, Repositories and Query Constructors"""
+"""Filter trees, column references and lookup registration for providers."""
 
 import copy
 import functools
@@ -24,15 +24,15 @@ def split_lookup_key(key: str) -> tuple[str, str]:
     name `"exact"`.
     """
     parts = key.split("__")
-    # Only single-level field__op lookups are supported.  Nested attribute
-    # queries (e.g. address__city__contains) are unnecessary because:
-    #   - Value objects are flattened into shadow fields (billing_address_street)
-    #   - Child entities live in separate repositories with their own queries
+    # Only single-level lookup keys such as age__gte are supported. Value
+    # objects flatten into shadow fields such as billing_address_street. Child
+    # entities have their own repositories. So no query needs a nested key such
+    # as address__city__contains.
     return parts[0], "exact" if len(parts) == 1 else parts[1]
 
 
 def subclasses(cls: type) -> Iterator[type]:
-    """Iterator utility to loop and clear registered Lookups against a class"""
+    """Yield `cls` and each of its subclasses, recursively."""
     yield cls
     subclass: type
     for subclass in cls.__subclasses__():
@@ -40,7 +40,7 @@ def subclasses(cls: type) -> Iterator[type]:
 
 
 class RegisterLookupMixin:
-    """Helper Mixin to register Lookups to an Adapter"""
+    """Mixin that registers lookup classes on a provider and resolves them by name."""
 
     class_lookups: ClassVar[dict[str, type["LookupPort"]]]
 
@@ -51,18 +51,22 @@ class RegisterLookupMixin:
     @classmethod
     @functools.cache
     def get_lookups(cls) -> dict[str, type["LookupPort"]]:
-        """Fetch all Lookups"""
+        """Return the lookups of this class and its bases.
+
+        A lookup on a subclass overrides a lookup of the same name on a base.
+        """
         class_lookups = [
             parent.__dict__.get("class_lookups", {}) for parent in inspect.getmro(cls)
         ]
         return cls.merge_dicts(class_lookups)
 
     def get_lookup(self, lookup_name: str) -> type["LookupPort"]:
-        """The lookup class registered under `lookup_name`.
+        """Return the lookup class registered under `lookup_name`.
 
-        Raises `NotImplementedError` naming the lookup and the provider when no
-        lookup is registered under `lookup_name`, or when the registered class
-        does not subclass `LookupPort`.
+        Raises:
+            NotImplementedError: No lookup is registered under `lookup_name`, or
+                the registered class does not subclass `LookupPort`. The message
+                names the lookup and the provider.
         """
         from protean.port.dao import LookupPort  # noqa: PLC0415
 
@@ -71,8 +75,8 @@ class RegisterLookupMixin:
             raise NotImplementedError(
                 f"Lookup '{lookup_name}' is not registered on {self._describe()}"
             )
-        # `LookupPort` is not runtime-checkable, so `issubclass` would raise
-        # `TypeError`; the MRO holds it for every class that subclasses it.
+        # `issubclass` raises `TypeError`, because `LookupPort` is not
+        # runtime-checkable. The MRO of every subclass holds `LookupPort`.
         if LookupPort not in getattr(lookup, "__mro__", ()):
             raise NotImplementedError(
                 f"Lookup '{lookup_name}' on {self._describe()} is "
@@ -90,9 +94,10 @@ class RegisterLookupMixin:
     def merge_dicts(
         dicts: list[dict[str, type["LookupPort"]]],
     ) -> dict[str, type["LookupPort"]]:
-        """
-        Merge dicts in reverse to preference the order of the original list. e.g.,
-        merge_dicts([a, b]) will preference the keys in 'a' over those in 'b'.
+        """Merge `dicts` into one dict.
+
+        On a shared key, the earlier dict's value takes precedence.
+        `merge_dicts([a, b])` keeps the value from `a`.
         """
         merged: dict[str, type[LookupPort]] = {}
         for d in reversed(dicts):
@@ -110,7 +115,11 @@ class RegisterLookupMixin:
         lookup: LookupT,
         lookup_name: str | None = None,
     ) -> LookupT:
-        """Register a Lookup to a class"""
+        """Register `lookup` on this class and return it.
+
+        The lookup goes under `lookup_name`, or under the lookup's own
+        `lookup_name` when `lookup_name` is None.
+        """
         name = lookup.lookup_name if lookup_name is None else lookup_name
         if "class_lookups" not in cls.__dict__:
             cls.class_lookups = {}
@@ -126,9 +135,9 @@ class RegisterLookupMixin:
         lookup: type["LookupPort"],
         lookup_name: str | None = None,
     ) -> None:
-        """
-        Remove given lookup from cls lookups. For use in tests only as it's
-        not thread-safe.
+        """Remove `lookup` from this class's lookups.
+
+        Call it only from tests, because it is not thread-safe.
         """
         name = lookup.lookup_name if lookup_name is None else lookup_name
         del cls.class_lookups[name]
@@ -137,20 +146,21 @@ class RegisterLookupMixin:
 class F:
     """Reference to another column of the same row, for use inside ``Q`` lookups.
 
-    ``F`` lets a filter compare two columns of the same row instead of comparing
-    a column against a literal value::
+    A filter compares a column with a literal value or with another column of the
+    same row::
 
-        # column against a literal
         query.filter(retry_count__lt=3)
-
-        # column against another column
         query.filter(retry_count__lt=F("max_retries"))
 
     Only a bare column reference is supported. Arithmetic (``F("a") + 1``),
     function calls (``Lower(F("email"))``), and aggregations are not supported.
 
-    The in-memory and SQLAlchemy adapters support ``F``. The Elasticsearch
-    adapter raises ``NotImplementedError`` for any predicate that uses ``F``.
+    The in-memory and SQLAlchemy adapters support column references. The
+    Elasticsearch adapter raises ``NotImplementedError`` for any predicate with a
+    column reference.
+
+    Args:
+        name: The column to compare with.
     """
 
     __slots__ = ("name",)
@@ -172,16 +182,17 @@ class F:
 
 
 class Node:
-    """
-    A class for storing a tree graph. Primarily used for filter constructs.
+    """Internal node of a filter tree.
 
-    A single internal node in the tree graph. A Node should be viewed as a
-    connection (the root) with the children being either leaf nodes or other
-    Node instances.
+    The node's connector joins its children. Each child is a leaf or another node.
+
+    Args:
+        children: Leaves and child nodes. The node keeps a copy of the list.
+        connector: The connector that joins the children. When none is given, the
+            node uses the class's `default`.
+        negated: Whether the node negates its result.
     """
 
-    # Standard connector type. Clients usually won't use this at all and
-    # subclasses will usually override the value.
     default = "DEFAULT"
 
     def __init__(
@@ -190,13 +201,10 @@ class Node:
         connector: str | None = None,
         negated: bool = False,
     ) -> None:
-        """Construct a new Node. If no connector is given, use the default."""
         self.children: list[Any] = children[:] if children else []
         self.connector = connector or self.default
         self.negated = negated
 
-    # Required because django.db.models.query_utils.Q. Q. __init__() is
-    # problematic, but it is a natural Node subclass in all other respects.
     @classmethod
     def _new_instance(
         cls,
@@ -204,13 +212,11 @@ class Node:
         connector: str | None = None,
         negated: bool = False,
     ) -> "Node":
-        """
-        Create a new instance of this class when new Nodes (or subclasses) are
-        needed in the internal code in this class. Normally, it just shadows
-        __init__(). However, subclasses with an __init__ signature that aren't
-        an extension of Node.__init__ might need to implement this method to
-        allow a Node to create a new instance of them (if they have any extra
-        setting up to do).
+        """Create an instance of `cls` with `Node`'s constructor arguments.
+
+        A subclass such as `Q` has an `__init__` signature that does not extend
+        `Node.__init__`. The tree code calls this method in place of `__init__`.
+        A subclass with extra setup overrides this method.
         """
         obj = Node(children, connector, negated)
         obj.__class__ = cls
@@ -232,21 +238,18 @@ class Node:
         return obj
 
     def __len__(self) -> int:
-        """Return the number of children this node has."""
         return len(self.children)
 
     def __bool__(self) -> bool:
-        """Return whether or not this node has children."""
         return bool(self.children)
 
     def __contains__(self, other: Any) -> bool:
-        """Return True if 'other' is a direct child of this instance."""
         return other in self.children
 
     @override
     def __eq__(self, other: object) -> bool:
-        # Return NotImplemented (not AttributeError) for unrelated objects so
-        # ``==`` falls back to identity and defensive equality checks stay safe.
+        # Returning NotImplemented for an unrelated object lets ``==`` fall back
+        # to identity. Reading `other.connector` would raise AttributeError.
         if not isinstance(other, Node):
             return NotImplemented
         return (
@@ -256,19 +259,17 @@ class Node:
         )
 
     def add(self, data: Any, conn_type: str, squash: bool = True) -> Any:
-        """
-        Combine this tree and the data represented by data using the
-        connector conn_type. The combine is done by squashing the node other
-        away if possible.
+        """Combine `data` into this tree with the connector `conn_type`.
+
+        The tree squashes `data` into itself when it can. With `squash` False, the
+        tree appends `data` as a child with no further logic.
 
         This tree (self) will never be pushed to a child node of the
         combined tree, nor will the connector or negated properties change.
 
-        Return a node which can be used in place of data regardless if the
-        node other got squashed or not.
-
-        If `squash` is False the data is prepared and added as a child to
-        this tree without further logic.
+        Returns:
+            A node the caller uses in place of `data`, whether or not the tree
+            squashed it.
         """
         if data in self.children:
             return data
@@ -276,23 +277,18 @@ class Node:
             self.children.append(data)
             return data
         if self.connector == conn_type:
-            # We can reuse self.children to append or squash the node other.
             if (
                 isinstance(data, Node)
                 and not data.negated
                 and (data.connector == conn_type or len(data) == 1)
             ):
-                # We can squash the other node's children directly into this
-                # node. We are just doing (AB)(CD) == (ABCD) here, with the
-                # addition that if the length of the other node is 1 the
-                # connector doesn't matter. However, for the len(self) == 1
+                # (AB)(CD) equals (ABCD). The connector of a node with one
+                # child does not matter. However, for the len(self) == 1
                 # case we don't want to do the squashing, as it would alter
                 # self.connector.
                 self.children.extend(data.children)
                 return self
             else:
-                # We could use perhaps additional logic here to see if some
-                # children could be used for pushdown here.
                 self.children.append(data)
                 return data
         else:
@@ -307,12 +303,16 @@ class Node:
 
 
 class Q(Node):
-    """
-    Encapsulate filters as objects that can then be combined logically (using
-    `&` and `|`).
+    """Filter condition that combines with other conditions through `&`, `|` and `~`.
+
+    Args:
+        *args: Child conditions.
+        _connector: The connector that joins the children. When none is given,
+            the condition uses `AND`.
+        _negated: Whether the condition negates its result.
+        **kwargs: Field lookups, such as `age__gte=18`.
     """
 
-    # Connection types
     AND = "AND"
     OR = "OR"
     default = AND
@@ -335,10 +335,8 @@ class Q(Node):
         if not isinstance(other, Q):
             raise TypeError(other)
 
-        # If the other Q() is empty, ignore it and just use `self`.
         if not other:
             return copy.deepcopy(self)
-        # Or if this Q is empty, ignore it and just use `other`.
         elif not self:
             return copy.deepcopy(other)
 
@@ -367,7 +365,7 @@ class Q(Node):
         return obj
 
     def deconstruct(self) -> tuple[str, tuple[Any, ...], dict[str, Any]]:
-        """Deconstruct a Q Object"""
+        """Return the import path, args and kwargs that rebuild this condition."""
         path = f"{self.__class__.__module__}.{self.__class__.__name__}"
         args: tuple[Any, ...] = ()
         kwargs: dict[str, Any] = {}

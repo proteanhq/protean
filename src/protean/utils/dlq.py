@@ -1,8 +1,7 @@
-"""DLQ discovery utility.
+"""Find each subscription and its DLQ streams from the domain registry.
 
-Walks the domain registry to enumerate subscriptions and derive their
-associated DLQ stream names. This avoids Redis keyspace scanning and
-keeps the mapping consistent with how the Engine creates subscriptions.
+Discovery reads the registry and needs no Redis keyspace scan. It finds the
+subscriptions the same way the Engine creates them.
 """
 
 from __future__ import annotations
@@ -20,7 +19,7 @@ if TYPE_CHECKING:
 
 @dataclass
 class SubscriptionInfo:
-    """Describes a handler subscription and its DLQ stream(s)."""
+    """One handler subscription and its DLQ streams."""
 
     handler_name: str
     handler_fqn: str
@@ -34,51 +33,41 @@ class SubscriptionInfo:
 
     @property
     def subscription_fqn(self) -> str:
-        """The fqn of the subscription that owns this handler's failed stream.
+        """The fqn of the subscription that owns the failed-positions stream.
 
-        The engine fans every command handler on a stream category into one
-        ``CommandDispatcher`` subscription, so the failed-positions stream is
-        keyed by the dispatcher's fqn, not the handler class. Event handlers,
-        projectors and process managers own their stream directly, so it is
-        their own fqn. Reads use this both to key the stream and to name the
-        subscription in CLI output, so the two never diverge.
+        The engine puts every command handler on a stream category into one
+        ``CommandDispatcher`` subscription, so a command handler gets the fqn of the
+        dispatcher. Event handlers, projectors and process managers own their
+        subscription and get their own fqn. The CLI uses the value both to find the
+        stream and to name the subscription in its output.
         """
         if self.is_command_handler:
             return command_dispatcher_fqn(self.stream_category)
         return self.handler_fqn
 
 
-# Module and name the engine gives the CommandDispatcher it wraps a command
-# stream's handlers in. The dispatcher lives in ``protean.server.engine``; that
-# module imports the two helpers below to build its identity, so the name the
-# subscription writes to and the name the CLI reads from stay one string.
+# The CommandDispatcher holds the handlers of a command stream. The engine builds the
+# name of the dispatcher from this module and the two helpers below. The subscription
+# then writes to the stream name the CLI reads.
 COMMAND_DISPATCHER_MODULE = "protean.server.engine"
 
 
 def command_dispatcher_name(stream_category: str) -> str:
-    """Return the CommandDispatcher's short name for a command stream category."""
+    """Return the short name of the CommandDispatcher for a command stream category."""
     return f"Commands:{stream_category}"
 
 
 def command_dispatcher_fqn(stream_category: str) -> str:
-    """Return the fully qualified name of the CommandDispatcher for a stream.
-
-    The engine fans every command handler on a stream category into one
-    ``CommandDispatcher`` subscription, so that subscription's failed-positions
-    stream is keyed by the dispatcher's ``fqn``, not by any single handler
-    class. ``collect_failed_streams`` uses this so the CLI reads the same stream
-    the subscription writes to.
-    """
+    """Return the fully qualified name of the CommandDispatcher of a stream category."""
     return f"{COMMAND_DISPATCHER_MODULE}.{command_dispatcher_name(stream_category)}"
 
 
 def failed_positions_stream(handler_fqn: str, stream_category: str) -> str:
-    """Return the event-store failed-positions stream name for a subscription.
+    """Return the name of the failed-positions stream of a subscription.
 
-    This is the single source of the name the ``EventStoreSubscription`` writes
-    its ``Failed``/``Exhausted`` records to (see the subscription's
-    ``failed_positions_stream`` attribute). The CLI and the subscription both
-    call this so the name cannot drift between the writer and the reader.
+    The ``EventStoreSubscription`` writes its ``Failed`` and ``Exhausted`` records to
+    this stream. The subscription and the CLI both call this function to get the
+    stream name.
     """
     return f"failed-{handler_fqn}-{stream_category}"
 
@@ -86,15 +75,16 @@ def failed_positions_stream(handler_fqn: str, stream_category: str) -> str:
 def exhausted_records(
     event_store: EventStore, failed_stream: str
 ) -> dict[int, Message]:
-    """Return each position whose latest record in ``failed_stream`` is Exhausted.
+    """Return each position whose latest record in *failed_stream* is ``Exhausted``.
 
-    Reads the whole stream with ``read_all`` and folds last-status-wins per
-    position, so a position later resolved, purged or re-failed is left out.
-    Records without a ``position`` or a header type are skipped. The result maps
-    each exhausted global position to its ``Exhausted`` record; a missing or
-    empty stream gives an empty dict.
+    The function reads the whole stream. The last record for a position sets its
+    status. A position later resolved, purged or failed again is left out. Records
+    without a ``position`` or a header type are skipped. The dict maps each global
+    position to its ``Exhausted`` record. A missing or empty stream gives an empty
+    dict.
     """
-    # Function-local: event_store_subscription imports this module at load time.
+    # ``event_store_subscription`` imports this module at load time, so a module-level
+    # import would be circular.
     from protean.server.subscription.event_store_subscription import (  # noqa: PLC0415
         FailedPositionStatus,
     )
@@ -116,23 +106,20 @@ def exhausted_records(
 
 
 def recovery_checkpoint_stream(subscriber_name: str, stream_category: str) -> str:
-    """Return the event-store recovery-checkpoint stream name for a subscription.
+    """Return the name of the recovery-checkpoint stream of a subscription.
 
-    This is the single source of the name the ``EventStoreSubscription`` writes
-    its recovery checkpoint to (the ``watermark`` and ``unresolved`` snapshot the
-    recovery pass rebuilds from on restart; see the subscription's
-    ``recovery_checkpoint_stream`` attribute). The CLI and the subscription both
-    call this so the name cannot drift between the writer and the reader.
+    The ``EventStoreSubscription`` writes its recovery checkpoint to this stream. The
+    checkpoint is the ``watermark`` and ``unresolved`` snapshot that the recovery
+    pass rebuilds from on restart. The subscription and the CLI both call this
+    function to get the stream name.
     """
     return f"recovery-checkpoint-{subscriber_name}-{stream_category}"
 
 
 def _infer_stream_category(handler_cls: type) -> str | None:
-    """Infer stream category from a handler class.
+    """Return the stream category of a handler class, or None.
 
-    Mirrors ``Engine._infer_stream_category`` resolution order:
-    1. Explicit ``meta_.stream_category``
-    2. Aggregate's ``meta_.stream_category`` via ``part_of``
+    The order matches ``Engine._infer_stream_category``.
     """
     meta = getattr(handler_cls, "meta_", None)
     if meta is None:
@@ -152,15 +139,15 @@ def _infer_stream_category(handler_cls: type) -> str | None:
 
 
 def _is_partitioned_process_manager(domain: Domain, pm_cls: type) -> bool:
-    """Whether the engine gives this process manager one partitioned subscription.
+    """Return whether the engine gives the process manager one partitioned subscription.
 
-    Mirrors ``Engine._is_partitioned_process_manager``: a ``sequential_by``
-    process manager only gets a single ``PartitionedStreamSubscription`` across
-    its categories when the default broker advertises ``STREAM_PARTITIONING``
-    (ADR-0028 decision 8). That subscription reads from the broker, so it writes
-    no failed-positions stream at all, and its one DLQ stream sits on its
-    primary category rather than on each of them. Neither shape fits the
-    per-category pairs discovery returns, so it is left out.
+    The check matches ``Engine._is_partitioned_process_manager``. A ``sequential_by``
+    process manager gets a single ``PartitionedStreamSubscription`` across its
+    categories only when the default broker advertises ``STREAM_PARTITIONING``
+    (ADR-0028 decision 8). That subscription reads from the broker and writes no
+    failed-positions stream. Its one DLQ stream belongs to its primary category only.
+    Discovery returns per-category pairs. Neither shape fits them, so discovery
+    leaves such a process manager out.
     """
     from protean.server.subscription.factory import (  # noqa: PLC0415
         broker_supports_partitioning,
@@ -175,11 +162,11 @@ def _is_partitioned_process_manager(domain: Domain, pm_cls: type) -> bool:
 
 
 def discover_subscriptions(domain: Domain) -> list[SubscriptionInfo]:
-    """Walk the domain registry and return subscription metadata.
+    """Return each subscription of the domain with its stream category and DLQ streams.
 
-    Inspects event handlers, command handlers, projectors, process managers,
-    and subscribers with an external stream to derive their stream categories
-    and DLQ stream names.
+    The function covers event handlers, command handlers, projectors, process
+    managers, and subscribers with an external stream. Each pair of handler and
+    stream appears once.
     """
     server_config = domain.config.get("server", {})
     lanes_config = server_config.get("priority_lanes", {})
@@ -192,7 +179,6 @@ def discover_subscriptions(domain: Domain) -> list[SubscriptionInfo]:
     ]
     candidates += _broker_subscription_infos(domain)
 
-    # Keep the first subscription found for each (handler, stream) pair.
     seen_streams: dict[str, SubscriptionInfo] = {}
     for info in candidates:
         seen_streams.setdefault(f"{info.handler_fqn}:{info.stream_category}", info)
@@ -218,8 +204,7 @@ def _declared_stream_categories(handler_cls: type) -> list[str]:
 
 
 def _single_category_targets(domain: Domain) -> list[_SubscriptionTarget]:
-    """Return the event handlers, then the command handlers, each with the one
-    stream category it subscribes to."""
+    """Return each event handler and command handler with its stream category."""
     targets: list[_SubscriptionTarget] = []
     for element_type, flags in (
         (DomainObjects.EVENT_HANDLER, {}),
@@ -233,8 +218,7 @@ def _single_category_targets(domain: Domain) -> list[_SubscriptionTarget]:
 
 
 def _multi_category_targets(domain: Domain) -> list[_SubscriptionTarget]:
-    """Return the projectors, then the process managers, with one target per
-    stream category each subscribes to."""
+    """Return a target per stream category of each projector and process manager."""
     targets: list[_SubscriptionTarget] = []
     for handler_cls in _registered_classes(domain, DomainObjects.PROJECTOR):
         targets.extend(
@@ -242,9 +226,6 @@ def _multi_category_targets(domain: Domain) -> list[_SubscriptionTarget]:
             for stream_cat in _declared_stream_categories(handler_cls)
         )
 
-    # A partitioned process manager is the exception: the engine gives it a
-    # single broker-backed subscription across its categories, which writes no
-    # failed-positions stream.
     for handler_cls in _registered_classes(domain, DomainObjects.PROCESS_MANAGER):
         if _is_partitioned_process_manager(domain, handler_cls):
             continue
@@ -287,7 +268,7 @@ def _broker_subscription_infos(domain: Domain) -> list[SubscriptionInfo]:
                     handler_fqn=fqn(handler_cls),
                     stream_category=stream,
                     dlq_stream=f"{stream}:dlq",
-                    backfill_dlq_stream=None,  # Broker subscriptions don't use priority lanes
+                    backfill_dlq_stream=None,  # Broker subscriptions have no lanes.
                     is_broker=True,
                 )
             )
@@ -295,31 +276,23 @@ def _broker_subscription_infos(domain: Domain) -> list[SubscriptionInfo]:
 
 
 def collect_dlq_streams(domain: Domain) -> list[str]:
-    """Return a flat list of all DLQ stream names for the domain."""
+    """Return every DLQ stream name of the domain, each once, in discovery order."""
     streams: list[str] = []
     for info in discover_subscriptions(domain):
         streams.append(info.dlq_stream)
         if info.backfill_dlq_stream:
             streams.append(info.backfill_dlq_stream)
-    # Deduplicate while preserving order
     return list(dict.fromkeys(streams))
 
 
 def collect_failed_streams(domain: Domain) -> list[tuple[SubscriptionInfo, str]]:
     """Return each event-store subscription paired with its failed-positions stream.
 
-    Only event-store subscriptions (event handlers, command handlers,
-    projectors, process managers) have a failed-positions stream; broker
-    subscribers do not, so they are excluded. A projector or process manager
-    subscribing to several stream categories yields one pair per category,
-    matching how the engine creates one subscription per (handler, category).
-
-    Command handlers are the exception: the engine fans every command handler on
-    a stream category into a single ``CommandDispatcher`` subscription, so their
-    failed-positions stream is keyed by the dispatcher's name, not the handler
-    class. Those handlers therefore collapse to one pair per stream category,
-    keyed by ``command_dispatcher_fqn`` so the CLI reads the stream the
-    subscription actually wrote to.
+    Broker subscribers have no failed-positions stream and are left out. A projector
+    or process manager on several stream categories gives one pair per category. The
+    engine creates one subscription per handler and category. The
+    command handlers on one stream category share one ``CommandDispatcher``
+    subscription, so they give one pair for that category.
     """
     pairs: list[tuple[SubscriptionInfo, str]] = []
     seen: set[str] = set()

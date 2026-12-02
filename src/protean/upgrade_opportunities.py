@@ -1,39 +1,4 @@
-"""Opportunity detectors for ``protean upgrade-check --opportunities``.
-
-Where :mod:`protean.upgrade` reports what needs attention when you move *up* a
-release, this module reports the other direction: capability the framework has
-shipped that the domain still appears to hand-roll. The issue's phrase for it is
-"paying for capability they already own".
-
-Every detector here is **deterministic**. It reads the domain's source through
-:class:`~protean.ir.analysis.source_provider.SourceProvider` and matches on
-structure: imports, call shapes, class shape, and literal choices. The raw-SQL
-detector is import-gated to ``sqlalchemy``. The middleware detector matches a
-``BaseHTTPMiddleware`` subclass or a ``dispatch`` method, and an
-``add_middleware`` call that names something outside the framework's own set. The
-queue-status detector reads a ``status`` or ``state`` field with two or more
-queue-vocabulary choices. The default-sanitize detector reads ``String(...)`` /
-``Text(...)`` calls that pass no ``sanitize=`` keyword; it is the one detector
-here that reports a behavior change (the 0.18.0 sanitize-default flip) rather
-than a capability the domain hand-rolls, but it works the same way: a
-deterministic source scan gated on the release. Every run gives the same
-verdict. Judgment-heavy advice
-("this orchestration
-is really a process manager") stays out of OSS; that lives in the commercial
-Domain Assessment surface, on the non-deterministic side of the open-core
-boundary.
-
-Each detector declares the release its capability arrived in as a module
-constant. A detector reports an opportunity only when that release is at or below
-the *pinned* version, i.e. the domain already has the capability installed but
-still hand-rolls it. The pinned version defaults to the installed Protean
-(``protean.__version__``); the CLI's ``--pinned-version`` overrides it. Pinning
-below a capability's release suppresses that capability's finding, because you do
-not own it yet.
-
-The entry point is :func:`run_opportunity_checks`; the ``protean upgrade-check``
-CLI command renders the findings the same way it renders the readiness checks.
-"""
+"""Opportunity detectors for ``protean upgrade-check --opportunities``."""
 
 from __future__ import annotations
 
@@ -52,46 +17,38 @@ if TYPE_CHECKING:
 # A parsed module, as yielded by SourceProvider.iter_trees().
 Tree = tuple[str, ast.Module]
 Version = tuple[int, int, int]
-# Detectors take the domain as well as its parsed source: a behavior-change
-# detector has to know what the domain's config already does about the change
-# before it reports a migration site.
+# A detector also takes the domain. A behavior-change detector reads the domain's
+# config before it reports a site, because the config may already handle the
+# change.
 Detector = Callable[[list[Tree], Version, "Domain"], list[UpgradeFinding]]
 
-# ---------------------------------------------------------------------------
-# Release catalog
-# ---------------------------------------------------------------------------
-# The release each shipped capability arrived in, sourced from CHANGELOG.md.
-# Kept as constants so a detector's verdict is reproducible: the version gate
-# reads these, never a live import.
+# Each constant below holds the release a capability shipped in, as CHANGELOG.md
+# records it. The version gate reads these constants and never a live import. So
+# a detector gives the same verdict on every run.
 
-# The query-API primitives that let a domain drop raw SQL: Q(field__isnull=),
-# F() column comparisons, QuerySet.count()/.only()/.all(with_total=False). All
-# landed in 0.16.0. (Query handlers and domain.dispatch() are older, 0.15.0, but
-# the raw-SQL-avoidance primitives are the 0.16.0 set.)
+# The query API that replaces raw SQL: Q(field__isnull=), F() column comparisons,
+# and QuerySet.count(), .only() and .all(with_total=False). Query handlers and
+# domain.dispatch() shipped earlier, in 0.15.0.
 _QUERY_API_RELEASE = "0.16.0"
-# DomainContextMiddleware (domain-context + correlation wiring for FastAPI).
+# DomainContextMiddleware, which sets up the domain context and correlation IDs
+# for FastAPI.
 _MIDDLEWARE_RELEASE = "0.15.0"
-# The outbox processor (retry, backoff, DLQ).
+# The outbox processor, with retry, backoff and a dead-letter queue.
 _OUTBOX_RELEASE = "0.14.0"
-# The release that flipped the String/Text ``sanitize`` default from True to
-# False. Unlike the other constants, this does not mark a capability the domain
-# owns; it marks a behavior change, so the detector below reports the sites that
-# relied on the old default once the domain is on this release or later.
+# The release that set the ``sanitize`` default of String and Text to False.
+# Unlike the constants above, it marks a behavior change. The detector reports
+# the sites that relied on the old default, once the pinned version reaches this
+# release.
 _SANITIZE_DEFAULT_RELEASE = "0.18.0"
-
-
-# ---------------------------------------------------------------------------
-# Version parsing and the pinned-version gate
-# ---------------------------------------------------------------------------
 
 
 def parse_version(version: str) -> Version:
     """Parse a ``MAJOR.MINOR.PATCH`` string to a tuple of ints for comparison.
 
-    Only the leading digits of each of the first three dot-separated components
-    are read, so a version with a PEP 440 suffix (``0.16.0rc1``, ``0.17.0.dev1``)
-    compares by its numeric core and a missing component reads as ``0``. Comparing
-    the numeric core keeps this deterministic without pulling in ``packaging``.
+    The parser reads only the leading digits of each of the first three
+    dot-separated parts. A version with a PEP 440 suffix (``0.16.0rc1``,
+    ``0.17.0.dev1``) then compares by its numeric core. A missing part reads as
+    ``0``.
     """
     numbers: list[int] = []
     for part in version.strip().split(".")[:3]:
@@ -108,23 +65,19 @@ def parse_version(version: str) -> Version:
 
 
 def _owned(release: str, pinned: Version) -> bool:
-    """Is the capability that shipped in *release* installed at *pinned*?"""
     return parse_version(release) <= pinned
 
 
-# ---------------------------------------------------------------------------
-# Detector 1: raw sqlalchemy.text() SQL sites
-# ---------------------------------------------------------------------------
-
-
 def _sqlalchemy_text_names(tree: ast.Module) -> tuple[set[str], set[str]]:
-    """Names in a module that reach ``sqlalchemy.text``.
+    """Return the names in *tree* that reach ``sqlalchemy.text``.
 
-    Returns ``(direct, module_aliases)``: ``direct`` are bare names bound to
-    ``sqlalchemy.text`` (``from sqlalchemy import text [as t]``); ``module_aliases``
-    are names bound to the ``sqlalchemy`` module itself (``import sqlalchemy [as
-    sa]``), so ``sa.text(...)`` can be matched as an attribute call. Import-gating
-    is what keeps this from flagging every unrelated ``text(`` call.
+    Only these imports count, so the detector does not flag an unrelated
+    ``text(...)`` call.
+
+    Returns:
+        The bare names bound to ``sqlalchemy.text``, and the names bound to the
+        ``sqlalchemy`` module. A module name reaches ``text`` as an attribute
+        call, such as ``sa.text(...)``.
     """
     direct: set[str] = set()
     module_aliases: set[str] = set()
@@ -137,7 +90,6 @@ def _sqlalchemy_text_names(tree: ast.Module) -> tuple[set[str], set[str]]:
 
 
 def _sqlalchemy_module_aliases(node: ast.Import) -> list[str]:
-    """Names an ``import`` binds to the ``sqlalchemy`` module."""
     return [
         alias.asname or alias.name.split(".")[0]
         for alias in node.names
@@ -146,21 +98,18 @@ def _sqlalchemy_module_aliases(node: ast.Import) -> list[str]:
 
 
 def _sqlalchemy_text_imports(node: ast.ImportFrom) -> list[str]:
-    """Names a ``from sqlalchemy... import`` binds to ``text``."""
     if not node.module or node.module.split(".")[0] != "sqlalchemy":
         return []
     return [alias.asname or "text" for alias in node.names if alias.name == "text"]
 
 
 def _leftmost_name(node: ast.expr) -> str | None:
-    """The leftmost plain name of an attribute chain (``a.b.c`` gives ``"a"``)."""
     while isinstance(node, ast.Attribute):
         node = node.value
     return node.id if isinstance(node, ast.Name) else None
 
 
 def _is_text_call(node: ast.Call, direct: set[str], module_aliases: set[str]) -> bool:
-    """Is *node* a call to the sqlalchemy ``text`` bound in this module?"""
     func = node.func
     if isinstance(func, ast.Name):
         return func.id in direct
@@ -172,7 +121,6 @@ def _is_text_call(node: ast.Call, direct: set[str], module_aliases: set[str]) ->
 
 
 def _raw_sql_sites(trees: list[Tree]) -> list[str]:
-    """``module:line`` for every sqlalchemy ``text(...)`` call across the domain."""
     sites: list[str] = []
     for module_name, tree in trees:
         direct, module_aliases = _sqlalchemy_text_names(tree)
@@ -217,17 +165,11 @@ def _detect_raw_sql(
     ]
 
 
-# ---------------------------------------------------------------------------
-# Detector 2: a custom ASGI middleware beside DomainContextMiddleware
-# ---------------------------------------------------------------------------
-
-# Middlewares the framework or its ASGI stack already ships. Registering one of
-# these is not hand-rolled capability, so an `add_middleware(...)` of any of them
-# is not an opportunity. `DomainContextMiddleware` is Protean's own; the rest are
-# the standard Starlette/FastAPI/uvicorn middlewares, which cover CORS, gzip,
-# host allow-listing, sessions, and the like, none of which
-# `DomainContextMiddleware` replaces. Without this allow-list the detector fires
-# on a correct `app.add_middleware(CORSMiddleware)`.
+# Middlewares that Protean, Starlette, FastAPI or uvicorn ships. A user who
+# registers one of them hand-rolls nothing. `DomainContextMiddleware` is
+# Protean's own. The others handle CORS, gzip, host allow-listing, sessions and
+# similar jobs. `DomainContextMiddleware` replaces none of them. Without this list
+# the detector would flag a correct `app.add_middleware(CORSMiddleware)`.
 _FRAMEWORK_MIDDLEWARES = frozenset(
     {
         "DomainContextMiddleware",
@@ -244,24 +186,21 @@ _FRAMEWORK_MIDDLEWARES = frozenset(
     }
 )
 
-# Import roots that alias resolution trusts. A standard middleware only comes
-# from one of these, so restricting alias mapping to them keeps a user's own
-# class named like a standard one (imported from their package) flaggable.
+# The top-level packages that ship a standard middleware.
 _MIDDLEWARE_MODULE_ROOTS = frozenset({"starlette", "fastapi", "uvicorn", "protean"})
 
-# Field factories are only Protean's; a ``String`` imported from anywhere else
-# (SQLAlchemy has one) is a different symbol and not a field declaration.
+# Only Protean's field factories count. A ``String`` imported from another
+# package, such as SQLAlchemy, is not a field declaration.
 _FIELD_MODULE_ROOT = "protean"
 _FIELD_MODULE = "protean.fields"
 
 
 def _symbol_name(node: ast.expr) -> str | None:
-    """The final symbol an attribute chain names, if there is one.
+    """Return the final symbol an attribute chain names, or ``None`` otherwise.
 
-    ``CORSMiddleware`` and ``starlette.middleware.cors.CORSMiddleware`` both give
-    ``"CORSMiddleware"``, so a class matches by name whether it was imported
-    directly or reached through its module. ``f()`` gives ``None``, since there
-    is no name to reason about.
+    The function returns ``"CORSMiddleware"`` for both ``CORSMiddleware`` and
+    ``starlette.middleware.cors.CORSMiddleware``. So a class matches by name
+    whether the source imports it directly or reaches it through its module.
     """
     if isinstance(node, ast.Name):
         return node.id
@@ -271,8 +210,7 @@ def _symbol_name(node: ast.expr) -> str | None:
 
 
 def _is_custom_middleware_class(node: ast.ClassDef) -> bool:
-    """A user-defined ASGI middleware: a ``BaseHTTPMiddleware`` subclass, or a
-    class defining ``async def dispatch(self, request, call_next)``."""
+    """Return whether *node* is a user-defined ASGI middleware."""
     for base in node.bases:
         if _symbol_name(base) == "BaseHTTPMiddleware":
             return True
@@ -287,14 +225,13 @@ def _is_custom_middleware_class(node: ast.ClassDef) -> bool:
 
 
 def _import_aliases(tree: ast.Module) -> dict[str, str]:
-    """Map an ``import ... as`` alias to the symbol it renames, framework only.
+    """Map each framework ``import ... as`` alias to the symbol it renames.
 
     ``from starlette.middleware.cors import CORSMiddleware as CORS`` maps ``CORS``
-    to ``CORSMiddleware``, so an ``add_middleware(CORS)`` is recognised as the
-    standard middleware it aliases and stays silent. Only imports from the
-    framework module roots are mapped, so a user's own class named like a
-    standard middleware (``from myapp.mw import CORSMiddleware as CORS``) is still
-    flagged.
+    to ``CORSMiddleware``. So the detector recognises ``add_middleware(CORS)`` as
+    a standard middleware and reports nothing. Only imports from
+    ``_MIDDLEWARE_MODULE_ROOTS`` count. So the detector still flags a user's own
+    class with a standard name (``from myapp.mw import CORSMiddleware as CORS``).
     """
     aliases: dict[str, str] = {}
     for node in ast.walk(tree):
@@ -309,12 +246,6 @@ def _import_aliases(tree: ast.Module) -> dict[str, str]:
 
 
 def _custom_middleware_sites(trees: list[Tree]) -> list[str]:
-    """``module:line`` for each custom middleware definition or registration.
-
-    Registrations name the middleware they add; the framework's own middlewares
-    (``DomainContextMiddleware`` and the standard Starlette/FastAPI ones in
-    :data:`_FRAMEWORK_MIDDLEWARES`) are not opportunities and are skipped.
-    """
     sites: list[str] = []
     for module_name, tree in trees:
         aliases = _import_aliases(tree)
@@ -330,7 +261,7 @@ def _custom_middleware_sites(trees: list[Tree]) -> list[str]:
 def _is_custom_middleware_site(
     node: ast.ClassDef | ast.Call, aliases: dict[str, str]
 ) -> bool:
-    """Whether *node* defines a custom middleware or registers a non-framework one."""
+    """Return whether *node* defines or registers a non-framework middleware."""
     if isinstance(node, ast.ClassDef):
         return _is_custom_middleware_class(node)
     if (
@@ -374,13 +305,9 @@ def _detect_custom_middleware(
     ]
 
 
-# ---------------------------------------------------------------------------
-# Detector 3: a queue-like status table with no outbox
-# ---------------------------------------------------------------------------
-
-# A status field whose choices span this vocabulary is a hand-rolled work queue.
-# Kept tight (a match needs at least two of these) so a plain `status` field with
-# domain choices like {active, inactive} does not fire.
+# A status field with two or more of these choices is a hand-rolled work queue.
+# The set holds only queue states, so a plain `status` field with domain choices
+# such as {active, inactive} does not match.
 _QUEUE_CHOICE_VOCAB = frozenset(
     {
         "pending",
@@ -409,11 +336,10 @@ _QUEUE_CHOICE_VOCAB = frozenset(
 
 
 def _string_choices(call: ast.Call) -> set[str]:
-    """The lowercased string choices literally passed to a field, if any.
+    """Return the lowercased string choices passed literally to a field.
 
-    Reads a ``choices=[...]`` / ``choices=(...)`` keyword whose members are string
-    constants. An enum reference (``choices=Status``) has no readable members, so
-    it yields nothing and the detector stays silent on it.
+    An enum reference (``choices=Status``) has no readable members, so it gives an
+    empty set.
     """
     for keyword in call.keywords:
         if keyword.arg != "choices":
@@ -438,7 +364,6 @@ def _assignment_targets(node: ast.Assign | ast.AnnAssign) -> list[str]:
 
 
 def _queue_status_sites(trees: list[Tree]) -> list[str]:
-    """``module:line`` for each queue-like status field declaration."""
     sites: list[str] = []
     for module_name, tree in trees:
         for node in ast.walk(tree):
@@ -484,41 +409,35 @@ def _detect_queue_status(
     ]
 
 
-# ---------------------------------------------------------------------------
-# Detector 4: String/Text fields that relied on the old sanitize-by-default
-# ---------------------------------------------------------------------------
-
-# The field factories the flip touches.
+# The field factories whose ``sanitize`` default changed.
 _FIELD_FACTORIES = frozenset({"String", "Text"})
 
-# Container factories whose arguments are content specs, not field declarations.
-# ``List(String(max_length=50))`` types the list's items: the container only
-# reads the inner spec's type and choices and never attaches its sanitization
-# validator, so the inner ``String`` was not sanitized before the flip either
-# and is not a migration site.
+# Arguments to these container factories are content specs.
+# ``List(String(max_length=50))`` types the list's items. The container reads only
+# the inner spec's type and choices, and never attaches its sanitization
+# validator. So the inner ``String`` was not sanitized before the default changed
+# either. It is not a migration site.
 _CONTENT_SPEC_FACTORIES = frozenset({"List", "Dict"})
 
 # Every symbol whose Protean binding the scan resolves.
 _TRACKED_SYMBOLS = _FIELD_FACTORIES | _CONTENT_SPEC_FACTORIES
 
-# The positional slot ``sanitize`` occupies in each factory's signature. It is
-# positional-or-keyword in both, so ``Text(True)`` and ``String(255, None, True)``
-# are explicit opt-ins that a keyword-only scan would miss.
+# The position of ``sanitize`` in each factory's signature. ``Text(True)`` and
+# ``String(255, None, True)`` are explicit opt-ins that a keyword-only scan would
+# miss.
 _SANITIZE_POSITION = {"String": 2, "Text": 0}
 
 
 def _domain_sanitize_default(domain: Domain) -> bool:
-    """The domain's ``[field_defaults] sanitize`` default.
+    """Return the domain's ``[field_defaults] sanitize`` default.
 
-    Reads through the same coercion the field layer uses, so a string spelling
-    from env-var interpolation (``"${SANITIZE|true}"`` resolving to ``"true"``)
-    is read the same way in both places. A domain with no such key uses the
-    framework default, ``False``.
+    The value goes through the field layer's coercion. So an interpolated string
+    such as ``"${SANITIZE|true}"`` reads the same here as in the field layer. A
+    missing key gives the framework default, ``False``.
 
     Only a missing key falls back. A malformed section raises, and
-    ``run_opportunity_checks`` turns that into a ``CHECK_FAILED`` finding, which
-    says the report may be incomplete. That is the honest answer: the detector
-    cannot tell whether these sites need migrating without knowing the default.
+    ``run_opportunity_checks`` reports the error as a ``CHECK_FAILED`` finding.
+    The detector cannot tell which sites need a migration without the default.
     """
     try:
         raw = domain.config["field_defaults"]["sanitize"]
@@ -528,12 +447,14 @@ def _domain_sanitize_default(domain: Domain) -> bool:
 
 
 def _module_is_fields(path: str) -> bool:
-    """Whether a dotted module path is Protean's field module or below it."""
     return path == _FIELD_MODULE or path.startswith(_FIELD_MODULE + ".")
 
 
 def _dotted_prefix(node: ast.Attribute) -> tuple[str, list[str]] | None:
-    """The root name and intermediate attributes of ``a.b.c.Sym``: ``("a", ["b", "c"])``."""
+    """Return the root name and middle attributes of an attribute chain.
+
+    ``a.b.c.Sym`` gives ``("a", ["b", "c"])``.
+    """
     parts: list[str] = []
     current: ast.expr = node.value
     while isinstance(current, ast.Attribute):
@@ -550,18 +471,18 @@ def _apply_import(
     factories: dict[str, str],
     modules: dict[str, str],
 ) -> None:
-    """Fold one import statement into a scope's binding maps.
+    """Apply one import statement to a scope's binding maps.
 
-    Matching on the trailing symbol alone gets this wrong both ways:
-    ``from protean.fields import String as StringField`` is a field declaration
-    that the trailing name misses, and ``from sqlalchemy import String`` is not
-    one but the trailing name matches it. Both matter here, because this detector
-    is the migration safety net for a silent behavior change.
+    A match on the trailing symbol alone fails both ways.
+    ``from protean.fields import String as StringField`` declares a field, and the
+    trailing name misses it. ``from sqlalchemy import String`` declares no field,
+    and the trailing name matches it. Both cases matter, because this detector is
+    the migration check for a silent behavior change.
 
-    A binding replaces whatever the name held before, so a later import shadows
-    an earlier one the way Python does. Module paths are recorded in full rather
-    than by root package, so ``import protean`` reaches ``protean.fields.String``
-    but not ``protean.other.String``.
+    A binding replaces what the name held before, so a later import shadows an
+    earlier one, as in Python. The maps record full module paths, so
+    ``import protean`` reaches ``protean.fields.String`` but not
+    ``protean.other.String``.
     """
     if isinstance(node, ast.ImportFrom):
         _apply_import_from(node, factories, modules)
@@ -572,7 +493,6 @@ def _apply_import(
 def _apply_import_from(
     node: ast.ImportFrom, factories: dict[str, str], modules: dict[str, str]
 ) -> None:
-    """Fold a ``from ... import`` into the binding maps."""
     module = node.module or ""
     for alias in node.names:
         if alias.name == "*":
@@ -584,8 +504,8 @@ def _apply_import_from(
         if _module_is_fields(module) and alias.name in _TRACKED_SYMBOLS:
             factories[local] = alias.name
             continue
-        # ``from protean import fields`` names a submodule, reached by
-        # attribute access at the call site.
+        # ``from protean import fields`` names a submodule, which the call site
+        # reaches by attribute access.
         path = f"{module}.{alias.name}" if module else alias.name
         if _module_is_fields(path):
             modules[local] = path
@@ -594,18 +514,17 @@ def _apply_import_from(
 def _apply_star_import(
     module: str, factories: dict[str, str], modules: dict[str, str]
 ) -> None:
-    """Fold a ``from <module> import *`` into the binding maps."""
-    # ``from protean.fields import *`` binds every name the module
-    # exports, so assume the tracked ones under their own spelling.
-    # Leaving them unbound would drop the whole module from the
-    # migration checklist without saying so.
+    # ``from protean.fields import *`` binds every name the module exports, so the
+    # scan assumes the tracked names under their own spelling. Leaving them
+    # unbound would drop the whole module from the migration checklist without a
+    # warning.
     if _module_is_fields(module):
         factories.update({name: name for name in _TRACKED_SYMBOLS})
         return
-    # A star import from anywhere else may or may not export these
-    # names, and the scan cannot tell. Drop the tracked bindings
-    # rather than keep one that may have been overwritten, the same
-    # way an unreadable argument skips a site.
+    # A star import from another module may or may not export these names, and
+    # the scan cannot tell. A kept binding may have been overwritten. So the scan
+    # drops the tracked bindings, the same way it skips a site with an unreadable
+    # argument.
     for name in _TRACKED_SYMBOLS:
         factories.pop(name, None)
         modules.pop(name, None)
@@ -614,7 +533,6 @@ def _apply_star_import(
 def _apply_plain_import(
     node: ast.Import, factories: dict[str, str], modules: dict[str, str]
 ) -> None:
-    """Fold an ``import ...`` into the binding maps."""
     for alias in node.names:
         # ``import a.b.c`` binds ``a``; ``import a.b.c as x`` binds ``x`` to the
         # full path.
@@ -629,23 +547,20 @@ def _apply_plain_import(
 
 
 class _Scope(NamedTuple):
-    """One nested lexical scope: its body, and the names it binds on entry."""
+    """A nested lexical scope and the names it binds on entry."""
 
     body: list[ast.stmt]
     bound: frozenset[str]
 
 
 def _split_scopes(stmt: ast.stmt) -> tuple[list[ast.AST], list[_Scope], set[str]]:
-    """The nodes in one statement, its nested scopes, and the names it rebinds.
+    """Split one statement into its own nodes, its nested scopes and the names it binds.
 
-    Returns the nodes that execute in the current scope, the scopes nested
-    inside it, and the names this statement binds. A nested scope gets its own
-    binding maps, so an import inside a helper cannot reach back out and shadow
-    a name the module bound at the top.
-
-    Functions, classes, lambdas and comprehensions all open a scope. The parts
-    that evaluate in the enclosing scope stay in the current scope: decorators,
-    base classes, argument defaults, and the iterables a comprehension walks.
+    A nested scope gets its own binding maps, so an import inside a helper cannot
+    shadow a name the module bound at the top. Functions, classes, lambdas and
+    comprehensions each open a scope. Python runs decorators, base classes,
+    argument defaults and the iterables a comprehension walks in the enclosing
+    scope. So they stay with the statement's own nodes.
     """
     own: list[ast.AST] = []
     nested: list[_Scope] = []
@@ -676,12 +591,11 @@ def _split_scopes(stmt: ast.stmt) -> tuple[list[ast.AST], list[_Scope], set[str]
 def _definition_scope(
     node: ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef, stack: list[ast.AST]
 ) -> _Scope:
-    """The scope a function or class body opens.
+    """Return the scope a function or class body opens.
 
-    Pushes the parts that run in the enclosing scope onto *stack*.
+    The decorators, base classes and default arguments run in the enclosing scope,
+    so the function pushes them onto *stack*.
     """
-    # The decorators, base classes and default arguments run in the
-    # enclosing scope; only the body opens a new one.
     stack.extend(node.decorator_list)
     if isinstance(node, ast.ClassDef):
         stack.extend(node.bases)
@@ -692,7 +606,10 @@ def _definition_scope(
 
 
 def _lambda_scope(node: ast.Lambda, stack: list[ast.AST]) -> _Scope:
-    """The scope a lambda body opens; pushes its argument nodes onto *stack*."""
+    """Return the scope a lambda body opens.
+
+    The function pushes the lambda's argument nodes onto *stack*.
+    """
     # ``lambda String: String()`` shadows the name for its body, and the
     # scan cannot know what the caller passes.
     stack.extend(ast.iter_child_nodes(node.args))
@@ -703,7 +620,10 @@ def _comprehension_scope(
     node: ast.ListComp | ast.SetComp | ast.GeneratorExp | ast.DictComp,
     stack: list[ast.AST],
 ) -> _Scope:
-    """The scope a comprehension opens; pushes its iterables onto *stack*."""
+    """Return the scope a comprehension opens.
+
+    The function pushes the comprehension's iterables onto *stack*.
+    """
     targets: set[str] = set()
     body: list[ast.stmt] = []
     for generator in node.generators:
@@ -726,7 +646,6 @@ def _as_statement(expr: ast.expr) -> ast.stmt:
 
 
 def _stored_names(target: ast.expr) -> set[str]:
-    """Every name a comprehension or assignment target binds."""
     return {
         node.id
         for node in ast.walk(target)
@@ -735,7 +654,6 @@ def _stored_names(target: ast.expr) -> set[str]:
 
 
 def _parameter_names(args: ast.arguments) -> frozenset[str]:
-    """Every name a function signature binds in its own scope."""
     names = {arg.arg for arg in [*args.posonlyargs, *args.args, *args.kwonlyargs]}
     for extra in (args.vararg, args.kwarg):
         if extra is not None:
@@ -746,7 +664,7 @@ def _parameter_names(args: ast.arguments) -> frozenset[str]:
 def _resolved_symbol(
     func: ast.expr, factories: dict[str, str], modules: dict[str, str]
 ) -> str | None:
-    """The Protean symbol a call names, or ``None`` if it names something else."""
+    """Return the Protean symbol a call names, or ``None`` for any other symbol."""
     if isinstance(func, ast.Name):
         return factories.get(func.id)
     if isinstance(func, ast.Attribute) and func.attr in _TRACKED_SYMBOLS:
@@ -766,11 +684,11 @@ def _resolved_symbol(
 def _content_spec_calls(
     nodes: list[ast.AST], factories: dict[str, str], modules: dict[str, str]
 ) -> set[int]:
-    """``id()`` of every call passed as a content spec to a container factory.
+    """Return the ``id()`` of each call passed as a content spec to a container.
 
-    The container is resolved the same way the field factories are, so
-    ``from protean.fields import List as StringList`` is still recognised as a
-    container and its inner spec is still skipped.
+    The container resolves the same way the field factories do. So
+    ``from protean.fields import List as StringList`` still counts as a container.
+    The scan skips its inner spec.
     """
     nested: set[int] = set()
     for node in nodes:
@@ -781,9 +699,9 @@ def _content_spec_calls(
             not in _CONTENT_SPEC_FACTORIES
         ):
             continue
-        # Containers nest: ``List(List(String(max_length=50)))`` is a supported
-        # shape, and the innermost spec is no more sanitized than the outer one,
-        # so shield the whole chain rather than only the immediate argument.
+        # ``List(List(String(max_length=50)))`` is a supported shape, and its
+        # innermost spec is no more sanitized than the outer one. So the scan
+        # marks every call in the chain, and not only the immediate argument.
         pending = [*node.args, *(kw.value for kw in node.keywords)]
         while pending:
             arg = pending.pop()
@@ -799,24 +717,19 @@ def _content_spec_calls(
 
 
 def _is_explicit_value(node: ast.expr) -> bool:
-    """Whether an argument expression declares something other than ``None``.
+    """Return whether an argument expression declares something other than ``None``.
 
-    ``sanitize=None`` and ``choices=None`` mean exactly what leaving the argument
-    out means: ``FieldSpec`` reads both as unset. So neither counts as a
-    declaration. Anything the scan cannot read (a name, a call, an attribute) is
-    treated as a declaration, so an unreadable expression skips the site rather
-    than reporting a field that may well have declared itself.
+    ``FieldSpec`` reads ``sanitize=None`` and ``choices=None`` as unset, the same
+    as a missing argument, so neither counts as a declaration. The scan counts any
+    expression it cannot read (a name, a call, an attribute) as a declaration. So
+    an unreadable expression skips the site, and the report leaves out a field
+    that may have declared itself.
     """
     return not (isinstance(node, ast.Constant) and node.value is None)
 
 
 def _declares_sanitize(node: ast.Call, factory: str) -> bool:
-    """Whether a call declares ``sanitize``, by keyword or position.
-
-    ``sanitize`` is positional-or-keyword in both factories, so ``Text(True)``
-    and ``String(255, None, True)`` are explicit opt-ins that a keyword-only
-    scan would report as relying on the old default.
-    """
+    """Return whether *node* declares ``sanitize``, by keyword or by position."""
     for keyword in node.keywords:
         if keyword.arg == "sanitize":
             return _is_explicit_value(keyword.value)
@@ -827,7 +740,7 @@ def _declares_sanitize(node: ast.Call, factory: str) -> bool:
 
 
 def _declares_choices(node: ast.Call) -> bool:
-    """Whether a call declares a real ``choices`` constraint."""
+    """Return whether *node* declares a ``choices`` value other than ``None``."""
     return any(
         keyword.arg == "choices" and _is_explicit_value(keyword.value)
         for keyword in node.keywords
@@ -835,15 +748,15 @@ def _declares_choices(node: ast.Call) -> bool:
 
 
 def _relies_on_the_old_default(node: ast.Call, factory: str, nested: set[int]) -> bool:
-    """Whether one resolved ``String``/``Text`` call left ``sanitize`` unset."""
+    """Return whether a resolved field call leaves ``sanitize`` unset."""
     if id(node) in nested:
         return False
     if _declares_sanitize(node, factory) or _declares_choices(node):
         return False
-    # A ``**kwargs`` splat (``String(**opts)``) shows up as a keyword with
-    # ``arg is None``; a ``*args`` splat shows up as ``ast.Starred``. Neither is
-    # readable by a static scan, so ``sanitize`` or ``choices`` could be hidden
-    # inside. Skip rather than report a false positive.
+    # In the AST, a ``**kwargs`` splat (``String(**opts)``) is a keyword with
+    # ``arg is None``, and a ``*args`` splat is an ``ast.Starred``. A static scan
+    # cannot read either, and either can hold ``sanitize`` or ``choices``. So the
+    # scan skips the call, to avoid a false positive.
     if any(keyword.arg is None for keyword in node.keywords):
         return False
     return not any(isinstance(arg, ast.Starred) for arg in node.args)
@@ -856,12 +769,12 @@ def _scan_scope(
     modules: dict[str, str],
     sites: list[str],
 ) -> None:
-    """Append ``module:line`` to ``sites`` for each reliant call in ``body``.
+    """Append ``module:line`` to *sites* for each reliant call in *body*.
 
-    Nested functions and classes are scanned too. A name resolves to what it
-    held at that point in the source, so an import counts from where it
-    appears. A nested scope sees the enclosing bindings, and a binding made
-    inside it does not leak out. ``factories`` and ``modules`` are not changed.
+    The scan covers nested functions and classes too. A name resolves to what it
+    held at that point in the source. So an import counts from where it appears.
+    A nested scope sees the enclosing bindings, and a binding made inside it stays
+    inside. The function does not change *factories* or *modules*.
     """
     factories = dict(factories)
     modules = dict(modules)
@@ -871,12 +784,12 @@ def _scan_scope(
 
         _scan_own_nodes(module_name, own, factories, modules, sites)
 
-        # Two shapes are read positionally, where Python differs: a name bound
-        # anywhere in a function is local to the whole function (a call above
-        # a function-local import raises ``UnboundLocalError``), and a class
-        # body's bindings are not visible to scopes nested in it. Matching
-        # Python would need a full symbol table, and both shapes only occur in
-        # broken or pathological code.
+        # For two shapes, the scan follows source order and Python does not. A
+        # name bound anywhere in a function is local to the whole
+        # function, so a call above a function-local import raises
+        # ``UnboundLocalError``. A class body's bindings are not visible to scopes
+        # nested in it. Matching Python would need a full symbol table, and both
+        # shapes occur only in broken or unusual code.
         for scope in nested_scopes:
             # A parameter named after a tracked symbol shadows it inside the
             # function, and the scan cannot know what the caller passes.
@@ -888,10 +801,11 @@ def _scan_scope(
                 sites,
             )
 
-        # A name rebound by anything other than an import (``String =
-        # make_factory()``, a ``for`` target, a ``with ... as``) is no longer the
-        # factory it was imported as. Applied after this statement's own calls,
-        # because the right-hand side is evaluated first.
+        # When anything other than an import rebinds a name (``String =
+        # make_factory()``, a ``for`` target, a ``with ... as``), the name no
+        # longer holds the imported factory. The scan drops it after this
+        # statement's own calls, because Python evaluates the right-hand side
+        # first.
         for name in bound:
             factories.pop(name, None)
             modules.pop(name, None)
@@ -904,17 +818,14 @@ def _scan_own_nodes(
     modules: dict[str, str],
     sites: list[str],
 ) -> None:
-    """Scan one statement's own nodes, in source order.
+    """Append ``module:line`` to *sites* for each reliant call in *own*.
 
-    Appends ``module:line`` to ``sites`` for each reliant call, and applies each
-    import to ``factories`` and ``modules`` in place.
+    Each import in *own* changes *factories* and *modules* in place.
     """
-    # Imports and calls are interleaved by source position, not batched.
-    # An import anywhere in this statement takes effect from where it
-    # appears, so a guarded import (``try: from protean.fields import
-    # String``) binds the name for what follows, while a call that sits
-    # above a later import still resolves against the binding it actually
-    # had.
+    # The scan takes imports and calls in source order, so an import takes effect
+    # from where it appears. A guarded import (``try: from protean.fields import
+    # String``) binds the name for the code after it. A call above a later import
+    # resolves against the binding it had at that point.
     interesting = [
         node for node in own if isinstance(node, (ast.Import, ast.ImportFrom, ast.Call))
     ]
@@ -932,16 +843,13 @@ def _scan_own_nodes(
 
 
 def _sanitize_reliant_sites(trees: list[Tree]) -> list[str]:
-    """``module:line`` for each ``String(...)`` / ``Text(...)`` that left
-    ``sanitize`` unset and so relied on the pre-flip default.
+    """Return the ``module:line`` of each field that relied on the old sanitize default.
 
-    A ``choices=`` field is skipped: a choices field was never sanitized (the
-    value must match a declared choice exactly), so it never relied on the old
-    default. A field that declares ``sanitize`` either way, by keyword or
-    positionally, declared its intent explicitly and is unaffected by the flip,
-    so it is skipped too. Source parsing is required here: after the flip a live
-    domain cannot tell an unset field from an explicit ``sanitize=False``; only
-    the source distinguishes them.
+    The scan skips a ``choices=`` field, because the framework never sanitized
+    one: its value must match a declared choice exactly. It also skips a field
+    that declares ``sanitize`` by keyword or by position. The new default does
+    not apply to that field. A live domain on the new default cannot tell an
+    unset field from an explicit ``sanitize=False``. So the scan reads the source.
     """
     sites: list[str] = []
     for module_name, tree in trees:
@@ -954,9 +862,8 @@ def _detect_default_sanitize(
 ) -> list[UpgradeFinding]:
     if not _owned(_SANITIZE_DEFAULT_RELEASE, pinned):
         return []
-    # With ``[field_defaults] sanitize = true`` the domain has already opted
-    # every unset field back into the old behavior, so nothing changed for them
-    # and there is no migration to do.
+    # With ``[field_defaults] sanitize = true``, every unset field keeps the old
+    # behavior, so the domain needs no migration.
     if _domain_sanitize_default(domain):
         return []
     sites = _sanitize_reliant_sites(trees)
@@ -972,8 +879,8 @@ def _detect_default_sanitize(
                 "default from True to False: a field declared without an explicit "
                 "`sanitize=` kwarg no longer runs `bleach.clean()`, so the stored "
                 "value is now the raw input. Fields that relied on the old default "
-                # Listed in full, not summarised: this is the migration checklist,
-                # and a site left off it is a site nobody reviews.
+                # The detail lists every site, because it is the migration
+                # checklist, and a site left off it gets no review.
                 f"are at: {', '.join(sorted(sites))}."
             ),
             remediation=(
@@ -987,10 +894,6 @@ def _detect_default_sanitize(
     ]
 
 
-# ---------------------------------------------------------------------------
-# Orchestration
-# ---------------------------------------------------------------------------
-
 _DETECTORS: tuple[Detector, ...] = (
     _detect_raw_sql,
     _detect_custom_middleware,
@@ -1002,16 +905,17 @@ _DETECTORS: tuple[Detector, ...] = (
 def run_opportunity_checks(domain: Domain, pinned_version: str) -> list[UpgradeFinding]:
     """Run every opportunity detector against a domain's source.
 
-    Reads the domain's source once through a shared
-    :class:`~protean.ir.analysis.source_provider.SourceProvider` and hands the
-    parsed trees to each detector. Detectors are isolated the same way the
-    readiness checks are: if one raises, the others still run and the failure
-    surfaces as a ``CHECK_FAILED`` finding, so the report is never silently
-    incomplete.
+    An opportunity is a place where the domain's source builds its own version
+    of a capability that the framework ships. Each detector matches on the
+    structure of the source: imports, call shapes, class shapes and literal
+    choices. A detector reports an opportunity only when the release of its
+    capability is at or below *pinned_version*. The default-sanitize detector is
+    the exception. It reports the sites that relied on the old ``sanitize``
+    default, once *pinned_version* reaches the release that changed it.
 
-    *pinned_version* gates each detector: an opportunity is reported only when
-    the capability's release is at or below it. Findings come back in detector
-    order, so the same input gives an identical report every run.
+    Findings come in detector order, so the same source and version give the same
+    report on every run. When a detector raises, the other detectors still run.
+    The report then holds a ``CHECK_FAILED`` warning for the failed detector.
     """
     trees = list(SourceProvider(domain).iter_trees())
     pinned = parse_version(pinned_version)

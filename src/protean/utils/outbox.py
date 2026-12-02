@@ -1,3 +1,5 @@
+"""Model, query and repair the outbox that holds messages for broker delivery."""
+
 import logging
 import traceback
 from dataclasses import dataclass
@@ -36,21 +38,21 @@ from protean.utils.query import F, Q
 
 logger = logging.getLogger(__name__)
 
-PAGE_SIZE = 50  # Default page size for fetching messages
-DEFAULT_LOCK_DURATION_MINUTES = 5  # How long a claim holds a processing lock
+PAGE_SIZE = 50
+DEFAULT_LOCK_DURATION_MINUTES = 5
 
 # Fallback broker name for an outbox row whose target broker is unspecified.
 # Matches the UnitOfWork default (``outbox_config.get("broker", "default")``).
 DEFAULT_TARGET_BROKER = "default"
 
-# Reserved stream suffix that a partition key can never equal (ADR-0028
-# decision 3). ``backfill`` is configurable via ``[server.priority_lanes]``;
-# ``dlq`` is fixed, so it lives here as the constant half of the reserved set.
+# ADR-0028 decision 3 reserves this stream suffix, so a partition key can never
+# equal it. ``backfill`` is configurable through ``[server.priority_lanes]``.
+# ``dlq`` is fixed, so the module holds it as a constant.
 RESERVED_DLQ_TOKEN = "dlq"
 
-# Max length of a partition key. Mirrors the ``Outbox.partition_key`` field
-# ceiling so an over-long key is rejected up front with a clear reason rather
-# than tripping the generic ``MaxLengthValidator`` deep inside ``create_message``.
+# Matches the ``Outbox.partition_key`` field ceiling. The key check rejects an
+# over-long key with a clear reason before ``create_message`` reaches the
+# generic ``MaxLengthValidator``.
 MAX_PARTITION_KEY_LENGTH = 255
 
 
@@ -59,11 +61,16 @@ def invalid_partition_key_reason(
 ) -> str | None:
     """Return why *partition_key* cannot be used for partition routing, or ``None``.
 
-    A key is rejected when it is empty, longer than ``MAX_PARTITION_KEY_LENGTH``,
-    contains a colon, equals ``"dlq"`` or *backfill_suffix*, or has the
-    ``__name__`` form (see ADR-0028).
+    ADR-0028 sets these rules. A key is rejected when it:
+
+    - is empty,
+    - is longer than ``MAX_PARTITION_KEY_LENGTH``,
+    - contains a colon,
+    - equals ``"dlq"`` or *backfill_suffix*, or
+    - has the ``__name__`` form.
 
     Args:
+        partition_key: ``None`` counts as an empty key.
         backfill_suffix: The configured ``[server.priority_lanes]``
             ``backfill_suffix``.
     """
@@ -102,6 +109,8 @@ def _coerce_target_broker(value: Any) -> Any:
 
 
 class OutboxStatus(Enum):
+    """Lifecycle state of an outbox row."""
+
     PENDING = "pending"
     PROCESSING = "processing"  # To prevent concurrent processing
     PUBLISHED = "published"
@@ -111,6 +120,8 @@ class OutboxStatus(Enum):
 
 
 class ProcessingResult(Enum):
+    """Outcome of :meth:`Outbox.start_processing`."""
+
     SUCCESS = "success"
     NOT_ELIGIBLE = "not_eligible"
     ALREADY_LOCKED = "already_locked"
@@ -119,54 +130,46 @@ class ProcessingResult(Enum):
 
 
 class Outbox(BaseAggregate):
-    """
-    Outbox is a collection of messages that are to be sent to the event store.
-    """
+    """Outbox is a collection of messages that are to be sent to the event store."""
 
     id = Auto(identifier=True)
 
-    # Fields to be pushed to broker.
-    #
     # String fields declare ``max_length`` so SQL providers emit ``VARCHAR(N)``
     # instead of ``TEXT`` / ``VARCHAR(MAX)``. Unbounded columns cannot be
     # indexed on SQL Server, require blind prefix lengths on MySQL, and waste
     # storage everywhere. The outbox path needs indexes on exactly these
-    # columns. ``data`` stays an unbounded JSON column, and SQL providers store
+    # columns. ``data`` stays an unbounded JSON column. SQL providers store
     # ``metadata_`` as a pickled blob.
     #
-    # ``message_id`` is a composite Protean message id (headers.id), e.g.
-    # ``testdomain::order-<aggregate-id>-3``, not a bare UUID, so it needs the
-    # same 255 ceiling as ``stream_name``. Same reasoning applies to
-    # ``causation_id`` (holds a parent message id) and ``correlation_id`` (a
-    # flexible, often caller-supplied tracing string) below.
+    # ``message_id`` holds a composite Protean message id (headers.id) such as
+    # ``testdomain::order-<aggregate-id>-3``. It is longer than a bare UUID, so it
+    # needs the same 255 ceiling as ``stream_name``. ``causation_id`` holds a
+    # parent message id. ``correlation_id`` holds a tracing string that the
+    # caller often supplies. Both get the same ceiling.
     message_id: Annotated[str, Field(max_length=255)]
     stream_name: Annotated[str, Field(max_length=255)]
     type: Annotated[str, Field(max_length=255)]
     data: dict[str, Any]
     metadata_: Metadata
-    # Out of scope for the injectable clock (issue 9.1.7): a default_factory runs
-    # at field-definition time with no ``now`` argument and no reliable domain
-    # context, and this is a creation timestamp (aggregate identity), not a
-    # deadline/lock boundary. Left as real UTC deliberately.
+    # The creation timestamp takes real UTC and not the injectable clock. A
+    # default_factory runs at field-definition time with no ``now`` argument and
+    # no reliable domain context. The timestamp belongs to aggregate identity. No
+    # deadline or lock boundary depends on it.
     created_at: StdlibDatetime = Field(default_factory=lambda: datetime.now(UTC))
     published_at: OptionalStdlibDatetime = None
     retry_count: int = 0
 
-    # Last processed timestamp and error details
     last_processed_at: OptionalStdlibDatetime = None
     last_error: dict[str, Any] | None = None
 
     status: Annotated[str, Field(max_length=32)] = OutboxStatus.PENDING.value
 
-    # Maximum retry attempts before abandoning
     max_retries: int = 3
 
-    # When to attempt next retry (for exponential backoff)
     next_retry_at: OptionalStdlibDatetime = None
 
-    # Lock mechanism to prevent concurrent processing
+    # The lock stops a second worker from processing the row.
     locked_until: OptionalStdlibDatetime = None
-    # Worker/process identifier
     locked_by: Annotated[str | None, Field(max_length=128)] = None
 
     # The event's position within its Unit of Work commit (0, 1, 2, ...),
@@ -174,19 +177,19 @@ class Outbox(BaseAggregate):
     # commit claim in event order. ``None`` on rows written before it was set.
     sequence_number: int | None = None
 
-    # For distributed tracing (see note above: identity-shaped / caller-supplied)
     correlation_id: Annotated[str | None, Field(max_length=255)] = None
     causation_id: Annotated[str | None, Field(max_length=255)] = None
 
-    # Partition key for per-key sequential routing (ADR-0028). Denormalized
-    # off the event payload at record creation for a handler category that
-    # declares ``sequential_by``; ``None`` for non-partitioned categories. The
-    # outbox processor routes a row with this set to ``{stream_category}:{key}``
-    # when the target broker advertises ``STREAM_PARTITIONING``. The framework's
-    # write path (the Unit of Work) validates the key before storing it, so a
-    # row written through the framework never carries a colon or a reserved
-    # token; a directly constructed row (tests, legacy data) is a backstop the
-    # outbox processor re-checks and abandons at publish.
+    # Partition key for per-key sequential routing (ADR-0028). For a handler
+    # category that declares ``sequential_by``, the row takes the key from the
+    # event payload at creation. It is ``None`` for a category without
+    # partitions. The outbox processor routes a row with a key to
+    # ``{stream_category}:{key}`` when the target broker advertises
+    # ``STREAM_PARTITIONING``. The Unit of Work validates the key before it stores
+    # the row. A row written through the framework therefore never carries a
+    # colon or a reserved token. The outbox processor checks a directly
+    # constructed row (tests, legacy data) again at publish and abandons it when
+    # its key is invalid.
     partition_key: Annotated[str | None, Field(max_length=MAX_PARTITION_KEY_LENGTH)] = (
         None
     )
@@ -194,19 +197,17 @@ class Outbox(BaseAggregate):
     # The stream category the row publishes to, copied from
     # ``metadata.domain.stream_category`` when the row is written. The claim
     # groups partitioned rows by it, so a key's later rows wait for its earlier
-    # ones (ADR-0028). ``None`` on rows written before it was set; such a row
-    # is claimed as if it had no partition key.
+    # ones (ADR-0028). It is ``None`` on rows written before it was set. Such a
+    # row is claimed as if it had no partition key.
     stream_category: Annotated[str | None, Field(max_length=255)] = None
 
-    # Message priority for processing order
-    priority: int = 0  # Higher = more important
+    priority: int = 0  # A higher value is claimed first.
 
-    # Target broker this message is destined for. The framework always sets it
-    # on write (the internal broker name, or an external broker name); the
-    # composite (message_id, target_broker) unique index depends on it being
-    # non-NULL, so the column is NOT NULL. Legacy rows written before the field
-    # was populated are coerced from NULL to the default broker name on read.
-    # This field is intentionally required (NOT NULL) and must not be given a
+    # The framework writes the internal or an external broker name on every row.
+    # The composite (message_id, target_broker) unique index depends on a
+    # non-NULL value, so the column is NOT NULL. Rows written before the field was
+    # populated can hold NULL. ``_coerce_target_broker`` turns a NULL into the
+    # default broker name on read. The field is required and must not be given a
     # default.
     target_broker: Annotated[
         str, BeforeValidator(_coerce_target_broker), Field(max_length=128)
@@ -232,18 +233,25 @@ class Outbox(BaseAggregate):
         """Return a new outbox message in ``PENDING`` status.
 
         Args:
+            message_id: The message's ``headers.id``.
+            stream_name: The stream the message was written to.
+            message_type: The message's ``headers.type``.
+            data: The message payload.
+            metadata: The message's metadata, which the row keeps as ``metadata_``.
             priority: Higher values are processed first.
+            correlation_id: The tracing id shared by related messages.
             causation_id: The ``headers.id`` of the message that caused this one.
-            max_retries: Maximum retry attempts.
+            max_retries: The number of failed attempts after which the row is
+                abandoned.
             sequence_number: The event's position within its commit. Orders rows
                 that share ``priority`` and ``created_at``.
             target_broker: The broker the row is published to. Defaults to
-                ``"default"``, not the configured internal broker.
+                ``"default"``, whatever the configured internal broker is.
             partition_key: The key that routes the row to its partition
                 (ADR-0028), or ``None`` for a category without one. The caller
                 checks it with ``invalid_partition_key_reason`` first.
             stream_category: The event's ``metadata.domain.stream_category``.
-                The claim groups partitioned rows by it.
+                ``claim_batch`` groups partitioned rows by it.
         """
         return cls(
             message_id=message_id,
@@ -268,37 +276,35 @@ class Outbox(BaseAggregate):
         lock_duration_minutes: int = 5,
         now: datetime | None = None,
     ) -> tuple[bool, ProcessingResult]:
-        """Attempt to acquire lock and start processing the message.
+        """Lock the row for *worker_id* and set it to ``PROCESSING``, when eligible.
 
         Args:
-            worker_id: Identifier of the worker processing this message
-            lock_duration_minutes: How long to hold the lock
+            worker_id: The worker that takes the lock.
+            lock_duration_minutes: Minutes until the lock expires.
             now: Reference time for the lock/retry comparisons. Defaults to the
-                active domain's clock (or real UTC with no context). A single
-                reading is used for every comparison and timestamp below so the
-                lock window is computed against one consistent instant.
+                active domain's clock (or real UTC with no context). The method
+                reads the clock once and uses that reading for every comparison
+                and timestamp, so every lock comparison uses the same instant.
 
         Returns:
-            Tuple of (success: bool, result: ProcessingResult) indicating outcome
+            Whether the lock was taken, and the result that says why.
         """
         now = _domain_now(now)
 
-        # Check if message is locked first (for PROCESSING status)
+        # A locked row is PROCESSING, so the lock check comes first to report
+        # ALREADY_LOCKED and not NOT_ELIGIBLE.
         if self._is_locked(now):
             return False, ProcessingResult.ALREADY_LOCKED
 
-        # Check if message is eligible for processing
         if self.status not in [OutboxStatus.PENDING.value, OutboxStatus.FAILED.value]:
             return False, ProcessingResult.NOT_ELIGIBLE
 
         if not self._can_retry():
             return False, ProcessingResult.MAX_RETRIES_EXCEEDED
 
-        # Check if enough time has passed for retry
         if self.next_retry_at and now < ensure_utc_aware(self.next_retry_at):
             return False, ProcessingResult.RETRY_NOT_DUE
 
-        # Acquire lock and mark as processing
         self.status = OutboxStatus.PROCESSING.value
         self.locked_by = worker_id
         self.locked_until = now + timedelta(minutes=lock_duration_minutes)
@@ -316,7 +322,6 @@ class Outbox(BaseAggregate):
         self.published_at = now
         self.last_processed_at = now
         self.last_error = None
-        # Clear lock
         self._clear_lock()
 
     def mark_failed(
@@ -345,10 +350,8 @@ class Outbox(BaseAggregate):
             "retry_count": self.retry_count,
         }
 
-        # Clear lock
         self._clear_lock()
 
-        # Use provided max_retries or fall back to instance max_retries
         effective_max_retries = (
             max_retries if max_retries is not None else self.max_retries
         )
@@ -359,12 +362,10 @@ class Outbox(BaseAggregate):
         # partition key with no ABANDONED row to show why.
         self.max_retries = effective_max_retries
 
-        # Determine next action based on retry eligibility
         if self.retry_count < effective_max_retries:
             self.status = OutboxStatus.FAILED.value
             self._calculate_next_retry(base_delay_seconds, now=now)
         else:
-            # Max retries exceeded
             self.status = OutboxStatus.ABANDONED.value
             self.last_error["reason"] = "Max retries exceeded"
 
@@ -468,23 +469,22 @@ class Outbox(BaseAggregate):
         return True
 
     def update_priority(self, new_priority: int) -> None:
-        """Update message priority for reordering.
+        """Set the priority of a ``PENDING`` or ``FAILED`` row.
+
+        A row in any other status keeps its priority.
 
         Args:
-            new_priority: New priority value (higher = more important)
+            new_priority: A higher value is claimed first.
         """
         if self.status in [OutboxStatus.PENDING.value, OutboxStatus.FAILED.value]:
             self.priority = new_priority
 
     def is_ready_for_processing(self, now: datetime | None = None) -> bool:
-        """Check if message is ready to be processed now.
+        """Return whether the row can be processed now.
 
         Args:
             now: Reference time for the lock/retry comparisons. Defaults to the
                 active domain's clock.
-
-        Returns:
-            True if message can be processed immediately
         """
         now = _domain_now(now)
 
@@ -494,17 +494,9 @@ class Outbox(BaseAggregate):
         if self._is_locked(now) or not self._can_retry():
             return False
 
-        # Ready unless a retry time is set and still in the future.
         return not (self.next_retry_at and now < ensure_utc_aware(self.next_retry_at))
 
-    # Private helper methods
     def _is_locked(self, now: datetime | None = None) -> bool:
-        """Check if message is currently locked for processing.
-
-        Args:
-            now: Reference time for the lock-window comparison. Defaults to the
-                active domain's clock.
-        """
         now = _domain_now(now)
         return bool(
             self.locked_until
@@ -513,11 +505,9 @@ class Outbox(BaseAggregate):
         )
 
     def _can_retry(self) -> bool:
-        """Check if message can be retried."""
         return self.retry_count < self.max_retries
 
     def _clear_lock(self) -> None:
-        """Clear processing lock."""
         self.locked_until = None
         self.locked_by = None
 
@@ -527,35 +517,29 @@ class Outbox(BaseAggregate):
         max_backoff_seconds: int = 3600,
         now: datetime | None = None,
     ) -> None:
-        """Calculate next retry time using exponential backoff.
-        Args:
-            base_delay_seconds: Base delay in seconds for the backoff calculation.
-            max_backoff_seconds: Maximum allowable delay in seconds to cap the backoff.
-            now: Reference time the backoff is measured from. Defaults to the
-                active domain's clock.
-        """
         now = _domain_now(now)
         delay = min(base_delay_seconds * (2**self.retry_count), max_backoff_seconds)
         self.next_retry_at = now + timedelta(seconds=delay)
 
 
-# Recommended indexes for the outbox table. Applied when the framework
-# registers a per-provider Outbox (see ``DomainInfrastructure.initialize_outbox``).
+# Recommended indexes for the outbox table.
+# ``DomainInfrastructure.initialize_outbox`` applies them to each per-provider
+# Outbox.
 #
-# - The active-set partial index keeps the polling index tiny: only pending and
-#   failed rows are indexed, not the published archive (which dominates volume).
+# - The active-set partial index holds only pending and failed rows. Published
+#   rows make up most of the table, so the polling index stays small.
 #   Its columns follow the claim order (``_CLAIM_ORDER``): priority descending,
 #   then commit order.
-# - ``(message_id, target_broker)`` is unique for idempotency / find-by-message-id.
-#   A single event is dual-written to the outbox once per target broker (the
-#   internal broker plus every external broker), all rows sharing one
-#   ``message_id`` and differing only by ``target_broker``, so ``message_id``
-#   alone cannot be unique. The framework always writes a non-NULL
-#   ``target_broker`` (see ``UnitOfWork``), which this composite uniqueness
-#   depends on: a NULL is treated as distinct on PostgreSQL/SQLite and would
-#   defeat idempotency. In single-broker mode the index still enforces one row
-#   per ``message_id`` (under the internal broker name).
-# - ``correlation_id`` supports trace-oriented lookups.
+# - ``(message_id, target_broker)`` is unique for idempotency and for lookup by
+#   message id. The outbox holds one row of an event per target broker: one for
+#   the internal broker and one for each external broker. The rows share one
+#   ``message_id`` and differ only by ``target_broker``, so ``message_id`` alone
+#   cannot be unique. The uniqueness depends on a non-NULL ``target_broker``,
+#   which the framework always writes (see ``UnitOfWork``). PostgreSQL and
+#   SQLite treat each NULL as distinct, so a NULL would defeat idempotency. In
+#   single-broker mode the index still enforces one row per ``message_id``,
+#   under the internal broker name.
+# - ``correlation_id`` supports trace lookups.
 # - ``(target_broker, stream_category, partition_key, status)`` backs the
 #   claim's hold-back check, which looks for earlier rows of the same group
 #   that are neither published nor discarded.
@@ -580,11 +564,11 @@ OUTBOX_INDEXES = [
     ),
 ]
 
-# The order rows are claimed in: higher priority first, then commit order
-# (``created_at``, with ``sequence_number`` breaking ties within one commit).
-# ``id`` says nothing about commit order; it only keeps the order the same on
-# every run when the other keys tie. Shared by ``find_unprocessed`` and
-# ``claim_batch`` so the two cannot drift.
+# ``claim_batch`` takes rows by higher priority first, then by commit order:
+# ``created_at``, with ``sequence_number`` ordering the rows of one commit.
+# ``id`` says nothing about commit order. It only keeps the order the same on
+# every run when the other keys tie. ``find_unprocessed`` and ``claim_batch``
+# both use this list, so their orders stay the same.
 _CLAIM_ORDER = ["-priority", "created_at", "sequence_number", "id"]
 
 # Commit order without the priority key: the order a group's rows must publish
@@ -621,7 +605,7 @@ class OutboxLanes:
         )
 
     def is_backfill(self, target_broker: str, priority: int) -> bool:
-        """Whether a row with these values publishes to the backfill lane."""
+        """Return whether a row with these values publishes to the backfill lane."""
         return (
             self.enabled
             and target_broker == self.internal_broker
@@ -629,7 +613,7 @@ class OutboxLanes:
         )
 
     def group_key(self, row: "Outbox") -> tuple[str, str, str, bool] | None:
-        """The row's hold-back group, or ``None`` when it has none.
+        """Return the row's hold-back group, or ``None`` when it has none.
 
         The group is ``(target_broker, stream_category, partition_key,
         backfill)``, which is the stream the row publishes to. A row without
@@ -645,14 +629,16 @@ class OutboxLanes:
         )
 
     def lane_index(self, row: "Outbox") -> int | None:
-        """The row's entry in :meth:`hold_back`'s lanes (primary ``0``,
-        backfill ``1``), or ``None`` when it has no group."""
+        """Return the row's index in :meth:`hold_back`'s lanes.
+
+        The primary lane is ``0`` and the backfill lane ``1``. A row with no group
+        gives ``None``.
+        """
         group = self.group_key(row)
         return None if group is None else int(group[3])
 
     def hold_back(self) -> HoldBack:
-        """The :class:`~protean.port.dao.HoldBack` that ``claim_batch``
-        passes to the DAO."""
+        """Return the hold-back rule that ``claim_batch`` passes to the DAO."""
         lanes: tuple[Q, ...] = ()
         if self.enabled:
             backfill = Q(target_broker=self.internal_broker) & Q(
@@ -683,10 +669,10 @@ class OutboxLanes:
 
 
 def commit_order_key(row: "Outbox") -> tuple[Any, ...]:
-    """Python sort key for commit order, with NULL ``sequence_number`` last,
-    the same as the claim order.
+    """Return a Python sort key for commit order.
 
-    ``id`` is left out: the store compares it by its column type (a number
+    A NULL ``sequence_number`` sorts last, as in the claim order. ``id`` is left
+    out: the store compares it by its column type (a number
     under ``identity_type="integer"``), which ``str`` would not match. A
     stable sort keeps the claim's own order when the other keys tie.
     """
@@ -720,7 +706,10 @@ class OutboxRepository(BaseRepository):
     def _apply_limit_and_execute(
         self, query: "QuerySet", limit: int | None
     ) -> list[Outbox]:
-        """Helper method to apply limit and handle zero limit case."""
+        """Return the rows of *query*, capped at *limit*.
+
+        A *limit* of ``0`` returns no rows. ``None`` or a negative value sets no cap.
+        """
         if limit is not None and limit == 0:
             return []
 
@@ -745,11 +734,10 @@ class OutboxRepository(BaseRepository):
                 OutboxStatus.PROCESSING.value,
             ]
         )
-        # ``__lte``, not ``__lt``: a lock is free at the exact ``locked_until``
-        # instant, matching ``Outbox._is_locked`` (``now < locked_until`` means
-        # locked, so equality is reclaimable) and the ``next_retry_at`` boundary
-        # below. Using ``__lt`` here made the claim path disagree with the
-        # aggregate at that one instant.
+        # A lock is free at the exact ``locked_until`` instant.
+        # ``Outbox._is_locked`` treats only ``now < locked_until`` as locked, so
+        # ``__lte`` gives the same answer as the aggregate at that instant. The
+        # ``next_retry_at`` boundary below works the same way.
         criteria &= Q(locked_until__isnull=True) | Q(locked_until__lte=now)
         criteria &= Q(next_retry_at__isnull=True) | Q(next_retry_at__lte=now)
         criteria &= Q(retry_count__lt=F("max_retries"))
@@ -774,14 +762,12 @@ class OutboxRepository(BaseRepository):
             limit: Maximum number of messages to return. ``0`` returns none.
             target_broker: When given, only return rows for this broker.
         """
-        # Handle zero limit case
         if limit is not None and limit == 0:
             return []
 
         now = self._dao.domain.clock.now()
         query = self._dao.query.filter(self._eligibility_criteria(now, target_broker))
 
-        # Same order as ``claim_batch``: priority (higher first), then commit order
         query = query.order_by(_CLAIM_ORDER)
 
         return self._apply_limit_and_execute(query, limit)
@@ -796,29 +782,33 @@ class OutboxRepository(BaseRepository):
     ) -> list[Outbox]:
         """Claim up to *limit* ready messages for *worker_id* and return them.
 
-        Each claimed row is set to ``PROCESSING`` and locked by *worker_id* for
-        *lock_duration_minutes*, and its ``_version`` advances by one. The
-        claim follows the :meth:`~protean.infra.dao.DAO.claim` contract.
+        The claim sets each row to ``PROCESSING`` and locks it for *worker_id*
+        for *lock_duration_minutes*. Each row's ``_version`` advances by one. This
+        method follows the :meth:`~protean.infra.dao.DAO.claim` contract.
 
         A message is ready when:
 
-        - its status is ``PENDING``, ``FAILED`` or ``PROCESSING``;
-        - its lock is free (``locked_until`` is null or has passed), so a
-          ``PROCESSING`` row is ready only after its worker's lock expired;
-        - its ``next_retry_at`` is null or has passed;
-        - its ``retry_count`` is below ``max_retries``;
-        - its ``target_broker`` matches *target_broker*, when given.
+        - Its status is ``PENDING``, ``FAILED`` or ``PROCESSING``.
+        - Its lock is free (``locked_until`` is null or has passed), so a
+          ``PROCESSING`` row is ready only after its worker's lock expired.
+        - Its ``next_retry_at`` is null or has passed.
+        - Its ``retry_count`` is below ``max_retries``.
+        - Its ``target_broker`` matches *target_broker*, when given.
 
-        A row with both a ``partition_key`` and a ``stream_category`` is held back
-        while an earlier row of its group is not published or discarded and is
-        not claimed in the same call (ADR-0028). The group is ``(target_broker,
-        stream_category, partition_key, lane)``. The lane comes from *lanes*, or
-        from ``[server.priority_lanes]`` when *lanes* is ``None``. So a failed,
-        abandoned or in-flight row stops the later rows of its key, and other keys
-        keep flowing.
+        A row with both a ``partition_key`` and a ``stream_category`` waits while
+        an earlier row of its group is neither published nor discarded, unless the
+        same call claims that earlier row. ADR-0028 sets this hold-back. The group
+        is ``(target_broker, stream_category, partition_key, lane)``. The lane
+        comes from *lanes*, or from ``[server.priority_lanes]`` when *lanes* is
+        ``None``. The claim therefore holds back the later rows of a key behind a
+        failed, abandoned or in-flight row. Rows of other keys are still claimed.
 
         Args:
-            limit: ``<= 0`` claims nothing.
+            worker_id: The worker that holds the lock on each claimed row.
+            limit: The most rows to claim. A value ``<= 0`` claims nothing.
+            target_broker: When given, claim only rows for this broker.
+            lock_duration_minutes: How long the lock on each claimed row lasts.
+            lanes: The lane split that sets each row's hold-back group.
 
         Returns:
             The claimed messages, highest ``priority`` first, then in commit order
@@ -848,9 +838,10 @@ class OutboxRepository(BaseRepository):
             ),
         )
 
-        # Trace-validation seam (inactive by default): each claimed row is now
-        # PROCESSING under this worker's lock — the spec's Claim transition. Guarded
-        # so the poll loop does no per-row work unless a capture is running.
+        # Trace-validation hook, off by default. Each claimed row is PROCESSING
+        # under this worker's lock. This state change is the Claim transition of
+        # ``specs/Outbox.tla``. The poll loop skips the per-row work unless a capture is
+        # running.
         if outbox_trace.is_active():
             for row in claimed:
                 outbox_trace.record(
@@ -860,13 +851,10 @@ class OutboxRepository(BaseRepository):
         return claimed
 
     def find_failed(self, limit: int | None = PAGE_SIZE) -> list[Outbox]:
-        """Find messages that have failed processing.
+        """Return ``FAILED`` rows, most recently processed first.
 
         Args:
-            limit: Maximum number of messages to return
-
-        Returns:
-            List of Outbox messages in FAILED status
+            limit: The most rows to return. ``None`` returns every row.
         """
         query = self._dao.query.filter(status=OutboxStatus.FAILED.value)
         query = query.order_by("-last_processed_at")
@@ -874,13 +862,10 @@ class OutboxRepository(BaseRepository):
         return self._apply_limit_and_execute(query, limit)
 
     def find_abandoned(self, limit: int | None = PAGE_SIZE) -> list[Outbox]:
-        """Find messages that have been abandoned.
+        """Return ``ABANDONED`` rows, most recently processed first.
 
         Args:
-            limit: Maximum number of messages to return
-
-        Returns:
-            List of Outbox messages in ABANDONED status
+            limit: The most rows to return. ``None`` returns every row.
         """
         query = self._dao.query.filter(status=OutboxStatus.ABANDONED.value)
         query = query.order_by("-last_processed_at")
@@ -962,22 +947,23 @@ class OutboxRepository(BaseRepository):
     def save_operator_change(
         self, row: Outbox, read_status: str, read_retry_count: int
     ) -> bool:
-        """Write an operator's retry or discard of ``row``, if the stored row
-        has not changed since it was read.
+        """Save an operator's retry or discard of ``row``.
 
         ``row`` holds the change made by :meth:`Outbox.reset_for_retry` or
-        :meth:`Outbox.discard`. The write goes through only while the stored
-        row still has ``read_status``, ``read_retry_count`` and the version
-        ``row`` was read at, and it advances the stored version by one. A
-        worker that claims a failed row moves it to ``PROCESSING``, and a
-        failed attempt raises ``retry_count``, so either one makes the write
-        match no row. If the write went through, the worker would publish a
-        discarded row or a second worker would claim a retried one. Another
-        operator's retry followed by a worker's failed attempts can leave the
-        status and retry count equal to the read values. Every such write,
-        a claim included, advances the version, so ``save_operator_change``
-        finds no row at the read version and a stale discard or retry does
-        not overwrite the newer failure.
+        :meth:`Outbox.discard`. The write succeeds only while the stored row still
+        has ``read_status``, ``read_retry_count`` and the version ``row`` was read
+        at. The write advances the stored version by one.
+
+        A worker that claims a failed row moves it to ``PROCESSING``. A failed
+        attempt raises ``retry_count``. After either change, the write matches no
+        row. Without this guard, the worker would publish a discarded row, or a
+        second worker would claim a retried one.
+
+        Another operator's retry, followed by a worker's failed attempts, can
+        leave the status and retry count equal to the read values. Every such
+        write advances the version, a claim included. ``save_operator_change``
+        then finds no row at the read version. A stale discard or retry therefore
+        does not overwrite the newer failure.
 
         Returns:
             True if the row was written, False if it changed in the meantime
@@ -1006,13 +992,10 @@ class OutboxRepository(BaseRepository):
         return self._dao.update_all(guard, values) > 0
 
     def find_published(self, limit: int | None = PAGE_SIZE) -> list[Outbox]:
-        """Find messages that have been successfully published.
+        """Return ``PUBLISHED`` rows, most recently published first.
 
         Args:
-            limit: Maximum number of messages to return
-
-        Returns:
-            List of Outbox messages in PUBLISHED status
+            limit: The most rows to return. ``None`` returns every row.
         """
         query = self._dao.query.filter(status=OutboxStatus.PUBLISHED.value)
         query = query.order_by("-published_at")
@@ -1020,13 +1003,10 @@ class OutboxRepository(BaseRepository):
         return self._apply_limit_and_execute(query, limit)
 
     def find_processing(self, limit: int | None = PAGE_SIZE) -> list[Outbox]:
-        """Find messages that are currently being processed.
+        """Return ``PROCESSING`` rows, most recently processed first.
 
         Args:
-            limit: Maximum number of messages to return
-
-        Returns:
-            List of Outbox messages in PROCESSING status
+            limit: The most rows to return. ``None`` returns every row.
         """
         query = self._dao.query.filter(status=OutboxStatus.PROCESSING.value)
         query = query.order_by("-last_processed_at")
@@ -1036,14 +1016,11 @@ class OutboxRepository(BaseRepository):
     def find_by_stream(
         self, stream_name: str, limit: int | None = PAGE_SIZE
     ) -> list[Outbox]:
-        """Find messages for a specific stream.
+        """Return the rows of *stream_name*, newest first.
 
         Args:
             stream_name: Name of the stream to filter by
-            limit: Maximum number of messages to return
-
-        Returns:
-            List of Outbox messages for the given stream
+            limit: The most rows to return. ``None`` returns every row.
         """
         query = self._dao.query.filter(stream_name=stream_name)
         query = query.order_by("-created_at")
@@ -1053,17 +1030,17 @@ class OutboxRepository(BaseRepository):
     def find_by_message_id(
         self, message_id: str, target_broker: str | None = None
     ) -> Outbox | None:
-        """Find a single outbox message by its message ID.
+        """Return one outbox row with *message_id*.
 
-        In multi-broker mode a published event is dual-written once per target
-        broker, so ``message_id`` is not unique on its own. Pass
-        ``target_broker`` to select the unique ``(message_id, target_broker)``
-        row. Without it the first matching row is returned; use
-        :meth:`find_all_by_message_id` to retrieve every per-broker row.
+        In multi-broker mode the outbox holds one row of a published event per
+        target broker, so ``message_id`` is not unique on its own. Without
+        *target_broker*, the first matching row is returned.
+        :meth:`find_all_by_message_id` returns every per-broker row.
 
         Args:
-            message_id: The message ID to look up
-            target_broker: When given, restrict the lookup to this broker's row
+            message_id: The ``headers.id`` of the message.
+            target_broker: The broker of the unique ``(message_id, target_broker)``
+                row.
 
         Returns:
             The matching Outbox message, or None if not found
@@ -1093,14 +1070,11 @@ class OutboxRepository(BaseRepository):
     def find_by_message_type(
         self, message_type: str, limit: int | None = PAGE_SIZE
     ) -> list[Outbox]:
-        """Find messages of a specific type.
+        """Return the rows of *message_type*, newest first.
 
         Args:
             message_type: Type of the message (event/command name)
-            limit: Maximum number of messages to return
-
-        Returns:
-            List of Outbox messages of the given type
+            limit: The most rows to return. ``None`` returns every row.
         """
         query = self._dao.query.filter(type=message_type)
         query = query.order_by("-created_at")
@@ -1110,14 +1084,11 @@ class OutboxRepository(BaseRepository):
     def find_by_priority(
         self, min_priority: int = 1, limit: int | None = PAGE_SIZE
     ) -> list[Outbox]:
-        """Find messages with priority greater than or equal to the specified value.
+        """Return the rows with a priority of at least *min_priority*, highest first.
 
         Args:
-            min_priority: Minimum priority value (default: 1 for high priority messages)
-            limit: Maximum number of messages to return (default: PAGE_SIZE)
-
-        Returns:
-            List of Outbox messages with priority >= min_priority
+            min_priority: The lowest priority to include.
+            limit: The most rows to return. ``None`` returns every row.
         """
         query = self._dao.query.filter(priority__gte=min_priority)
         query = query.order_by("-priority")
@@ -1127,14 +1098,11 @@ class OutboxRepository(BaseRepository):
     def find_by_correlation_id(
         self, correlation_id: str, limit: int | None = PAGE_SIZE
     ) -> list[Outbox]:
-        """Find messages with a specific correlation ID.
+        """Return the rows with *correlation_id*, newest first.
 
         Args:
-            correlation_id: Correlation ID to filter by
-            limit: Maximum number of messages to return
-
-        Returns:
-            List of Outbox messages with the given correlation ID
+            correlation_id: The tracing id that links the rows.
+            limit: The most rows to return. ``None`` returns every row.
         """
         query = self._dao.query.filter(correlation_id=correlation_id)
         query = query.order_by("-created_at")
@@ -1144,14 +1112,11 @@ class OutboxRepository(BaseRepository):
     def find_by_causation_id(
         self, causation_id: str, limit: int | None = PAGE_SIZE
     ) -> list[Outbox]:
-        """Find messages caused by a specific parent message.
+        """Return the rows that a parent message caused, newest first.
 
         Args:
             causation_id: Causation ID (parent message's headers.id) to filter by
-            limit: Maximum number of messages to return
-
-        Returns:
-            List of Outbox messages caused by the given message
+            limit: The most rows to return. ``None`` returns every row.
         """
         query = self._dao.query.filter(causation_id=causation_id)
         query = query.order_by("-created_at")
@@ -1159,13 +1124,11 @@ class OutboxRepository(BaseRepository):
         return self._apply_limit_and_execute(query, limit)
 
     def find_stale_processing(self, stale_threshold_minutes: int = 10) -> list[Outbox]:
-        """Find messages that have been processing for too long (stale locks).
+        """Return the ``PROCESSING`` rows with a stale lock, oldest first.
 
         Args:
-            stale_threshold_minutes: Minutes after which a processing message is considered stale
-
-        Returns:
-            List of Outbox messages that are stale
+            stale_threshold_minutes: Minutes since ``last_processed_at`` after
+                which a ``PROCESSING`` row counts as stale.
         """
         threshold_time = self._dao.domain.clock.now() - timedelta(
             minutes=stale_threshold_minutes
@@ -1181,14 +1144,11 @@ class OutboxRepository(BaseRepository):
     def find_recent(
         self, hours: int = 24, limit: int | None = PAGE_SIZE
     ) -> list[Outbox]:
-        """Find messages created within the specified number of hours.
+        """Return the rows created in the last *hours* hours, newest first.
 
         Args:
-            hours: Number of hours to look back
-            limit: Maximum number of messages to return
-
-        Returns:
-            List of recent Outbox messages
+            hours: The age limit in hours, measured from ``created_at``.
+            limit: The most rows to return. ``None`` returns every row.
         """
         threshold_time = self._dao.domain.clock.now() - timedelta(hours=hours)
 
@@ -1198,13 +1158,10 @@ class OutboxRepository(BaseRepository):
         return self._apply_limit_and_execute(query, limit)
 
     def find_retry_ready(self, limit: int | None = PAGE_SIZE) -> list[Outbox]:
-        """Find failed messages that are ready for retry.
+        """Return ``FAILED`` rows due for retry, highest priority first.
 
         Args:
-            limit: Maximum number of messages to return
-
-        Returns:
-            List of Outbox messages ready for retry
+            limit: The most rows to return. ``None`` returns every row.
         """
         current_time = self._dao.domain.clock.now()
 
@@ -1215,20 +1172,17 @@ class OutboxRepository(BaseRepository):
         return self._apply_limit_and_execute(query, limit)
 
     def count_by_status(self, target_broker: str | None = None) -> dict[str, int]:
-        """Get count of messages by their status.
+        """Return the row count of each status, keyed by status value.
 
         Args:
-            target_broker: Count only rows bound for this broker. Mirrors the
-                filter ``OutboxProcessor`` applies when
-                ``outbox.external_brokers`` is set, so a caller reporting
-                per-processor counts sees that processor's own backlog. ``None``
-                means do not filter, which is what a single processor wants: it
-                owns every row, and matching on the column would skip legacy
-                rows holding NULL, since ``_coerce_target_broker`` runs on read
-                in Python and not in the query.
-
-        Returns:
-            Dictionary with status as key and count as value
+            target_broker: Count only rows bound for this broker.
+                ``OutboxProcessor`` applies the same filter when
+                ``outbox.external_brokers`` is set. A caller then sees each
+                processor's own backlog. ``None`` counts every row. A single
+                processor owns every row, so it passes ``None``. A filter on the
+                column would miss the NULL in rows written before the field was
+                populated. ``_coerce_target_broker`` coerces those rows on read in
+                Python and not in the query.
         """
         return {
             status.value: (
@@ -1258,15 +1212,14 @@ class OutboxRepository(BaseRepository):
     def cleanup_old_published(
         self, older_than_hours: int = 168, batch_size: int | None = None
     ) -> int:
-        """Clean up published messages older than specified hours.
+        """Delete published messages older than *older_than_hours* and return the count.
+
+        Age is measured from ``published_at``.
 
         Args:
-            older_than_hours: Age in hours after which published messages should be cleaned up
+            older_than_hours: The retention period in hours.
             batch_size: Rows to delete per batch. Defaults to the
                 ``[outbox.cleanup]`` config value (5000).
-
-        Returns:
-            Number of messages deleted
         """
         threshold_time = self._dao.domain.clock.now() - timedelta(
             hours=older_than_hours
@@ -1286,6 +1239,7 @@ class OutboxRepository(BaseRepository):
         ``partition_key`` are kept whatever their age.
 
         Args:
+            older_than_hours: The retention period in hours.
             batch_size: Rows to delete per batch. Defaults to
                 ``outbox.cleanup.batch_size`` (5000).
         """
@@ -1310,10 +1264,11 @@ class OutboxRepository(BaseRepository):
         """Delete discarded messages older than *older_than_hours* and return the count.
 
         Age is measured from ``last_processed_at``. A discarded row no longer
-        holds its partition key, so rows with a ``partition_key`` are deleted
-        too.
+        holds its partition key. Rows with a ``partition_key`` are therefore
+        deleted too.
 
         Args:
+            older_than_hours: The retention period in hours.
             batch_size: Rows to delete per batch. Defaults to
                 ``outbox.cleanup.batch_size`` (5000).
         """
@@ -1339,9 +1294,12 @@ class OutboxRepository(BaseRepository):
 
         Each status is cleaned as :meth:`cleanup_old_published`,
         :meth:`cleanup_old_abandoned` and :meth:`cleanup_old_discarded` do.
-        Discarded messages use ``abandoned_retention_hours``.
 
         Args:
+            published_retention_hours: The retention period in hours for published
+                messages.
+            abandoned_retention_hours: The retention period in hours for abandoned
+                and discarded messages.
             batch_size: Rows to delete per batch. Defaults to
                 ``outbox.cleanup.batch_size`` (5000).
 
@@ -1461,12 +1419,11 @@ def _resolve_outboxed_event_class(
 
 
 def _is_repairable_event(domain: Any, message: Any, provider_name: str) -> bool:
-    """Whether reconcile may rebuild the outbox rows of *message*.
+    """Return whether reconcile may rebuild the outbox rows of *message*.
 
-    The message must qualify under ``_resolve_outboxed_event_class`` and belong
-    to an event-sourced aggregate. A state-based aggregate's event does not
-    qualify: its saved change is the relational row, which on a transactional
-    provider commits or rolls back with its outbox rows.
+    A state-based aggregate's event does not qualify. Its saved change is the
+    relational row, and on a transactional provider that row commits or rolls
+    back with its outbox rows.
     """
     event_cls = _resolve_outboxed_event_class(domain, message, provider_name)
     return event_cls is not None and bool(
@@ -1475,7 +1432,6 @@ def _is_repairable_event(domain: Any, message: Any, provider_name: str) -> bool:
 
 
 def _has_event_sourced_aggregate(domain: Any, provider_name: str) -> bool:
-    """Whether a concrete event-sourced aggregate names *provider_name*."""
     return any(
         record.cls.meta_.is_event_sourced and record.cls.meta_.database == provider_name
         for record in domain.registry.aggregates.values()
@@ -1486,8 +1442,7 @@ def _has_event_sourced_aggregate(domain: Any, provider_name: str) -> bool:
 def _published_external_brokers(
     domain: Any, message: Any, provider_name: str, external_brokers: list[str]
 ) -> list[str]:
-    """The external brokers that should hold a row for ``message``: all of
-    ``external_brokers`` when its event class is ``published``, else none."""
+    """Return the external brokers that should hold a row for ``message``."""
     if not external_brokers:
         return []
     event_cls = _resolve_outboxed_event_class(domain, message, provider_name)
@@ -1499,13 +1454,14 @@ def _published_external_brokers(
 def _rebuilt_partition_key(
     message: Any, partition_keys: dict[str, str], backfill_suffix: str
 ) -> str | None:
-    """The ``partition_key`` the unit of work would have set for *message*.
+    """Return the ``partition_key`` the unit of work would have set for *message*.
 
     Categories without a ``sequential_by`` handler have no key, so the event is
-    only rebuilt for a partitioned category. Raises ``DeserializationError`` or
-    ``ValidationError`` if the stored event no longer loads or its key no longer
-    validates (the payload schema, ``sequential_by`` or ``backfill_suffix``
-    changed after it was written).
+    only rebuilt for a partitioned category. The function raises
+    ``DeserializationError`` or ``ValidationError`` when the stored event no
+    longer loads or its key no longer validates. That happens when the payload
+    schema, ``sequential_by`` or ``backfill_suffix`` changed after the event was
+    written.
     """
     from protean.core.unit_of_work import UnitOfWork  # noqa: PLC0415 - circular
 
@@ -1520,7 +1476,7 @@ def _rebuilt_partition_key(
 
 
 def _cleanup_cutoff(domain: Any, outbox_config: dict[str, Any]) -> datetime:
-    """The oldest event time whose outbox rows cleanup cannot have deleted yet.
+    """Return the oldest event time whose outbox rows cleanup cannot have deleted yet.
 
     Uses the shorter of ``outbox.cleanup.published_retention_hours`` and
     ``outbox.cleanup.abandoned_retention_hours``, with the same defaults the
@@ -1536,7 +1492,7 @@ def _cleanup_cutoff(domain: Any, outbox_config: dict[str, Any]) -> datetime:
 
 
 def _written_after(message: Any, cutoff: datetime) -> bool:
-    """Whether *message* was written at or after *cutoff*.
+    """Return whether *message* was written at or after *cutoff*.
 
     A message with no stored time does not count. Its age is unknown, so
     cleanup may already have deleted its row.
@@ -1551,8 +1507,9 @@ def _written_after(message: Any, cutoff: datetime) -> bool:
 def reconcile_outbox(
     domain: Any, provider_name: str = "default", limit: int = 1000
 ) -> int:
-    """Create outbox rows for events that are in the event store but have no
-    outbox row, and return how many rows this call wrote.
+    """Write outbox rows for stored events that lack them, and return the count.
+
+    An event in the event store with no outbox row gets one.
 
     Returns ``0`` without reading the event store when the domain has no
     outbox, or when no event-sourced aggregate is on ``provider_name``.
@@ -1562,7 +1519,7 @@ def reconcile_outbox(
     ``$all``, and repairs every event of the kinds described below that has
     no internal outbox row. ``limit`` counts every message in ``$all``,
     including ones the function skips. A snapshot row older than the newest
-    message of ``$all`` also counts toward ``limit``, so such a snapshot among
+    message of ``$all`` also counts toward ``limit``. Each such snapshot among
     the newest rows leaves one message fewer to check.
 
     Only events raised by this domain's event-sourced aggregates on
@@ -1570,23 +1527,28 @@ def reconcile_outbox(
     store holds the aggregate's state. For a state-based aggregate the
     relational row is the state, and on a transactional provider that row
     commits or rolls back together with its outbox rows. A state-based
-    aggregate's event with no outbox row therefore has no saved change behind
-    it, and it is skipped whether or not the aggregate row exists. On a
-    provider that keeps writes without a transaction (Elasticsearch), a lost
-    outbox row behind a saved aggregate row is not repaired.
+    aggregate's event with no outbox row therefore has no saved change. The
+    function skips such an event whether or not the aggregate row exists. Some
+    providers, such as Elasticsearch, keep writes without a transaction. On
+    those, the function does not repair a lost outbox row whose aggregate row
+    was saved.
 
-    Another domain's events in a shared store, commands, process manager
-    transition events, events of aggregates on other providers, and foreign
-    types mapped with ``register_external_event`` are skipped as well.
+    The function also skips:
+
+    - another domain's events in a shared store,
+    - commands,
+    - process manager transition events,
+    - events of aggregates on other providers, and
+    - foreign types mapped with ``register_external_event``.
 
     A rebuilt row carries the ``partition_key`` the unit of work would have set,
     and the default ``priority``. If the key can no longer be computed, the row
     is saved as abandoned and an error is logged.
 
     A ``published`` event also gets a row for each broker in
-    ``outbox.external_brokers`` that it lacks. A message whose internal row
-    exists is left alone, so a broker added to ``external_brokers`` later is not
-    back-filled.
+    ``outbox.external_brokers`` that it lacks. The function skips a message whose
+    internal row exists. A broker added to ``external_brokers`` later therefore
+    gets no rows for older events.
 
     Events older than the shorter of ``outbox.cleanup.published_retention_hours``
     and ``outbox.cleanup.abandoned_retention_hours`` are skipped, and so are
@@ -1594,17 +1556,17 @@ def reconcile_outbox(
 
     The sweep can run beside another sweep, and beside a live unit of work
     that has appended its events and not yet saved their outbox rows. Both
-    write through ``save_if_absent``, so whichever saves a row first keeps it
-    and the other skips its copy. On SQLite a sweep can instead fail with
+    write through ``save_if_absent``. The first writer of a row keeps it, and the
+    other skips its copy. On SQLite a sweep can instead fail with
     ``database is locked`` while the unit of work holds the write lock.
-    Elasticsearch has no unique index, so two writers that save the same row
-    at the same moment can both keep a row.
+    Elasticsearch has no unique index. Two writers that save the same row at the
+    same moment can each keep a copy.
 
     The return value counts the rows this call wrote, internal and external.
     It leaves out a row skipped because a row with the same ``message_id`` and
-    ``target_broker`` was already saved. With the in-memory provider it also
-    leaves out a row that the commit drops because another writer committed
-    the same row first.
+    ``target_broker`` was already saved. With the in-memory provider, the count
+    also leaves out a row that the commit drops. The commit drops a row when
+    another writer committed the same row first.
     """
     if not getattr(domain, "has_outbox", False):
         return 0
@@ -1697,8 +1659,10 @@ _BROKER_LOOKUP_CHUNK_SIZE = 500
 def _existing_brokers_by_message(
     outbox_repo: Any, message_ids: list[str]
 ) -> dict[str, set[str]]:
-    """Return the target brokers that already hold an outbox row for each of
-    *message_ids*, keyed by message id. An id with no row maps to an empty set."""
+    """Return, per message id, the target brokers that already hold an outbox row.
+
+    An id in *message_ids* with no row maps to an empty set.
+    """
     existing: dict[str, set[str]] = {message_id: set() for message_id in message_ids}
     for start in range(0, len(message_ids), _BROKER_LOOKUP_CHUNK_SIZE):
         chunk = message_ids[start : start + _BROKER_LOOKUP_CHUNK_SIZE]
@@ -1723,13 +1687,13 @@ def _global_position(message: Any) -> int:
 
 
 def _tail_messages(store: Any, tail: int, limit: int) -> list[Any]:
-    """Return the event and command messages among the newest *limit* rows of
-    ``$all`` at or below *tail*, in ascending ``global_position`` order.
+    """Return the event and command messages among the newest *limit* rows of ``$all``.
 
-    A snapshot row counts toward *limit* and is not returned. A row above
-    *tail* is neither returned nor counted. When the newest span has a gap,
-    the function reads one window of *limit* positions per step, so a gap of
-    many positions costs about one read per *limit* positions it spans.
+    The messages come in ascending ``global_position`` order. A snapshot row
+    counts toward *limit* and is not returned. A row above *tail* is neither
+    returned nor counted. When the newest span has a gap, the function reads one
+    window of *limit* positions per step. A gap of many positions then costs
+    about one read per *limit* positions it spans.
     """
     start = max(0, tail - limit + 1)
     messages = [
@@ -1779,15 +1743,16 @@ def _messages_missing_internal_row(
     outbox_config: dict[str, Any],
     internal_broker: str,
 ) -> tuple[list[Any], dict[str, set[str]]]:
-    """Return the repairable events among the newest *limit* rows of ``$all`` at
-    or below *last* that were written at or after the cleanup cutoff and have
-    no internal outbox row, in ``global_position`` order. A snapshot row counts
-    toward *limit*.
+    """Return the repairable events that have no internal outbox row.
 
-    Also returns the brokers that already hold a row for each repairable event
-    that passes the cutoff, keyed by message id. Returns ``([], {})`` when no
-    event in the window passes the cutoff, or when every one that does has its
-    internal row.
+    The events come from the newest *limit* rows of ``$all`` at or below *last*.
+    Each was written at or after the cleanup cutoff. They come in
+    ``global_position`` order. A snapshot row counts toward *limit*.
+
+    The second value maps the message id of each repairable event that passes the
+    cutoff to the brokers that already hold its row. The result is ``([], {})``
+    when no event in the window passes the cutoff. It is also ``([], {})`` when
+    every event that passes has its internal row.
     """
     store = domain.event_store
     tail = last.metadata.event_store.global_position
@@ -1829,8 +1794,10 @@ def _messages_missing_internal_row(
 def _rebuilt_partition_key_or_reason(
     message: Any, partition_keys: dict[str, str], backfill_suffix: str
 ) -> tuple[str | None, str | None]:
-    """Return the rebuilt ``partition_key`` of *message* and None, or None and
-    the reason its rows are saved as abandoned when the key cannot be computed."""
+    """Return the rebuilt key of *message*, or why its rows are saved as abandoned.
+
+    The second value is set only when the key cannot be computed.
+    """
     try:
         return (
             _rebuilt_partition_key(message, partition_keys, backfill_suffix),
@@ -1857,11 +1824,9 @@ def _save_rebuilt_rows(
     partition_key: str | None,
     abandon_reason: str | None,
 ) -> list[Any]:
-    """Save one rebuilt outbox row for *message* per broker in
-    *target_brokers*, and return the rows that were saved.
+    """Save a rebuilt row of *message* per target broker, and return the saved rows.
 
-    The rows are marked abandoned when *abandon_reason* is set. A row that
-    already exists is skipped and not returned.
+    A row that already exists is skipped and not returned.
     """
     domain_meta = message.metadata.domain
     saved = []

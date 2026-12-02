@@ -1,15 +1,4 @@
-"""Upgrade-readiness diagnostics for moving a domain to a newer Protean release.
-
-These checks are **read-only**. Each inspects the loaded domain (and, where a
-live database connection is available, its schema) and reports changes that may
-need operator attention when upgrading, with concrete remediation. Schema
-changes are *generated* as SQL for the operator to review and run — nothing is
-applied automatically, in keeping with Protean's stance that migrations are an
-adapter/operator concern, not a framework one.
-
-The entry point is :func:`run_upgrade_checks`; the ``protean upgrade-check`` CLI
-command renders the findings.
-"""
+"""Upgrade-readiness checks for moving a domain to a newer Protean release."""
 
 from __future__ import annotations
 
@@ -28,17 +17,20 @@ if TYPE_CHECKING:
 
 @dataclass
 class UpgradeFinding:
-    """A single upgrade-readiness finding."""
+    """A change the operator may need to make before upgrading, and how to make it."""
 
     code: str
-    level: str  # "warning" | "info"
+    # Either "warning" or "info". A warning makes ``protean upgrade-check`` exit with 1.
+    level: str
     title: str
     detail: str
     remediation: str
     element: str | None = None
-    sql: str | None = None  # generated migration SQL, when applicable
+    # Generated migration SQL, when the finding has one.
+    sql: str | None = None
 
     def as_dict(self) -> dict[str, str | None]:
+        """Return the finding as a dict of its fields."""
         return {
             "code": self.code,
             "level": self.level,
@@ -48,11 +40,6 @@ class UpgradeFinding:
             "element": self.element,
             "sql": self.sql,
         }
-
-
-# ---------------------------------------------------------------------------
-# Config checks
-# ---------------------------------------------------------------------------
 
 
 def _databases(domain: Domain) -> dict[str, dict[str, Any]]:
@@ -124,10 +111,10 @@ def _check_health_port(domain: Domain) -> list[UpgradeFinding]:
     return [
         UpgradeFinding(
             code="HEALTH_PORT_BIND",
-            # Advisory: fires for every engine (host is always present in the
-            # merged config defaults, so affected users cannot be isolated), so
-            # keep it at "info" rather than tripping upgrade-check's exit code 1,
-            # which it gives any warning.
+            # The merged config defaults always hold a host, so the check cannot
+            # tell which users rely on the old default host. The finding fires for
+            # every engine. A warning would make upgrade-check exit with 1, so the
+            # finding stays at "info".
             level="info",
             title="`protean server` health-check server now binds loopback by default",
             detail=(
@@ -147,19 +134,11 @@ def _check_health_port(domain: Domain) -> list[UpgradeFinding]:
     ]
 
 
-# ---------------------------------------------------------------------------
-# Schema check (live database introspection -> generated SQL)
-# ---------------------------------------------------------------------------
-
-
 def _outbox_string_bounds() -> dict[str, int]:
-    """Read the declared ``max_length`` of the Outbox string fields.
-
-    The Outbox bounds are declared with ``Annotated[str, Field(max_length=N)]``,
-    so they surface as ``MaxLen`` constraints in the pydantic field metadata.
-    """
     bounds: dict[str, int] = {}
     for fname, field_info in Outbox.model_fields.items():
+        # Pydantic keeps a ``Field(max_length=N)`` bound as a ``MaxLen`` entry in
+        # the field's metadata.
         for meta in getattr(field_info, "metadata", []):
             max_length = getattr(meta, "max_length", None)
             if max_length is not None:
@@ -169,7 +148,6 @@ def _outbox_string_bounds() -> dict[str, int]:
 
 
 def _alter_statement(dialect: str, column: str, length: int, nullable: bool) -> str:
-    """Render a single per-dialect ALTER for one outbox column."""
     if dialect == "postgresql":
         return f"  ALTER COLUMN {column} TYPE varchar({length})"
     if dialect == "mysql":
@@ -178,17 +156,18 @@ def _alter_statement(dialect: str, column: str, length: int, nullable: bool) -> 
     if dialect in ("mssql", "mssql+pyodbc"):
         null_sql = "NULL" if nullable else "NOT NULL"
         return f"ALTER TABLE outbox ALTER COLUMN {column} varchar({length}) {null_sql};"
-    # Fallback to standard SQL
     return f"  ALTER COLUMN {column} TYPE varchar({length})"
 
 
 def _check_outbox_schema(domain: Domain) -> list[UpgradeFinding]:
     """Diff each live outbox table against the bounded Outbox model.
 
-    For SQL providers whose ``outbox`` table has string columns that are
-    unbounded (the pre-0.16 ``TEXT`` shape) or wider than the model's bound,
-    generate the exact backend ``ALTER`` to apply the ``VARCHAR(N)`` bounds.
-    SQLite enforces no lengths, so it is a no-op.
+    A string column in a SQL ``outbox`` table needs a migration when it is
+    unbounded or wider than the model's bound. Outbox tables created before 0.16
+    have unbounded ``TEXT`` columns. The finding carries the backend's ``ALTER``
+    that applies the ``VARCHAR(N)`` bounds. An outbox table the check cannot read
+    gets a ``CHECK_FAILED`` finding. SQLite enforces no lengths, so a SQLite outbox
+    gets no ``ALTER``.
     """
     try:
         from sqlalchemy import inspect as sa_inspect  # noqa: F401, PLC0415
@@ -204,17 +183,16 @@ def _check_outbox_schema(domain: Domain) -> list[UpgradeFinding]:
         try:
             outbox = _read_outbox(engine, schema, with_indexes=False)
         except Exception as exc:  # noqa: BLE001 - reported as a CHECK_FAILED finding
-            # Reported rather than swallowed. The command documents CHECK_FAILED
-            # as "a check could not complete; the report may be incomplete for
-            # that area", and silently skipping a database would leave a clean
-            # report meaning two different things.
+            # ``protean upgrade-check`` documents CHECK_FAILED as "a check could
+            # not complete; the report may be incomplete for that area". A silent
+            # skip would let a clean report mean two different things.
             findings.append(_bounds_check_failed(name, exc))
             continue
         if outbox is None:
             continue
 
         if dialect == "sqlite":
-            # SQLite does not enforce VARCHAR lengths; nothing to migrate.
+            # SQLite does not enforce VARCHAR lengths.
             continue
 
         columns, _ = outbox
@@ -257,7 +235,6 @@ def _read_outbox(
 
 
 def _bounds_check_failed(name: str, exc: Exception) -> UpgradeFinding:
-    """The CHECK_FAILED finding for an outbox whose column bounds could not be read."""
     return UpgradeFinding(
         code="CHECK_FAILED",
         level="warning",
@@ -294,8 +271,6 @@ def _bounds_alters(
         col_type = col.get("type")
         current_len = getattr(col_type, "length", None)
         is_string = isinstance(col_type, SAString)
-        # Needs migration when the column is unbounded (TEXT / no length) or
-        # bounded wider than the new target.
         if (not is_string) or current_len is None or current_len > target_len:
             alters.append(
                 _alter_statement(
@@ -306,7 +281,6 @@ def _bounds_alters(
 
 
 def _needs_alter_finding(name: str, dialect: str, alters: list[str]) -> UpgradeFinding:
-    """The OUTBOX_NEEDS_ALTER finding, with the ALTERs joined for the dialect."""
     if dialect in ("mssql", "mssql+pyodbc"):
         sql = "\n".join(alters)
     else:
@@ -330,16 +304,6 @@ def _needs_alter_finding(name: str, dialect: str, alters: list[str]) -> UpgradeF
     )
 
 
-# ---------------------------------------------------------------------------
-# Orchestration
-# ---------------------------------------------------------------------------
-
-# All checks, in report order. Each takes the domain and returns findings.
-# ---------------------------------------------------------------------------
-# Source checks (ADR-0027: the Unit of Work is a real transaction)
-# ---------------------------------------------------------------------------
-
-
 def _summarise(sites: list[str], limit: int = 10) -> str:
     shown = ", ".join(sorted(sites)[:limit])
     extra = len(sites) - limit
@@ -347,12 +311,13 @@ def _summarise(sites: list[str], limit: int = 10) -> str:
 
 
 def _check_unit_of_work_transaction(domain: Domain) -> list[UpgradeFinding]:
-    """Report the two shapes ADR-0027 makes newly consequential.
+    """Report nested Unit of Work blocks and external calls inside a block.
 
-    A Unit of Work is now one real database transaction, so a nested block joins
-    the outer transaction (an inner rollback dooms it all) and external I/O
-    inside a block holds row locks for the length of the call. Neither shows up
-    in a diff of the user's code, because the user's code did not change.
+    A Unit of Work runs as one database transaction (ADR-0027). A nested block
+    joins the outermost transaction and gets no savepoint. An inner rollback then
+    rolls back the whole transaction.
+    External I/O inside a block holds row locks for the length of the call. The
+    user's code did not change. So a diff of that code shows neither risk.
     """
     nested, io_sites, total_blocks = scan_domain_source(domain)
     findings: list[UpgradeFinding] = []
@@ -426,20 +391,19 @@ def _check_unit_of_work_transaction(domain: Domain) -> list[UpgradeFinding]:
     return findings
 
 
-# The framework backfills a NULL ``target_broker`` to the configured internal
-# broker; ``'default'`` is the out-of-the-box name. Both migrations below share
-# this preamble — a NULL ``target_broker`` would violate the NOT NULL constraint
-# and, because NULLs compare as distinct in a UNIQUE index, defeat the
-# composite idempotency index.
 def _backfill_sql(
     schema: str | None = None, broker: str = DEFAULT_TARGET_BROKER
 ) -> str:
     """Backfill legacy NULL ``target_broker`` rows with the domain's own broker.
 
-    `[outbox] broker` is configurable, and the framework writes that name, not
-    the literal ``'default'``. Hard-coding it here would label legacy rows for a
-    broker the domain does not run, so its processor never claims them and they
-    sit unpublished.
+    Both outbox migrations start with this backfill. A NULL ``target_broker``
+    violates the NOT NULL constraint. A UNIQUE index treats NULLs as distinct. So
+    a NULL also defeats the composite idempotency index.
+
+    The framework writes the name configured in ``[outbox] broker``.
+    ``'default'`` is only the default value of that setting. A hard-coded
+    ``'default'`` would label legacy rows for a broker the domain does not run.
+    Its processor would never claim them, and they would stay unpublished.
     """
     return (
         f"UPDATE {_qualified('outbox', schema)} SET target_broker = '{broker}' "
@@ -448,12 +412,11 @@ def _backfill_sql(
 
 
 def _qualified(table: str, schema: str | None) -> str:
-    """``schema.table`` when the provider puts the outbox outside the default schema.
+    """Return ``schema.table`` when *schema* is set, and *table* otherwise.
 
-    The check introspects with an explicit ``schema=``, so it finds the table
-    wherever it lives. The generated SQL has to reach the same one: an
-    unqualified name resolves against the session's search path and can name a
-    different table, or none.
+    The check reads the table in an explicit schema. The generated SQL has to
+    reach the same table. An unqualified name resolves against the session's
+    search path, which can name a different table, or none.
     """
     return f"{schema}.{table}" if schema else table
 
@@ -461,13 +424,13 @@ def _qualified(table: str, schema: str | None) -> str:
 def _outbox_set_not_null_sql(
     dialect: str, schema: str | None = None, broker: str = DEFAULT_TARGET_BROKER
 ) -> str:
-    """Per-dialect SQL to backfill NULLs and add ``NOT NULL`` on ``target_broker``."""
+    """Return SQL that backfills NULLs and makes ``target_broker`` ``NOT NULL``."""
     table = _qualified("outbox", schema)
     if dialect == "mysql":
         alter = f"ALTER TABLE {table} MODIFY target_broker varchar(128) NOT NULL;"
     elif dialect in ("mssql", "mssql+pyodbc"):
         alter = f"ALTER TABLE {table} ALTER COLUMN target_broker varchar(128) NOT NULL;"
-    else:  # postgresql / standard
+    else:
         alter = f"ALTER TABLE {table} ALTER COLUMN target_broker SET NOT NULL;"
     return f"{_backfill_sql(schema, broker)}\n{alter}"
 
@@ -478,16 +441,16 @@ def _outbox_composite_index_sql(
     create_composite: bool = True,
     broker: str = DEFAULT_TARGET_BROKER,
 ) -> str:
-    """Per-dialect SQL to replace ``uq_outbox_message_id`` with the composite index.
+    """Return SQL that replaces ``uq_outbox_message_id`` with the composite index.
 
-    ``create_composite`` is ``False`` when the composite index is already there
-    and only the legacy one needs dropping. Emitting the ``CREATE`` anyway would
-    hand someone a script that fails halfway on an index that already exists.
+    *create_composite* is ``False`` when the composite index already exists and
+    only the legacy index needs dropping. A ``CREATE`` for an existing index
+    would make the script fail halfway.
     """
     table = _qualified("outbox", schema)
     if dialect in ("mysql", "mssql", "mssql+pyodbc"):
         drop = f"DROP INDEX uq_outbox_message_id ON {table};"
-    else:  # postgresql / sqlite / standard
+    else:
         drop = f"DROP INDEX IF EXISTS {_qualified('uq_outbox_message_id', schema)};"
     statements = [_backfill_sql(schema, broker), drop]
     if create_composite:
@@ -499,22 +462,20 @@ def _outbox_composite_index_sql(
 
 
 def _check_outbox_migrations(domain: Domain) -> list[UpgradeFinding]:
-    """Flag the intra-0.16 outbox structural migrations on each live outbox table.
+    """Flag the outbox structural changes from 0.16.1 and 0.16.2 on each live table.
 
-    Two changes landed after the initial VARCHAR bounds: the recommended unique
-    index became composite over (``message_id``, ``target_broker``) in 0.16.1,
-    and ``target_broker`` became ``NOT NULL`` in 0.16.2. Protean never alters a
-    populated table, so an outbox created on an earlier 0.16 release keeps the
-    old shape; generate the SQL to bring it in line. Complements
-    :func:`_check_outbox_schema`, which covers the column-length bounds.
+    In 0.16.1 the recommended unique index became composite over
+    (``message_id``, ``target_broker``). In 0.16.2 ``target_broker`` became
+    ``NOT NULL``. Protean never alters a populated table, so an outbox created on
+    an earlier 0.16 release keeps the old shape. Each finding carries the SQL that
+    brings the table in line. :func:`_check_outbox_schema` covers the column
+    length bounds.
     """
     try:
         from sqlalchemy import inspect as sa_inspect  # noqa: F401, PLC0415
     except ImportError:
         return []
 
-    # The name the framework actually writes, so the emitted SQL labels legacy
-    # rows for the broker this domain runs rather than a guess.
     broker = domain.config.get("outbox", {}).get("broker", DEFAULT_TARGET_BROKER)
 
     findings: list[UpgradeFinding] = []
@@ -523,11 +484,10 @@ def _check_outbox_migrations(domain: Domain) -> list[UpgradeFinding]:
         try:
             outbox = _read_outbox(engine, schema, with_indexes=True)
         except Exception as exc:  # noqa: BLE001 - reported as a CHECK_FAILED finding
-            # Reported rather than swallowed. The command documents CHECK_FAILED
-            # as "a check could not complete; the report may be incomplete for
-            # that area", and skipping a database silently would leave a clean
-            # report meaning either "your schema is current" or "I could not
-            # read it", with no way to tell which.
+            # ``protean upgrade-check`` documents CHECK_FAILED as "a check could
+            # not complete; the report may be incomplete for that area". With a
+            # silent skip, a clean report could mean "your schema is current" or
+            # "the check could not read it". The reader could not tell which.
             findings.append(_migrations_check_failed(name, exc))
             continue
         if outbox is None:
@@ -547,7 +507,6 @@ def _check_outbox_migrations(domain: Domain) -> list[UpgradeFinding]:
 
 
 def _migrations_check_failed(name: str, exc: Exception) -> UpgradeFinding:
-    """The CHECK_FAILED finding for an outbox whose migration state could not be read."""
     return UpgradeFinding(
         code="CHECK_FAILED",
         level="warning",
@@ -574,10 +533,8 @@ def _target_broker_nullable_finding(
     broker: str,
     columns: dict[str, ReflectedColumn],
 ) -> UpgradeFinding | None:
-    """The OUTBOX_TARGET_BROKER_NULLABLE finding, or ``None`` when not needed."""
-    # (0.16.2) target_broker NOT NULL. SQLite cannot add the constraint in
-    # place — it needs a full table rebuild — so only the enforcing backends
-    # get generated SQL here; the migration guide covers the SQLite rebuild.
+    # SQLite cannot add NOT NULL in place and needs a full table rebuild, which
+    # the migration guide covers. Only the other backends get generated SQL.
     target_broker = columns.get("target_broker")
     if (
         target_broker is not None
@@ -612,21 +569,17 @@ def _legacy_unique_index_finding(
     broker: str,
     indexes: list[ReflectedIndex],
 ) -> UpgradeFinding | None:
-    """The OUTBOX_UNIQUE_INDEX_LEGACY finding, or ``None`` when not needed."""
-    # (0.16.1) composite unique index. Flag only when the legacy single-column
-    # unique index exists. The composite index is recommended, not
-    # framework-created, so a database with neither index has nothing to fix.
-    # Compared as sets, not tuples: an index over (target_broker, message_id)
-    # is as composite as (message_id, target_broker) for idempotency, and
-    # flagging it would tell someone to drop a working index.
+    # Protean recommends the composite index and does not create it, so a
+    # database with neither index has nothing to fix. An index over
+    # (target_broker, message_id) serves idempotency as well as one over
+    # (message_id, target_broker). So the check compares column sets. A finding
+    # on that index would tell the operator to drop a working index.
     unique_index_cols = [
         frozenset(ix.get("column_names") or []) for ix in indexes if ix.get("unique")
     ]
-    # The legacy index is the problem whether or not the composite one is
-    # also present: a unique index on `message_id` alone rejects the second
-    # dual-write row no matter what else exists. Requiring the composite to
-    # be absent meant a database carrying both reported clean while still
-    # failing every dual-write.
+    # A unique index on `message_id` alone rejects the second dual-write row,
+    # whatever other indexes exist. So the check flags the legacy index even
+    # when the composite index is present.
     has_legacy = frozenset({"message_id"}) in unique_index_cols
     has_composite = frozenset({"message_id", "target_broker"}) in unique_index_cols
     if has_legacy:
@@ -657,13 +610,7 @@ def _legacy_unique_index_finding(
     return None
 
 
-# ---------------------------------------------------------------------------
-# Orchestration
-# ---------------------------------------------------------------------------
-
-# All checks, in report order. Each takes the domain and returns findings.
-
-
+# ``run_upgrade_checks`` reports findings in the order of this tuple.
 _CHECKS: tuple[Callable[[Domain], list[UpgradeFinding]], ...] = (
     _check_pool_defaults,
     _check_elasticsearch_server,
@@ -677,9 +624,14 @@ _CHECKS: tuple[Callable[[Domain], list[UpgradeFinding]], ...] = (
 def run_upgrade_checks(domain: Domain) -> list[UpgradeFinding]:
     """Run every upgrade-readiness check against an initialized domain.
 
-    Returns a flat, ordered list of findings. Each check is isolated: if one
-    raises, the others still run and the failure is surfaced as a
-    ``CHECK_FAILED`` warning so the report is never silently incomplete.
+    Each check only reads the loaded domain and, when a database connection is
+    available, its schema. A schema finding carries SQL for the operator to review
+    and run. Migrations belong to the adapter and the operator, so no check applies
+    the SQL. When a check raises, the other checks still run. The report then holds
+    a ``CHECK_FAILED`` warning for the failed check.
+
+    Returns:
+        The findings of all checks, in report order.
     """
     findings: list[UpgradeFinding] = []
     for check in _CHECKS:

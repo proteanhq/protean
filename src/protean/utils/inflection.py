@@ -1,4 +1,4 @@
-"""Utilities for converting names between different cases"""
+"""Convert names between snake_case, CamelCase, dashed and human-readable forms."""
 
 import re
 
@@ -19,6 +19,7 @@ def camelize(string: str, uppercase_first_letter: bool = True) -> str:
         'IoError'
 
     Args:
+        string: An underscored name.
         uppercase_first_letter: ``True`` gives UpperCamelCase and ``False``
             gives lowerCamelCase.
     """
@@ -29,22 +30,15 @@ def camelize(string: str, uppercase_first_letter: bool = True) -> str:
 
 
 def dasherize(word: str) -> str:
-    """Replace underscores with dashes in the string.
-
-    Example::
-
-        >>> dasherize("lower_case")
-        "lower-case"
-
-    """
+    """Replace each underscore in *word* with a dash."""
     return word.replace("_", "-")
 
 
 def humanize(word: str) -> str:
-    """
-    Capitalize the first word and turn underscores into spaces and strip a
-    trailing ``"_id"``, if any. Like :func:`titleize`, this is meant for
-    creating pretty output.
+    """Turn an underscored name into a label for display.
+
+    The function strips a trailing ``"_id"``, turns underscores into spaces and
+    capitalizes the first word only.
 
     Examples::
 
@@ -52,7 +46,6 @@ def humanize(word: str) -> str:
         "Employee salary"
         >>> humanize("author_id")
         "Author"
-
     """
     word = re.sub(r"_id$", "", word)
     word = word.replace("_", " ")
@@ -62,10 +55,7 @@ def humanize(word: str) -> str:
 
 
 def titleize(word: str) -> str:
-    """
-    Capitalize all the words and replace some characters in the string to
-    create a nicer looking title. :func:`titleize` is meant for creating pretty
-    output.
+    """Turn a name or phrase into a title for display, with every word capitalized.
 
     Examples::
 
@@ -77,7 +67,6 @@ def titleize(word: str) -> str:
       "The Man Without A Past"
       >>> titleize("raiders_of_the_lost_ark")
       "Raiders Of The Lost Ark"
-
     """
     return re.sub(
         r"\b('?[a-z])",
@@ -87,20 +76,17 @@ def titleize(word: str) -> str:
 
 
 def underscore(word: str) -> str:
-    """
-    Make an underscored, lowercase form from the expression in the string.
+    """Convert a CamelCase or dashed *word* to lowercase with underscores.
 
     Example::
 
         >>> underscore("DeviceType")
         "device_type"
 
-    As a rule of thumb you can think of :func:`underscore` as the inverse of
-    :func:`camelize`, though there are cases where that does not hold::
+    :func:`camelize` does not always undo :func:`underscore`::
 
         >>> camelize(underscore("IOError"))
         "IoError"
-
     """
     word = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1_\2", word)
     word = re.sub(r"([a-z\d])([A-Z])", r"\1_\2", word)

@@ -1,3 +1,5 @@
+"""Handler decorators, and the dispatch, retry and tracing that handlers share."""
+
 import functools
 import importlib
 import logging
@@ -40,18 +42,16 @@ _VERSION_RETRY_DEFAULTS = {
     "max_delay_seconds": 1.0,
 }
 
-# Transient-failure retry is distinct from version (OCC) retry above: it retries
-# handlers that fail with *transient* infrastructure exceptions (a dropped
-# connection, a timeout, a failed send to an external service) rather than version conflicts.
-# It is **opt-in** (``enabled=False``) so existing behavior is unchanged until an
-# operator turns it on, either domain-wide via ``server.transient_retry`` or
-# per-handler via ``@domain.command_handler(retries=...)``.
+# Transient retry re-runs a handler after a transient infrastructure failure.
+# Examples are a dropped connection, a timeout and a failed send to an external
+# service. Version retry above re-runs a handler after a version conflict. Transient
+# retry is off by default. ``server.transient_retry`` turns it on for the domain.
+# ``@domain.command_handler(retries=...)`` turns it on for one handler.
 #
-# The default exception set is deliberately narrow — every entry must be
-# genuinely transient so a retry has a chance of succeeding. ``ConnectionError``
-# and ``TimeoutError`` are builtin I/O failures; ``SendError`` is what
-# application code raises for a failed send to an external service. Non-transient errors (validation, business-rule, or
-# database constraint violations) must never be retried by default.
+# Each default exception must be transient, so that a retry can succeed.
+# ``ConnectionError`` and ``TimeoutError`` are builtin I/O failures. Application code
+# raises ``SendError`` for a failed send to an external service. Validation,
+# business-rule and database constraint errors must never be retried by default.
 _TRANSIENT_RETRY_DEFAULTS = {
     "enabled": False,
     "max_retries": 3,
@@ -70,12 +70,12 @@ _warned_version_retry_configs: set[str] = set()
 
 
 def _get_version_retry_config() -> dict[str, Any]:
-    """Read version retry configuration from the active domain.
+    """Return the version retry config of the active domain.
 
-    Falls back to defaults if no domain is active (e.g. during tests
-    that call handlers directly without a domain context). A value that
-    is not a table, or that ``int()`` or ``float()`` cannot convert (such as
-    ``max_retries = inf``), also falls back to defaults, with a warning
+    Returns the defaults when no domain is active. A test that calls a handler with
+    no domain context is one such case. The defaults also apply to a value that is
+    not a table. They apply as well to a value that ``int()`` or ``float()`` cannot
+    convert, such as ``max_retries = inf``. In both of these cases, a warning is
     logged once per distinct ``[server]`` table.
     """
     from protean.domain.context import has_domain_context  # noqa: PLC0415
@@ -140,14 +140,11 @@ def _warn_invalid_version_retry_config(
 
 @functools.cache
 def _import_exception_type(path: str) -> type[BaseException]:
-    """Resolve a dotted path (or bare builtin name) to an exception class.
+    """Return the exception class at a dotted path or a bare builtin name.
 
-    Cached: a dotted path always resolves to the same class, so the import is
-    paid once rather than on every handler invocation that resolves config.
-
-    ``"builtins.ConnectionError"`` and ``"ConnectionError"`` both resolve to
-    :class:`ConnectionError`; ``"protean.exceptions.SendError"`` resolves to
-    :class:`~protean.exceptions.SendError`.
+    ``"builtins.ConnectionError"`` and ``"ConnectionError"`` both give
+    :class:`ConnectionError`. The cache imports each path once. Without it, each
+    handler call that resolves the config would import the path again.
     """
     module_name, _, attr = path.rpartition(".")
     if not module_name:
@@ -166,11 +163,12 @@ def _import_exception_type(path: str) -> type[BaseException]:
 
 
 def _coerce_bool(value: Any) -> bool:
-    """Coerce a config flag to a bool, honoring string forms.
+    """Return a config flag as a bool, and read a string by its meaning.
 
-    ``bool("false")`` is ``True``, which would silently enable a feature when
-    config arrives as a string (e.g. via ``${VAR}`` env substitution). Treat the
-    usual falsy strings as ``False`` instead.
+    ``"true"``, ``"1"``, ``"yes"`` and ``"on"`` are ``True``, and any other string
+    is ``False``. ``bool("false")`` is ``True``. A plain ``bool()`` would then enable
+    a feature when the config arrives as a string, such as through ``${VAR}``
+    substitution.
     """
     if isinstance(value, str):
         return value.strip().lower() in ("true", "1", "yes", "on")
@@ -178,17 +176,16 @@ def _coerce_bool(value: Any) -> bool:
 
 
 def _resolve_exception_types(specs: Any) -> tuple[type[BaseException], ...]:
-    """Normalize an exception spec into a tuple of exception classes.
+    """Return an exception spec as a tuple of exception classes.
 
-    Accepts a single exception class, a single dotted-path string, or an
-    iterable mixing exception classes and dotted-path strings (the form used in
-    ``domain.toml``).
+    The spec is one exception class, one dotted-path string, or an iterable of
+    both. ``domain.toml`` gives the iterable form.
     """
     if isinstance(specs, type) and issubclass(specs, BaseException):
         return (specs,)
 
-    # A lone dotted-path string is a common config shorthand; wrap it so we
-    # don't iterate over its characters.
+    # Wrap a lone dotted-path string, so the loop does not iterate over its
+    # characters.
     iterable: Any = [specs] if isinstance(specs, str) else specs
 
     try:
@@ -214,26 +211,23 @@ def _resolve_exception_types(specs: Any) -> tuple[type[BaseException], ...]:
 
 
 def _version_retry_limit(cfg: dict[str, Any]) -> int:
-    """Return how many times version retry may re-run a handler; 0 when off."""
+    """Return how many times version retry may re-run a handler, or 0 when it is off."""
     return int(cfg["max_retries"]) if cfg["enabled"] and cfg["max_retries"] > 0 else 0
 
 
 def _get_transient_retry_config(instance: Any = None) -> dict[str, Any]:
-    """Resolve the effective transient-retry policy for a handler.
+    """Return the transient retry policy in force for the handler *instance*.
 
-    Precedence (highest first): per-handler ``retries`` / ``backoff`` /
-    ``retry_exceptions`` options, then the domain-level
-    ``server.transient_retry`` config, then :data:`_TRANSIENT_RETRY_DEFAULTS`.
-    The returned ``max_retries`` is ``0`` whenever the policy is inactive, so
-    callers can gate purely on that value.
+    The handler's ``retries``, ``backoff`` and ``retry_exceptions`` options come
+    first, then the ``server.transient_retry`` config, then
+    :data:`_TRANSIENT_RETRY_DEFAULTS`. The returned ``max_retries`` is ``0`` whenever
+    the policy is inactive, so callers can test that value alone.
     """
     cfg: dict[str, Any] = dict(_TRANSIENT_RETRY_DEFAULTS)
-    # Exception specs are kept unresolved (dotted-path strings or classes) and
-    # only imported below when the policy is actually active, so the common
-    # disabled path never pays the import cost.
+    # The exception specs are imported below only when the policy is active. The
+    # common disabled path then runs no import.
     exception_spec: Any = None
 
-    # --- Domain-level configuration ---
     try:
         if current_domain:
             raw = current_domain.config.get("server", {}).get("transient_retry", {})
@@ -257,12 +251,11 @@ def _get_transient_retry_config(instance: Any = None) -> dict[str, Any]:
         cfg = dict(_TRANSIENT_RETRY_DEFAULTS)
         exception_spec = None
 
-    # The domain-level toggle only gates the default; a per-handler `retries`
-    # value overrides it either way.
+    # The domain toggle gates only the default. A per-handler `retries` value
+    # overrides it either way.
     if not cfg["enabled"]:
         cfg["max_retries"] = 0
 
-    # --- Per-handler overrides ---
     meta = getattr(instance, "meta_", None)
     if meta is not None:
         retries = getattr(meta, "retries", None)
@@ -284,8 +277,7 @@ def _get_transient_retry_config(instance: Any = None) -> dict[str, Any]:
             f"choose from {_VALID_BACKOFF_STRATEGIES}"
         )
 
-    # Resolve exceptions only when retries are active — the wrapper ignores the
-    # exception set otherwise.
+    # The wrapper ignores the exception set when retries are inactive.
     if max_retries > 0 and exception_spec is not None:
         cfg["exceptions"] = _resolve_exception_types(exception_spec)
 
@@ -295,12 +287,12 @@ def _get_transient_retry_config(instance: Any = None) -> dict[str, Any]:
 def _transient_backoff_delay(
     strategy: str, attempt: int, base_delay: float, max_delay: float
 ) -> float:
-    """Compute the (capped) backoff delay for the ``attempt``-th transient retry."""
+    """Return the backoff delay of retry number ``attempt``, capped at ``max_delay``."""
     if strategy == "fixed":
         delay = base_delay
     elif strategy == "linear":
         delay = base_delay * (attempt + 1)
-    else:  # exponential
+    else:
         delay = base_delay * (2**attempt)
     return min(delay, max_delay)
 
@@ -320,7 +312,7 @@ def _record_handler_retry(instance: Any, exc: BaseException) -> None:
                 "exception": type(exc).__name__,
             },
         )
-    except Exception:  # metrics must never break the retry path
+    except Exception:  # A metrics failure must never break the retry path.
         logger.debug(
             "Could not record the handler retry metric for %s",
             type(instance).__name__,
@@ -329,23 +321,18 @@ def _record_handler_retry(instance: Any, exc: BaseException) -> None:
 
 
 def _deadline_exceeded_after(delay: float) -> bool:
-    """Return ``True`` when the in-context command's deadline would pass before
-    the next retry attempt (i.e. after sleeping ``delay`` seconds).
+    """Return whether the command's deadline passes within ``delay`` seconds.
 
-    Retrying past the command deadline would execute the handler after its
-    timeout, violating the deadline contract enforced elsewhere (the engine
-    skips expired commands; ``raise_if_expired`` rejects them synchronously).
-    The retry loop therefore stops instead of sleeping into an attempt that
-    would start already-expired. Events and deadline-less commands are never
-    constrained. When no domain context is active (e.g. a handler invoked
-    directly in a script or test), there is no in-context message to read, so
-    the retry path is left unconstrained rather than raising.
+    A retry past the deadline would run the handler after its timeout. The engine
+    skips expired commands, and ``raise_if_expired`` rejects them synchronously. The
+    retry loop likewise stops before an attempt that would start expired. Returns
+    ``False`` for an event and for a command with no deadline. With no active domain
+    context it also returns ``False`` and does not raise. This covers a handler
+    called directly in a script or test.
     """
     try:
         msg = g.get("message_in_context")
     except AttributeError:
-        # No active domain context, so ``g`` has nothing to read and there is
-        # no deadline to honor.
         return False
     headers = getattr(getattr(msg, "metadata", None), "headers", None)
     if headers is None or getattr(headers, "deadline", None) is None:
@@ -360,31 +347,23 @@ def _carry_discarded_failures(
     failures: list[Exception],
     exc: BaseException,
 ) -> None:
-    """Attach failures collected before *exc* ended sibling dispatch early.
+    """Report the failures collected before *exc* ended dispatch.
 
-    Both early exits from the dispatch loop leave `failures` unreported, and on
-    neither path does anything downstream look at them: a version conflict is
-    classified by type, and the engine catches `Exception`, so an interrupt
-    never reaches `handle_error`. Without this they would vanish with no log
-    and no chain.
-
-    A near-identical copy lives in ``sync_dispatch`` for the fan-out over handler
-    classes under synchronous dispatch. The two are kept separate on purpose
-    while the remaining fan-out sites are still open; unify them once all the
-    sites share one collect-and-raise policy.
+    The report is a note on *exc* and an error log record. Both early exits from the
+    dispatch loop leave `failures` unreported. Nothing downstream reads them. A
+    version conflict is classified by type. The engine catches `Exception`, so an
+    interrupt never reaches `handle_error`.
     """
     if not failures:
         return
 
-    # Everything here is best-effort. A user exception with a broken __str__, or
-    # one whose `__notes__` is not a list, would otherwise raise from this
-    # helper and *replace* the exception it was annotating, swallowing an
-    # interrupt or destroying the ExpectedVersionError carve-out above.
+    # Each of the two steps below catches its own errors. A user exception with a
+    # broken __str__ would otherwise raise here and replace *exc*, and so would one
+    # whose `__notes__` is not a list. *exc* can be an interrupt or an
+    # ExpectedVersionError.
     try:
-        # Described as one group rather than joined member by member, so the
-        # note inherits `describe_exception`'s length bound. A handler can
-        # register many methods for one event, and this runs on a path that is
-        # already failing.
+        # One group keeps the note within the length bound of `describe_exception`,
+        # because a handler can register many methods for one event.
         exc.add_note(
             describe_exception(
                 ExceptionGroup(
@@ -432,7 +411,7 @@ def _invoke_in_uow(
         if idempotency is not None:
             repo, message_id, handler_id = idempotency
             if repo.is_processed(message_id, handler_id):
-                return None  # redelivery — already applied, skip
+                return None  # A redelivery that was already applied.
             result = fn(instance, target_obj)
             repo.mark(message_id, handler_id)
             return result
@@ -445,8 +424,10 @@ def _version_retry_delay(
     version_max: int,
     version_cfg: dict[str, Any],
 ) -> float | None:
-    """Return how long to wait before version retry *attempt* of *fn*, or
-    None when the conflict should propagate instead."""
+    """Return the wait before version retry *attempt* of *fn*.
+
+    Returns ``None`` when the conflict should propagate.
+    """
     if attempt >= version_max:
         return None
     # Version (OCC) retry is always exponential.
@@ -456,8 +437,6 @@ def _version_retry_delay(
         version_cfg["base_delay_seconds"],
         version_cfg["max_delay_seconds"],
     )
-    # Never sleep into an attempt that would start past the
-    # command deadline — surface the conflict instead.
     if _deadline_exceeded_after(delay):
         logger.debug(
             "Command deadline would elapse before retrying %s; stopping version retry",
@@ -480,8 +459,10 @@ def _transient_retry_delay(
     attempt: int,
     transient_cfg: dict[str, Any],
 ) -> float | None:
-    """Return how long to wait before transient retry *attempt* of *fn*
-    after *exc*, or None when *exc* should propagate instead."""
+    """Return the wait before transient retry *attempt* of *fn* after *exc*.
+
+    Returns ``None`` when *exc* should propagate.
+    """
     transient_max = transient_cfg["max_retries"]
     if attempt >= transient_max:
         return None
@@ -491,8 +472,6 @@ def _transient_retry_delay(
         transient_cfg["base_delay_seconds"],
         transient_cfg["max_delay_seconds"],
     )
-    # Never sleep into an attempt that would start past the
-    # command deadline — surface the transient failure instead.
     if _deadline_exceeded_after(delay):
         logger.debug(
             "Command deadline would elapse before retrying %s; "
@@ -519,15 +498,13 @@ def _run_with_retries(
     version_cfg: dict[str, Any],
     transient_cfg: dict[str, Any],
 ) -> Any:
-    """Run *fn* through ``_invoke_in_uow`` until it returns, re-running it
-    under the version and transient retry policies.
+    """Run *fn* through ``_invoke_in_uow`` and re-run it under the retry policies.
 
-    Raises the last exception once a policy's attempts are used up or the
-    next attempt would start past the command deadline.
+    Raises the last exception once a policy's attempts are used up or the next
+    attempt would start past the command deadline.
     """
     version_max = _version_retry_limit(version_cfg)
-    # `except ()` matches nothing, so an empty tuple cleanly disables the
-    # transient branch when no policy is active.
+    # `except ()` matches nothing, so an empty tuple turns off the transient branch.
     transient_excs: tuple[type[BaseException], ...] = (
         transient_cfg["exceptions"] if transient_cfg["max_retries"] > 0 else ()
     )
@@ -558,23 +535,28 @@ _Result = TypeVar("_Result")
 
 
 class handle:
-    """Class decorator to mark handler methods in EventHandler, CommandHandler,
-    and ProcessManager classes.
+    """Mark a handler method of an event handler, command handler or process manager.
 
-    For EventHandler and CommandHandler, only ``target_cls`` is needed::
+    An event handler or a command handler passes only ``target_cls``::
 
         @handle(OrderPlaced)
         def on_order_placed(self, event): ...
 
-    For ProcessManager handlers, ``correlate`` is required and ``start`` / ``end``
+    A process manager handler must also pass ``correlate``. ``start`` and ``end``
     control the process manager lifecycle::
 
         @handle(OrderPlaced, start=True, correlate="order_id")
         def on_order_placed(self, event): ...
 
-    ``target_cls`` can also be a string: an event type such as
-    ``"Customers.CustomerFact.v1"`` for an event with no local class, or
-    ``"$any"`` for a wildcard handler that receives every event in the stream.
+    Args:
+        target_cls: The message class, or an event type string. The string is an
+            event type such as ``"Customers.CustomerFact.v1"`` for an event with no
+            local class, or ``"$any"`` for a wildcard handler that receives every
+            event in the stream.
+        start: Whether the method starts the process manager.
+        correlate: Required for a process manager. The field, or the mapping of
+            fields, that correlates the event with a process manager instance.
+        end: Whether the method ends the process manager.
     """
 
     def __init__(
@@ -592,50 +574,39 @@ class handle:
     def __call__(
         self, fn: Callable[[_Owner, _Message], _Result]
     ) -> Callable[[_Owner, _Message], _Result]:
-        """Marks the method with special attributes to construct a handler map later.
-
-        Args:
-            fn (Callable): Handler method
-
-        Returns:
-            Callable: Handler method with handler metadata attributes
-        """
+        """Return *fn* wrapped with retries and marked for the handler map."""
 
         @functools.wraps(fn)
         def wrapper(instance: Any, target_obj: Any) -> Any:
-            # Two independent, composable auto-retry policies wrap every handler
-            # invocation. Version (OCC) retry resolves `ExpectedVersionError`
-            # from concurrent writes; transient retry (opt-in) re-runs handlers
-            # that fail with transient infrastructure exceptions. Each keeps its
-            # own attempt counter and backoff, and each attempt runs in a fresh
-            # UnitOfWork so a failed attempt rolls back cleanly before the retry.
+            # Each retry policy keeps its own attempt counter and backoff. Each
+            # attempt runs in a fresh UnitOfWork, so a failed attempt rolls back
+            # before the retry.
             #
-            # A handler invoked while a UnitOfWork is already active (a nested
-            # `domain.process(..., asynchronous=False)`, or a call from a
-            # `@use_case`) does not retry. Its UnitOfWork joins the outer one,
-            # and without savepoints a failed attempt has already marked the
-            # whole transaction rollback-only: a retry in place would write into
-            # a transaction that is then discarded. The exception propagates so
-            # the outermost handler, if any, re-runs the whole chain in a fresh
-            # UnitOfWork. Checked here, before `_invoke_in_uow` pushes its own UoW.
+            # A handler does not retry when a UnitOfWork is already active, as in a
+            # nested `domain.process(..., asynchronous=False)` or a call from a
+            # `@use_case`. Its UnitOfWork joins the outer one, and without savepoints a
+            # failed attempt has already marked the whole transaction
+            # rollback-only. A retry in place would write into a transaction that
+            # is then discarded. The exception propagates, so the outermost
+            # handler, if any, re-runs the whole chain in a fresh UnitOfWork. The
+            # check runs before `_invoke_in_uow` pushes its own UoW.
             nested = _uow_stack.top is not None
 
             version_cfg = _get_version_retry_config()
             transient_cfg = _get_transient_retry_config(instance)
 
-            # Consume-side idempotency (opt-in). When active, each attempt checks
-            # a (message_id, handler) marker before running and writes it after,
-            # inside the SAME UnitOfWork as the handler's read-model write — so a
-            # redelivered event is applied exactly once on a transactional
-            # provider. Resolved once; the marker read/write happen per attempt.
+            # With consume-side idempotency on, each attempt reads a
+            # (message_id, handler) marker before it runs and writes it after, in
+            # the same UnitOfWork as the handler's read-model write. A redelivered
+            # event is then applied exactly once on a transactional provider. The
+            # context resolves once, and the marker read and write run per attempt.
             #
-            # Note for ADR-0031's "no repository access, no transaction": when
-            # this resolves (a DB-backed marker store), the marker read is itself
-            # a repository access, so the invocation opens a session before the
-            # body runs. The contract is about the invocation, not the body.
+            # ADR-0031 sets the rule "no repository access, no transaction". With
+            # a DB-backed marker store, the marker read is a repository access. The
+            # invocation then opens a session before the body runs. The contract
+            # is about the invocation. It is not about the body.
             idempotency = resolve_dispatch_context(instance, fn, target_obj)
 
-            # Fast path: nested, or neither policy active: run once, no retry.
             if nested or (
                 _version_retry_limit(version_cfg) == 0
                 and transient_cfg["max_retries"] == 0
@@ -650,7 +621,7 @@ class handle:
         setattr(wrapper, "_start", self._start)
         setattr(wrapper, "_correlate", self._correlate)
         setattr(wrapper, "_end", self._end)
-        # Typed with the handler's message and result types. The wrapper takes
+        # The cast keeps the handler's message and result types. The wrapper takes
         # (instance, message) positionally only, so the parameter names are
         # dropped and a keyword call is an error. It returns ``None`` when
         # consume-side idempotency skips a redelivered message.
@@ -658,34 +629,27 @@ class handle:
 
 
 class read:
-    """Decorator to mark handler methods in QueryHandler classes.
+    """Mark a handler method of a query handler.
 
-    Like ``@handle`` but does **not** wrap in ``UnitOfWork`` — reads are
-    stateless and must not trigger side-effects.
-
-    Only ``target_cls`` is accepted (no ``start``, ``correlate``, or
-    ``end`` — those are ProcessManager-specific)::
+    Unlike ``@handle``, it runs the method with no ``UnitOfWork``, because reads are
+    stateless and must not cause side effects. It takes only ``target_cls``, because
+    ``start``, ``correlate`` and ``end`` belong to process managers::
 
         @read(GetOrdersByCustomer)
         def get_by_customer(self, query): ...
+
+    Args:
+        target_cls: The query class the method handles.
     """
 
     def __init__(self, target_cls: type) -> None:
         self._target_cls = target_cls
 
     def __call__(self, fn: Callable[..., Any]) -> Callable[..., Any]:
-        """Marks the method with ``_target_cls`` metadata for handler map construction.
-
-        Args:
-            fn (Callable): Handler method
-
-        Returns:
-            Callable: Handler method with handler metadata attributes
-        """
+        """Return *fn* wrapped and marked with ``_target_cls`` for the handler map."""
 
         @functools.wraps(fn)
         def wrapper(instance: Any, target_obj: Any) -> Any:
-            # No UoW wrapping — reads are stateless
             return fn(instance, target_obj)
 
         setattr(wrapper, "_target_cls", self._target_cls)
@@ -693,9 +657,7 @@ class read:
 
 
 def _tag_span_with_message_ids(span: Any) -> None:
-    """Set the correlation and causation IDs of the message being handled
-    on *span*, when the message carries them."""
-    # Propagate correlation/causation IDs from the message being handled
+    """Set the correlation and causation ids of the message in context on *span*."""
     msg = g.get("message_in_context")
     if msg is None or not hasattr(msg, "metadata") or not msg.metadata:
         return
@@ -714,8 +676,10 @@ def _record_handler_metrics(
     status: str,
     handler_start: float,
 ) -> None:
-    """Count one handler invocation with *status* and record its duration
-    since *handler_start*, a ``time.monotonic()`` reading."""
+    """Count one handler invocation with *status* and record its duration.
+
+    *handler_start* is a ``time.monotonic()`` reading.
+    """
     duration_s = time.monotonic() - handler_start
     handler_attrs = {
         "handler_name": handler_name,
@@ -727,11 +691,11 @@ def _record_handler_metrics(
 
 
 class HandlerMixin:
-    """Mixin to add common handler behavior to Event Handlers and Command Handlers"""
+    """Common handler behaviour of event handlers and command handlers."""
 
-    # Provided by subclasses / ``__init_subclass__``. ``element_type`` is set as a
-    # class attribute on each concrete handler base (CommandHandler, EventHandler,
-    # QueryHandler); ``_handlers`` is populated per-subclass in ``__init_subclass__``.
+    # The concrete handler bases CommandHandler, EventHandler and QueryHandler set
+    # ``element_type``. ``__init_subclass__`` gives each subclass
+    # its own ``_handlers``.
     element_type: ClassVar[DomainObjects]
     _handlers: dict[Any, set[Callable[..., Any]]]
 
@@ -739,42 +703,34 @@ class HandlerMixin:
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
 
-        # Associate a `_handlers` map with subclasses.
-        # `_handlers` is a dictionary mapping the event/command to handler methods.
-        #
-        #   It needs to be initialized here because if it
-        #   were initialized in __init__, the same collection object
-        #   would be made available across all subclasses,
-        #   defeating its purpose.
-        #
-        # A plain dict, so a read for an unhandled type adds no key that
-        # routing and validation would treat as registered.
+        # `_handlers` maps each event or command to its handler methods. If
+        # __init__ set it, the same collection object would be shared across all
+        # subclasses. It is a plain dict, so a read for an unhandled type adds no
+        # key that routing and validation would treat as registered.
         cls._handlers = {}
 
     @classmethod
     def _handle(cls, item: Message | BaseCommand | BaseEvent | BaseQuery[Any]) -> Any:
-        """Handle a message, command, event, or query.
+        """Run the handler methods for *item*, a message, command, event or query.
+
+        Falls back to the ``$any`` methods when no method handles the item's type.
 
         Returns:
-            Any: Return value from the handler method (for command and query handlers)
+            The return value of the handler method, for command and query handlers.
         """
-        # Convert Message to object if necessary
         item = item.to_domain_object() if isinstance(item, Message) else item
 
-        # Use specific handlers if available, or fallback on `$any` if defined
         handlers = (
             cls._handlers.get(item.__class__.__type__)
             or cls._handlers.get("$any")
             or ()
         )
 
-        # Resolve handler type label for the span
         handler_type = cls.element_type.value if cls.element_type else "unknown"
 
         tracer = current_domain.tracer if current_domain else None
 
         if tracer is None:
-            # No domain context — execute without tracing
             return cls._dispatch_handlers(handlers, item)
 
         metrics = get_domain_metrics(current_domain)
@@ -792,7 +748,6 @@ class HandlerMixin:
 
             try:
                 result = cls._dispatch_handlers(handlers, item)
-            # records error metrics on the span, then re-raises
             except Exception as exc:
                 set_span_error(span, exc)
                 _record_handler_metrics(
@@ -811,13 +766,13 @@ class HandlerMixin:
         handlers: Collection[Callable[..., Any]],
         item: BaseCommand | BaseEvent | BaseQuery[Any],
     ) -> Any:
-        """Dispatch item to registered handler methods.
+        """Dispatch *item* to the registered handler methods.
 
-        Command and query handlers resolve to exactly one method, and its return
-        value goes back to the caller.
+        Command and query handlers resolve to exactly one method. Its return value
+        goes back to the caller.
 
         An event handler or projector can register several methods for the same
-        item, and each one runs in its own ``UnitOfWork`` (see ADR-0031). Every
+        item. Each one runs in its own ``UnitOfWork``, as ADR-0031 sets out. Every
         method runs even when an earlier one fails. Afterwards a single failure
         propagates unchanged, and several are raised together as an
         ``ExceptionGroup``. Returns ``None``.
@@ -828,7 +783,6 @@ class HandlerMixin:
         not run for this item. Failures gathered before it are attached to it
         as a note and logged.
         """
-        # Map element_type to access log kind
         _KIND_MAP = {
             DomainObjects.COMMAND_HANDLER: "command",
             DomainObjects.EVENT_HANDLER: "event",
@@ -856,8 +810,8 @@ class HandlerMixin:
                 # remaining methods are skipped for this event.
                 _carry_discarded_failures(cls, item, failures, exc)
                 raise
-            # `Exception` and not `BaseException`, so an interrupt or a
-            # cancellation still stops dispatch where it is raised.
+            # Catch `Exception` only, so an interrupt or a cancellation still stops
+            # dispatch where it is raised.
             except Exception as exc:  # noqa: BLE001 - collected and re-raised below
                 failures.append(exc)
             except BaseException as exc:

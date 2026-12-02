@@ -1,3 +1,5 @@
+"""Hold the context-local proxies ``current_domain``, ``current_uow`` and ``g``."""
+
 import contextvars
 import logging
 import sys
@@ -32,11 +34,13 @@ documentation for more information.\
 
 
 class _NoDomainContextError(AttributeError):
-    """Raised when ``current_domain`` is read, set or deleted with no active domain context.
+    """Raised on a read, set or delete of ``current_domain`` with no domain context.
 
-    It subclasses ``AttributeError`` so ``hasattr`` and ``getattr`` with a
-    default keep treating the attribute as missing. ``name`` is the attribute
-    the caller asked for.
+    The error subclasses ``AttributeError`` so ``hasattr`` and ``getattr`` with a
+    default keep treating the attribute as missing.
+
+    Args:
+        name: The attribute the caller asked for.
     """
 
     def __init__(self, name: str) -> None:
@@ -54,13 +58,15 @@ class _NoDomainContextError(AttributeError):
 
 
 class _ContextStack(Generic[_T]):
-    """A contextvars-backed stack preserving ``push``/``pop`` nesting.
+    """Keep a ``push`` and ``pop`` stack for each execution context.
 
-    Replaces Werkzeug's ``LocalStack`` for the domain and Unit-of-Work context
-    stacks. Each execution context (OS thread or asyncio task) gets its own
-    list via ``contextvars.ContextVar``. The list is replaced on every mutation,
-    which keeps the stack correct across ``await`` boundaries without
-    thread-local machinery.
+    The domain and Unit of Work context stacks use it. Each OS thread or asyncio
+    task gets its own list through a ``contextvars.ContextVar``. Every change sets
+    a new list, which keeps the stack correct across ``await`` without thread-local
+    storage.
+
+    Args:
+        name: The name of the ``ContextVar``.
     """
 
     def __init__(self, name: str) -> None:
@@ -84,14 +90,14 @@ class _ContextStack(Generic[_T]):
 
 
 class _ContextLocalProxy(Generic[_T]):
-    """A proxy that resolves the wrapped object on every access.
+    """Look up the wrapped object on every access and pass the operation to it.
 
     When a lookup returns an object, attribute get/set/delete, containment,
     iteration, representation, truthiness, and comparison delegate to that
-    object. When no object is active, the proxy behaves like ``None``: it is
-    falsy, its representation and string form are ``"None"``, it compares
-    equal to ``None``, and containment/iteration raise the same ``TypeError``
-    that ``None`` would.
+    object. When no object is active, the proxy behaves like ``None``. It is falsy,
+    its representation and string form are ``"None"``, and it compares equal to
+    ``None``. Containment and iteration raise the same ``TypeError`` that ``None``
+    would.
 
     Args:
         lookup: Returns the current object, or ``None``. Truthiness,
@@ -106,7 +112,7 @@ class _ContextLocalProxy(Generic[_T]):
         missing_error: Builds the error raised when ordinary attribute
             get, set or delete finds no object active. It receives the
             attribute name. Defaults to ``AttributeError``. Reads of dunder
-            and tool-probe names raise a plain ``AttributeError`` instead.
+            names and of ``_mock_name`` raise a plain ``AttributeError`` instead.
     """
 
     _lookup: Callable[[], _T | None]
@@ -138,9 +144,9 @@ class _ContextLocalProxy(Generic[_T]):
     @property  # type: ignore[misc]
     @override
     def __class__(self) -> type:  # pyright: ignore[reportIncompatibleMethodOverride]
-        # ``object.__class__`` is a read/write property; overriding it read-only
-        # is deliberate (the proxy reports the wrapped type for ``isinstance``),
-        # so silence the incompatible-override report.
+        # ``object.__class__`` is a read/write property. The proxy overrides it
+        # read-only to report the wrapped type to ``isinstance``. The pyright ignore
+        # silences the incompatible-override report.
         obj = self._quiet_lookup()
         if obj is None:
             return type(self)
@@ -215,13 +221,12 @@ class _ContextLocalProxy(Generic[_T]):
 
 
 def _warning_stacklevel() -> int:
-    """Return a stacklevel that points at the first frame outside this module.
+    """Return the stacklevel of the first frame outside this module.
 
-    The warning must appear to come from user code, not from the proxy or stack
-    helpers inside this module. Walk up from the caller of
-    ``_active_domain_context`` until we leave ``protean.utils.globals``.
+    The warning then points at user code and never at the proxy or the stack helpers.
     """
-    frame: types.FrameType | None = sys._getframe(2)  # caller of _active_domain_context
+    # Frame 2 is the caller of ``_active_domain_context``.
+    frame: types.FrameType | None = sys._getframe(2)
     stacklevel = 2
     while frame is not None and frame.f_globals.get("__name__") == __name__:
         frame = frame.f_back
@@ -291,19 +296,16 @@ def _domain_now(now: datetime | None = None) -> datetime:
     return datetime.now(UTC)
 
 
-# context locals
 _domain_context_stack: _ContextStack[Any] = _ContextStack("protean.domain_context")
 _uow_context_stack: _ContextStack[Any] = _ContextStack("protean.uow_context")
 current_domain: "Domain" = _ContextLocalProxy(  # type: ignore[assignment]
     _find_domain, _quiet_find_domain, missing_error=_NoDomainContextError
 )
 current_uow: "UnitOfWork" = _ContextLocalProxy(_find_uow)  # type: ignore[assignment]
-# ``g`` is a request-scoped scratch namespace that intentionally holds arbitrary
-# attributes; typing it ``Any`` reflects that dynamic contract.
+# ``g`` is a request-scoped scratch namespace that holds arbitrary attributes, so
+# its type is ``Any``.
 g: Any = _ContextLocalProxy(
     partial(_lookup_domain_object, "g"), partial(_quiet_lookup_domain_object, "g")
 )
 
-# Only the three request-scoped proxies are public; the lookup helpers and the
-# context stacks above stay internal and are excluded from ``import *``.
 __all__ = ["current_domain", "current_uow", "g"]

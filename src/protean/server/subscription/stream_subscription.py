@@ -1,3 +1,5 @@
+"""Subscription that reads a broker stream through a consumer group."""
+
 import asyncio
 import logging
 import os
@@ -29,28 +31,47 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# When the breaker is OPEN and still inside its reset window, ``poll()`` sleeps
-# in short slices rather than one long block so shutdown stays responsive.
+# ``poll()`` sleeps in short slices while the breaker is OPEN inside its reset
+# window. One long sleep would make shutdown wait.
 _CIRCUIT_OPEN_SLEEP_CAP_SECONDS = 1.0
 
 
 class StreamSubscription(BaseSubscription):
+    """Subscription that reads one Redis Stream with blocking reads.
+
+    The handler receives messages from the stream through the Redis Streams
+    blocking read, with low latency and no CPU-heavy polling. With priority
+    lanes on, the subscription reads two streams. The primary stream, such as
+    ``customer``, carries production traffic and is always drained first. The
+    backfill stream, such as ``customer:backfill``, carries migration and bulk
+    traffic and is read only when the primary stream is empty. Production
+    events are therefore always processed before backfill events.
+
+    Each tuning option left as ``None`` falls back to the domain config
+    (``server.messages_per_tick`` or ``server.stream_subscription.<option>``),
+    then to the default named below.
+
+    Args:
+        engine: The engine that runs this subscription.
+        stream_category: The stream to read.
+        handler: The event or command handler that processes the messages.
+        messages_per_tick: Messages to process per tick. Default 10.
+        blocking_timeout_ms: Timeout in milliseconds for blocking reads.
+            Default 5000.
+        max_retries: Retries before a message moves to the DLQ. Default 3.
+        retry_delay_seconds: Delay between retries in seconds. Default 1.
+        enable_dlq: Whether to use a dead letter queue. Default True.
+        circuit_breaker_threshold: Consecutive handler failures that trip
+            the circuit breaker OPEN. Default 10.
+        circuit_breaker_reset_seconds: Seconds an OPEN breaker waits
+            before allowing a single HALF_OPEN probe. Default 60.
+
+    Raises:
+        ConfigurationError: The resolved ``blocking_timeout_ms`` is not
+            positive.
     """
-    Represents a subscription to a Redis Stream using blocking reads.
 
-    A stream subscription allows a handler to receive and process messages from a specific stream
-    using Redis Streams' blocking read capability. This provides efficient, low-latency message
-    consumption without CPU-intensive polling.
-
-    When priority lanes are enabled, the subscription reads from two streams:
-    - Primary stream (e.g., ``customer``): Production traffic, always drained first.
-    - Backfill stream (e.g., ``customer:backfill``): Migration/bulk traffic, read only
-      when the primary stream is empty.
-
-    This ensures production events are always processed before backfill events.
-    """
-
-    # Set when a read helper swallowed a broker error during this loop turn.
+    # True when a read helper caught a broker error in this loop turn.
     _read_failed: bool = False
 
     def __init__(
@@ -66,33 +87,9 @@ class StreamSubscription(BaseSubscription):
         circuit_breaker_threshold: int | None = None,
         circuit_breaker_reset_seconds: float | None = None,
     ) -> None:
-        """
-        Each tuning option that is left as None
-        falls back to the domain config (``server.messages_per_tick`` or
-        ``server.stream_subscription.<option>``), then to the default named
-        below.
-
-        Args:
-            messages_per_tick: Messages to process per tick. Default 10.
-            blocking_timeout_ms: Timeout in milliseconds for blocking reads.
-                Default 5000.
-            max_retries: Retries before a message moves to the DLQ. Default 3.
-            retry_delay_seconds: Delay between retries in seconds. Default 1.
-            enable_dlq: Whether to use a dead letter queue. Default True.
-            circuit_breaker_threshold: Consecutive handler failures that trip
-                the circuit breaker OPEN. Default 10.
-            circuit_breaker_reset_seconds: Seconds an OPEN breaker waits
-                before allowing a single HALF_OPEN probe. Default 60.
-
-        Raises:
-            ConfigurationError: If the resolved ``blocking_timeout_ms`` is not
-                positive.
-        """
-        # Get configuration from domain
         server_config = engine.domain.config.get("server", {})
         stream_config = server_config.get("stream_subscription", {})
 
-        # Use provided values or fall back to config, then to hardcoded defaults
         resolved_messages_per_tick: int = (
             messages_per_tick
             if messages_per_tick is not None
@@ -135,28 +132,25 @@ class StreamSubscription(BaseSubscription):
             else float(stream_config.get("circuit_breaker_reset_seconds", 60))
         )
 
-        # Use zero tick interval for blocking reads
-        # The blocking read timeout will control the actual pacing
+        # The blocking read timeout paces the loop, so the tick interval is 0.
         super().__init__(engine, resolved_messages_per_tick, tick_interval=0)
 
         self.handler = handler
         self.subscriber_name = fqn(self.handler)
         self.subscriber_class_name = self.handler.__name__
 
-        # Generate unique subscription ID
         self.subscription_id = self._generate_subscription_id()
 
-        # Stream-specific attributes
         self.stream_category = stream_category
         self.blocking_timeout_ms: int = resolved_blocking_timeout_ms
         self.max_retries: int = resolved_max_retries
         self.retry_delay_seconds: float = resolved_retry_delay_seconds
         self.enable_dlq: bool = resolved_enable_dlq
 
-        # Circuit breaker: gates reads when the handler keeps failing. The
-        # breaker counts consecutive handler-outcome failures, which is a
-        # separate concern from poll()'s consecutive_errors backoff (that
-        # covers broker/read exceptions). All state is in-memory per instance.
+        # The circuit breaker pauses reads when the handler keeps failing. It
+        # counts consecutive handler-outcome failures. The ``consecutive_errors``
+        # backoff in ``poll()`` is separate and covers broker and read
+        # exceptions. All breaker state is in memory, per instance.
         self.circuit_breaker_threshold: int = resolved_circuit_breaker_threshold
         self.circuit_breaker_reset_seconds: float = (
             resolved_circuit_breaker_reset_seconds
@@ -170,30 +164,26 @@ class StreamSubscription(BaseSubscription):
         # initialize() without calling it.
         self._trims_stream: bool = False
 
-        # Consumer name for Redis Streams (unique per consumer instance)
         self.consumer_name = self.subscription_id
 
-        # Consumer group name (shared across consumers of same handler)
+        # Every consumer of the same handler shares this group.
         self.consumer_group = self.subscriber_name
 
-        # Dead letter queue stream name
         self.dlq_stream = f"{self.stream_category}:dlq"
 
-        # Retry counts keyed by stream and entry id (see ``_retry_key``)
+        # Keyed by stream and entry id, through ``_retry_key``.
         self.retry_counts: dict[str, int] = {}
 
-        # Get broker from domain
         self.broker: Broker | None = None
 
-        # Priority lanes configuration
         lanes_config = server_config.get("priority_lanes", {})
         self._lanes_enabled = lanes_config.get("enabled", False)
         self._backfill_suffix = lanes_config.get("backfill_suffix", "backfill")
         self.backfill_stream = f"{self.stream_category}:{self._backfill_suffix}"
         self.backfill_dlq_stream = f"{self.backfill_stream}:dlq"
 
-        # Default stream used when callers don't provide an explicit stream
-        # (e.g. standard mode where only one stream exists).
+        # A method uses this stream when the caller passes none. Standard mode has
+        # only this one stream.
         self._default_stream = self.stream_category
 
     @classmethod
@@ -207,7 +197,7 @@ class StreamSubscription(BaseSubscription):
         """Create a StreamSubscription from a SubscriptionConfig.
 
         Raises:
-            ConfigurationError: If config.subscription_type is not STREAM.
+            ConfigurationError: ``config.subscription_type`` is not STREAM.
 
         Example:
             >>> config = SubscriptionConfig.from_profile(SubscriptionProfile.PRODUCTION)
@@ -218,7 +208,6 @@ class StreamSubscription(BaseSubscription):
         # Import here to avoid circular imports
         from .profiles import SubscriptionType  # noqa: PLC0415
 
-        # Validate subscription type
         if config.subscription_type != SubscriptionType.STREAM:
             raise ConfigurationError(
                 f"Cannot create StreamSubscription from config with "
@@ -240,29 +229,21 @@ class StreamSubscription(BaseSubscription):
         )
 
     def _generate_subscription_id(self) -> str:
-        """Generate a unique subscription ID."""
         hostname = socket.gethostname()
         pid = os.getpid()
-        random_hex = secrets.token_hex(3)  # 3 bytes = 6 hex digits
+        random_hex = secrets.token_hex(3)
         return f"{self.subscriber_class_name}-{hostname}-{pid}-{random_hex}"
 
     @override
     async def initialize(self) -> None:
-        """
-        Perform stream-specific initialization.
+        """Bind the default broker and make sure the consumer group exists.
 
-        This method gets the broker and ensures the consumer group exists.
-        When priority lanes are enabled, also creates a consumer group for
-        the backfill stream.
+        With priority lanes on, also create the consumer group of the backfill
+        stream.
 
         Raises:
-            RuntimeError: If no default broker is configured
-
-        Returns:
-            None
+            RuntimeError: No default broker is configured.
         """
-        # Get the default broker from domain
-        # StreamSubscription always uses the default broker
         self.broker = self.engine.domain.brokers.get("default")
         if not self.broker:
             raise RuntimeError(
@@ -273,26 +254,25 @@ class StreamSubscription(BaseSubscription):
             BrokerCapabilities.STREAM_RETENTION in self.broker.capabilities
         )
 
-        # Ensure consumer group exists for primary stream
         try:
             self.broker._create_group(self.stream_category, self.consumer_group)
         except Exception as e:  # logs which group failed, then re-raises
             logger.error(f"Failed to ensure consumer group {self.consumer_group}: {e}")
             raise
 
-        # The subscription owns retry and dead-lettering for this stream: it
+        # The subscription owns retry and dead-lettering for this stream. It
         # counts handler failures and publishes exhausted messages to
-        # {stream}:dlq. Tell the broker to hold-and-redeliver nacks with no
-        # independent ceiling, so it never dead-letters underneath us. No-op on
-        # brokers without an independent ceiling (all production adapters).
+        # ``{stream}:dlq``. The call tells the broker to hold and redeliver nacks
+        # with no retry ceiling of its own, so the broker never dead-letters a
+        # message first. It does nothing on a broker with no ceiling of its own,
+        # which covers all production adapters.
         self.broker._mark_subscription_owned(self.stream_category, self.consumer_group)
 
-        # Claim before the cleanup: the cleanup skips a consumer that still has
-        # pending entries, so claiming first lets it remove a stopped consumer
-        # from this host and process in the same start.
+        # Claim before the cleanup. The cleanup skips a consumer that still has
+        # pending entries. After the claim, it can remove a stopped consumer of
+        # this host and process in the same start.
         self._reclaim_idle_pending(self.stream_category)
 
-        # Clean up stale consumers from previous engine runs
         try:
             removed = self.broker._remove_stale_consumers(
                 self.stream_category, self.consumer_group, self.subscription_id
@@ -303,14 +283,13 @@ class StreamSubscription(BaseSubscription):
                     f"{self.subscriber_name} on '{self.stream_category}'"
                 )
         except Exception:
-            # Non-critical: do not fail startup over cleanup
+            # A failed cleanup must not stop startup.
             logger.warning(
                 f"Failed to clean up stale consumers for "
                 f"{self.subscriber_name} on '{self.stream_category}'",
                 exc_info=True,
             )
 
-        # If priority lanes are enabled, also ensure consumer group for backfill stream
         if self._lanes_enabled:
             try:
                 self.broker._create_group(self.backfill_stream, self.consumer_group)
@@ -321,14 +300,13 @@ class StreamSubscription(BaseSubscription):
                 )
                 raise
 
-            # The subscription owns retry/DLQ for the backfill stream too.
+            # The subscription owns retry and the DLQ for the backfill stream too.
             self.broker._mark_subscription_owned(
                 self.backfill_stream, self.consumer_group
             )
 
             self._reclaim_idle_pending(self.backfill_stream)
 
-            # Clean up stale consumers on backfill stream too
             try:
                 removed = self.broker._remove_stale_consumers(
                     self.backfill_stream, self.consumer_group, self.subscription_id
@@ -339,7 +317,7 @@ class StreamSubscription(BaseSubscription):
                         f"{self.subscriber_name} on '{self.backfill_stream}'"
                     )
             except Exception:
-                # Non-critical: do not fail startup over cleanup
+                # A failed cleanup must not stop startup.
                 logger.warning(
                     f"Failed to clean up stale consumers for "
                     f"{self.subscriber_name} on '{self.backfill_stream}'",
@@ -357,11 +335,11 @@ class StreamSubscription(BaseSubscription):
         )
 
     def _reclaim_idle_pending(self, stream: str) -> None:
-        """Claim the group's idle pending entries on *stream* into this consumer.
+        """Claim the group's idle pending entries on ``stream`` into this consumer.
 
-        Seeds ``retry_counts`` with each entry's earlier deliveries, keyed by
-        *stream* and entry id, so a claimed message keeps its place toward
-        ``max_retries``. A failure is logged and does not stop startup.
+        Sets ``retry_counts`` to each entry's earlier deliveries, keyed by
+        ``stream`` and entry id. A claimed message thus keeps its earlier attempts
+        toward ``max_retries``. A failure is logged and does not stop startup.
         """
         assert self.broker is not None, "Broker not initialized"
         try:
@@ -400,9 +378,9 @@ class StreamSubscription(BaseSubscription):
 
         while self.keep_going and not self._quiescing():
             try:
-                # Circuit breaker gate: an OPEN breaker pauses reads (shared by
-                # both lanes-mode and standard-mode) so pending messages stay in
-                # the stream/PEL for redelivery. Never acks an unprocessed message.
+                # An OPEN breaker pauses reads in lanes mode and standard mode,
+                # so pending messages stay in the stream's pending entries list
+                # for redelivery. This check never acks an unprocessed message.
                 if not await self._circuit_permits_reads():
                     continue
 
@@ -433,40 +411,35 @@ class StreamSubscription(BaseSubscription):
                     f"Error in subscription {self.subscriber_name} "
                     f"(attempt {consecutive_errors})"
                 )
-                # Exponential backoff: 1s, 2s, 4s, 8s, ... capped at 30s
                 backoff = min(2 ** (consecutive_errors - 1), 30)
                 await asyncio.sleep(backoff)
 
     def _tick_outcome(self, messages: list[Any]) -> bool | None:
-        """Whether a poll-loop turn found work, or ``None`` if a read failed.
+        """Return whether a poll-loop turn found work, or ``None`` when a read failed.
 
-        The read helpers log a broker error and return no messages, so an
-        empty result after a failed read says nothing about pending work.
+        The read helpers log a broker error and return no messages. After a
+        failed read, the loop cannot tell from an empty result whether work is
+        pending.
         """
         if messages:
             return True
         return None if self._read_failed else False
 
     async def _circuit_permits_reads(self) -> bool:
-        """Decide whether the circuit breaker allows a read this loop turn.
+        """Return whether the circuit breaker allows a read in this loop turn.
 
-        Shared by both lanes-mode and standard-mode reads.
-
-        - CLOSED / HALF_OPEN → reads are permitted.
-        - OPEN and still inside the reset window → reads are paused. Sleeps for
-          the remaining window (capped so shutdown stays responsive) and returns
-          ``False`` so the caller skips this turn. No message is read or acked,
-          so pending messages remain for redelivery.
-        - OPEN and the reset window has elapsed → transition to HALF_OPEN and
-          permit a single probe read.
-
-        Returns:
-            True if a read may proceed this turn, False if it must be skipped.
+        Lanes mode and standard mode share this check. A CLOSED or HALF_OPEN
+        breaker allows the read. An OPEN breaker inside its reset window pauses
+        reads. It sleeps for the rest of the window, up to
+        ``_CIRCUIT_OPEN_SLEEP_CAP_SECONDS``, and returns ``False``. The caller
+        then skips this turn. No message is read or acked, so pending messages
+        stay for redelivery. An
+        OPEN breaker past its reset window moves to HALF_OPEN and allows a single
+        probe read.
         """
         if self.circuit_state != CircuitBreakerState.OPEN:
             return True
 
-        # OPEN: honor the reset window before allowing a probe.
         opened_at = self.circuit_opened_at
         if opened_at is not None:
             remaining = self.circuit_breaker_reset_seconds - (
@@ -476,32 +449,31 @@ class StreamSubscription(BaseSubscription):
                 await asyncio.sleep(min(remaining, _CIRCUIT_OPEN_SLEEP_CAP_SECONDS))
                 return False
 
-        # Reset window elapsed → allow a single HALF_OPEN probe.
         self._transition_to_half_open()
         return True
 
     def _current_batch_size(self) -> int:
-        """Effective read count for this turn.
+        """Return the number of messages to read in this turn.
 
-        A HALF_OPEN breaker probes with a single message so one outcome decides
-        whether to close or re-open. Otherwise the configured tick size is used.
+        A HALF_OPEN breaker probes with a single message, so one outcome decides
+        whether it closes or opens again.
         """
         if self.circuit_state == CircuitBreakerState.HALF_OPEN:
             return 1
         return self.messages_per_tick
 
     def _record_handler_outcome(self, is_successful: bool) -> None:
-        """Advance the circuit breaker from a single handler outcome.
+        """Advance the circuit breaker on a single handler outcome.
 
-        Called once per message in ``process_batch`` after the handler result is
-        known. A handler failure that is then routed to the DLQ still counts as
-        one failure here. (A deserialization failure is DLQ'd earlier in
-        ``process_batch`` and never reaches this method, so it does not advance
-        the breaker.)
+        ``process_batch`` calls this once per message, after the handler result
+        is known. The breaker counts a handler failure once, even when the
+        message then goes to the DLQ. A deserialization failure goes to the DLQ
+        earlier in ``process_batch`` and never reaches this method, so it does
+        not advance the breaker.
 
         Args:
-            is_successful: The handler outcome for the message (independent of
-                the broker ACK result).
+            is_successful: The handler outcome for the message, independent of
+                the broker ack result.
         """
         if is_successful:
             self.consecutive_handler_failures = 0
@@ -540,14 +512,15 @@ class StreamSubscription(BaseSubscription):
     def _emit_circuit_transition(self, state: str) -> None:
         """Record the metric and emit the trace for a breaker transition.
 
-        Both emissions are best-effort and run after the state has already
-        changed, so an instrumentation failure never alters the state machine
-        outcome. The trace emitter swallows its own errors; the metric record is
-        wrapped here so a failing exporter cannot unwind ``process_batch`` and
-        force an unnecessary redelivery.
+        Both are best effort and run after the state has changed. An
+        instrumentation failure therefore never changes the state machine's
+        outcome. The
+        trace emitter catches its own errors. This method catches a metric
+        failure, so a failing exporter cannot unwind ``process_batch`` and force
+        a needless redelivery.
 
         Args:
-            state: One of ``"opened"``, ``"closed"``, or ``"half_open"``.
+            state: ``"opened"``, ``"closed"`` or ``"half_open"``.
         """
         try:
             metrics = get_domain_metrics(self.engine.domain)
@@ -577,14 +550,13 @@ class StreamSubscription(BaseSubscription):
         )
 
     async def _maybe_trim(self, stream: str) -> None:
-        """Trim *stream* to what every consumer group has acknowledged.
+        """Trim ``stream`` to what every consumer group has acknowledged.
 
-        Called after each processed batch on the exact stream the batch came
-        from (primary or backfill). Returns immediately when the broker does
-        not declare ``STREAM_RETENTION``. The broker service's ``_trim`` runs
-        off the event loop via ``asyncio.to_thread``. An exception it raises,
-        such as a lost connection, is logged and swallowed so a trim failure
-        never stalls processing.
+        Called after each processed batch, on the exact stream the batch came
+        from, primary or backfill. Returns at once when the broker does not
+        declare ``STREAM_RETENTION``. The method logs an exception from the trim,
+        such as a lost connection, and does not raise it. A trim failure
+        therefore never stalls processing.
         """
         if not self._trims_stream or not self.broker:
             return
@@ -595,14 +567,14 @@ class StreamSubscription(BaseSubscription):
             logger.warning(f"Error trimming stream {stream}: {e}")
 
     async def _read_primary_nonblocking(self) -> list[BrokerMessage]:
-        """Non-blocking read from primary (production) stream.
+        """Read the primary (production) stream without blocking.
 
-        Uses ``timeout_ms=0`` so the call returns immediately if no messages
-        are available. This ensures we never block on the primary stream when
-        there might be backfill work to do.
+        With ``timeout_ms=0`` the call returns at once when no message is
+        available. The read therefore never blocks on the primary stream while
+        backfill work may be waiting.
 
         Returns:
-            List of ``(id, payload)`` tuples from the primary stream.
+            ``(id, payload)`` tuples from the primary stream.
         """
         if not self.broker:
             return []
@@ -613,7 +585,7 @@ class StreamSubscription(BaseSubscription):
                 stream=self.stream_category,
                 consumer_group=self.consumer_group,
                 consumer_name=self.consumer_name,
-                timeout_ms=0,  # 0 = return immediately
+                timeout_ms=0,
                 limit=self._current_batch_size(),
             )
         except Exception as e:  # noqa: BLE001 - read loop: log briefly and retry
@@ -624,13 +596,13 @@ class StreamSubscription(BaseSubscription):
     async def _read_lanes_blocking(
         self,
     ) -> tuple[list[BrokerMessage], list[BrokerMessage]]:
-        """Blocking read on the primary and backfill streams in one call.
+        """Read the primary and backfill streams in one blocking call.
 
         Uses ``read_blocking_streams`` with a timeout capped at 1 second, so the
         poll loop re-checks for shutdown at least once a second. On the Redis
-        broker, a message on either stream ends the wait, so a production
-        message that arrives while the subscription is idle is picked up at
-        once.
+        broker, a message on either stream ends the wait. The subscription
+        therefore picks up at once a production message that arrives while it is
+        idle.
 
         Returns:
             A ``(primary, backfill)`` pair of ``(id, payload)`` tuple lists.
@@ -662,22 +634,21 @@ class StreamSubscription(BaseSubscription):
 
     @override
     async def get_next_batch_of_messages(self) -> list[BrokerMessage]:
-        """
-        Get the next batch of messages using blocking read.
+        """Read the next batch with one blocking read.
 
-        This method uses Redis Streams' XREADGROUP with BLOCK parameter to efficiently
-        wait for new messages without polling.
+        On Redis Streams the read is ``XREADGROUP`` with ``BLOCK``, which waits
+        for new messages without polling.
 
         Returns:
-            List[tuple[str, dict]]: The next batch of messages to process as (id, payload) tuples.
+            The next batch as ``(id, payload)`` tuples.
         """
         if not self.broker:
             logger.error("Broker not initialized")
             return []
 
         try:
-            # Run the blocking Redis call in a thread pool to avoid blocking the event loop
-            # This allows other async tasks to run concurrently
+            # The thread keeps the blocking call off the event loop, so other
+            # tasks keep running.
             messages = await asyncio.to_thread(
                 self.broker.read_blocking,
                 stream=self.stream_category,
@@ -699,19 +670,17 @@ class StreamSubscription(BaseSubscription):
         messages: Sequence[tuple[str, dict[str, Any]]],
         stream: str | None = None,
     ) -> int:
-        """
-        Process a batch of messages.
+        """Process a batch, with retries and the dead letter queue for failed messages.
 
-        This method takes a batch of messages and processes each message by calling the `handle_message` method
-        of the engine. It handles retries and dead letter queue for failed messages.
+        Each message goes to the engine's ``handle_message``.
 
         Args:
-            messages (List[tuple[str, dict]]): The batch of messages to process as (id, payload) tuples.
-            stream: The stream these messages came from. Used by ACK/NACK/DLQ
-                operations to target the correct stream. Defaults to the primary stream.
+            messages: The batch as ``(id, payload)`` tuples.
+            stream: The source stream of the messages. The ack, nack and DLQ
+                calls target it. Defaults to the primary stream.
 
         Returns:
-            int: The number of messages processed successfully.
+            The number of messages processed successfully.
         """
         stream = stream or self._default_stream
 
@@ -740,7 +709,6 @@ class StreamSubscription(BaseSubscription):
                 f"(ID: {short_id}...)"
             )
 
-            # Process the message
             msg_start = time.monotonic()
             is_successful = await self.engine.handle_message(
                 self.handler, message, worker_id=self.subscription_id
@@ -749,13 +717,13 @@ class StreamSubscription(BaseSubscription):
 
             metrics.subscription_processing_duration.record(elapsed, attrs)
 
-            # Record handler outcome independent of broker ACK
+            # The metric records the handler outcome, independent of the broker ack.
             metrics.subscription_messages_processed.add(
                 1, {**attrs, "status": "ok" if is_successful else "error"}
             )
 
-            # Advance the circuit breaker on the handler outcome. This is
-            # separate from the ACK/NACK/DLQ paths below, which are untouched.
+            # The breaker advances on the handler outcome alone. The ack, nack and
+            # DLQ steps below run whatever the breaker state is.
             self._record_handler_outcome(is_successful)
 
             if is_successful:
@@ -777,7 +745,6 @@ class StreamSubscription(BaseSubscription):
     async def _deserialize_message(
         self, identifier: str, payload: dict[str, Any], stream: str | None = None
     ) -> Message | None:
-        """Deserialize a message payload, handling errors by moving to DLQ."""
         try:
             return Message.deserialize(payload)
         except Exception as e:  # noqa: BLE001 - logged, then sent to the DLQ if enabled
@@ -791,21 +758,19 @@ class StreamSubscription(BaseSubscription):
         message: Message | None = None,
         stream: str | None = None,
     ) -> bool:
-        """Acknowledge successful message processing.
+        """Ack a processed message, and return whether the broker acked it.
 
         Args:
-            identifier: The message identifier to ACK.
-            message: The deserialized message (used for tracing metadata).
-            stream: The stream to ACK on. Defaults to the primary stream.
+            identifier: The broker entry id to ack.
+            message: The deserialized message, for the trace metadata.
+            stream: The stream to ack on. Defaults to the primary stream.
         """
         assert self.broker is not None, "Broker not initialized"
         stream = stream or self._default_stream
         ack_result = self.broker.ack(stream, identifier, self.consumer_group)
         if ack_result:
-            # Clear retry count if exists
             self.retry_counts.pop(self._retry_key(stream, identifier), None)
 
-            # Emit message.acked trace
             if message and message.metadata:
                 self.engine.emitter.emit(
                     event="message.acked",
@@ -834,15 +799,13 @@ class StreamSubscription(BaseSubscription):
     async def handle_failed_message(
         self, identifier: str, payload: dict[str, Any], stream: str | None = None
     ) -> None:
-        """
-        Handle a message that failed processing.
-
-        Implements retry logic and moves to DLQ after max retries.
+        """Retry a failed message, or move it to the DLQ after ``max_retries``.
 
         Args:
-            identifier: The message identifier.
-            payload: The message payload.
-            stream: The stream the message came from. Defaults to the primary stream.
+            identifier: The broker entry id.
+            payload: The raw message payload.
+            stream: The stream the message came from. Defaults to the primary
+                stream.
         """
         stream = stream or self._default_stream
         retry_count = self._increment_retry_count(identifier, stream)
@@ -868,12 +831,12 @@ class StreamSubscription(BaseSubscription):
     async def _retry_message(
         self, identifier: str, retry_count: int, stream: str | None = None
     ) -> None:
-        """Retry a failed message after delay.
+        """Nack a failed message after ``retry_delay_seconds`` for redelivery.
 
         Args:
-            identifier: The message identifier to NACK.
+            identifier: The broker entry id to nack.
             retry_count: Current retry attempt number.
-            stream: The stream to NACK on. Defaults to the primary stream.
+            stream: The stream to nack on. Defaults to the primary stream.
         """
         assert self.broker is not None, "Broker not initialized"
         stream = stream or self._default_stream
@@ -893,7 +856,6 @@ class StreamSubscription(BaseSubscription):
             f"after {self.retry_delay_seconds}s delay"
         )
 
-        # Emit message.nacked trace
         self.engine.emitter.emit(
             event="message.nacked",
             stream=stream,
@@ -907,23 +869,22 @@ class StreamSubscription(BaseSubscription):
 
         await asyncio.sleep(self.retry_delay_seconds)
 
-        # NACK the message to make it available for reprocessing
         self.broker.nack(stream, identifier, self.consumer_group)
 
     async def _exhaust_retries(
         self, identifier: str, payload: dict[str, Any], stream: str | None = None
     ) -> None:
-        """Handle a message that has exhausted all retries.
+        """Move a message that has used all its retries to the DLQ, then ack it.
 
-        Moves the message to the DLQ (if enabled) and then ACKs it, clearing the
-        retry count. If the DLQ publish fails, the message is NOT ACKed and the
-        retry count is retained: it is NACKed so the broker redelivers it and the
-        DLQ move is retried, rather than the message being silently lost.
+        The DLQ move happens only when the DLQ is on. The ack clears the retry
+        count. When the DLQ publish fails, the message is not acked and keeps its
+        retry count. It is nacked instead, so the broker redelivers it and the
+        DLQ move runs again. The message is never lost unnoticed.
 
         Args:
-            identifier: The message identifier.
-            payload: The message payload.
-            stream: The stream to ACK on. Defaults to the primary stream.
+            identifier: The broker entry id.
+            payload: The raw message payload.
+            stream: The stream to ack on. Defaults to the primary stream.
         """
         assert self.broker is not None, "Broker not initialized"
         stream = stream or self._default_stream
@@ -932,12 +893,12 @@ class StreamSubscription(BaseSubscription):
             f"{'moving to DLQ' if self.enable_dlq else 'discarding'}"
         )
         if not await self.move_to_dlq(identifier, payload, stream):
-            # DLQ publish failed: hold the message for redelivery instead of
-            # ACKing it away. Back off first (as the retry path does) so a downed
-            # DLQ is retried at the retry cadence, not hammered at poll speed (the
-            # stream poll loop re-reads pending messages with no inter-poll delay).
-            # Keep the retry count so the redelivery stays on the exhaust path and
-            # re-attempts the DLQ move.
+            # The DLQ publish failed, so the message is held for redelivery and
+            # not acked. As on the retry path, the method backs off first. A DLQ
+            # that is down then gets retried at the retry pace. The stream poll loop
+            # reads pending messages again with no delay between polls. The retry
+            # count stays, so the redelivery takes the exhaust path and tries the
+            # DLQ move again.
             await asyncio.sleep(self.retry_delay_seconds)
             nack_result = self.broker.nack(stream, identifier, self.consumer_group)
             if not nack_result:
@@ -946,31 +907,28 @@ class StreamSubscription(BaseSubscription):
                 )
             return
 
-        # DLQ move succeeded (or the DLQ is disabled): ACK to remove the message
-        # from the pending list and clear the retry count.
+        # The DLQ move succeeded, or the DLQ is off. The ack removes the message
+        # from the pending list.
         self.broker.ack(stream, identifier, self.consumer_group)
         self.retry_counts.pop(self._retry_key(stream, identifier), None)
 
     async def move_to_dlq(
         self, identifier: str, payload: dict[str, Any], stream: str | None = None
     ) -> bool:
-        """
-        Move a failed message to the dead letter queue.
+        """Publish a failed message to the dead letter queue of its source stream.
 
-        Routes to the appropriate DLQ based on the source stream:
-        primary messages go to ``stream:dlq``, backfill messages go to
+        A primary message goes to ``stream:dlq``, and a backfill message goes to
         ``stream:backfill:dlq``.
 
         Args:
-            identifier: The original message identifier.
-            payload: The message payload.
+            identifier: The original broker entry id.
+            payload: The raw message payload.
             stream: The source stream. Defaults to the primary stream.
 
         Returns:
-            bool: True if the message was published to the DLQ (or the DLQ is
-            disabled, so there is nothing to hold); False if the publish failed,
-            so the caller can hold the message for redelivery rather than ACKing
-            it away.
+            ``True`` when the message reached the DLQ, or when the DLQ is off and
+            there is nothing to hold. ``False`` when the publish failed, so the
+            caller can hold the message for redelivery and not ack it.
         """
         if not self.enable_dlq:
             return True
@@ -978,7 +936,6 @@ class StreamSubscription(BaseSubscription):
         assert self.broker is not None, "Broker not initialized"
         stream = stream or self._default_stream
 
-        # Use the correct DLQ stream based on source stream
         if stream == self.backfill_stream:
             dlq_target = self.backfill_dlq_stream
         else:
@@ -999,7 +956,6 @@ class StreamSubscription(BaseSubscription):
                 },
             )
 
-            # Emit message.dlq trace
             msg_metadata = payload.get("metadata") or {}
             message_type = msg_metadata.get("headers", {}).get("type", "unknown")
             domain_meta = msg_metadata.get("domain") or {}
@@ -1057,10 +1013,11 @@ class StreamSubscription(BaseSubscription):
 
 @dataclass
 class _BatchCount:
-    """How many batches ``StreamSubscription.poll`` has processed.
+    """Count of the batches ``StreamSubscription.poll`` has processed.
 
-    ``poll`` owns the count and the turn helpers add to it after each batch, so
-    a batch counted before a later step of the same turn raises stays counted.
+    ``poll`` owns the count, and ``_run_lanes_turn`` and ``_run_standard_turn``
+    add to it after each batch. When a later step of the same turn raises, a
+    batch counted before it stays counted.
     """
 
     value: int = 0
@@ -1069,34 +1026,35 @@ class _BatchCount:
 class _PollTurn(NamedTuple):
     """What one turn of ``StreamSubscription.poll`` did, for the loop to act on."""
 
-    # The ``had_work`` value for ``_record_tick``.
     had_work: bool | None = None
-    # Whether the loop yields to the event loop after recording the tick.
+    """The ``had_work`` value for ``_record_tick``."""
+
     yield_after: bool = False
-    # Whether the loop stops: a drain began before the blocking read.
+    """Whether the loop yields to the event loop after it records the tick."""
+
     stop: bool = False
+    """Whether the loop stops, because a drain began before the blocking read."""
 
 
 async def _run_lanes_turn(
     subscription: StreamSubscription, batches: _BatchCount
 ) -> _PollTurn:
     """Read and process one priority-lanes turn of ``StreamSubscription.poll``."""
-    # Step 1: Non-blocking read on primary (production) stream
     messages = await subscription._read_primary_nonblocking()
 
     if messages:
         await subscription.process_batch(messages, stream=subscription.stream_category)
         await subscription._maybe_trim(subscription.stream_category)
         batches.value += 1
-        # Loop back immediately to check primary again, yielding every 10 batches
+        # The loop checks the primary stream again at once, and yields every
+        # tenth batch.
         return _PollTurn(had_work=True, yield_after=batches.value % 10 == 0)
 
-    # Step 2: Primary empty → one blocking read on both streams.
-    # The primary read above awaits, so a drain (or shutdown)
-    # can begin while this turn is suspended. Re-check before
-    # the combined read: nothing is in flight at this point
-    # (the primary came back empty), so stopping here drops no
-    # message and avoids pulling in a new one.
+    # The primary stream is empty, so one blocking read covers both streams.
+    # The primary read above awaits, so a drain or shutdown can begin while this
+    # turn is suspended. The check runs again before the combined read. The
+    # primary read came back empty, so no message is in flight here. Stopping
+    # now drops no message and pulls in no new one.
     if subscription._quiescing():
         return _PollTurn(stop=True)
     primary, backfill = await subscription._read_lanes_blocking()
@@ -1106,18 +1064,16 @@ async def _run_lanes_turn(
         await subscription._maybe_trim(subscription.stream_category)
         batches.value += 1
 
-    # The backfill entries are already delivered to this
-    # consumer, so they are processed like the rest of one
-    # batch, even if a drain began or the primary batch opened
-    # the breaker. The consumer name changes on every restart,
-    # so an entry left pending here waits until a later start
-    # claims it after reclaim_idle_seconds.
+    # The backfill entries are already delivered to this consumer. They are
+    # processed like the rest of one batch, even when a drain began or the
+    # primary batch opened the breaker. The consumer name changes on every
+    # restart. An entry left pending here therefore waits until a later start
+    # claims it after ``reclaim_idle_seconds``.
     if backfill:
         await subscription.process_batch(backfill, stream=subscription.backfill_stream)
         await subscription._maybe_trim(subscription.backfill_stream)
         batches.value += 1
 
-    # Yield control before re-checking primary
     return _PollTurn(
         had_work=subscription._tick_outcome(primary + backfill),
         yield_after=True,
@@ -1131,8 +1087,7 @@ async def _run_standard_turn(
     messages = await subscription.get_next_batch_of_messages()
 
     if not messages:
-        # No messages available, the blocking read timed out
-        # This is normal, just yield control
+        # An empty result means that the blocking read timed out, which is normal.
         return _PollTurn(
             had_work=subscription._tick_outcome(messages),
             yield_after=True,
@@ -1141,6 +1096,6 @@ async def _run_standard_turn(
     await subscription.process_batch(messages, stream=subscription.stream_category)
     await subscription._maybe_trim(subscription.stream_category)
     batches.value += 1
-    # Yield control only after processing a batch, every 10 batches.
-    # This maximizes throughput while maintaining responsiveness
+    # The loop yields only on every tenth batch, to keep throughput high. Each
+    # yield keeps the loop responsive.
     return _PollTurn(had_work=True, yield_after=batches.value % 10 == 0)

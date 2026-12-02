@@ -1,17 +1,4 @@
-"""Subscription factory for creating subscriptions with automatic type selection.
-
-This module provides the SubscriptionFactory class which creates subscription instances
-based on resolved configuration. It integrates with ConfigResolver to determine the
-appropriate subscription type and settings.
-
-Example:
-    >>> from protean.server.subscription.factory import SubscriptionFactory
-    >>> factory = SubscriptionFactory(engine)
-    >>> subscription = factory.create_subscription(
-    ...     handler=OrderEventHandler,
-    ...     stream_category="orders"
-    ... )
-"""
+"""Build the subscription that a handler's resolved configuration selects."""
 
 import logging
 from typing import TYPE_CHECKING, Protocol, Union, cast
@@ -43,12 +30,10 @@ if TYPE_CHECKING:
 class CommandDispatcherProtocol(Protocol):
     """Structural type for the engine's ``CommandDispatcher``.
 
-    The engine may pass a ``CommandDispatcher`` *instance* (rather than a
-    handler class) to :meth:`SubscriptionFactory.create_subscription` when
-    several command handlers share a stream category. The factory and the
-    subscriptions treat the handler purely duck-typed, so this Protocol
-    captures the surface actually consumed: an identity (``__name__``), the
-    resolved subscription options (``meta_``), and the message-routing methods.
+    The engine may pass a ``CommandDispatcher`` *instance* in place of a handler
+    class to :meth:`SubscriptionFactory.create_subscription` when several command
+    handlers share a stream category. The factory and the subscriptions use the
+    handler duck-typed. The Protocol declares only the parts they read.
     """
 
     __name__: str
@@ -71,13 +56,14 @@ logger = logging.getLogger(__name__)
 
 
 def broker_supports_partitioning(domain: "Domain") -> bool:
-    """Whether the domain's default broker advertises ``STREAM_PARTITIONING``.
+    """Return True when the domain's default broker advertises ``STREAM_PARTITIONING``.
 
-    Shared by the factory (deciding a category is physically partitioned) and the
-    engine (deciding a ``sequential_by`` process manager gets one spanning
-    subscription), so both agree on when partition-per-key is actually active
-    (ADR-0028 decision 8). Under a non-partitioning broker (e.g. the inline
-    broker) ``sequential_by`` is a no-op and neither path partitions.
+    The factory calls it to decide whether a category is physically partitioned. The
+    engine calls it to decide whether a ``sequential_by`` process manager gets a
+    single subscription across its categories. Both callers then make the same
+    partitioning decision (ADR-0028 decision 8). Under a broker without
+    partitioning, such as the inline broker, ``sequential_by`` has no effect and
+    neither path partitions.
     """
     broker = domain.brokers.get("default")
     return (
@@ -86,10 +72,9 @@ def broker_supports_partitioning(domain: "Domain") -> bool:
     )
 
 
-# The kinds of handler the factory can build a subscription for: any handler
-# *class* — event/command handlers, projectors, and process managers are all
-# ``HandlerMixin`` subclasses — or a duck-typed ``CommandDispatcher`` instance
-# routing several command handlers on one stream.
+# A handler class, or a duck-typed ``CommandDispatcher`` instance that routes several
+# command handlers on one stream. Event handlers, command handlers, projectors and
+# process managers are all ``HandlerMixin`` subclasses.
 HandlerArg = Union[
     "type[HandlerMixin]",
     "CommandDispatcherProtocol",
@@ -97,32 +82,16 @@ HandlerArg = Union[
 
 
 class SubscriptionFactory:
-    """Factory for creating subscription instances with automatic type selection.
+    """Create subscriptions of the type each handler's configuration selects.
 
-    The factory uses ConfigResolver to determine the appropriate subscription type
-    and configuration based on handler Meta options, server configuration, and
-    profile defaults.
+    ``ConfigResolver`` picks the subscription type and settings from the handler's
+    Meta options, the server configuration and the profile defaults.
 
-    Attributes:
-        engine: The Protean engine instance.
-        config_resolver: The ConfigResolver instance for resolving configuration.
-
-    Example:
-        >>> factory = SubscriptionFactory(engine)
-        >>> subscription = factory.create_subscription(
-        ...     handler=OrderEventHandler,
-        ...     stream_category="orders"
-        ... )
-        >>> isinstance(subscription, StreamSubscription)
-        True
+    Args:
+        engine: The engine that runs the subscriptions.
     """
 
     def __init__(self, engine: "Engine") -> None:
-        """Initialize the SubscriptionFactory.
-
-        Args:
-            engine: The Protean engine instance.
-        """
         self._engine = engine
         self._config_resolver = ConfigResolver(engine.domain)
 
@@ -170,13 +139,10 @@ class SubscriptionFactory:
             stream_category,
         )
 
-        # Resolve configuration
         config = self._config_resolver.resolve(handler, stream_category=stream_category)
 
-        # Log the resolved configuration
         self._log_subscription_creation(handler_name, stream_category, config)
 
-        # Create the appropriate subscription type
         subscription = self._create_subscription_from_config(
             handler=handler,
             stream_category=stream_category,
@@ -198,21 +164,9 @@ class SubscriptionFactory:
         stream_category: str,
         config: SubscriptionConfig,
     ) -> "BaseSubscription":
-        """Create a subscription instance from resolved configuration.
-
-        Args:
-            handler: The event or command handler class.
-            stream_category: The stream category to subscribe to.
-            config: The resolved subscription configuration.
-
-        Returns:
-            A configured subscription instance.
-        """
-        # ``from_config`` still declares the narrower handler-class type; the
-        # engine's ``CommandDispatcher`` instance is accepted duck-typed at
-        # runtime (only ``__name__``/``__module__``/``__qualname__`` and the
-        # routing methods are read). Cast to the declared type at this boundary
-        # until the subscription classes' signatures are widened in turn.
+        # ``from_config`` declares the narrower handler-class type. At run time it also
+        # accepts the engine's ``CommandDispatcher`` instance. It reads only
+        # ``__name__``, ``__module__``, ``__qualname__`` and the routing methods.
         handler_arg = cast("type[BaseEventHandler | BaseCommandHandler]", handler)
 
         if config.subscription_type == SubscriptionType.STREAM:
@@ -245,13 +199,12 @@ class SubscriptionFactory:
             )
 
     def _is_partitioned_category(self, stream_category: str) -> bool:
-        """Whether events on *stream_category* are physically partitioned.
+        """Return True when events on the stream category are physically partitioned.
 
-        A category is partitioned only when some handler declares
-        ``sequential_by`` on it (so it is in ``domain._partition_keys``) **and**
-        the default broker actually advertises ``STREAM_PARTITIONING``. Under a
-        non-partitioning broker (e.g. the inline broker) ``sequential_by`` is a
-        no-op: the publisher does not split streams, so the consumer stays on the
+        A category is partitioned only when two conditions hold. Some handler declares
+        ``sequential_by`` on it, which puts it in ``domain._partition_keys``. The
+        default broker advertises ``STREAM_PARTITIONING``. Under a broker without
+        partitioning, the publisher does not split streams, so the consumer stays on the
         base stream with a regular subscription (ADR-0028 decision 8).
         """
         domain = self._engine.domain
@@ -262,13 +215,12 @@ class SubscriptionFactory:
     def create_partitioned_pm_subscription(
         self, pm_cls: "type[BaseProcessManager]"
     ) -> "BaseSubscription":
-        """Build one partitioned subscription spanning a process manager's categories.
+        """Build one partitioned subscription that spans a process manager's categories.
 
-        A ``sequential_by`` process manager leases by correlation value across
-        all the categories it subscribes to (ADR-0028 decision 2), so unlike the
-        per-category handler subscriptions it needs a single subscription that
-        owns a correlation value's partition streams across every category at
-        once. Resolves config from the first category.
+        A ``sequential_by`` process manager leases by correlation value across all
+        the categories it subscribes to (ADR-0028 decision 2). One subscription must
+        therefore own a correlation value's partition streams in every category at
+        once.
         """
         categories = list(pm_cls.meta_.stream_categories)
         primary = categories[0]
@@ -289,13 +241,6 @@ class SubscriptionFactory:
         stream_category: str,
         config: SubscriptionConfig,
     ) -> None:
-        """Log detailed information about subscription creation.
-
-        Args:
-            handler_name: The name of the handler.
-            stream_category: The stream category.
-            config: The resolved configuration.
-        """
         subscription_type_name = config.subscription_type.value.upper()
 
         if config.subscription_type == SubscriptionType.STREAM:

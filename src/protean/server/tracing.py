@@ -1,13 +1,4 @@
-"""Tracing instrumentation for the Protean Engine.
-
-Emits structured MessageTrace events to Redis Pub/Sub and persists them to a
-time-bounded Redis Stream. The Observatory server subscribes to the Pub/Sub
-channel for real-time SSE streaming, and reads the Stream for historical
-dashboard data.
-
-Zero overhead when nobody is listening and persistence is disabled — the emitter
-checks subscriber count and short-circuits before any serialization.
-"""
+"""Message traces that the engine writes to Redis for the Observatory."""
 
 import json
 import logging
@@ -22,55 +13,74 @@ from protean.utils.globals import _domain_now
 
 logger = logging.getLogger(__name__)
 
-# Redis Pub/Sub channel for real-time trace events
 TRACE_CHANNEL = "protean:trace"
 
-# Redis Stream for persisted trace history
 TRACE_STREAM = "protean:traces"
 
-# Default number of days to retain trace entries in the stream
 DEFAULT_TRACE_RETENTION_DAYS = 7
 
-# How often (seconds) to check if anyone is subscribed
+# Seconds between two checks for subscribers on the Pub/Sub channel.
 _SUBSCRIBER_CHECK_TTL = 2.0
 
 
 @dataclass
 class MessageTrace:
-    """Structured event representing one stage of a message's journey through the pipeline."""
+    """Trace record of one processing stage of one message."""
 
-    event: str  # "outbox.published", "handler.completed", etc.
-    domain: str  # "identity", "catalogue"
-    stream: str  # "identity::customer"
-    message_id: str  # Domain event/command UUID
-    message_type: str  # "CustomerRegistered"
-    status: str  # "ok", "error", "retry"
-    handler: str | None = None  # "CustomerProjector"
-    duration_ms: float | None = None  # Processing time (handler stages)
-    error: str | None = None  # Error message for failures
-    metadata: dict[str, Any] | None = field(default_factory=dict)  # Extra context
-    payload: dict[str, Any] | None = None  # Message payload (event/command data)
-    worker_id: str | None = None  # Subscription instance that processed this message
-    correlation_id: str | None = None  # Correlation chain identifier
-    causation_id: str | None = None  # Parent message identifier
-    timestamp: str = ""  # ISO 8601, filled automatically
+    event: str
+    """Stage name, such as ``"outbox.published"`` or ``"handler.completed"``."""
+
+    domain: str
+    stream: str
+    """Stream name, such as ``"identity::customer"``."""
+
+    message_id: str
+    """Identifier of the domain event or command."""
+
+    message_type: str
+    """Message class name, such as ``"CustomerRegistered"``."""
+
+    status: str
+    """``"ok"``, ``"error"`` or ``"retry"``."""
+
+    handler: str | None = None
+    """Handler class name, such as ``"CustomerProjector"``."""
+
+    duration_ms: float | None = None
+    """Processing time, set on handler stages."""
+
+    error: str | None = None
+    metadata: dict[str, Any] | None = field(default_factory=dict)
+    payload: dict[str, Any] | None = None
+    """Data of the event or command."""
+
+    worker_id: str | None = None
+    """Subscription instance that processed the message."""
+
+    correlation_id: str | None = None
+    causation_id: str | None = None
+    """Identifier of the parent message."""
+
+    timestamp: str = ""
+    """ISO 8601 time, set at creation when left empty."""
 
     def __post_init__(self) -> None:
         if not self.timestamp:
             self.timestamp = _domain_now().isoformat()
 
     def to_json(self) -> str:
-        """Serialize to JSON for transport."""
+        """Return the trace as JSON, with ``str()`` for each value JSON cannot hold."""
         return json.dumps(asdict(self), default=str)
 
 
 def decode_trace_payload(raw: object) -> dict[str, Any] | None:
-    """Decode one JSON trace payload, as bytes or str.
+    """Decode one JSON trace payload, given as bytes or str.
 
     Returns ``None`` when the payload is empty, is not UTF-8, is not JSON, or
-    is JSON but not an object. A reader skips such an entry. An integer longer
-    than Python's digit limit raises ``ValueError`` and very deep nesting raises
-    ``RecursionError`` inside ``json.loads``; both count as "not JSON".
+    is JSON but not an object. The caller skips such an entry. Inside
+    ``json.loads``, an integer longer than Python's digit limit raises
+    ``ValueError``. Nesting past the recursion limit raises ``RecursionError``.
+    Both count as not JSON.
     """
     if isinstance(raw, bytes):
         try:
@@ -113,18 +123,27 @@ def decode_trace(fields: Mapping[Any, Any]) -> dict[str, Any] | None:
 
 
 class TraceEmitter:
-    """Lightweight emitter that publishes MessageTrace events to Redis.
+    """Publish ``MessageTrace`` events to Redis.
 
-    Attached to the Engine and passed to OutboxProcessor and StreamSubscription.
+    The engine holds one emitter and passes it to ``OutboxProcessor`` and
+    ``StreamSubscription``. The emitter writes each trace to two places:
 
-    Two output channels:
-    - **Pub/Sub** (`protean:trace`): Real-time fan-out for SSE clients.
-      Conditional — checks PUBSUB NUMSUB and skips when nobody is listening.
-    - **Stream** (`protean:traces`): Time-bounded history for dashboard persistence.
-      Always writes when persistence is enabled (trace_retention_days > 0).
-      Uses MINID trimming to retain entries for the configured number of days.
+    - The Pub/Sub channel ``protean:trace`` sends traces to SSE clients in real
+      time. The emitter checks ``PUBSUB NUMSUB`` and skips the publish when
+      nobody is listening.
+    - The Redis Stream ``protean:traces`` keeps a time-bounded history for the
+      dashboard. The emitter writes every trace while persistence is on
+      (``trace_retention_days > 0``). ``MINID`` trimming keeps entries for the
+      configured number of days.
 
-    Short-circuits all work when both channels are inactive.
+    When nobody is listening and persistence is off, the emitter does no work
+    and serializes nothing. The Observatory server subscribes to the channel and
+    reads the stream.
+
+    Args:
+        domain: Domain whose default broker supplies the Redis client.
+        trace_retention_days: Days the stream keeps a trace. Zero or less turns
+            persistence off.
     """
 
     def __init__(
@@ -132,19 +151,22 @@ class TraceEmitter:
     ) -> None:
         self._domain = domain
         self._domain_name = domain.name
-        # Redis client from the domain's broker; genuinely untyped (optional,
-        # un-stubbed adapter dependency reached via a dynamic ``domain`` object).
+        # The type is ``Any`` because the client comes from an optional adapter
+        # with no type stubs. The client arrives through an untyped ``domain``
+        # object.
         self._redis: Any = None
         self._has_subscribers = False
         self._last_subscriber_check = 0.0
         self._initialized = False
 
-        # Stream persistence settings
         self._persist = trace_retention_days > 0
         self._retention_ms = trace_retention_days * 86_400_000
 
     def _ensure_initialized(self) -> bool:
-        """Lazily initialize Redis connection from the domain's broker."""
+        """Return whether a Redis client from the default broker is available.
+
+        Only the first call tries to connect. Later calls return its result.
+        """
         if self._initialized:
             return self._redis is not None
 
@@ -160,7 +182,10 @@ class TraceEmitter:
         return False
 
     def _check_subscribers(self) -> bool:
-        """Check if anyone is subscribed to the trace channel. Cached for efficiency."""
+        """Return whether anyone subscribes to the trace channel.
+
+        The answer is cached for ``_SUBSCRIBER_CHECK_TTL`` seconds.
+        """
         now = time.monotonic()
         if now - self._last_subscriber_check < _SUBSCRIBER_CHECK_TTL:
             return self._has_subscribers
@@ -172,9 +197,8 @@ class TraceEmitter:
             return False
 
         try:
-            # PUBSUB NUMSUB returns pairs of [channel, count]
+            # The result is a list of ``(channel, count)`` pairs.
             result = self._redis.pubsub_numsub(TRACE_CHANNEL)
-            # result is a list of tuples: [(channel, count)]
             count = result[0][1] if result else 0
             self._has_subscribers = count > 0
         except Exception as e:  # noqa: BLE001 - tracing must never break the engine
@@ -199,15 +223,14 @@ class TraceEmitter:
         correlation_id: str | None = None,
         causation_id: str | None = None,
     ) -> None:
-        """Emit a trace event. No-op when nobody is listening and persistence is off."""
+        """Publish a trace when a subscriber is listening or persistence is on."""
         has_subscribers = self._check_subscribers()
 
-        # Short-circuit: nothing to do if no subscribers AND persistence is off
         if not has_subscribers and not self._persist:
             return
 
-        # Ensure Redis is available (may not have been initialized yet
-        # if persistence is on but _check_subscribers was cached as False)
+        # With persistence on, Redis may not be initialized yet, because
+        # ``_check_subscribers`` returned a cached False.
         if not self._ensure_initialized():
             return
 
@@ -230,10 +253,10 @@ class TraceEmitter:
             )
             json_str = trace.to_json()
 
-            # Persist to time-bounded Redis Stream for dashboard history
             if self._persist:
-                # A retention longer than the epoch would give a negative
-                # MINID, which Redis rejects, so trim from 0 (keep everything).
+                # A retention longer than the time since the epoch gives a
+                # negative minimum entry id (MINID), which Redis rejects. A MINID
+                # of 0 keeps every entry.
                 min_id = str(max(0, int(time.time() * 1000) - self._retention_ms))
                 self._redis.xadd(
                     TRACE_STREAM,
@@ -242,9 +265,7 @@ class TraceEmitter:
                     approximate=True,
                 )
 
-            # Broadcast to Pub/Sub for real-time SSE clients
             if has_subscribers:
                 self._redis.publish(TRACE_CHANNEL, json_str)
         except Exception as e:  # noqa: BLE001 - tracing must never break the engine
-            # Never let tracing failures affect message processing
             logger.debug(f"TraceEmitter publish failed: {e}")

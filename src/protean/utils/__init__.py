@@ -1,7 +1,6 @@
-"""Utility module for Protean
+"""Shared enums, clocks and the helpers that build and clone domain element classes.
 
-Definitions/declaractions in this module should be independent of other modules,
-to the maximum extent possible.
+Definitions in this module should depend on other modules as little as possible.
 """
 
 import contextlib
@@ -47,27 +46,32 @@ logger = logging.getLogger(__name__)
 
 
 class IdentityStrategy(Enum):
+    """The way Protean generates an aggregate or entity identity."""
+
     UUID = "uuid"
     FUNCTION = "function"
 
 
 class IdentityType(Enum):
+    """The Python type of a generated identity."""
+
     INTEGER = "integer"
     STRING = "string"
     UUID = "uuid"
 
 
 class Processing(Enum):
+    """Whether Protean processes messages in the same call or in the async server."""
+
     SYNC = "sync"
     ASYNC = "async"
 
 
 def ensure_utc_aware(dt: datetime) -> datetime:
-    """Ensure a datetime is timezone-aware, assuming naive values are UTC.
+    """Return *dt* with UTC as its timezone when it has none, and unchanged otherwise.
 
-    Database adapters may return naive datetimes even when values were stored
-    as UTC-aware. This helper attaches UTC tzinfo to naive datetimes while
-    returning already-aware values unchanged.
+    A database adapter can return a naive datetime for a value stored as
+    UTC-aware.
     """
     if dt.tzinfo is None:
         return dt.replace(tzinfo=UTC)
@@ -75,14 +79,14 @@ def ensure_utc_aware(dt: datetime) -> datetime:
 
 
 def _stdlib_timezone(v: Any) -> Any:
-    """Replace pydantic-core's ``TzInfo`` on a parsed datetime with ``datetime.timezone``.
+    """Swap pydantic-core's ``TzInfo`` on a parsed datetime for ``datetime.timezone``.
 
     Pydantic parses an offset string such as ``"...+05:30"`` or ``"...Z"`` into a
     datetime whose ``tzinfo`` is pydantic-core's own ``TzInfo``. On Python 3.11,
-    freeing one of those while the interpreter tears its modules down can crash
-    the process with SIGSEGV inside pydantic-core, and a domain held in a module
-    global keeps its stored messages alive until then. A ``datetime.timezone``
-    with the same offset is the same instant and has no such cleanup.
+    the process can crash with SIGSEGV inside pydantic-core when it frees one of
+    those during interpreter shutdown. A domain held in a module global keeps its
+    stored messages alive until then. A ``datetime.timezone`` with the same offset
+    is the same instant and has no such cleanup.
     """
     if isinstance(v, datetime) and isinstance(v.tzinfo, TzInfo):
         return v.replace(tzinfo=timezone(cast(timedelta, v.utcoffset())))
@@ -111,9 +115,9 @@ def _stdlib_timezone_each(v: list[Any]) -> list[Any]:
 
 
 class _TypeMatcher:
-    """Allow assertion on object type.
+    """Compare equal to any instance of *expected_type*, for mock call assertions.
 
-    Ex. mocked_object.assert_called_once_with(_TypeMatcher(TargetCls))
+    Example: ``mocked.assert_called_once_with(_TypeMatcher(TargetCls))``.
     """
 
     def __init__(self, expected_type: type[Any]) -> None:
@@ -125,7 +129,6 @@ class _TypeMatcher:
 
 
 def _utcnow_func() -> datetime:
-    """Return the current time in UTC with timezone information"""
     return datetime.now(UTC)
 
 
@@ -133,34 +136,32 @@ def _utcnow_func() -> datetime:
 class Clock(Protocol):
     """A source of the current time.
 
-    Implementations return a timezone-aware UTC :class:`~datetime.datetime`.
-    Every :class:`~protean.domain.Domain` holds one on ``domain.clock`` (default
-    :class:`SystemClock`). Injecting a stub clock lets tests freeze time so that
-    deadline, lock, and retry-backoff boundaries become deterministic without
-    monkeypatching the module-level ``datetime``.
-    """
-
-    def now(self) -> datetime: ...
-
-
-class SystemClock:
-    """Default :class:`Clock` — returns the real wall-clock time in UTC.
-
-    ``now()`` is byte-for-byte equivalent to the ``datetime.now(UTC)`` calls it
-    replaces, so wiring the seam through :class:`SystemClock` leaves default
-    behavior unchanged until a test overrides ``domain.clock``.
+    Every :class:`~protean.domain.Domain` holds one on ``domain.clock``, and
+    :class:`SystemClock` is the default. A test can set a stub clock to freeze
+    time. Deadline, lock and retry-backoff boundaries then become deterministic
+    without a patch of the module-level ``datetime``.
     """
 
     def now(self) -> datetime:
+        """Return the current time as a timezone-aware UTC datetime."""
+        ...
+
+
+class SystemClock:
+    """The default :class:`Clock`, which reads the system time."""
+
+    def now(self) -> datetime:
+        """Return the system time as a timezone-aware UTC datetime."""
         return datetime.now(UTC)
 
 
 def get_version() -> str:
+    """Return the installed Protean version."""
     return importlib.metadata.version("protean")
 
 
 def _fully_qualified_name(cls: type) -> str:
-    """Return Fully Qualified name along with module"""
+    """Return the module and qualified name of *cls*, joined by a dot."""
     return f"{cls.__module__}.{cls.__qualname__}"
 
 
@@ -206,6 +207,8 @@ def _ensure_template_dict(template: object) -> None:
 
 
 class DomainObjects(StrEnum):
+    """The kind of a domain element, as the ``element_type`` of its class."""
+
     AGGREGATE = "AGGREGATE"
     APPLICATION_SERVICE = "APPLICATION_SERVICE"
     COMMAND = "COMMAND"
@@ -317,15 +320,17 @@ def _rebuild_function_with_new_class_cell(
     new_cls: type,
     original_cls: type,
 ) -> types.FunctionType | None:
-    """Rebuild a function with its ``__class__`` cell repointed to *new_cls*.
+    """Return a copy of *func* whose ``__class__`` cell points to *new_cls*.
 
-    When Python compiles a method using zero-argument ``super()``, the compiler
-    creates a ``__class__`` free variable referencing the class being defined
-    (PEP 3135).  If the class is later recreated via ``type()``, the copied
-    methods still hold closure cells pointing to the *original* class.  This
-    helper creates a new function object with the corrected closure.
+    A method that calls zero-argument ``super()`` reads the class that defined it
+    from a ``__class__`` closure cell (PEP 3135). A class rebuilt with ``type()``
+    copies the method with a cell that still points to *original_cls*. The copy
+    keeps the docstring and other metadata of *func*. When ``__qualname__`` starts
+    with the qualified name of *original_cls*, the copy replaces that prefix with
+    the qualified name of *new_cls*.
 
-    Returns ``None`` if no change was needed.
+    Returns:
+        The rebuilt function, or ``None`` when *func* needs no change.
     """
     if func is None or not isinstance(func, types.FunctionType):
         return None
@@ -350,7 +355,6 @@ def _rebuild_function_with_new_class_cell(
     if current_value is not original_cls:
         return None
 
-    # Build a new closure, replacing only the __class__ cell.
     new_closure = tuple(
         types.CellType(new_cls) if i == idx else cell for i, cell in enumerate(closure)
     )
@@ -368,7 +372,6 @@ def _rebuild_function_with_new_class_cell(
     new_func.__doc__ = func.__doc__
     new_func.__annotations__ = func.__annotations__
 
-    # Update __qualname__ to reference the new class.
     old_qualname = func.__qualname__
     old_prefix = original_cls.__qualname__ + "."
     if old_qualname.startswith(old_prefix):
@@ -386,22 +389,20 @@ def _fix_function_class_cell(
     new_cls: type,
     original_cls: type,
 ) -> object | None:
-    """Fix ``__class__`` cell in a single class attribute.
+    """Return a copy of *attr_value* with ``__class__`` cells that point to *new_cls*.
 
-    Handles plain functions, ``classmethod``, ``staticmethod``, and
-    ``property`` descriptors.  Returns the fixed attribute, or ``None``
-    if no change was needed.
+    It handles plain functions, ``classmethod``, ``staticmethod`` and
+    ``property``. It returns ``None`` for any other attribute, and for one
+    that needs no change.
     """
-    # classmethod / staticmethod wrappers
     if isinstance(attr_value, (classmethod, staticmethod)):
         fixed = _rebuild_function_with_new_class_cell(
             attr_value.__func__, new_cls, original_cls
         )
         if fixed is not None:
-            return type(attr_value)(fixed)  # re-wrap with same descriptor type
+            return type(attr_value)(fixed)
         return None
 
-    # property descriptors
     if isinstance(attr_value, property):
         changed = False
         fget, fset, fdel = attr_value.fget, attr_value.fset, attr_value.fdel
@@ -422,7 +423,6 @@ def _fix_function_class_cell(
             return property(fget, fset, fdel, attr_value.__doc__)
         return None
 
-    # Plain functions
     if isinstance(attr_value, types.FunctionType):
         return _rebuild_function_with_new_class_cell(attr_value, new_cls, original_cls)
 
@@ -430,34 +430,28 @@ def _fix_function_class_cell(
 
 
 def _rebind_class_cells(new_cls: type, original_cls: type) -> None:
-    """Rebind ``__class__`` closure cells in methods after dynamic class creation.
+    """Rebind the ``__class__`` cells in the methods of *new_cls* to *new_cls*.
 
-    When a class is recreated via ``type()`` (as in ``_derive_element_class`` or
-    ``clone_class``), copied methods still hold ``__class__`` closure cells
-    pointing to the *original* class.  This breaks zero-argument ``super()``
-    (PEP 3135).  This function walks the new class's namespace and rewrites
-    those cells to reference *new_cls*.
+    ``_derive_element_class`` and ``clone_class`` rebuild a class with ``type()``.
+    The copied methods keep ``__class__`` cells that point to *original_cls*.
+    Those cells break zero-argument ``super()`` (PEP 3135).
     """
     for attr_name in list(vars(new_cls)):
         attr_value = vars(new_cls)[attr_name]
         fixed = _fix_function_class_cell(attr_value, new_cls, original_cls)
         if fixed is not None:
-            # guard for C-extension / read-only descriptors
+            # A C-extension or read-only descriptor can refuse the write.
             with contextlib.suppress(AttributeError, TypeError):
                 type.__setattr__(new_cls, attr_name, fixed)
 
 
 def _public_items(mapping: dict[str, Any]) -> list[tuple[str, Any]]:
-    """Return the ``(name, value)`` pairs of *mapping* whose name has no leading
-    underscore."""
     return [
         (name, value) for name, value in mapping.items() if not name.startswith("_")
     ]
 
 
 def _field_info_is_identifier(value: Any) -> bool:
-    """Return True if *value* is a Pydantic ``FieldInfo`` whose
-    ``json_schema_extra`` marks it as the identifier."""
     if not isinstance(value, FieldInfo):
         return False
     extra = getattr(value, "json_schema_extra", None) or {}
@@ -465,15 +459,12 @@ def _field_info_is_identifier(value: Any) -> bool:
 
 
 def _string_annotation_is_identifier(annotation: Any) -> bool:
-    """Return True if *annotation* is a string that declares ``identifier: True``."""
     return isinstance(annotation, str) and (
         '"identifier": True' in annotation or "'identifier': True" in annotation
     )
 
 
 def _annotated_is_identifier(annotation: Any) -> bool:
-    """Return True if *annotation* is ``Annotated[type, Field(...)]`` with a
-    ``FieldInfo`` marked as the identifier."""
     if get_origin(annotation) is not Annotated:
         return False
     return any(_field_info_is_identifier(arg) for arg in get_args(annotation)[1:])
@@ -482,12 +473,9 @@ def _annotated_is_identifier(annotation: Any) -> bool:
 def _namespace_declares_identifier(
     new_dict: dict[str, Any], annots: dict[str, Any]
 ) -> bool:
-    """Return True if the class namespace already declares an identifier field.
+    """Return whether the class namespace already declares an identifier field.
 
-    Names that start with an underscore are skipped. The identifier can be a
-    ``FieldSpec`` value or annotation, a string annotation, an ``Annotated``
-    annotation carrying a ``FieldInfo``, or a ``FieldInfo`` default of an
-    annotated name.
+    The check skips names that start with an underscore.
     """
     from protean.fields.spec import FieldSpec  # noqa: PLC0415
 
@@ -524,23 +512,18 @@ def _prepare_pydantic_namespace(
     base_cls: type[OptionsMixin],
     opts: dict[str, Any],
 ) -> None:
-    """Prepare a class namespace dict for dynamic Pydantic class creation.
+    """Prepare a class namespace for dynamic Pydantic class creation.
 
-    When ``_derive_element_class`` routes a plain (non-Pydantic) class to a
-    Pydantic base, the namespace must be adjusted:
-
-    1. ``meta_`` must have a ``ClassVar`` annotation (Pydantic rejects
-       non-annotated, non-ignored attributes).
-    2. For entity/aggregate base classes: if no identifier field is declared
-       and ``auto_add_id_field`` is not False, inject a Pydantic-compatible
-       auto-id annotation + default.
+    ``_derive_element_class`` calls it when it moves a plain class onto a Pydantic
+    base. Pydantic rejects an attribute that has no annotation and is not ignored.
+    So the function annotates ``meta_`` as a ``ClassVar``. For an entity
+    or aggregate base, it adds an auto-generated ``id`` field when the namespace
+    declares no identifier and ``auto_add_id_field`` is not ``False``.
     """
     annots = new_dict.get("__annotations__", {}).copy()
 
-    # 1. Annotate meta_ as ClassVar so Pydantic ignores it
     annots["meta_"] = ClassVar[Options]
 
-    # 2. Auto-id injection for entity/aggregate types
     needs_identity = any(
         name == "auto_add_id_field" for name, _ in base_cls._default_options
     )
@@ -555,18 +538,17 @@ def _prepare_pydantic_namespace(
 
     new_dict["__annotations__"] = annots
 
-    # Sentinel: prevent BaseEntity.__init_subclass__ from re-injecting id.
-    # This namespace was already processed (auto_add_id_field respected).
+    # The namespace already applied ``auto_add_id_field``, so this marker stops
+    # BaseEntity.__init_subclass__ from injecting the id again.
     new_dict["__auto_id_handled__"] = True
 
 
 def _track_id_field(cls: type) -> None:
-    """Scan *cls* for a single identifier field and record its name.
+    """Record the name of the identifier field of *cls* when it has exactly one.
 
-    This is a standalone helper that mirrors the ``__track_id_field``
-    classmethods on ``BaseEntity`` and ``BaseProjection``.  It is used by
-    :func:`_derive_element_class` to re-trigger identity tracking after the
-    ``meta_.abstract`` flag has been cleared.
+    It mirrors the ``__track_id_field`` classmethods on ``BaseEntity`` and
+    ``BaseProjection``. :func:`_derive_element_class` calls it to track identity
+    again after ``meta_.abstract`` is cleared.
     """
     id_fields = [
         field
@@ -579,13 +561,13 @@ def _track_id_field(cls: type) -> None:
 
 _T = TypeVar("_T")
 
-# The string spellings a boolean config flag may be written as. Config env-var
-# interpolation only ever yields strings, so ``sanitize = "${SANITIZE|false}"``
-# with the var unset arrives as the string ``"false"``; a plain ``bool(...)`` on
-# that reads True, the opposite of what the operator wrote. Both the config
-# validator (protean.domain.config) and the field-level reader
-# (protean.fields.spec) parse against these sets, so they agree on what counts
-# as a valid spelling.
+# The string spellings of a boolean config flag. Config env-var interpolation
+# yields only strings, so ``sanitize = "${SANITIZE|false}"`` with the variable
+# unset arrives as the string ``"false"``. A plain ``bool(...)`` reads that string
+# as True, the opposite of what the operator wrote. The config validator
+# (protean.domain.config) parses against these sets. The field-level reader
+# (protean.fields.spec) parses against them too, so both accept the same
+# spellings.
 TRUTHY_FLAG_SPELLINGS = frozenset({"true", "1", "yes", "on"})
 FALSY_FLAG_SPELLINGS = frozenset({"false", "0", "no", "off", ""})
 
@@ -610,17 +592,15 @@ def _require_version_string(key: str, value: object, subject: str) -> str:
 
 
 def _normalize_deprecated(value: str | dict[str, Any] | None) -> dict[str, str] | None:
-    """Normalize the ``deprecated`` value used by element decorators and by
-    the ``Field``/``FieldSpec`` ``deprecated`` parameter.
+    """Normalize the ``deprecated`` value of an element decorator or a field.
 
-    Accepts:
-    - ``None`` → ``None``
-    - ``"0.15"`` (shorthand) → ``{"since": "0.15"}``
-    - ``{"since": "0.15"}`` → as-is
-    - ``{"since": "0.15", "removal": "0.18"}`` → as-is
+    ``None`` stays ``None``. A version string such as ``"0.15"`` becomes
+    ``{"since": "0.15"}``. A dict with ``since``, and optionally ``removal``,
+    keeps those keys.
 
-    Raises :class:`ConfigurationError` on invalid input, including a ``since``
-    or ``removal`` version that is not a string.
+    Raises:
+        ConfigurationError: If *value* is invalid, including a ``since`` or
+            ``removal`` version that is not a string.
     """
     # `False` is also tolerated as a `None` synonym for backward compatibility,
     # but intentionally left off the type hint and docstring above.
@@ -649,8 +629,7 @@ def _normalize_deprecated(value: str | dict[str, Any] | None) -> dict[str, str] 
 
 
 def _check_element_options(base_cls: type[OptionsMixin], opts: dict[str, Any]) -> None:
-    """Raise ``ConfigurationError`` if *opts* holds a renamed option, an unknown
-    option, or one the framework sets itself."""
+    """Raise ``ConfigurationError`` for a renamed, unknown or framework-set option."""
     renamed_supplied = sorted(set(opts) & base_cls._renamed_options.keys())
     if renamed_supplied:
         renames = ", ".join(
@@ -659,13 +638,12 @@ def _check_element_options(base_cls: type[OptionsMixin], opts: dict[str, Any]) -
         )
         raise ConfigurationError(f"Renamed option(s): {renames}")
 
-    # Ensure options being passed in are known
     known_options = [name for (name, _) in base_cls._default_options]
     if not all(opt in known_options for opt in opts):
         raise ConfigurationError(f"Unknown option(s) {set(opts) - set(known_options)}")
 
-    # Reject framework-internal options. These carry a default (so ``meta_``
-    # always exposes them) but are set by the framework, not by user code.
+    # Framework-internal options carry a default, so ``meta_`` always exposes them.
+    # Only the framework sets them.
     internal_supplied = set(opts) & base_cls._internal_options
     if internal_supplied:
         names = ", ".join(f"`{name}`" for name in sorted(internal_supplied))
@@ -678,18 +656,19 @@ def _check_element_options(base_cls: type[OptionsMixin], opts: dict[str, Any]) -
 def _rebuild_on_base(
     element_cls: type[_T], base_cls: type[OptionsMixin], opts: dict[str, Any]
 ) -> type[_T]:
-    """Return a new class with *element_cls*'s namespace and *base_cls* as its
-    only base, carrying ``meta_`` built from *opts*."""
+    """Return a copy of *element_cls* with *base_cls* as its only base.
+
+    The copy carries a ``meta_`` built from *opts*.
+    """
     try:
         original_cls = element_cls
 
         new_dict = element_cls.__dict__.copy()
         new_dict.pop("__dict__", None)  # Remove __dict__ to prevent recursion
 
-        # PEP 649/749 (Python 3.14+): annotations are stored via a
-        # descriptor and no longer appear in __dict__.  Ensure they
-        # are present in new_dict so downstream helpers (e.g.
-        # _prepare_pydantic_namespace) can access them.
+        # Under PEP 649 and PEP 749 (Python 3.14+), a descriptor holds the
+        # annotations, and ``__dict__`` lacks them. Helpers such as
+        # ``_prepare_pydantic_namespace`` read them from new_dict.
         if "__annotations__" not in new_dict:
             new_dict["__annotations__"] = getattr(
                 element_cls, "__annotations__", {}
@@ -697,8 +676,6 @@ def _rebuild_on_base(
 
         new_dict["meta_"] = Options(opts)
 
-        # When routing to a Pydantic base, prepare the namespace so that
-        # Pydantic's ModelMetaclass can process it correctly.
         if issubclass(base_cls, BaseModel):
             _prepare_pydantic_namespace(new_dict, base_cls, opts)
 
@@ -706,8 +683,6 @@ def _rebuild_on_base(
             "type[_T]", type(element_cls.__name__, (base_cls,), new_dict)
         )
 
-        # Fix zero-argument super() calls: rebind __class__ closure cells
-        # from original_cls to the newly created element_cls (PEP 3135).
         _rebind_class_cells(element_cls, original_cls)
     except BaseException as exc:
         logger.debug("Error during Element registration: %s", repr(exc))
@@ -721,9 +696,8 @@ def _set_meta_on_subclass(
     """Set ``meta_`` from *opts* on a class that already subclasses *base_cls*."""
     cast("type[OptionsMixin]", element_cls).meta_ = Options(opts)
 
-    # For Pydantic-based elements that explicitly inherit from the base,
-    # ensure meta_ has a ClassVar annotation so that Pydantic ignores it
-    # during clone_class and other dynamic class operations.
+    # The ClassVar annotation makes Pydantic ignore ``meta_`` during clone_class
+    # and other dynamic class operations.
     if issubclass(base_cls, BaseModel):
         annots = inspect.get_annotations(element_cls)
         annots["meta_"] = ClassVar[Options]
@@ -734,24 +708,23 @@ def _finalize_element_meta(
     element_with_meta: type[OptionsMixin],
     normalized_deprecated: dict[str, str] | None,
 ) -> None:
-    """Fill in default options, ``deprecated``, the message version and the
-    identity field on a class whose ``meta_`` is set.
+    """Set default options, ``deprecated``, the message version and the identity field.
+
+    *element_with_meta* must already have ``meta_``.
 
     Raises:
         ConfigurationError: If ``meta_.superseded_by`` is neither a class nor
             a string.
     """
-    # Assign default options for remaining items
     element_with_meta._set_defaults()
 
-    # Set the universal `deprecated` option on meta_ (after _set_defaults
-    # so it doesn't interfere with element-specific default logic).
+    # After _set_defaults, so the value does not interfere with element-specific
+    # default logic.
     element_with_meta.meta_.deprecated = normalized_deprecated
 
-    # Guard the event-only `superseded_by` reference (an Event class or a name
-    # string). This is the one funnel both the decorator and `register` paths
-    # pass through, so validating here rejects a bad value (e.g. an event
-    # instance or a dict) before it can reach IR serialization or warning text.
+    # The decorator and `register` paths both pass through here. So this check
+    # rejects a bad event-only `superseded_by` value, such as an event instance or
+    # a dict, before it reaches IR serialization or warning text.
     superseded_by = getattr(element_with_meta.meta_, "superseded_by", None)
     if superseded_by is not None and not isinstance(superseded_by, (str, type)):
         raise ConfigurationError(
@@ -759,21 +732,18 @@ def _finalize_element_meta(
             f"got {superseded_by!r}"
         )
 
-    # Apply the message-type `version` decorator option to ``__version__`` now
-    # that ``meta_`` is populated. Like `superseded_by` above, this is the one
-    # funnel both the decorator and `register` paths pass through — wiring it
-    # here (rather than in the individual Event/Command factories) keeps the
-    # option working on every path, including a class that explicitly subclasses
-    # ``BaseEvent`` / ``BaseCommand``. Only message-type classes
-    # define the resolver; other element types skip it.
+    # The decorator and `register` paths both pass through here, after ``meta_``
+    # is set. So the message `version` option reaches ``__version__`` on every
+    # path, including a class that subclasses ``BaseEvent`` or ``BaseCommand``.
+    # Only message classes define the resolver.
     resolve_version = getattr(element_with_meta, "_resolve_declared_version", None)
     if resolve_version is not None:
         resolve_version()
 
-    # Re-trigger identity field tracking when a previously-abstract class
-    # is registered as concrete (e.g. via domain.register()).  During normal
-    # class creation __pydantic_init_subclass__ skips __track_id_field()
-    # because the inherited meta_.abstract is still True at that point.
+    # A class that was abstract can be registered as concrete, as through
+    # domain.register(). During class creation, __pydantic_init_subclass__
+    # skipped __track_id_field(), because the inherited meta_.abstract was still
+    # True then.
     if not element_with_meta.meta_.abstract and not hasattr(
         element_with_meta, _ID_FIELD_NAME
     ):
@@ -807,20 +777,22 @@ def _derive_element_class(
 
 
 def _coerce_uuid_to_str(v: Any) -> Any:
-    """Coerce a ``UUID`` identity to its string form, leaving other types alone.
+    """Return a ``UUID`` as its string form, and any other value unchanged.
 
-    Applied to the auto-injected ``id`` field so a ``uuid`` identity is a ``str``
-    in Python (ADR-0021) whether it was generated or loaded from an adapter that
-    returns a native ``UUID`` (e.g. SQLAlchemy's ``GUID`` type), while an
-    ``integer`` identity stays an ``int``. Mirrors the ``_coerce_to_str`` the
-    explicitly-declared ``Auto``/``Identifier`` fields already carry.
+    The auto-injected ``id`` field applies it, so a ``uuid`` identity is a ``str``
+    in Python (ADR-0021). That holds for a generated identity and for one loaded
+    from an adapter that returns a native ``UUID``, such as SQLAlchemy's ``GUID``
+    type. An ``integer`` identity stays an ``int``. Declared ``Auto`` and
+    ``Identifier`` fields carry the same coercion in ``_coerce_to_str``.
     """
     return str(v) if isinstance(v, UUID) else v
 
 
 def _generate_uuid_identity(identity_type: str | None) -> str | int:
-    """Generate a UUID-based identity in the form *identity_type* asks for,
-    falling back to the domain's configured identity type."""
+    """Generate a UUID-based identity of the type that *identity_type* names.
+
+    Without *identity_type*, the function uses the domain's configured type.
+    """
     id_type = identity_type or current_domain.config["identity_type"]
 
     if id_type == IdentityType.INTEGER.value:
@@ -828,12 +800,11 @@ def _generate_uuid_identity(identity_type: str | None) -> str | int:
     if id_type == IdentityType.STRING.value:
         return str(uuid4())
     if id_type == IdentityType.UUID.value:
-        # A UUID identity is a UUID *string* in Python (ADR-0021): identities
-        # cross a JSON boundary constantly (event/command payloads, the event
-        # store, API responses), and a native uuid.UUID is not JSON
-        # serializable. The value is still a valid UUID, and adapters that
-        # support a native UUID column (e.g. SQLAlchemy's GUID type) store it
-        # as one; the Python-side identity stays an opaque string.
+        # A UUID identity is a UUID string in Python (ADR-0021). Identities often
+        # cross a JSON boundary: event and command payloads, the event store and
+        # API responses. A native uuid.UUID is not JSON serializable. The value is
+        # still a valid UUID. An adapter with a native UUID column, such
+        # as SQLAlchemy's GUID type, stores it as one.
         return str(uuid4())
     raise ConfigurationError(f"Unknown Identity Type '{id_type}'")
 
@@ -843,8 +814,6 @@ def _generate_function_identity(
     identity_type: str | None,
 ) -> Any:
     """Call *identity_function*, falling back to the domain's identity function."""
-    # Run the function configured as part of the Auto field. If not provided, fall back
-    #   to the function defined at the domain level.
     id_function = identity_function or current_domain._identity_function
     # This strategy ignores the identity type. The read stays so that, with no
     # active domain, a call that passes a function but no identity type raises
@@ -861,14 +830,13 @@ def _generate_identity(
     identity_function: Callable[[], Any] | None = None,
     identity_type: str | None = None,
 ) -> str | int | UUID:
-    """Generate Unique Identifier, based on configured strategy and type.
+    """Generate a unique identity from the given or configured strategy and type.
 
-    If an identity type is provided, it will override the domain's configuration.
+    A given *identity_strategy* or *identity_type* overrides the domain's
+    configuration.
     """
     id_value: str | int | UUID | None = None
 
-    # Consider strategy defined in the Auto field. If not provided, fall back to the
-    #   domain's configuration.
     id_strategy = identity_strategy or current_domain.config["identity_strategy"]
 
     if id_strategy == IdentityStrategy.UUID.value:
@@ -878,7 +846,7 @@ def _generate_identity(
     else:
         raise ConfigurationError(f"Unknown Identity Strategy {id_strategy}")
 
-    # This is a fallback, in case the identity generation fails
+    # An identity function can return None.
     if id_value is None:
         raise ConfigurationError("Failed to generate identity value")
 
@@ -922,20 +890,14 @@ def clone_class(cls: type[_ElementT], new_name: str) -> type[_ElementT]:
     metaclass = cast(type, type(cls))
     new_cls = metaclass(new_name, cls.__bases__, _clonable_attrs(cls))
 
-    # Set the qualified name to match the class name
-    # This ensures proper representation in debugging and introspection
     new_cls.__qualname__ = new_name
 
-    # Fix zero-argument super() calls: rebind __class__ closure cells
-    # from the original cls to new_cls (PEP 3135).
     _rebind_class_cells(new_cls, cls)
 
     return cast("type[_ElementT]", new_cls)
 
 
 def _check_clone_arguments(cls: Any, new_name: Any) -> None:
-    """Raise ``TypeError`` or ``ValueError`` if *cls* is not a class or
-    *new_name* is not a usable class name."""
     if not isinstance(cls, type):
         raise TypeError(f"Expected a class, got {type(cls).__name__}")
 
@@ -953,8 +915,6 @@ def _check_clone_arguments(cls: Any, new_name: Any) -> None:
 
 
 def _slot_names(cls: type) -> set[str]:
-    """Return the names in ``cls.__slots__`` when it is a string, tuple or
-    list, and an empty set otherwise."""
     slots = getattr(cls, "__slots__", None)
     if isinstance(slots, (tuple, list)):
         return set(slots)
@@ -964,10 +924,6 @@ def _slot_names(cls: type) -> set[str]:
 
 
 def _clonable_attrs(cls: type) -> dict[str, Any]:
-    """Return a shallow copy of ``cls.__dict__`` without the entries a new
-    class must not inherit by copy."""
-    # Collect attributes, excluding auto-generated and special ones
-    # These should not be copied to avoid conflicts and maintain proper behavior
     excluded_attrs = {
         "__dict__",  # Instance attribute dictionary
         "__weakref__",  # Weak reference support
@@ -996,12 +952,9 @@ __all__ = [
 ]
 
 
-# Plumbing helpers that were historically importable from ``protean.utils`` but
-# are not part of the public surface. Their live
-# implementations are the underscore-prefixed definitions above; framework code
-# imports those directly and never self-warns. The old public spellings remain
-# importable for one deprecation window through the module ``__getattr__`` below,
-# each emitting ``RemovedInProtean019Warning`` on access.
+# Old public names of private helpers. Framework code imports the underscore
+# names, so it never warns. ``__getattr__`` below serves each old name with a
+# ``RemovedInProtean019Warning``.
 _DEPRECATED_PLUMBING: dict[str, Any] = {
     "derive_element_class": _derive_element_class,
     "generate_identity": _generate_identity,
@@ -1013,15 +966,14 @@ _DEPRECATED_PLUMBING: dict[str, Any] = {
 
 
 def __getattr__(name: str) -> Any:
-    """Serve the deprecated ``protean.utils`` plumbing names (PEP 562).
+    """Serve the deprecated ``protean.utils`` helper names (PEP 562).
 
-    This fires only when normal attribute lookup misses the module globals, so
-    the underscore-prefixed implementations used throughout the framework never
-    reach here. A deprecated public name warns and returns its implementation;
-    every other unknown attribute raises ``AttributeError`` so ``hasattr``
-    probing and ``--doctest-modules`` collection behave as usual. (``dir()``
-    reads ``__dict__`` and never invokes ``__getattr__``, so the deprecated
-    names do not appear in it — they stay importable, just not enumerable.)
+    Python calls it only for a name that is not a module global. Framework code
+    uses the underscore names, so it never calls it. A deprecated name warns and
+    returns its implementation. Any other unknown name raises ``AttributeError``.
+    So ``hasattr`` checks and ``--doctest-modules`` collection behave as usual.
+    ``dir()`` reads ``__dict__`` and does not call ``__getattr__``. So ``dir()``
+    does not list the deprecated names, which stay importable.
     """
     impl = _DEPRECATED_PLUMBING.get(name)
     if impl is not None:

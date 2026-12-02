@@ -1,3 +1,5 @@
+"""Give every domain element class its ``meta_`` options and their defaults."""
+
 import copy
 import logging
 from collections.abc import Callable, Mapping
@@ -9,14 +11,15 @@ logger = logging.getLogger(__name__)
 
 
 class DerivedDefault:
-    """Marker for a default option value that must be computed from the element
-    class rather than being a static literal (e.g. a ``schema_name`` derived
-    from the class name).
+    """Compute an option default from the element class.
 
-    ``_default_options`` is declarative *data* (a class attribute), so any
-    per-class value is expressed as ``DerivedDefault(lambda cls: ...)`` and
-    resolved by :meth:`OptionsMixin._set_defaults`. This keeps option defaults
-    out of a class-definition-time method call.
+    A ``schema_name`` derived from the class name is one such default. An element
+    root declares the default as data in ``_default_options``, as
+    ``DerivedDefault(lambda cls: ...)``. :meth:`OptionsMixin._set_defaults` calls the
+    function with each element class when the class is defined.
+
+    Args:
+        fn: A function that takes the element class and returns the default.
     """
 
     __slots__ = ("fn",)
@@ -25,18 +28,25 @@ class DerivedDefault:
         self.fn = fn
 
     def __call__(self, cls: type) -> Any:
+        """Return the default for the element class *cls*."""
         return self.fn(cls)
 
 
 class Element:
-    """Base class for all Protean elements"""
+    """Base class of every Protean domain element."""
 
 
 class Options(dict[str, Any]):
-    """Metadata info for the Container.
+    """Hold the meta options of a domain element, readable as attributes.
 
-    Common options:
-    - ``abstract``: Indicates that this is an abstract entity (Ignores all other meta options)
+    ``abstract`` is always set and defaults to False. An abstract element ignores all
+    other meta options.
+
+    Args:
+        opts: The options to start with.
+
+    Raises:
+        ValueError: When *opts* cannot be turned into a dict.
     """
 
     def __init__(self, opts: dict[str, str | bool | None] | None = None) -> None:
@@ -83,61 +93,47 @@ class Options(dict[str, Any]):
 
 
 class OptionsMixin:
+    """Give an element class ``meta_`` options with the defaults of its element root."""
+
     meta_: ClassVar["Options"]
 
     @override
     def __init_subclass__(cls) -> None:
-        """Setup Options metadata on elements
-
-        Args:
-            cls (Protean Element): Subclass to initialize with metadata
-        """
         if not hasattr(cls, "meta_"):
             cls.meta_ = Options()
 
-        # Assign default options
         cls._set_defaults()
 
         super().__init_subclass__()
 
-    # Declarative default options, keyed by option name. Element Roots
-    # (``Aggregate``, ``Repository``, ``Subscriber``, ...) override this with
-    # their own defaults. Per-class values (e.g. a schema name derived from the
-    # class name) are wrapped in :class:`DerivedDefault` and resolved in
-    # :meth:`_set_defaults`. This is data, not a method, so nothing element-
-    # specific runs at class-definition time.
+    # Each element root, such as ``Aggregate``, sets its own defaults here. A default
+    # computed per class, such as a schema name, is a :class:`DerivedDefault`. The
+    # defaults are data, so nothing element-specific runs at class definition.
     _default_options: ClassVar[list[tuple[str, Any]]] = []
 
-    # Option names that are framework-internal metadata: they carry a default
-    # (via ``_default_options``) so ``meta_`` always exposes them, but users may
-    # not set them directly. Element Roots override this to declare their own
-    # internal options; :func:`protean.utils.derive_element_class` rejects any
-    # such key passed through the decorator or ``domain.register``.
+    # Users may not set these internal options. Each one has a default in
+    # ``_default_options``, so ``meta_`` always holds it. Element roots override this
+    # with their own internal options. :func:`protean.utils.derive_element_class`
+    # rejects any such key passed through the decorator or ``domain.register``.
     _internal_options: ClassVar[frozenset[str]] = frozenset()
 
-    # Old option names mapped to the names that replaced them. Element Roots
-    # override this, and registration rejects an old name with an error that
-    # names its replacement.
+    # Old option names mapped to the names that replaced them. Element roots override
+    # this. Registration rejects an old name with an error that names its
+    # replacement.
     _renamed_options: ClassVar[Mapping[str, str]] = {}
 
     @classmethod
     def _set_defaults(cls) -> None:
-        # Assign default options for remaining items from the declarative
-        #   `_default_options` defined in the Element's Root.
-        #
-        # Explicit `None` is a valid value set for an option, so we don't discard it.
+        # An explicit None is a set value, so only a missing option gets the default.
         for key, default in cls._default_options:
             if not hasattr(cls.meta_, key):
                 value = default(cls) if isinstance(default, DerivedDefault) else default
-                # `_default_options` is now shared class data, so a mutable
-                # literal default (e.g. `[]`, `{}`) is a single object across
-                # every element class. Copy it before assigning so one class's
-                # `meta_` can never alias another's (the old classmethod form
-                # returned a fresh literal on each call).
+                # Every element class shares ``_default_options``, so a mutable
+                # literal default such as ``[]`` is one object for all of them. The
+                # copy keeps one class's ``meta_`` from sharing it with another's.
                 if isinstance(value, (list, dict, set)):
                     value = copy.copy(value)
                 setattr(cls.meta_, key, value)
 
-        # Universal option: `deprecated` defaults to None for all elements
         if not hasattr(cls.meta_, "deprecated"):
             cls.meta_.deprecated = None

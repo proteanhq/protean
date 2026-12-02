@@ -1,3 +1,5 @@
+"""Find and import the Protean domain of an application from a path or a module."""
+
 import ast
 import glob
 import logging
@@ -14,25 +16,21 @@ logger = logging.getLogger(__name__)
 
 
 def find_domain_in_module(module: ModuleType) -> Domain:
-    """Given a module instance, find an instance of Protean `Domain` class.
+    """Return the Protean domain in *module*.
 
-    This method tries to find a protean domain in a given module,
-    or raises `NoDomainException` if no domain was detected.
+    The function returns the attribute ``domain`` or ``subdomain`` when it is a
+    ``Domain``. Otherwise it returns the only ``Domain`` instance in the module.
 
-    Process to identify the domain:
-    - If `domain` or `subdomain` is present, return that
-    - If only one instance of `Domain` is present, return that
-    - If multiple instances of `Domain` are present, raise an exception
-    - If no instances of `Domain` are present, raise an exception
+    Raises:
+        NoDomainException: When the module holds more than one ``Domain`` instance,
+            or none.
     """
-    # Search for the most common names first.
     for attr_name in ("domain", "subdomain"):
         domain = getattr(module, attr_name, None)
 
         if isinstance(domain, Domain):
             return domain
 
-    # Otherwise find the only object that is a Domain instance.
     matches = [v for v in module.__dict__.values() if isinstance(v, Domain)]
 
     if len(matches) == 1:
@@ -66,8 +64,11 @@ def _domain_from_call(
 ) -> object:
     """Call the function *function_name* of *module* and return its result.
 
-    Raises ``NoDomainException`` if the call passes *args*, since only a
-    call without arguments is supported.
+    Only a call without arguments is supported.
+
+    Raises:
+        NoDomainException: When the call passes *args*, when *module* has no
+            *function_name*, or when it is not callable.
     """
     if args:
         raise NoDomainException(
@@ -76,7 +77,7 @@ def _domain_from_call(
     try:
         domain_function = getattr(module, function_name)
         if callable(domain_function):
-            return domain_function()  # Call the function to get the domain
+            return domain_function()
         raise NoDomainException(
             f"{function_name!r} is not callable in {module.__name__!r}."
         )
@@ -87,11 +88,15 @@ def _domain_from_call(
 
 
 def find_domain_by_string(module: ModuleType, domain_name: str) -> Domain:
-    """Check if the given string is a variable name or a function. Call
-    a function to get the app instance, or return the variable directly.
+    """Return the domain that *domain_name* names in *module*.
+
+    *domain_name* is an attribute name, or a call to a module function with no
+    arguments. The function returns the attribute or the result of the call.
+
+    Raises:
+        NoDomainException: When *domain_name* is neither form, when the attribute or
+            function is missing, or when the result is not a ``Domain``.
     """
-    # Parse domain_name as a single expression to determine if it's a valid
-    # attribute name or function call.
     try:
         expr = ast.parse(domain_name.strip(), mode="eval").body
     except SyntaxError as e:
@@ -122,10 +127,12 @@ _DOMAIN_FILENAMES = ("domain.py", "subdomain.py")
 def _find_src_domain_file(directory: str) -> str | None:
     """Return the one `src/*/domain.py` or `src/*/subdomain.py` under *directory*.
 
-    `domain.py` files are searched first; `subdomain.py` files only when
-    there is no `domain.py`. Returns None when nothing matches. Raises
-    `NoDomainException` listing every match when more than one file of the
-    same name matches.
+    The function searches ``domain.py`` files first, and ``subdomain.py`` files only
+    when there is no ``domain.py``. It returns None when nothing matches.
+
+    Raises:
+        NoDomainException: When more than one file of the same name matches. The
+            message lists every match.
     """
     for filename in _DOMAIN_FILENAMES:
         # A broken symlink matches the glob but cannot be imported.
@@ -148,9 +155,6 @@ def _find_src_domain_file(directory: str) -> str | None:
 
 
 def _find_domain_file(directory: str) -> str | None:
-    """Return the domain module for *directory*: a `domain` or `subdomain`
-    package or `.py` file in *directory* itself, else the one found under
-    `src/`, else None."""
     for name in ("domain", "subdomain"):
         module_path = os.path.join(directory, name)
         if os.path.exists(os.path.join(module_path, "__init__.py")):
@@ -161,16 +165,22 @@ def _find_domain_file(directory: str) -> str | None:
 
 
 def prepare_import(path: str) -> str:
-    """Given a filename this will try to calculate the python path, add it
-    to the search path and return the actual module name that is expected.
+    """Return the module name to import for *path*.
 
-    A path that resolves to the current directory is replaced by its domain
-    module: a `domain` package or `domain.py`, then a `subdomain` package or
-    `subdomain.py`, in the directory, else the single `src/*/domain.py` or
-    `src/*/subdomain.py`. A package counts only when it has an
-    `__init__.py`. Raises `NoDomainException` when more than one
-    `src/*/domain.py` matches, or, with no `src/*/domain.py`, more than one
-    `src/*/subdomain.py`.
+    The function also puts the import root of *path* on ``sys.path``. When *path*
+    resolves to the current directory, the function uses the domain module of that
+    directory. It looks for the module in this order:
+
+    1. A ``domain`` package or ``domain.py`` in the directory.
+    2. A ``subdomain`` package or ``subdomain.py`` in the directory.
+    3. The single ``src/*/domain.py``.
+    4. The single ``src/*/subdomain.py``.
+
+    A package counts only when it has an ``__init__.py``.
+
+    Raises:
+        NoDomainException: When more than one ``src/*/domain.py`` matches, or, with
+            no ``src/*/domain.py``, more than one ``src/*/subdomain.py``.
     """
     path = os.path.realpath(path)
 
@@ -186,7 +196,6 @@ def prepare_import(path: str) -> str:
 
     module_name = []
 
-    # move up until outside package structure (no __init__.py)
     while True:
         path, name = os.path.split(path)
         module_name.append(name)
@@ -203,13 +212,23 @@ def prepare_import(path: str) -> str:
 def locate_domain(
     module_name: str, domain_name: str | None, raise_if_not_found: bool = True
 ) -> Domain | None:
+    """Import *module_name* and return its domain, or the one *domain_name* names.
+
+    Returns:
+        None when the module cannot be imported and *raise_if_not_found* is false.
+
+    Raises:
+        NoDomainException: When the import fails inside the module, when the module
+            cannot be imported and *raise_if_not_found* is true, or when the module
+            yields no domain.
+    """
     __traceback_hide__ = True
 
     try:
         __import__(module_name)
     except ImportError as exc:
-        # Reraise the ImportError if it occurred within the imported module.
-        # Determine this by checking whether the trace has a depth > 1.
+        # A traceback deeper than one frame means the ImportError came from inside
+        # the imported module.
         tb = sys.exc_info()[2]
         if tb is not None and tb.tb_next:
             raise NoDomainException(
@@ -230,25 +249,30 @@ def locate_domain(
 
 
 def derive_domain(domain_path: str | None = None) -> Domain | None:
-    """Derive domain from supplied domain path.
+    """Return the domain that ``PROTEAN_DOMAIN`` or *domain_path* names.
 
-    Domain is derived from sources in this order:
-    - Environment variable `PROTEAN_DOMAIN`
-    - `domain_path` parameter supplied in console
+    The environment variable ``PROTEAN_DOMAIN`` comes first, then *domain_path* as
+    given on the console. A domain path is one of:
 
-    Domain path can be:
-    - A module in current folder ("hello")
-    - A module in a sub folder ("src/hello")
-    - A module string ("hello.web")
-    - An instance ("hello:app2")
+    - A module in the current folder (``"hello"``)
+    - A module in a sub folder (``"src/hello"``)
+    - A module string (``"hello.web"``)
+    - An instance (``"hello:app2"``)
 
-    With no path, and with the path ".", the domain is looked up in this
-    order: a `domain` package or `domain.py`, then a `subdomain` package or
-    `subdomain.py`, in the current folder, then `src/*/domain.py`, then
-    `src/*/subdomain.py`. More than one `src/*/domain.py`, or, with no
-    `src/*/domain.py`, more than one `src/*/subdomain.py`, raises
-    `NoDomainException`. With no path and no match, imports a module named
-    `domain` from the import path if there is one, and otherwise returns None.
+    With no path, and with the path ``"."``, the function looks for the domain in this
+    order:
+
+    1. A ``domain`` package or ``domain.py`` in the current folder.
+    2. A ``subdomain`` package or ``subdomain.py`` in the current folder.
+    3. ``src/*/domain.py``.
+    4. ``src/*/subdomain.py``.
+
+    With no path and no match, the function imports a module named ``domain`` from the
+    import path if there is one, and otherwise returns None.
+
+    Raises:
+        NoDomainException: When more than one ``src/*/domain.py`` matches, or, with
+            no ``src/*/domain.py``, more than one ``src/*/subdomain.py``.
     """
     domain_import_path = os.environ.get("PROTEAN_DOMAIN") or domain_path
 
@@ -268,9 +292,8 @@ def derive_domain(domain_path: str | None = None) -> Domain | None:
 def _derive_default_domain() -> Domain | None:
     """Load the domain for the current folder when no path is given.
 
-    Returns None when the folder has no `domain` or `subdomain` module,
-    nothing matches under `src/`, and no module named `domain` can be
-    imported.
+    Returns None when the folder has no ``domain`` or ``subdomain`` module, nothing
+    matches under ``src/``, and no module named ``domain`` can be imported.
     """
     if _find_domain_file(".") is not None:
         # Resolve through "." so both forms import the same module name, even

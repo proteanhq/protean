@@ -1,3 +1,5 @@
+"""Event store subscription with tracking and recovery of failed positions."""
+
 import asyncio
 import contextlib
 import logging
@@ -53,12 +55,11 @@ class FailedPositionStatus(StrEnum):
 class ReplayOutcome(StrEnum):
     """What ``EventStoreSubscription.replay_exhausted`` did with a position.
 
-    ``RESOLVED``: the engine reported the message handled, and a ``Resolved``
-    record was written. That is normally a handler success, but see
-    ``replay_exhausted`` for the narrow case where the engine skipped the
-    command instead. ``REOPENED``: the handler ran and failed again, and a fresh
-    ``Failed`` record was written. ``EXPIRED``: the event is a command whose
-    deadline has passed, so it was not dispatched and nothing was written; the
+    ``RESOLVED``: the engine reported the message handled, and a ``Resolved`` record was
+    written. That is normally a handler success. ``replay_exhausted`` describes the one
+    case where the engine skipped the command instead. ``REOPENED``: the handler ran and
+    failed again, and a fresh ``Failed`` record was written. ``EXPIRED``: the event is a
+    command past its deadline. It was not dispatched, and nothing was written. The
     position stays ``Exhausted`` for the operator to purge.
     """
 
@@ -220,8 +221,8 @@ def _next_failed_page_cursor(
     next_cursor = event_store.position + 1
     if next_cursor <= cursor:
         # The cursor did not move forward (a non-monotonic or duplicate
-        # position). On a full page that would re-read the same page forever,
-        # so raise rather than loop; the caller reports the subscription
+        # position). On a full page, the loop would re-read the same page forever.
+        # The function raises instead, and the caller reports the subscription
         # unverified.
         raise ValueError(
             f"Failed-positions stream {failed_positions_stream!r} did not "
@@ -383,9 +384,6 @@ class EventStoreSubscription(BaseSubscription):
     from ``$all``, and dispatches them to the handler. It tracks its read position,
     filters on the origin stream, and skips messages already processed.
 
-    Error Handling
-    ~~~~~~~~~~~~~~
-
     When a handler fails on a message and recovery is enabled (the default):
 
     1. A ``Failed`` record is written to the ``failed-{subscriber}-{category}``
@@ -412,9 +410,6 @@ class EventStoreSubscription(BaseSubscription):
     ``recovery-checkpoint-{subscriber}-{category}`` stream and the failed records
     written after it.
 
-    Configuration
-    ~~~~~~~~~~~~~
-
     The recovery settings are read from ``domain.toml`` under
     ``[server.event_store_subscription]``:
 
@@ -430,21 +425,40 @@ class EventStoreSubscription(BaseSubscription):
       rolled-back gap (see ADR-0025).
     - ``max_tick_interval`` (default 1): the longest wait between reads while the
       subscription finds no new messages. With ``tick_interval`` 0 the wait
-      starts at 10 ms after the first empty read; otherwise it doubles from
+      starts at 10 ms after the first empty read. Otherwise it doubles from
       ``tick_interval``. Each further empty read doubles it again, up to this
       cap. A read that returns messages sets the wait back to
       ``tick_interval``. On a category subscription, a read whose messages
       are all dropped by the ``origin_stream`` filter counts as empty. On a
-      ``$all`` subscription, a read held back at a gap counts as empty, and a
+      ``$all`` subscription, a read held back at a gap counts as empty. A ``$all``
       read that moves the cursor counts as a read that returns messages. The
       cursor moves past snapshot rows, an abandoned gap, and messages the
       ``origin_stream`` filter drops. ``0`` keeps the wait at ``tick_interval``. A value
-      above 0 and below ``tick_interval`` is ignored with a warning. A value
-      that is not a finite number of 0 or more is ignored with a warning, and
-      the default applies.
+      above 0 and below ``tick_interval`` is ignored with a warning. The
+      subscription ignores a value that is not a finite number of 0 or more, logs a
+      warning and applies the default.
 
-    The constructor arguments named after the recovery settings override them
-    per subscription. ``max_tick_interval`` has no constructor argument.
+    A constructor argument named after a recovery setting overrides it for one
+    subscription. Each recovery argument left as ``None`` takes its value from
+    ``[server.event_store_subscription]`` in the domain config. ``max_tick_interval``
+    has no constructor argument.
+
+    Args:
+        engine: The Protean engine instance.
+        stream_category: The name of the stream to subscribe to.
+        handler: The event or command handler.
+        messages_per_tick: The number of messages to process per tick.
+        position_update_interval: The number of messages to read between writes of
+            the read position.
+        origin_stream: The name of the origin stream to filter messages.
+        tick_interval: The interval between ticks.
+        max_retries: Maximum retry attempts before marking as exhausted.
+        retry_delay_seconds: Delay between recovery retries.
+        enable_recovery: Whether to enable failed position recovery.
+        recovery_interval_seconds: How often to run the recovery pass.
+        gap_timeout_seconds: For a ``$all`` (cross-category) subscription, how
+            long to wait for a missing lower ``global_position`` to commit
+            before abandoning it as a rolled-back gap.
     """
 
     def __init__(
@@ -462,45 +476,22 @@ class EventStoreSubscription(BaseSubscription):
         recovery_interval_seconds: float | None = None,
         gap_timeout_seconds: float | None = None,
     ) -> None:
-        """Create a subscription that feeds one handler from one stream category.
-
-        Args:
-            engine: The Protean engine instance.
-            stream_category: The name of the stream to subscribe to.
-            handler: The event or command handler.
-            messages_per_tick: The number of messages to process per tick.
-            position_update_interval: The interval at which to update the current position.
-            origin_stream: The name of the origin stream to filter messages.
-            tick_interval: The interval between ticks.
-            max_retries: Maximum retry attempts before marking as exhausted.
-            retry_delay_seconds: Delay between recovery retries.
-            enable_recovery: Whether to enable failed position recovery.
-            recovery_interval_seconds: How often to run the recovery pass.
-            gap_timeout_seconds: For a ``$all`` (cross-category) subscription, how
-                long to wait for a missing lower ``global_position`` to commit
-                before abandoning it as a rolled-back gap.
-
-        Each recovery argument left as ``None`` takes its value from
-        ``[server.event_store_subscription]`` in the domain config.
-        """
-        # Initialize parent class
         super().__init__(engine, messages_per_tick, tick_interval)
 
         self.handler = handler
         self.subscriber_name = fqn(self.handler)
         self.subscriber_class_name = self.handler.__name__
 
-        # Generate unique subscription ID
         hostname = socket.gethostname()
         pid = os.getpid()
-        random_hex = secrets.token_hex(3)  # 3 bytes = 6 hex digits
+        random_hex = secrets.token_hex(3)
         self.subscription_id = (
             f"{self.subscriber_class_name}-{hostname}-{pid}-{random_hex}"
         )
 
-        # Event store specific attributes. A subscription is only ever
-        # constructed after the engine has initialized its event store, so
-        # fail loudly when the adapter is missing.
+        # The engine only ever constructs a subscription after it has initialized its
+        # event store. A missing adapter is therefore an error, and the constructor
+        # raises.
         event_store = engine.domain.event_store
         if event_store._adapter is None:
             raise ConfigurationError(
@@ -518,7 +509,6 @@ class EventStoreSubscription(BaseSubscription):
         self.current_position: int = -1
         self.messages_since_last_position_write: int = 0
 
-        # Resolve recovery configuration from domain config
         server_config = engine.domain.config.get("server", {})
         es_config = server_config.get("event_store_subscription", {})
 
@@ -553,12 +543,11 @@ class EventStoreSubscription(BaseSubscription):
         # abandon a gap once it exceeds ``gap_timeout_seconds`` (see
         # ``_gap_safe_batch``). Empty for single-category subscriptions.
         self._gap_first_seen: dict[int, float] = {}
-        # The gap-safe watermark computed by the last ``_gap_safe_batch``; ``tick``
+        # The last ``_gap_safe_batch`` sets this gap-safe watermark. ``tick``
         # advances the cursor to it after processing. Stays -1 (a no-op) for
         # single-category subscriptions, which never run the gap logic.
         self._gap_watermark: int = -1
 
-        # Failed position tracking
         self.failed_positions_stream = failed_positions_stream(
             self.subscriber_name, stream_category
         )
@@ -582,20 +571,11 @@ class EventStoreSubscription(BaseSubscription):
         handler: type[BaseEventHandler | BaseCommandHandler],
         config: "SubscriptionConfig",
     ) -> "EventStoreSubscription":
-        """Create an EventStoreSubscription from a SubscriptionConfig.
+        """Build a subscription from a resolved subscription configuration.
 
         Takes ``messages_per_tick``, ``position_update_interval``, ``origin_stream`` and
         ``tick_interval`` from ``config``. The recovery settings come from the domain
         config.
-
-        Args:
-            engine: The Protean engine instance.
-            stream_category: The name of the stream to subscribe to.
-            handler: The event or command handler.
-            config: The subscription configuration object.
-
-        Returns:
-            A configured EventStoreSubscription instance.
 
         Raises:
             ConfigurationError: If config.subscription_type is not EVENT_STORE.
@@ -609,7 +589,6 @@ class EventStoreSubscription(BaseSubscription):
         # Import here to avoid circular imports
         from .profiles import SubscriptionType  # noqa: PLC0415
 
-        # Validate subscription type
         if config.subscription_type != SubscriptionType.EVENT_STORE:
             raise ConfigurationError(
                 f"Cannot create EventStoreSubscription from config with "
@@ -629,14 +608,10 @@ class EventStoreSubscription(BaseSubscription):
 
     @override
     async def initialize(self) -> None:
-        """
-        Perform event store specific initialization.
+        """Load the last read position from the event store.
 
-        This method loads the last position from the event store and rebuilds
-        the in-memory retry count cache from the failed positions stream.
-
-        Returns:
-            None
+        When recovery is enabled, also rebuild the in-memory retry counts from the
+        failed positions stream.
         """
         await self.load_position_on_start()
 
@@ -644,15 +619,9 @@ class EventStoreSubscription(BaseSubscription):
             await self._rebuild_retry_counts()
 
     async def load_position_on_start(self) -> None:
-        """
-        Load the last position from the store when starting.
+        """Set the current position to the last read position in the store.
 
-        This method retrieves the last read position from the event store and updates the current position
-        of the subscription. If there is no previous position, it logs a message indicating that the
-        subscription will start at the beginning of the stream.
-
-        Returns:
-            None
+        With no stored position, the subscription starts at the beginning of the stream.
         """
         last_position = await self.fetch_last_position()
         if last_position > -1:
@@ -664,12 +633,7 @@ class EventStoreSubscription(BaseSubscription):
             )
 
     async def fetch_last_position(self) -> int:
-        """
-        Fetch the last read position from the store.
-
-        Returns:
-            int: The last read position from the store.
-        """
+        """Return the last read position from the store, or -1 when none is stored."""
         message = await asyncio.to_thread(
             self.event_store._get_last_stream_message, self.subscriber_stream_name
         )
@@ -680,13 +644,10 @@ class EventStoreSubscription(BaseSubscription):
         return -1
 
     async def update_current_position_to_store(self) -> int:
-        """Update the current position to the store, only if out of sync.
-
-        This method updates the current position of the subscription to the event store, but only if the
-        current position is greater than the last written position.
+        """Write the current position to the store, only if it is past the stored one.
 
         Returns:
-            int: The last written position.
+            The last written position.
         """
         last_written_position = await self.fetch_last_position()
         if last_written_position < self.current_position:
@@ -695,16 +656,10 @@ class EventStoreSubscription(BaseSubscription):
         return last_written_position
 
     async def update_read_position(self, position: int) -> int:
-        """
-        Update the current read position.
+        """Set the current read position and return it.
 
-        If at or beyond the configured interval, write position to the store.
-
-        Args:
-            position (int): The new read position.
-
-        Returns:
-            int: The updated read position.
+        The position is written to the store once ``position_update_interval``
+        messages have been read since the last write.
         """
         self.current_position = position
         self.messages_since_last_position_write += 1
@@ -715,22 +670,15 @@ class EventStoreSubscription(BaseSubscription):
         return self.current_position
 
     async def write_position(self, position: int) -> int | None:
-        """
-        Write the position to the store.
-
-        This method writes the current read position to the event store. It updates the read position
-        of the subscriber and resets the counter for messages since the last position write.
-
-        Args:
-            position (int): The read position to be written.
+        """Write a read position to the store and restart the count to the next write.
 
         Returns:
-            int | None: The stream position of the written message, or
-            ``None`` when the store holds it for the active Unit of Work.
+            The stream position of the written message, or ``None`` when the store
+            holds it for the active Unit of Work.
         """
         logger.debug(f"Updating Read Position of {self.subscriber_name} to {position}")
 
-        self.messages_since_last_position_write = 0  # Reset counter
+        self.messages_since_last_position_write = 0
 
         result = await asyncio.to_thread(
             self.event_store._write_message,
@@ -755,14 +703,9 @@ class EventStoreSubscription(BaseSubscription):
         return result
 
     def filter_on_origin(self, messages: list[Message]) -> list[Message]:
-        """
-        Filter messages based on the origin stream name.
+        """Keep the messages whose origin stream category is ``origin_stream``.
 
-        Args:
-            messages (List[Message]): The list of messages to filter.
-
-        Returns:
-            List[Message]: The filtered list of messages.
+        Returns every message when ``origin_stream`` is not set.
         """
         if not self.origin_stream:
             return messages
@@ -788,15 +731,14 @@ class EventStoreSubscription(BaseSubscription):
     async def tick(self) -> bool:
         """Process one batch, then step the cursor over any abandoned ``$all`` gaps.
 
-        Extends the base tick: after ``process_batch`` has carried the present
-        messages forward (one at a time, so an interrupted batch leaves the cursor
-        at the last one actually processed), advance ``current_position`` to the
-        gap-safe watermark set by ``_gap_safe_batch``. This steps over abandoned
-        holes and snapshot positions, which carry no message for ``process_batch``
-        to advance through.
-        Running it *after* ``process_batch`` is what keeps it crash-safe — an
-        exception there skips this and leaves the cursor at real progress. It is a
-        no-op for single-category subscriptions (``_gap_watermark`` stays -1).
+        ``process_batch`` carries the present messages forward one at a time. The tick
+        then advances ``current_position`` to the gap-safe watermark from
+        ``_gap_safe_batch``. The step passes abandoned holes and snapshot positions.
+        They carry no message, so ``process_batch`` cannot move past them. The step runs
+        *after* ``process_batch``, which keeps the cursor crash-safe. An exception in
+        ``process_batch`` skips the step. An interrupted batch leaves the cursor at the
+        last message actually processed. The step does nothing for a single-category
+        subscription, whose ``_gap_watermark`` stays -1.
 
         Returns ``True`` when the tick processed messages or moved the cursor.
         """
@@ -885,7 +827,7 @@ class EventStoreSubscription(BaseSubscription):
         """Return the idle backoff, rebuilt first if ``tick_interval`` changed.
 
         ``tick_interval`` is a plain attribute that callers may reassign after
-        construction; the backoff must then start from the new value.
+        construction. The backoff must then start from the new value.
         """
         if self._backoff.base != float(self.tick_interval):
             self._backoff = self._build_backoff(warn=False)
@@ -898,14 +840,11 @@ class EventStoreSubscription(BaseSubscription):
 
     @override
     async def get_next_batch_of_messages(self) -> list[Message]:
-        """
-        Get the next batch of messages to process.
+        """Read up to ``messages_per_tick`` messages after the current position.
 
-        This method reads messages from the event store starting from the current position + 1.
-        It retrieves a specified number of messages per tick and applies filtering based on the origin stream name.
-
-        Returns:
-            List[Message]: The next batch of messages to process.
+        The batch keeps only messages from ``origin_stream`` when it is set. A ``$all``
+        batch also stops at a missing ``global_position`` until the gap fills or times
+        out.
         """
         if self.stream_category == "$all":
             # ``$all`` spans snapshot streams. The read drops snapshot rows, but
@@ -945,7 +884,8 @@ class EventStoreSubscription(BaseSubscription):
         the read skipped. They count as present, so the walk steps over them.
 
         Sets ``self._gap_watermark`` to the highest settled position, abandoned holes
-        and snapshot positions included. ``tick`` advances the cursor to it after processing the batch.
+        and snapshot positions included. ``tick`` advances the cursor to it after
+        processing the batch.
         """
         positioned = [
             (m.metadata.event_store.global_position, m)
@@ -975,22 +915,19 @@ class EventStoreSubscription(BaseSubscription):
         now = time.monotonic()
         entry_cursor = self.current_position
         present = {position for position, _ in positioned} | snapshots
-        # ``global_position`` is 1-based, so a fresh subscription (current == -1)
-        # expects position 1, not 0 — clamp to the sequence floor so the first
-        # real position is not mistaken for a gap.
+        # ``global_position`` starts at 1, so a fresh subscription (current == -1)
+        # expects position 1. The clamp keeps the first real position from counting
+        # as a gap.
         safe, abandoned = _walk_gap_frontier(
             self, max(self.current_position + 1, 1), present, now
         )
 
         if checkpoint_trace.is_active():
-            # Raw observation of this batch's gap-safe advance for spec-conformance
-            # checking (specs/Checkpoint.tla): the cursor it started from, the
-            # positions it saw present, the holes it abandoned, and the watermark it
-            # settled on. Emitting is a no-op unless a capture is running, so the
-            # shipped path's return value is unchanged. A fresh subscription starts
-            # both watermarks at -1; Checkpoint.tla's cursor domain starts at 0, so
-            # clamp them to the 0 floor (the same "before position 1" the -1 means)
-            # instead of emitting a -1 the converter would reject.
+            # Record this batch's gap-safe advance for the spec-conformance check in
+            # specs/Checkpoint.tla. A fresh subscription starts both watermarks at -1.
+            # The Checkpoint.tla cursor domain starts at 0, and the converter rejects
+            # -1. Both values are clamped to 0, which means the same "before
+            # position 1".
             checkpoint_trace.record(
                 cursor=max(entry_cursor, 0),
                 present=list(present),
@@ -998,15 +935,6 @@ class EventStoreSubscription(BaseSubscription):
                 safe=max(safe, 0),
             )
 
-        # Record the settled watermark. ``tick`` advances ``current_position`` to
-        # it *after* ``process_batch`` completes, which is what keeps this
-        # crash-safe: present messages are carried forward one at a time by
-        # ``process_batch`` (an interrupted batch leaves the cursor at the last
-        # one actually processed), while abandoned holes — which carry no message,
-        # so ``process_batch`` cannot move past them — are stepped over only once
-        # the batch is done. Timers for settled positions were popped in the loop;
-        # only frontier/ahead gaps remain, and they age monotonically
-        # (``setdefault`` never resets).
         self._gap_watermark = safe
 
         return [message for position, message in positioned if position <= safe]
@@ -1034,7 +962,7 @@ class EventStoreSubscription(BaseSubscription):
         """
         successful_count = 0
 
-        # Get the idempotency store (may be inactive if Redis is not configured)
+        # The idempotency store is inactive when Redis is not configured.
         idempotency_store = self.engine.domain.idempotency_store
 
         for message in messages:
@@ -1066,10 +994,6 @@ class EventStoreSubscription(BaseSubscription):
 
         return successful_count
 
-    # ──────────────────────────────────────────────────────────────────────
-    # Failed Position Tracking
-    # ──────────────────────────────────────────────────────────────────────
-
     async def _record_failed_position(
         self,
         position: int,
@@ -1078,11 +1002,7 @@ class EventStoreSubscription(BaseSubscription):
         stream_name: str | None = None,
         stream_position: int | None = None,
     ) -> None:
-        """Record a failed position to the failed-positions stream.
-
-        Writes a ``Failed`` record containing the position, message metadata,
-        and current retry count. This allows the recovery pass to find and
-        retry the message later.
+        """Write a ``Failed`` record so a later recovery pass can retry the message.
 
         Args:
             position: The global position of the failed message.
@@ -1125,13 +1045,13 @@ class EventStoreSubscription(BaseSubscription):
             },
         )
 
-        # The durable Failed record is now written (the spec's Record); a re-record
-        # of an already-recorded position leaves the recorded set unchanged.
+        # Trace the spec's Record step now that the Failed record is durable.
+        # Recording the same position twice leaves the recorded set unchanged.
         recovery_trace.record(action="record", position=position)
 
-        # Update in-memory tracking only after the record is durable. If the write
-        # above raised, we leave no stale entry, so a later recovery pass never
-        # acts on a position that was never actually recorded.
+        # Update in-memory tracking only after the record is durable. A raised write
+        # above then leaves no stale entry. A later recovery pass never acts on a
+        # position that was never recorded.
         self._failed_positions[position] = {
             "retry_count": retry_count,
             "stream_name": stream_name,
@@ -1177,10 +1097,6 @@ class EventStoreSubscription(BaseSubscription):
             stream_name=stream_name,
             stream_position=stream_position,
         )
-
-    # ──────────────────────────────────────────────────────────────────────
-    # Recovery Pass
-    # ──────────────────────────────────────────────────────────────────────
 
     async def _rebuild_retry_counts(self) -> None:
         """Rebuild the in-memory failed positions cache from the failed-positions stream.
@@ -1244,11 +1160,10 @@ class EventStoreSubscription(BaseSubscription):
     async def _write_recovery_checkpoint(self, watermark: int) -> None:
         """Write a recovery checkpoint with the current watermark and unresolved positions.
 
-        The checkpoint is an append-only record in the checkpoint stream. Only the
-        last record is read on startup (via ``get_last_stream_message``), so earlier
-        checkpoint records are harmless but never cleaned up. Since the event store
-        is append-only with no truncation, the checkpoint stream grows by one
-        record per restart — negligible in practice.
+        Each checkpoint is a new record in the append-only checkpoint stream. Startup
+        reads only the last record, via ``get_last_stream_message``. Earlier records
+        do no harm, and nothing cleans them up. The event store has no truncation, so
+        the stream grows by one record per restart.
 
         Args:
             watermark: The per-stream position to start reading from on next rebuild.
@@ -1264,24 +1179,18 @@ class EventStoreSubscription(BaseSubscription):
         )
 
     def _get_unresolved_positions(self) -> dict[int, dict[str, Any]]:
-        """Get positions that need recovery (still in Failed state).
-
-        Returns:
-            Dict mapping global_position -> info dict for unresolved positions.
-        """
         return dict(self._failed_positions)
 
     async def run_recovery_pass(self) -> int:
-        """Run a recovery pass over all failed positions.
+        """Retry the handler on each unresolved failed position.
 
-        For each unresolved failed position:
-        1. Re-read the original message from the event store using its stream name
-        2. Retry the handler
-        3. On success: write a ``Resolved`` record
-        4. On max_retries exhausted: write an ``Exhausted`` record
+        For each position, the pass re-reads the original message from the event
+        store by its stream name and retries the handler. On success the pass writes
+        a ``Resolved`` record. For a position past ``max_retries`` it writes an
+        ``Exhausted`` record.
 
         Returns:
-            int: The number of positions recovered successfully.
+            The number of positions recovered successfully.
         """
         unresolved = self._get_unresolved_positions()
         if not unresolved:
@@ -1312,11 +1221,6 @@ class EventStoreSubscription(BaseSubscription):
                 recovered_count += 1
 
         return recovered_count
-
-    # ──────────────────────────────────────────────────────────────────────
-    # Operator action: replay one exhausted position (purge is a plain record
-    # append and goes through the module-level write_recovery_status_record).
-    # ──────────────────────────────────────────────────────────────────────
 
     async def replay_exhausted(
         self,
@@ -1391,10 +1295,10 @@ class EventStoreSubscription(BaseSubscription):
         return ReplayOutcome.RESOLVED if is_successful else ReplayOutcome.REOPENED
 
     async def maybe_run_recovery(self) -> int:
-        """Run a recovery pass if enough time has elapsed since the last one.
+        """Run a recovery pass at most once per ``recovery_interval_seconds``.
 
         Returns:
-            int: The number of positions recovered, or 0 if recovery was skipped.
+            The number of positions recovered, or 0 if recovery was skipped.
         """
         if not self.enable_recovery:
             return 0
@@ -1408,18 +1312,12 @@ class EventStoreSubscription(BaseSubscription):
 
     @override
     async def poll(self) -> None:
-        """
-        Polling loop for processing messages.
-
-        Extends the base poll loop to periodically run recovery passes
-        for failed positions.
-        """
+        """Run the poll loop, with a periodic recovery pass for failed positions."""
         consecutive_errors = 0
 
         while self.keep_going and not self._quiescing():
             try:
                 with self.engine.domain.domain_context():
-                    # Process new messages
                     started = time.monotonic()
                     with self._batch_in_flight():
                         had_work = await self.tick()
@@ -1439,38 +1337,26 @@ class EventStoreSubscription(BaseSubscription):
                     if self.enable_recovery and self._failed_positions:
                         had_work = True
                     self._record_tick(started, had_work)
-
-                    # Reset error counter on successful tick
                     consecutive_errors = 0
-
-                    # Use minimal sleep for cooperative multitasking
                     await self._pause_between_ticks()
 
             except asyncio.CancelledError:
                 logger.info(f"Subscription cancelled: {self.subscriber_name}")
                 break
 
-            except Exception:  # keep the subscription alive; logged, then back off
+            except Exception:  # Keep the subscription alive: log, then back off.
                 self._forget_idle_tick()
                 consecutive_errors += 1
                 logger.exception(
                     f"Error in subscription {self.subscriber_name} "
                     f"(attempt {consecutive_errors})"
                 )
-                # Exponential backoff: 1s, 2s, 4s, 8s, ... capped at 30s
                 backoff = min(2 ** (consecutive_errors - 1), 30)
                 await asyncio.sleep(backoff)
 
     @override
     async def cleanup(self) -> None:
-        """
-        Perform cleanup tasks during shutdown.
-
-        This method updates the current position to the store during shutdown.
-
-        Returns:
-            None
-        """
+        """Write the current read position to the store during shutdown."""
         await self.update_current_position_to_store()
 
 
@@ -1532,7 +1418,6 @@ async def _skip_handled_message(
         f"  Payload: {received.message.to_dict()}"
     )
 
-    # Skip synchronous messages — they were already handled inline
     if not (metadata.domain and metadata.domain.asynchronous):
         logger.info(
             f"[{subscription.subscriber_class_name}] "
@@ -1545,7 +1430,6 @@ async def _skip_handled_message(
         await subscription.update_read_position(position)
         return _HandledSkip.INLINE
 
-    # Check idempotency store for already-processed commands
     if received.idempotency_key and idempotency_store.is_active:
         existing = idempotency_store.check(received.idempotency_key)
         if existing and existing.get("status") == "success":
@@ -1575,7 +1459,6 @@ async def _handle_and_advance(
     """
     position = received.position
 
-    # Process the message and get a success/failure result
     is_successful = await subscription.engine.handle_message(
         subscription.handler, received.message, worker_id=subscription.subscription_id
     )
@@ -1583,18 +1466,19 @@ async def _handle_and_advance(
     if not is_successful:
         await _record_handler_failure(subscription, received)
 
-    # The in-memory cursor advances past this message: HandleOk for a handled
-    # message, Advance for a failed one (after its record, if recovery is
-    # enabled). Emit before the cursor write below so a durable flush
-    # (write_position emits it) lands after the advance in the log —
-    # Recovery!Flush requires cursorDur < cursorMem.
+    # Trace the in-memory cursor advance: HandleOk for a handled message, Advance
+    # for a failed one after its record when recovery is enabled. ``write_position``
+    # traces the durable flush, and that entry must come after this advance. The
+    # spec's Flush step requires the durable cursor (cursorDur) to be below the
+    # in-memory cursor (cursorMem).
     recovery_trace.record(
         action="handle_ok" if is_successful else "advance", position=position
     )
 
     # Advance the cursor after any failure record (non-blocking, to avoid a
     # poison pill). With recovery enabled the record above is already
-    # durable; with it disabled a failed message is intentionally dropped.
+    # durable. With recovery disabled, the subscription drops a failed message by
+    # design.
     await subscription.update_read_position(position)
 
     if is_successful:
@@ -1602,7 +1486,6 @@ async def _handle_and_advance(
             f"[{subscription.subscriber_class_name}] "
             f"Completed {received.message_type} (ID: {received.short_id}..., pos: {position})"
         )
-        # Record success in the idempotency store for future dedup
         if received.idempotency_key and idempotency_store.is_active:
             idempotency_store.record_success(received.idempotency_key, True)
 
@@ -1638,10 +1521,10 @@ async def _record_handler_failure(
 def _walk_gap_frontier(
     subscription: EventStoreSubscription, expected: int, present: set[int], now: float
 ) -> tuple[int, list[int]]:
-    """Walk up from ``expected`` through ``present`` and settle the safe watermark.
+    """Find the safe watermark by checking each position from ``expected`` upward.
 
-    A missing position younger than ``gap_timeout_seconds`` stops the walk; an
-    older one is abandoned and stepped over.
+    A missing position younger than ``gap_timeout_seconds`` stops the walk. An older
+    one is abandoned and stepped over.
 
     Returns:
         The highest settled position (``current_position`` when none settles),
@@ -1657,7 +1540,7 @@ def _walk_gap_frontier(
         else:
             first_seen = subscription._gap_first_seen.setdefault(expected, now)
             if now - first_seen < subscription.gap_timeout_seconds:
-                break  # hold — wait for the gap to fill
+                break  # Hold until the gap fills.
             logger.warning(
                 f"[{subscription.subscriber_class_name}] Abandoning gap at "
                 f"global_position {expected} after "
@@ -1677,7 +1560,6 @@ async def _recover_position(
 
     Returns whether the retry resolved the position.
     """
-    # Increment retry count
     new_retry_count = info.get("retry_count", 0) + 1
 
     if new_retry_count > subscription.max_retries:
@@ -1715,7 +1597,6 @@ async def _exhaust_position(
     new_retry_count: int,
 ) -> None:
     """Write an ``Exhausted`` record for a position and stop tracking it."""
-    # Exhausted — mark as permanently failed
     logger.warning(
         f"[{subscription.subscriber_class_name}] Position {position} exhausted "
         f"after {subscription.max_retries} retries"
@@ -1727,14 +1608,12 @@ async def _exhaust_position(
         stream_name=info.get("stream_name"),
         stream_position=info.get("stream_position"),
     )
-    # Remove from in-memory tracking
     subscription._failed_positions.pop(position, None)
 
-    # The recovery pass took this position terminal without delivering
-    # it (exhausted) — the spec's Recover with delivered = FALSE.
+    # The recovery pass made this position terminal without delivering it. The
+    # spec models this as Recover with delivered = FALSE.
     recovery_trace.record(action="recover", position=position, delivered=False)
 
-    # Emit handler.failed trace for exhausted position
     subscription.engine.emitter.emit(
         event="handler.failed",
         stream=subscription.stream_category,
@@ -1756,24 +1635,21 @@ async def _retry_recovered_message(
 ) -> bool:
     """Hand a re-read message to the engine and record the outcome.
 
-    On success writes a ``Resolved`` record; on failure writes a fresh
+    On success it writes a ``Resolved`` record. On failure it writes a fresh
     ``Failed`` record with the new retry count. Returns whether it succeeded.
     """
     stream_name = info.get("stream_name")
     stream_position = info.get("stream_position")
 
-    # Resolve message type/id defensively — a re-read message always
-    # carries metadata, but the type allows None, so fall back to
-    # "unknown" (matching the ``or "unknown"`` intent below).
+    # A re-read message always carries metadata, but the type allows None, so the
+    # type and id fall back to "unknown".
     headers = message.metadata.headers if message.metadata else None
     recovered_message_type = (headers.type if headers else None) or "unknown"
     recovered_message_id = (headers.id if headers else None) or "unknown"
 
-    # Apply retry delay
     if subscription.retry_delay_seconds > 0:
         await asyncio.sleep(subscription.retry_delay_seconds)
 
-    # Retry the handler
     logger.info(
         f"[{subscription.subscriber_class_name}] Retrying position {position} "
         f"(attempt {new_retry_count}/{subscription.max_retries})"
@@ -1798,12 +1674,11 @@ async def _retry_recovered_message(
         )
         subscription._failed_positions.pop(position, None)
 
-        # The recovery pass delivered and resolved this position — the
-        # spec's Recover with delivered = TRUE.
+        # The recovery pass delivered and resolved this position. The spec models
+        # this as Recover with delivered = TRUE.
         recovery_trace.record(action="recover", position=position, delivered=True)
         return True
 
-    # Still failing — update in-memory state and write new Failed record
     logger.warning(
         f"[{subscription.subscriber_class_name}] Position {position} still failing "
         f"(attempt {new_retry_count}/{subscription.max_retries})"

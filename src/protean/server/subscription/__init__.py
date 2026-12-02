@@ -1,3 +1,5 @@
+"""Base class for subscriptions, and the guard against multi-worker event-store use."""
+
 import asyncio
 import contextlib
 import logging
@@ -22,36 +24,34 @@ TEST_MODE_MAX_TICK_PAUSE = 0.01
 
 
 class BaseSubscription(ABC):
-    """
-    Base class for all subscription types in the Protean event-driven architecture.
+    """Poll one stream and process its messages in batches for one subscriber.
 
-    A subscription allows a subscriber to receive and process messages from a specific stream.
-    It provides methods to start and stop the subscription, as well as process messages in batches.
+    Args:
+        engine: The engine that runs the subscription.
+        messages_per_tick: The number of messages to process in one tick.
+        tick_interval: The seconds between ticks.
     """
 
-    # Human-readable identifier for the subscriber, set by each concrete
-    # subscription in its ``__init__`` (typically ``fqn(self.handler)``). The
-    # base class reads it for structured logging.
+    # Each concrete subscription sets this in ``__init__``, usually to
+    # ``fqn(self.handler)``. The base class writes it into its log records.
     subscriber_name: str
 
-    # Whether this subscription pauses when the engine is draining. Message
-    # subscriptions pause: draining means "stop pulling new batches so in-flight
-    # work finishes". The outbox processor overrides this to False so it keeps
-    # flushing already-committed rows during the drain window instead of
-    # freezing them until the replacement process starts.
+    # Message subscriptions pause on drain to let in-flight work finish. The outbox
+    # processor sets this to False
+    # and keeps flushing committed rows during the drain window. Otherwise the rows
+    # would wait for the replacement process to start.
     pauses_on_drain: bool = True
 
-    # Test-mode idle tracking, read by ``Engine.run``. The poll loop records
-    # when it last *started* a tick that found no work and when it last
-    # *finished* a tick that did (``time.monotonic()``, ``None`` until then).
-    # The engine is idle once every loop has started an empty tick after the
-    # last work finished anywhere. A tick that cannot tell (it returned
-    # ``None``, its read failed, or it raised) forgets the loop's last empty
-    # tick, so the loop does not count as idle until it completes another.
-    # A message a broker holds back for a later redelivery is not work, so test
-    # mode does not wait for it.
-    # A subscription whose poll loop does not record ticks, or that hands its
-    # work to other tasks, sets ``reports_idle`` to False.
+    # ``Engine.run`` reads these in test mode. The poll loop records when it last
+    # *started* a tick that found no work. It also records when it last *finished* a
+    # tick that did. Both hold a ``time.monotonic()`` value, or ``None`` until then.
+    # The engine is idle once every loop has started an empty tick after the last
+    # work finished anywhere. A tick that cannot tell whether it found work (it
+    # returned ``None``, its read failed, or it raised) forgets the loop's last empty
+    # tick. The loop then counts as idle only after it completes another. Test mode
+    # does not wait for a message that a broker holds back for a later redelivery.
+    # A subscription whose poll loop does not record ticks, or that hands its work
+    # to other tasks, sets ``reports_idle`` to False.
     reports_idle: bool = True
     last_idle_tick_started: float | None = None
     last_work_tick_finished: float | None = None
@@ -62,80 +62,41 @@ class BaseSubscription(ABC):
         messages_per_tick: int = 10,
         tick_interval: float = 1,
     ) -> None:
-        """
-        Initialize the BaseSubscription object.
-
-        Args:
-            engine: The Protean engine instance.
-            messages_per_tick (int, optional): The number of messages to process per tick. Defaults to 10.
-            tick_interval (float, optional): The interval between ticks (seconds). Defaults to 1.
-        """
         self.engine = engine
         self.loop = engine.loop
 
         self.messages_per_tick = messages_per_tick
         self.tick_interval = tick_interval
 
-        self.keep_going = True  # Initially set to keep going
+        self.keep_going = True
 
     async def start(self) -> None:
-        """
-        Start the subscription.
-
-        This method initializes the subscription and starts the polling loop.
-
-        Returns:
-            None
-        """
+        """Initialize the backend and schedule the poll loop on the engine loop."""
         logger.info(
             "subscription.started",
             extra={"subscriber": self.subscriber_name},
         )
 
-        # Perform backend-specific initialization
         await self.initialize()
-
-        # Start the polling loop
         self.loop.create_task(self.poll())
 
     def _quiescing(self) -> bool:
-        """Whether the poll loop should stop pulling new work.
-
-        ``shutting_down`` always stops every loop. ``draining`` stops the
-        message subscriptions that pause on drain (so in-flight work finishes),
-        but not the outbox, which keeps flushing committed rows during the drain
-        window (``pauses_on_drain = False``).
-        """
         if self.engine.shutting_down:
             return True
         return self.engine.draining and self.pauses_on_drain
 
     async def poll(self) -> None:
-        """
-        Polling loop for processing messages.
-
-        This method continuously polls for new messages and processes them by calling the `tick` method.
-        It uses cooperative multitasking to ensure smooth interleaving with other tasks.
-
-        Returns:
-            None
-        """
+        """Run ticks until the subscription or the engine stops pulling new work."""
         consecutive_errors = 0
 
         while self.keep_going and not self._quiescing():
             try:
                 with self.engine.domain.domain_context():
-                    # Process messages
                     started = time.monotonic()
                     with self._batch_in_flight():
                         had_work = await self.tick()
                     self._record_tick(started, had_work)
-
-                    # Reset error counter on successful tick
                     consecutive_errors = 0
-
-                    # Use minimal sleep for cooperative multitasking
-                    # This ensures interleaving without blocking
                     await self._pause_between_ticks()
 
             except asyncio.CancelledError:
@@ -145,7 +106,8 @@ class BaseSubscription(ABC):
                 )
                 break
 
-            # one bad tick must not stop the subscription; logged, retried
+            # One bad tick must not stop the subscription, so the loop logs it and
+            # retries.
             except Exception:
                 self._forget_idle_tick()
                 consecutive_errors += 1
@@ -156,16 +118,15 @@ class BaseSubscription(ABC):
                         "attempt": consecutive_errors,
                     },
                 )
-                # Exponential backoff: 1s, 2s, 4s, 8s, ... capped at 30s
                 backoff = min(2 ** (consecutive_errors - 1), 30)
                 await asyncio.sleep(backoff)
 
     def _batch_in_flight(self) -> AbstractContextManager[None]:
         """Count the enclosed read and processing as a batch in flight.
 
-        Subscriptions that do not pause on drain are left out: the outbox keeps
-        running through the drain, so counting it would mean the engine never
-        reports its batches drained.
+        A subscription that does not pause on drain gets a null context. The outbox
+        keeps running through the drain. If it counted, the engine would never report
+        its batches drained.
         """
         if self.pauses_on_drain:
             return self.engine.batch_in_flight()
@@ -207,14 +168,11 @@ class BaseSubscription(ABC):
         self.last_idle_tick_started = None
 
     async def tick(self) -> bool | None:
-        """
-        This method retrieves the next batch of messages to process and calls the `process_batch` method
-        to handle each message.
+        """Process the next batch of messages.
 
         Returns:
-            bool | None: Whether the tick found any messages. An override may
-            return ``None`` when it cannot tell; the engine's test mode then
-            never counts this subscription as idle.
+            Whether the tick found any messages. An override may return ``None`` when
+            it cannot tell. Test mode then never counts the subscription as idle.
         """
         messages = await self.get_next_batch_of_messages()
         if messages:
@@ -222,15 +180,8 @@ class BaseSubscription(ABC):
         return bool(messages)
 
     async def shutdown(self) -> None:
-        """
-        Shutdown the subscription.
-
-        This method signals the subscription to stop polling and performs any necessary cleanup.
-
-        Returns:
-            None
-        """
-        self.keep_going = False  # Signal to stop polling
+        """Stop the poll loop and run the backend cleanup."""
+        self.keep_going = False
         await self.cleanup()
         logger.info(
             "subscription.shutdown",
@@ -238,56 +189,30 @@ class BaseSubscription(ABC):
         )
 
     async def initialize(self) -> None:
-        """
-        Perform backend-specific initialization.
-
-        This method should be implemented by subclasses to handle any initialization
-        specific to their backend (event store, broker, etc.).
-
-        Returns:
-            None
-        """
+        """Run backend-specific setup before the poll loop starts."""
 
     @abstractmethod
     async def get_next_batch_of_messages(self) -> list[Any]:
-        """
-        Get the next batch of messages to process.
+        """Return the next batch of messages to process.
 
-        This method should be implemented by subclasses to retrieve messages
-        from their specific backend. The element type of the returned list is
-        backend-specific (domain ``Message``, broker ``(id, payload)`` tuples,
-        ``Outbox`` rows, ...), hence the ``list[Any]`` contract at the port.
-
-        Returns:
-            The next batch of messages to process.
+        The element type depends on the backend, for example a domain ``Message``, a
+        broker ``(id, payload)`` tuple or an ``Outbox`` row.
         """
 
     @abstractmethod
     async def process_batch(self, messages: Any) -> int:
-        """
-        Process a batch of messages.
-
-        This method should be implemented by subclasses to handle the processing
-        of messages specific to their backend. ``messages`` is backend-specific
-        (see :meth:`get_next_batch_of_messages`), hence typed ``Any`` at the port.
+        """Process a batch of messages.
 
         Args:
-            messages: The batch of messages to process.
+            messages: A batch from :meth:`get_next_batch_of_messages`, in the
+                backend's own message type.
 
         Returns:
-            int: The number of messages processed successfully.
+            The number of messages processed successfully.
         """
 
     async def cleanup(self) -> None:
-        """
-        Perform any cleanup tasks during shutdown.
-
-        This method should be implemented by subclasses to handle any cleanup
-        specific to their backend.
-
-        Returns:
-            None
-        """
+        """Run backend-specific cleanup during shutdown."""
 
 
 def event_store_subscription_handlers(domain: "Domain") -> list[str]:
@@ -300,16 +225,15 @@ def event_store_subscription_handlers(domain: "Domain") -> list[str]:
         domain: An initialized domain whose registry has been populated.
 
     Returns:
-        The names of registered handlers resolving to event-store
-        subscriptions, in registry order. Empty when every handler resolves to a
+        The handler names in registry order. Empty when every handler resolves to a
         stream subscription or the domain has no handlers.
     """
     resolver = ConfigResolver(domain)
     registry = domain.registry
-    # The same groups ``Engine._register_handler_subscriptions`` turns into
-    # subscriptions; keep the two in sync. Broker subscribers use
-    # ``BrokerSubscription``, whose multi-worker safety depends on the broker
-    # adapter, so this guard leaves them out.
+    # Keep these groups in sync with the ones that
+    # ``Engine._register_handler_subscriptions`` turns into subscriptions. The guard
+    # leaves out broker subscribers. Whether their ``BrokerSubscription`` is safe
+    # with several workers depends on the broker adapter.
     handler_groups = (
         registry.event_handlers,
         registry.command_handlers,
@@ -332,19 +256,16 @@ def event_store_subscription_handlers(domain: "Domain") -> list[str]:
 
 
 def event_store_multi_worker_error(handler_names: list[str], num_workers: int) -> str:
-    """Build the actionable error shown when multi-worker startup is refused.
+    """Return the error message for a refused multi-worker start.
 
-    Shared by the ``protean server`` CLI guard and the programmatic
-    :class:`~protean.server.supervisor.Supervisor` guard so both entry points
-    speak with one voice.
+    The ``protean server`` CLI guard and the
+    :class:`~protean.server.supervisor.Supervisor` guard both build their message
+    here. The message names the offending handlers
+    and the ways to resolve the conflict.
 
     Args:
         handler_names: The offending event-store handler names.
         num_workers: The requested worker count (``> 1``).
-
-    Returns:
-        A multi-line message naming the offending handlers and the three ways
-        forward.
     """
     listed = "\n".join(f"  - {name}" for name in handler_names)
     return (

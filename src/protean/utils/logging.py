@@ -1,35 +1,4 @@
-"""Structured logging for Protean applications.
-
-Provides environment-aware structured logging built on structlog. Out of the box:
-- JSON output in production/staging, colored console otherwise
-- Environment-based log levels (DEBUG development, INFO production and when
-  no environment is set, WARNING test)
-- Context variable support for enriching logs across async boundaries
-- Method call tracing decorator for debugging handlers
-- Third-party and framework logger noise suppression
-- Optional rotating file handlers
-- Wide event access log for handler observability
-
-Typical usage in application code::
-
-    from protean.utils.logging import configure_logging, get_logger
-
-    configure_logging()                          # Console only, auto-detect env
-    configure_logging(log_dir="logs")            # + rotating file handlers
-
-    logger = get_logger(__name__)
-    logger.info("customer_registered", customer_id="abc-123")
-
-Wide event access log usage::
-
-    from protean.utils.logging import bind_event_context
-
-    class PlaceOrderHandler:
-        @handle(PlaceOrder)
-        def handle(self, command):
-            bind_event_context(user_id=command.user_id, order_total=command.total)
-            # ... handler logic ...
-"""
+"""Structured logging for Protean applications, built on structlog."""
 
 import fnmatch
 import functools
@@ -63,18 +32,7 @@ from protean.utils.globals import current_domain, g
 _T = TypeVar("_T")
 
 
-# ---------------------------------------------------------------------------
-# Environment detection
-# ---------------------------------------------------------------------------
-
-
 def _detect_env() -> str:
-    """Detect the runtime environment from standard env vars.
-
-    Returns an empty string when ``PROTEAN_ENV``, ``ENV`` and ``ENVIRONMENT``
-    are all unset. An unset environment logs at INFO with the colored console
-    renderer; only an explicit ``development`` selects DEBUG.
-    """
     return (
         os.getenv("PROTEAN_ENV") or os.getenv("ENV") or os.getenv("ENVIRONMENT") or ""
     ).lower()
@@ -87,7 +45,7 @@ _ENV_LEVEL_MAP = {
     "test": "WARNING",
 }
 
-# Third-party loggers that are noisy at DEBUG/INFO
+# Third-party loggers that log too much at DEBUG and INFO.
 _NOISY_LOGGERS = {
     "urllib3": logging.WARNING,
     "asyncio": logging.WARNING,
@@ -97,8 +55,7 @@ _NOISY_LOGGERS = {
     "redis": logging.WARNING,
 }
 
-# Protean framework loggers — reasonable defaults so apps don't have to
-# manually suppress framework noise
+# Default levels for Protean loggers, so an app need not quiet the framework itself.
 _FRAMEWORK_LOGGERS_NORMAL = {
     "protean.server.engine": logging.INFO,
     "protean.server.subscription": logging.INFO,
@@ -113,24 +70,19 @@ _FRAMEWORK_LOGGERS_NORMAL = {
     "protean.adapters.database.sqlalchemy.slow_query": logging.WARNING,
 }
 
-# The logger name whose events are subject to tail sampling. All other
-# loggers pass through both the processor and the filter unmodified.
+# Tail sampling applies to the events of this logger. All other loggers pass through
+# the processor and the filter unchanged.
 _ACCESS_LOGGER_NAME = "protean.access"
 _ACCESS_LOGGER_PREFIX = _ACCESS_LOGGER_NAME + "."
 
-# Dedicated loggers for the wide event access log and slow-handler detection
 access_logger = logging.getLogger(_ACCESS_LOGGER_NAME)
-# Sub-logger used by the FastAPI HTTP wide event middleware. Because the
-# name is nested under ``protean.access``, tail sampling filters attached to
-# the parent logger propagate naturally.
+# The FastAPI middleware logs its HTTP wide events here. Because the name is nested
+# under ``protean.access``, tail sampling filters attached to the parent logger
+# propagate naturally.
 http_access_logger = logging.getLogger(_ACCESS_LOGGER_NAME + ".http")
 perf_logger = logging.getLogger("protean.perf")
 
-# ``_RESERVED_LOG_RECORD_ATTRS`` is imported from ``protean.integrations.logging``
-# at the top of this module; the re-export keeps the name consistent with
-# prior usage while the frozenset lives in a single place.
-
-# Framework-reserved field names that application context cannot overwrite
+# Application context cannot overwrite these wide event fields.
 _FRAMEWORK_FIELDS = frozenset(
     {
         "kind",
@@ -153,22 +105,16 @@ _FRAMEWORK_FIELDS = frozenset(
 )
 
 
-# ---------------------------------------------------------------------------
-# Public API
-# ---------------------------------------------------------------------------
-
-
 def _install_root_filter(filter_: logging.Filter) -> None:
-    """Attach ``filter_`` to the root logger and to each of its handlers.
+    """Attach ``filter_`` to the root logger and to each handler it holds at call time.
 
-    A logger's filters run only for records logged on that logger, not for
-    records that propagate up from child loggers. Handler filters run for
-    every record the handler processes, so the filter also goes on each
-    handler the root logger holds at call time.
+    A logger's filters run only for records logged on that logger, and never for
+    records that propagate up from child loggers. A handler's filters run for every
+    record the handler processes.
 
-    A target that already holds a filter of the same class is skipped, so
-    repeated calls add no duplicates. The check runs per target: a handler
-    that lacks the filter still gets it when the root logger already has it.
+    The function skips a target that already holds a filter of the same class, so
+    repeated calls add no duplicates. The check runs per target: a handler that lacks
+    the filter still gets it when the root logger already has it.
     """
     root = logging.getLogger()
     filter_cls = type(filter_)
@@ -183,8 +129,8 @@ def _add_redaction_filter_if_uncovered(
 ) -> None:
     """Add ``filter_`` to ``target`` unless ``target`` already masks all its keys.
 
-    The keys of every ``ProteanRedactionFilter`` on ``target`` count together,
-    so a filter whose keys are split across two existing filters is not added.
+    The keys of every ``ProteanRedactionFilter`` on ``target`` count together, so a
+    filter whose keys are split across two existing filters is not added.
     """
     masked: set[str] = set()
     for existing in target.filters:
@@ -194,8 +140,8 @@ def _add_redaction_filter_if_uncovered(
         target.addFilter(filter_)
 
 
-# The filters that write context ids onto log records, and the full set of
-# filters Protean attaches to the root logger and its handlers.
+# The first tuple holds the filters that write context ids onto log records. The
+# second holds every filter Protean attaches to the root logger and its handlers.
 _CONTEXT_FILTERS = (ProteanCorrelationFilter, OTelTraceContextFilter)
 _PROTEAN_ROOT_FILTERS = (*_CONTEXT_FILTERS, ProteanRedactionFilter)
 
@@ -203,16 +149,16 @@ _PROTEAN_ROOT_FILTERS = (*_CONTEXT_FILTERS, ProteanRedactionFilter)
 def _move_redaction_filter_last() -> None:
     """Move each ``ProteanRedactionFilter`` after the last Protean context filter.
 
-    Covers the root logger and each of its handlers. A target changes only
-    when a redaction filter sits before a context filter. The redaction
-    filters then go right after the last context filter, and every other
-    filter keeps its relative order. The target gets a new list holding the
-    same filter objects, and the old list is left unchanged.
+    Covers the root logger and each of its handlers. A target changes only when a
+    redaction filter sits before a context filter. The redaction filters then go right
+    after the last context filter, and every other filter keeps its relative order.
+    The target gets a new list holding the same filter objects, and the old list is
+    left unchanged.
     """
-    # Stdlib runs filters in list order, and the context filters write
-    # ``correlation_id``, ``causation_id``, ``trace_id`` and ``span_id`` onto
-    # the record. Redaction runs after them, or a configured key among those
-    # ids reaches the formatter unmasked.
+    # Stdlib runs filters in list order. The context filters write
+    # ``correlation_id``, ``causation_id``, ``trace_id`` and ``span_id`` onto the
+    # record. Redaction must run after them, or a configured key among those ids
+    # reaches the formatter unmasked.
     root = logging.getLogger()
     targets: list[logging.Filterer] = [root, *root.handlers]
     for target in targets:
@@ -224,9 +170,12 @@ def _move_redaction_filter_last() -> None:
 
 
 def _filters_with_redaction_last(filters: list[_T]) -> list[_T] | None:
-    """Return *filters* with each ``ProteanRedactionFilter`` moved right after
-    the last Protean context filter, or None when no redaction filter sits
-    before a context filter."""
+    """Return *filters* with each ``ProteanRedactionFilter`` after the context filters.
+
+    The function places the redaction filters right after the last Protean context
+    filter. Returns
+    ``None`` when no redaction filter sits before a context filter.
+    """
     context_positions = [
         i for i, f in enumerate(filters) if isinstance(f, _CONTEXT_FILTERS)
     ]
@@ -263,57 +212,49 @@ def configure_logging(
 ) -> None:
     """Configure structured logging for a Protean application.
 
-    When called with no arguments, auto-detects ``PROTEAN_ENV`` and sets up
-    environment-appropriate structured logging:
+    With no arguments, the environment from ``PROTEAN_ENV``, ``ENV`` or
+    ``ENVIRONMENT`` sets the output:
 
     - **production / staging**: JSON output, INFO level
     - **development**: colored console output with rich tracebacks, DEBUG level
     - **test**: WARNING level, minimal output
-    - **unset** (no ``PROTEAN_ENV``, ``ENV`` or ``ENVIRONMENT``): colored
-      console output, INFO level
+    - **unset**: colored console output, INFO level
 
     Args:
-        level: Logging level override (``DEBUG``, ``INFO``, ``WARNING``,
-            ``ERROR``, ``CRITICAL``). When *None*, determined by environment.
-            Can also be overridden via the ``PROTEAN_LOG_LEVEL`` env var.
-        format: Output format. ``"json"`` forces JSON, ``"console"`` forces
-            colored console, ``"auto"`` (default) picks based on environment.
-        log_dir: Directory for rotating log files. *None* disables file
-            logging.
-        log_file_prefix: Filename prefix for log files (e.g. ``"myapp"``
-            produces ``myapp.log`` and ``myapp_error.log``). Defaults to
-            ``"protean"`` if not specified.
-        max_bytes: Maximum size in bytes before log file rotation. Default 10 MB.
-        backup_count: Number of rotated log files to keep. Default 5.
-        extra_processors: Optional list of additional structlog processors to
-            insert before the renderer (e.g. correlation-context injection).
-            The redaction processor runs after them.
-        per_logger: Optional mapping of logger names to level strings. Applied
-            after global setup so individual loggers can be tuned independently.
-            Example: ``{"protean.server.engine": "WARNING", "myapp.orders": "DEBUG"}``.
-        dict_config: Optional ``logging.config.dictConfig``-compatible dict.
-            When provided, bypasses the environment-aware setup and applies the
-            dict directly via ``logging.config.dictConfig()``. The user-supplied
-            dict is expected to include any handlers/formatters desired. After
-            applying, ``ProteanCorrelationFilter`` is still installed on the
-            root logger and its handlers, and so is
-            ``ProteanRedactionFilter`` when ``redact`` is given. Protean
-            filters the dict declares on the root logger are copied to each
-            root handler too.
-        redact: Optional list of field names to mask in log output. Values are
-            replaced with ``"[REDACTED]"`` on log records (stdlib) and event
-            dicts (structlog). Matching is case-insensitive. When ``None``
-            (default), redaction is disabled. Opt in by passing an explicit
-            list, or configure ``[logging].redact`` in ``domain.toml`` so
-            ``Domain.configure_logging()`` forwards it here. On the root
-            logger and each root handler, any ``ProteanRedactionFilter``
-            (one a ``dict_config`` declared included) is moved after the
-            correlation and trace-context filters, so it can mask the ids
-            they write.
+        level: Level name (``DEBUG``, ``INFO``, ``WARNING``, ``ERROR``,
+            ``CRITICAL``). When ``None``, Protean reads ``PROTEAN_LOG_LEVEL`` and
+            then the environment.
+        format: ``"json"`` forces JSON, ``"console"`` forces the colored console,
+            and ``"auto"`` picks by environment.
+        log_dir: Directory for rotating log files. ``None`` disables file logging.
+        log_file_prefix: Filename prefix for log files. ``"myapp"`` gives
+            ``myapp.log`` and ``myapp_error.log``. ``None`` means ``"protean"``.
+        max_bytes: Size in bytes at which a log file rotates.
+        backup_count: Number of rotated log files to keep.
+        extra_processors: Structlog processors to insert before the renderer, such
+            as correlation-context injection. The redaction processor runs after
+            them.
+        per_logger: Level names by logger name, such as
+            ``{"protean.server.engine": "WARNING", "myapp.orders": "DEBUG"}``.
+            Protean applies them after the global setup.
+        dict_config: A ``logging.config.dictConfig`` dict. When given, Protean
+            skips the environment setup and applies the dict. Protean expects the
+            dict to include the handlers and formatters. ``ProteanCorrelationFilter``
+            still goes on the root logger and its handlers, and so does
+            ``ProteanRedactionFilter`` when ``redact`` is given. Protean copies each
+            Protean filter that the dict declares on the root logger to each root
+            handler.
+        redact: Field names to mask in log output, matched case-insensitively.
+            Their values become ``"[REDACTED]"`` on stdlib log records and on
+            structlog event dicts. ``None`` disables redaction. To turn it on, pass
+            a list or set ``[logging].redact`` in ``domain.toml``.
+            ``Domain.configure_logging()`` passes that setting here. Protean moves
+            every ``ProteanRedactionFilter`` on the root logger and its handlers
+            after the correlation and trace-context filters, so it can mask the ids
+            they write. This includes a filter that a ``dict_config`` declares.
     """
-    # Append the redaction processor so it runs AFTER any caller-supplied
-    # processors (correlation, OTel, custom enrichment), guaranteeing that
-    # sensitive fields added anywhere upstream are masked before the renderer.
+    # The redaction processor goes after the caller's processors. It then masks a
+    # sensitive field that any of them adds before the renderer runs.
     if redact:
         redaction_proc = make_redaction_processor(redact)
         extra_processors = [*list(extra_processors or []), redaction_proc]
@@ -325,7 +266,6 @@ def configure_logging(
     env = _detect_env()
     numeric_level = _resolve_log_level(level, env)
 
-    # --- stdlib logging setup (with ProcessorFormatter bridge) ---
     _setup_stdlib_logging(
         numeric_level=numeric_level,
         log_dir=Path(log_dir) if log_dir else None,
@@ -337,15 +277,12 @@ def configure_logging(
         extra_processors=extra_processors,
     )
 
-    # --- structlog setup ---
     _setup_structlog(env=env, format=format, extra_processors=extra_processors)
 
-    # --- redaction filter on the root logger and its handlers (stdlib path) ---
     if redact:
         _install_root_filter(ProteanRedactionFilter(redact))
         _move_redaction_filter_last()
 
-    # --- per-logger overrides ---
     if per_logger:
         for logger_name, logger_level in per_logger.items():
             logging.getLogger(logger_name).setLevel(
@@ -354,8 +291,7 @@ def configure_logging(
 
 
 def _resolve_log_level(level: str | None, env: str) -> int:
-    """Return the numeric log level: *level* if given, else the
-    ``PROTEAN_LOG_LEVEL`` env var, else the default for *env*.
+    """Return the numeric level of *level*, else ``PROTEAN_LOG_LEVEL``, else *env*.
 
     A name that is not an attribute of the ``logging`` module resolves to
     ``logging.INFO``.
@@ -373,16 +309,13 @@ def _configure_from_dict(
     redact: list[str] | None,
     extra_processors: list[Any] | None,
 ) -> None:
-    """Apply *dict_config* with ``logging.config.dictConfig``, then set up
-    structlog and the Protean filters on the root logger and its handlers."""
     logging.config.dictConfig(dict_config)
-    # Set up structlog so that get_logger() calls produce well-formed
-    # output even when the user supplies their own stdlib dictConfig.
+    # A stdlib dictConfig leaves structlog unset, and get_logger() output would be
+    # malformed.
     env = _detect_env()
     _setup_structlog(env=env, format="auto", extra_processors=extra_processors)
-    # Install ProteanCorrelationFilter on the root logger and its handlers
-    # so correlation_id and causation_id are available in every log
-    # record, matching the behavior of Domain.configure_logging().
+    # Every log record carries correlation_id and causation_id, as under
+    # Domain.configure_logging().
     _install_root_filter(ProteanCorrelationFilter())
     if redact:
         _install_root_filter(ProteanRedactionFilter(redact))
@@ -392,13 +325,12 @@ def _configure_from_dict(
 
 def _copy_root_filters_to_handlers() -> None:
     """Install each Protean filter on the root logger onto each root handler."""
-    # Root-logger filters do not run for records from child loggers, so
-    # Protean filters the dict declared on the root logger alone also go
-    # on each root handler. dictConfig() keeps the root logger's existing
-    # filters, so the root can hold several redaction filters with
-    # different keys. Each one goes on every handler that does not
-    # already mask all its keys: copying only the first of its class
-    # would leave the other filters' keys unmasked.
+    # Root-logger filters do not run for records from child loggers, so Protean
+    # filters the dict declared on the root logger alone also go on each root
+    # handler. dictConfig() keeps the root logger's existing filters, so the root can
+    # hold several redaction filters with different keys. Each one goes on every
+    # handler that does not already mask all its keys: copying only the first of its
+    # class would leave the other filters' keys unmasked.
     root = logging.getLogger()
     for filter_ in list(root.filters):
         if isinstance(filter_, ProteanRedactionFilter):
@@ -409,22 +341,15 @@ def _copy_root_filters_to_handlers() -> None:
 
 
 def get_logger(name: str) -> structlog.stdlib.BoundLogger:
-    """Get a configured structlog logger instance.
-
-    Args:
-        name: Logger name (typically ``__name__``).
-
-    Returns:
-        A structlog ``BoundLogger`` wrapping the stdlib logger.
-    """
+    """Return a structlog ``BoundLogger`` that wraps the stdlib logger *name*."""
     return cast(structlog.stdlib.BoundLogger, structlog.get_logger(name))
 
 
 def add_context(**kwargs: Any) -> None:
-    """Bind context variables that will appear in all subsequent log messages.
+    """Bind context variables that appear in every later log message.
 
-    Uses ``contextvars`` so context propagates correctly across ``await``
-    boundaries and thread-local storage.
+    The context lives in ``contextvars``, so it crosses ``await`` boundaries and
+    thread-local storage.
 
     Example::
 
@@ -440,16 +365,19 @@ def clear_context() -> None:
 
 
 def bind_event_context(**kwargs: Any) -> None:
-    """Add business-specific fields to the current wide event.
+    """Add business fields, such as user tier or order total, to the current wide event.
 
-    Call it from handler code to add domain context to the access log, such
-    as user tier, order total or feature flags. Multiple calls accumulate,
-    and a later call overwrites a key an earlier call set. Outside handler
-    code, the keys are still bound to the current structlog context, and
-    they are cleared when the next handler invocation starts.
+    Call it from handler code. Calls accumulate, and a later call overwrites a key an
+    earlier call set. Outside handler code, the keys still bind to the current
+    structlog context. The next handler invocation clears them. Inside a FastAPI
+    endpoint under ``DomainContextMiddleware``, the fields also reach the HTTP wide
+    event of that request.
 
-    Inside a FastAPI endpoint running under ``DomainContextMiddleware``, the
-    fields also reach the HTTP wide event for that request.
+    Example::
+
+        @handle(PlaceOrder)
+        def handle(self, command):
+            bind_event_context(user_id=command.user_id, order_total=command.total)
     """
     structlog.contextvars.bind_contextvars(**kwargs)
     # Starlette runs the endpoint in a child task whose ``contextvars`` copy
@@ -461,7 +389,7 @@ def bind_event_context(**kwargs: Any) -> None:
 
 
 def unbind_event_context(*keys: str) -> None:
-    """Remove specific fields from the current wide event context."""
+    """Remove *keys* from the current wide event context."""
     structlog.contextvars.unbind_contextvars(*keys)
     extras = _http_wide_event_extras()
     if extras is not None:
@@ -470,12 +398,12 @@ def unbind_event_context(*keys: str) -> None:
 
 
 def _http_wide_event_extras() -> dict[str, Any] | None:
-    """Return the HTTP wide-event extras dict, or ``None`` when absent.
+    """Return the HTTP wide-event extras dict, or ``None`` when it is absent.
 
-    Only present when ``DomainContextMiddleware`` has initialised it for
-    the current request. Any failure to reach ``g`` (no domain context, or a
-    proxy lookup that raises) yields ``None`` so callers can treat absence the
-    same as "no middleware in play".
+    The dict is present only when ``DomainContextMiddleware`` has set it up for the
+    current request. The function also returns ``None`` when it cannot reach ``g``,
+    with no domain context or with a proxy lookup that raises. Callers then treat
+    the failure the same as no middleware.
     """
     try:
         extras = g.get("_http_wide_event_extras")
@@ -485,10 +413,6 @@ def _http_wide_event_extras() -> dict[str, Any] | None:
 
 
 def _reset_access_log_counters() -> None:
-    """Reset per-handler access log counters on g.
-
-    Does nothing when no domain context is active.
-    """
     if has_domain_context():
         g._access_log_repo_loads = 0
         g._access_log_repo_saves = 0
@@ -497,7 +421,7 @@ def _reset_access_log_counters() -> None:
 
 
 def _get_correlation_context() -> tuple[str, str]:
-    """Extract correlation_id and causation_id from the current message context."""
+    """Return the correlation and causation ids of the message in context, or ``""``."""
     if not has_domain_context():
         return ("", "")
     msg = g.get("message_in_context")
@@ -514,11 +438,13 @@ def _get_correlation_context() -> tuple[str, str]:
 
 
 def _extract_aggregate_info(item: Any, handler_cls: type) -> tuple[str, str]:
-    """Extract aggregate type name and aggregate ID from item or handler class."""
+    """Return the aggregate name and id for *item*, or ``""`` for each one not found.
+
+    The aggregate comes from the ``part_of`` of *item*, then of *handler_cls*.
+    """
     aggregate = ""
     aggregate_id = ""
 
-    # Get aggregate type from item's meta or handler's meta
     part_of = getattr(getattr(item, "meta_", None), "part_of", None)
     if part_of is None:
         part_of = getattr(getattr(handler_cls, "meta_", None), "part_of", None)
@@ -531,8 +457,10 @@ def _extract_aggregate_info(item: Any, handler_cls: type) -> tuple[str, str]:
 
 
 def _aggregate_id_from_stream(item: Any, part_of: type) -> str:
-    """Return the aggregate ID in the stream name of *item*'s message
-    metadata, or ``""`` when the stream does not belong to *part_of*."""
+    """Return the aggregate id in the stream name of *item*'s metadata.
+
+    Returns ``""`` when the stream does not belong to *part_of*.
+    """
     metadata = getattr(item, "_metadata", None)
     headers = getattr(metadata, "headers", None) if metadata is not None else None
     if headers is None:
@@ -551,11 +479,7 @@ def _aggregate_id_from_stream(item: Any, part_of: type) -> str:
 
 
 def _read_access_log_counters() -> tuple[list[str], dict[str, int], str]:
-    """Read per-handler access log counters from g.
-
-    Returns:
-        Tuple of (events_raised, repo_operations, uow_outcome)
-    """
+    """Return the events raised, repository operations and UoW outcome from ``g``."""
     # ``g`` raises ``AttributeError`` outside a domain context, so the
     # ``getattr`` defaults also cover that case.
     events_raised = getattr(g, "_access_log_events_raised", []) or []
@@ -570,14 +494,12 @@ def _read_access_log_counters() -> tuple[list[str], dict[str, int], str]:
 
 
 def get_logging_config_value(key: str, default: _T) -> _T:
-    """Read a single value from the domain's ``[logging]`` config section.
+    """Return a value from the ``[logging]`` config section of the current domain.
 
-    Returns ``default`` when no domain is bound to the current context or when
-    the key is absent. Uses ``has_domain_context()`` to avoid triggering the
-    outside-domain-context warning that ``current_domain`` would emit outside a
-    domain context. A ``[logging]`` value that is not a table also yields
-    ``default``, silently, because callers sit on a hot path (e.g. per-query
-    instrumentation).
+    Returns ``default`` when no domain is bound to the current context or the key is
+    absent. Outside a domain context it returns before ``current_domain`` can emit
+    its warning. A ``[logging]`` value that is not a table also gives ``default``,
+    with no warning. Callers such as per-query instrumentation run on a hot path.
     """
     if not has_domain_context():
         return default
@@ -588,27 +510,21 @@ def get_logging_config_value(key: str, default: _T) -> _T:
 
 
 def _get_slow_handler_threshold() -> float:
-    """Read slow_handler_threshold_ms from domain config. Returns 0 to disable."""
+    """Return ``slow_handler_threshold_ms`` from the domain config, or 0 to disable."""
     return float(get_logging_config_value("slow_handler_threshold_ms", 500))
 
 
-# ---------------------------------------------------------------------------
-# Tail sampling for wide events
-# ---------------------------------------------------------------------------
-
-#: Level-name strings that mean "ERROR or above". ``structlog.stdlib.add_log_level``
-#: maps ``.exception()`` to ``"error"`` and ``.critical()`` to ``"critical"``,
-#: but ``.fatal()`` yields ``"fatal"`` unchanged — so we include it explicitly
-#: to match the documented ``level >= ERROR`` semantics.
+#: Level names that mean ERROR or above. ``structlog.stdlib.add_log_level`` maps
+#: ``.exception()`` to ``"error"``. ``.fatal()`` gives ``"fatal"``, and the
+#: documented ``level >= ERROR`` rule must include it.
 _ERROR_LEVEL_NAMES: frozenset[str] = frozenset({"error", "critical", "fatal"})
 
 
 def _match_critical_stream(message_type: str, patterns: Iterable[str]) -> bool:
-    """Return True when ``message_type`` matches any pattern in ``patterns``.
+    """Return whether ``message_type`` matches any ``fnmatch`` glob in ``patterns``.
 
-    Patterns are ``fnmatch`` globs (``"Payment*"``, ``"Auth*"``). Matching is
-    case-sensitive so operators can target specific message types without
-    fear of accidental matches from case-folded lookalikes.
+    Matching is case-sensitive, so a pattern such as ``"Payment*"`` never matches a
+    message type that differs only in case.
     """
     if not message_type:
         return False
@@ -616,26 +532,29 @@ def _match_critical_stream(message_type: str, patterns: Iterable[str]) -> bool:
 
 
 class TailSamplingProcessor:
-    """Structlog processor that samples wide events from ``protean.access``.
+    """Sample the wide events of ``protean.access`` in the structlog chain.
 
-    Events from any other logger pass through unchanged, and so does an
-    event that already carries ``sampling_decision``. For other events on
-    the ``protean.access`` logger, it applies the rules below and either adds
-    sampling metadata (``sampling_decision``, ``sampling_rule``,
-    ``sampling_rate``) to the event dict or raises
-    :class:`structlog.DropEvent` to drop it.
-
-    Rules (in order, first match wins):
+    Events from any other logger pass through unchanged, and so does an event that
+    already carries ``sampling_decision``. Each other ``protean.access`` event gets
+    ``sampling_decision``, ``sampling_rule`` and ``sampling_rate``, or the processor
+    raises :class:`structlog.DropEvent` to drop it. The processor applies the first
+    rule that matches:
 
     1. Errors are kept: ``status == "failed"`` or log level >= ``ERROR``.
     2. Slow requests are kept: ``status == "slow"``.
-    3. Critical streams are kept: ``message_type`` matches any
-       ``critical_streams`` glob pattern.
+    3. Critical streams are kept: ``message_type`` matches a ``critical_streams``
+       glob.
     4. Anything else is kept at ``default_rate``.
 
-    This processor covers direct ``structlog.get_logger("protean.access")``
-    call sites. Use :class:`TailSamplingFilter` for stdlib records, which
-    is the path most Protean wide events take.
+    It covers direct ``structlog.get_logger("protean.access")`` call sites. Most
+    Protean wide events are stdlib records, which :class:`TailSamplingFilter`
+    samples.
+
+    Args:
+        default_rate: Share of the events that no other rule keeps, kept at random.
+        always_keep_errors: Whether rule 1 applies.
+        always_keep_slow: Whether rule 2 applies.
+        critical_streams: ``fnmatch`` globs for rule 3.
     """
 
     def __init__(
@@ -653,18 +572,17 @@ class TailSamplingProcessor:
     def __call__(
         self, logger: Any, method: str, event_dict: dict[str, Any]
     ) -> dict[str, Any]:
+        """Return *event_dict* with its sampling fields, or raise ``DropEvent``."""
         logger_name = event_dict.get("logger", "") or ""
         if logger_name != _ACCESS_LOGGER_NAME and not logger_name.startswith(
             _ACCESS_LOGGER_PREFIX
         ):
             return event_dict
 
-        # When a stdlib record is rendered through ``ProcessorFormatter``'s
-        # ``foreign_pre_chain``, the ``TailSamplingFilter`` has already made
-        # the keep/drop decision and annotated the record. Re-sampling here
-        # would draw ``random()`` twice and could override the filter's
-        # ``kept`` decision with a drop. Short-circuit when the metadata
-        # is already present — the filter's decision is authoritative.
+        # ``TailSamplingFilter`` has already sampled a stdlib record that
+        # ``ProcessorFormatter`` renders through its ``foreign_pre_chain``. A second
+        # sample here would draw ``random()`` again and could turn the filter's
+        # ``kept`` into a drop.
         if "sampling_decision" in event_dict:
             return event_dict
 
@@ -691,7 +609,6 @@ class TailSamplingProcessor:
 
 
 def _kept(event_dict: dict[str, Any], rule: str, rate: float) -> dict[str, Any]:
-    """Annotate ``event_dict`` with sampling metadata and return it."""
     event_dict["sampling_decision"] = "kept"
     event_dict["sampling_rule"] = rule
     event_dict["sampling_rate"] = rate
@@ -699,18 +616,24 @@ def _kept(event_dict: dict[str, Any], rule: str, rate: float) -> dict[str, Any]:
 
 
 class TailSamplingFilter(logging.Filter):
-    """Stdlib logging filter that samples wide events from ``protean.access``.
+    """Sample the wide events of ``protean.access`` as stdlib records.
 
-    Mirrors :class:`TailSamplingProcessor` for stdlib records. The filter is
-    attached to the ``protean.access`` logger so it runs before any handler
-    sees the record. Records outside the ``protean.access`` namespace are
-    never dropped and are not annotated with sampling metadata.
+    Applies the rules of :class:`TailSamplingProcessor`. Protean attaches the filter
+    to the ``protean.access`` logger, so it runs before any handler sees the record.
+    Records outside the ``protean.access`` namespace are never dropped and get no
+    sampling fields.
 
-    When a record is kept, ``sampling_decision``, ``sampling_rule``, and
-    ``sampling_rate`` are set on the record so they flow through
-    ``ProcessorFormatter`` / ``ExtraAdder`` into the rendered output. When
-    dropped, :meth:`filter` returns ``False`` and the record never reaches a
-    handler.
+    The filter sets ``sampling_decision``, ``sampling_rule`` and ``sampling_rate``
+    on a kept record. ``ProcessorFormatter`` and ``ExtraAdder`` carry them into the
+    rendered output. For a dropped record, :meth:`filter` returns ``False`` and
+    the record never reaches a handler.
+
+    Args:
+        default_rate: Share of the records that no other rule keeps, kept at random.
+        always_keep_errors: Whether failed records and records at ERROR or above
+            are always kept.
+        always_keep_slow: Whether slow records are always kept.
+        critical_streams: ``fnmatch`` globs of message types that are always kept.
     """
 
     def __init__(
@@ -758,7 +681,6 @@ class TailSamplingFilter(logging.Filter):
 
 
 def _annotate_record(record: logging.LogRecord, rule: str, rate: float) -> None:
-    """Set sampling metadata attributes on a stdlib ``LogRecord``."""
     record.sampling_decision = "kept"
     record.sampling_rule = rule
     record.sampling_rate = rate
@@ -768,20 +690,19 @@ def _annotate_record(record: logging.LogRecord, rule: str, rate: float) -> None:
 def access_log_handler(
     kind: str, item: Any, handler_cls: type, handler_method_name: str
 ) -> Iterator[None]:
-    """Context manager that measures handler duration and emits a wide event.
+    """Time the handler in the block and emit one wide event on exit.
 
-    Saves the current structlog contextvars at entry (so outer context such as
-    per-request bindings from ``add_context()`` is preserved), resets them for
-    a clean handler scope, collects framework + app context, emits a single
-    wide event on exit, and restores the previous contextvars.
+    The block starts with empty structlog contextvars. The outer context, such as
+    request bindings from ``add_context()``, is saved on entry and restored on exit.
+    The wide event carries the framework fields and the context the handler bound.
+    A failure to emit it is logged at DEBUG and never raised.
 
     Args:
-        kind: Handler kind — "command", "event", "query", or "projector".
-        item: The domain object being handled (command, event, or query).
+        kind: ``"command"``, ``"event"``, ``"query"`` or ``"projector"``.
+        item: The command, event or query being handled.
         handler_cls: The handler class dispatching the item.
-        handler_method_name: The name of the specific handler method.
+        handler_method_name: The handler method that runs.
     """
-    # Snapshot and clear outer context so each handler starts clean
     saved_context = structlog.contextvars.get_contextvars()
     structlog.contextvars.clear_contextvars()
     _reset_access_log_counters()
@@ -796,17 +717,14 @@ def access_log_handler(
     finally:
         duration_ms = round((time.perf_counter() - started_at) * 1000, 2)
 
-        # Collect application-provided context (via bind_event_context)
         app_context = structlog.contextvars.get_contextvars()
 
-        # Restore the outer context that was active before this handler
         structlog.contextvars.clear_contextvars()
         if saved_context:
             structlog.contextvars.bind_contextvars(**saved_context)
 
-        # Build and emit the wide event inside a try/except so that
-        # emission failures never mask the original handler exception
-        # or break otherwise-successful handling.
+        # A failure to emit must not mask the handler's exception or fail a
+        # successful handler.
         try:
             _emit_wide_event(
                 kind,
@@ -818,8 +736,6 @@ def access_log_handler(
                 app_context,
             )
         except Exception:
-            # Last-resort: log that the access log itself failed, but
-            # never let this propagate.
             logging.getLogger(__name__).debug(
                 "access_log_emission_failed", exc_info=True
             )
@@ -834,11 +750,7 @@ def _emit_wide_event(
     error_info: Exception | None,
     app_context: dict[str, Any],
 ) -> None:
-    """Build and emit the wide event log entry.
-
-    Extracted from ``access_log_handler`` so that emission failures can be
-    caught without interfering with handler exception propagation.
-    """
+    """Build the wide event of one handler run and log it."""
     message_type_name, message_id = _message_type_and_id(item)
     aggregate, aggregate_id = _extract_aggregate_info(item, handler_cls)
     correlation_id, causation_id = _get_correlation_context()
@@ -847,8 +759,8 @@ def _emit_wide_event(
     handler_name = f"{handler_cls.__name__}.{handler_method_name}"
     status = _handler_status(error_info, duration_ms)
 
-    # Build the wide event — strip keys that collide with framework-reserved
-    # names or stdlib LogRecord attributes to prevent KeyError / overwrites.
+    # Drop app keys that collide with framework fields or stdlib LogRecord
+    # attributes. Such a key would raise KeyError or overwrite the field.
     forbidden_keys = _FRAMEWORK_FIELDS | _RESERVED_LOG_RECORD_ATTRS
     wide_event = {k: v for k, v in app_context.items() if k not in forbidden_keys}
     wide_event.update(
@@ -876,8 +788,10 @@ def _emit_wide_event(
 
 
 def _message_type_and_id(item: Any) -> tuple[Any, Any]:
-    """Return the message type name of *item* and the message id in its
-    metadata headers, or ``"unknown"`` and ``""`` when they are absent."""
+    """Return the message type name and the message id of *item*.
+
+    Returns ``"unknown"`` and ``""`` for a value that is absent.
+    """
     message_type = getattr(item, "__class__", None)
     message_type_name = (
         getattr(message_type, "__type__", None)
@@ -894,8 +808,7 @@ def _message_type_and_id(item: Any) -> tuple[Any, Any]:
 
 
 def _handler_status(error_info: Exception | None, duration_ms: float) -> str:
-    """Return ``"failed"`` when the handler raised, ``"slow"`` when it ran
-    past the slow-handler threshold, and ``"ok"`` otherwise."""
+    """Return ``"failed"``, ``"slow"`` past the slow-handler threshold, or ``"ok"``."""
     if error_info is not None:
         return "failed"
     threshold = _get_slow_handler_threshold()
@@ -905,8 +818,10 @@ def _handler_status(error_info: Exception | None, duration_ms: float) -> str:
 def _log_wide_event(
     status: str, error_info: Exception | None, wide_event: dict[str, Any]
 ) -> None:
-    """Log *wide_event* on the access logger at the level *status* calls for,
-    and on the perf logger too when the handler was slow."""
+    """Log *wide_event* on the access logger at the level *status* calls for.
+
+    A slow handler's event also goes to the perf logger.
+    """
     if error_info is not None:
         access_logger.error(
             "access.handler_failed",
@@ -919,22 +834,20 @@ def _log_wide_event(
         )
     elif status == "slow":
         access_logger.warning("access.handler_completed", extra=wide_event)
-        # Separate perf logger for routing slow-handler alerts independently
+        # A separate logger lets slow-handler alerts route on their own.
         perf_logger.warning("slow_handler", extra=wide_event)
     else:
         access_logger.info("access.handler_completed", extra=wide_event)
 
 
 def log_method_call(func: Callable[..., Any]) -> Callable[..., Any]:
-    """Decorator that logs method entry, exit, and exceptions.
+    """Log the entry, exit and exception of each call to *func* at DEBUG level.
 
-    Useful for tracing command and event handler execution::
+    Example::
 
         @log_method_call
         def handle(self, command):
             ...
-
-    Logs at DEBUG level, so only visible when ``level="DEBUG"``.
     """
 
     @functools.wraps(func)
@@ -944,7 +857,7 @@ def log_method_call(func: Callable[..., Any]) -> Callable[..., Any]:
         logger.debug(
             "method_call_start",
             method=func.__name__,
-            args=args[1:] if args else [],  # Skip self
+            args=args[1:] if args else [],  # Leave out self.
             kwargs=kwargs,
         )
 
@@ -956,7 +869,6 @@ def log_method_call(func: Callable[..., Any]) -> Callable[..., Any]:
                 result=result,
             )
             return result
-        # Logs the failed call with the traceback, then re-raises.
         except Exception as e:
             logger.exception(
                 "method_call_error",
@@ -969,10 +881,9 @@ def log_method_call(func: Callable[..., Any]) -> Callable[..., Any]:
 
 
 def configure_for_testing() -> None:
-    """Minimize logging noise in test runs.
+    """Set the root logger to WARNING and remove its file handlers, for test runs.
 
-    Sets root logger to WARNING and removes any file handlers. Call this
-    from a test fixture (e.g. ``conftest.py``)::
+    Call it from a test fixture, such as one in ``conftest.py``::
 
         from protean.utils.logging import configure_for_testing
         configure_for_testing()
@@ -983,11 +894,6 @@ def configure_for_testing() -> None:
     for handler in root.handlers[:]:
         if isinstance(handler, logging.FileHandler):
             root.removeHandler(handler)
-
-
-# ---------------------------------------------------------------------------
-# Internal setup
-# ---------------------------------------------------------------------------
 
 
 def _build_shared_processors(
@@ -1016,7 +922,7 @@ def _build_shared_processors(
 
 
 def _build_renderer(env: str, format: str) -> Any:
-    """Build the final renderer (JSON or console) based on environment."""
+    """Return the JSON or console renderer that *format* and *env* select."""
     use_json = format == "json" or (
         format == "auto" and env in ("production", "staging")
     )
@@ -1061,7 +967,7 @@ def _setup_stdlib_logging(
     format: str = "auto",
     extra_processors: list[Any] | None = None,
 ) -> None:
-    """Configure stdlib logging with ``ProcessorFormatter`` bridge.
+    """Replace the root handlers with handlers that render through structlog.
 
     Every stdlib handler is given a ``structlog.stdlib.ProcessorFormatter``
     so that ``logging.getLogger()`` records flow through the same processor
@@ -1072,23 +978,19 @@ def _setup_stdlib_logging(
     root = logging.getLogger()
     root.setLevel(numeric_level)
 
-    # Remove existing handlers to avoid duplicates on re-configuration
+    # A second configure_logging() call would otherwise add duplicate handlers.
     root.handlers = []
 
     shared_processors = _build_shared_processors(extra_processors)
     formatter = _build_processor_formatter(env, format, shared_processors)
 
-    # Console handler (always present). Logs go to stderr so they never corrupt
-    # machine-readable output written to stdout by CLI commands (e.g. the JSON
-    # from `protean ir show` / `protean schema generate`). Container runtimes and
-    # orchestrators capture stderr alongside stdout, so server log collection is
-    # unaffected.
+    # CLI commands such as `protean ir show` write JSON to stdout, and logs there
+    # would corrupt it. Container runtimes capture stderr too.
     console = logging.StreamHandler(sys.stderr)
     console.setLevel(numeric_level)
     console.setFormatter(formatter)
     root.addHandler(console)
 
-    # Rotating file handlers (opt-in)
     if log_dir is not None:
         log_dir.mkdir(parents=True, exist_ok=True)
 
@@ -1112,13 +1014,11 @@ def _setup_stdlib_logging(
         error_file.setFormatter(formatter)
         root.addHandler(error_file)
 
-    # Suppress noisy third-party loggers
     for logger_name, logger_level in _NOISY_LOGGERS.items():
         logging.getLogger(logger_name).setLevel(logger_level)
 
-    # Set Protean framework loggers to sensible levels. Each branch clears the
-    # levels the other one sets, so reconfiguring between DEBUG and a quieter
-    # level does not keep the previous call's framework levels.
+    # Each branch clears the levels the other branch sets. A switch between DEBUG
+    # and a quieter level then keeps none of the previous call's framework levels.
     if numeric_level == logging.DEBUG:
         for logger_name in _FRAMEWORK_LOGGERS_NORMAL:
             logging.getLogger(logger_name).setLevel(logging.NOTSET)
@@ -1134,15 +1034,11 @@ def _setup_structlog(
     format: str,
     extra_processors: list[Any] | None = None,
 ) -> None:
-    """Configure structlog processors and renderer.
+    """Configure the structlog processor chain and renderer.
 
-    The structlog chain retains its own renderer so that events logged via
-    ``get_logger()`` produce a fully rendered string *before* hitting the
-    stdlib handler.  This is compatible with pytest's ``caplog`` and any
-    handler that does not use ``ProcessorFormatter``.
-
-    Stdlib loggers (``logging.getLogger()``) take a separate path through
-    the ``ProcessorFormatter`` on each handler — see ``_setup_stdlib_logging``.
+    The chain keeps its own renderer. A ``get_logger()`` event then reaches the
+    stdlib handler as a rendered string. pytest's ``caplog`` and any handler without
+    ``ProcessorFormatter`` can read that string.
     """
     processors: list[Any] = [
         structlog.stdlib.filter_by_level,
@@ -1166,7 +1062,6 @@ def _setup_structlog(
     if extra_processors:
         processors.extend(extra_processors)
 
-    # Choose renderer
     use_json = format == "json" or (
         format == "auto" and env in ("production", "staging")
     )

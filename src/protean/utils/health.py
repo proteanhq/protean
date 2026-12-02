@@ -1,7 +1,6 @@
-"""Shared health check utilities for Protean infrastructure components.
+"""Check whether the databases, brokers, event store and caches of a domain respond.
 
-Used by both the Engine health server and the FastAPI health router to
-avoid duplicating infrastructure probe logic.
+The Engine health server and the FastAPI health router both run these checks.
 """
 
 from __future__ import annotations
@@ -14,14 +13,13 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# Status constants
 STATUS_OK = "ok"
 STATUS_DEGRADED = "degraded"
 STATUS_UNAVAILABLE = "unavailable"
 
 
 def check_providers(domain: Domain) -> tuple[dict[str, str], bool]:
-    """Check database provider connectivity via ``ping()``."""
+    """Return the ping status of each database provider and whether all are ok."""
     statuses: dict[str, str] = {}
     all_ok = True
     try:
@@ -31,11 +29,11 @@ def check_providers(domain: Domain) -> tuple[dict[str, str], bool]:
                 statuses[name] = STATUS_OK if alive else STATUS_UNAVAILABLE
                 if not alive:
                     all_ok = False
-            except Exception:  # one failing provider is reported unavailable; logged
+            except Exception:  # One failing provider must not stop the other checks.
                 logger.debug("Provider %s health check failed", name, exc_info=True)
                 statuses[name] = STATUS_UNAVAILABLE
                 all_ok = False
-    except Exception:  # a broken provider registry reports unavailable; logged
+    except Exception:  # A health check reports a failure and never raises.
         logger.debug("Error iterating providers", exc_info=True)
         statuses["_error"] = STATUS_UNAVAILABLE
         all_ok = False
@@ -43,7 +41,7 @@ def check_providers(domain: Domain) -> tuple[dict[str, str], bool]:
 
 
 def check_brokers(domain: Domain) -> tuple[dict[str, str], bool]:
-    """Check broker connectivity via ``ping()``."""
+    """Return the ping status of each broker and whether all are ok."""
     statuses: dict[str, str] = {}
     all_ok = True
     try:
@@ -53,11 +51,11 @@ def check_brokers(domain: Domain) -> tuple[dict[str, str], bool]:
                 statuses[name] = STATUS_OK if connected else STATUS_UNAVAILABLE
                 if not connected:
                     all_ok = False
-            except Exception:  # one failing broker is reported unavailable; logged
+            except Exception:  # One failing broker must not stop the other checks.
                 logger.debug("Broker %s health check failed", name, exc_info=True)
                 statuses[name] = STATUS_UNAVAILABLE
                 all_ok = False
-    except Exception:  # a broken broker registry reports unavailable; logged
+    except Exception:  # A health check reports a failure and never raises.
         logger.debug("Error iterating brokers", exc_info=True)
         statuses["_error"] = STATUS_UNAVAILABLE
         all_ok = False
@@ -65,19 +63,22 @@ def check_brokers(domain: Domain) -> tuple[dict[str, str], bool]:
 
 
 def check_event_store(domain: Domain) -> tuple[str, bool]:
-    """Check event store reachability with the store's ``ping()``."""
+    """Return the ping status of the event store and whether it is ok."""
     try:
         store = domain.event_store
         if store._adapter is None or not store.ping():
             return STATUS_UNAVAILABLE, False
         return STATUS_OK, True
-    except Exception:  # a health check reports unavailable instead of raising; logged
+    except Exception:  # A health check reports a failure and never raises.
         logger.debug("Event store health check failed", exc_info=True)
         return STATUS_UNAVAILABLE, False
 
 
 def check_caches(domain: Domain) -> tuple[dict[str, str], bool]:
-    """Check cache connectivity."""
+    """Return the ping status of each cache and whether all are ok.
+
+    A cache without a ``ping`` method counts as ok.
+    """
     statuses: dict[str, str] = {}
     all_ok = True
     try:
@@ -90,11 +91,11 @@ def check_caches(domain: Domain) -> tuple[dict[str, str], bool]:
                         all_ok = False
                 else:
                     statuses[name] = STATUS_OK
-            except Exception:  # one failing cache is reported unavailable; logged
+            except Exception:  # One failing cache must not stop the other checks.
                 logger.debug("Cache %s health check failed", name, exc_info=True)
                 statuses[name] = STATUS_UNAVAILABLE
                 all_ok = False
-    except Exception:  # a broken cache registry reports unavailable; logged
+    except Exception:  # A health check reports a failure and never raises.
         logger.debug("Error iterating caches", exc_info=True)
         statuses["_error"] = STATUS_UNAVAILABLE
         all_ok = False

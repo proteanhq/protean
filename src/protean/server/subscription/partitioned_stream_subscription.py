@@ -1,38 +1,4 @@
-"""Partition-per-key sequential stream consumer (ADR-0028).
-
-``PartitionedStreamSubscription`` is the consumer side of ``sequential_by``. It
-reads from every live partition stream of a category and processes each key's
-events strictly in order, with a single active consumer per partition across
-engine instances. The single-active-consumer guarantee is enforced by an
-ownership *lease* plus a *fencing token*, not by a per-message lock (ADR-0028
-decision 5), so a slow handler can never let two different same-key events run
-concurrently or land out of order.
-
-The moving parts:
-
-- **Discovery** — each cycle the consumer reads the maintained partition index
-  (``{category}:__partitions__``) written by the publisher; it never scans the
-  keyspace (decision 7). New partitions are picked up with no restart.
-- **Ownership** — for each discovered partition the consumer tries to take a
-  lease (``acquire_partition_lease``). The lease carries a monotonically
-  increasing *generation*; the owner's consumer name and every read/ack encode
-  that generation, so a stalled-then-resumed owner whose lease expired is fenced
-  out of both reading the next message and acking.
-- **Per-partition workers** — each owned partition runs its own async task, so
-  different keys are processed in parallel while one key stays strictly serial.
-- **Crash reclaim** — on takeover the new owner reclaims the dead owner's
-  pending entries (``XAUTOCLAIM``) so nothing is lost or skipped.
-- **Halt on poison** — a partition that cannot process its head message halts
-  (no auto-DLQ, no advance past the poison), scoped to that one partition
-  (decision 6). Unwedging is an explicit operator action.
-- **Cold-partition retirement** — the owner reaps a partition that has drained
-  and gone idle, keeping the index bounded (decision 7).
-
-Process managers partition by correlation value across their subscribed
-categories: one instance leases a correlation value and is the sole processor of
-every category's partition for it (decision 2). That is modelled here as a
-partition "unit" spanning several physical streams under one lease.
-"""
+"""Stream consumer that processes each key's events in order, for ``sequential_by``."""
 
 import asyncio
 import logging
@@ -56,19 +22,20 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# Internal key suffixes for the ownership lease and its generation counter.
-# Both are reserved ``__name__`` sentinels a partition key can never equal
-# (rejected at record creation), so they never collide with a partition stream.
+# Key suffixes for the ownership lease and its generation counter. Both are
+# reserved ``__name__`` sentinels that record creation rejects as a partition
+# key, so they never collide with a partition stream.
 LEASE_SUFFIX = "__lease__"
 GENERATION_SUFFIX = "__generation__"
 
 
 class _OwnedPartition:
-    """Runtime state for one partition this instance currently owns.
+    """Runtime state of one partition that this instance owns.
 
-    A "partition" is a single stream for an event/command handler, or a set of
-    streams sharing one correlation value for a process manager. ``partition_id``
-    is the partition key (handlers) or the correlation value (process managers).
+    A partition is a single stream for an event or command handler, or a set of
+    streams that share one correlation value for a process manager.
+    ``partition_id`` is the partition key for a handler, or the correlation value
+    for a process manager.
     """
 
     __slots__ = (
@@ -92,12 +59,14 @@ class _OwnedPartition:
         fence_token: str,
     ) -> None:
         self.partition_id = partition_id
-        # (category, physical_stream) pairs — one for a handler, several for a PM.
+        # ``(category, physical_stream)`` pairs, one for a handler and several for
+        # a process manager.
         self.streams = streams
         self.lease_key = lease_key
         self.generation = generation
-        # The fence token doubles as the Redis consumer name so each generation
-        # owns its own pending-entries list; a new generation reclaims the old.
+        # The fence token is also the Redis consumer name, so each generation
+        # owns its own pending entries list. A new generation reclaims the old
+        # one's entries.
         self.fence_token = fence_token
         self.consumer_name = fence_token
         self.task: asyncio.Task[None] | None = None
@@ -106,11 +75,44 @@ class _OwnedPartition:
 
 
 class PartitionedStreamSubscription(StreamSubscription):
-    """A stream subscription that owns and serially drains per-key partitions.
+    """Stream subscription that owns per-key partitions and drains each in order.
 
-    Constructed by :class:`~protean.server.subscription.factory.SubscriptionFactory`
-    for any handler on a partitioned category (a category that some handler
-    declares ``sequential_by`` on). See the module docstring for the design.
+    :class:`~protean.server.subscription.factory.SubscriptionFactory` builds one
+    for any handler on a partitioned category. A partitioned category is one that
+    some handler declares ``sequential_by`` on. The subscription reads every live
+    partition stream of the category and processes each key's events in strict
+    order. A single consumer is active per partition, across engine instances.
+    An ownership lease and a fencing token enforce that guarantee, with no
+    per-message lock (ADR-0028, decision 5). A slow handler therefore can never
+    let two different events of one key run at the same time or land out of
+    order.
+
+    - Discovery: each cycle, the consumer reads the partition index
+      ``{category}:__partitions__``. The publisher maintains the index. The
+      consumer never scans the keyspace (decision 7). It picks up new
+      partitions with no restart.
+    - Ownership: the consumer tries to take a lease on each discovered partition
+      (``acquire_partition_lease``). The lease carries a generation that only
+      increases. The owner's consumer name and every read and ack encode that
+      generation. An owner that stalls, loses its lease and then resumes is
+      fenced out of reading the next message and out of acking.
+    - Per-partition workers: each owned partition runs its own async task.
+      Different keys are processed in parallel, and each key stays strictly
+      serial.
+    - Crash reclaim: on takeover, the new owner reclaims the dead owner's
+      pending entries with ``XAUTOCLAIM``, so no entry is lost or skipped.
+    - Halt on poison: a partition that cannot process its head message halts,
+      with no automatic DLQ and no advance past the poison message. The halt
+      covers that one partition (decision 6). Clearing the halt is an explicit
+      operator action.
+    - Cold-partition retirement: the owner reaps a partition that has drained
+      and gone idle, which keeps the index bounded (decision 7).
+
+    A process manager partitions by correlation value across its subscribed
+    categories. One instance leases a correlation value. That instance is the
+    only processor of every category's partition for the value (decision 2). The
+    subscription models that as a partition unit that spans several physical
+    streams under one lease.
     """
 
     # Partitions drain in per-partition worker tasks, outside the poll loop, so
@@ -141,36 +143,37 @@ class PartitionedStreamSubscription(StreamSubscription):
             enable_dlq=enable_dlq,
         )
 
-        # A handler owns one category; a ``sequential_by`` process manager owns
-        # several and leases by correlation value spanning them (ADR-0028 #2).
+        # A handler owns one category. A ``sequential_by`` process manager owns
+        # several and leases by a correlation value that spans them (ADR-0028,
+        # decision 2).
         self._categories = stream_categories or [stream_category]
         self._correlated = correlated
 
         server_config = engine.domain.config.get("server", {})
         part_config = server_config.get("partitioning", {})
-        # Lease TTL and heartbeat cadence. The heartbeat must fire several times
-        # per TTL so a live owner never lets its lease lapse; the default keeps a
-        # ~5x margin. Shorter TTL = faster failover but more reclaim churn.
+        # The heartbeat must fire several times per TTL, so a live owner never
+        # lets its lease lapse. The default keeps a margin of about 5 times. A
+        # shorter TTL gives faster failover and more reclaims.
         self.lease_ttl_ms: int = int(part_config.get("lease_ttl_ms", 15000))
         self.heartbeat_interval: float = float(
             part_config.get("heartbeat_interval_seconds", self.lease_ttl_ms / 5000)
         )
-        # How long a per-partition worker waits between empty reads.
+        # Seconds a partition worker waits between empty reads.
         self.poll_interval: float = float(
             part_config.get("poll_interval_seconds", 0.25)
         )
-        # A partition drained and idle for this long is retired (index pruned).
+        # A partition drained and idle for this many milliseconds is retired and
+        # pruned from the index.
         self.reap_idle_ms: int = int(part_config.get("reap_idle_ms", 3_600_000))
 
-        # Unique per engine instance — this is the lease owner identity.
+        # The lease owner identity, unique per engine instance.
         self.owner_id = self.subscription_id
 
-        # partition_id -> owned-partition state for partitions we currently hold.
         self._owned: dict[str, _OwnedPartition] = {}
 
-        # When False, ``_acquire_new`` records ownership without spawning a
+        # When False, ``_acquire_new`` records ownership without starting a
         # worker task, so tests can drive draining deterministically. Production
-        # leaves it True so each owned partition runs its own loop.
+        # leaves it True, so each owned partition runs its own loop.
         self._auto_workers = True
 
     @classmethod
@@ -185,9 +188,8 @@ class PartitionedStreamSubscription(StreamSubscription):
     ) -> "PartitionedStreamSubscription":
         """Build a partitioned subscription from a resolved config.
 
-        A dedicated constructor (rather than overriding ``from_config``) because
-        it needs the partition-specific ``stream_categories`` and ``correlated``
-        inputs the base signature does not carry.
+        It is a separate constructor because the ``from_config`` signature does
+        not carry the ``stream_categories`` and ``correlated`` inputs.
         """
         return cls(
             engine=engine,
@@ -202,19 +204,15 @@ class PartitionedStreamSubscription(StreamSubscription):
             enable_dlq=config.enable_dlq,
         )
 
-    # ------------------------------------------------------------------
-    # Lifecycle
-    # ------------------------------------------------------------------
-
     @override
     async def initialize(self) -> None:
-        """Bind the broker; partition groups are created lazily per partition.
+        """Bind the default broker and create no consumer group yet.
 
-        Unlike the base subscription this does not create a consumer group on the
-        base category stream — a partitioned category's events are published to
-        ``{category}:{key}`` streams, so the base stream stays empty and a group
-        there would be misleading. Each partition's group is ensured on demand
-        when the owner first reads or reclaims it.
+        This method creates no consumer group on the base category stream. A
+        partitioned category's events go to ``{category}:{key}`` streams, so the
+        base stream stays empty. A group on the base stream would suggest that
+        events arrive there. On its first read or reclaim of a partition, the
+        owner creates the partition's group if it is missing.
         """
         self.broker = self.engine.domain.brokers.get("default")
         if not self.broker:
@@ -233,17 +231,18 @@ class PartitionedStreamSubscription(StreamSubscription):
 
     @override
     async def poll(self) -> None:
-        """Discovery + heartbeat loop.
+        """Run the discovery and heartbeat loop until shutdown.
 
-        Each cycle renews the leases we hold, discovers partitions from the
-        index, and takes leases on any we do not yet own (spawning a worker per
-        newly-owned partition). Per-partition draining happens in those worker
-        tasks, so different keys drain in parallel. Runs until shutdown.
+        Each cycle renews the held leases, discovers partitions from the index,
+        and takes leases on the partitions not yet owned. Each newly owned
+        partition gets a worker task, and the workers drain different keys in
+        parallel.
 
-        This loop keeps renewing leases while the engine is draining (it stops
-        only on shutdown), so owned partitions are not abandoned to lapse mid-
-        drain; ``_acquire_new`` stops taking on new partitions while draining and
-        ``_run_partition`` stops processing, so the worker holds its leases idle
+        The loop keeps renewing leases while the engine drains, so owned
+        partitions do not lapse in the middle of the drain. It stops only on
+        shutdown.
+        While draining, ``_acquire_new`` takes no new partitions and
+        ``_run_partition`` stops processing. The worker holds its leases idle
         until the SIGTERM shutdown releases them.
         """
         consecutive_errors = 0
@@ -281,23 +280,19 @@ class PartitionedStreamSubscription(StreamSubscription):
         self._owned.clear()
         await super().cleanup()
 
-    # ------------------------------------------------------------------
-    # Discovery, ownership, heartbeat
-    # ------------------------------------------------------------------
-
     async def _discovery_pass(self) -> None:
-        """Run one discovery + heartbeat iteration (renew, discover, acquire)."""
         await self._renew_owned()
         units = await asyncio.to_thread(self._discover_units)
         await self._acquire_new(units)
 
     def _discover_units(self) -> dict[str, list[tuple[str, str]]]:
-        """Return ``partition_id -> [(category, physical_stream), ...]`` from the index.
+        """Return the index's partition units, keyed by ``partition_id``.
 
-        For a handler this is one entry per key on its single category. For a
-        process manager it unions the index across every subscribed category and
-        groups by correlation value, so one unit spans that value's streams
-        across categories (ADR-0028 decision 2).
+        Each unit is a list of ``(category, physical_stream)`` pairs. A handler
+        gets one entry per key on its single category. For a process manager,
+        the method unions the index across every subscribed category and groups
+        by correlation value. One unit then spans that value's streams across
+        categories (ADR-0028, decision 2).
         """
         assert self.broker is not None, "Broker not initialized"
         units: dict[str, list[tuple[str, str]]] = {}
@@ -315,7 +310,6 @@ class PartitionedStreamSubscription(StreamSubscription):
         return units
 
     async def _renew_owned(self) -> None:
-        """Renew every held lease; drop ownership of any we have lost."""
         assert self.broker is not None, "Broker not initialized"
         for partition_id, owned in list(self._owned.items()):
             renewed = await asyncio.to_thread(
@@ -335,20 +329,19 @@ class PartitionedStreamSubscription(StreamSubscription):
                 await self._drop_owned(partition_id)
 
     async def _acquire_new(self, units: dict[str, list[tuple[str, str]]]) -> None:
-        """Take leases on discovered partitions we do not yet own."""
+        """Take leases on the discovered partitions this instance does not own yet."""
         assert self.broker is not None, "Broker not initialized"
-        # While draining (or shutting down) do not take on new partitions: the
-        # worker is quiescing, so acquiring a lease it will not process only
-        # blocks a healthy peer. Owned partitions keep being renewed above.
+        # While draining or shutting down, the worker takes no new partitions. It
+        # is quiescing, so a lease it will not process only blocks a healthy
+        # peer. Owned partitions still get their renewals.
         if self._quiescing():
             return
         for partition_id, streams in units.items():
             if partition_id in self._owned:
-                # Already owned. A partition unit can grow — a process manager's
-                # correlation value gains a new category stream when a later
-                # event type for it is first published — so fold any newly
-                # discovered streams into the owned unit rather than skipping it,
-                # or the owner would never read the late-arriving stream.
+                # A partition unit can grow. A process manager's correlation
+                # value gains a new category stream when a later event type for
+                # it is first published. The newly discovered streams join the
+                # owned unit, or the owner would never read the late stream.
                 self._merge_streams(self._owned[partition_id], streams)
                 continue
             lease_key = self._lease_key(partition_id)
@@ -361,7 +354,7 @@ class PartitionedStreamSubscription(StreamSubscription):
                 self.lease_ttl_ms,
             )
             if generation is None:
-                continue  # owned by another instance
+                continue  # Another instance owns the partition.
             fence_token = f"{self.owner_id}:{generation}"
             owned = _OwnedPartition(
                 partition_id,
@@ -373,8 +366,8 @@ class PartitionedStreamSubscription(StreamSubscription):
             if self._quiescing():
                 # The acquisition above awaits, so a drain can start while it is
                 # in flight. Registering the partition now would start a worker
-                # that processes nothing and hold the lease away from a healthy
-                # peer for the whole drain window, so hand it straight back.
+                # that processes nothing. It would also keep the lease from a
+                # healthy peer for the whole drain window.
                 await self._release_lease(owned)
                 return
             self._owned[partition_id] = owned
@@ -387,35 +380,35 @@ class PartitionedStreamSubscription(StreamSubscription):
                 },
             )
             if self._auto_workers:
-                # Runs on the loop driving ``poll`` (the engine loop in
-                # production, the test loop under pytest).
+                # The task runs on the loop that drives ``poll``: the engine loop
+                # in production, and the test loop under pytest.
                 owned.task = asyncio.create_task(self._run_partition(owned))
 
     def _lease_key(self, partition_id: str) -> str:
-        """Lease key for a partition, namespaced by consumer group.
+        """Return the lease key of a partition, namespaced by consumer group.
 
-        Namespacing by the consumer group (the handler FQN) rather than the raw
-        stream lets two different handlers on the same partitioned category each
-        own the partition independently. Neither the group (a dotted FQN) nor the
-        partition id (colons rejected at record creation) contains a colon, so
-        this composes unambiguously.
+        The key uses the consumer group, which is the handler FQN, in place of
+        the raw stream. Two different handlers on the same partitioned category
+        can then each own the partition independently. The group is a dotted FQN.
+        Record creation rejects a colon in a partition id. Neither contains a
+        colon, so the key composes unambiguously.
         """
         return f"{self.consumer_group}:{partition_id}:{LEASE_SUFFIX}"
 
     def _generation_key(self, partition_id: str) -> str:
-        """Durable generation counter key for a partition (see :meth:`_lease_key`)."""
+        """Return the durable generation counter key of a partition."""
         return f"{self.consumer_group}:{partition_id}:{GENERATION_SUFFIX}"
 
     @staticmethod
     def _merge_streams(
         owned: _OwnedPartition, discovered: list[tuple[str, str]]
     ) -> None:
-        """Add newly-discovered streams to an already-owned unit, preserving order.
+        """Add newly discovered streams to an owned unit, keeping their order.
 
         A process manager unit keyed by a correlation value spans one stream per
-        subscribed category, but those streams appear as each event type is first
-        published for that value — so the unit must absorb late arrivals rather
-        than freeze the stream list it was created with.
+        subscribed category. Each stream appears when an event type is first
+        published for that value, so the unit must take in late streams. A
+        stream list frozen at creation would miss them.
         """
         existing = {stream for _category, stream in owned.streams}
         for category, stream in discovered:
@@ -424,7 +417,6 @@ class PartitionedStreamSubscription(StreamSubscription):
                 existing.add(stream)
 
     async def _drop_owned(self, partition_id: str) -> None:
-        """Give up local ownership of a partition (cancel its worker)."""
         owned = self._owned.pop(partition_id, None)
         if owned is None:
             return
@@ -432,7 +424,7 @@ class PartitionedStreamSubscription(StreamSubscription):
             owned.task.cancel()
 
     async def _release_lease(self, owned: _OwnedPartition) -> None:
-        """Best-effort release of a held lease (graceful handoff)."""
+        """Release a held lease at best effort, as a graceful handoff."""
         assert self.broker is not None, "Broker not initialized"
         try:
             await asyncio.to_thread(
@@ -446,16 +438,13 @@ class PartitionedStreamSubscription(StreamSubscription):
                 extra={"partition": owned.partition_id, "error": repr(exc)},
             )
 
-    # ------------------------------------------------------------------
-    # Per-partition draining
-    # ------------------------------------------------------------------
-
     async def _run_partition(self, owned: _OwnedPartition) -> None:
-        """Own one partition: reclaim, then drain it strictly in order until idle.
+        """Reclaim one owned partition, then drain it in strict order until idle.
 
-        Exits when the partition is retired (drained + idle), the lease is lost
-        (fenced out), the partition halts on poison, or the engine shuts down.
-        The discovery/heartbeat loop keeps the lease alive while this runs.
+        Exits when the partition is retired after it drains and goes idle, the
+        lease is lost because the owner was fenced out, the partition halts on
+        poison, or the engine shuts down. The discovery and heartbeat loop keeps
+        the lease alive while this runs.
         """
         idle_since: float | None = None
         try:
@@ -491,10 +480,11 @@ class PartitionedStreamSubscription(StreamSubscription):
             )
             await self._drop_owned(owned.partition_id)
         except Exception:
-            # A transient broker error (connection blip, reclaim failure) must
-            # not silently wedge the partition: give up local ownership so the
-            # lease lapses and this instance (or another) re-acquires it and
-            # retries, rather than renewing a lease for a dead worker forever.
+            # A transient broker error, such as a dropped connection or a failed
+            # reclaim, must not leave the partition stuck unnoticed. Giving up
+            # local ownership lets the lease lapse, so this instance or another
+            # acquires it again and retries. Otherwise the heartbeat would renew
+            # the lease of a dead worker forever.
             logger.exception(
                 "partition.worker_error",
                 extra={
@@ -505,18 +495,19 @@ class PartitionedStreamSubscription(StreamSubscription):
             await self._drop_owned(owned.partition_id)
 
     async def _reclaim(self, owned: _OwnedPartition) -> None:
-        """Reclaim a dead owner's pending entries into this generation (XAUTOCLAIM).
+        """Reclaim a dead owner's pending entries into this generation with XAUTOCLAIM.
 
-        Reassigns any pending entries left by a previous owner to this owner's
-        consumer name so they are re-read and re-processed in order, not lost.
-        The entries themselves are picked up by the pending-first read in
-        :meth:`_drain_once`; here we only need to move ownership of them.
+        The method moves every pending entry of a previous owner to this owner's
+        consumer name. The entries are then read and processed again in order,
+        and none is lost. :meth:`_drain_once` reads these entries in its
+        pending-first read. This method only moves their ownership.
 
-        Reclaim is a correctness precondition, not best-effort: if it fails, the
-        new owner must not go on to drain new messages ahead of the un-reclaimed
-        old pending entries (that would reorder the key). So a broker error is
-        left to propagate to :meth:`_run_partition`, which drops ownership and
-        lets the lease re-cycle so reclaim is retried cleanly.
+        Correct order depends on reclaim, so reclaim is not best effort. After a
+        failed reclaim, the new owner must not drain new messages ahead of the
+        old pending entries, because that would reorder the key. A broker error
+        therefore propagates to :meth:`_run_partition`. That method drops
+        ownership and lets the lease cycle, so reclaim runs again from a clean
+        start.
         """
         assert self.broker is not None, "Broker not initialized"
         for _category, stream in owned.streams:
@@ -532,29 +523,31 @@ class PartitionedStreamSubscription(StreamSubscription):
                 )
 
     def _backfill_stream(self, primary: str) -> str:
-        """The backfill-lane stream name for a primary partition stream."""
         return f"{primary}:{self._backfill_suffix}"
 
     async def _drain_once(self, owned: _OwnedPartition) -> int:
-        """Process at most one message per stream in the unit, strictly in order.
+        """Process at most one message per stream in the unit, in strict order.
 
-        Reads this consumer's pending entries first (retries and reclaimed
-        entries) before any new message, so the head is never skipped. When
-        priority lanes are enabled a key also has a backfill lane, drained only
-        when its primary lane is empty (production before backfill, as elsewhere),
-        so backfill-routed partitioned events are consumed, not stranded. On a
-        processing failure it stops advancing that stream — the failed message
-        stays pending as the head — and either schedules a retry or halts the
-        partition once retries are exhausted (ADR-0028 decision 6). Returns the
-        number of messages successfully processed this pass.
+        The method reads this consumer's pending entries before any new message,
+        so the head is never skipped. Pending entries are retries and reclaimed
+        entries. With priority lanes on, a key also has a backfill lane, drained
+        only when its primary lane is empty. Production comes before backfill, as
+        in ``StreamSubscription``. Partitioned events routed to backfill are
+        therefore consumed, and none is left unread.
+        On a processing failure, the method stops advancing that stream, and the
+        failed message stays pending as the head. It then schedules a retry, or
+        halts the partition once retries are exhausted (ADR-0028, decision 6).
+
+        Returns:
+            The number of messages processed successfully in this pass.
         """
         assert self.broker is not None, "Broker not initialized"
         processed = 0
         for category, stream in owned.streams:
-            # Each stream's read and handler awaits, so a drain can begin part
-            # way through a pass. Stop before reading the next stream instead of
-            # only between passes: the message just handled was in flight, the
-            # next one would be new intake.
+            # The read and the handler of each stream await, so a drain can begin
+            # in the middle of a pass. The check runs before each stream's read,
+            # and not only between passes. The message just handled was in
+            # flight, and the next read would take in a new message.
             if owned.halted or self._quiescing():
                 break
             head = await self._read_head(owned, stream)
@@ -569,27 +562,27 @@ class PartitionedStreamSubscription(StreamSubscription):
             if succeeded:
                 processed += 1
             else:
-                # Do NOT advance past a failed head — that would reorder the key.
+                # Advancing past a failed head would reorder the key.
                 await self._on_failure(owned, physical_stream, identifier)
         return processed
 
     async def _read_head(
         self, owned: _OwnedPartition, stream: str
     ) -> tuple[str, str, dict[str, Any]] | None:
-        """Fenced-read the head of *stream* (pending before new), or ``None``.
+        """Read the head of ``stream`` with a fenced read, or return ``None``.
 
-        Two reads are inherent — XREADGROUP cannot ask for "0 then >" in one call.
-        Returns ``(stream, identifier, payload)`` so the caller acks and tracks
-        retries against the exact physical stream (primary or backfill lane).
+        Pending entries come before new ones. The method needs two reads, because
+        XREADGROUP cannot ask for "0 then >" in one call. Returns ``(stream,
+        identifier, payload)``, so the caller acks and tracks retries against the
+        exact physical stream, primary or backfill lane.
         """
         assert self.broker is not None, "Broker not initialized"
-        for new_messages in (False, True):  # pending first, then new
+        for new_messages in (False, True):
             if new_messages and self._quiescing():
-                # The pending read above awaits, so a drain can land between the
+                # The pending read above awaits, so a drain can start between the
                 # two reads. A pending entry is work already handed to this
-                # consumer, so it still finishes; a `>` read is fresh intake, so
-                # stop here rather than pulling in a new message after the
-                # trigger.
+                # consumer, so it still finishes. A `>` read would take in a new
+                # message after the drain began, so the method stops here.
                 return None
             messages = await asyncio.to_thread(
                 self.broker._read_partition_fenced,
@@ -614,11 +607,12 @@ class PartitionedStreamSubscription(StreamSubscription):
         identifier: str,
         payload: dict[str, Any],
     ) -> bool:
-        """Deserialize, handle, and fenced-ack a single partition message.
+        """Deserialize, handle and fence-ack a single partition message.
 
-        A deserialization failure is treated as a processing failure (the caller
-        retries then halts) rather than routed to a DLQ: auto-DLQ would advance
-        the partition past the poison head and reorder the key.
+        A deserialization failure counts as a processing failure. The caller
+        retries it and then halts the partition. Sending the message to the DLQ
+        would move the partition past the poison message at its head and reorder
+        the key.
         """
         assert self.broker is not None, "Broker not initialized"
         try:
@@ -652,8 +646,9 @@ class PartitionedStreamSubscription(StreamSubscription):
         if not is_successful:
             return False
 
-        # Fenced ack: raises LeaseLostError (propagated to stop the worker) if we
-        # no longer hold the lease, so a fenced stale owner cannot ack.
+        # The fenced ack raises LeaseLostError when this owner no longer holds the
+        # lease, and the error stops the worker. A stale owner that was fenced
+        # out therefore cannot ack.
         acked = await asyncio.to_thread(
             self.broker._ack_partition_fenced,
             stream,
@@ -665,10 +660,10 @@ class PartitionedStreamSubscription(StreamSubscription):
         if acked:
             owned.retry_counts.pop(f"{stream}:{identifier}", None)
         else:
-            # We held the lease (no LeaseLostError) yet XACK removed nothing —
-            # the entry left this consumer's pending list unexpectedly. The
-            # handler already ran, so we still count it processed, but surface
-            # the anomaly rather than hiding it.
+            # The owner held the lease, since no LeaseLostError was raised, yet
+            # XACK removed nothing. The entry left this consumer's pending list
+            # unexpectedly. The handler already ran, so the message still counts
+            # as processed.
             logger.warning(
                 "partition.ack_noop",
                 extra={"partition": owned.partition_id, "message_id": identifier},
@@ -678,15 +673,16 @@ class PartitionedStreamSubscription(StreamSubscription):
     async def _on_failure(
         self, owned: _OwnedPartition, stream: str, identifier: str
     ) -> None:
-        """Retry a failed head message, or halt the partition once exhausted.
+        """Retry a failed head message, or halt the partition once retries run out.
 
-        The message stays pending (Redis keeps unacked entries), so a retry
-        re-reads the same head. After ``max_retries`` the partition halts: it
-        stops advancing and leaves the poison as the pending head for an operator
-        to resolve. The halt is scoped to this partition; others keep flowing.
+        Redis keeps an unacked entry pending. A retry therefore reads the same
+        head again. After ``max_retries``, the partition stops advancing and
+        leaves the poison message as the pending head for an operator to resolve.
+        The halt covers only this partition.
         """
-        # Key the retry count by the physical stream too: a primary and a backfill
-        # lane can hand out the same Redis id, and they must not share a counter.
+        # The retry key includes the stream name. The primary stream and its
+        # backfill stream can hand out the same Redis entry id, and the two entries
+        # must not share a counter.
         retry_key = f"{stream}:{identifier}"
         count = owned.retry_counts.get(retry_key, 0) + 1
         owned.retry_counts[retry_key] = count
@@ -718,15 +714,16 @@ class PartitionedStreamSubscription(StreamSubscription):
     async def _retire(self, owned: _OwnedPartition) -> bool:
         """Reap a drained, idle partition and release its lease.
 
-        Only the owner retires a partition, and only once it has fully drained
-        it, so no in-flight work is dropped. The broker's reap is itself guarded
-        (no pending in any group, stream idle for ``reap_idle_ms``), so a partition
-        that quietly received new work is not reaped out from under it. Returns
-        ``True`` when every stream in the unit was reaped and the lease released.
+        Only the owner retires a partition, and only after a full drain, so no
+        in-flight work is dropped. The broker reaps a stream only when no group
+        has a pending entry and the stream has been idle for ``reap_idle_ms``. A
+        partition that received new work in the meantime is therefore not
+        reaped. Returns ``True`` when every stream in the unit was reaped and the
+        lease released.
         """
         assert self.broker is not None, "Broker not initialized"
-        # When lanes are on, reap covers the backfill lane too, so a key with
-        # unconsumed backfill work is never dropped from the index.
+        # With lanes on, the reap checks the backfill lane too, so the index keeps
+        # every key with unconsumed backfill work.
         backfill_suffix = self._backfill_suffix if self._lanes_enabled else None
         all_reaped = True
         for category, _stream in owned.streams:

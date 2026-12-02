@@ -1,24 +1,4 @@
-"""Configuration resolution for subscription settings.
-
-This module provides the ConfigResolver class which resolves subscription configuration
-from multiple sources with a defined priority hierarchy.
-
-Configuration Priority (highest to lowest):
-    1. Handler Meta subscription_config dict
-    2. Handler Meta subscription_profile
-    3. Handler Meta subscription_type
-    4. Server-level handler-specific config (server.subscriptions.HandlerName)
-    5. Server-level defaults (server.default_subscription_type, server.default_subscription_profile)
-    6. Profile defaults
-    7. Hardcoded defaults
-
-Example:
-    >>> from protean.server.subscription.config_resolver import ConfigResolver
-    >>> resolver = ConfigResolver(domain)
-    >>> config = resolver.resolve(handler_cls)
-    >>> config.subscription_type
-    <SubscriptionType.STREAM: 'stream'>
-"""
+"""Resolve a handler's subscription settings from Meta, server config and profiles."""
 
 import logging
 import os
@@ -42,28 +22,13 @@ logger = logging.getLogger(__name__)
 
 
 class ConfigResolver:
-    """Resolves subscription configuration from multiple sources.
+    """Merge subscription settings from every configuration level by priority.
 
-    This class implements configuration resolution with a priority hierarchy,
-    allowing configuration to be specified at multiple levels while maintaining
-    clear precedence rules.
-
-    Attributes:
-        domain: The domain instance containing server configuration.
-
-    Example:
-        >>> resolver = ConfigResolver(domain)
-        >>> config = resolver.resolve(OrderEventHandler)
-        >>> print(config.messages_per_tick)
-        100
+    Args:
+        domain: The domain whose configuration holds the server settings.
     """
 
     def __init__(self, domain: "Domain") -> None:
-        """Initialize the ConfigResolver.
-
-        Args:
-            domain: The domain instance containing server configuration.
-        """
         self._domain = domain
         self._registry_cache: dict[str, dict[str, Any]] | None = None
 
@@ -88,15 +53,7 @@ class ConfigResolver:
         return self._registry_cache
 
     def _profile_defaults(self, profile: str | SubscriptionProfile) -> dict[str, Any]:
-        """Look up a profile's defaults dict from the merged registry.
-
-        Resolves built-in and custom profile names alike (case-insensitively).
-
-        Args:
-            profile: Profile name (string) or built-in `SubscriptionProfile` enum.
-
-        Returns:
-            The profile's defaults dict from the registry.
+        """Return a built-in or custom profile's defaults, ignoring case in the name.
 
         Raises:
             ConfigurationError: If the name is neither a built-in nor a defined
@@ -123,16 +80,23 @@ class ConfigResolver:
     ) -> SubscriptionConfig:
         """Resolve the final subscription configuration for a handler.
 
-        This method implements the configuration priority hierarchy by merging
-        configurations from multiple sources. Profile expansion inherits the
-        priority of the level where the profile was specified.
+        A setting at a higher level overrides the same setting at a lower level.
+        From highest to lowest priority:
+
+        1. Handler Meta ``subscription_config`` dict
+        2. Handler Meta ``subscription_profile``
+        3. Handler Meta ``subscription_type``
+        4. Server-level handler-specific config (``server.subscriptions.HandlerName``)
+        5. Server-level defaults (``server.default_subscription_type``,
+           ``server.default_subscription_profile``)
+        6. Profile defaults
+        7. Hardcoded defaults
+
+        A profile takes the priority of the level that names it.
 
         Args:
             handler_cls: The handler class to resolve configuration for.
             stream_category: Optional stream category override.
-
-        Returns:
-            A fully resolved SubscriptionConfig instance.
 
         Example:
             >>> config = resolver.resolve(OrderEventHandler)
@@ -150,12 +114,10 @@ class ConfigResolver:
         # profile.
         _ = self.profile_registry
 
-        # Get configs from each level and extract profiles
         server_defaults = self._get_server_defaults()
         handler_server_config = self._get_handler_server_config(handler_name)
         handler_meta_config = self._get_handler_meta_config(handler_cls)
 
-        # Extract profiles from each level (pop to remove from config dicts)
         server_default_profile = (
             server_defaults.pop("profile", None) if server_defaults else None
         )
@@ -168,12 +130,12 @@ class ConfigResolver:
             handler_meta_config.pop("profile", None) if handler_meta_config else None
         )
 
-        # Start with hardcoded defaults (Priority 7)
+        # Priority 7: hardcoded defaults.
         resolved: dict[str, Any] = dict(DEFAULT_CONFIG)
         logger.debug("Starting with hardcoded defaults: %s", resolved)
 
-        # Priority 6: Apply server default profile (lowest profile priority)
-        # Only if no higher-priority profile is specified
+        # Priority 6: the server default profile, only when no higher level names a
+        # profile.
         if (
             server_default_profile
             and not handler_server_profile
@@ -192,8 +154,8 @@ class ConfigResolver:
             resolved = self._merge_configs(resolved, server_defaults)
             logger.debug("After applying server defaults: %s", resolved)
 
-        # Priority 4: Apply server-level handler-specific config
-        # If handler server config has a profile, expand it first (unless handler Meta has profile)
+        # Priority 4: server-level handler-specific config. Its profile applies first,
+        # unless the handler Meta names a profile.
         if handler_server_profile and not handler_meta_profile:
             profile_defaults = self._profile_defaults(handler_server_profile)
             resolved = self._merge_configs(resolved, profile_defaults)
@@ -222,20 +184,16 @@ class ConfigResolver:
             resolved = self._merge_configs(resolved, handler_meta_config)
             logger.debug("After applying handler Meta config: %s", resolved)
 
-        # Resolve subscription_type to enum
         subscription_type = self._resolve_subscription_type(
             resolved.get("subscription_type", DEFAULT_CONFIG["subscription_type"])
         )
         resolved["subscription_type"] = subscription_type
 
-        # Sanitize config for subscription type compatibility
         self._sanitize_for_subscription_type(resolved)
 
-        # Log warning if using EVENT_STORE in production
         if subscription_type == SubscriptionType.EVENT_STORE:
             self._log_event_store_warning(handler_name)
 
-        # Create the final SubscriptionConfig
         config = self._create_subscription_config(resolved)
 
         logger.debug(
@@ -245,30 +203,22 @@ class ConfigResolver:
         return config
 
     def _get_server_defaults(self) -> dict[str, Any]:
-        """Extract server-level default configuration.
-
-        Returns:
-            Dictionary of server-level defaults.
-        """
+        """Collect the subscription defaults from the server configuration."""
         config: dict[str, Any] = {}
         server = self.server_config
 
-        # Extract default subscription type
         default_type = server.get("default_subscription_type")
         if default_type is not None:
             config["subscription_type"] = default_type
 
-        # Extract default subscription profile
         default_profile = server.get("default_subscription_profile")
         if default_profile is not None:
             config["profile"] = default_profile
 
-        # Extract common server settings
         for key in ["messages_per_tick", "tick_interval"]:
             if key in server:
                 config[key] = server[key]
 
-        # Extract stream subscription settings
         stream_config = server.get("stream_subscription", {})
         for key in [
             "blocking_timeout_ms",
@@ -281,7 +231,6 @@ class ConfigResolver:
             if key in stream_config:
                 config[key] = stream_config[key]
 
-        # Extract event store subscription settings
         event_store_config = server.get("event_store_subscription", {})
         for key in ["position_update_interval"]:
             if key in event_store_config:
@@ -290,56 +239,35 @@ class ConfigResolver:
         return config
 
     def _get_handler_server_config(self, handler_name: str) -> dict[str, Any]:
-        """Get server-level configuration specific to a handler.
-
-        Args:
-            handler_name: The name of the handler class.
-
-        Returns:
-            Dictionary of handler-specific server configuration.
-        """
         subscriptions = self.server_config.get("subscriptions", {})
         return dict(subscriptions.get(handler_name, {}))
 
     def _get_handler_meta_config(
         self, handler_cls: 'type["HandlerMixin"] | "CommandDispatcherProtocol"'
     ) -> dict[str, Any]:
-        """Extract subscription configuration from handler's Meta options.
-
-        Args:
-            handler_cls: The handler class to extract configuration from.
-
-        Returns:
-            Dictionary of handler Meta configuration.
-        """
+        """Collect the subscription settings from the handler's ``meta_`` options."""
         config: dict[str, Any] = {}
 
-        # Get meta_ attribute if it exists
         meta = getattr(handler_cls, "meta_", None)
         if meta is None:
             return config
 
-        # Extract subscription_type
         subscription_type = getattr(meta, "subscription_type", None)
         if subscription_type is not None:
             config["subscription_type"] = subscription_type
 
-        # Extract subscription_profile
         subscription_profile = getattr(meta, "subscription_profile", None)
         if subscription_profile is not None:
             config["profile"] = subscription_profile
 
-        # Extract subscription_config dict and merge it
         subscription_config = getattr(meta, "subscription_config", None)
         if subscription_config:
             config.update(subscription_config)
 
-        # Extract stream_category if present
         stream_category = getattr(meta, "stream_category", None)
         if stream_category is not None:
             config["stream_category"] = stream_category
 
-        # Extract source_stream / origin_stream if present
         source_stream = getattr(meta, "source_stream", None)
         if source_stream is not None:
             config["origin_stream"] = source_stream
@@ -349,18 +277,6 @@ class ConfigResolver:
     def _merge_configs(
         self, base: dict[str, Any], override: dict[str, Any]
     ) -> dict[str, Any]:
-        """Merge two configuration dictionaries.
-
-        Values from override take precedence over base. Only non-None values
-        from override are applied.
-
-        Args:
-            base: The base configuration dictionary.
-            override: The override configuration dictionary.
-
-        Returns:
-            A new merged configuration dictionary.
-        """
         result = dict(base)
         result.update(
             {key: value for key, value in override.items() if value is not None}
@@ -370,14 +286,7 @@ class ConfigResolver:
     def _resolve_subscription_type(
         self, sub_type: str | SubscriptionType
     ) -> SubscriptionType:
-        """Resolve a subscription type from string or enum.
-
-        Args:
-            sub_type: Subscription type as string or SubscriptionType enum.
-
-        Returns:
-            The resolved SubscriptionType enum value.
-        """
+        """Return the subscription type for a value, or EVENT_STORE if it is unknown."""
         if isinstance(sub_type, SubscriptionType):
             return sub_type
 
@@ -394,14 +303,7 @@ class ConfigResolver:
         return SubscriptionType.EVENT_STORE
 
     def _sanitize_for_subscription_type(self, resolved: dict[str, Any]) -> None:
-        """Sanitize configuration for subscription type compatibility.
-
-        Adjusts configuration values that are incompatible with the resolved
-        subscription type. Modifies the dictionary in place.
-
-        Args:
-            resolved: The configuration dictionary to sanitize.
-        """
+        """Change in place the settings the resolved subscription type cannot use."""
         subscription_type = resolved.get("subscription_type")
 
         # EVENT_STORE does not support DLQ
@@ -412,11 +314,6 @@ class ConfigResolver:
             logger.debug("Disabled enable_dlq for EVENT_STORE subscription type")
 
     def _log_event_store_warning(self, handler_name: str) -> None:
-        """Log a warning when using EVENT_STORE subscription type in production.
-
-        Args:
-            handler_name: Name of the handler for logging context.
-        """
         if self._is_production_environment():
             logger.warning(
                 "Handler '%s' is using EventStoreSubscription in production. "
@@ -428,17 +325,6 @@ class ConfigResolver:
 
     @staticmethod
     def _is_production_environment() -> bool:
-        """Detect if running in a production environment.
-
-        Checks common environment variables used to indicate production:
-        - PROTEAN_ENV
-        - PYTHON_ENV
-        - ENV
-        - ENVIRONMENT
-
-        Returns:
-            True if any environment variable indicates production.
-        """
         env_vars = ["PROTEAN_ENV", "PYTHON_ENV", "ENV", "ENVIRONMENT"]
         production_values = {"production", "prod", "prd"}
 
@@ -452,15 +338,8 @@ class ConfigResolver:
     def _create_subscription_config(
         self, resolved: dict[str, Any]
     ) -> SubscriptionConfig:
-        """Create a SubscriptionConfig from resolved configuration.
-
-        Args:
-            resolved: The fully resolved configuration dictionary.
-
-        Returns:
-            A SubscriptionConfig instance.
-        """
-        # Filter to only known SubscriptionConfig fields
+        # Drop keys that SubscriptionConfig does not accept, such as
+        # ``stream_category``.
         known_fields = {
             "subscription_type",
             "messages_per_tick",

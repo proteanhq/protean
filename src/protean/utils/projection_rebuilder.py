@@ -1,28 +1,4 @@
-"""Projection rebuilding utilities.
-
-Provides the orchestration logic for rebuilding projections by replaying
-events from the event store through their associated projectors.
-
-The rebuild process:
-
-1. Discovers all projectors targeting a given projection class.
-2. Truncates existing projection data (database rows or cache entries).
-   For a database-backed projection, the same unit of work also deletes the
-   delivery markers of its idempotent projectors, so the replay is not
-   skipped as a redelivery and writes fresh markers. On a relational or
-   in-memory provider a failed marker delete rolls back the row delete;
-   Elasticsearch has no transactions, so it gives no such rollback.
-3. Reads events from each projector's stream categories, merges them by
-   ``global_position`` for correct cross-aggregate ordering, and dispatches
-   each event through the projector's ``_handle()`` method.
-
-Upcasters are applied automatically during replay via ``to_domain_object()``.
-Events whose type cannot be resolved (deprecated events without an upcaster
-chain) are caught, logged, and skipped.
-
-The rebuild is **idempotent** -- running it again truncates and replays from
-scratch with no checkpointing or partial state.
-"""
+"""Rebuild projections by replaying stored events through their projectors."""
 
 import logging
 from collections.abc import Iterable
@@ -81,24 +57,31 @@ def rebuild_projection(
     """Rebuild a projection by replaying events through its projectors.
 
     Truncates existing projection data, then replays all events from the
-    event store through each projector that targets this projection.
+    event store through each projector that targets this projection. Each
+    projector receives the events of its stream categories in ``global_position``
+    order, which keeps events from different aggregates in the order the store
+    wrote them. Upcasters apply during the replay. A second run truncates and
+    replays from scratch again, with no checkpoint or partial state.
 
-    An event that cannot be resolved or whose handler raises is logged and
-    counted in ``events_skipped``; the rebuild continues. An error while
-    reading events from the store is raised, after the projection has been
-    truncated. A projection with no
-    projectors is not truncated, and the result carries an error.
+    The rebuild logs and skips an event that cannot be resolved or whose handler
+    raises. It counts the event in ``events_skipped`` and continues. An
+    unresolvable event is, for example, a deprecated event with no upcaster
+    chain. The rebuild raises an error from reading the event store, and by then
+    it has truncated the projection. The rebuild does not truncate a projection
+    with no projectors. The result then carries an error.
 
     For a database-backed projection, the truncate also deletes the delivery
     markers of every idempotent projector targeting it, in the same
-    transaction as the row delete. The replay then writes fresh markers.
+    transaction as the row delete. The replay then writes fresh markers. On a
+    relational or in-memory provider, a failed marker delete rolls back the row
+    delete. Elasticsearch has no transactions, so it gives no such rollback.
 
     Must be called after ``domain.init()`` and within
     ``domain.domain_context()``.
 
     Args:
         domain: The initialized domain instance.
-        projection_cls: The projection class to rebuild.
+        projection_cls: The projection whose data the rebuild replaces.
         batch_size: Number of events to read per batch from the event store.
 
     Returns:
@@ -106,12 +89,11 @@ def rebuild_projection(
 
     Raises:
         NotSupportedError: The projection is cache-backed and its cache does
-            not support ``CacheCapabilities.PATTERN_MATCH``. It is raised
-            before any event is replayed.
+            not support ``CacheCapabilities.PATTERN_MATCH``. The rebuild raises
+            this error before it replays any event.
     """
     result = RebuildResult(projection_name=projection_cls.__name__)
 
-    # Find all projectors for this projection
     projectors = domain.projectors_for(projection_cls)
     if not projectors:
         result.errors.append(
@@ -121,11 +103,9 @@ def rebuild_projection(
 
     _check_truncatable(domain, projection_cls)
 
-    # Truncate projection data
     _truncate_projection(domain, projection_cls, projectors)
     logger.info("Truncated projection `%s`", projection_cls.__name__)
 
-    # Replay events through each projector
     for projector_cls in projectors:
         result.projectors_processed += 1
         categories = list(projector_cls.meta_.stream_categories)
@@ -207,11 +187,10 @@ def _truncate_projection(
     projection_cls: "type[BaseProjection]",
     projectors: "Iterable[type[BaseProjector]]",
 ) -> None:
-    """Truncate all data for a projection.
+    """Delete the projection's database rows or cache entries.
 
-    Handles both database-backed and cache-backed projections. For a
-    database-backed projection, also deletes the delivery markers of the
-    idempotent projectors in ``projectors``, in one transaction with the rows.
+    For a database-backed projection, the same transaction also deletes the
+    delivery markers of the idempotent projectors in ``projectors``.
     """
     if projection_cls.meta_.cache:
         cache = domain.cache_for(projection_cls)
@@ -253,18 +232,15 @@ def _truncate_projection(
 
 
 def _global_position(message: Message) -> int:
-    """Return the store's ``global_position`` of *message*, or 0 when it has
-    none."""
-    # Defensive: event-store messages always carry metadata/event_store;
-    # this guards only against corrupt store data.
+    """Return the store's ``global_position`` of *message*, or 0 when it has none."""
+    # Event-store messages always carry this metadata. The check guards only
+    # against corrupt store data.
     if message.metadata is None or message.metadata.event_store is None:
         return 0
     return message.metadata.event_store.global_position or 0
 
 
 def _position_label(message: Message) -> object:
-    """Return the ``global_position`` of *message* for a log line, or
-    ``"unknown"`` when it has no event store metadata."""
     return (
         message.metadata.event_store.global_position
         if message.metadata and message.metadata.event_store
@@ -282,7 +258,8 @@ def _dispatch_message(projector_cls: "type[BaseProjector]", message: Message) ->
         projector_cls._handle(message)
         return True
     except ConfigurationError as exc:
-        # Unresolvable event type (deprecated event without upcaster)
+        # ConfigurationError here means an unresolvable event type, such as a
+        # deprecated event with no upcaster.
         logger.warning(
             "Skipping unresolvable message type `%s` at position %s: %s",
             message.metadata.headers.type
@@ -293,9 +270,9 @@ def _dispatch_message(projector_cls: "type[BaseProjector]", message: Message) ->
         )
         return False
     except Exception as exc:
-        # `exc_info` matters more than it looks: a skipped message means the
-        # projection is wrong, and `str()` of an exception group names none
-        # of its members, so without the traceback there is nothing to act on.
+        # A skipped message leaves the projection wrong. `str()` of an exception
+        # group names none of its members, and the traceback is the only record
+        # of which member failed.
         logger.error(
             "Error processing message at position %s: %s",
             _position_label(message),
@@ -333,19 +310,17 @@ def _replay_projector(
         projector_cls.__name__,
     )
 
-    # Collect all messages from all categories.
-    #
-    # A full rebuild replays every event in a category, so we page through the
-    # whole category with `read_all`. A category larger than the read cap is not
-    # silently truncated. `batch_size` sets the page size, so each round-trip to
-    # the store is bounded; peak memory is still O(all events), since the merge
-    # below collects every message into one list to sort by `global_position`.
+    # A full rebuild replays every event in a category. `read_all` pages through
+    # the whole category, so a category larger than the read cap is not silently
+    # truncated. `batch_size` sets the page size, which bounds each round trip to
+    # the store. The merge below collects every message into one list to sort by
+    # `global_position`, so peak memory still grows with the event count of all
+    # the categories.
     all_messages: list[Message] = []
     event_store = domain._require_event_store()
     for category in stream_categories:
         all_messages.extend(event_store.read_all(category, page_size=batch_size))
 
-    # Sort by global_position for correct cross-category ordering
     all_messages.sort(key=_global_position)
 
     dispatched = 0

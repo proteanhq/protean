@@ -1,25 +1,4 @@
-"""Source-level upgrade checks for the ADR-0027 transaction change.
-
-A Unit of Work is now one real database transaction. Two shapes that were
-harmless under the old AUTOCOMMIT model are not any more, and neither shows up
-in a diff of the user's own code, because the user's code did not change:
-
-- **A nested Unit of Work joins the outermost transaction.** There are no
-  savepoints, so an inner rollback dooms the whole transaction where it used to
-  be contained.
-- **External I/O inside a Unit of Work holds database locks** for the length of
-  the call. Under AUTOCOMMIT no transaction was open, so a call out cost only
-  wall-clock time.
-
-Both are found by reading the domain's source rather than its configuration,
-which is what separates these from the checks in :mod:`protean.upgrade`. They
-are advisory: the output is a list of places to look.
-
-The I/O rule is deliberately import-driven rather than name-driven. Matching
-bare verb names would flag ``repository_for(Order).get(id)``, which is the most
-common call there is inside a Unit of Work, and a check that fires on correct
-code is one people learn to ignore.
-"""
+"""Source checks for the upgrade that makes a Unit of Work one database transaction."""
 
 from __future__ import annotations
 
@@ -28,10 +7,8 @@ from typing import TYPE_CHECKING
 
 from protean.ir.analysis.source_provider import SourceProvider
 
-# One shared notion of "external I/O call", also used by the
-# HANDLER_PERSISTS_AND_CALLS_OUT diagnostic (see `protean.ir.constants`). Local
-# aliases so the call sites below read as before; the definitions live in one
-# place so the two rules cannot drift.
+# The HANDLER_PERSISTS_AND_CALLS_OUT diagnostic reads the same constants, so both
+# rules match the same calls.
 from protean.ir.constants import EXTERNAL_IO_MODULES as _HTTP_MODULES
 from protean.ir.constants import EXTERNAL_IO_VERBS as _HTTP_VERBS
 from protean.ir.constants import UNAMBIGUOUS_IO_NAMES as _UNAMBIGUOUS_IO
@@ -41,7 +18,6 @@ if TYPE_CHECKING:
 
 
 def _is_unit_of_work(node: ast.expr) -> bool:
-    """Is this the ``UnitOfWork()`` / ``protean.UnitOfWork()`` call shape?"""
     if not isinstance(node, ast.Call):
         return False
     func = node.func
@@ -53,7 +29,6 @@ def _is_unit_of_work(node: ast.expr) -> bool:
 
 
 def _uow_withs(tree: ast.Module) -> list[ast.With | ast.AsyncWith]:
-    """Every ``with UnitOfWork():`` block in a module."""
     return [
         node
         for node in ast.walk(tree)
@@ -63,7 +38,7 @@ def _uow_withs(tree: ast.Module) -> list[ast.With | ast.AsyncWith]:
 
 
 def _root_name(node: ast.expr) -> str | None:
-    """The leftmost plain name of an attribute chain, if there is one.
+    """Return the leftmost plain name of an attribute chain, if there is one.
 
     ``httpx.post`` gives ``"httpx"``; ``self._client.post`` gives ``"self._client"``
     so an instance attribute can be tracked; ``f().get`` gives ``None``, since
@@ -78,19 +53,18 @@ def _root_name(node: ast.expr) -> str | None:
 
 
 def _http_names(tree: ast.Module) -> set[str]:
-    """Names in this module that refer to an HTTP client.
+    """Return the names in *tree* that refer to an HTTP library or client.
 
-    Seeded from imports, then extended through assignment, so a dispatcher that
-    does ``self._client = httpx.Client()`` in its constructor and
-    ``self._client.post(...)`` later is matched on the second line.
+    The imports seed the set, and assignments extend it. So when a dispatcher sets
+    ``self._client = httpx.Client()`` in its constructor, the check flags a later
+    ``self._client.post(...)``.
     """
     names = _imported_http_names(tree)
     if not names:
         return names
 
-    # Propagate through assignment for up to three passes, stopping early once a
-    # pass adds nothing: `s = requests.Session()`, then `self._c = s`, then
-    # `self._c.post(...)`.
+    # Follow assignment chains such as `s = requests.Session()`, then
+    # `self._c = s`, then `self._c.post(...)`.
     for _ in range(3):
         if not _propagate_through_assignments(tree, names):
             break
@@ -99,7 +73,6 @@ def _http_names(tree: ast.Module) -> set[str]:
 
 
 def _imported_http_names(tree: ast.Module) -> set[str]:
-    """Names bound by an ``import`` or ``from ... import`` of an HTTP library."""
     names: set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
@@ -110,7 +83,6 @@ def _imported_http_names(tree: ast.Module) -> set[str]:
 
 
 def _http_import_names(node: ast.Import) -> list[str]:
-    """Names an ``import`` binds for an HTTP library."""
     return [
         alias.asname or alias.name.split(".")[0]
         for alias in node.names
@@ -119,7 +91,6 @@ def _http_import_names(node: ast.Import) -> list[str]:
 
 
 def _http_import_from_names(node: ast.ImportFrom) -> list[str]:
-    """Names a ``from ... import`` binds from an HTTP library."""
     if not node.module or node.module.split(".")[0] not in _HTTP_MODULES:
         return []
     return [alias.asname or alias.name for alias in node.names]
@@ -158,17 +129,16 @@ def _derives_from(source: ast.expr, names: set[str]) -> bool:
 
 
 def _external_io_in(block: ast.AST, http_names: set[str]) -> list[tuple[str, int]]:
-    """External-I/O calls lexically inside *block*.
+    """Return the label and line of each external I/O call inside *block*.
 
-    A nested ``UnitOfWork`` is not descended into: its calls belong to that
-    block's own report.
+    The walk skips a nested ``UnitOfWork`` block, because that block reports its
+    own calls.
     """
     found: list[tuple[str, int]] = []
 
     def visit(node: ast.AST) -> None:
-        # Only children are inspected, and *block* is never its own child, so a
-        # nested Unit of Work is always skipped here without skipping the block
-        # we were asked about.
+        # The loop inspects only children. *block* is never its own child, so the
+        # walk skips each nested Unit of Work and still covers *block*.
         for child in ast.iter_child_nodes(node):
             if isinstance(child, ast.With | ast.AsyncWith) and any(
                 _is_unit_of_work(i.context_expr) for i in child.items
@@ -185,7 +155,12 @@ def _external_io_in(block: ast.AST, http_names: set[str]) -> list[tuple[str, int
 
 
 def _io_label(node: ast.Call, http_names: set[str]) -> str | None:
-    """Describe *node* if it is external I/O, else ``None``."""
+    """Return a label for *node* when it is an external I/O call, else ``None``.
+
+    A verb counts only on a receiver that an HTTP import binds. A match on the
+    bare verb would flag ``repository_for(Order).get(id)``, the most common call
+    inside a Unit of Work.
+    """
     func = node.func
     if isinstance(func, ast.Attribute):
         receiver = _root_name(func.value)
@@ -200,18 +175,16 @@ def _io_label(node: ast.Call, http_names: set[str]) -> str | None:
     elif isinstance(func, ast.Name):
         if func.id in _UNAMBIGUOUS_IO:
             return f"{func.id}()"
-        # A name imported from an HTTP library only counts when it is also a
-        # verb. These libraries export plenty that does no I/O at all
-        # (`urllib.parse.urlencode`, `urljoin`) and constructors that only build
-        # a client (`Session`), and flagging those inside a Unit of Work would
-        # be exactly the noise this rule is built to avoid.
+        # HTTP libraries also export names that do no I/O, such as
+        # `urllib.parse.urlencode` and `urljoin`. They also export constructors
+        # that only build a client, such as `Session`. So an imported name counts
+        # only when it is also a verb.
         if func.id in http_names and func.id in _HTTP_VERBS:
             return f"{func.id}()"
     return None
 
 
 def _lexically_nested(tree: ast.Module) -> list[int]:
-    """Line numbers of ``UnitOfWork`` blocks opened inside another one."""
     nested: list[int] = []
     for block in _uow_withs(tree):
         for node in ast.walk(block):
@@ -225,11 +198,18 @@ def _lexically_nested(tree: ast.Module) -> list[int]:
 
 
 def scan_domain_source(domain: Domain) -> tuple[list[str], list[str], int]:
-    """Walk a domain's source for the two ADR-0027 hazards.
+    """Find Unit of Work nesting and external I/O calls in a domain's source.
 
-    Returns ``(nested_sites, io_sites, total_uow_blocks)``. Reporting is the
-    caller's job, which keeps this module free of any dependency on the
-    diagnostics layer that consumes it.
+    A nested Unit of Work joins the outermost transaction and gets no savepoint. An
+    inner rollback then rolls back the whole transaction. This module does not
+    import the diagnostics layer that reads its output. The caller reports the
+    sites. A reported site may need no change. The scan finds only lexical nesting,
+    so it misses a Unit of Work opened in a called function.
+
+    Returns:
+        The nested Unit of Work blocks as ``module:line``, the external I/O calls
+        inside a block as ``module:line (label)``, and the count of Unit of Work
+        blocks.
     """
     provider = SourceProvider(domain)
     nested: list[str] = []

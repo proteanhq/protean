@@ -1,29 +1,4 @@
-"""Multi-worker supervisor for the Protean Engine.
-
-Follows the prefork model: spawns N worker processes, each running an
-independent Engine instance with its own event loop and domain initialization.
-
-Workers coordinate implicitly through:
-- Redis consumer groups (StreamSubscription) — messages are distributed
-- Database-level locking (OutboxProcessor) — prevents duplicate processing
-
-Event-store subscriptions (EventStoreSubscription) have no such cluster-wide
-ownership: every worker reading the same stream processes the same events. They
-are therefore single-writer, and the Supervisor refuses to spawn more than one
-worker for a domain that has any — unless ``acknowledge_event_store_risk=True``.
-
-No IPC or shared memory is needed between workers.
-
-Usage:
-    # From Protean CLI
-    protean server --domain my.domain --workers 4
-
-    # Programmatic. Worker records are written by the supervisor's own root
-    # handlers, so set those up first.
-    configure_logging(level="DEBUG")
-    supervisor = Supervisor("my.domain", num_workers=4, log_level="DEBUG")
-    supervisor.run()
-"""
+"""Run the Protean Engine in several worker processes under one supervisor."""
 
 import contextlib
 import importlib.machinery
@@ -95,26 +70,24 @@ def _check_log_arguments(
 
 
 def _config_search_root(domain_path: str) -> str:
-    """Where to search for the project config, matching the worker's
-    ``Domain.root_path`` resolution as closely as possible without
-    importing the domain.
+    """Return the directory to search for the project config.
 
-    The worker's Domain honours ``DOMAIN_ROOT_PATH`` and otherwise uses the
-    directory of the domain module file (``_guess_caller_path``). Mirror
-    that so the parent reads the same ``domain.toml`` the worker will, even
-    when the server is launched from a different working directory. A
-    dotted module name (``src.shop.domain``) is looked up on the worker's
-    import search path (see ``_module_directory``). If nothing matches, fall
-    back to the working directory, where ``domain.toml`` conventionally
-    lives.
+    The result matches the worker's ``Domain.root_path`` as closely as possible
+    without importing the domain. The parent then reads the same ``domain.toml``
+    as the worker, even when the server starts from another working directory.
+    When ``DOMAIN_ROOT_PATH`` is set, the result is its value. Otherwise the
+    result is the directory of the domain module file, as ``_guess_caller_path``
+    finds it. A dotted module name such as ``src.shop.domain`` is looked up on the
+    worker's import search path. When nothing matches, the result is the working
+    directory. Projects usually keep ``domain.toml`` there.
     """
     env_root = os.environ.get("DOMAIN_ROOT_PATH")
     if env_root:
         return env_root
 
     domain_path = os.environ.get("PROTEAN_DOMAIN") or domain_path
-    # Drop a ":factory" suffix; the left side is the module or file path.
-    # Do not split a Windows drive letter or a URL scheme.
+    # Drop a ":factory" suffix to keep the module or file path. The pattern does
+    # not split a Windows drive letter or a URL scheme.
     path_part = re.split(r":(?![\\/])", domain_path, maxsplit=1)[0]
     candidate = os.path.realpath(path_part)
     if not os.path.splitext(candidate)[1] and os.path.isfile(candidate + ".py"):
@@ -131,12 +104,11 @@ def _config_search_root(domain_path: str) -> str:
 
 
 def _working_directory_domain_module(directory: str) -> str:
-    """The domain module the worker loads for the path ".", or *directory*
-    itself when there is none or the lookup is ambiguous.
+    """Return the domain module the worker loads for the path ".".
 
+    Returns ``directory`` when there is no such module or the lookup is ambiguous.
     The worker's ``prepare_import`` swaps "." for the module that
-    ``_find_domain_file`` picks, and the domain's root path is that module's
-    folder.
+    ``_find_domain_file`` picks. The domain's root path is that module's folder.
     """
     from protean.utils.domain_discovery import _find_domain_file  # noqa: PLC0415
 
@@ -151,20 +123,19 @@ def _working_directory_domain_module(directory: str) -> str:
 
 
 def _module_directory(module_name: str) -> str | None:
-    """The directory holding ``module_name``'s file, found the way the worker
-    would import it, or None if it cannot be found.
+    """Return the directory holding ``module_name``'s file, or ``None`` if not found.
 
-    ``derive_domain`` puts the working directory first on ``sys.path`` and
-    then imports the name, so search the working directory and then
-    ``sys.path`` (which a spawned worker inherits, ``PYTHONPATH`` included).
-    ``PathFinder`` locates each part without importing anything, so no
-    package ``__init__`` runs here in the parent.
+    The search follows the worker's import. ``derive_domain`` puts the working
+    directory first on ``sys.path`` and then imports the name. So the search
+    covers the working directory and then ``sys.path``, which a spawned worker
+    inherits with ``PYTHONPATH``. ``PathFinder`` locates each part without
+    importing anything, so no package ``__init__`` runs in the parent.
     """
     search_path: list[str] | None = [os.getcwd(), *sys.path]
     spec = None
     for part in module_name.split("."):
         if search_path is None:
-            return None  # the previous part is a plain module, not a package
+            return None  # The previous part is a module and has no submodules.
         # Look up the bare name: a dotted name makes a namespace spec resolve
         # its parent through ``sys.modules``, which this never populates.
         spec = importlib.machinery.PathFinder.find_spec(part, search_path)
@@ -222,7 +193,7 @@ def _configured_drain_window(domain_path: str) -> float:
         if isinstance(value, bool):
             return 0.0
         window = float(value)
-    except Exception:  # a bad config falls back to the default budget; logged
+    except Exception:  # On a bad config, log the error and use the default budget.
         logger.debug(
             "Could not read server.drain_timeout from the project config; "
             "using the default termination budget",
@@ -234,12 +205,12 @@ def _configured_drain_window(domain_path: str) -> float:
 
 
 def _termination_budget(domain_path: str, floor: float) -> float:
-    """How long to wait for a worker to exit before killing it.
+    """Return how long to wait for a worker to exit before killing it.
 
-    The worker's Engine waits ``[server].drain_timeout`` for in-flight
-    handlers before force-cancelling them, so a flat budget would kill a
-    worker mid-drain whenever that window is longer. Take the configured
-    window plus a margin, never less than ``floor``.
+    The result is the configured ``[server].drain_timeout`` plus a margin. It is
+    never less than ``floor``. The worker's Engine waits that window for in-flight
+    handlers before it cancels them. With a flat budget, the supervisor would kill
+    a worker mid-drain whenever the window is longer.
     """
     return max(
         float(floor), _configured_drain_window(domain_path) + _DRAIN_MARGIN_SECONDS
@@ -247,19 +218,52 @@ def _termination_budget(domain_path: str, floor: float) -> float:
 
 
 class Supervisor:
-    """Spawns and monitors N Engine worker processes.
+    """Spawn Engine worker processes for a domain and monitor them.
 
-    Each worker independently derives, initializes, and runs an Engine for the
-    given domain. The Supervisor handles:
+    Each worker derives, initializes and runs its own Engine with its own event
+    loop. Workers share no memory. Redis consumer groups split stream messages
+    between workers. Database locks stop two outbox processors from handling the
+    same row. Event-store subscriptions have no such cluster-wide ownership,
+    so every worker reading a stream processes the same events.
 
-    - Spawning workers using the ``spawn`` multiprocessing start method
-    - Propagating shutdown signals (SIGINT, SIGTERM) to all workers
-    - Monitoring workers and detecting crashes
-    - Enforcing a shutdown timeout with SIGKILL as a last resort
-    - In multi-worker mode, running a ``QueueListener`` on the supervisor so
-      worker log lines never interleave at byte boundaries (long JSON records
-      from separate processes can otherwise corrupt each other since stdout
-      writes above ``PIPE_BUF`` are not atomic)
+    The supervisor starts workers with the ``spawn`` start method. It passes
+    SIGINT and SIGTERM on to them. It logs a worker crash. It kills a worker that
+    is still running when the shutdown timeout ends. With more than one worker, a
+    ``QueueListener`` on the supervisor writes every worker's log records. Stdout
+    writes above ``PIPE_BUF`` are not atomic, so long JSON records from separate
+    processes would otherwise corrupt each other.
+
+    Args:
+        domain_path: A ``derive_domain``-compatible string that resolves to a
+            Protean Domain, such as ``"identity.domain"``.
+        num_workers: Number of worker processes to spawn.
+        test_mode: If True, each worker Engine runs in test mode: a limited
+            number of cycles, then exit.
+        debug: Deprecated, removed in v0.20.0. ``True`` is the same as
+            ``log_level="DEBUG"``, and an explicit ``log_level`` wins.
+        acknowledge_event_store_risk: If True, skip the single-writer guard and
+            spawn multiple workers even when the domain has event-store
+            subscriptions, accepting that their events will be processed twice.
+        log_level: Log level each worker passes to
+            ``Domain.configure_logging()`` in place of ``[logging].level``.
+        log_format: Log format each worker passes to
+            ``Domain.configure_logging()`` in place of ``[logging].format``.
+        log_config: A ``logging.config.dictConfig`` dict. Each worker applies it
+            and skips ``Domain.configure_logging()``.
+
+    Raises:
+        ValueError: If ``num_workers`` is below 1, or ``log_level`` or
+            ``log_format`` is not a value the CLI flags accept.
+
+    Examples:
+        The supervisor's own root handlers write the worker records, so configure
+        logging first:
+
+        ```python
+        configure_logging(level="DEBUG")
+        supervisor = Supervisor("my.domain", num_workers=4, log_level="DEBUG")
+        supervisor.run()
+        ```
     """
 
     def __init__(
@@ -273,31 +277,6 @@ class Supervisor:
         log_format: str | None = None,
         log_config: dict[str, Any] | None = None,
     ) -> None:
-        """Initialize the Supervisor.
-
-        Args:
-            domain_path: A ``derive_domain``-compatible string that resolves to
-                a Protean Domain (e.g. ``"identity.domain"``).
-            num_workers: Number of worker processes to spawn.
-            test_mode: If True, each worker Engine runs in test mode
-                (limited cycles, then exit).
-            debug: Deprecated, removed in v0.20.0. ``True`` is the same as
-                ``log_level="DEBUG"``; an explicit ``log_level`` wins.
-            acknowledge_event_store_risk: If True, skip the single-writer guard
-                and spawn multiple workers even when the domain has event-store
-                subscriptions, accepting that their events will be
-                double-processed.
-            log_level: Log level each worker passes to
-                ``Domain.configure_logging()`` in place of ``[logging].level``.
-            log_format: Log format each worker passes to
-                ``Domain.configure_logging()`` in place of ``[logging].format``.
-            log_config: A ``logging.config.dictConfig`` dict. Each worker
-                applies it and skips ``Domain.configure_logging()``.
-
-        Raises:
-            ValueError: If ``num_workers`` is below 1, or ``log_level`` or
-                ``log_format`` is not a value the CLI flags accept.
-        """
         if num_workers < 1:
             raise ValueError("num_workers must be >= 1")
 
@@ -317,13 +296,12 @@ class Supervisor:
         self.workers: list[BaseProcess] = []
         self.exit_code: int = 0
         self._shutting_down: bool = False
-        # Bound in ``run()`` just before workers spawn; ``None`` until then.
+        # Set in ``run()`` just before the workers spawn.
         self._shutdown_timeout: float | None = None
 
-        # Log queue plumbing — only populated in multi-worker mode. The queue
-        # is created from the spawn context so it is safe to share with child
-        # processes; the listener runs on the supervisor and owns the real
-        # stream/file handlers.
+        # Set only in multi-worker mode. ``run()`` creates the queue from the
+        # spawn context, so child processes can share it. The listener runs on
+        # the supervisor and owns the real stream and file handlers.
         self._log_queue: multiprocessing.Queue[logging.LogRecord] | None = None
         self._queue_listener: logging.handlers.QueueListener | None = None
 
@@ -335,20 +313,18 @@ class Supervisor:
                 event-store subscriptions (unless
                 ``acknowledge_event_store_risk`` is True).
         """
-        # Defense-in-depth backstop: this runs on every multi-worker start,
-        # including ones already pre-checked by the ``protean server`` CLI (which
-        # short-circuits before ever constructing a Supervisor when it refuses).
-        # On that path this re-derives and re-inits the domain to reach the same
-        # "no offenders" conclusion again — redundant but cheap relative to
-        # spawning workers, and it's what makes direct ``Supervisor(...).run()``
-        # callers (who skip the CLI entirely) safe too. Fail fast before
-        # spawning any worker.
+        # The guard also runs when the ``protean server`` CLI has already checked
+        # the domain. On a refusal, the CLI stops before it builds a Supervisor.
+        # When the CLI passes, the guard derives and initializes the domain a
+        # second time. That costs little next to spawning workers. The guard keeps
+        # a direct ``Supervisor(...).run()`` call, which skips the CLI, safe too.
+        # It fails before any worker spawns.
         if self.num_workers > 1 and not self.acknowledge_event_store_risk:
             self._guard_event_store_single_writer()
 
-        # Use 'spawn' start method for safety on all platforms.
-        # Avoids fork-related issues with asyncio event loops, database
-        # connections, and other non-fork-safe resources.
+        # ``fork`` breaks asyncio event loops, database connections and other
+        # resources that are not fork-safe. Workers start with ``spawn`` on every
+        # platform.
         ctx = multiprocessing.get_context("spawn")
 
         self._install_signal_handlers()
@@ -358,8 +334,6 @@ class Supervisor:
             f"for domain '{self.domain_path}'"
         )
 
-        # In multi-worker mode, set up a QueueListener on the supervisor so
-        # that all worker log records are serialized through a single sink.
         if self.num_workers > 1:
             self._log_queue = ctx.Queue(-1)
             self._queue_listener = _build_queue_listener(self._log_queue)
@@ -371,8 +345,8 @@ class Supervisor:
             self.domain_path, _SHUTDOWN_TIMEOUT_SECONDS
         )
 
-        # Spawn all workers. A signal can arrive once the handlers are
-        # installed; stop spawning then, since the handler has already run.
+        # A signal can arrive once the handlers are installed. Spawning stops
+        # then, because the handler has already run.
         for worker_id in range(self.num_workers):
             if self._shutting_down:
                 break
@@ -400,7 +374,6 @@ class Supervisor:
         if self._shutting_down:
             self._shutdown_workers()
 
-        # Block in the monitor loop until all workers exit
         try:
             self._monitor()
         finally:
@@ -409,14 +382,11 @@ class Supervisor:
             if self._queue_listener is not None:
                 try:
                     self._queue_listener.stop()
-                # a listener stop failure must not mask the monitor's exit; logged
+                # Log an error from stopping the listener. Raising it here would
+                # replace the monitor's own exit.
                 except Exception:
                     logger.exception("supervisor.queue_listener_stop_failed")
                 self._queue_listener = None
-
-    # ------------------------------------------------------------------
-    # Single-writer guard
-    # ------------------------------------------------------------------
 
     def _guard_event_store_single_writer(self) -> None:
         """Refuse multi-worker startup when a handler uses an event-store subscription.
@@ -438,19 +408,16 @@ class Supervisor:
         try:
             domain = derive_domain(self.domain_path)
             if domain is None:
-                # Derivation returned no domain; the workers surface the real
-                # error when they re-derive.
+                # The workers report the real error when they derive the domain.
                 return
             domain.init()
             try:
                 offenders = event_store_subscription_handlers(domain)
             finally:
-                # Release the parent's transient infrastructure connections;
-                # only the workers should hold live connections long-term.
+                # Only the workers hold live connections for long, so close the
+                # parent's.
                 domain.close()
         except Exception:
-            # Could not derive/init the domain to classify it. Defer to the
-            # workers rather than crash the parent before any of them start.
             logger.debug(
                 "Event-store single-writer guard skipped: domain '%s' could not "
                 "be initialized; deferring to workers",
@@ -464,20 +431,14 @@ class Supervisor:
                 event_store_multi_worker_error(offenders, self.num_workers)
             )
 
-    # ------------------------------------------------------------------
-    # Signal handling
-    # ------------------------------------------------------------------
-
     def _install_signal_handlers(self) -> None:
-        """Install signal handlers in the supervisor process."""
         signal.signal(signal.SIGINT, self._handle_signal)
         signal.signal(signal.SIGTERM, self._handle_signal)
-        # SIGHUP not available on Windows
+        # Windows has no SIGHUP.
         with contextlib.suppress(OSError, AttributeError):
             signal.signal(signal.SIGHUP, self._handle_signal)
 
     def _handle_signal(self, signum: int, frame: FrameType | None) -> None:
-        """Propagate shutdown to all workers on receiving a signal."""
         if self._shutting_down:
             return
         self._shutting_down = True
@@ -486,15 +447,10 @@ class Supervisor:
         logger.info(f"Supervisor received {sig_name}, shutting down workers...")
         self._shutdown_workers()
 
-    # ------------------------------------------------------------------
-    # Worker monitoring
-    # ------------------------------------------------------------------
-
     def _monitor(self) -> None:
-        """Monitor workers and wait for them to exit.
+        """Wait until all workers have stopped.
 
-        Detects worker crashes, logs them, and continues monitoring the
-        remaining workers. Exits when all workers have stopped.
+        Logs each worker that crashes.
         """
         try:
             while self.workers and not self._shutting_down:
@@ -505,14 +461,9 @@ class Supervisor:
                 self._shutting_down = True
                 self._shutdown_workers()
 
-        # Final cleanup: wait for any remaining workers after shutdown
         for worker in list(self.workers):
             worker.join(timeout=5)
             self.workers.remove(worker)
-
-    # ------------------------------------------------------------------
-    # Shutdown
-    # ------------------------------------------------------------------
 
     def _shutdown_workers(self) -> None:
         """Send SIGTERM to all workers, wait with timeout, then SIGKILL.
@@ -520,14 +471,12 @@ class Supervisor:
         The timeout is the workers' ``[server].drain_timeout`` plus a margin,
         never less than ``_SHUTDOWN_TIMEOUT_SECONDS``.
         """
-        # Send SIGTERM to each living worker
         for worker in self.workers:
             if worker.is_alive() and worker.pid:
                 with contextlib.suppress(ProcessLookupError, OSError):
                     os.kill(worker.pid, signal.SIGTERM)
 
-        # Use the budget bound when the workers spawned. Fall back to a fresh
-        # read if we shut down before spawning.
+        # Before the workers spawn, no budget is set, so read the config again.
         timeout = self._shutdown_timeout
         if timeout is None:
             timeout = _termination_budget(self.domain_path, _SHUTDOWN_TIMEOUT_SECONDS)
@@ -570,7 +519,6 @@ def _reap_exited_workers(supervisor: Supervisor) -> None:
 
 
 def _log_overrides(log_level: str | None, log_format: str | None) -> dict[str, Any]:
-    """Return the ``level`` and ``format`` arguments that are set, for ``configure_logging``."""
     overrides: dict[str, Any] = {}
     if log_level is not None:
         overrides["level"] = log_level
@@ -582,13 +530,11 @@ def _log_overrides(log_level: str | None, log_format: str | None) -> dict[str, A
 def _build_queue_listener(
     queue: "multiprocessing.Queue[logging.LogRecord]",
 ) -> logging.handlers.QueueListener:
-    """Construct a ``QueueListener`` bound to the supervisor's real handlers.
+    """Return a ``QueueListener`` that writes worker records through the root handlers.
 
-    Copies the current root logger handlers (populated by
-    :func:`protean.utils.logging.configure_logging`) so that worker log
-    records flow through the same formatters the supervisor uses.  A stdout
-    ``StreamHandler`` is installed as a fallback when the supervisor has no
-    handlers configured, so worker logs still reach somewhere visible.
+    The listener copies the root logger's current handlers, so worker records use
+    the supervisor's formatters. When the root has no handlers, the listener uses
+    a stdout ``StreamHandler`` at INFO, so worker logs stay visible.
     """
     root = logging.getLogger()
     handlers = list(root.handlers)
@@ -600,14 +546,14 @@ def _build_queue_listener(
 
 
 class _WorkerRecordListener(logging.handlers.QueueListener):
-    """A ``QueueListener`` that keeps the ids a worker set on its records.
+    """A ``QueueListener`` that keeps the correlation and trace ids on worker records.
 
     The supervisor's handlers carry ``ProteanCorrelationFilter`` and, with
-    telemetry on, ``OTelTraceContextFilter``. The listener thread has no
-    domain context and no active span, so those filters would overwrite the
-    worker's ``correlation_id``, ``causation_id`` and trace ids with empty
-    values. This listener tells them to keep the ids already on the record,
-    then dispatches through each handler's ``handle()`` as usual.
+    telemetry on, ``OTelTraceContextFilter``. The listener thread has no domain
+    context and no active span. Those filters would then overwrite the worker's
+    ``correlation_id``, ``causation_id`` and trace ids with empty values. The
+    listener sets a context flag that makes those filters keep the ids already on
+    the record.
     """
 
     @override
@@ -622,20 +568,20 @@ class _WorkerRecordListener(logging.handlers.QueueListener):
 def _install_worker_log_queue(
     queue: "multiprocessing.Queue[logging.LogRecord]",
 ) -> None:
-    """Install a ``QueueHandler`` as the sole root handler for this worker.
+    """Make a ``QueueHandler`` the only root handler of this worker.
 
-    Called from :func:`_worker_entry` after ``configure_logging()`` so the
-    worker's real handlers are replaced by a single ``QueueHandler`` that
-    funnels every record to the supervisor's listener.  The Protean filters
-    (correlation, trace context, redaction) on the root logger stay there and
-    also go on the ``QueueHandler``, so records from child loggers get them
-    in the worker, where the domain context is active.
+    :func:`_worker_entry` calls it after ``configure_logging()``. The
+    ``QueueHandler`` sends every record to the supervisor's listener. The Protean
+    filters on the root logger stay there. They are the correlation, trace-context
+    and redaction filters. Each also goes on the ``QueueHandler``, so a record
+    from a child logger passes through them in the worker, where the domain
+    context is active.
 
     The root logger and its old handlers can hold redaction filters with
     different keys, for example after ``configure_logging()`` ran twice. The
-    ``QueueHandler`` gets every redaction filter whose keys it does not
-    already mask, so it masks the union of the keys they held. Redaction
-    runs after the correlation and trace-context filters on it.
+    ``QueueHandler`` gets every redaction filter whose keys it does not already
+    mask. It then masks the union of their keys. On the ``QueueHandler``, the
+    redaction filter runs after the correlation and trace-context filters.
     """
     root = logging.getLogger()
     # Collected before the swap: once the old handlers are removed, the keys
@@ -677,12 +623,11 @@ def _worker_entry(
 
     Args:
         domain_path: A ``derive_domain``-compatible string.
-        test_mode: Run Engine in test mode.
-        worker_id: Numeric identifier for this worker (for logging).
-        log_queue: Optional ``multiprocessing.Queue`` for forwarding log
-            records to the supervisor's ``QueueListener``.  When ``None``
-            (single-worker mode) the worker uses direct handlers from
-            ``configure_logging()``.
+        test_mode: Run the Engine in test mode: limited cycles, then exit.
+        worker_id: Identifier of this worker in log lines.
+        log_queue: Queue that forwards log records to the supervisor's
+            ``QueueListener``. When ``None``, in single-worker mode, the worker
+            uses direct handlers from ``configure_logging()``.
         log_level: Passed to ``Domain.configure_logging()`` in place of
             ``[logging].level``, as the CLI's ``--log-level`` does. Also the
             level of the bootstrap logging before the domain loads.
@@ -697,18 +642,18 @@ def _worker_entry(
     from protean.utils.domain_discovery import derive_domain  # noqa: PLC0415
     from protean.utils.logging import configure_logging  # noqa: PLC0415
 
-    # A dictConfig from ``--log-config`` replaces ``[logging]`` entirely, as it
-    # does in the parent process. It is applied first, before the worker's own
-    # logger exists, so its ``disable_existing_loggers`` cannot silence that
-    # logger, and no bootstrap handler is left on the root beside it.
-    # Otherwise, bootstrap logging the way the parent's CLI callback and
-    # ``server`` command do, so the worker has *some* output for derive/init
-    # errors at the parent's level and format. With a level or format flag the
-    # parent calls ``configure_logging`` with just those, so an unset level
+    # A dictConfig from ``--log-config`` replaces ``[logging]`` entirely. The
+    # parent process does the same. The worker applies it before its own logger
+    # exists, so ``disable_existing_loggers`` cannot silence that logger. No
+    # bootstrap handler then stays on the root beside it.
+    # Without a dictConfig, the worker bootstraps logging the way the parent's CLI
+    # callback and ``server`` command do. Derive and init errors then reach output
+    # at the parent's level and format. With a level or format flag, the parent
+    # calls ``configure_logging`` with only those flags. An unset level then
     # resolves through ``PROTEAN_LOG_LEVEL`` and then the ``PROTEAN_ENV`` map.
-    # With no flag it uses ``PROTEAN_LOG_LEVEL`` or INFO. The domain's own
-    # configuration (which carries ``[logging].redact``, per-logger overrides,
-    # etc.) replaces it below.
+    # With no flag, the worker uses ``PROTEAN_LOG_LEVEL`` or INFO, as the parent
+    # does. Below, the domain's own configuration replaces this bootstrap. It
+    # carries ``[logging].redact`` and per-logger overrides.
     if log_config is not None:
         configure_logging(dict_config=log_config)
     elif log_level is None and log_format is None:
@@ -727,18 +672,18 @@ def _worker_entry(
             )
             sys.exit(1)
 
-        # Apply domain-level logging config (redact list, per_logger levels,
-        # OTel trace context filter when telemetry.enabled is True). This must
-        # run BEFORE installing the QueueHandler so we know which handlers the
-        # listener should mirror, and so the filters it attaches to root can
-        # be copied onto the QueueHandler.
+        # The domain's logging config sets the redact list and per-logger levels.
+        # When ``telemetry.enabled`` is True, it also adds the OTel trace context
+        # filter. The worker applies it before installing the QueueHandler. The
+        # worker then knows which handlers the listener should mirror. It can
+        # also copy the filters the config adds to the root onto the QueueHandler.
         if log_config is None:
             domain.configure_logging(**_log_overrides(log_level, log_format))
 
-        # Multi-worker mode: replace direct handlers with a QueueHandler so
-        # records are serialized through the supervisor's listener. Done after
-        # domain.configure_logging so we replace its handlers, not the
-        # bootstrap ones.
+        # In multi-worker mode, the worker swaps its handlers for a QueueHandler
+        # that sends records to the supervisor's listener. The swap comes after
+        # ``domain.configure_logging`` so that it replaces the domain's handlers.
+        # Done earlier, it would replace the bootstrap ones.
         if log_queue is not None:
             _install_worker_log_queue(log_queue)
 
@@ -749,6 +694,6 @@ def _worker_entry(
             engine.run()
 
         sys.exit(engine.exit_code)
-    except Exception:  # any worker crash exits with code 1 for the supervisor; logged
+    except Exception:  # Log any worker crash and exit with code 1.
         worker_logger.exception(f"Worker {worker_id} failed")
         sys.exit(1)
