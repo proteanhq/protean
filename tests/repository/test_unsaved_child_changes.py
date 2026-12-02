@@ -6,6 +6,10 @@ A stored child that was replaced or removed is deleted once.
 
 import pytest
 
+from protean.core.aggregate import BaseAggregate
+from protean.core.entity import BaseEntity
+from protean.fields import Auto, HasOne, String
+
 from .child_entities import Comment, Post, PostMeta
 
 
@@ -183,3 +187,36 @@ class TestRemovingAnEditedStoredHasManyChild:
         post_repo.add(post)
 
         assert _stored_comments(test_domain, post) == []
+
+
+class Ticket(BaseAggregate):
+    title: String(required=True)
+
+    receipt = HasOne("Receipt")
+
+
+class Receipt(BaseEntity):
+    id = Auto(identifier=True, increment=True)
+    note: String()
+
+
+class TestAssigningAHasOneChildWithAnAutoIncrementIdentifier:
+    @pytest.fixture(autouse=True)
+    def register_ticket(self, test_domain):
+        test_domain.register(Ticket)
+        test_domain.register(Receipt, part_of=Ticket)
+        test_domain.init(traverse=False)
+
+    def test_the_save_stores_a_child_assigned_after_creation(self, test_domain):
+        ticket = Ticket(title="Test")
+        ticket.receipt = Receipt(note="Paid")
+
+        test_domain.repository_for(Ticket).add(ticket)
+
+        stored = (
+            test_domain.repository_for(Receipt)
+            ._dao.query.filter(ticket_id=ticket.id)
+            .all()
+            .items
+        )
+        assert [receipt.note for receipt in stored] == ["Paid"]
