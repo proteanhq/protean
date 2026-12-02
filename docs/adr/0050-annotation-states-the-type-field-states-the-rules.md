@@ -100,8 +100,14 @@ class Customer(Aggregate):
   Pydantic and SQLAlchemy hold the member, and attrs and dataclasses do no
   conversion. `protean check` reports a comparison of such a field with a text
   or with a member's `.value`, and names the member to write.
+- An Enum whose member values are not all `str` or all `int` raises at class
+  creation, because the IR and the column need one type for the field.
 - A field annotated `uuid.UUID` holds a `UUID` object on every element kind.
   A string is converted, and a bad string raises.
+- Each type has one JSON form, taken from its published standard: RFC 4122 text
+  for a `UUID`, ISO 8601 for a `time` and a `timedelta`, base64 for `bytes`,
+  and a sorted list for a `set`. `to_dict()` writes this form, and
+  `from_dict()` reads it back.
 
 One legal list gives every field one IR type, one column type and one JSON
 form. A refused type gets a message that names the form to write, which is the
@@ -683,8 +689,8 @@ plugin and gives pyright PEP 681 alone.
   status and a custom type are `standard` fields whose `type`, `transitions`,
   `converter` or `serializer` key says so. Kind `reference` is the link the
   framework adds to a child.
-- The IR adds the type `UUID`, records nullability as `"nullable": true` only
-  when true, and records the shared field type's name as `"shared_type"`.
+- The IR adds the types `UUID`, `Time`, `Duration`, `Bytes` and `Set`,
+  records nullability as `"nullable": true` only when true, and records the shared field type's name as `"shared_type"`.
 - A top-level `shared_types` section lists each shared field type once, with
   its type, its options and `"targets"`, the aggregates whose declared
   identifier uses it. A field names its shared type and repeats none of this.
