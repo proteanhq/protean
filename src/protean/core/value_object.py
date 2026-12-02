@@ -540,7 +540,24 @@ def value_object_factory(element_cls: type[_T], domain: Any, **opts: Any) -> typ
     return element_cls
 
 
+def _resolved_target(
+    entity_cls: type[Any], key: str, field: Any, target: str | type[_T]
+) -> type[_T]:
+    """Return ``target``, or raise ``IncorrectUsageError`` while it is a name string."""
+    # A projection can run before ``domain.init()`` replaces a string target
+    # with its class: a ``value_object_from_entity()`` call at import time, or
+    # a ``ValueObjectFromEntity`` field in a class body.
+    if isinstance(target, str):
+        raise IncorrectUsageError(
+            f"Cannot project {entity_cls.__name__}.{key}: its target "
+            f"'{target}' is not resolved yet. Pass the class itself "
+            f"to {type(field).__name__}, or project after domain.init()"
+        )
+    return target
+
+
 def _project_association(
+    entity_cls: type[Any],
     key: str,
     value: HasOne | HasMany,
     annotations: dict[str, Any],
@@ -551,10 +568,12 @@ def _project_association(
     The associated entity becomes a value object of its own. The function adds
     the field's annotation and default to ``annotations`` and ``namespace``.
     It returns the descriptor that the projected class records for the field.
+    Raises ``IncorrectUsageError`` when the field's target is still a name
+    string that the domain has not resolved to a class.
     """
-    # ``to_cls`` is ``str | type``: a lazy string reference or a resolved
-    # class. By the time an entity is projected, the target is resolved.
-    child_vo_cls = value_object_from_entity(cast("type[Any]", value.to_cls))
+    child_vo_cls = value_object_from_entity(
+        _resolved_target(entity_cls, key, value, value.to_cls)
+    )
     # The Protean mypy plugin types ``ValueObject(X)`` as ``X | None``, which
     # holds for a field declared in a class body. This call builds the
     # descriptor itself.
@@ -580,13 +599,18 @@ def _project_association(
 
 
 def _project_value_object_field(
+    entity_cls: type[Any],
     key: str,
     value: ValueObjectField,
     annotations: dict[str, Any],
     namespace: dict[str, Any],
 ) -> None:
-    """Project a ``ValueObject`` field, keeping its ``required`` flag."""
-    vo_cls = value.value_object_cls
+    """Project a ``ValueObject`` field, keeping its ``required`` flag.
+
+    Raises ``IncorrectUsageError`` when the field's value object class is
+    still a name string that the domain has not resolved to a class.
+    """
+    vo_cls = _resolved_target(entity_cls, key, value, value.value_object_cls)
     if getattr(value, "required", False):
         annotations[key] = vo_cls
     else:
@@ -656,6 +680,11 @@ def value_object_from_entity(
         entity_cls: The entity or aggregate class to project.
         name: The generated class name. Defaults to ``{EntityName}ValueObject``.
         exclude: Field names to leave out of the value object.
+
+    Raises:
+        IncorrectUsageError: A projected ``HasOne``, ``HasMany`` or
+            ``ValueObject`` field still names its target as a string, because
+            the domain has not resolved it yet.
     """
     exclude = exclude or set()
     vo_name = name or f"{entity_cls.__name__}ValueObject"
@@ -673,10 +702,10 @@ def value_object_from_entity(
 
         if isinstance(value, (HasOne, HasMany)):
             association_descriptors[key] = _project_association(
-                key, value, annotations, namespace
+                entity_cls, key, value, annotations, namespace
             )
         elif isinstance(value, ValueObjectField):
-            _project_value_object_field(key, value, annotations, namespace)
+            _project_value_object_field(entity_cls, key, value, annotations, namespace)
             association_descriptors[key] = value
         elif isinstance(value, ResolvedField):
             finfo = model_field_info.get(key)

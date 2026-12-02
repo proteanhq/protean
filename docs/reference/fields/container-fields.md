@@ -44,6 +44,8 @@ entity's fields, this descriptor derives it at class-body evaluation time.
 - **`entity_cls`**: The entity (or aggregate) class to project into a value
   object. Identity/unique fields become optional, `Reference` fields are
   excluded, and `HasOne`/`HasMany` associations are recursively converted.
+  A `HasOne`, `HasMany` or `ValueObject` field whose target is still a string
+  raises `IncorrectUsageError`, so pass the target class itself.
 
 ```python
 --8<-- "guides/domain-definition/fields/container-fields/005.py:place_order"

@@ -405,7 +405,9 @@ adjustments:
 - **`Reference` fields are excluded**: Foreign key references are
   infrastructure concerns, not domain values.
 - **`HasOne`/`HasMany` associations are recursively converted**: Child
-  entities become nested value objects or lists of value objects.
+  entities become nested value objects or lists of value objects. The
+  target must be a class at projection time. A target still named by a
+  string raises `IncorrectUsageError` (see [Common errors](#common-errors)).
 - **Private fields (prefixed with `_`) are skipped.**
 - **Length and range limits are not copied**: each field keeps its type,
   `choices`, required flag, and default, but limits such as `max_length`
@@ -459,6 +461,7 @@ of those entities.
 | `IncorrectUsageError` | Trying to modify a value object attribute after creation (value objects are immutable). Use `replace()` instead. |
 | `IncorrectUsageError` | Passing an unknown field name to `replace()`. |
 | `IncorrectUsageError` | Defining a field with `unique=True` or `identifier=True`, value objects have no concept of identity. |
+| `IncorrectUsageError` | Projecting an entity with `value_object_from_entity()` or `ValueObjectFromEntity` while a `HasOne`, `HasMany` or `ValueObject` field it projects still names its target as a string. Pass the target class itself. A `value_object_from_entity()` call can also run after `domain.init()`, which resolves the string. A `ValueObjectFromEntity` field in a module-level class body runs before `domain.init()`, so it needs the class. A top-level field named in the `exclude` argument of `value_object_from_entity()` is skipped and never raises. |
 
 ---
 

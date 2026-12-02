@@ -268,6 +268,11 @@ class ValueObjectFromEntity(ValueObject):
     Args:
         entity_cls: The entity class to derive the value object class from.
         **kwargs: Options passed on to ``ValueObject``.
+
+    Raises:
+        IncorrectUsageError: A projected ``HasOne``, ``HasMany`` or
+            ``ValueObject`` field of ``entity_cls`` still names its target as a
+            string. Pass the target class itself.
     """
 
     def __init__(self, entity_cls: type, **kwargs: Any) -> None:
