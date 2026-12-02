@@ -226,9 +226,13 @@ def index_domain(aggregate_cls, indexes, *, models=()):
     return domain
 
 
-def mssql_index_names(aggregate_cls, indexes):
-    """The index names on the table the SQL Server provider builds."""
-    domain = index_domain(aggregate_cls, indexes)
+def mssql_index_names(aggregate_cls, indexes, model_cls=None):
+    """The index names on the table the SQL Server provider builds.
+
+    With ``model_cls``, the table is built from that custom model.
+    """
+    models = [(model_cls, "mssql")] if model_cls else []
+    domain = index_domain(aggregate_cls, indexes, models=models)
     provider = MssqlDatabase(
         name="sql",
         domain=domain,
@@ -239,7 +243,7 @@ def mssql_index_names(aggregate_cls, indexes):
         },
     )
     with domain.domain_context():
-        table = provider.model_for(aggregate_cls).__table__
+        table = provider.model_for(aggregate_cls, model_cls).__table__
     return {index.name for index in table.indexes}
 
 
@@ -354,6 +358,36 @@ class TestRenderWithACustomModelOnSqlServer:
     def test_a_model_for_another_database_does_not_skip_it(self):
         with pytest.raises(IncorrectUsageError):
             rendered(Doc, [Index("slug", name="ix_slug")], models=[(DocModel, "mysql")])
+
+
+class Note(BaseAggregate):
+    summary: String(max_length=None)
+    body: String(max_length=None)
+    digest: String(max_length=None)
+
+
+class NoteModel(BaseDatabaseModel):
+    summary = Column(sa_types.Text(200))
+    body = Column(sa_types.Text())
+    digest = Column(sa_types.LargeBinary(64))
+
+
+class TestCustomModelKeyColumnsOnSqlServer:
+    """The model builder reads a custom model's real column types."""
+
+    @pytest.mark.parametrize("field_name", ["summary", "digest"])
+    def test_a_lengthed_text_or_binary_column_is_accepted(self, field_name):
+        index = Index(field_name, name="ix_key")
+
+        assert "ix_key" in mssql_index_names(Note, [index], model_cls=NoteModel)
+
+    def test_a_text_column_with_no_length_is_refused(self):
+        with pytest.raises(IncorrectUsageError) as exc:
+            mssql_index_names(
+                Note, [Index("body", name="ix_body")], model_cls=NoteModel
+            )
+
+        assert "covers body, which maps" in str(exc.value)
 
 
 class Rack(BaseAggregate):

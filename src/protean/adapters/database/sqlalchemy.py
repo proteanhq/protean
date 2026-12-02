@@ -1328,19 +1328,21 @@ def _reject_unindexable_mysql_key(
 def _is_unbounded_mssql_type(column_type: typing.Any) -> bool:
     """Return whether SQL Server stores ``column_type`` as a ``max`` type.
 
-    A ``String`` with no length is ``VARCHAR(max)``. A SQLAlchemy ``Text``
-    column, which only a custom model declares, is unbounded whatever length
-    it carries. ``MSSQLJSON`` is ``NVARCHAR(max)``, and a binary column is
+    A ``String``, ``Text`` or ``LargeBinary`` with no length is
+    ``VARCHAR(max)`` or ``VARBINARY(max)``, and one with a length is bounded.
+    ``MSSQLJSON`` is ``NVARCHAR(max)``, and ``PickleType`` is
     ``VARBINARY(max)``.
     """
     # ``MSSQLJSON`` and ``PickleType`` are ``TypeDecorator`` subclasses, so
-    # neither is an instance of the type it stores.
-    if isinstance(
-        column_type,
-        (MSSQLJSON, sa_types.Text, sa_types.LargeBinary, sa_types.PickleType),
-    ):
+    # neither is an instance of the type it stores. SQLAlchemy compiles a
+    # lengthed ``Text`` or ``LargeBinary`` as ``VARCHAR(n)`` or
+    # ``VARBINARY(n)`` on SQL Server 2012 and later.
+    if isinstance(column_type, (MSSQLJSON, sa_types.PickleType)):
         return True
-    return isinstance(column_type, sa_types.String) and not column_type.length
+    return (
+        isinstance(column_type, (sa_types.String, sa_types.LargeBinary))
+        and not column_type.length
+    )
 
 
 def _mssql_field_column_type(field_obj: typing.Any) -> typing.Any:
