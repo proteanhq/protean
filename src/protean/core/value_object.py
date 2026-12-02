@@ -10,6 +10,7 @@ from typing import (
     Annotated,
     Any,
     ClassVar,
+    ForwardRef,
     Self,
     TypeVar,
     cast,
@@ -211,7 +212,10 @@ def _vo_descriptor_annotation(descriptor: ValueObjectDescriptor) -> Any:
     if getattr(descriptor, "required", False):
         return Annotated[vo_cls, build]
     pf = PydanticField(default=None)
-    return Annotated[vo_cls | None, build, pf]
+    # A class name becomes a forward reference, which the domain resolves at
+    # ``init()``. ``"Geo" | None`` raises ``TypeError``.
+    vo_type = ForwardRef(vo_cls) if isinstance(vo_cls, str) else vo_cls
+    return Annotated[vo_type | None, build, pf]
 
 
 class BaseValueObject(Element, BaseModel, OptionsMixin):
@@ -332,6 +336,18 @@ class BaseValueObject(Element, BaseModel, OptionsMixin):
         for fname, finfo in cls.model_fields.items():
             fields_dict[fname] = ResolvedField(fname, finfo, finfo.annotation)
         setattr(cls, _FIELDS, fields_dict)
+
+    @classmethod
+    @override
+    def __pydantic_on_complete__(cls) -> None:
+        # A rebuild resolves forward references and replaces ``model_fields``.
+        # An entity's shadow fields hold the resolved fields, so the update
+        # happens in place. The class definition calls this hook before
+        # ``__pydantic_init_subclass__`` fills the dict.
+        super().__pydantic_on_complete__()
+        for fname, field in getattr(cls, _FIELDS, {}).items():
+            finfo = cls.model_fields[fname]
+            field._bind(finfo, finfo.annotation)
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         if args:

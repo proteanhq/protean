@@ -180,6 +180,14 @@ concepts:
 --8<-- "guides/domain-definition/value-objects/002.py:value_objects"
 ```
 
+A value object can also name a nested value object by a string, such as
+`location = ValueObject("GeoLocation")`. The domain resolves the name against
+its registered value objects at `domain.init()`. The nested class can then come
+later in the module or live in another module. A string annotation such as
+`location: "GeoLocation | None" = None` resolves the same way.
+`domain.init()` raises `ConfigurationError` when the name matches no
+registered value object, or matches more than one.
+
 When a value object is embedded in an aggregate, its fields are flattened
 one level for persistence. Each column name joins the aggregate's field name
 and the value object's field name with an underscore. A nested value object
