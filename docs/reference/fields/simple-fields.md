@@ -249,8 +249,9 @@ not provided, the strategy defined at the domain level is used.
 value. If not provided, the function defined at the domain level is used.
 
 - **`identity_type`**: The type of the identity value. If not provided, the
-type defined at the domain level is used. On a SQL provider, the column takes
-this type, and so does a column that links to the aggregate.
+type defined at the domain level is used. On a SQL provider, an `Auto` field
+with `identifier=True` gets a column of this type. A column that links to its
+aggregate gets the same type.
 
 The identity params are useful when constructing an entity whose identity
 schema differs from the default.

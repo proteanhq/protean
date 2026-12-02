@@ -1145,6 +1145,10 @@ def _mysql_identifier_key_width(field_obj: typing.Any) -> int | None:
         target_id = _link_target_id_field(field_obj)
         if target_id is None:
             return _mysql_identity_key_width(_get_identity_type())
+        # A link to an identifier the database assigns is an ``INTEGER``
+        # column.
+        if target_id.increment:
+            return _MYSQL_FIXED_KEY_WIDTHS[sa_types.Integer]
         field_obj = target_id
 
     if not (
@@ -1585,7 +1589,7 @@ def render_index_ddl(entity_cls: typing.Any, dialect_name: str) -> list[str]:
 
     Needs no database connection. On the MySQL, MariaDB and SQL Server
     dialects it needs an active domain context, because the type of an
-    identifier or association column depends on the domain's
+    identifier or association column can follow the domain's
     ``identity_type``. ``write_index_ddl`` pushes one.
 
     Returns:

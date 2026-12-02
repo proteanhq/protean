@@ -145,7 +145,7 @@ def write_index_ddl(
     registry = domain.registry
     # ``load_domain`` leaves no domain context active. The MySQL and SQL
     # Server index checks read ``identity_type`` from ``current_domain`` to
-    # type an identifier or association column.
+    # type an identifier or association column that follows the domain.
     with domain.domain_context():
         for element_type in ("AGGREGATE", "ENTITY", "PROJECTION"):
             for record in registry._elements.get(element_type, {}).values():

@@ -11,7 +11,7 @@ from protean.adapters.database.sqlalchemy import (
 from protean.core.aggregate import BaseAggregate
 from protean.core.entity import BaseEntity
 from protean.domain import Domain
-from protean.fields import HasMany, Integer, String
+from protean.fields import Auto, HasMany, Integer, String
 from protean.utils.reflection import attributes, fields
 
 pytestmark = pytest.mark.no_test_domain
@@ -40,6 +40,15 @@ def domain(request):
     @domain.entity(part_of=Invoice)
     class Line(BaseEntity):
         amount: Integer()
+
+    @domain.aggregate
+    class Ticket(BaseAggregate):
+        ticket_id: Auto(identifier=True, increment=True)
+        notes: HasMany("Note")
+
+    @domain.entity(part_of=Ticket)
+    class Note(BaseEntity):
+        body: String()
 
     domain.init(traverse=False)
     with domain.domain_context():
@@ -80,3 +89,9 @@ def test_a_link_to_a_string_identifier_takes_a_varchar_255_key(domain):
     page = attributes(_element(domain, "Page"))["book_isbn"]
 
     assert _key_width(page) == STRING_KEY_WIDTH
+
+
+def test_a_link_to_an_auto_increment_identifier_takes_four_bytes(domain):
+    note = attributes(_element(domain, "Note"))["ticket_ticket_id"]
+
+    assert _key_width(note) == 4

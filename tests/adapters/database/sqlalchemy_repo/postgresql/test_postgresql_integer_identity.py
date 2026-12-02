@@ -67,24 +67,27 @@ def postgres_domain(aggregate_cls, **config) -> Domain:
 
 @pytest.mark.postgresql
 @pytest.mark.parametrize(
-    ("aggregate_cls", "config", "values"),
+    ("aggregate_cls", "config", "values", "column_type"),
     [
-        (Counted, {"identity_strategy": "function"}, {}),
-        (DeclaredAuto, {"identity_strategy": "function"}, {}),
-        (FieldFunction, {}, {}),
-        (IdentifierDefault, {}, {}),
-        (CallerFilled, {}, {"code": "42"}),
+        (Counted, {"identity_strategy": "function"}, {}, "INTEGER"),
+        (DeclaredAuto, {"identity_strategy": "function"}, {}, "INTEGER"),
+        (FieldFunction, {}, {}, "INTEGER"),
+        (IdentifierDefault, {}, {}, "INTEGER"),
+        # A ``String`` identifier takes a column of its own type.
+        (CallerFilled, {}, {"code": "42"}, "VARCHAR(255)"),
     ],
 )
-def test_an_integer_identity_saves_and_loads_back(aggregate_cls, config, values):
+def test_an_integer_identity_saves_and_loads_back(
+    aggregate_cls, config, values, column_type
+):
     domain = postgres_domain(aggregate_cls, **config)
     with domain.domain_context():
         repo = domain.repository_for(aggregate_cls)
         provider = provider_adapter(domain, "default")
         table = repo._dao.database_model_cls.__table__
         id_name = id_field(aggregate_cls).field_name
-        column_type = table.columns[id_name].type
-        assert column_type.compile(dialect=provider._engine.dialect) == "INTEGER"
+        compiled = table.columns[id_name].type.compile(dialect=provider._engine.dialect)
+        assert compiled == column_type
 
         provider._metadata.create_all(provider._engine)
         try:
