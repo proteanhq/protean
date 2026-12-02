@@ -1430,7 +1430,10 @@ def _mssql_field_column_type(field_obj: typing.Any) -> typing.Any:
     """
     resolved_type = _column_resolved_type(field_obj)
     sa_type_cls, type_args = _dialect_column_type(
-        _field_mapping_for(field_obj), field_obj, resolved_type, "mssql"
+        _field_mapping_for(field_obj),
+        _column_type_field(field_obj),
+        resolved_type,
+        "mssql",
     )
     sa_type_cls = sa_type_cls or sa_types.String
     type_kwargs = _column_type_kwargs(field_obj, sa_type_cls, resolved_type, "mssql")
@@ -1805,9 +1808,28 @@ def _field_mapping_for(field_obj: typing.Any) -> typing.Any:
     return sa_types.String
 
 
+def _column_type_field(field_obj: typing.Any) -> typing.Any:
+    """Return the field whose type, length, precision and scale a column takes.
+
+    A link column takes them from the identifier of the entity it points to,
+    once that entity is resolved. Any other column takes them from its own
+    field. Key constraints always come from ``field_obj``.
+    """
+    if type(field_obj) is _ReferenceField:
+        target_id = _link_target_id_field(field_obj)
+        if target_id is not None:
+            return target_id
+    return field_obj
+
+
 def _column_resolved_type(field_obj: typing.Any) -> type[typing.Any] | None:
     """Return the Python type the dialect checks read off a field."""
+    field_obj = _column_type_field(field_obj)
     if isinstance(field_obj, ResolvedField):
+        # ``_identifier_column_type`` stores an identifier of several types as
+        # a string, so the dialect must not turn its first arm into JSON.
+        if field_obj.identifier and _is_multi_type_union(field_obj._python_type):
+            return str
         return _resolve_python_type(field_obj)
     elif isinstance(field_obj, ValueObjectList):
         return list
@@ -1943,13 +1965,15 @@ def _column_type_kwargs(
         # branch, and an Integer or GUID identifier column
         # takes none, whatever the field's max_length.
         type_kwargs["length"] = field_obj.max_length
-    elif resolved_type is decimal.Decimal and isinstance(field_obj, ResolvedField):
+    elif resolved_type is decimal.Decimal and isinstance(
+        type_field := _column_type_field(field_obj), ResolvedField
+    ):
         # Without precision and scale, NUMERIC is arbitrary-precision
         # (lossless) on backends that support it.
-        if field_obj.precision is not None:
-            type_kwargs["precision"] = field_obj.precision
-        if field_obj.scale is not None:
-            type_kwargs["scale"] = field_obj.scale
+        if type_field.precision is not None:
+            type_kwargs["precision"] = type_field.precision
+        if type_field.scale is not None:
+            type_kwargs["scale"] = type_field.scale
     return type_kwargs
 
 
@@ -2008,7 +2032,10 @@ def _build_column(
     resolved_type = _column_resolved_type(field_obj)
 
     sa_type_cls, type_args = _dialect_column_type(
-        _field_mapping_for(field_obj), field_obj, resolved_type, dialect_name
+        _field_mapping_for(field_obj),
+        _column_type_field(field_obj),
+        resolved_type,
+        dialect_name,
     )
 
     if not sa_type_cls:
