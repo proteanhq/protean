@@ -10,7 +10,6 @@ class Person(BaseAggregate):
 
     @classmethod
     def add_newcomer(cls, person_dict):
-        """Factory method to add a new Person to the system"""
         newcomer = Person(
             id=person_dict["id"],
             first_name=person_dict["first_name"],

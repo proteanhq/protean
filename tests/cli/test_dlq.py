@@ -1,5 +1,3 @@
-"""Tests for CLI DLQ commands (protean dlq ...)."""
-
 import os
 import sys
 from pathlib import Path
@@ -24,7 +22,6 @@ def _make_dlq_entry(
     failure_reason: str = "max_retries_exceeded",
     retry_count: int = 3,
 ) -> DLQEntry:
-    """Create a DLQEntry for testing."""
     return DLQEntry(
         dlq_id=dlq_id,
         original_id=dlq_id,
@@ -42,7 +39,6 @@ def _mock_domain_with_broker(
     dlq_entries: list[DLQEntry] | None = None,
     has_dlq: bool = True,
 ):
-    """Create a mock domain with a broker that supports DLQ."""
     mock_domain = MagicMock()
     mock_broker = MagicMock()
 
@@ -63,11 +59,6 @@ def _mock_domain_with_broker(
     mock_domain.registry._elements = {}
 
     return mock_domain
-
-
-# ---------------------------------------------------------------------------
-# protean dlq list
-# ---------------------------------------------------------------------------
 
 
 class TestDlqList:
@@ -205,7 +196,6 @@ class TestDlqList:
             assert "No subscription found" in result.output
 
     def test_list_with_long_dlq_id_and_consumer_group(self):
-        """Test that long DLQ IDs and consumer groups are truncated in list output."""
         change_working_directory_to("test7")
         entries = [
             _make_dlq_entry(
@@ -224,13 +214,9 @@ class TestDlqList:
         ):
             result = runner.invoke(app, ["dlq", "list", "--domain", "publishing7.py"])
             assert result.exit_code == 0
-            # Rich truncates long text with ellipsis (… or ...)
+            # Rich truncates the long values with either ellipsis form, so only the count
+            # line is checked.
             assert "1 DLQ message(s) found" in result.output
-
-
-# ---------------------------------------------------------------------------
-# protean dlq inspect
-# ---------------------------------------------------------------------------
 
 
 class TestDlqInspect:
@@ -283,11 +269,6 @@ class TestDlqInspect:
             )
             assert result.exit_code != 0
             assert "not found" in result.output
-
-
-# ---------------------------------------------------------------------------
-# protean dlq replay
-# ---------------------------------------------------------------------------
 
 
 class TestDlqReplay:
@@ -362,11 +343,6 @@ class TestDlqReplay:
             assert "Failed to replay" in result.output
 
 
-# ---------------------------------------------------------------------------
-# protean dlq replay-all
-# ---------------------------------------------------------------------------
-
-
 class TestDlqReplayAll:
     @pytest.fixture(autouse=True)
     def reset_path(self):
@@ -408,11 +384,6 @@ class TestDlqReplayAll:
             )
             assert result.exit_code == 0
             assert "Replayed" in result.output
-
-
-# ---------------------------------------------------------------------------
-# protean dlq purge
-# ---------------------------------------------------------------------------
 
 
 class TestDlqPurge:
@@ -475,7 +446,6 @@ class TestDlqPurge:
                 ],
             ),
         ):
-            # Answer "y" to confirmation
             result = runner.invoke(
                 app,
                 [
@@ -509,7 +479,6 @@ class TestDlqPurge:
                 ],
             ),
         ):
-            # Answer "y" to confirmation
             result = runner.invoke(
                 app,
                 [
@@ -524,11 +493,6 @@ class TestDlqPurge:
             )
             assert result.exit_code == 0
             assert "Replayed" in result.output
-
-
-# ---------------------------------------------------------------------------
-# _format_time helper
-# ---------------------------------------------------------------------------
 
 
 class TestFormatTime:

@@ -1,12 +1,3 @@
-"""Tests for the ``[field_defaults]`` config section.
-
-``[field_defaults] sanitize`` sets the domain-level default for String/Text
-fields declared without an explicit ``sanitize=`` kwarg. These tests cover the
-config plumbing (the default value, the key filter, deep-merge, and
-per-environment override); the field behavior it drives lives in
-``tests/field/test_string.py``.
-"""
-
 import pytest
 
 from protean import Domain
@@ -17,6 +8,10 @@ from protean.exceptions import ConfigurationError
 # ``test_domain`` fixture has nothing to contribute and would only initialize an
 # unrelated domain for every case.
 pytestmark = pytest.mark.no_test_domain
+
+# `[field_defaults] sanitize` sets the default only for String and Text fields
+# declared without an explicit `sanitize=`. `tests/field/test_string.py` covers
+# that behaviour.
 
 
 def test_default_config_has_field_defaults_sanitize_false():
@@ -63,12 +58,10 @@ def test_domain_init_defaults_the_key_when_absent():
     assert domain.config["field_defaults"]["sanitize"] is False
 
 
+# `domain.toml` is the documented place for `[field_defaults]`. The dict-based
+# tests above would still pass if a spelling or bootstrap-path regression broke
+# the TOML path.
 class TestLoadingFromATomlFile:
-    """The documented way to set this is a `[field_defaults]` table in
-    `domain.toml`, so the TOML path is covered end to end: a spelling or
-    bootstrap-path regression would otherwise leave the documented setting inert
-    while the dict-based tests above stayed green."""
-
     def _write(self, tmp_path, body: str) -> str:
         (tmp_path / "domain.toml").write_text(body)
         return str(tmp_path)
@@ -107,11 +100,9 @@ class TestLoadingFromATomlFile:
         assert domain.config["field_defaults"]["sanitize"] is True
 
 
+# If the config load read a malformed `sanitize` value as `false`, an operator's
+# typo would turn sanitizing off without an error.
 class TestMalformedSectionsAreRejected:
-    """`field_defaults.sanitize` decides whether unset String/Text fields are
-    cleaned. Reading a malformed value as `false` would turn an operator's typo
-    into a silent fail-open, so it is rejected when the config loads."""
-
     def test_a_non_table_section_is_rejected(self):
         with pytest.raises(ConfigurationError) as exc:
             Config2.load_from_dict({"field_defaults": False})

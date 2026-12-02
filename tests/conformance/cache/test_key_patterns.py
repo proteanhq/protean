@@ -1,6 +1,3 @@
-"""Key-pattern behaviour of `_get_all`/`count`/`remove_by_key_pattern`, and of
-the adapter's glob members."""
-
 from __future__ import annotations
 
 import logging
@@ -61,15 +58,11 @@ class TestSharedPatternBehaviour:
 @PATTERNS
 class TestRemoveByKeyPatternOnNoMatch:
     def test_remove_by_key_pattern_is_silent_when_nothing_matches(self, cache):
-        """`remove_by_key_pattern` on a pattern that matches nothing is a
-        no-op on every adapter.
+        """Redis raises on a `delete()` with zero keys.
 
-        Memory's `remove_by_key_pattern` filters to an empty key list and
-        loops zero times: silent. Redis iterates `scan_iter` and calls
-        `self._client.delete(...)` only for a non-empty batch of keys, so a
-        pattern that matches nothing issues no delete at all. Calling
-        `delete()` with zero keys raises `redis.exceptions.ResponseError:
-        wrong number of arguments for 'del' command`.
+        The error is `redis.exceptions.ResponseError: wrong number of arguments
+        for 'del' command`. The Redis adapter calls `delete` only for a non-empty
+        batch from `scan_iter`. A pattern that matches nothing issues no delete.
         """
         cache.remove_by_key_pattern("cache_entry:::does-not-exist-*")
 
@@ -83,11 +76,10 @@ class TestRemoveByKeyPatternOnNoMatch:
 
 @PATTERNS
 class TestGetAllReturnsEveryMatchInKeyOrder:
-    """`_get_all` returns every matching entry, in key order, on every adapter.
+    """`_get_all` is bounded and unpaginated, with no `last_position` or `size`.
 
-    It is a bounded, unpaginated utility: no `last_position`/`size`, it returns
-    the whole match set. Ordering by key keeps the result deterministic and
-    identical on memory and Redis.
+    Ordering by key keeps the result deterministic and identical on memory and
+    Redis.
     """
 
     COUNT = 20
@@ -102,9 +94,8 @@ class TestGetAllReturnsEveryMatchInKeyOrder:
 
         results = cache._get_all(self.PATTERN)
 
-        # Pin the concrete sorted sequence, not just that the adapter agrees
-        # with itself. As strings, `k10` sorts before `k2`, so key order is not
-        # the k0..k19 insertion order: an adapter that returned insertion order
+        # As strings, `k10` sorts before `k2`, so key order differs from the
+        # k0..k19 insertion order. An adapter that returns insertion order
         # (memory) or Redis' unordered scan order fails here.
         expected_order = sorted(f"k{i}" for i in range(self.COUNT))
         assert [entry.key for entry in results] == expected_order
@@ -128,9 +119,9 @@ class TestGetAllReturnsEveryMatchInKeyOrder:
 class TestGetAllHardCap:
     """`_get_all` returns at most `GET_ALL_MAX` entries and warns when it caps.
 
-    The cap is patched down to a small number so the test does not have to load
-    thousands of entries. Both adapters slice the same sorted key list through
-    `Cache._capped`, so the behaviour is one contract on every adapter.
+    The tests patch the cap down so they need not load thousands of entries.
+    Both adapters slice the same sorted key list through `Cache._capped`, so one
+    contract holds on every adapter.
     """
 
     PATTERN = "cache_entry:::*"
@@ -163,7 +154,7 @@ class TestGetAllHardCap:
 
     def test_does_not_warn_at_or_under_the_cap(self, cache, monkeypatch, caplog):
         monkeypatch.setattr("protean.infra.cache.GET_ALL_MAX", 3)
-        self._load(cache, 3)  # exactly the cap, not over it
+        self._load(cache, 3)
 
         with caplog.at_level(logging.WARNING, logger="protean.infra.cache"):
             results = cache._get_all(self.PATTERN)
@@ -207,12 +198,10 @@ class TestPatternLanguageIsAGlobOnEveryAdapter:
         assert cache.count("cache_entry:::a.c") == 1
 
     def test_remove_by_key_pattern_treats_the_pattern_as_a_glob(self, cache):
-        """`remove_by_key_pattern` reads `.` as a literal, the same as
-        `_get_all`.
+        """`remove_by_key_pattern` matches `.` as a literal character, as `_get_all` does.
 
-        Under a regex the `.` would also match `abc`, so the removal would
-        take both entries. Over-deletion on a truncate path is the dangerous
-        direction, so pin it: only the literal-dot key is removed.
+        Under a regex the `.` would also match `abc`, so the removal would take
+        both entries. On a truncate path, removing too much is the worse error.
         """
         cache.add(CacheEntry(key="a.c", value="literal-dot"))
         cache.add(CacheEntry(key="abc", value="any-char"))

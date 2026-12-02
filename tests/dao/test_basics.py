@@ -4,8 +4,6 @@ from .elements import Person, PersonRepository, User
 
 
 class TestDAO:
-    """This class holds tests for DAO class"""
-
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Person)

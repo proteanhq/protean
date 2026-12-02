@@ -1,14 +1,10 @@
-"""A scaffolded project must actually start.
+"""Tests that generate a project with `protean new` and start it.
 
-The existing template tests assert on the *text* of the generated
-`domain.toml` with regexes. That is why a template emitting keys no adapter
-reads, and even a `domain.toml` that was not valid TOML, shipped: nothing ever
-loaded the file it produced.
-
-These tests generate a project and initialise its domain, which is the first
-thing a user does. Only the choices whose adapters need no live service are
-exercised; the rest are covered by the config-shape test at the bottom, which
-compares scaffolded keys against what each adapter actually reads.
+The template tests in `test_new_template.py` match the text of the generated
+`domain.toml` with regexes. These tests load the file and start the domain. They
+start only the choices whose adapters need no live service. For the other choices,
+`TestScaffoldedKeysMatchWhatAdaptersRead` compares the scaffolded keys with the
+keys each adapter reads.
 """
 
 from __future__ import annotations
@@ -30,8 +26,8 @@ from protean.cli import app
 from protean.cli.dx import app as dx_app
 from tests.support.project_tests import passed_count, project_env, run_tests_in
 
-# These generate and start their own projects; the autouse domain fixture would
-# build an unrelated Domain per test for nothing.
+# Each test generates and starts its own project. The autouse domain fixture would
+# build an unrelated Domain per test.
 pytestmark = pytest.mark.no_test_domain
 
 # Real test files that the tests below copy into a generated project and run.
@@ -65,7 +61,6 @@ _INIT_REVERSED = (
 
 
 def _generate(tmp_path: Path, extra: list[str], name: str = "scaffolded") -> Path:
-    """Run `protean new` and return the generated project root."""
     out = tmp_path / "out"
     out.mkdir(parents=True, exist_ok=True)
     result = CliRunner().invoke(
@@ -81,7 +76,6 @@ class TestGeneratedProjectStarts:
         ("label", "extra"), OFFLINE_CHOICES, ids=[c[0] for c in OFFLINE_CHOICES]
     )
     def test_domain_initialises(self, tmp_path, label, extra):
-        """The generated domain must load its own config and initialise."""
         project = _generate(tmp_path, extra)
 
         completed = subprocess.run(
@@ -99,7 +93,6 @@ class TestGeneratedProjectStarts:
         assert "initialised" in completed.stdout
 
     def test_domain_initialises_with_reverse_discovery_order(self, tmp_path):
-        """Package discovery must not depend on filesystem enumeration order."""
         project = _generate(tmp_path, [])
 
         completed = subprocess.run(
@@ -122,25 +115,20 @@ class TestGeneratedProjectStarts:
             ("memory database", []),
             ("sqlite database", ["-d", "database=sqlite"]),
         ],
-        # Ids must not be a bare provider keyword (e.g. "sqlite"): the repo's
-        # conftest skips any item whose keywords contain one unless its --flag
-        # is passed, and the generated sqlite project needs no live service.
+        # The repo's conftest skips an item that has a bare provider name such as
+        # "sqlite" in its keywords. Only the provider's flag turns that skip off.
+        # The generated sqlite project needs no live service, so the ids avoid
+        # those names.
         ids=["memory database", "sqlite database"],
     )
     def test_generated_test_suite_runs_and_passes(self, tmp_path, label, extra):
-        """The scaffold ships tests that actually run and pass.
+        """The generated suite passes on the in-memory provider and on sqlite.
 
-        A fresh project's suite used to be empty: nothing ran, so nothing
-        could fail. The scaffold now includes a write-path and a
-        read-path test for the example slice; run the generated suite the way a
-        user would (`pytest`, driven by the project's own `testpaths`) and
-        require both to pass.
-
-        Run it against a real on-disk database too, not just the in-memory
-        provider that auto-materializes tables. The read-path test persists an
-        aggregate and its projection, so a scaffold that never creates its
-        schema would fail here with "no such table" the moment a user picks a
-        real database.
+        The scaffold ships a write-path test and a read-path test for the example
+        slice, and both must pass. The in-memory provider creates tables on
+        demand. On sqlite, the read-path test persists an aggregate and its
+        projection, so it fails with "no such table" when the scaffold never
+        creates its schema.
         """
         project = _generate(tmp_path, extra)
 
@@ -166,12 +154,6 @@ class TestGeneratedProjectStarts:
         )
 
     def test_generated_suite_passes_without_the_example(self, tmp_path):
-        """An `include_example=false` project still ships a passing test.
-
-        Opting out of the example used to leave the tests tree empty, so
-        `pytest` collected nothing and exited 5 ("no tests ran") on first run.
-        The always-generated smoke test keeps the opt-out project green.
-        """
         project = _generate(tmp_path, ["-d", "include_example=false"])
 
         completed = subprocess.run(
@@ -190,6 +172,7 @@ class TestGeneratedProjectStarts:
 
         match = re.search(r"(\d+) passed", completed.stdout)
         assert match, f"no pass count in pytest output:\n{completed.stdout}"
+        # The scaffold generates a smoke test even with `include_example=false`.
         assert int(match.group(1)) >= 1, (
             "An opt-out project must still ship at least one passing test so "
             f"`pytest` does not exit 5 on nothing:\n{completed.stdout}"
@@ -201,18 +184,18 @@ class TestGeneratedProjectStarts:
             ("memory database", []),
             ("sqlite database", ["-d", "database=sqlite"]),
         ],
-        # Ids must not be a bare provider keyword; see
+        # The ids avoid bare provider names, as in
         # test_generated_test_suite_runs_and_passes.
         ids=["memory database", "sqlite database"],
     )
     def test_generated_tests_do_not_see_each_others_data(self, tmp_path, label, extra):
-        """Data one generated test writes is gone before the next test runs.
+        """The generated conftest clears each test's data before the next test runs.
 
-        The first test persists an aggregate, the second runs after it in file
-        order and requires the repository to be empty. It passes only if the
-        generated conftest resets the stores after every test. The third
-        requires exactly one domain context on the stack, so a context held
-        open for the whole session, under the per-test one, fails it.
+        In `test_isolation.py`, the first test persists an aggregate. The second
+        runs after it in file order and requires an empty repository. The pair
+        passes only if the generated conftest resets the stores after every test.
+        The third test requires exactly one domain context on the stack, so a
+        session-wide context under the per-test one fails it.
         """
         project = _generate(tmp_path, extra)
 
@@ -227,12 +210,6 @@ class TestGeneratedProjectStarts:
         assert passed_count(completed) == 3, completed.stdout
 
     def test_generated_suite_drops_the_schema_at_session_end(self, tmp_path):
-        """The generated session fixture drops the tables it created.
-
-        The sqlite file the scaffold's `domain.toml` points at holds the
-        example tables while the suite runs. After the session ends, none of
-        them is left behind.
-        """
         project = _generate(tmp_path, ["-d", "database=sqlite"])
         db_file = project / "scaffolded.db"
 
@@ -260,7 +237,6 @@ class TestGeneratedProjectStarts:
         assert tables == [], f"tables left after the session: {tables}"
 
     def test_generated_conftest_uses_domain_fixture(self, tmp_path):
-        """The rendered conftest uses the documented DomainFixture recipe."""
         project = _generate(tmp_path, [])
         tests_dir = project / "tests" / "scaffolded"
         conftest = (tests_dir / "conftest.py").read_text(encoding="utf-8")
@@ -277,13 +253,6 @@ class TestGeneratedProjectStarts:
         assert "bootstrap_domain" not in example_tests
 
     def test_example_package_init_has_no_submodule_imports(self, tmp_path):
-        """The rendered example `__init__.py` must stay side-effect free.
-
-        A non-jinja `__init__.py` doing `from .handlers import *` (a module that
-        does not exist) used to sit beside the empty `__init__.py.jinja`. The
-        jinja version wins the copier collision, but the dead file was a
-        hazard; guard that the rendered initializer imports no submodule.
-        """
         project = _generate(tmp_path, [])
         init = project / "src" / "scaffolded" / "example" / "__init__.py"
 
@@ -291,11 +260,6 @@ class TestGeneratedProjectStarts:
         offending = [
             line
             for line in init.read_text().splitlines()
-            # Any submodule import: relative (`from .x`, `from . import x`,
-            # `from ..pkg`) or absolute into this package, either form
-            # (`import scaffolded.example.handlers`,
-            # `from scaffolded.example import handlers`,
-            # `from scaffolded.example.handlers import X`).
             if re.match(r"\s*from\s+\.", line)
             or re.match(r"\s*import\s+scaffolded\.example\.\w", line)
             or re.match(r"\s*from\s+scaffolded\.example\b", line)
@@ -306,7 +270,6 @@ class TestGeneratedProjectStarts:
         )
 
     def test_generated_project_passes_check(self, tmp_path):
-        """`protean check` exits 0 on a fresh default project."""
         project = _generate(tmp_path, [])
 
         completed = subprocess.run(
@@ -333,8 +296,7 @@ class TestGeneratedProjectStarts:
 
 class TestGeneratedSharedValueObjects:
     def test_shared_value_objects_enforce_their_rules(self, tmp_path):
-        """The generated `shared/value_objects.py` rejects a bad email and adds
-        and subtracts money exactly, in one currency only."""
+        """The value objects reject a bad email and do exact money sums in one currency."""
         project = _generate(tmp_path, [])
 
         result = run_tests_in(
@@ -346,18 +308,16 @@ class TestGeneratedSharedValueObjects:
 
 
 class TestCommandsFindTheGeneratedDomain:
-    """Commands run from the project root find `src/<package>/domain.py`."""
-
     @pytest.mark.parametrize(
         "command",
         [["db", "setup"], ["server", "--test-mode"]],
         ids=["db setup", "server test mode"],
     )
     def test_command_runs_without_a_domain_option(self, tmp_path, command):
-        """No `--domain` and no `src` on `PYTHONPATH`: discovery must find the
-        domain under `src/` and put `src` on the import path itself."""
         project = _generate(tmp_path, ["-d", "database=sqlite"])
 
+        # With no `--domain` and no `src` on `PYTHONPATH`, discovery finds the
+        # domain under `src/` and puts `src` on the import path itself.
         completed = _run_protean(project, *command)
 
         assert completed.returncode == 0, (
@@ -367,11 +327,11 @@ class TestCommandsFindTheGeneratedDomain:
 
 
 def _env_without_src(project: Path) -> dict[str, str]:
-    """`project_env` with the project's `src/` taken back off `PYTHONPATH`.
+    """Return `project_env` without `src/` on `PYTHONPATH` and without `PROTEAN_DOMAIN`.
 
-    A command run this way must find the domain through discovery alone, as it
-    does when a developer runs it from the project root. `PROTEAN_DOMAIN` is
-    dropped so a value exported in the parent shell cannot point it elsewhere.
+    A command then finds the domain through discovery alone, as it does from the
+    project root. A `PROTEAN_DOMAIN` exported in the parent shell would point it
+    elsewhere.
     """
     env = project_env(project)
     env["PYTHONPATH"] = os.pathsep.join(
@@ -384,7 +344,6 @@ def _env_without_src(project: Path) -> dict[str, str]:
 
 
 def _run_protean(project: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    """Run `python -m protean <args>` from *project*'s root with no `--domain`."""
     return subprocess.run(
         [sys.executable, "-m", "protean", *args],
         cwd=project,
@@ -405,8 +364,6 @@ _MIGRATION_PATHS = [
 
 
 class TestSqlProjectGetsMigrations:
-    """A SQL project starts with the folder `protean db init` writes."""
-
     def test_folder_is_written_with_no_migration(self, tmp_path):
         project = _generate(tmp_path, ["-d", "database=sqlite"])
         migrations = project / "migrations"
@@ -417,8 +374,6 @@ class TestSqlProjectGetsMigrations:
         assert list((migrations / "versions").iterdir()) == []
 
     def test_folder_equals_what_db_init_writes(self, tmp_path):
-        """Each file is byte-for-byte what `protean db init` writes from the
-        project root with its default `--domain` and provider."""
         scaffolded = _generate(tmp_path / "scaffolded", ["-d", "database=sqlite"])
         initialised = _generate(tmp_path / "initialised", ["-d", "database=sqlite"])
         shutil.rmtree(initialised / "migrations")
@@ -507,31 +462,13 @@ class TestSqlProjectGetsMigrations:
 
 
 class TestGeneratedProjectIsDxManaged:
-    """A generated project is dx-managed from birth.
-
-    `protean new` writes the same managed-block AGENTS.md that `protean dx
-    install` writes, plus the CLAUDE.md bridge and the dx state file, so a fresh
-    project passes `protean dx check` with no manual step. It writes only this
-    universal baseline; `.mcp.json` and the per-editor files stay `dx install`
-    choices.
-    """
-
     def test_agents_md_is_written_and_non_empty(self, tmp_path):
-        """`protean new` writes AGENTS.md at the project root."""
         project = _generate(tmp_path, [])
         agents = project / "AGENTS.md"
         assert agents.exists(), "protean new must write AGENTS.md at the project root"
         assert agents.read_text(encoding="utf-8").strip(), "AGENTS.md is empty"
 
     def test_agents_md_equals_a_dx_install(self, tmp_path):
-        """The scaffold and `dx install` write byte-identical AGENTS.md.
-
-        Both go through the same dx renderers at the same pack version, so a
-        scaffolded project's AGENTS.md must equal what `protean dx install` writes
-        into a bare directory. This replaces the old byte-identity to `docs
-        generate --type=agents`: the scaffold now ships the richer managed-block
-        form, not the bare diagnostics rules.
-        """
         project = _generate(tmp_path, [])
 
         installed_dir = tmp_path / "dx-installed"
@@ -541,13 +478,15 @@ class TestGeneratedProjectIsDxManaged:
 
         scaffolded = (project / "AGENTS.md").read_text(encoding="utf-8")
         from_install = (installed_dir / "AGENTS.md").read_text(encoding="utf-8")
+        # The scaffold and `dx install` use the same dx renderers at the same pack
+        # version.
         assert scaffolded == from_install
-        # The managed-block form, not the bare generator output.
+        # The markers tell the managed-block form apart from the bare
+        # `docs generate --type=agents` output.
         assert "<!-- PROTEAN:BEGIN protean -->" in scaffolded
         assert "# Protean agent guidance" in scaffolded
 
     def test_ships_the_claude_bridge_and_dx_state(self, tmp_path):
-        """The scaffold writes the CLAUDE.md bridge and records the dx state."""
         project = _generate(tmp_path, [])
 
         claude = project / "CLAUDE.md"
@@ -561,7 +500,6 @@ class TestGeneratedProjectIsDxManaged:
         assert set(entries) == {"AGENTS.md", "CLAUDE.md"}
 
     def test_ships_only_the_baseline_not_the_optional_files(self, tmp_path):
-        """`.mcp.json` and the per-editor files stay `dx install` choices."""
         project = _generate(tmp_path, [])
         for rel in (
             ".mcp.json",
@@ -574,18 +512,12 @@ class TestGeneratedProjectIsDxManaged:
             )
 
     def test_dx_check_passes_on_a_fresh_project(self, tmp_path):
-        """`protean dx check` exits 0 on a freshly scaffolded project.
-
-        The baseline is present and no optional file was installed, so a clean
-        scaffold reports up to date with no manual `dx install` step.
-        """
         project = _generate(tmp_path, [])
         result = CliRunner().invoke(dx_app, ["check", "-p", str(project)])
         assert result.exit_code == 0, result.output
         assert "Up to date" in result.output
 
     def test_dry_run_writes_no_baseline_files(self, tmp_path):
-        """A --dry-run touches nothing: no AGENTS.md, CLAUDE.md, or state file."""
         out = tmp_path / "out"
         out.mkdir(parents=True, exist_ok=True)
         result = CliRunner().invoke(
@@ -607,14 +539,6 @@ class TestGeneratedProjectIsDxManaged:
         assert not (project / ".protean" / "dx-state.json").exists()
 
     def test_dry_run_lists_the_same_files_an_apply_creates(self, tmp_path):
-        """The dry-run file list is the exact set an apply creates.
-
-        A dry run renders through the same path into a temp dir, so its returned
-        list must equal what an apply into a real target returns. Comparing the
-        whole sets catches a divergence (an extra or missing file, or a different
-        relative-path form) that a membership check would miss, and confirms the
-        baseline dx files (CLAUDE.md, the state file) are in both.
-        """
         from protean.scaffold import create_project
 
         dry_out = tmp_path / "dry"
@@ -629,9 +553,11 @@ class TestGeneratedProjectIsDxManaged:
             "scaffolded", output_folder=str(apply_out), defaults=True
         )
 
+        # A dry run renders through the same code path into a temp dir. Comparing
+        # whole sets catches an extra file, a missing file or a different
+        # relative-path form.
         assert set(listed) == set(created)
         assert {"AGENTS.md", "CLAUDE.md", ".protean/dx-state.json"} <= set(listed)
-        # A dry run touches nothing at the target.
         assert not (dry_out / "scaffolded").exists()
 
 
@@ -640,19 +566,15 @@ class TestGeneratedConfigIsValidToml:
         ("label", "extra"), OFFLINE_CHOICES, ids=[c[0] for c in OFFLINE_CHOICES]
     )
     def test_domain_toml_parses(self, tmp_path, label, extra):
-        """Guards the specific break: `${VAR|default}` must be quoted.
-
-        Substitution runs over already-parsed strings, so an unquoted
-        `${...}` is not valid TOML and the file cannot be read at all.
-        """
+        # Substitution runs over parsed strings, so `${VAR|default}` must be quoted.
         project = _generate(tmp_path, extra)
         config = project / "src" / "scaffolded" / "domain.toml"
 
         with config.open("rb") as handle:
-            tomllib.load(handle)  # raises TOMLDecodeError if malformed
+            tomllib.load(handle)  # Raises TOMLDecodeError on invalid TOML.
 
     def test_every_env_substitution_is_quoted(self, tmp_path):
-        """Catch the unquoted form directly, so the message names the cause."""
+        # A direct check of the unquoted form gives a message that names the cause.
         project = _generate(tmp_path, [])
         text = (project / "src" / "scaffolded" / "domain.toml").read_text()
 
@@ -671,15 +593,6 @@ class TestGeneratedConfigIsValidToml:
 
 
 class TestScaffoldedKeysMatchWhatAdaptersRead:
-    """The scaffold and the adapters have drifted repeatedly.
-
-    `[event_stores.default]` (plural, never read) was fixed in 0.17; Redis
-    `redis_url` vs `URI`, the cache's `ttl` vs `TTL`, Elasticsearch's
-    `host`/`port` vs `database_uri`, a stray `database` key that SQLAlchemy
-    rejected, and `provider = "sqlalchemy"` (not a registered provider) were
-    all still shipping. Each is the same failure: a key nothing reads.
-    """
-
     def test_redis_sections_use_the_key_the_adapter_reads(self, tmp_path):
         project = _generate(tmp_path, ["-d", "broker=redis", "-d", "cache=redis"])
         text = (project / "src" / "scaffolded" / "domain.toml").read_text()
@@ -727,12 +640,6 @@ class TestScaffoldedKeysMatchWhatAdaptersRead:
             )
 
     def test_no_orphaned_logging_toml(self, tmp_path):
-        """`logging.toml` shipped for months with nothing reading it.
-
-        `[logging]` in `domain.toml` is the one mechanism Protean reads
-        (`Domain.configure_logging`); a second, unread config file at the
-        project root is a bug, not an alternative.
-        """
         project = _generate(tmp_path, [])
 
         assert not (project / "logging.toml").exists(), (
@@ -741,9 +648,6 @@ class TestScaffoldedKeysMatchWhatAdaptersRead:
         )
 
     def test_commented_logging_keys_are_all_read_by_the_framework(self, tmp_path):
-        """Every key the scaffold shows a user in the commented `[logging]`
-        block must be a key some adapter actually reads, so uncommenting it
-        has an effect."""
         # Union across every site that reads `domain.toml`'s `[logging]` table.
         known_logging_keys = {
             # Domain.configure_logging (src/protean/domain/__init__.py)
@@ -773,11 +677,10 @@ class TestScaffoldedKeysMatchWhatAdaptersRead:
         parsed_keys = set()
         for line in match.group(1).splitlines():
             if line.strip().startswith("# ["):
-                # The `[logging.per_logger]` subtable header; its body holds
-                # logger *names*, not [logging] keys.
+                # The `[logging.per_logger]` subtable holds logger names, which
+                # are not [logging] keys.
                 break
             if line.strip() == "#":
-                # A blank comment line, e.g. a separator between keys.
                 continue
             key_match = re.match(r"# (\w+) = ", line)
             if key_match:

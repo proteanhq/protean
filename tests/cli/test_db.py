@@ -1,5 +1,3 @@
-"""Tests for CLI database lifecycle commands (protean db ...)."""
-
 import os
 import sys
 from pathlib import Path
@@ -18,7 +16,6 @@ runner = CliRunner()
 class TestDbSetup:
     @pytest.fixture(autouse=True)
     def reset_path(self):
-        """Reset sys.path after every test run"""
         original_path = sys.path[:]
         cwd = Path.cwd()
 
@@ -53,7 +50,6 @@ class TestDbSetup:
 class TestDbDrop:
     @pytest.fixture(autouse=True)
     def reset_path(self):
-        """Reset sys.path after every test run"""
         original_path = sys.path[:]
         cwd = Path.cwd()
 
@@ -82,7 +78,6 @@ class TestDbDrop:
         mock_domain = MagicMock()
 
         with patch("protean.cli._helpers.derive_domain", return_value=mock_domain):
-            # Send "n" to the confirmation prompt
             result = runner.invoke(
                 app, ["db", "drop", "--domain", "publishing7.py"], input="n\n"
             )
@@ -90,7 +85,6 @@ class TestDbDrop:
             mock_domain.drop_database.assert_not_called()
 
     def test_proceeds_with_interactive_confirmation(self):
-        """User types 'y' at the interactive prompt (no --yes flag)."""
         change_working_directory_to("test7")
 
         mock_domain = MagicMock()
@@ -119,7 +113,6 @@ class TestDbDrop:
 class TestDbTruncate:
     @pytest.fixture(autouse=True)
     def reset_path(self):
-        """Reset sys.path after every test run"""
         original_path = sys.path[:]
         cwd = Path.cwd()
 
@@ -147,7 +140,6 @@ class TestDbTruncate:
         mock_domain = MagicMock()
 
         with patch("protean.cli._helpers.derive_domain", return_value=mock_domain):
-            # Send "n" to the confirmation prompt
             result = runner.invoke(
                 app, ["db", "truncate", "--domain", "publishing7.py"], input="n\n"
             )
@@ -155,7 +147,6 @@ class TestDbTruncate:
             mock_domain.truncate_database.assert_not_called()
 
     def test_proceeds_with_interactive_confirmation(self):
-        """User types 'y' at the interactive prompt (no --yes flag)."""
         change_working_directory_to("test7")
 
         mock_domain = MagicMock()
@@ -183,7 +174,6 @@ class TestDbTruncate:
 class TestDbSetupOutbox:
     @pytest.fixture(autouse=True)
     def reset_path(self):
-        """Reset sys.path after every test run"""
         original_path = sys.path[:]
         cwd = Path.cwd()
 

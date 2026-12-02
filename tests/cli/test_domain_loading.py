@@ -1,5 +1,3 @@
-"""Test cases for domain loading from various sources"""
-
 import os
 import sys
 from pathlib import Path
@@ -56,7 +54,6 @@ def test_find_domain_in_module():
 class TestDomainLoading:
     @pytest.fixture(autouse=True)
     def reset_path(self):
-        """Reset sys.path after every test run"""
         original_path = sys.path[:]
         cwd = Path.cwd()
 
@@ -121,8 +118,6 @@ class TestPrepareImport:
         monkeypatch.setattr(sys, "path", [*sys.path])
 
     def test_current_directory_resolves_to_domain_module(self, tmp_path, monkeypatch):
-        """Given ".", `prepare_import` returns `domain` when the folder has a
-        `domain.py`."""
         (tmp_path / "domain.py").write_text("# domain file\n")
         monkeypatch.chdir(tmp_path)
 
@@ -131,15 +126,12 @@ class TestPrepareImport:
     def test_current_directory_resolves_to_subdomain_module(
         self, tmp_path, monkeypatch
     ):
-        """Given ".", `prepare_import` returns `subdomain` when the folder has a
-        `subdomain.py` and no `domain.py`."""
         (tmp_path / "subdomain.py").write_text("# subdomain file\n")
         monkeypatch.chdir(tmp_path)
 
         assert prepare_import(".") == "subdomain"
 
     def test_package_init_file_resolves_to_package_name(self, tmp_path):
-        """A path to a package's `__init__.py` resolves to the package name."""
         package_dir = tmp_path / "mypackage"
         package_dir.mkdir()
         init_file = package_dir / "__init__.py"
@@ -152,8 +144,6 @@ class TestLocateDomain:
     def test_import_error_inside_module_raises_no_domain_exception(
         self, tmp_path, monkeypatch
     ):
-        """An ImportError raised by the module's own imports is reported as a
-        `NoDomainException` that names the module and includes the traceback."""
         (tmp_path / "nested_error_module.py").write_text(
             "import nonexistent_dependency\n"
         )
@@ -170,8 +160,6 @@ class TestLocateDomain:
         assert "No module named 'nonexistent_dependency'" in message
 
     def test_missing_module_returns_none_when_not_required(self):
-        """A module that does not exist yields None when `raise_if_not_found`
-        is False."""
         result = locate_domain(
             "definitely_nonexistent_module_12345", None, raise_if_not_found=False
         )
@@ -182,8 +170,6 @@ class TestLocateDomain:
 class TestDeriveDomainWithoutPath:
     @pytest.fixture(autouse=True)
     def project_dir(self, tmp_path, monkeypatch):
-        """Run each test in an empty folder with no `PROTEAN_DOMAIN` set, and
-        forget any `domain` or `subdomain` module the test imports."""
         monkeypatch.chdir(tmp_path)
         monkeypatch.delenv("PROTEAN_DOMAIN", raising=False)
         monkeypatch.setattr(sys, "path", [*sys.path])
@@ -194,8 +180,6 @@ class TestDeriveDomainWithoutPath:
             sys.modules.pop(module_name, None)
 
     def test_returns_domain_defined_in_domain_py(self, project_dir):
-        """With no path and no `PROTEAN_DOMAIN`, `derive_domain` loads the
-        domain from `domain.py` in the current folder."""
         (project_dir / "domain.py").write_text(
             "from protean import Domain\ndomain = Domain(name='Fallback')\n"
         )
@@ -206,8 +190,6 @@ class TestDeriveDomainWithoutPath:
         assert domain.name == "Fallback"
 
     def test_returns_domain_defined_in_subdomain_py(self, project_dir):
-        """With no path and only `subdomain.py` in the current folder,
-        `derive_domain` loads the domain from `subdomain.py`."""
         (project_dir / "subdomain.py").write_text(
             "from protean import Domain\nsubdomain = Domain(name='Sub')\n"
         )
@@ -218,8 +200,6 @@ class TestDeriveDomainWithoutPath:
         assert domain.name == "Sub"
 
     def test_returns_none_when_no_domain_py_exists(self):
-        """With no path, no `PROTEAN_DOMAIN` and no `domain.py`, `derive_domain`
-        returns None."""
         assert derive_domain(None) is None
 
 
@@ -230,13 +210,8 @@ _TEST_PACKAGES = {"srcdemo", "srca", "srcb", "domain", "subdomain"}
 
 
 class TestDeriveDomainFromSrcLayout:
-    """With no path, or the path ".", discovery falls back to `src/*/`."""
-
     @pytest.fixture(autouse=True)
     def project_dir(self, tmp_path, monkeypatch):
-        """Run each test in an empty folder with no `PROTEAN_DOMAIN` set, and
-        forget the test packages and any `domain` or `subdomain` module, both
-        before and after the test."""
         monkeypatch.chdir(tmp_path)
         monkeypatch.delenv("PROTEAN_DOMAIN", raising=False)
         monkeypatch.setattr(sys, "path", [*sys.path])
@@ -354,8 +329,10 @@ class TestDeriveDomainFromSrcLayout:
     def test_symlinked_src_package_loads_the_same_with_no_path_and_dot(
         self, project_dir, tmp_path_factory
     ):
-        """A `src/<package>` symlink to a package inside another package
-        imports under its name in `src`, with no path as with "."."""
+        """A `src/<package>` symlink imports under its `src` name.
+
+        The symlink points at a package nested inside another package.
+        """
         libs = tmp_path_factory.mktemp("elsewhere") / "libs"
         (libs / "srcdemo").mkdir(parents=True)
         (libs / "__init__.py").write_text("")

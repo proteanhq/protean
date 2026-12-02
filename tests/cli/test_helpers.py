@@ -40,10 +40,10 @@ def test_abort_catches_a_package_exc_name_never_reports(capsys):
 
 
 def test_abort_reraises_when_every_package_is_importable(capsys):
-    # fastapi/uvicorn/jinja2 are all installed in the test env, so an ImportError
-    # here means a package is present but broken (an incompatible version, a
-    # renamed symbol), which names that same package. It is a real bug inside the
-    # feature and must surface unchanged, not be relabelled "install the extra".
+    # fastapi, uvicorn and jinja2 are installed in the test env, so this ImportError
+    # means an installed package is broken, such as by an incompatible version or a
+    # renamed symbol. That is a bug inside the feature. The error names the
+    # installed package, so a check on the name alone would relabel it.
     exc = ImportError("cannot import name 'X' from 'fastapi'", name="fastapi")
 
     with pytest.raises(ImportError) as exc_info:

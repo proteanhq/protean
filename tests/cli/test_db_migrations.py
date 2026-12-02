@@ -101,7 +101,6 @@ def database(tmp_path) -> Path:
 
 @pytest.fixture
 def project(tmp_path, monkeypatch, database) -> Iterator[MigrationsProject]:
-    """A project in ``tmp_path`` whose default provider is a SQLite file."""
     project = make_project(
         tmp_path,
         monkeypatch,
@@ -127,7 +126,6 @@ def run_alembic(cwd: Path, *args: str) -> subprocess.CompletedProcess:
 
 
 def index_sql(database: Path) -> dict[str, str]:
-    """The ``CREATE INDEX`` statement of each named index, from ``sqlite_master``."""
     connection = sqlite3.connect(database)
     try:
         rows = connection.execute(
@@ -139,7 +137,6 @@ def index_sql(database: Path) -> dict[str, str]:
 
 
 def start_at_head(project: MigrationsProject, model: str) -> None:
-    """Write ``model``, create the migrations folder and bring the database to head."""
     project.write(model)
     project.run_ok("init")
     project.run_ok("migrate", "-m", "initial")
@@ -320,8 +317,11 @@ class Product:
 
 
 class TestATableCopyKeepsItsIndexes:
-    """On SQLite, a column change copies the table, and the copy is built from
-    reflection, which leaves out expression indexes and DESC order."""
+    """On SQLite, a column change makes the migration copy the table.
+
+    The migration builds the copy from reflection. Reflection leaves out
+    expression indexes and DESC order.
+    """
 
     def test_upgrade_and_downgrade_keep_every_index(self, project, database):
         start_at_head(project, COPIED_INDEXES_MODEL.format(max_length=50))

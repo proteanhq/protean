@@ -1,5 +1,3 @@
-"""Tests to load domain configuration from .toml file"""
-
 import logging
 import os
 import sys
@@ -28,7 +26,6 @@ def _no_config_records(caplog: pytest.LogCaptureFixture) -> list[logging.LogReco
 class TestLoadingTOML:
     @pytest.fixture(autouse=True)
     def reset_path(self):
-        """Reset sys.path after every test run"""
         original_path = sys.path[:]
         cwd = Path.cwd()
         yield
@@ -57,12 +54,6 @@ class TestLoadingTOML:
 
     @pytest.mark.no_test_domain
     def test_domain_prioritizes_dot_domain_toml_over_domain_toml(self):
-        """Ensure protean tries to parse configuration from files in the following order:
-
-        1. .domain.toml
-        2. domain.toml
-        3. pyproject.toml
-        """
         change_working_directory_to("test15")
 
         domain = derive_domain("domain15")
@@ -71,12 +62,6 @@ class TestLoadingTOML:
 
     @pytest.mark.no_test_domain
     def test_domain_prioritizes_domain_toml_over_pyproject(self):
-        """Ensure protean tries to parse configuration from files in the following order:
-
-        1. .domain.toml
-        2. domain.toml
-        3. pyproject.toml
-        """
         change_working_directory_to("test16")
 
         domain = derive_domain("domain16")
@@ -85,12 +70,6 @@ class TestLoadingTOML:
 
     @pytest.mark.no_test_domain
     def test_domain_picks_pyproject_toml_in_the_absence_of_other_config_files(self):
-        """Ensure protean tries to parse configuration from files in the following order:
-
-        1. .domain.toml
-        2. domain.toml
-        3. pyproject.toml
-        """
         change_working_directory_to("test17")
 
         domain = derive_domain("domain17")
@@ -101,7 +80,7 @@ class TestLoadingTOML:
     def test_no_warning_if_config_file_not_found(self):
         change_working_directory_to("test19")
 
-        # Clean cached module so the Domain is freshly created
+        # Drop the cached module so `derive_domain` builds the domain inside the capture.
         sys.modules.pop("domain19", None)
 
         with warnings.catch_warnings(record=True) as caught:

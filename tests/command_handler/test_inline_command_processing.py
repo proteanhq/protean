@@ -46,7 +46,6 @@ def register(test_domain):
 
 @pytest.fixture(autouse=True)
 def reset_counter():
-    """Reset the counter before each test."""
     global counter
     counter = 0
 
@@ -95,5 +94,4 @@ def test_command_handler_returns_value_when_processed_synchronously(test_domain)
         Register(user_id=user_id, email=email), asynchronous=False
     )
 
-    # Verify the handler's return value is correctly returned by domain.process
     assert result == {"counter": 1}

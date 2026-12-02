@@ -61,7 +61,7 @@ def register_elements(test_domain):
     runs.clear()
     handled_events.clear()
     test_domain.config["idempotency"]["redis_url"] = REDIS_IDEMPOTENCY_URL
-    # Reset the lazily-initialized store so it picks up the new config
+    # Reset the lazily-initialized store so it reads the new config.
     test_domain._idempotency_store = None
 
     test_domain.register(Item)

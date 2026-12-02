@@ -1,9 +1,7 @@
 """A memory cache that declares ``DURABLE`` and raises from the DURABLE test's write.
 
-``put`` raises for any key that starts with ``durable``, and ``clear`` raises
-once the adapter is closed. ``tests/conformance/test_plugin.py`` runs the cache
-suite against it to show that a failed write leaves the adapter open for the
-suite's teardown to clear.
+``tests/conformance/test_plugin.py`` runs the cache suite against it. The run
+checks that the suite's teardown can still clear the adapter after a failed write.
 """
 
 from collections.abc import Mapping

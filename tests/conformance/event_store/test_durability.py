@@ -1,8 +1,8 @@
-"""A message written before an adapter closes is there for the next adapter.
+"""The test builds two adapters of its own, so the plugin's adapter stays open.
 
-The test builds both adapters from the event-store registry with the
-configuration under test and the name of the plugin's adapter, ``default``, so
-the adapter the conformance plugin clears and closes after the test stays open.
+The conformance plugin clears and closes its adapter after the test. Both test
+adapters come from the event-store registry, with the configuration under test
+and the plugin adapter's name, ``default``.
 """
 
 from typing import Any

@@ -1,10 +1,9 @@
 """Rows of a category become visible in ``global_position`` order.
 
-Eight writers append to their own streams of one category while a reader pages
-the category by ``global_position``. A row that became visible before a row
-with a lower ``global_position`` would let a reader page past the lower row,
-and the reader would never see it. So every read taken during the writes must
-be a prefix of the final read.
+Writers append to their own streams of one category. Meanwhile a reader pages
+the category by ``global_position``. When a row becomes visible before a row
+with a lower ``global_position``, a reader pages past the lower row and never
+sees it.
 """
 
 import threading

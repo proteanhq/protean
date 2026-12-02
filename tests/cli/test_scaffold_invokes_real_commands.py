@@ -1,10 +1,9 @@
 """The generated project may only call CLI commands that exist.
 
-`protean generate docker` sat in the scaffold's Makefile after the `generate`
-group was removed in this release, so `make generate-docker` in a freshly
-generated project answered `No such command 'generate'`. The template tests
-initialise the domain but never look at what the Makefile invokes, and a
-Makefile target is not Python, so nothing else noticed either.
+The scaffold's Makefile kept `protean generate docker` after the CLI lost its
+`generate` group. `make generate-docker` in a new project then answered
+`No such command 'generate'`. The template tests never read what the Makefile
+runs, and a Makefile target is not Python, so no other check caught it.
 """
 
 from __future__ import annotations
@@ -43,7 +42,6 @@ def _invoked_commands(text: str) -> set[str]:
 
 
 def _make_targets(text: str) -> set[str]:
-    """Targets the Makefile actually defines."""
     return set(re.findall(r"(?m)^([a-zA-Z][\w-]*):", text))
 
 
@@ -93,7 +91,6 @@ class TestScaffoldCommandsExist:
         )
 
     def test_the_db_targets_run_db_subcommands_the_cli_has(self, tmp_path):
-        """`protean db <sub>` must exist too, not only the `db` group."""
         makefile = (_render(tmp_path, "sqlite") / "Makefile").read_text(
             encoding="utf-8"
         )

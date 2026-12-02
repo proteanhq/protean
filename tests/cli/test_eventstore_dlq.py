@@ -1,10 +1,8 @@
-"""Tests for CLI event-store DLQ commands (protean eventstore dlq ...).
+"""Run ``protean eventstore dlq`` against a domain driven to exhaustion.
 
-Drives a real registered domain to exhaustion (process a message, then run the
-recovery pass past ``max_retries``) so the ``failed-*`` stream holds a genuine
-``Exhausted`` record, then exercises ``list`` and ``inspect`` over it. The CLI's
-``load_domain`` is patched to return this already-driven domain so its in-memory
-event store (holding the exhausted records) is the one the commands read.
+The helpers run the recovery pass past ``max_retries``. The ``failed-*`` stream
+then holds a real ``Exhausted`` record. Each test patches the CLI's ``load_domain`` to
+return that domain, so the commands read its in-memory event store.
 """
 
 from __future__ import annotations
@@ -37,11 +35,6 @@ from tests.cli._envelope import assert_envelope
 runner = CliRunner()
 
 
-# ---------------------------------------------------------------------------
-# Domain elements
-# ---------------------------------------------------------------------------
-
-
 class Registered(BaseEvent):
     id = Identifier()
     email = String()
@@ -59,7 +52,7 @@ class User(BaseAggregate):
 
 
 class AlwaysFailingEventHandler(BaseEventHandler):
-    """Handler that always raises, so its position exhausts."""
+    """Fail on every event, so the subscription exhausts its position."""
 
     @handle(Registered)
     def handle_registered(self, event):
@@ -67,19 +60,13 @@ class AlwaysFailingEventHandler(BaseEventHandler):
 
 
 class NotifySubscriber(BaseSubscriber):
-    """A broker subscriber — it has no event-store failed stream."""
+    """A broker subscriber, which has no failed-positions stream in the event store."""
 
     def __call__(self, payload: dict) -> None:
         pass
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-
 def _create_message(global_position: int, stream_position: int, stream_name: str):
-    """Build a Registered event message pinned to a known stream location."""
     user_id = str(uuid4())
     user = User(id=user_id, email="test@example.com", name="Test")
     user.raise_(Registered(id=user_id, email="test@example.com", name="Test"))
@@ -120,12 +107,8 @@ def _drive_to_exhaustion(
     max_retries: int = 2,
     stream_name: str | None = None,
 ) -> Message:
-    """Record a failed position and run recovery until it exhausts.
-
-    Uses the aggregate's inferred stream category so the failed-positions stream
-    the subscription writes to is exactly the one the CLI derives.
-    """
     stream_name = stream_name or f"test-{uuid4()}"
+    # The CLI derives the failed-positions stream from the aggregate's category.
     category = User.meta_.stream_category
     engine = Engine(domain=test_domain, test_mode=False)
     sub = EventStoreSubscription(
@@ -152,14 +135,13 @@ def _drive_to_exhaustion(
     try:
         asyncio.run(drive())
     finally:
-        # Engine() opens its own event loop that asyncio.run never uses; close
-        # it so the suite does not leak loops across tests.
+        # asyncio.run never uses the event loop that Engine() opens. The helper
+        # closes that loop, so the suite does not leak loops across tests.
         engine.loop.close()
     return msg
 
 
 def _record_failed_only(test_domain, *, stream_name: str | None = None) -> None:
-    """Record a failed position and retry once, but never exhaust it."""
     stream_name = stream_name or f"test-{uuid4()}"
     category = User.meta_.stream_category
     engine = Engine(domain=test_domain, test_mode=False)
@@ -169,7 +151,8 @@ def _record_failed_only(test_domain, *, stream_name: str | None = None) -> None:
         AlwaysFailingEventHandler,
         messages_per_tick=10,
         position_update_interval=1,
-        max_retries=100,  # high, so a single retry leaves it FAILED, not exhausted
+        # One retry stays under this limit, so the position stays FAILED.
+        max_retries=100,
         enable_recovery=True,
         recovery_interval_seconds=0,
         retry_delay_seconds=0,
@@ -186,11 +169,6 @@ def _record_failed_only(test_domain, *, stream_name: str | None = None) -> None:
         asyncio.run(drive())
     finally:
         engine.loop.close()
-
-
-# ---------------------------------------------------------------------------
-# protean eventstore dlq list
-# ---------------------------------------------------------------------------
 
 
 class TestEventstoreDlqList:
@@ -224,7 +202,6 @@ class TestEventstoreDlqList:
         assert "No exhausted positions." in result.output
 
     def test_only_failed_position_is_not_listed(self, test_domain):
-        """A position whose latest record is FAILED (never exhausted) is excluded."""
         _register(test_domain)
         _record_failed_only(test_domain)
 
@@ -256,8 +233,6 @@ class TestEventstoreDlqList:
         assert subs[0]["exhausted"] == [1]
 
     def test_broker_subscriber_is_excluded(self, test_domain):
-        """A broker subscriber has no event-store failed stream, so it never
-        appears in the exhausted-position listing."""
         _register(test_domain)
         test_domain.register(NotifySubscriber, stream="person_added")
         test_domain.init(traverse=False)
@@ -275,14 +250,6 @@ class TestEventstoreDlqList:
         assert User.meta_.stream_category in categories
 
     def test_command_handler_reports_dispatcher_identity(self, test_domain):
-        """A command handler's exhausted positions report the dispatcher fqn.
-
-        The engine fans a command stream's handlers into one CommandDispatcher
-        subscription and writes the exhausted records under the dispatcher's
-        stream, so ``list`` must name that dispatcher, not the concrete handler
-        class (which would misidentify the writer and hide sibling handlers).
-        """
-
         @test_domain.aggregate
         class Order:
             total: str
@@ -299,9 +266,9 @@ class TestEventstoreDlqList:
 
         test_domain.init(traverse=False)
 
-        # A command handler's stream is the command stream (``...:command``), and
-        # the engine writes its exhausted records under the CommandDispatcher, so
-        # locate the exact failed stream through discovery rather than guessing.
+        # A command handler's stream is the ``...:command`` stream. The handler
+        # name does not give the dispatcher's failed stream, so the test takes
+        # the stream from discovery.
         info, stream = next(
             p for p in collect_failed_streams(test_domain) if p[0].is_command_handler
         )
@@ -339,6 +306,10 @@ class TestEventstoreDlqList:
         sub = next(
             s for s in env["data"]["subscriptions"] if s["stream_category"] == category
         )
+        # The engine runs all handlers of a command stream in one CommandDispatcher
+        # subscription. That subscription writes the exhausted records under the
+        # dispatcher's stream. Naming the concrete handler class would misidentify
+        # the writer and hide its sibling handlers.
         assert sub["handler"] == command_dispatcher_fqn(category)
         assert sub["exhausted"] == [7]
 
@@ -362,11 +333,6 @@ class TestEventstoreDlqList:
 
         assert result.exit_code == EXIT_USAGE
         assert "No event-store subscription found" in result.output
-
-
-# ---------------------------------------------------------------------------
-# protean eventstore dlq inspect
-# ---------------------------------------------------------------------------
 
 
 class TestEventstoreDlqInspect:
@@ -402,8 +368,6 @@ class TestEventstoreDlqInspect:
         assert data["data"]["email"] == "test@example.com"
 
     def test_inspect_falls_back_to_origin_stream_for_old_records(self, test_domain):
-        """A pre-enrichment Exhausted record (no stream_name/stream_position)
-        falls back to the origin category stream, read by global position."""
         from protean.server.subscription.event_store_subscription import (
             FailedPositionStatus,
         )
@@ -412,7 +376,7 @@ class TestEventstoreDlqInspect:
 
         _register(test_domain)
         store = test_domain.event_store
-        category = User.meta_.stream_category  # "test::user"
+        category = User.meta_.stream_category  # The category is "test::user".
 
         # The failing event lives in a stream under the origin category, so a
         # category read by global position can find it.
@@ -433,8 +397,8 @@ class TestEventstoreDlqInspect:
             0
         ].metadata.event_store.global_position
 
-        # A pre-enrichment Exhausted record: no stream_name/stream_position,
-        # only the origin stream on the metadata.
+        # The record predates the enrichment that adds stream_name and
+        # stream_position, so it has neither.
         failed_stream = failed_positions_stream(
             fqn(AlwaysFailingEventHandler), category
         )
@@ -476,8 +440,10 @@ class TestEventstoreDlqInspect:
     def test_inspect_refuses_when_the_stream_stops_short_of_the_position(
         self, test_domain
     ):
-        """A record naming a per-stream position past the end of its stream (a
-        restore that dropped the stream's tail) reads as unreadable."""
+        """A stream position past the stream's end reads as unreadable.
+
+        A restore that dropped the stream's tail leaves such a record.
+        """
         from protean.server.subscription.event_store_subscription import (
             FailedPositionStatus,
         )
@@ -515,7 +481,7 @@ class TestEventstoreDlqInspect:
                 "message_id": "evt-gone",
                 "retry_count": 3,
                 "stream_name": stream,
-                "stream_position": 5,  # the stream only reaches 0
+                "stream_position": 5,  # The stream ends at position 0.
             },
             metadata={
                 "headers": {
@@ -538,12 +504,6 @@ class TestEventstoreDlqInspect:
     def test_inspect_refuses_when_the_re_read_lands_on_another_message(
         self, test_domain
     ):
-        """A record naming a global position the store no longer holds a message
-        at reads as unreadable, not as the next message in the category.
-
-        Store reads are inclusive, so the read comes back with the message just
-        past the one asked for. Printing it would show an unrelated event under
-        the requested position."""
         from protean.server.subscription.event_store_subscription import (
             FailedPositionStatus,
         )
@@ -601,6 +561,9 @@ class TestEventstoreDlqInspect:
 
         assert result.exit_code == EXIT_USAGE
         assert "Could not re-read the event" in result.output
+        # Store reads are inclusive. A read from the missing position returns the
+        # next message in the category. Printing that message would show an
+        # unrelated event under the requested position.
         assert "later@example.com" not in result.output
 
     def test_inspect_unknown_position_is_usage_error(self, test_domain):
@@ -665,8 +628,6 @@ class TestEventstoreDlqInspect:
         assert "No event-store subscription found" in result.output
 
     def test_inspect_unreadable_event_is_usage_error(self, test_domain):
-        """An Exhausted record whose event cannot be re-read (no stream location
-        and no origin stream) is a usage error, not a crash."""
         from protean.server.subscription.event_store_subscription import (
             FailedPositionStatus,
         )
@@ -679,6 +640,7 @@ class TestEventstoreDlqInspect:
         failed_stream = failed_positions_stream(
             fqn(AlwaysFailingEventHandler), category
         )
+        # The record has no stream location and no origin stream.
         store.write_message(
             failed_stream,
             FailedPositionStatus.EXHAUSTED.value,
@@ -696,7 +658,7 @@ class TestEventstoreDlqInspect:
                     "type": FailedPositionStatus.EXHAUSTED.value,
                     "stream": failed_stream,
                 },
-                "domain": {"kind": "read_position"},  # no origin_stream
+                "domain": {"kind": "read_position"},
             },
         )
 
@@ -709,7 +671,6 @@ class TestEventstoreDlqInspect:
         assert "Could not re-read the event" in result.output
 
     def test_list_skips_malformed_records(self, test_domain):
-        """A record missing its position is ignored, not counted or crashed on."""
         from protean.server.subscription.event_store_subscription import (
             FailedPositionStatus,
         )
@@ -725,7 +686,7 @@ class TestEventstoreDlqInspect:
         store.write_message(
             failed_stream,
             FailedPositionStatus.EXHAUSTED.value,
-            {"message_type": "Test.Registered.v1"},  # no "position"
+            {"message_type": "Test.Registered.v1"},  # The record has no position.
             metadata={
                 "headers": {
                     "id": "rec-bad",

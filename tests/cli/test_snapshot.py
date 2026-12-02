@@ -1,5 +1,3 @@
-"""Tests for CLI snapshot commands (protean snapshot ...)."""
-
 import os
 import sys
 from pathlib import Path
@@ -20,8 +18,6 @@ runner = CliRunner()
 
 
 class TestSnapshotCreateSingle:
-    """Tests for `protean snapshot create --aggregate X --identifier Y`."""
-
     @pytest.fixture(autouse=True)
     def reset_path(self):
         original_path = sys.path[:]
@@ -124,8 +120,6 @@ class TestSnapshotCreateSingle:
 
 
 class TestSnapshotCreateBulk:
-    """Tests for `protean snapshot create --aggregate X` (all instances)."""
-
     @pytest.fixture(autouse=True)
     def reset_path(self):
         original_path = sys.path[:]
@@ -186,8 +180,6 @@ class TestSnapshotCreateBulk:
 
 
 class TestSnapshotCreateAll:
-    """Tests for `protean snapshot create` (all ES aggregates)."""
-
     @pytest.fixture(autouse=True)
     def reset_path(self):
         original_path = sys.path[:]
@@ -227,8 +219,6 @@ class TestSnapshotCreateAll:
 
 
 class TestSnapshotCreateEdgeCases:
-    """Tests for error handling and edge cases."""
-
     @pytest.fixture(autouse=True)
     def reset_path(self):
         original_path = sys.path[:]

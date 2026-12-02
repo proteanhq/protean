@@ -14,13 +14,13 @@ runner = CliRunner()
 
 @pytest.fixture(autouse=True)
 def _close_shells(monkeypatch):
-    """Close every IPython shell a test starts, at the end of that test.
+    """Close every IPython shell a test starts when that test ends.
 
     Each ``InteractiveShellEmbed`` registers an atexit hook that resets the
-    shell, and the reset runs a full ``gc.collect()``. Left to run at exit, the
-    hooks keep every shell and its domain alive for the rest of the session and
-    then collect the whole leftover heap once per shell, which added about a
-    second per shell to the suite's exit.
+    shell. The reset runs a full ``gc.collect()``. Hooks left to run at exit
+    keep every shell and its domain alive for the whole session. They then
+    collect the leftover heap once per shell, which adds about a second per
+    shell to the suite's exit.
     """
     try:
         from IPython.terminal.embed import (  # noqa: T100  # protean shell embeds IPython on purpose
@@ -48,10 +48,7 @@ def _close_shells(monkeypatch):
 
 
 def test_shell_without_shell_extra_reports_actionable_error():
-    """`protean shell` without IPython fails with an install hint, not a traceback.
-
-    The import guard runs before the domain is loaded, so no domain is needed.
-    """
+    """The import guard runs before the domain loads, so the test needs no domain."""
     with module_unavailable("IPython"):
         result = runner.invoke(app, ["shell"])
 
@@ -63,7 +60,6 @@ def test_shell_without_shell_extra_reports_actionable_error():
 class TestShellCommand:
     @pytest.fixture(autouse=True)
     def reset_path(self):
-        """Reset sys.path after every test run"""
         original_path = sys.path[:]
         cwd = Path.cwd()
 
@@ -77,10 +73,8 @@ class TestShellCommand:
 
         args = ["shell", "--domain", "publishing7.py"]
 
-        # Run the shell command
         result = runner.invoke(app, args)
 
-        # Assertions
         assert result.exit_code == 0
 
     def test_shell_command_with_no_explicit_domain_and_domain_py_file(self):
@@ -88,10 +82,8 @@ class TestShellCommand:
 
         args = ["shell"]
 
-        # Run the shell command
         result = runner.invoke(app, args)
 
-        # Assertions
         assert result.exit_code == 0
 
     def test_shell_command_with_no_explicit_domain_and_subdomain_py_file(self):
@@ -99,10 +91,8 @@ class TestShellCommand:
 
         args = ["shell"]
 
-        # Run the shell command
         result = runner.invoke(app, args)
 
-        # Assertions
         assert result.exit_code == 0
 
     def test_shell_command_with_domain_attribute_name_as_domain(self):
@@ -110,10 +100,8 @@ class TestShellCommand:
 
         args = ["shell", "--domain", "basic"]
 
-        # Run the shell command
         result = runner.invoke(app, args)
 
-        # Assertions
         assert result.exit_code == 0
 
     def test_shell_command_with_domain_attribute_name_as_subdomain(self):
@@ -121,23 +109,19 @@ class TestShellCommand:
 
         args = ["shell", "--domain", "foo12"]
 
-        # Run the shell command
         result = runner.invoke(app, args)
 
-        # Assertions
         assert result.exit_code == 0
 
     def test_shell_command_raises_no_domain_exception_when_no_domain_is_found(self):
         args = ["shell", "--domain", "foobar"]
 
-        # Run the shell command and expect it to raise an exception
         result = runner.invoke(app, args, catch_exceptions=False)
         assert result.exit_code == 1
         assert isinstance(result.exception, SystemExit)
         assert "Aborted" in result.output
 
     def test_shell_command_aborts_when_derive_domain_returns_none(self):
-        """Test that shell aborts when derive_domain returns None."""
         from unittest.mock import patch
 
         with patch("protean.cli.shell.derive_domain", return_value=None):
@@ -150,7 +134,6 @@ class TestShellCommand:
 
         args = ["shell", "--domain", "publishing7.py", "--traverse"]
 
-        # Run the shell command
         result = runner.invoke(app, args)
 
         assert "Traversing directory to load all modules..." in result.stdout

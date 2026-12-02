@@ -1,9 +1,7 @@
 """Find the capability flags that no conformance test is gated on.
 
-A conformance test names the flags it needs with ``@pytest.mark.requires(...)``
-or ``@pytest.mark.requires_any(...)``. :func:`untested_flags` lists the
-single-bit members of a port's ``Flag`` type that no marker in a suite names,
-so a flag an adapter can declare is never left without a test.
+An adapter can declare any single-bit flag of its port, so each such flag needs
+a test gated on it.
 """
 
 from __future__ import annotations
@@ -46,8 +44,7 @@ def named_flags(item: pytest.Item) -> set[Flag]:
 def collect_items(session: pytest.Session, path: Path) -> list[pytest.Item]:
     """Collect the test items of the ``test_*.py`` file or folder at ``path``.
 
-    The items are collected under ``session``, the running test session, and
-    are not run.
+    The items are collected under ``session`` and are not run.
     """
     files = [path] if path.is_file() else sorted(path.rglob("test_*.py"))
     items: list[pytest.Item] = []
@@ -65,10 +62,10 @@ def _items_under(node: pytest.Item | pytest.Collector) -> list[pytest.Item]:
 def untested_flags(flag_type: type[FlagT], items: Iterable[pytest.Item]) -> list[FlagT]:
     """Return the single-bit members of ``flag_type`` that no item's marker names.
 
-    Composite members, such as a named tier, are left out: they are sets of
-    other members, not capabilities of their own. A marker that names a
-    composite covers each of its members. The result keeps the order in which
-    ``flag_type`` defines its members.
+    The result leaves out composite members, such as a named tier, because each
+    is a set of other members. A marker that names a composite covers each of
+    its members. The result keeps the order in which ``flag_type`` defines its
+    members.
     """
     named = {flag for item in items for flag in named_flags(item)}
     return [

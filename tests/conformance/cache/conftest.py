@@ -19,11 +19,11 @@ PAST_SHORT_TTL = 1.0
 
 
 class CacheEntry(BaseProjection):
-    """A projection with one `Identifier` and one `String` field.
+    """A key and its value, stored in the cache under test.
 
-    The suite does not test value shapes that a JSON round trip changes. For
-    example, a `Dict` field with integer keys keeps them on the memory cache,
-    and comes back from Redis with string keys.
+    The suite does not test value shapes that a JSON round trip changes. A `Dict`
+    field with integer keys is one example. The memory cache keeps the keys as
+    integers, and Redis returns them as strings.
     """
 
     key: Identifier(identifier=True)
@@ -32,7 +32,9 @@ class CacheEntry(BaseProjection):
 
 @pytest.fixture
 def cache(test_domain: Domain) -> Cache:
-    """The `Cache` service over the adapter under test, with `CacheEntry`
-    registered so `get` can rebuild its entries."""
+    """Return the `Cache` service over the adapter under test.
+
+    `CacheEntry` is registered so `get` can rebuild its entries.
+    """
     test_domain.register(CacheEntry)
     return test_domain.cache_for(CacheEntry)

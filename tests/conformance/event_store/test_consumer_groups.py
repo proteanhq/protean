@@ -1,5 +1,3 @@
-"""Consumer groups split a category's streams between the group's members."""
-
 import pytest
 
 from protean.port.event_store import EventStoreCapabilities

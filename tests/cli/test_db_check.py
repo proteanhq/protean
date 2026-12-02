@@ -105,7 +105,6 @@ def database(tmp_path) -> Path:
 
 @pytest.fixture
 def project(tmp_path, monkeypatch, database) -> Iterator[MigrationsProject]:
-    """A project in ``tmp_path`` whose default provider is a SQLite file."""
     project = make_project(
         tmp_path,
         monkeypatch,
@@ -118,7 +117,6 @@ def project(tmp_path, monkeypatch, database) -> Iterator[MigrationsProject]:
 
 
 def start_at_head(project: MigrationsProject, model: str) -> None:
-    """Write ``model``, create the migrations folder and bring the database to head."""
     project.write(model)
     project.run_ok("init")
     project.run_ok("migrate", "-m", "initial")
@@ -137,11 +135,11 @@ def execute(database: Path, statement: str) -> None:
 def schema_state(
     database: Path,
 ) -> tuple[list[str], dict[str, list[tuple[str, str, bool]]], list[str]]:
-    """The ``alembic_version`` rows, the columns of every table and the indexes.
+    """Return the ``alembic_version`` rows, the columns of every table and the indexes.
 
-    A column is its name, type and nullability. The indexes are read from
-    ``sqlite_master``, because SQLAlchemy skips expression indexes when it
-    reflects a SQLite table.
+    A column is its name, type and nullability. SQLAlchemy skips expression
+    indexes when it reflects a SQLite table, so the indexes come from
+    ``sqlite_master``.
     """
     engine = sqlalchemy.create_engine(sqlite_url(database))
     try:
@@ -178,7 +176,6 @@ def schema_state(
 
 
 def revision_id(path: Path) -> str:
-    """The revision a migration file declares."""
     found = re.search(
         r"^revision: str = '(\w+)'$", path.read_text("utf-8"), re.MULTILINE
     )
@@ -187,7 +184,6 @@ def revision_id(path: Path) -> str:
 
 
 def one_line(text: str) -> str:
-    """``text`` with its line breaks and runs of spaces made single spaces."""
     return " ".join(text.split())
 
 

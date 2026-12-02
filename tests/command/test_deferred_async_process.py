@@ -1,14 +1,5 @@
-"""``domain.process(command, asynchronous=True)`` in a domain with
-``command_processing = "sync"``.
-
-Outside any unit of work the command is handled inline. Inside one (a handler,
-a ``@use_case`` method or a ``with UnitOfWork():`` block) it is stored at once,
-``process`` returns ``None``, and the command is handled after
-the caller commits, in its own unit of work with its own version retry. A
-conflict there never re-runs the caller, so an outside call the caller made
-before ``process`` happens once. Either way the command is stored as not
-asynchronous, so the engine's command subscription skips it.
-"""
+# Every test outside `TestAsyncDomainIsUnchanged` runs in a domain with the default
+# `command_processing = "sync"`.
 
 import asyncio
 import threading
@@ -102,8 +93,10 @@ class Probe:
 
 
 def _write_concurrently(notification_id: str) -> None:
-    """Save the notification from another thread, so the save that loaded it
-    before this write fails its version check."""
+    """Save the notification from another thread.
+
+    The save that loaded it before this write then fails its version check.
+    """
     domain = current_domain._get_current_object()
 
     def bump() -> None:
@@ -137,8 +130,10 @@ class RecordResultHandler(BaseCommandHandler):
 
 
 class Dispatcher(BaseEventHandler):
-    """Calls the channel, then records its result. It reaches no repository
-    before the call."""
+    """Calls the channel, then records its result.
+
+    It reaches no repository before the call.
+    """
 
     @handle(DispatchStarted)
     def send(self, event: DispatchStarted) -> None:
@@ -218,9 +213,11 @@ def _stored_commands(domain: Domain) -> list:
 
 
 def _stored_dispatch_started(domain: Domain) -> tuple[str, object]:
-    """Save a notification that raises ``DispatchStarted``. Return its id and
-    the stored event, which the engine would hand to a handler with no unit of
-    work open."""
+    """Save a notification that raises ``DispatchStarted``.
+
+    Return its id and the stored event, which the engine would hand to a handler
+    with no unit of work open.
+    """
     with UnitOfWork():
         notification = Notification.start()
         domain.repository_for(Notification).add(notification)
@@ -231,8 +228,10 @@ def _stored_dispatch_started(domain: Domain) -> tuple[str, object]:
 
 
 def _start_dispatch(domain: Domain) -> str:
-    """Save a notification that raises ``DispatchStarted`` and run the
-    dispatcher on it, the way the configured event processing would."""
+    """Save a notification that raises ``DispatchStarted`` and dispatch it.
+
+    The dispatcher runs the way the configured event processing would run it.
+    """
     notification_id, event_message = _stored_dispatch_started(domain)
     if domain.config["event_processing"] == Processing.ASYNC.value:
         Dispatcher._handle(event_message)
@@ -240,8 +239,7 @@ def _start_dispatch(domain: Domain) -> str:
 
 
 def _skipped_by_command_subscription(domain: Domain) -> int:
-    """Feed the stored commands to an engine command subscription and return
-    how many it handled."""
+    """Return how many stored commands an engine command subscription handles."""
     engine = Engine(domain=domain, test_mode=True)
     stream_category = f"{Notification.meta_.stream_category}:command"
     dispatcher = CommandDispatcher(

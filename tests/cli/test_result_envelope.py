@@ -1,12 +1,3 @@
-"""Conformance tests for the shared CLI result envelope.
-
-The envelope (``src/protean/cli/result.py``) is a versioned, guarded contract:
-every command's ``--json`` output must validate against the pinned schema, put
-exactly one JSON object on stdout, and keep logs/errors on stderr. These tests
-pin the helper behaviour and run ``check`` and ``verify`` through each outcome
-class, validating every ``--json`` payload against ``load_envelope_schema()``.
-"""
-
 from __future__ import annotations
 
 import json
@@ -29,8 +20,8 @@ from protean.cli.result import (
     stdout_to_stderr,
 )
 
-# These build their own domains/projects; the autouse Test domain fixture would
-# construct an unrelated Domain per test for nothing.
+# The tests build their own domains and projects, so the autouse test domain
+# fixture would only add an unused Domain per test.
 pytestmark = pytest.mark.no_test_domain
 
 runner = CliRunner()
@@ -46,15 +37,14 @@ _PASSING_TEST = "def test_ok():\n    assert True\n"
 
 @pytest.fixture(scope="module")
 def schema() -> dict:
-    """Load the CLI envelope JSON Schema once per module."""
     return load_envelope_schema()
 
 
 def _sole_json_object(stdout: str) -> dict:
-    """Decode ``stdout`` as exactly one JSON object with nothing trailing.
+    """Decode ``stdout`` as exactly one JSON object with nothing after it.
 
-    Guards the "exactly one JSON object on stdout and nothing else" contract: a
-    leaked log line before the object, or a second object after it, fails here.
+    A log line leaked before the object, or a second object after it, fails the
+    decode.
     """
     decoder = json.JSONDecoder()
     obj, end = decoder.raw_decode(stdout.lstrip())
@@ -65,14 +55,7 @@ def _sole_json_object(stdout: str) -> dict:
     return obj
 
 
-# ---------------------------------------------------------------------------
-# Helper unit cover
-# ---------------------------------------------------------------------------
-
-
 class TestEnvelopeHelpers:
-    """``build_envelope``/``load_envelope_schema`` and the pinned constants."""
-
     def test_build_envelope_has_the_four_contract_keys(self):
         env = build_envelope(
             status="pass",
@@ -87,7 +70,6 @@ class TestEnvelopeHelpers:
         }
 
     def test_build_envelope_copies_diagnostics(self):
-        """A later mutation of the caller's list must not reach the envelope."""
         diags = [{"code": "X", "level": "warning", "message": "m"}]
         env = build_envelope(status="fail", data={}, diagnostics=diags)
         diags.append({"code": "Y", "level": "info", "message": "n"})
@@ -102,29 +84,26 @@ class TestEnvelopeHelpers:
             data={"detail": "here"},
             diagnostics=[{"code": "C", "level": "error", "message": "boom"}],
         )
-        validate(env, schema)  # must not raise
+        validate(env, schema)
 
     def test_missing_top_level_key_is_rejected(self, schema):
-        """The schema is strict on the frame: drop ``data`` and it fails."""
         bad = {"version": "0.1.0", "status": "pass", "diagnostics": []}
         with pytest.raises(ValidationError):
             validate(bad, schema)
 
     def test_unknown_status_is_rejected(self, schema):
         bad = build_envelope(status="pass", data={}, diagnostics=[])
-        bad["status"] = "warn"  # not in the enum
+        bad["status"] = "warn"  # The schema's status enum has no "warn".
         with pytest.raises(ValidationError):
             validate(bad, schema)
 
     def test_extra_top_level_key_is_rejected(self, schema):
-        """``additionalProperties: false`` on the frame: a 5th key fails."""
         bad = build_envelope(status="pass", data={}, diagnostics=[])
         bad["extra"] = "nope"
         with pytest.raises(ValidationError):
             validate(bad, schema)
 
     def test_non_object_data_is_rejected(self, schema):
-        """``data`` must be an object — a scalar or a list fails."""
         bad = build_envelope(status="pass", data={}, diagnostics=[])
         bad["data"] = "not an object"
         with pytest.raises(ValidationError):
@@ -133,37 +112,26 @@ class TestEnvelopeHelpers:
     @pytest.mark.parametrize(
         "diag",
         [
-            {"level": "error", "message": "m"},  # missing code
-            {"code": "C", "message": "m"},  # missing level
-            {"code": "C", "level": "error"},  # missing message
-            {"code": "", "level": "error", "message": "m"},  # empty code
-            {"code": "C", "level": "fatal", "message": "m"},  # bad level enum
+            {"level": "error", "message": "m"},
+            {"code": "C", "message": "m"},
+            {"code": "C", "level": "error"},
+            {"code": "", "level": "error", "message": "m"},
+            {"code": "C", "level": "fatal", "message": "m"},
         ],
     )
     def test_malformed_diagnostic_is_rejected(self, schema, diag):
-        """The diagnostic ``$def`` is guarded too, not just the frame: a
-        diagnostic missing a required field, with an empty ``code``, or an
-        out-of-enum ``level`` fails validation."""
         bad = build_envelope(status="fail", data={}, diagnostics=[diag])
         with pytest.raises(ValidationError):
             validate(bad, schema)
 
 
-# ---------------------------------------------------------------------------
-# check --format json conformance
-# ---------------------------------------------------------------------------
-
-
 class TestCheckEnvelopeConformance:
-    """``check --format json`` emits the envelope for every outcome class."""
-
     def test_clean_domain_validates_and_passes(self, schema):
         result = runner.invoke(app, ["check", "-d", _CLEAN_DOMAIN, "-f", "json"])
         assert result.exit_code == EXIT_OK
         env = _sole_json_object(result.stdout)
         validate(env, schema)
         assert env["status"] == "pass"
-        # The check report is under ``data``.
         assert env["data"]["counts"]["errors"] == 0
         assert env["diagnostics"] == []
 
@@ -173,7 +141,6 @@ class TestCheckEnvelopeConformance:
         env = _sole_json_object(result.stdout)
         validate(env, schema)
         assert env["status"] == "fail"
-        # The diagnostics that caused the failure ride at the top level.
         assert len(env["diagnostics"]) > 0
         assert any(d["level"] == "warning" for d in env["diagnostics"])
 
@@ -191,20 +158,13 @@ class TestCheckEnvelopeConformance:
         env = _sole_json_object(result.stdout)
         validate(env, schema)
         assert env["status"] == "error"
-        # The error path emits the envelope, NOT a rich red line — stdout has no
-        # markup and parses cleanly.
+        # The error path emits the envelope in place of a Rich red line, so stdout
+        # carries no markup.
         assert "[red]" not in result.stdout
         assert "Error loading Protean domain" in env["data"]["error"]
 
 
-# ---------------------------------------------------------------------------
-# verify --json conformance
-# ---------------------------------------------------------------------------
-
-
 class TestVerifyEnvelopeConformance:
-    """``verify --json`` emits the same envelope for every outcome class."""
-
     def _write_tests(self, tmp_path: Path, body: str) -> Path:
         tests_dir = tmp_path / "tests"
         tests_dir.mkdir(parents=True, exist_ok=True)
@@ -244,43 +204,27 @@ class TestVerifyEnvelopeConformance:
         assert "[red]" not in result.stdout
 
 
-# ---------------------------------------------------------------------------
-# Clean stdout when the domain logs at import time
-# ---------------------------------------------------------------------------
-
-
 class TestMachineOutputCleanStdout:
-    """Machine output is exactly one JSON object on stdout. In human mode error
-    text goes to stderr; under --json it is carried in the envelope alone, not
-    printed to either stream. A domain that logs during check must not corrupt
-    the payload."""
-
     def test_check_json_stdout_is_one_object_with_error_suppressed(self):
         result = runner.invoke(app, ["check", "-d", "nonexistent.module", "-f", "json"])
-        # stdout parses as one object and nothing else.
         _sole_json_object(result.stdout)
-        # The rich red line is suppressed under --json (it does not go to stdout
-        # or stderr), so stdout is the sole envelope and carries no markup.
+        # Under --json the CLI prints no Rich red line to stdout or stderr, so
+        # stdout carries only the envelope.
         assert "[red]" not in result.stdout
 
     def test_check_rich_load_error_goes_to_stderr_not_stdout(self):
         result = runner.invoke(app, ["check", "-d", "nonexistent.module"])
         assert result.exit_code == EXIT_USAGE
-        # Human mode: the error is on stderr, stdout is empty.
         assert result.stdout.strip() == ""
         assert "Error loading Protean domain" in result.stderr
 
     def test_check_warn_json_stdout_is_pure(self):
-        """A domain that emits diagnostics still puts one clean object on stdout
-        (this is the path where init/check may log)."""
+        # Init and check may log on this path.
         result = runner.invoke(app, ["check", "-d", _WARN_DOMAIN, "-f", "json"])
         env = _sole_json_object(result.stdout)
         assert env["status"] == "fail"
 
     def test_check_json_stdout_clean_when_domain_logs(self, tmp_path, schema):
-        """A domain that emits a log line while ``protean check`` loads it must not corrupt the JSON
-        envelope. The log lands on stderr (protean routes its console handler
-        there); stdout stays exactly one envelope object."""
         marker = "LEAKY_LOG_LINE_1329"
         dom = tmp_path / "logging_domain.py"
         dom.write_text(
@@ -293,25 +237,19 @@ class TestMachineOutputCleanStdout:
         result = runner.invoke(app, ["check", "-d", f"{dom}:domain", "-f", "json"])
         env = _sole_json_object(result.stdout)
         validate(env, schema)
-        # The log must not have leaked onto the machine payload...
         assert marker not in result.stdout
-        # ...and it must actually have fired (else this test asserts nothing):
-        # it lands on stderr, which the runner captures separately.
+        # Protean routes its console handler to stderr. The log line has to reach
+        # it, or the assertion above proves nothing.
         assert marker in result.stderr
 
 
-# ---------------------------------------------------------------------------
-# --log-config precedence (route_logs_to_stderr must not clobber it)
-# ---------------------------------------------------------------------------
-
-
 class TestRouteLogsToStderrRespectsLogConfig:
-    """``route_logs_to_stderr`` calls ``configure_logging()`` unconditionally
-    if left unguarded, which rebuilds the root logger's handlers and would
-    silently discard a ``--log-config``/``--log-level``/``--log-format``
-    configuration the CLI callback already applied. ``check`` and ``verify``
-    read the ``CTX_LOG_CONFIGURED`` flag off the context and skip the call
-    when it is set — the same guard ``server`` and ``observatory`` use."""
+    """``check`` and ``verify`` skip ``configure_logging()`` when ``CTX_LOG_CONFIGURED`` is set.
+
+    An unguarded ``route_logs_to_stderr`` rebuilds the root logger's handlers.
+    That rebuild discards the ``--log-config``, ``--log-level`` or
+    ``--log-format`` setup that the CLI callback applied. ``server`` and ``observatory`` use the same guard.
+    """
 
     @staticmethod
     def _log_config_path(tmp_path: Path) -> Path:
@@ -351,9 +289,8 @@ class TestRouteLogsToStderrRespectsLogConfig:
             ],
         )
         assert result.exit_code == EXIT_USAGE
-        # The CLI callback's own call is bound at import time, so this spy only
-        # observes route_logs_to_stderr's (lazily imported) call — it must not
-        # fire when --log-config already configured logging.
+        # The CLI callback binds its own call at import time, so the spy sees only
+        # the lazily imported call in route_logs_to_stderr.
         assert calls == []
 
     def test_verify_with_log_config_does_not_reconfigure(self, tmp_path, monkeypatch):
@@ -381,7 +318,6 @@ class TestRouteLogsToStderrRespectsLogConfig:
         assert calls == []
 
     def test_verify_without_log_config_still_configures(self, monkeypatch):
-        """The guard must not swallow the normal (no --log-config) case."""
         import protean.utils.logging as logging_module
 
         calls = []
@@ -396,8 +332,6 @@ class TestRouteLogsToStderrRespectsLogConfig:
 
 
 class TestStdoutToStderr:
-    """``stdout_to_stderr`` sends stdout writes to stderr only while the block runs."""
-
     def test_a_write_inside_the_block_reaches_stderr(self, capsys):
         with stdout_to_stderr():
             print("inside")

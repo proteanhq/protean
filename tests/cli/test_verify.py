@@ -1,25 +1,3 @@
-"""Tests for the ``protean verify`` CLI command.
-
-``verify`` composes init + check + tests into one verdict with a stable exit
-code contract (the CLI-wide convention, with the stage classes pinned):
-
-    0 — all green            3 — domain init failed
-    2 — usage error          4 — check failed (bad [lint] config, or findings
-    5 — tests failed             at or above the [lint].level floor)
-
-Exit 2 covers verify's own usage errors: domain not found, or a ``--path`` that
-is not a directory (Click's own default for a bad command line, too).
-
-Under ``--json`` the result is the shared CLI envelope (see
-``src/protean/cli/result.py``): ``{version, status, data, diagnostics}`` with
-the verdict and stage tree under ``data``.
-
-These tests exercise each exit code and the ``--json`` envelope. Most run
-in-process with ``CliRunner`` against existing support domains and a throwaway
-``pytest`` directory; one runs ``protean verify`` as a real subprocess against a
-freshly generated scaffold — the end-to-end acceptance case the issue asks for.
-"""
-
 from __future__ import annotations
 
 import json
@@ -35,45 +13,44 @@ from typer.testing import CliRunner
 from protean.cli import app
 from protean.cli.verify import VerifyResult, run_verify
 
-# These build their own domains/projects; the autouse Test domain fixture would
-# construct an unrelated Domain per test for nothing.
+# These tests build their own domains and projects, so the autouse test_domain
+# fixture would only build an unused Domain per test.
 pytestmark = pytest.mark.no_test_domain
 
 runner = CliRunner()
 
-# ``verify --json`` writes the envelope to stdout and every log line / warning to
-# stderr, so a real ``protean verify --json | jq`` stays clean. Parse
-# ``result.stdout`` (the pure stdout stream), never ``result.output`` — since
-# click 8.2 the latter mixes stdout and stderr in write order, which interleaves
-# the domain's init/check log lines into the JSON.
+# ``verify --json`` writes the envelope to stdout and every log line and warning
+# to stderr, so ``protean verify --json | jq`` gets clean JSON. Parse
+# ``result.stdout``, never ``result.output``. Since click 8.2, ``result.output``
+# mixes stdout and stderr in write order. The log lines from domain init and
+# check then appear in the JSON.
 
-# A clean domain (inits + checks with no findings).
+# Inits, and check reports no findings.
 _CLEAN_DOMAIN = "tests/support/domains/test19/domain19.py:domain"
-# A domain that inits cleanly but check reports warnings (status "warn").
+# Inits, and check reports warnings (status "warn").
 _WARN_DOMAIN = "tests/support/domains/test25/domain25.py:domain"
-# A domain whose check is info-only (status "info") — must NOT gate.
+# Check reports info findings only (status "info"), which must not fail check.
 _INFO_DOMAIN = "tests/support/domains/test27/domain27.py:domain"
-# A domain that fails during init() (identity-strategy misconfiguration).
+# Fails in init() on a misconfigured identity strategy.
 _INIT_FAIL_DOMAIN = "tests/support/domains/test26/domain26.py:domain"
-# A domain with warnings that opts out of warning gating via [lint].level="error".
+# Has warnings, and sets [lint].level="error" so warnings do not fail check.
 _LEVEL_ERROR_DOMAIN = "tests/support/domains/test32/domain32.py:domain"
-# A domain with an invalid [lint].level value.
+# Sets an invalid [lint].level value.
 _BAD_LEVEL_DOMAIN = "tests/support/domains/test34/domain34.py:domain"
-# A domain with a malformed [lint].suppressions count (a string, not an int).
+# Sets [lint].suppressions to a string where an int belongs.
 _BAD_SUPPRESSIONS_DOMAIN = "tests/support/domains/test36/domain36.py:domain"
-# A domain whose [lint] is not a table at all (lint = 5).
+# Sets lint = 5, so [lint] is not a table.
 _BAD_LINT_TABLE_DOMAIN = "tests/support/domains/test37/domain37.py:domain"
-# A domain module that raises a bare RuntimeError on import — not the
-# ImportError that locate_domain wraps in NoDomainException.
+# Raises a bare RuntimeError on import. locate_domain wraps only an ImportError
+# in NoDomainException.
 _IMPORT_RAISES_DOMAIN = "tests/support/domains/test40/domain40.py"
-# A domain module whose own top-level `import` fails — the ImportError that
-# locate_domain *does* wrap in NoDomainException, distinct from "module not
-# found" (both raise NoDomainException, but only the latter is a usage error).
+# Its own top-level `import` fails. locate_domain wraps that ImportError in
+# NoDomainException, the exception it also raises for "module not found". Only
+# "module not found" is a usage error.
 _NESTED_IMPORT_ERROR_DOMAIN = "tests/support/domains/test41/domain41.py"
 
 
 def _write_test(directory: Path, body: str) -> Path:
-    """Drop a single pytest file into ``directory`` and return the dir."""
     directory.mkdir(parents=True, exist_ok=True)
     (directory / "test_sample.py").write_text(body)
     return directory
@@ -84,8 +61,6 @@ _FAILING_TEST = "def test_bad():\n    assert False\n"
 
 
 class TestVerifyGreen:
-    """A clean domain with passing tests exits 0 with a pass verdict."""
-
     def test_green_project_exits_0(self, tmp_path):
         tests_dir = _write_test(tmp_path / "tests", _PASSING_TEST)
         result = runner.invoke(
@@ -95,7 +70,7 @@ class TestVerifyGreen:
         assert result.exit_code == 0, result.output
         data = json.loads(result.stdout)
         assert data["data"]["verdict"] == "pass"
-        # No stage may report a failure on the green path (guards a vacuous pass).
+        # The verdict alone would also pass when no stage ran.
         assert all(
             data["data"]["stages"][s]["status"] == "pass"
             for s in ("init", "check", "tests")
@@ -108,13 +83,10 @@ class TestVerifyGreen:
             ["verify", "-d", _CLEAN_DOMAIN, "--path", str(tests_dir), "--json"],
         )
         data = json.loads(result.stdout)
-        # Top-level envelope is the shared CLI frame.
         assert set(data.keys()) == {"version", "status", "data", "diagnostics"}
         assert data["version"] == "0.1.0"
-        # Verify's own detail — verdict + stage tree — lives under ``data``.
         assert set(data["data"].keys()) == {"verdict", "stages"}
         assert set(data["data"]["stages"].keys()) == {"init", "check", "tests"}
-        # Each stage carries its settled sub-keys.
         assert "status" in data["data"]["stages"]["init"]
         assert {"status", "counts", "diagnostics"} <= set(
             data["data"]["stages"]["check"]
@@ -139,8 +111,6 @@ class TestVerifyGreen:
 
 
 class TestVerifyCheckFailure:
-    """A domain with check warnings exits 4, independent of the tests stage."""
-
     def test_check_warnings_exit_4(self, tmp_path):
         empty = tmp_path / "empty"
         empty.mkdir()
@@ -153,7 +123,6 @@ class TestVerifyCheckFailure:
         assert data["data"]["verdict"] == "fail"
         assert data["data"]["stages"]["check"]["status"] == "fail"
         assert data["data"]["stages"]["check"]["counts"]["warnings"] > 0
-        # The failing diagnostics are carried in the envelope.
         codes = {d["code"] for d in data["data"]["stages"]["check"]["diagnostics"]}
         assert "UNHANDLED_EVENT" in codes
 
@@ -169,8 +138,6 @@ class TestVerifyCheckFailure:
         assert "UNHANDLED_EVENT" in result.stdout
 
     def test_info_only_domain_does_not_gate(self, tmp_path):
-        """Info-only findings must NOT fail check — a green scaffold carrying a
-        DEPRECATED_ELEMENT-style info diagnostic still passes."""
         tests_dir = _write_test(tmp_path / "tests", _PASSING_TEST)
         result = runner.invoke(
             app,
@@ -179,14 +146,12 @@ class TestVerifyCheckFailure:
         assert result.exit_code == 0, result.output
         data = json.loads(result.stdout)
         assert data["data"]["stages"]["check"]["status"] == "pass"
-        # It really is info-only (proves the pass is not because it is clean).
+        # The domain has info findings, so the pass does not come from a clean domain.
         assert data["data"]["stages"]["check"]["counts"]["infos"] > 0
         assert data["data"]["stages"]["check"]["counts"]["warnings"] == 0
 
 
 class TestVerifyTestFailure:
-    """A clean domain with a failing test exits 5; check stays independent."""
-
     def test_failing_test_exits_5(self, tmp_path):
         tests_dir = _write_test(tmp_path / "tests", _FAILING_TEST)
         result = runner.invoke(
@@ -199,11 +164,9 @@ class TestVerifyTestFailure:
         assert data["data"]["stages"]["tests"]["status"] == "fail"
         assert data["data"]["stages"]["tests"]["returncode"] != 0
         assert data["data"]["stages"]["tests"]["failed"] == 1
-        # Check passed — the codes are independent and precedence is right.
         assert data["data"]["stages"]["check"]["status"] == "pass"
 
     def test_check_failure_takes_precedence_over_test_failure(self, tmp_path):
-        """When check AND tests both fail, the exit code is check's (4), not 5."""
         tests_dir = _write_test(tmp_path / "tests", _FAILING_TEST)
         result = runner.invoke(
             app,
@@ -216,9 +179,6 @@ class TestVerifyTestFailure:
         assert data["data"]["stages"]["tests"]["status"] == "fail"
 
     def test_human_table_shows_pytest_output_on_failure(self, tmp_path):
-        """Without ``--json``, a failing test prints the tail of the pytest
-        output under the stage table, so a human run is actionable and not just
-        a FAIL label."""
         tests_dir = _write_test(tmp_path / "tests", _FAILING_TEST)
         result = runner.invoke(
             app,
@@ -229,8 +189,6 @@ class TestVerifyTestFailure:
 
 
 class TestVerifyNoTests:
-    """An empty test directory (pytest returncode 5) is a pass, not a failure."""
-
     def test_no_tests_collected_is_pass(self, tmp_path):
         empty = tmp_path / "empty"
         empty.mkdir()
@@ -241,45 +199,37 @@ class TestVerifyNoTests:
         assert result.exit_code == 0, result.output
         data = json.loads(result.stdout)
         assert data["data"]["stages"]["tests"]["status"] == "pass"
-        # The returncode is preserved so "no tests" is distinguishable.
+        # Pytest exits with code 5 when it collects no tests. Verify keeps that code.
         assert data["data"]["stages"]["tests"]["returncode"] == 5
         assert data["data"]["stages"]["tests"]["passed"] == 0
 
 
 class TestVerifyLoadFailures:
-    """Domain-not-found (usage, 2) and domain-init-failed (3) are distinct codes."""
-
     def test_domain_not_found_exits_2(self):
         result = runner.invoke(app, ["verify", "-d", "nonexistent.module"])
         assert result.exit_code == 2
-        # The error line goes to stderr; the compact init row still names it on
-        # stdout (result.output mixes both streams).
+        # The error line goes to stderr. The compact init row names the error on
+        # stdout.
         assert "Error loading Protean domain" in result.stdout
-        # A clean message, not a traceback.
         assert "Traceback" not in result.output
 
     def test_domain_not_found_json_envelope(self):
         result = runner.invoke(app, ["verify", "-d", "nonexistent.module", "--json"])
         assert result.exit_code == 2
         data = json.loads(result.stdout)
-        # A usage error is envelope status "error".
         assert data["status"] == "error"
         assert data["data"]["verdict"] == "fail"
         assert data["data"]["stages"]["init"]["status"] == "fail"
-        # The human-facing message survives in the JSON payload — an agent reads
-        # it from data.stages.init.error, not from the (stderr) red line. This is
-        # the JSON error payload that matters most to a consumer, so pin it.
+        # A --json consumer sees only stdout, so it reads the message from
+        # data.stages.init.error.
         assert "Error loading Protean domain" in data["data"]["stages"]["init"]["error"]
-        # Check and tests never ran.
         assert data["data"]["stages"]["check"]["status"] == "skipped"
         assert data["data"]["stages"]["tests"]["status"] == "skipped"
-        # The init stage already carries the message; data.error is reserved for
-        # a usage error caught before any stage ran, so it is not duplicated here.
+        # data.error holds only a usage error caught before any stage ran. The
+        # init stage carries this message.
         assert "error" not in data["data"]
 
     def test_init_failure_json_envelope_carries_error(self):
-        """A found-but-broken domain (init failure, exit 3) carries its message
-        under data.stages.init.error in the JSON envelope, with status "fail"."""
         result = runner.invoke(app, ["verify", "-d", _INIT_FAIL_DOMAIN, "--json"])
         assert result.exit_code == 3, result.output
         data = json.loads(result.stdout)
@@ -294,7 +244,6 @@ class TestVerifyLoadFailures:
         assert "Traceback" not in result.output
 
     def test_init_failure_is_distinct_from_not_found(self):
-        """A found-but-broken domain is 3; a missing one is 2."""
         found_broken = runner.invoke(app, ["verify", "-d", _INIT_FAIL_DOMAIN])
         missing = runner.invoke(app, ["verify", "-d", "nonexistent.module"])
         assert found_broken.exit_code == 3
@@ -302,9 +251,8 @@ class TestVerifyLoadFailures:
         assert found_broken.exit_code != missing.exit_code
 
     def test_domain_module_import_error_exits_3(self):
-        """A domain module that fails to import with something other than
-        ``ImportError`` (here, a plain ``RuntimeError``) is a load failure (3),
-        not an unhandled traceback and not the domain-not-found usage error (2)."""
+        # Exit 2 means the domain was not found. This domain is found and raises
+        # RuntimeError on import.
         result = runner.invoke(app, ["verify", "-d", _IMPORT_RAISES_DOMAIN])
         assert result.exit_code == 3, result.output
         assert "Domain failed to initialize" in result.stdout
@@ -314,7 +262,6 @@ class TestVerifyLoadFailures:
         result = runner.invoke(app, ["verify", "-d", _IMPORT_RAISES_DOMAIN, "--json"])
         assert result.exit_code == 3
         data = json.loads(result.stdout)
-        # An init failure is a detected failure — envelope status "fail".
         assert data["status"] == "fail"
         assert data["data"]["verdict"] == "fail"
         assert data["data"]["stages"]["init"]["status"] == "fail"
@@ -322,9 +269,8 @@ class TestVerifyLoadFailures:
         assert data["data"]["stages"]["tests"]["status"] == "skipped"
 
     def test_nested_import_error_exits_3_not_2(self):
-        """A domain module found on disk, but whose own top-level ``import``
-        fails, is a load failure (3) — even though ``locate_domain`` raises
-        the same ``NoDomainException`` it uses for "module not found" (2)."""
+        # ``locate_domain`` raises the same ``NoDomainException`` for "module not
+        # found", which exits 2.
         result = runner.invoke(app, ["verify", "-d", _NESTED_IMPORT_ERROR_DOMAIN])
         assert result.exit_code == 3, result.output
         assert "Error loading Protean domain" in result.stdout
@@ -342,10 +288,9 @@ class TestVerifyLoadFailures:
         assert data["data"]["stages"]["tests"]["status"] == "skipped"
 
     def test_nested_import_error_table_row_is_single_line(self):
-        """The multi-line ``While importing ...`` message (it embeds a full
-        ``traceback.format_exc()``) is already printed in full above the
-        table; the compact ``init`` row must collapse it to its first line
-        instead of reproducing the traceback and breaking the table layout."""
+        # The ``While importing ...`` message embeds a full
+        # ``traceback.format_exc()`` and prints in full above the table. The whole
+        # traceback in the init row would break the table layout.
         result = runner.invoke(app, ["verify", "-d", _NESTED_IMPORT_ERROR_DOMAIN])
         assert result.exit_code == 3, result.output
         table_lines = [
@@ -358,10 +303,9 @@ class TestVerifyLoadFailures:
 
 
 class TestVerifyLintConfig:
-    """A malformed ``[lint]`` config must fail check (exit 4), not read as a
-    false green. ``verify`` calls ``Domain.check()`` directly, whose IR build
-    swallows the ``ConfigurationError`` a bad ``[lint]`` block raises, so verify
-    runs the same config validation ``protean check`` does."""
+    # ``verify`` calls ``Domain.check()`` directly. The IR build in
+    # ``Domain.check()`` swallows the ``ConfigurationError`` of a bad ``[lint]``
+    # block, so ``verify`` runs the config validation that ``protean check`` runs.
 
     def test_bad_suppressions_count_exits_4(self, tmp_path):
         empty = tmp_path / "empty"
@@ -374,7 +318,6 @@ class TestVerifyLintConfig:
         data = json.loads(result.stdout)
         assert data["data"]["verdict"] == "fail"
         assert data["data"]["stages"]["check"]["status"] == "fail"
-        # The config error is surfaced as a check error (not swallowed).
         messages = " ".join(
             e["message"] for e in data["data"]["stages"]["check"]["errors"]
         )
@@ -382,7 +325,7 @@ class TestVerifyLintConfig:
         assert "non-negative integer" in messages
 
     def test_bad_suppressions_named_in_rich_output(self, tmp_path):
-        """The check-error rendering branch (``✗ {message}``) is exercised."""
+        """Covers the branch that renders a check error as ``✗ {message}``."""
         empty = tmp_path / "empty"
         empty.mkdir()
         result = runner.invoke(
@@ -460,12 +403,10 @@ class TestVerifyCommandVerbsConfig:
 
 
 class TestVerifyLintLevel:
-    """The check stage honours ``[lint].level`` (default ``warn``), the same
-    severity floor ``protean check`` uses — it does not hardcode the warn floor."""
+    """The check stage uses the ``[lint].level`` floor, default ``warn``, as ``protean check`` does."""
 
     def test_level_error_opts_out_of_warning_gating(self, tmp_path):
-        """A domain with warnings but ``[lint].level="error"`` passes check —
-        only errors gate. With the warn floor hardcoded, this would exit 4."""
+        # A hardcoded warn floor would make this run exit 4.
         tests_dir = _write_test(tmp_path / "tests", _PASSING_TEST)
         result = runner.invoke(
             app,
@@ -474,17 +415,14 @@ class TestVerifyLintLevel:
         assert result.exit_code == 0, result.output
         data = json.loads(result.stdout)
         assert data["data"]["stages"]["check"]["status"] == "pass"
-        # It really does carry warnings — the pass is because level="error", not
-        # because the domain is clean.
+        # The domain has warnings, so the pass comes from level="error".
         assert data["data"]["stages"]["check"]["counts"]["warnings"] > 0
 
 
 class TestVerifyInternals:
-    """Unit cover for the defensive helpers whose branches no end-to-end path
-    reaches: an error-severity finding gates regardless of ``[lint].level``, and
-    an unexpected ``Domain.check()`` crash is contracted to a check failure
-    (exit 4) rather than a traceback. The re-run inside ``check()`` has no known
-    concrete trigger, so it can only be exercised directly."""
+    # No end-to-end run reaches the branches of these defensive helpers, so the
+    # tests call the helpers directly. The re-run inside ``check()`` has no known
+    # trigger.
 
     def test_errors_gate_even_at_error_level(self):
         from protean.cli.verify import _check_gates
@@ -509,9 +447,6 @@ class TestVerifyInternals:
 
 
 class TestVerifyTestCounts:
-    """The pass/fail counts come from pytest's final summary line, not from the
-    first "<N> passed" / "<N> failed" text anywhere in the output."""
-
     def _tests_stage(self, tests_dir: Path) -> tuple[int, dict[str, Any]]:
         result = runner.invoke(
             app,
@@ -660,8 +595,6 @@ class TestVerifyTestCounts:
 
 
 class TestVerifyUsageErrors:
-    """``verify``'s own usage errors exit 2 with a clean message, no traceback."""
-
     def test_path_not_a_directory_exits_2(self, tmp_path):
         missing = tmp_path / "does" / "not" / "exist"
         result = runner.invoke(
@@ -671,16 +604,14 @@ class TestVerifyUsageErrors:
         assert result.exit_code == 2, result.output
         assert "Traceback" not in result.output
         data = json.loads(result.stdout)
-        # A usage error is envelope status "error".
         assert data["status"] == "error"
         assert data["data"]["verdict"] == "fail"
-        # Nothing ran — every stage is skipped.
         assert all(
             data["data"]["stages"][s]["status"] == "skipped"
             for s in ("init", "check", "tests")
         )
-        # No stage carries this error (nothing ran), so it lands on data.error —
-        # otherwise a --json consumer would have only the bare exit code to go on.
+        # No stage ran to carry this error, so it goes on data.error. Without it a
+        # --json consumer would have only the exit code.
         assert "--path is not a directory" in data["data"]["error"]
 
     def test_path_is_a_file_exits_2(self, tmp_path):
@@ -692,25 +623,21 @@ class TestVerifyUsageErrors:
         )
         assert result.exit_code == 2
         assert "Traceback" not in result.output
-        # The clean usage message, which only the up-front guard emits — an
-        # unguarded subprocess would raise NotADirectoryError instead. It goes
-        # to stderr so stdout stays clean; the stage table (all SKIPPED) is the
-        # only thing on stdout.
+        # Only the guard before the subprocess prints this message. Without the
+        # guard, the subprocess raises NotADirectoryError. Stdout holds only the
+        # stage table, with every stage SKIPPED.
         assert "--path is not a directory" in result.stderr
         assert "--path is not a directory" not in result.stdout
 
     def test_empty_domain_arg_exits_2(self, tmp_path, monkeypatch):
-        """``-d ""`` with PROTEAN_DOMAIN unset is domain-not-found (exit 2),
-        not an uncaught AssertionError.
+        """``-d ""`` with PROTEAN_DOMAIN unset exits 2 with no AssertionError.
 
         With an empty ``--domain`` and no ``PROTEAN_DOMAIN``, ``derive_domain``
-        falls back to discovering a ``domain.py`` from the working directory and
-        ``sys.path``. Other CLI tests chdir into a support project (e.g. test10,
-        which has a ``domain.py``) and never restore ``sys.path``/``sys.modules``,
-        so a discoverable ``domain`` module can linger and make this find a real
-        domain instead of nothing. Isolate discovery: run from an empty dir, drop
-        any cached ``domain``/``subdomain`` module, and hide the ``sys.path``
-        entries that carry one. ``monkeypatch`` restores all of it afterwards.
+        searches for a ``domain.py`` in the working directory and on
+        ``sys.path``. Other CLI tests chdir into a support project such as
+        test10, which has a ``domain.py``. They never restore ``sys.path`` or
+        ``sys.modules``. A ``domain`` module left behind would let this test
+        find a real domain, so the test hides every cached or discoverable one.
         """
         monkeypatch.delenv("PROTEAN_DOMAIN", raising=False)
         monkeypatch.chdir(tmp_path)
@@ -735,33 +662,27 @@ class TestVerifyUsageErrors:
         assert "No domain found" in result.stdout
 
     def test_bracketed_domain_name_survives_rich_markup(self):
-        """A domain-not-found message that itself contains ``[...]`` (e.g. the
-        module name echoed back in the error) must reach the user intact — both
-        in the early ``[red]...[/red]`` line (now on stderr) and the compact
-        table row (on stdout). Unescaped, ``rich`` treats ``[bogus]`` as a
-        markup tag and strips it."""
+        """A domain-not-found message that contains ``[...]`` prints intact.
+
+        The module name in the error can hold brackets. Both the early
+        ``[red]...[/red]`` line on stderr and the compact table row on stdout
+        must keep it. Unescaped, ``rich`` reads ``[bogus]`` as a markup tag and
+        strips it.
+        """
         result = runner.invoke(app, ["verify", "-d", "[bogus]"])
         assert result.exit_code == 2
-        # Table row on stdout, early error line on stderr — the bracketed name
-        # survives markup in both.
         assert "Could not import '[bogus]'" in result.stdout
         assert "[bogus]" in result.stderr
         assert result.output.count("[bogus]") == 2  # early error line + table row
 
 
 class TestVerifySubprocessEnv:
-    """The tests stage runs pytest in a child process; ``verify`` scrubs a few
-    parent env vars and puts a ``src/`` layout on the path. These are behaviours
-    a consumer relies on, so they are pinned directly."""
-
     def test_parent_env_vars_are_scrubbed_from_child(self, tmp_path, monkeypatch):
-        """VIRTUAL_ENV/PROTEAN_ENV/PROTEAN_DEBUG set in the parent must not reach
-        the child pytest — a leaked VIRTUAL_ENV in particular can point tests at
-        the wrong source tree."""
+        # A leaked VIRTUAL_ENV can point the tests at the wrong source tree.
         monkeypatch.setenv("VIRTUAL_ENV", "/tmp/bogus-venv-should-not-leak")
         monkeypatch.setenv("PROTEAN_ENV", "leaked")
         monkeypatch.setenv("PROTEAN_DEBUG", "1")
-        # PROTEAN_ENV is not dropped but replaced: the child gets ``--env``.
+        # The child gets ``--env`` in place of the parent's PROTEAN_ENV.
         body = (
             "import os\n"
             "def test_env_scrubbed():\n"
@@ -791,9 +712,8 @@ class TestVerifySubprocessEnv:
         assert data["data"]["stages"]["tests"]["passed"] == 1
 
     def test_src_layout_is_importable_in_child(self, tmp_path):
-        """A ``src/``-layout project that is not installed still has its ``src``
-        put on the child's PYTHONPATH, so its own tests import the package. The
-        package name is unique so the import can only succeed via the prepend."""
+        # The package name is unique, so only the ``src`` entry on the child's
+        # PYTHONPATH can make the import succeed.
         project = tmp_path / "proj"
         pkg = project / "src" / "verify_srclayout_pkg"
         pkg.mkdir(parents=True)
@@ -829,11 +749,14 @@ domain = Domain(name="EnvRecording")
 
 
 def _write_env_recording_domain(tmp_path: Path) -> tuple[str, Path]:
-    """Write a domain module that records the ``PROTEAN_ENV`` it was imported
-    under, and return its ``--domain`` spec and the record file.
+    """Write a domain module that records its import-time ``PROTEAN_ENV``.
 
-    The module name is unique per test so an earlier import cached in
-    ``sys.modules`` cannot stand in for this one."""
+    The module name is unique per test, so ``sys.modules`` never holds an
+    earlier import under the same name.
+
+    Returns:
+        The ``--domain`` spec and the file the module writes the value to.
+    """
     module_name = f"verify_env_domain_{tmp_path.name.replace('-', '_')}"
     module = tmp_path / f"{module_name}.py"
     module.write_text(_ENV_RECORDING_DOMAIN)
@@ -849,10 +772,6 @@ def _child_env_test(expected: str) -> str:
 
 
 class TestVerifyEnv:
-    """All three stages run under the one environment ``--env`` names (default
-    ``test``): init and check see it as ``PROTEAN_ENV`` in this process, and the
-    pytest child gets the same value. The caller's ``PROTEAN_ENV`` is put back."""
-
     def test_env_option_applies_to_init_and_tests(self, tmp_path, monkeypatch):
         monkeypatch.delenv("PROTEAN_ENV", raising=False)
         domain, record = _write_env_recording_domain(tmp_path)
@@ -908,9 +827,8 @@ class TestVerifyEnv:
         assert "PROTEAN_ENV" not in os.environ
 
     def test_already_imported_domain_keeps_its_first_env(self, tmp_path, monkeypatch):
-        """A second call reuses the domain module already in ``sys.modules``, so
-        init and check keep the first call's config. The tests stage still runs
-        under the second call's ``env``."""
+        # The second call reuses the domain module in ``sys.modules``, so init
+        # and check keep the first call's config.
         monkeypatch.delenv("PROTEAN_ENV", raising=False)
         domain, record = _write_env_recording_domain(tmp_path)
         first = run_verify(
@@ -946,7 +864,6 @@ class TestVerifyEnv:
         assert os.environ.get("PROTEAN_ENV") == prior
 
     def test_env_is_restored_when_a_stage_raises(self, tmp_path, monkeypatch):
-        """An exception escaping a stage still puts the caller's value back."""
         monkeypatch.setenv("PROTEAN_ENV", "prior")
         tests_dir = _write_test(tmp_path / "tests", _PASSING_TEST)
         verify_module = sys.modules["protean.cli.verify"]
@@ -1008,7 +925,6 @@ class TestVerifyEnv:
 
 
 def _generate_scaffold(tmp_path: Path) -> Path:
-    """Generate a default project with ``protean new`` and return its root."""
     out = tmp_path / "out"
     out.mkdir(parents=True, exist_ok=True)
     result = runner.invoke(
@@ -1020,8 +936,7 @@ def _generate_scaffold(tmp_path: Path) -> Path:
 
 
 def _subprocess_env(project: Path) -> dict[str, str]:
-    """Env for running the uninstalled generated project (src on PYTHONPATH,
-    VIRTUAL_ENV/PROTEAN_ENV dropped), mirroring the scaffold test harness."""
+    """Return the environment the scaffold test harness uses for an uninstalled project."""
     src = str(project / "src")
     existing = os.environ.get("PYTHONPATH", "")
     env = {
@@ -1035,12 +950,10 @@ def _subprocess_env(project: Path) -> dict[str, str]:
 
 
 def _parse_verify_json(stdout: str) -> dict[str, Any]:
-    """Parse the JSON envelope printed by ``protean verify --json``.
+    """Parse the JSON envelope ``protean verify --json`` prints.
 
-    ``verify`` emits the envelope via ``typer.echo`` to stdout. Locate the
-    first ``{`` and decode only that JSON object, ignoring any stray output
-    before or after it (e.g. warnings or extra prints that end up on
-    stdout instead of stderr).
+    The function skips stray stdout output, such as a warning, before or after
+    the JSON object.
     """
     start = stdout.find("{")
     assert start != -1, f"no JSON object in verify stdout:\n{stdout}"
@@ -1056,10 +969,10 @@ def _parse_verify_json(stdout: str) -> dict[str, Any]:
 
 
 class TestVerifyOnRealScaffold:
-    """End-to-end: `protean verify` on a freshly generated project passes.
+    """Run `protean verify` as a subprocess on a project ``protean new`` generates.
 
-    Runs as a real subprocess (like the scaffold-start tests) so init, check,
-    and the project's own pytest suite all run against the generated tree.
+    The subprocess makes init, check and the project's own pytest suite run
+    against the generated tree, as in the scaffold-start tests.
     """
 
     def test_scaffold_verifies_green(self, tmp_path):
@@ -1098,7 +1011,6 @@ class TestVerifyOnRealScaffold:
                 f"`protean verify` stage {stage!r} must pass: {envelope}"
             )
         assert stages["tests"]["returncode"] == 0
-        # The scaffold ships passing tests; verify actually ran them.
         assert stages["tests"]["passed"] >= 1, (
             "`protean verify` must run at least one real test, not report "
             f"green on an empty suite: {envelope}"
@@ -1106,10 +1018,9 @@ class TestVerifyOnRealScaffold:
 
 
 class TestRunVerifyCore:
-    """``run_verify`` computes the same verdict and exit code the command emits,
-    but returns a ``VerifyResult`` instead of printing or raising ``typer.Exit``.
-    This is the callable core ``protean new --from-model`` composes; the command
-    tests above prove the wrapper keeps the exit-code contract on top of it."""
+    # ``protean new --from-model`` calls ``run_verify``. It returns the verdict and
+    # exit code the ``verify`` command emits, prints nothing and never raises
+    # ``typer.Exit``. The command tests above check the exit codes of the wrapper.
 
     def test_green_project_returns_pass_no_error_line(self, tmp_path):
         tests_dir = _write_test(tmp_path / "tests", _PASSING_TEST)
@@ -1129,9 +1040,7 @@ class TestRunVerifyCore:
         assert result.exit_code == 3
         assert result.status == "fail"
         assert result.stages["init"]["status"] == "fail"
-        # An init failure carries its message as the red line the command prints.
         assert "Domain failed to initialize" in result.error_line
-        # Check and tests never ran.
         assert result.stages["check"]["status"] == "skipped"
         assert result.stages["tests"]["status"] == "skipped"
 
@@ -1143,7 +1052,7 @@ class TestRunVerifyCore:
         assert result.status == "fail"
         assert result.stages["check"]["status"] == "fail"
         assert result.stages["check"]["counts"]["warnings"] > 0
-        # No early-exit error line on a stage failure that ran past init.
+        # The error line is set only when verify stops before check.
         assert result.error_line == ""
 
     def test_tests_failure_returns_code_5(self, tmp_path):
@@ -1153,16 +1062,13 @@ class TestRunVerifyCore:
         assert result.status == "fail"
         assert result.stages["tests"]["status"] == "fail"
         assert result.stages["tests"]["failed"] == 1
-        # Check passed — codes are independent and precedence (check before
-        # tests) is applied in the core.
         assert result.stages["check"]["status"] == "pass"
 
     def test_bad_path_is_a_usage_error_with_envelope_error(self, tmp_path):
         missing = tmp_path / "does-not-exist"
         result = run_verify(_CLEAN_DOMAIN, str(missing))
         assert result.exit_code == 2
-        # A usage error caught before any stage ran is envelope status "error",
-        # and the message lands at ``data.error`` (envelope_error), not on a stage.
+        # The command writes envelope_error to ``data.error``.
         assert result.status == "error"
         assert "--path is not a directory" in result.error_line
         assert result.envelope_error == result.error_line

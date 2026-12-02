@@ -1,5 +1,3 @@
-"""Tests for CLI observatory command (protean observatory ...)."""
-
 import os
 import re
 import sys
@@ -18,17 +16,16 @@ _ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
 
 runner = CliRunner()
 
-# Observatory is lazily imported inside the CLI function body, so we patch at its source.
+# The CLI imports Observatory inside the function body, so the tests patch it at its source.
 OBSERVATORY_CLS = "protean.server.observatory.Observatory"
 
 
 @pytest.mark.no_test_domain
 def test_click_is_not_imported_at_module_top() -> None:
-    """The observatory module does not import click at the top, so a core-only
-    install can still run the CLI. click ships with the server extra (via
-    uvicorn), not core, so a top-level import would break every `protean` CLI
-    invocation without that extra."""
     import protean.cli.observatory as observatory_module
+
+    # The server extra installs click through uvicorn. A core install has no
+    # click, so a top-level import would break every ``protean`` command.
 
     assert "click" not in vars(observatory_module)
 
@@ -36,7 +33,6 @@ def test_click_is_not_imported_at_module_top() -> None:
 class TestObservatoryCommand:
     @pytest.fixture(autouse=True)
     def reset_path(self):
-        """Reset sys.path after every test run"""
         original_path = sys.path[:]
         cwd = Path.cwd()
 
@@ -46,7 +42,6 @@ class TestObservatoryCommand:
         os.chdir(cwd)
 
     def test_observatory_with_invalid_domain(self):
-        """Test that the observatory command fails when an invalid domain is provided."""
         args = ["observatory", "--domain", "foobar"]
         result = runner.invoke(app, args)
         assert result.exit_code != 0
@@ -54,11 +49,10 @@ class TestObservatoryCommand:
         assert "Aborted" in result.output
 
     def test_observatory_without_server_extra_reports_actionable_error(self):
-        """`protean observatory` without the FastAPI stack fails with an install hint.
+        """The import guard runs before the domain loads, so the test needs no domain.
 
-        The import guard runs before the domain is loaded, so no domain is
-        needed. `reload` forces the observatory package to re-execute its imports
-        so it hits the (now-missing) fastapi import.
+        ``reload`` re-runs the observatory package's imports so they hit the missing
+        fastapi.
         """
         with module_unavailable("fastapi", reload=("protean.server.observatory",)):
             result = runner.invoke(app, ["observatory", "--domain", "x"])
@@ -68,7 +62,6 @@ class TestObservatoryCommand:
         assert 'pip install "protean[server]"' in result.output
 
     def test_observatory_with_valid_domain(self):
-        """Test that the observatory command initializes and runs with a valid domain."""
         change_working_directory_to("test7")
 
         with patch(OBSERVATORY_CLS) as MockObservatory:
@@ -82,7 +75,6 @@ class TestObservatoryCommand:
             mock_obs.run.assert_called_once_with(host="127.0.0.1", port=9000)
 
     def test_observatory_initializes_domain(self):
-        """Test that the observatory command correctly derives and initializes the domain."""
         change_working_directory_to("test7")
 
         mock_domain = MagicMock()
@@ -107,7 +99,6 @@ class TestObservatoryCommand:
             mock_obs.run.assert_called_once()
 
     def test_observatory_handles_no_domain_exception(self):
-        """Test that the observatory command gracefully handles NoDomainException."""
         with patch(
             "protean.cli.observatory.derive_domain",
             side_effect=NoDomainException("Domain not found"),
@@ -123,21 +114,18 @@ class TestObservatoryCommand:
             assert isinstance(result.exception, SystemExit)
 
     def test_observatory_with_no_domain_option(self):
-        """Test that the observatory command fails when no --domain is provided."""
         args = ["observatory"]
         result = runner.invoke(app, args)
-        # Typer requires --domain since it has no default
+        # Typer requires --domain because the option has no default.
         assert result.exit_code != 0
 
     def test_observatory_aborts_with_empty_domain_list(self):
-        """Test the empty-domain guard inside the function body."""
         from protean.cli.observatory import observatory as obs_fn
 
         with patch(OBSERVATORY_CLS), pytest.raises(typer.Abort):
             obs_fn(MagicMock(obj=None), domain=[], host="0.0.0.0", port=9000, title="T")
 
     def test_observatory_custom_host(self):
-        """Test that observatory accepts a custom host."""
         change_working_directory_to("test7")
 
         with patch(OBSERVATORY_CLS) as MockObservatory:
@@ -156,7 +144,6 @@ class TestObservatoryCommand:
             mock_obs.run.assert_called_once_with(host="127.0.0.1", port=9000)
 
     def test_observatory_custom_port(self):
-        """Test that observatory accepts a custom port."""
         change_working_directory_to("test7")
 
         with patch(OBSERVATORY_CLS) as MockObservatory:
@@ -175,7 +162,6 @@ class TestObservatoryCommand:
             mock_obs.run.assert_called_once_with(host="127.0.0.1", port=8080)
 
     def test_observatory_custom_title(self):
-        """Test that observatory accepts a custom title."""
         change_working_directory_to("test7")
 
         mock_domain = MagicMock()
@@ -199,7 +185,6 @@ class TestObservatoryCommand:
                 )
 
     def test_observatory_debug_flag_removed(self):
-        """The removed --debug flag is rejected: no such option, non-zero exit."""
         change_working_directory_to("test7")
 
         with patch(OBSERVATORY_CLS):
@@ -214,7 +199,6 @@ class TestObservatoryCommand:
             )
 
     def test_observatory_default_logging_level(self):
-        """Test that observatory uses INFO logging by default."""
         change_working_directory_to("test7")
 
         with patch(OBSERVATORY_CLS):
@@ -226,7 +210,6 @@ class TestObservatoryCommand:
                 mock_logging.assert_called_once_with(level="INFO")
 
     def test_observatory_multiple_domains(self):
-        """Test that observatory accepts multiple --domain options."""
         change_working_directory_to("test7")
 
         mock_domain1 = MagicMock()
@@ -267,7 +250,6 @@ class TestObservatoryCommand:
             mock_obs.run.assert_called_once()
 
     def test_observatory_second_domain_invalid(self):
-        """Test that observatory aborts if any domain in a multi-domain list is invalid."""
         change_working_directory_to("test7")
 
         mock_domain1 = MagicMock()
@@ -295,7 +277,6 @@ class TestObservatoryCommand:
             assert isinstance(result.exception, SystemExit)
 
     def test_observatory_all_options_combined(self):
-        """Test observatory with all options specified together."""
         change_working_directory_to("test7")
 
         mock_domain = MagicMock()
@@ -325,7 +306,6 @@ class TestObservatoryCommand:
                     mock_obs.run.assert_called_once_with(host="127.0.0.1", port=3000)
 
     def test_observatory_run_exception_propagates(self):
-        """Test that an exception from Observatory.run propagates correctly."""
         change_working_directory_to("test7")
 
         with patch(OBSERVATORY_CLS) as MockObservatory:
@@ -339,15 +319,13 @@ class TestObservatoryCommand:
             assert isinstance(result.exception, RuntimeError)
 
     def test_observatory_help(self):
-        """Test that the observatory --help output shows the correct description."""
         result = runner.invoke(app, ["observatory", "--help"])
         assert result.exit_code == 0
-        # Strip ANSI escape codes so assertions work in CI (Rich/Typer output)
+        # Rich and Typer emit ANSI codes in CI, so strip them before matching.
         output = _ANSI_RE.sub("", result.output)
         assert "Observatory" in output
         assert "--domain" in output
         assert "--host" in output
         assert "--port" in output
         assert "--title" in output
-        # --debug was removed; it must not resurface in the help surface.
         assert "--debug" not in output

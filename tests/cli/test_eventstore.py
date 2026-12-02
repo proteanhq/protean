@@ -1,5 +1,3 @@
-"""Tests for CLI event-store commands (protean eventstore ...)."""
-
 import json
 import os
 import sys
@@ -15,13 +13,12 @@ from protean.infra.integrity import IntegrityReport, IntegrityViolation, Violati
 from tests.cli._envelope import assert_envelope
 from tests.shared import change_working_directory_to
 
-# A wide terminal so Rich never wraps a violation token mid-string, keeping the
-# human-output substring assertions stable regardless of the runner's width.
+# A wide terminal stops Rich wrapping a violation token, so the substring
+# assertions hold at any runner width.
 runner = CliRunner(env={"COLUMNS": "200"})
 
 
 def _mock_domain_with_report(report: IntegrityReport) -> MagicMock:
-    """A mock domain whose event store returns ``report`` from ``verify()``."""
     mock_domain = MagicMock()
     mock_domain.event_store.verify.return_value = report
     mock_domain.domain_context.return_value.__enter__.return_value = None
@@ -95,12 +92,9 @@ class TestEventStoreVerify:
 
         assert result.exit_code == 1
         assert "position_gap" in result.output
-        # The rendered row carries both the jumped-to position and the expected one.
         assert "expected 1" in result.output
 
     def test_none_stream_and_position_render_as_dash(self):
-        # A snapshot-ahead violation carries position=None; the human table must
-        # render the empty cells as "-" without error.
         report = IntegrityReport(
             message_count=3,
             stream_count=2,
@@ -190,8 +184,8 @@ class TestEventStoreVerify:
         assert "does not exceed" in violation["detail"]
 
     def test_missing_domain_human_mode_exits_one(self):
-        # Human mode mirrors every other command: a load failure aborts (exit 1),
-        # the same non-zero code as a violation. Exit 2 is reserved for --json.
+        # In human mode a load failure aborts with exit 1, as in every other
+        # command. Exit 2 is reserved for --json.
         change_working_directory_to("test7")
         with patch(
             "protean.cli._helpers.derive_domain",
@@ -265,11 +259,7 @@ class TestEventStoreVerify:
 
 @pytest.mark.no_test_domain
 class TestEventStoreVerifyEndToEnd:
-    """Run the command against a real domain, exercising verify -> envelope -> exit.
-
-    Marked ``no_test_domain`` so the autouse ``test_domain`` fixture does not
-    activate an unrelated domain around a test that loads its own real one.
-    """
+    """The autouse ``test_domain`` fixture is off, because each test loads a real domain."""
 
     @pytest.fixture(autouse=True)
     def reset_path(self):
@@ -362,12 +352,7 @@ class TestEventStoreVerifyEndToEnd:
 
 @pytest.mark.no_test_domain
 def test_documented_violation_kinds_match_the_constants():
-    """Every ``ViolationKind`` the code can emit is listed in the CLI docs.
-
-    Guards the hand-maintained kind list in
-    ``docs/reference/cli/data/eventstore.md`` against drift as new kinds are
-    added, deriving the code side from the enum rather than a second list.
-    """
+    """Maintainers list the violation kinds in the docs page by hand."""
     repo_root = Path(__file__).resolve().parents[2]
     doc = (repo_root / "docs/reference/cli/data/eventstore.md").read_text(
         encoding="utf-8"

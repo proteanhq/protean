@@ -16,7 +16,6 @@ class TestDAODeleteFunctionality:
         test_domain.register(User)
 
     def test_delete_an_object_in_repository_by_id(self, test_domain):
-        """Delete an object in the reposoitory by ID"""
         person = test_domain.repository_for(Person)._dao.create(
             id=3, first_name="John", last_name="Doe", age=22
         )
@@ -45,8 +44,6 @@ class TestDAODeleteFunctionality:
         assert "Failed deletion of all records because of store down" in caplog.text
 
     def test_delete_all_records_in_repository(self, test_domain):
-        """Delete all objects in a repository"""
-
         test_domain.repository_for(Person)._dao.create(
             id=1, first_name="Athos", last_name="Musketeer", age=2
         )
@@ -69,7 +66,6 @@ class TestDAODeleteFunctionality:
         assert person_records.total == 0
 
     def test_deleting_a_persisted_entity(self, test_domain):
-        """Delete an object in the reposoitory by ID"""
         person = test_domain.repository_for(Person)._dao.create(
             id=3, first_name="Jim", last_name="Carrey"
         )
@@ -116,10 +112,8 @@ class TestDAODeleteFunctionality:
             id=4, first_name="d'Artagnan", last_name="Musketeer", age=5
         )
 
-        # Perform delete
         deleted_count = test_domain.repository_for(Person)._dao.delete_all(Q(age__gt=3))
 
-        # Query and check if only the relevant records have been deleted
         assert deleted_count == 2
 
         person1 = test_domain.repository_for(Person)._dao.get(1)
@@ -148,12 +142,10 @@ class TestDAODeleteFunctionality:
             id=4, first_name="d'Artagnan", last_name="Musketeer", age=5
         )
 
-        # Perform update
         deleted_count = (
             test_domain.repository_for(Person)._dao.query.filter(age__gt=3).delete()
         )
 
-        # Query and check if only the relevant records have been updated
         assert deleted_count == 2
         assert test_domain.repository_for(Person)._dao.query.all().total == 2
 

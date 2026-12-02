@@ -1,5 +1,3 @@
-"""Stream reads page by the stream ``position``, inclusive of it."""
-
 import pytest
 
 from protean.port.event_store import EventStoreCapabilities

@@ -1,9 +1,7 @@
 """A memory cache that declares ``SHARED`` and ``DURABLE`` and empties on the last close.
 
-Every adapter reads and writes one store, and the store is cleared when the
-last open adapter closes. ``tests/conformance/test_plugin.py`` runs the cache
-suite against it to show that the DURABLE test closes every adapter before it
-reads back.
+``tests/conformance/test_plugin.py`` runs the cache suite against it to show
+that the DURABLE test closes every adapter before it reads back.
 """
 
 from collections.abc import Mapping

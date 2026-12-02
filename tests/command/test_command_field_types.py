@@ -51,8 +51,6 @@ def test_commands_cannot_hold_associations():
 
 
 class TestCommandsWithValueObjects:
-    """ValueObject() descriptors should be allowed in commands."""
-
     def test_command_with_optional_vo(self, test_domain):
         class Order(BaseAggregate):
             order_id: Identifier(identifier=True)
@@ -95,8 +93,6 @@ class TestCommandsWithValueObjects:
         assert cmd.total.amount == 149.99
 
     def test_command_with_required_vo_declared_as_annotation(self, test_domain):
-        """`email: ValueObject(..., required=True)` written as an annotation."""
-
         class Email(BaseValueObject):
             address: String(max_length=254, required=True)
 
@@ -196,8 +192,6 @@ class TestCommandsWithValueObjects:
         }
 
     def test_command_vo_has_no_shadow_fields(self, test_domain):
-        """ValueObject fields in commands must NOT create shadow fields."""
-
         class Order(BaseAggregate):
             order_id: Identifier(identifier=True)
 
@@ -210,15 +204,12 @@ class TestCommandsWithValueObjects:
         test_domain.init(traverse=False)
 
         df = declared_fields(PlaceOrder)
-        # Should have order_id and total — NOT total_amount or total_currency
         assert "total" in df
         assert "order_id" in df
         assert "total_amount" not in df
         assert "total_currency" not in df
 
     def test_command_vo_from_dict(self, test_domain):
-        """Commands with VOs can be reconstructed from dict data."""
-
         class Order(BaseAggregate):
             order_id: Identifier(identifier=True)
 

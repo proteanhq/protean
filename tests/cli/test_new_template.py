@@ -1,5 +1,3 @@
-"""Comprehensive tests for protean new template generation."""
-
 import re
 from fnmatch import fnmatch
 from pathlib import Path
@@ -15,20 +13,18 @@ runner = CliRunner()
 
 
 def _event_store_section(domain_toml: str) -> str:
-    """Return the body of the `[event_store]` TOML section, so assertions
-    can be anchored to it instead of matching anywhere in the file (a
-    `provider = "memory"` string also appears unconditionally in the
-    `[databases.memory]` section)."""
+    """Return the body of the `[event_store]` TOML section.
+
+    `provider = "memory"` also appears in the `[databases.memory]` section, so
+    assertions match inside this section only.
+    """
     match = re.search(r"\[event_store\]\n(.*?)(?=\n\[|\Z)", domain_toml, re.DOTALL)
     assert match, "domain.toml missing [event_store] section"
     return match.group(1)
 
 
 class TestTemplateGeneration:
-    """Test the complete template generation process."""
-
     def test_project_structure_is_created_correctly(self):
-        """Test that all expected files and directories are created."""
         with isolated_filesystem() as project_dir:
             args = [
                 "new",
@@ -36,7 +32,7 @@ class TestTemplateGeneration:
                 "-o",
                 project_dir,
                 "--defaults",
-                "--skip-setup",  # Skip setup to speed up tests
+                "--skip-setup",
                 "-d",
                 "author_name=Test Author",
                 "-d",
@@ -47,7 +43,6 @@ class TestTemplateGeneration:
 
             project_path = Path(project_dir) / "test_project"
 
-            # Check root level files
             assert (project_path / "pyproject.toml").exists()
             assert (project_path / "README.md").exists()
             assert (project_path / "Makefile").exists()
@@ -56,7 +51,6 @@ class TestTemplateGeneration:
             assert (project_path / ".dockerignore").exists()
             assert (project_path / ".env.example").exists()
 
-            # Check Docker files
             assert (project_path / "Dockerfile").exists()
             assert (project_path / "Dockerfile.dev").exists()
             assert (project_path / "docker-compose.yml").exists()
@@ -64,20 +58,17 @@ class TestTemplateGeneration:
             assert (project_path / "docker-compose.prod.yml").exists()
             assert (project_path / "nginx.conf").exists()
 
-            # Check scripts folder and activation scripts
             assert (project_path / "scripts").is_dir()
             assert (project_path / "scripts" / "activate.sh").exists()
             assert (project_path / "scripts" / "activate.fish").exists()
             assert (project_path / "scripts" / "activate.bat").exists()
 
-            # Check src structure
             assert (project_path / "src").is_dir()
             assert (project_path / "src" / "test_project").is_dir()
             assert (project_path / "src" / "test_project" / "__init__.py").exists()
             assert (project_path / "src" / "test_project" / "domain.py").exists()
             assert (project_path / "src" / "test_project" / "domain.toml").exists()
 
-            # Check tests structure
             assert (project_path / "tests").is_dir()
             assert (project_path / "tests" / "test_project").is_dir()
             assert (project_path / "tests" / "test_project" / "conftest.py").exists()
@@ -92,7 +83,6 @@ class TestTemplateGeneration:
             ).exists()
 
     def test_activation_scripts_exist_and_are_readable(self):
-        """Test that activation scripts exist and are readable."""
         with isolated_filesystem() as project_dir:
             args = [
                 "new",
@@ -111,7 +101,6 @@ class TestTemplateGeneration:
 
             project_path = Path(project_dir) / "test_scripts"
 
-            # Check that all activation scripts exist
             sh_script = project_path / "scripts" / "activate.sh"
             fish_script = project_path / "scripts" / "activate.fish"
             bat_script = project_path / "scripts" / "activate.bat"
@@ -120,12 +109,10 @@ class TestTemplateGeneration:
             assert fish_script.exists()
             assert bat_script.exists()
 
-            # Check they are readable and have content
             assert len(sh_script.read_text()) > 100
             assert len(fish_script.read_text()) > 100
             assert len(bat_script.read_text()) > 100
 
-            # Check they contain expected content
             sh_content = sh_script.read_text()
             assert "#!/bin/bash" in sh_content or "#!/usr/bin/env bash" in sh_content
             assert ".venv" in sh_content
@@ -139,7 +126,6 @@ class TestTemplateGeneration:
             assert ".venv" in bat_content
 
     def test_template_variable_substitution(self):
-        """Test that template variables are correctly substituted."""
         with isolated_filesystem() as project_dir:
             args = [
                 "new",
@@ -160,12 +146,10 @@ class TestTemplateGeneration:
 
             project_path = Path(project_dir) / "my_awesome_project"
 
-            # Check README.md contains project name
             readme_content = (project_path / "README.md").read_text()
             assert "# my_awesome_project" in readme_content
             assert "An awesome Protean project" in readme_content
 
-            # Check pyproject.toml contains correct metadata
             pyproject_content = (project_path / "pyproject.toml").read_text()
             assert 'name = "my-awesome-project"' in pyproject_content
             assert (
@@ -174,11 +158,9 @@ class TestTemplateGeneration:
             )
             assert 'description = "An awesome Protean project"' in pyproject_content
 
-            # Check package name is correctly transformed
             assert (project_path / "src" / "my_awesome_project").is_dir()
             assert (project_path / "tests" / "my_awesome_project").is_dir()
 
-            # Check domain.py imports use correct package name
             domain_py = (
                 project_path / "src" / "my_awesome_project" / "domain.py"
             ).read_text()
@@ -188,7 +170,6 @@ class TestTemplateGeneration:
             )
 
     def test_different_database_configurations(self):
-        """Test that different database choices generate correct configuration."""
         databases = [
             ("memory", "memory"),
             ("postgresql", "postgresql"),
@@ -217,12 +198,10 @@ class TestTemplateGeneration:
 
                 project_path = Path(project_dir) / f"test_db_{db_choice}"
 
-                # Check domain.toml contains correct database configuration
                 domain_toml = (
                     project_path / "src" / f"test_db_{db_choice}" / "domain.toml"
                 ).read_text()
 
-                # Verify database configuration is present
                 if expected_value != "memory":
                     assert (
                         "database" in domain_toml.lower()
@@ -230,7 +209,6 @@ class TestTemplateGeneration:
                     )
 
     def test_different_broker_configurations(self):
-        """Test that different broker choices generate correct configuration."""
         brokers = [
             ("inline", "inline"),
             ("redis", "redis"),
@@ -239,7 +217,7 @@ class TestTemplateGeneration:
 
         for broker_choice, expected_value in brokers:
             with isolated_filesystem() as project_dir:
-                # Use underscores in project name to ensure valid package name
+                # Underscores keep the project name a valid package name.
                 project_name = f"test_broker_{broker_choice.replace('-', '_')}"
                 args = [
                     "new",
@@ -260,7 +238,6 @@ class TestTemplateGeneration:
 
                 project_path = Path(project_dir) / project_name
 
-                # Check domain.toml for broker configuration
                 domain_toml = (
                     project_path
                     / "src"
@@ -268,14 +245,10 @@ class TestTemplateGeneration:
                     / "domain.toml"
                 ).read_text()
 
-                # Verify broker configuration
                 if expected_value != "inline":
                     assert "broker" in domain_toml.lower()
 
     def test_default_event_store_configuration_uses_singular_section(self):
-        """The framework only ever reads config["event_store"] (singular) --
-        assert the scaffold writes that section, not the plural
-        `[event_stores...]` the framework silently drops."""
         with isolated_filesystem() as project_dir:
             args = [
                 "new",
@@ -302,15 +275,13 @@ class TestTemplateGeneration:
                 / "domain.toml"
             ).read_text()
 
+            # The framework reads only `config["event_store"]` and ignores a plural
+            # `[event_stores...]` section.
             assert "[event_store]" in domain_toml
             assert "[event_stores" not in domain_toml
             assert 'provider = "memory"' in _event_store_section(domain_toml)
 
     def test_message_db_event_store_configuration_uses_singular_section(self):
-        """MessageDB choice must render the singular `[event_store]` section
-        with the underscore provider value (`message_db`) that the event store
-        registry resolves -- not the hyphenated `message-db` template choice
-        value, which would raise ConfigurationError at Domain.init()."""
         with isolated_filesystem() as project_dir:
             args = [
                 "new",
@@ -339,12 +310,15 @@ class TestTemplateGeneration:
 
             assert "[event_store]" in domain_toml
             assert "[event_stores" not in domain_toml
+            # The event store registry resolves `message_db`. The hyphenated template
+            # choice `message-db` would raise ConfigurationError at Domain.init().
             assert 'provider = "message_db"' in domain_toml
 
     def test_message_db_project_runs_the_message_db_version_the_repo_runs(self):
-        """A generated Message DB project runs one Message DB image in its CI
-        workflow and its docker-compose.yml, and it is the image the repo's
-        own docker-compose.yml runs (#2117)."""
+        """A generated project runs the Message DB image of the repo's docker-compose.yml.
+
+        Its CI workflow and its docker-compose.yml both run that one image (#2117).
+        """
         repo_compose = yaml.safe_load(
             (Path(__file__).resolve().parents[2] / "docker-compose.yml").read_text(
                 encoding="utf-8"
@@ -394,7 +368,6 @@ class TestTemplateGeneration:
             assert compose["services"]["message-db"]["image"] == repo_image
 
     def test_copier_answers_file_is_created(self):
-        """Test that .copier-answers.yml is created with correct answers."""
         with isolated_filesystem() as project_dir:
             args = [
                 "new",
@@ -416,7 +389,6 @@ class TestTemplateGeneration:
 
             assert answers_file.exists()
 
-            # Read and verify answers file content
             import yaml
 
             with open(answers_file) as f:
@@ -428,7 +400,6 @@ class TestTemplateGeneration:
             assert answers["package_name"] == "test_copier"
 
     def test_example_code_generation(self):
-        """Test that example code is generated when include_example is true."""
         with isolated_filesystem() as project_dir:
             args = [
                 "new",
@@ -450,9 +421,7 @@ class TestTemplateGeneration:
             project_path = Path(project_dir) / "test_with_example"
             example_path = project_path / "src" / "test_with_example" / "example"
 
-            # The trimmed walking skeleton ships one write slice
-            # (command -> event -> aggregate) plus one read slice
-            # (projector -> projection).
+            # The example ships one write slice and one read slice.
             assert example_path.is_dir()
             assert (example_path / "__init__.py").exists()
             assert (example_path / "aggregate.py").exists()
@@ -462,21 +431,14 @@ class TestTemplateGeneration:
             assert (example_path / "projection.py").exists()
             assert (example_path / "projectors.py").exists()
 
-            # The breadth pieces that were not part of the minimal slice are
-            # gone: the standalone event handler (the projector is the reactor
-            # now), the custom repository (the default repository suffices), and
-            # the unrelated Address value object.
+            # The projector reacts to the event. The slice uses no Address value
+            # object. The default repository is enough.
             assert not (example_path / "event_handlers.py").exists()
             assert not (example_path / "value_objects.py").exists()
             assert not (example_path / "repository.py").exists()
 
     def test_generated_example_timestamps_are_tz_aware(self):
-        """Generated example code must use tz-aware UTC timestamps.
-
-        Issue 9.1.7 makes the scaffold teaching-correct: no bare
-        ``datetime.now()`` (which yields naive local time), and every generated
-        timestamp is ``datetime.now(UTC)``.
-        """
+        # A bare ``datetime.now()`` gives naive local time.
         bare_now = re.compile(r"datetime\.now\(\s*\)")
 
         with isolated_filesystem() as project_dir:
@@ -509,18 +471,16 @@ class TestTemplateGeneration:
                 checked += 1
                 content = source_file.read_text()
                 if "datetime.now" in content:
-                    # The tz-aware form must be present and the bare form absent.
                     assert "datetime.now(UTC)" in content, filename
                     assert "from datetime import UTC" in content, filename
                     assert not bare_now.search(content), (
                         f"{filename} still uses bare datetime.now()"
                     )
 
-            # Guard against the render silently producing none of these files.
+            # The loop skips missing files, so this fails when the render writes none.
             assert checked > 0, "expected generated example modules to check"
 
     def test_no_example_code_when_disabled(self):
-        """Test that example code is not generated when include_example is false."""
         with isolated_filesystem() as project_dir:
             args = [
                 "new",
@@ -542,11 +502,9 @@ class TestTemplateGeneration:
             project_path = Path(project_dir) / "test_no_example"
             example_path = project_path / "src" / "test_no_example" / "example"
 
-            # Check example directory does not exist
             assert not example_path.exists()
 
     def test_github_workflow_generation(self):
-        """Test that GitHub workflow files are generated."""
         with isolated_filesystem() as project_dir:
             args = [
                 "new",
@@ -565,18 +523,16 @@ class TestTemplateGeneration:
 
             project_path = Path(project_dir) / "test_github"
 
-            # Check .github directory structure
             github_path = project_path / ".github"
             assert github_path.is_dir()
 
             workflows_path = github_path / "workflows"
             assert workflows_path.is_dir()
 
-            # Note: Check if any workflow files exist (the template might conditionally include them)
-            # The exact files depend on the template configuration
+            # The workflow files depend on the template answers, so the test checks
+            # only the folder.
 
     def test_docker_compose_files_content(self):
-        """Test that docker-compose files are generated with correct service definitions."""
         with isolated_filesystem() as project_dir:
             args = [
                 "new",
@@ -599,22 +555,18 @@ class TestTemplateGeneration:
 
             project_path = Path(project_dir) / "test_docker"
 
-            # Check docker-compose.yml contains expected services
             docker_compose = (project_path / "docker-compose.yml").read_text()
 
-            # When PostgreSQL is selected, relevant services should be in docker-compose
             if "postgresql" in docker_compose.lower():
                 assert (
                     "postgres" in docker_compose.lower()
                     or "database" in docker_compose.lower()
                 )
 
-            # When Redis is selected as broker
             if "redis" in docker_compose.lower():
                 assert "redis" in docker_compose.lower()
 
     def test_makefile_contains_expected_targets(self):
-        """Test that Makefile contains expected targets."""
         with isolated_filesystem() as project_dir:
             args = [
                 "new",
@@ -634,7 +586,6 @@ class TestTemplateGeneration:
             project_path = Path(project_dir) / "test_makefile"
             makefile = (project_path / "Makefile").read_text()
 
-            # Check for common Make targets
             assert "test:" in makefile or "test-" in makefile
             assert "run:" in makefile or "server:" in makefile or "start:" in makefile
             assert "docker" in makefile.lower()
@@ -661,7 +612,6 @@ _MSSQL_URL = (
 
 
 def _render(tmp_path: Path, *answers: str) -> Path:
-    """Render a project named `shop` with the given `key=value` answers."""
     args = ["new", "shop", "-o", str(tmp_path), "--defaults", "--skip-setup"]
     for answer in answers:
         args += ["-d", answer]

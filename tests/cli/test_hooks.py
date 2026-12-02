@@ -1,5 +1,3 @@
-"""Tests for pre-commit hook entry points — src/protean/cli/hooks.py."""
-
 import argparse
 import json
 import os
@@ -26,13 +24,8 @@ from protean.ir import SCHEMA_VERSION
 from protean.ir.config import CompatConfig
 from tests.shared import change_working_directory_to
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
 
 def _write_ir(directory: Path, ir_dict: dict) -> Path:
-    """Write *ir_dict* as ir.json into *directory* and return the path."""
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / "ir.json"
     path.write_text(json.dumps(ir_dict, indent=2) + "\n", encoding="utf-8")
@@ -40,7 +33,6 @@ def _write_ir(directory: Path, ir_dict: dict) -> Path:
 
 
 def _write_config(directory: Path, toml_content: str) -> Path:
-    """Write a config.toml into *directory* and return the path."""
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / "config.toml"
     path.write_text(toml_content, encoding="utf-8")
@@ -48,7 +40,6 @@ def _write_config(directory: Path, toml_content: str) -> Path:
 
 
 def _live_ir_for_test7() -> dict:
-    """Return the live IR dict for the test7 domain (publishing7.py)."""
     from protean.ir.builder import IRBuilder
     from protean.utils.domain_discovery import derive_domain
 
@@ -57,15 +48,8 @@ def _live_ir_for_test7() -> dict:
     return IRBuilder(domain).build()
 
 
-# ---------------------------------------------------------------------------
-# TestBuildStalenessParser
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestBuildStalenessParser:
-    """Verify the staleness argument parser."""
-
     def test_domain_is_optional(self):
         parser = _build_staleness_parser()
         args = parser.parse_args([])
@@ -107,23 +91,15 @@ class TestBuildStalenessParser:
         assert args.fix is True
 
     def test_fix_help_advertises_canonical_output(self):
-        """The --fix help makes the canonical-baseline guarantee discoverable so
-        projects committing canonical baselines know it is safe to enable.
-        """
         help_text = _build_staleness_parser().format_help()
+        # The help text states that ``--fix`` is safe to enable for a project that
+        # commits canonical baselines.
         assert "canonical" in help_text
         assert "ir show --canonical" in help_text
 
 
-# ---------------------------------------------------------------------------
-# TestBuildCompatParser
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestBuildCompatParser:
-    """Verify the compat argument parser."""
-
     def test_domain_is_optional(self):
         parser = _build_compat_parser()
         args = parser.parse_args([])
@@ -155,15 +131,8 @@ class TestBuildCompatParser:
         assert args.dir == "custom"
 
 
-# ---------------------------------------------------------------------------
-# TestResolveDomains
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestResolveDomains:
-    """Test the _resolve_domains helper."""
-
     def test_explicit_domain_arg(self):
         args = argparse.Namespace(domain="my_app.domain", dir=".protean")
         config = CompatConfig()
@@ -182,7 +151,6 @@ class TestResolveDomains:
         ]
 
     def test_explicit_domain_takes_precedence(self):
-        """When --domain is given, config [domains] is ignored."""
         args = argparse.Namespace(domain="my_app.domain", dir=".protean")
         config = CompatConfig(domains={"identity": "identity.domain"})
         result = _resolve_domains(args, config)
@@ -196,15 +164,8 @@ class TestResolveDomains:
         assert exc_info.value.code == 1
 
 
-# ---------------------------------------------------------------------------
-# TestLoadLiveIr
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestLoadLiveIr:
-    """Test the _load_live_ir helper."""
-
     @pytest.fixture(autouse=True)
     def reset_path(self):
         original_path = sys.path[:]
@@ -225,7 +186,6 @@ class TestLoadLiveIr:
         assert exc_info.value.code == 1
 
     def test_exits_on_domain_init_error(self, monkeypatch):
-        """If domain.init() raises, _load_live_ir should exit 1."""
         from protean.utils import domain_discovery
 
         class FakeDomain:
@@ -239,7 +199,6 @@ class TestLoadLiveIr:
         assert exc_info.value.code == 1
 
     def test_exits_when_derive_domain_returns_none(self, monkeypatch):
-        """If derive_domain yields None (no domain), exit 1 with a message."""
         from protean.utils import domain_discovery
 
         monkeypatch.setattr(domain_discovery, "derive_domain", lambda _: None)
@@ -249,15 +208,8 @@ class TestLoadLiveIr:
         assert exc_info.value.code == 1
 
 
-# ---------------------------------------------------------------------------
-# TestRegenerateIr
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestRegenerateIr:
-    """Test the _regenerate_ir helper."""
-
     @pytest.fixture(autouse=True)
     def reset_path(self):
         original_path = sys.path[:]
@@ -281,7 +233,6 @@ class TestRegenerateIr:
         assert (protean_dir / "ir.json").exists()
 
     def test_exits_when_derive_domain_returns_none(self, tmp_path, monkeypatch):
-        """If derive_domain yields None, _regenerate_ir exits with a message."""
         from protean.utils import domain_discovery
 
         monkeypatch.setattr(domain_discovery, "derive_domain", lambda _: None)
@@ -290,17 +241,13 @@ class TestRegenerateIr:
             _regenerate_ir("publishing7.py", tmp_path / ".protean")
 
     def test_written_baseline_is_canonical(self, tmp_path):
-        """The staleness --fix hook writes a no-timestamp baseline."""
         protean_dir = tmp_path / ".protean"
         ir = _regenerate_ir("publishing7.py", protean_dir)
         stored = json.loads((protean_dir / "ir.json").read_text(encoding="utf-8"))
-        # File on disk omits the volatile timestamp ...
         assert "generated_at" not in stored
-        # ... but the returned live IR still carries it for inspection.
         assert "generated_at" in ir
 
     def test_regenerated_baseline_stable_across_runs(self, tmp_path):
-        """Regenerating an unchanged domain produces identical baseline bytes."""
         dir_a = tmp_path / "a" / ".protean"
         dir_b = tmp_path / "b" / ".protean"
         _regenerate_ir("publishing7.py", dir_a)
@@ -310,17 +257,9 @@ class TestRegenerateIr:
         ).read_text(encoding="utf-8")
 
 
-# ---------------------------------------------------------------------------
-# TestGitAdd
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestGitAdd:
-    """Test the _git_add helper."""
-
     def test_stages_file(self, monkeypatch):
-        """_git_add invokes 'git add <path>' with the correct arguments."""
         captured_args: list = []
 
         def fake_run(*args, **kwargs):
@@ -334,34 +273,22 @@ class TestGitAdd:
         assert captured_args[0] == ["git", "add", str(target)]
 
     def test_handles_missing_git(self, monkeypatch):
-        """_git_add prints a warning when git is not found."""
         monkeypatch.setattr(
             "protean.cli.hooks.subprocess.run",
             lambda *a, **kw: (_ for _ in ()).throw(FileNotFoundError("no git")),
         )
-        # Should not raise
         _git_add(Path("/fake/path.json"))
 
     def test_handles_git_error(self, monkeypatch):
-        """_git_add prints a warning when git add fails."""
-
         def fake_run(*args, **kwargs):
             raise subprocess.CalledProcessError(1, "git add")
 
         monkeypatch.setattr("protean.cli.hooks.subprocess.run", fake_run)
-        # Should not raise
         _git_add(Path("/fake/path.json"))
-
-
-# ---------------------------------------------------------------------------
-# TestCheckStalenessHook — fresh
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.no_test_domain
 class TestCheckStalenessHookFresh:
-    """check_staleness_hook() exits 0 when IR is fresh."""
-
     @pytest.fixture(autouse=True)
     def reset_path(self, tmp_path):
         original_path = sys.path[:]
@@ -391,12 +318,7 @@ class TestCheckStalenessHookFresh:
             assert exc_info.value.code == 0
 
     def test_canonical_baseline_reads_as_fresh(self):
-        """A canonical baseline (no generated_at) is still detected as fresh.
-
-        The baseline written by --fix omits ``generated_at``; staleness must
-        still match it against the live domain (both sides ignore the
-        timestamp).
-        """
+        # The staleness check ignores generated_at on both sides.
         _regenerate_ir("publishing7.py", self._protean_dir)
         stored = json.loads((self._protean_dir / "ir.json").read_text(encoding="utf-8"))
         assert "generated_at" not in stored
@@ -416,15 +338,8 @@ class TestCheckStalenessHookFresh:
             assert exc_info.value.code == 0
 
 
-# ---------------------------------------------------------------------------
-# TestCheckStalenessHook — stale
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestCheckStalenessHookStale:
-    """check_staleness_hook() exits 1 when IR is stale."""
-
     @pytest.fixture(autouse=True)
     def reset_path(self, tmp_path):
         original_path = sys.path[:]
@@ -518,12 +433,8 @@ class TestCheckStalenessHookStale:
         assert "--fix" in captured.err
 
     def test_stale_without_stored_checksum(self, capsys):
-        """Stale result where stored IR has no checksum field — covers branch partial.
-
-        Stamped with the current schema version so the staleness check reaches
-        the checksum path (a stale version would short-circuit to
-        VERSION_MISMATCH before comparing checksums).
-        """
+        # The current schema version takes the check past VERSION_MISMATCH to the
+        # checksum comparison.
         _write_ir(self._protean_dir, {"ir_version": SCHEMA_VERSION})
 
         with patch(
@@ -542,11 +453,9 @@ class TestCheckStalenessHookStale:
 
         captured = capsys.readouterr()
         assert "stale" in captured.err.lower()
-        # stored_checksum is None, so "stored:" line should NOT appear
         assert "stored:" not in captured.err
 
     def test_prints_update_hint_uses_configured_dir(self, capsys):
-        """The update hint uses the configured --dir, not hardcoded .protean."""
         _write_ir(self._protean_dir, {"checksum": "sha256:old"})
 
         with (
@@ -568,15 +477,8 @@ class TestCheckStalenessHookStale:
         assert str(self._protean_dir) in captured.err
 
 
-# ---------------------------------------------------------------------------
-# TestCheckStalenessHook — no IR
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestCheckStalenessHookNoIR:
-    """check_staleness_hook() exits 1 when no IR exists."""
-
     @pytest.fixture(autouse=True)
     def reset_path(self, tmp_path):
         original_path = sys.path[:]
@@ -622,15 +524,8 @@ class TestCheckStalenessHookNoIR:
         assert "no materialized ir" in captured.err.lower()
 
 
-# ---------------------------------------------------------------------------
-# TestCheckStalenessHook — version mismatch
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestCheckStalenessHookVersionMismatch:
-    """check_staleness_hook() reports a schema version mismatch distinctly."""
-
     @pytest.fixture(autouse=True)
     def reset_path(self, tmp_path):
         original_path = sys.path[:]
@@ -661,8 +556,6 @@ class TestCheckStalenessHookVersionMismatch:
             assert exc_info.value.code == 1
 
     def test_prints_version_mismatch_not_missing_ir(self, capsys):
-        # The message must name the version mismatch, NOT claim "no materialized
-        # IR found" — the file exists; the real problem is the schema version.
         _write_ir(
             self._protean_dir,
             {"ir_version": "0.0.9", "checksum": "sha256:whatever"},
@@ -688,10 +581,9 @@ class TestCheckStalenessHookVersionMismatch:
         assert "no materialized ir" not in captured.err.lower()
 
     def test_prior_schema_version_reports_mismatch(self, capsys):
-        # A baseline stamped with the previous schema version (0.3.0, before
-        # dict fields carried a value-object target) must report a version
-        # mismatch after the bump to 0.4.0, telling the user to regenerate
-        # rather than a misleading STALE.
+        # Schema 0.3.0 is the version before dict fields carried a value-object
+        # target. A baseline at 0.3.0 reports a version mismatch. The mismatch tells
+        # the user to regenerate. A STALE result would mislead.
         _write_ir(
             self._protean_dir,
             {"ir_version": "0.3.0", "checksum": "sha256:whatever"},
@@ -716,15 +608,8 @@ class TestCheckStalenessHookVersionMismatch:
         assert "0.3.0" in captured.err
 
 
-# ---------------------------------------------------------------------------
-# TestCheckStalenessHook — error paths
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestCheckStalenessHookErrors:
-    """check_staleness_hook() handles domain loading errors."""
-
     @pytest.fixture(autouse=True)
     def reset_path(self, tmp_path):
         original_path = sys.path[:]
@@ -736,7 +621,8 @@ class TestCheckStalenessHookErrors:
         os.chdir(cwd)
 
     def test_exits_1_on_invalid_domain_without_ir(self):
-        """No ir.json + invalid domain — NO_IR path (not NoDomainException)."""
+        # The domain is invalid. With no ir.json, the hook takes the NO_IR path
+        # before it loads the domain, so it never raises NoDomainException.
         with patch(
             "sys.argv",
             [
@@ -752,7 +638,6 @@ class TestCheckStalenessHookErrors:
             assert exc_info.value.code == 1
 
     def test_exits_1_on_no_domain_exception(self, capsys):
-        """Valid ir.json + invalid domain — NoDomainException from check_staleness."""
         _write_ir(self._protean_dir, {"checksum": "sha256:abc"})
 
         with patch(
@@ -773,8 +658,7 @@ class TestCheckStalenessHookErrors:
         assert "error" in captured.err.lower()
 
     def test_exits_1_on_generic_exception(self, capsys):
-        """Trigger a generic exception in check_staleness (not NoDomainException)."""
-        # Write ir.json as a directory to cause an OSError → ValueError
+        # A directory at ir.json makes the read raise OSError, which becomes ValueError.
         self._protean_dir.mkdir(parents=True, exist_ok=True)
         (self._protean_dir / "ir.json").mkdir()
 
@@ -793,7 +677,6 @@ class TestCheckStalenessHookErrors:
             assert exc_info.value.code == 1
 
     def test_exits_1_on_invalid_config(self, capsys):
-        """Invalid config.toml → exit 1 with error message."""
         _write_config(self._protean_dir, 'staleness = "not a table"')
 
         with patch(
@@ -814,7 +697,6 @@ class TestCheckStalenessHookErrors:
         assert "invalid" in captured.err.lower()
 
     def test_exits_0_when_staleness_disabled(self):
-        """staleness.enabled = false → exit 0 immediately."""
         _write_config(self._protean_dir, "[staleness]\nenabled = false\n")
 
         with patch(
@@ -832,7 +714,6 @@ class TestCheckStalenessHookErrors:
             assert exc_info.value.code == 0
 
     def test_exits_1_when_no_domain_and_no_config(self):
-        """No --domain and no [domains] → exit 1."""
         with patch(
             "sys.argv",
             [
@@ -846,15 +727,8 @@ class TestCheckStalenessHookErrors:
             assert exc_info.value.code == 1
 
 
-# ---------------------------------------------------------------------------
-# TestCheckStalenessHook — fix mode
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestCheckStalenessHookFix:
-    """check_staleness_hook() with --fix regenerates stale IR."""
-
     @pytest.fixture(autouse=True)
     def reset_path(self, tmp_path):
         original_path = sys.path[:]
@@ -866,7 +740,6 @@ class TestCheckStalenessHookFix:
         os.chdir(cwd)
 
     def test_fix_regenerates_stale_ir(self, capsys):
-        """--fix regenerates stale IR and exits 0."""
         _write_ir(self._protean_dir, {"checksum": "sha256:old"})
 
         with (
@@ -887,7 +760,6 @@ class TestCheckStalenessHookFix:
                 check_staleness_hook()
             assert exc_info.value.code == 0
 
-        # Verify the IR file was regenerated
         ir_path = self._protean_dir / "ir.json"
         assert ir_path.exists()
         stored = json.loads(ir_path.read_text(encoding="utf-8"))
@@ -897,7 +769,6 @@ class TestCheckStalenessHookFix:
         assert "fixed" in captured.err.lower()
 
     def test_fix_generates_missing_ir(self, capsys):
-        """--fix generates IR when none exists and exits 0."""
         with (
             patch(
                 "sys.argv",
@@ -920,7 +791,6 @@ class TestCheckStalenessHookFix:
         assert ir_path.exists()
 
     def test_fix_stages_file_with_git_add(self):
-        """--fix calls _git_add to stage the regenerated file."""
         _write_ir(self._protean_dir, {"checksum": "sha256:old"})
         staged_paths: list[Path] = []
 
@@ -949,7 +819,6 @@ class TestCheckStalenessHookFix:
         assert staged_paths[0] == self._protean_dir / "ir.json"
 
     def test_fix_exits_1_on_regeneration_failure(self, capsys):
-        """--fix exits 1 if IR regeneration fails."""
         _write_ir(self._protean_dir, {"checksum": "sha256:old"})
 
         with (
@@ -977,7 +846,6 @@ class TestCheckStalenessHookFix:
         assert "failed to regenerate" in captured.err.lower()
 
     def test_fix_skips_fresh_ir(self):
-        """--fix does nothing when IR is already fresh."""
         live_ir = _live_ir_for_test7()
         _write_ir(self._protean_dir, live_ir)
 
@@ -1004,19 +872,11 @@ class TestCheckStalenessHookFix:
                 check_staleness_hook()
             assert exc_info.value.code == 0
 
-        # git add should NOT have been called — IR was fresh
         assert len(staged_paths) == 0
-
-
-# ---------------------------------------------------------------------------
-# TestCheckStalenessHook — multi-domain
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.no_test_domain
 class TestCheckStalenessHookMultiDomain:
-    """check_staleness_hook() with [domains] config."""
-
     @pytest.fixture(autouse=True)
     def reset_path(self, tmp_path):
         original_path = sys.path[:]
@@ -1028,15 +888,12 @@ class TestCheckStalenessHookMultiDomain:
         os.chdir(cwd)
 
     def test_checks_all_configured_domains(self, capsys):
-        """Multi-domain: checks each domain in [domains] section."""
         live_ir = _live_ir_for_test7()
 
-        # Write config with one domain
         _write_config(
             self._protean_dir,
             '[domains]\npublishing = "publishing7.py"\n',
         )
-        # Write fresh IR for that domain
         _write_ir(self._protean_dir / "publishing", live_ir)
 
         with patch(
@@ -1052,7 +909,6 @@ class TestCheckStalenessHookMultiDomain:
             assert exc_info.value.code == 0
 
     def test_reports_all_stale_domains(self, capsys):
-        """Multi-domain: reports staleness for each stale domain."""
         _write_config(
             self._protean_dir,
             '[domains]\npublishing = "publishing7.py"\n',
@@ -1075,7 +931,6 @@ class TestCheckStalenessHookMultiDomain:
         assert "publishing7.py" in captured.err
 
     def test_fix_with_multi_domain(self, capsys):
-        """Multi-domain + --fix: regenerates all stale IRs."""
         _write_config(
             self._protean_dir,
             '[domains]\npublishing = "publishing7.py"\n',
@@ -1104,15 +959,8 @@ class TestCheckStalenessHookMultiDomain:
         assert stored["checksum"] != "sha256:old"
 
 
-# ---------------------------------------------------------------------------
-# TestCheckStalenesseSingle — unit tests for the inner function
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestCheckStalenessSingle:
-    """Unit tests for _check_staleness_single."""
-
     @pytest.fixture(autouse=True)
     def reset_path(self, tmp_path):
         original_path = sys.path[:]
@@ -1155,9 +1003,9 @@ class TestCheckStalenessSingle:
         )
 
     def test_returns_false_on_generic_error(self):
-        """Generic exception from check_staleness → returns False."""
         self._protean_dir.mkdir(parents=True, exist_ok=True)
-        (self._protean_dir / "ir.json").mkdir()  # directory, not file
+        # A directory at ir.json makes the read fail.
+        (self._protean_dir / "ir.json").mkdir()
         config = CompatConfig()
         assert (
             _check_staleness_single(
@@ -1167,15 +1015,8 @@ class TestCheckStalenessSingle:
         )
 
 
-# ---------------------------------------------------------------------------
-# TestCheckCompatHook — baseline-loading tests (mock git interaction)
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestCheckCompatHookNoBreaking:
-    """check_compat_hook() exits 0 when no breaking changes found."""
-
     @pytest.fixture(autouse=True)
     def _setup(self):
         self._original_path = sys.path[:]
@@ -1186,7 +1027,6 @@ class TestCheckCompatHookNoBreaking:
         os.chdir(self._cwd)
 
     def test_exits_0_when_no_changes(self):
-        """Identical IR → no changes → exit 0."""
         live_ir = _live_ir_for_test7()
 
         with patch("protean.ir.git.load_ir_from_commit", return_value=live_ir):
@@ -1207,8 +1047,6 @@ class TestCheckCompatHookNoBreaking:
 
 @pytest.mark.no_test_domain
 class TestCheckCompatHookBreaking:
-    """check_compat_hook() exits 1 when breaking changes are found."""
-
     @pytest.fixture(autouse=True)
     def _setup(self):
         self._original_path = sys.path[:]
@@ -1219,12 +1057,11 @@ class TestCheckCompatHookBreaking:
         os.chdir(self._cwd)
 
     def test_exits_1_when_breaking_changes(self, capsys):
-        """Baseline has a field that's missing from live domain → breaking → exit 1."""
         live_ir = _live_ir_for_test7()
 
-        # Add an extra required field to the baseline, so that the live domain
-        # appears to have "removed" it → breaking change.
-        baseline_ir = json.loads(json.dumps(live_ir))  # deep copy
+        # The baseline gains a required field, so the live domain appears to have
+        # removed it.
+        baseline_ir = json.loads(json.dumps(live_ir))
         baseline_ir["checksum"] = "sha256:modified_baseline"
         for cluster in baseline_ir.get("clusters", {}).values():
             cluster["aggregate"]["fields"]["extra_required_field"] = {
@@ -1234,7 +1071,7 @@ class TestCheckCompatHookBreaking:
                 "unique": False,
                 "identifier": False,
             }
-            break  # only modify the first cluster
+            break
 
         with patch("protean.ir.git.load_ir_from_commit", return_value=baseline_ir):
             with patch(
@@ -1277,15 +1114,8 @@ class TestCheckCompatHookBreaking:
         assert "The `removal` version of field 'legacy'" in capsys.readouterr().err
 
 
-# ---------------------------------------------------------------------------
-# TestCheckCompatHook — error paths
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestCheckCompatHookErrors:
-    """check_compat_hook() error handling."""
-
     @pytest.fixture(autouse=True)
     def reset_path(self):
         original_path = sys.path[:]
@@ -1296,7 +1126,6 @@ class TestCheckCompatHookErrors:
         os.chdir(cwd)
 
     def test_exits_1_on_git_error(self):
-        """GitError when loading baseline → exit 1."""
         with patch(
             "sys.argv",
             [
@@ -1312,7 +1141,6 @@ class TestCheckCompatHookErrors:
             assert exc_info.value.code == 1
 
     def test_exits_1_on_invalid_domain(self):
-        """Invalid domain → exit 1 from _load_live_ir."""
         with (
             patch(
                 "protean.ir.git.load_ir_from_commit",
@@ -1332,10 +1160,9 @@ class TestCheckCompatHookErrors:
             assert exc_info.value.code == 1
 
     def test_exits_0_on_non_breaking_changes(self):
-        """Non-breaking changes only — exit 0."""
         live_ir = _live_ir_for_test7()
 
-        # Make baseline missing an optional field → live domain "added" it → safe
+        # The baseline drops an optional field, so the live domain appears to add it.
         baseline_ir = json.loads(json.dumps(live_ir))
         baseline_ir["checksum"] = "sha256:stripped_baseline"
         for cluster in baseline_ir.get("clusters", {}).values():
@@ -1360,7 +1187,6 @@ class TestCheckCompatHookErrors:
                 assert exc_info.value.code == 0
 
     def test_exits_1_on_invalid_config(self, capsys):
-        """Invalid config.toml → exit 1."""
         with (
             patch(
                 "protean.ir.config.load_config",
@@ -1383,7 +1209,6 @@ class TestCheckCompatHookErrors:
         assert "invalid" in captured.err.lower()
 
     def test_exits_0_when_strictness_off(self):
-        """strictness=off → exit 0 immediately."""
         with (
             patch(
                 "protean.ir.config.load_config",
@@ -1403,7 +1228,6 @@ class TestCheckCompatHookErrors:
             assert exc_info.value.code == 0
 
     def test_exits_1_when_no_domain_and_no_config(self):
-        """No --domain and no [domains] → exit 1."""
         with patch(
             "sys.argv",
             [
@@ -1415,15 +1239,8 @@ class TestCheckCompatHookErrors:
             assert exc_info.value.code == 1
 
 
-# ---------------------------------------------------------------------------
-# TestCheckCompatHook — multi-domain
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestCheckCompatHookMultiDomain:
-    """check_compat_hook() with [domains] config."""
-
     @pytest.fixture(autouse=True)
     def _setup(self):
         self._original_path = sys.path[:]
@@ -1434,7 +1251,6 @@ class TestCheckCompatHookMultiDomain:
         os.chdir(self._cwd)
 
     def test_multi_domain_checks_all(self):
-        """Multi-domain compat: checks each domain in [domains]."""
         live_ir = _live_ir_for_test7()
 
         with patch("protean.ir.git.load_ir_from_commit", return_value=live_ir):
@@ -1457,15 +1273,8 @@ class TestCheckCompatHookMultiDomain:
                     assert exc_info.value.code == 0
 
 
-# ---------------------------------------------------------------------------
-# TestCheckCompatSingle — unit tests
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestCheckCompatSingle:
-    """Unit tests for _check_compat_single."""
-
     @pytest.fixture(autouse=True)
     def reset_path(self):
         original_path = sys.path[:]
@@ -1491,7 +1300,6 @@ class TestCheckCompatSingle:
     def test_returns_false_on_removal_version_written_as_a_number(
         self, capsys, strictness
     ):
-        """A baseline field whose removal version is a number blocks the commit."""
         live_ir = _live_ir_for_test7()
         baseline_ir = json.loads(json.dumps(live_ir))
         assert len(baseline_ir["clusters"]) > 0
@@ -1522,7 +1330,6 @@ class TestCheckCompatSingle:
         assert "Fix .protean/ir.json at HEAD by hand, or regenerate it." in err
 
     def test_warn_mode_returns_true_for_breaking(self, capsys):
-        """strictness=warn → report breaking changes but return True."""
         live_ir = _live_ir_for_test7()
         baseline_ir = json.loads(json.dumps(live_ir))
         baseline_ir["checksum"] = "sha256:modified"
@@ -1549,12 +1356,10 @@ class TestCheckCompatSingle:
         assert "warn" in captured.err.lower()
 
     def test_exclude_filters_breaking_changes(self):
-        """config.exclude filters out breaking changes by FQN."""
         live_ir = _live_ir_for_test7()
         baseline_ir = json.loads(json.dumps(live_ir))
         baseline_ir["checksum"] = "sha256:modified"
 
-        # Find the first cluster FQN to use as the exclude target
         first_fqn = next(iter(baseline_ir.get("clusters", {})))
         for cluster in baseline_ir.get("clusters", {}).values():
             cluster["aggregate"]["fields"]["excluded_field"] = {
@@ -1574,15 +1379,13 @@ class TestCheckCompatSingle:
                 base="HEAD",
                 config=config,
             )
-        # Breaking change excluded → should pass
         assert result is True
 
     def test_returns_true_on_non_breaking_changes(self):
-        """Non-breaking changes only → returns True."""
         live_ir = _live_ir_for_test7()
         baseline_ir = json.loads(json.dumps(live_ir))
         baseline_ir["checksum"] = "sha256:modified"
-        # Remove an optional field from baseline → "added" in live → non-breaking
+        # The baseline drops optional fields, so the live domain appears to add them.
         for cluster in baseline_ir.get("clusters", {}).values():
             fields = cluster["aggregate"]["fields"]
             for field_name, field_info in list(fields.items()):
@@ -1602,15 +1405,8 @@ class TestCheckCompatSingle:
         assert result is True
 
 
-# ---------------------------------------------------------------------------
-# Config parsing tests for [domains]
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestConfigDomainsParsing:
-    """Test [domains] section parsing in CompatConfig."""
-
     def test_empty_domains_by_default(self):
         config = CompatConfig()
         assert config.domains == {}
@@ -1651,10 +1447,6 @@ class TestConfigDomainsParsing:
             load_config(tmp_path)
 
 
-# ---------------------------------------------------------------------------
-# A domain module's output goes to stderr while a hook loads it
-# ---------------------------------------------------------------------------
-
 _NOISY_HOOK_DOMAIN = """\
 print("LOADING")
 
@@ -1672,10 +1464,9 @@ class Account:
 
 @pytest.mark.no_test_domain
 class TestHooksKeepTheModuleOutputOffStdout:
-    """Each hook site sends a domain module's prints to stderr.
+    """Each test writes its module under a name no other test uses.
 
-    Each test writes its own module under a name no other test uses: a module
-    imports once per process, so a reused name would print nothing.
+    A module imports once per process, so a reused name would print nothing.
     """
 
     @pytest.fixture

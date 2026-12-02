@@ -1,8 +1,3 @@
-"""The ids of the streams in a category.
-
-The Port promises the ids sorted and each id once.
-"""
-
 import pytest
 
 from protean.port.event_store import EventStoreCapabilities

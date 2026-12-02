@@ -109,8 +109,6 @@ def test_error_on_defining_multiple_handlers_for_a_command(test_domain):
 
 
 def test_duplicate_command_handlers_reported_by_check(test_domain):
-    """The collision is also surfaced by `domain.check()` / `protean check`,
-    via `validate_all()`, rather than only the fail-fast `init()` path."""
     test_domain.register(User, event_sourced=True)
     test_domain.register(Register, part_of=User)
     test_domain.register(UserCommandHandlers, part_of=User)

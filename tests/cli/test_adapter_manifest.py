@@ -1,12 +1,3 @@
-"""The adapter manifest (tests/adapters.toml) and the PR lane that reads it.
-
-The first class is the guard: it fails when an adapter module is in no manifest
-entry, when a test marked for a "touched" adapter is outside that adapter's
-paths, when a database, broker, event-store or cache entry leaves out a shared
-module it loads through, or when an entry names a path, service or suite that does not exist, so
-the PR lane cannot silently stop testing an adapter.
-"""
-
 import json
 import os
 import re
@@ -45,7 +36,7 @@ from tests.conftest import OPT_IN_MARKERS
 from tests.shared import POSTGRES_URI
 from tests.support.adapter_markers import MARKERS_FILE
 
-# The manifest and the PR lane are file and CLI work; none of it loads a domain.
+# The manifest and the PR lane are file and CLI work, and none of it loads a domain.
 pytestmark = pytest.mark.no_test_domain
 
 ADAPTERS_SRC = REPO_ROOT / "src" / "protean" / "adapters"
@@ -90,7 +81,7 @@ def _entry(name: str, lane: str = "touched", **kwargs) -> AdapterEntry:
 
 @pytest.fixture(scope="module")
 def collected_markers(tmp_path_factory) -> dict[str, dict[str, list[str]]]:
-    """The markers and marker-name keywords of every test under tests/.
+    """Return the markers and marker-name keywords of every test under tests/.
 
     pytest collects tests/ in a child process, so the parent run's ``-m`` and
     flags do not change what it finds.
@@ -125,7 +116,7 @@ def collected_markers(tmp_path_factory) -> dict[str, dict[str, list[str]]]:
 
 
 def _pytest_args(command: list[str]) -> tuple[str | None, set[str], list[str]]:
-    """The ``-m`` expression, the ``--<name>`` flags and the paths of a suite."""
+    """Return the ``-m`` expression, the ``--<name>`` flags and the paths of a suite."""
     args = command[command.index("pytest") + 1 :]
     expression, flags, paths = None, set(), []
     values = iter(args)
@@ -154,7 +145,7 @@ def _runs(command: list[str], nodeid: str, markers: set[str], needs: set[str]):
 
 
 def _legs(adapters: list[AdapterEntry]) -> list[tuple[set[str], list[list[str]]]]:
-    """The services and suite commands of each leg the runnable adapters form."""
+    """Return the services and suite commands of each leg the runnable adapters form."""
     legs: dict[str, list[AdapterEntry]] = {}
     for entry in adapters:
         if entry.lane in ("pr", "touched"):
@@ -172,11 +163,11 @@ def _legs(adapters: list[AdapterEntry]) -> list[tuple[set[str], list[list[str]]]
 def _uncovered(
     collected: dict[str, dict[str, list[str]]], adapters: list[AdapterEntry]
 ) -> list[str]:
-    """The tests with two adapter markers that no leg of ``adapters`` runs.
+    """Return the tests with two adapter markers that no leg of ``adapters`` runs.
 
-    A leg runs a test when one of its suites selects it and passes the flag of
-    each adapter marker it carries, and the leg starts the services of the
-    adapters that have those markers.
+    A leg runs a test when one of its suites selects the test and passes the flag
+    of each adapter marker on it. The leg must also start the services of the
+    adapters that own those markers.
     """
     legs = _legs(adapters)
     services_of = {
@@ -202,10 +193,11 @@ def _uncovered(
 def _leg_runs(
     commands: list[list[str]], nodeid: str, markers: set[str], needs: set[str]
 ) -> bool:
-    """Whether one of a leg's suite commands runs the test."""
     return any(_runs(cmd, nodeid, markers, needs) for cmd in commands)
 
 
+# These tests guard tests/adapters.toml, so the PR lane cannot silently stop
+# testing an adapter.
 class TestManifestIsCurrent:
     def test_every_adapter_module_is_in_an_entry(self, manifest):
         modules = sorted(

@@ -1,36 +1,19 @@
-"""The conformance plugin: run each port's suite against one adapter.
+"""The pytest plugin that runs each port's conformance suite against one adapter.
 
-Each port's suite lives in its own folder, ``tests/conformance/<port>/``. A test
-there runs against the adapter of that folder's port, ``memory`` by default and
-``inline`` for brokers, so a plain ``pytest tests/conformance`` or
-``protean test`` run needs no options.
+Each port's suite is in its own folder, ``tests/conformance/<port>/``. A test
+there runs against the adapter of that folder's port: ``memory`` by default and
+``inline`` for brokers. A plain ``pytest tests/conformance`` or ``protean test``
+run needs no options.
 
-Options
--------
-``--port``
-    One of ``database``, ``broker``, ``cache`` or ``event_store``. Tests under
-    ``tests/conformance/`` outside that port's folder are deselected.
-``--adapter``
-    The adapter's registered name, such as ``postgresql`` or ``redis``. A name
-    the port's registry does not know raises ``ConfigurationError``.
-``--adapter-config``
-    A JSON object merged over the adapter's built-in configuration.
-``--capability``
-    A flag name, such as ``EXPECTED_VERSION``. Only tests whose ``requires`` or
-    ``requires_any`` marker names that flag are kept. ``none`` keeps only tests
-    with neither marker.
-
-Markers
--------
-``@pytest.mark.requires(Flag.A, ...)`` skips the test unless the adapter
-declares every flag given. ``@pytest.mark.requires_any(Flag.A, Flag.B)`` skips
-it unless the adapter declares at least one of them. The skip reason is
-``<adapter> does not declare <FLAG>``, or ``<adapter> declares no capabilities``
-for an adapter without a ``capabilities`` member, where ``<adapter>`` is the
-registered name.
-
+``--port``, ``--adapter``, ``--adapter-config`` and ``--capability`` pick the
+suite, the adapter and the tests. ``pytest --help`` describes each option. The
+port's registry raises ``ConfigurationError`` for an unknown ``--adapter`` name.
 The ``--port`` and ``--capability`` filters leave tests outside
 ``tests/conformance/`` untouched.
+
+``@pytest.mark.requires(Flag.A, ...)`` skips a test unless the adapter declares
+every flag given. ``@pytest.mark.requires_any(Flag.A, Flag.B)`` skips it unless
+the adapter declares at least one of them.
 """
 
 from __future__ import annotations
@@ -200,17 +183,11 @@ PREPARE: dict[str, Callable[[Any], None]] = {
 
 
 def reset_and_close(port: str, adapter: Any) -> None:
-    """Clear the data ``adapter`` holds, then close it."""
     try:
         RESET[port](adapter)
     finally:
         # Close even when the reset fails, so a run does not leak connections.
         adapter.close()
-
-
-# ===================================================================
-# Hooks
-# ===================================================================
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -247,7 +224,7 @@ def pytest_configure(config: pytest.Config) -> None:
         "markers",
         "requires_any(*flags): skip unless the adapter declares one of the flags",
     )
-    # Fail before collection on a malformed value, not once per test.
+    # Parsing here fails the run once, before collection, on a malformed value.
     parse_adapter_config(config.getoption("adapter_config", default=None))
 
 
@@ -269,7 +246,6 @@ def pytest_collection_modifyitems(
 
 
 def _keeps(item: pytest.Item, port: str | None, capability: str | None) -> bool:
-    """Whether the ``--port`` and ``--capability`` filters keep ``item``."""
     if not item.path.is_relative_to(CONFORMANCE_DIR):
         return True
     if port is not None and port_of(item.path) != port:
@@ -283,13 +259,7 @@ def _keeps(item: pytest.Item, port: str | None, capability: str | None) -> bool:
     return capability in names
 
 
-# ===================================================================
-# Resolution
-# ===================================================================
-
-
 def port_of(path: Path) -> str | None:
-    """Return the port whose folder under ``tests/conformance/`` holds ``path``."""
     if not path.is_relative_to(CONFORMANCE_DIR):
         return None
     parts = path.relative_to(CONFORMANCE_DIR).parts
@@ -299,11 +269,6 @@ def port_of(path: Path) -> str | None:
 
 
 def parse_adapter_config(raw: str | None) -> dict[str, Any]:
-    """Parse the ``--adapter-config`` value.
-
-    Raises:
-        pytest.UsageError: When ``raw`` is not a JSON object.
-    """
     if raw is None:
         return {}
     try:
@@ -322,11 +287,8 @@ def resolve_adapter_config(
 ) -> dict[str, Any]:
     """Return the configuration for ``adapter`` on ``port``.
 
-    The built-in row for the adapter, or ``{"provider": adapter}`` when it has
-    none, with ``overrides`` merged over it.
-
     Raises:
-        ConfigurationError: When the port's registry does not know ``adapter``.
+        ConfigurationError: When ``adapter`` is not registered for the port.
     """
     REGISTRIES[port].get(adapter)
     base = BUILTIN_ADAPTER_CONFIGS.get((port, adapter), {"provider": adapter})
@@ -377,14 +339,8 @@ def _adapter_name(request: pytest.FixtureRequest, port: str) -> str:
     return request.config.getoption("adapter", default=None) or DEFAULT_ADAPTERS[port]
 
 
-# ===================================================================
-# Fixtures
-# ===================================================================
-
-
 @pytest.fixture
 def adapter_config(request: pytest.FixtureRequest) -> dict[str, Any]:
-    """The configuration of the adapter under test."""
     port = _require_port(request)
     return resolve_adapter_config(
         port,
@@ -419,7 +375,7 @@ def test_domain(request: pytest.FixtureRequest) -> Iterator[Domain | None]:
 
 @pytest.fixture
 def adapter(request: pytest.FixtureRequest, test_domain: Domain | None) -> Any:
-    """The adapter under test, as the domain's container for its port holds it."""
+    """Return the adapter under test from the domain's container for its port."""
     port = _require_port(request)
     if test_domain is None:
         pytest.fail(f"{request.node.nodeid} has no test domain", pytrace=False)
@@ -452,7 +408,6 @@ def run_around_tests(
 def _skip_unless_adapter_declares(
     request: pytest.FixtureRequest, run_around_tests: None
 ) -> None:
-    """Skip a ``requires``/``requires_any`` test the adapter has no flags for."""
     # Depending on ``run_around_tests`` registers the reset and close before
     # this fixture can skip, so a skipped test still releases the adapter.
     requires = [marker.args for marker in request.node.iter_markers("requires")]

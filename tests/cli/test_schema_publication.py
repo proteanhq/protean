@@ -1,9 +1,7 @@
-"""Guard the published CLI envelope schema against drift from the packaged schema.
+"""Check that the published CLI envelope schema matches the packaged one byte for byte.
 
-The packaged schema under ``src/protean/cli/schema/vX/envelope.schema.json`` is the source of
-truth. The published copy under ``docs/assets/cli/vX/envelope.schema.json`` is what the
-docs site serves to consumers, and it must be a byte-identical copy. The
-schema's ``$id`` names the URL the published copy is served from.
+Edits go to the packaged copy under ``src/protean/cli/schema/vX/``. The docs
+site serves the copy under ``docs/assets/cli/vX/``.
 """
 
 import json
@@ -18,14 +16,11 @@ _PUBLISHED_SCHEMA_ROOT = _REPO_ROOT / "docs" / "assets" / "cli"
 
 
 def _packaged_schema_files() -> list[Path]:
-    """Every packaged ``envelope.schema.json`` under a versioned directory."""
     return sorted(_PACKAGED_SCHEMA_ROOT.glob("v*/envelope.schema.json"))
 
 
 @pytest.mark.no_test_domain
 class TestSchemaPublication:
-    """Published CLI envelope schemas mirror the packaged schemas byte-for-byte."""
-
     def test_at_least_one_packaged_schema_exists(self):
         # Without this, the parametrized tests below pass vacuously when the
         # glob returns nothing, such as after a moved directory.

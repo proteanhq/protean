@@ -1,13 +1,7 @@
-"""Entries seen by a second adapter, and entries kept after an adapter closes.
+"""Each test builds extra adapters from the configuration under test.
 
-Each test builds its own adapters from the configuration under test. The extra
-adapters use the name of the plugin's adapter, `default`, because SHARED and
-DURABLE promise the entries to an adapter built from the same config.
-
-The SHARED test leaves the plugin's adapter open. The DURABLE test closes it
-after the writer's write succeeds, so no adapter from the config is open when
-the reader is built. The test then makes the reader the domain's default cache, and the
-plugin clears and closes the reader after the test.
+Under SHARED and DURABLE, an adapter built from the same config sees the
+entries. The extra adapters therefore take the plugin adapter's name, `default`.
 """
 
 from typing import Any
@@ -46,16 +40,17 @@ def test_an_entry_outlasts_the_adapter_that_wrote_it(
         writer.put("durable:::1", {"value": "one"}, 60.0)
     finally:
         writer.close()
-    # Closed only after the write succeeds: when `put` raises, the plugin's
-    # adapter stays open, and the plugin clears and closes it after the test.
+    # Closing the plugin's adapter leaves no adapter from the config open when
+    # the reader is built. The test closes it only after the write succeeds.
+    # When `put` raises, the adapter stays open for the plugin to clear and close.
     adapter.close()
 
     reader = _build("default", test_domain, adapter_config)
     # The plugin clears and closes the domain's default cache after the test.
-    # Pointing it at the reader before the assertion means a failed read still
-    # clears the backend. If building the reader raises, the plugin clears its
-    # own closed adapter, which takes a constructor that rejects the config it
-    # accepted for the writer.
+    # The test makes the reader that cache before the assertion. The plugin then
+    # clears the backend even when the read fails. Building the reader raises
+    # only when the constructor rejects the writer's config. The plugin then
+    # clears its own closed adapter.
     test_domain.caches["default"] = Cache(reader)
 
     assert reader.get("durable:::1") == {"value": "one"}

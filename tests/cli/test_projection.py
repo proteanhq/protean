@@ -1,5 +1,3 @@
-"""Tests for CLI projection commands (protean projection ...)."""
-
 import os
 import sys
 from pathlib import Path
@@ -20,8 +18,6 @@ runner = CliRunner()
 
 
 class TestProjectionRebuildSingle:
-    """Tests for `protean projection rebuild --projection X`."""
-
     @pytest.fixture(autouse=True)
     def reset_path(self):
         original_path = sys.path[:]
@@ -40,7 +36,7 @@ class TestProjectionRebuildSingle:
             categories_processed=2,
             events_dispatched=42,
         )
-        # Include multiple projections so _resolve_projection iterates
+        # A non-matching projection comes first, so _resolve_projection loops past it.
         mock_record_other = MagicMock()
         mock_record_other.cls.__name__ = "OtherProjection"
         mock_record = MagicMock()
@@ -131,8 +127,6 @@ class TestProjectionRebuildSingle:
 
 
 class TestProjectionRebuildAll:
-    """Tests for `protean projection rebuild` (all projections)."""
-
     @pytest.fixture(autouse=True)
     def reset_path(self):
         original_path = sys.path[:]
@@ -177,7 +171,6 @@ class TestProjectionRebuildAll:
             assert "No projections found" in result.output
 
     def test_rebuild_all_with_errors(self):
-        """When rebuild_all returns a result with errors, the error is shown."""
         change_working_directory_to("test7")
 
         mock_domain = MagicMock()
@@ -200,8 +193,6 @@ class TestProjectionRebuildAll:
 
 
 class TestProjectionRebuildEdgeCases:
-    """Tests for error handling and edge cases."""
-
     @pytest.fixture(autouse=True)
     def reset_path(self):
         original_path = sys.path[:]
@@ -244,8 +235,6 @@ class TestProjectionRebuildEdgeCases:
 
 
 class TestProjectionStatus:
-    """Tests for `protean projection status`."""
-
     @pytest.fixture(autouse=True)
     def reset_path(self):
         original_path = sys.path[:]
@@ -344,12 +333,11 @@ class TestProjectionStatus:
             result = runner.invoke(
                 app, ["projection", "status", "--domain", "nonexistent.py"]
             )
-        # Historical human path: typer.Abort, exit 1 (not the envelope's exit 2).
+        # The human output path raises typer.Abort and exits 1.
+        # Only the --json envelope exits 2.
         assert result.exit_code == 1
 
     def test_json_load_error_is_envelope(self):
-        """A domain-load failure under --json is the error envelope on stdout,
-        exit 2, with no rich markup leaking onto the machine payload."""
         change_working_directory_to("test7")
         with patch(
             "protean.cli._helpers.derive_domain",

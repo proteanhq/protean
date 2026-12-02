@@ -1,8 +1,3 @@
-"""Tests for the ``protean check`` CLI command.
-
-Covers exit codes, output formats, error handling, --level filter, and --quiet mode.
-"""
-
 import json
 import logging
 import os
@@ -32,8 +27,6 @@ runner = CliRunner()
 
 @pytest.mark.no_test_domain
 class TestCheckCleanDomain:
-    """A clean domain exits 0 with PASS status."""
-
     def test_rich_output_exit_code_0(self):
         result = runner.invoke(
             app,
@@ -64,8 +57,6 @@ class TestCheckCleanDomain:
 
 @pytest.mark.no_test_domain
 class TestCheckDomainLoadFailure:
-    """Invalid domain path produces an error and non-zero exit."""
-
     def test_bad_domain_path(self):
         result = runner.invoke(app, ["check", "-d", "nonexistent.module"])
         assert result.exit_code != 0
@@ -74,8 +65,6 @@ class TestCheckDomainLoadFailure:
 
 @pytest.mark.no_test_domain
 class TestCheckJsonStructure:
-    """JSON output is the shared CLI envelope."""
-
     def test_json_has_expected_keys(self):
         result = runner.invoke(
             app,
@@ -88,9 +77,7 @@ class TestCheckJsonStructure:
             ],
         )
         data = json.loads(result.output)
-        # Top-level envelope frame.
         assert set(data.keys()) == {"version", "status", "data", "diagnostics"}
-        # Check's own report lives under ``data``.
         assert set(data["data"].keys()) == {"domain", "status", "errors", "counts"}
         assert set(data["data"]["counts"].keys()) == {"errors", "warnings", "infos"}
 
@@ -109,8 +96,7 @@ _UPCASTER_ERR_DOMAIN = "tests/support/domains/test30/domain30.py:domain"
 
 @pytest.mark.no_test_domain
 class TestCheckMalformedUpcasterChain:
-    """A malformed upcaster chain is a structured findings failure (exit 1), not
-    a Python traceback — the chain build used to crash `protean check`."""
+    """Building a malformed upcaster chain must not crash `protean check` (#1109)."""
 
     def test_malformed_chain_json_reports_structured_error(self):
         result = runner.invoke(app, ["check", "-d", _UPCASTER_ERR_DOMAIN, "-f", "json"])
@@ -134,12 +120,9 @@ class TestCheckMalformedUpcasterChain:
 
 @pytest.mark.no_test_domain
 class TestCheckDeprecatedElement:
-    """A deprecated element surfaces as a DEPRECATED_ELEMENT diagnostic through
-    the CLI; this pins the end-to-end path."""
-
     def test_deprecated_element_in_json_output(self):
         result = runner.invoke(app, ["check", "-d", _DEPRECATED_DOMAIN, "-f", "json"])
-        # Deprecation is info-level only → exit 0.
+        # Deprecation is info-level only, so the exit code is 0.
         assert result.exit_code == 0
         data = json.loads(result.output)
         deprecated = [
@@ -161,27 +144,20 @@ class TestCheckDeprecatedElement:
 
 @pytest.mark.no_test_domain
 class TestCheckRichOutput:
-    """Rich (default) output covers error, warning, and info display paths."""
-
     def test_rich_output_with_warnings_and_info(self):
-        """Rich output for a domain with warnings and info diagnostics."""
         result = runner.invoke(
             app,
             ["check", "-d", _DIAG_DOMAIN],
         )
-        # Warnings at the floor are a findings failure — exit 1 (the old
-        # warning-only exit 2 collapsed; severity moved into the envelope).
+        # Warnings at the floor are a findings failure, so the exit code is 1.
         assert result.exit_code == 1
-        # Warning section markers
         assert "WARN" in result.output
         assert "warning(s)" in result.output
         assert "!" in result.output
-        # Info section markers
         assert "info(s)" in result.output
         assert "·" in result.output
 
     def test_rich_output_with_errors(self):
-        """Rich output for a domain with structural errors."""
         result = runner.invoke(
             app,
             ["check", "-d", _ERR_DOMAIN],
@@ -192,7 +168,6 @@ class TestCheckRichOutput:
         assert "✗" in result.output
 
     def test_rich_output_info_only_shows_info_message(self):
-        """Rich output for a domain with only info diagnostics."""
         result = runner.invoke(
             app,
             ["check", "-d", _INFO_DOMAIN],
@@ -212,11 +187,7 @@ class TestCheckRichOutput:
 
 @pytest.mark.no_test_domain
 class TestCheckLevelFilter:
-    """The --level flag filters diagnostics by severity threshold."""
-
     def test_level_warning_excludes_info_in_rich_view(self):
-        """--level is a human display filter: --level warning hides the info
-        section in the rich view but keeps warnings."""
         result = runner.invoke(
             app,
             ["check", "-d", _DIAG_DOMAIN, "--level", "warning"],
@@ -225,8 +196,6 @@ class TestCheckLevelFilter:
         assert "Info (" not in result.output
 
     def test_level_error_excludes_warnings_and_info_in_rich_view(self):
-        """--level error hides both the warning and info sections in the rich
-        view; only errors would remain."""
         result = runner.invoke(
             app,
             ["check", "-d", _DIAG_DOMAIN, "--level", "error"],
@@ -235,10 +204,11 @@ class TestCheckLevelFilter:
         assert "Info (" not in result.output
 
     def test_level_error_does_not_print_pass_when_gating_findings_are_hidden(self):
-        """test25's warnings are what gate the run (default [lint].level="warn"),
-        and --level=error hides warnings from the rich view. The rich status
-        line must still say FAIL, not PASS — the exit code is 1 either way, and
-        showing PASS here would contradict it."""
+        """test25's warnings gate the run under the default ``[lint].level="warn"``.
+
+        ``--level=error`` hides them from the rich view. The exit code is 1 either
+        way, so a PASS status line would contradict it.
+        """
         result = runner.invoke(
             app,
             ["check", "-d", _DIAG_DOMAIN, "--level", "error"],
@@ -248,10 +218,6 @@ class TestCheckLevelFilter:
         assert "PASS" not in result.output
 
     def test_json_ignores_level_filter(self):
-        """Machine output is never filtered by --level: a consumer must not have
-        findings silently dropped. --level=error still yields the full
-        diagnostics and counts, identical to the unfiltered run, matching SARIF
-        and the annotations formats."""
         filtered = runner.invoke(
             app,
             ["check", "-d", _DIAG_DOMAIN, "-f", "json", "--level", "error"],
@@ -261,6 +227,8 @@ class TestCheckLevelFilter:
             ["check", "-d", _DIAG_DOMAIN, "-f", "json"],
         )
         fdata = json.loads(filtered.output)
+        # --level never filters machine output, so a consumer loses no findings.
+        # SARIF and the annotations formats follow the same rule.
         assert fdata == json.loads(unfiltered.output)
         # The warnings that gate are present even though --level=error would hide
         # them in the human view.
@@ -268,15 +236,11 @@ class TestCheckLevelFilter:
         assert fdata["data"]["counts"]["warnings"] > 0
 
     def test_level_filter_does_not_suppress_exit_code(self):
-        """--level only affects display, not the exit code, and it never blanks
-        the machine envelope. A warn domain exits 1 even with --level=error, and
-        the envelope still carries the warning that caused the failure — no
-        'fail with an empty diagnostics list'."""
         result = runner.invoke(
             app,
             ["check", "-d", _DIAG_DOMAIN, "-f", "json", "--level", "error"],
         )
-        # test25 has warnings → findings failure (exit 1) regardless of filter
+        # test25 has warnings, so the run fails with exit 1 under any filter.
         assert result.exit_code == 1
         data = json.loads(result.output)
         assert data["status"] == "fail"
@@ -303,9 +267,6 @@ class TestCheckLevelFilter:
         assert "Invalid --level" in result.output
 
     def test_invalid_format_exits_with_usage_error(self):
-        """An unknown --format is a usage error (exit 2), not a silent
-        fall-through to the rich renderer. The message is on stderr, so stdout
-        stays empty."""
         result = runner.invoke(
             app,
             ["check", "-d", _CLEAN_DOMAIN, "-f", "xml"],
@@ -338,12 +299,10 @@ class TestCheckQuietMode:
         assert "warn" in result.output
 
     def test_quiet_suppresses_details(self):
-        """Quiet mode should not show individual diagnostic messages."""
         result = runner.invoke(
             app,
             ["check", "-d", _DIAG_DOMAIN, "-q"],
         )
-        # Should not contain diagnostic detail markers
         assert "✗" not in result.output
         assert "!" not in result.output
         assert "·" not in result.output
@@ -363,82 +322,69 @@ _BAD_SUPPRESSIONS_DOMAIN = "tests/support/domains/test36/domain36.py:domain"
 _BAD_LINT_TABLE_DOMAIN = "tests/support/domains/test37/domain37.py:domain"
 
 
+# ``--level`` filters only the display. ``[lint].level`` decides which
+# severities fail CI.
 @pytest.mark.no_test_domain
 class TestCheckLintLevelExitCode:
-    """``[lint].level`` sets the config-driven exit-code severity floor.
-
-    ``--level`` only affects display; ``[lint].level`` decides which severities
-    fail CI. A findings failure now collapses to exit 1 (test25 warnings → 1,
-    test27 info → 0). These tests cover the two non-default floors and validation.
-    """
-
     def test_default_warn_gates_warnings(self):
-        """Unset [lint].level defaults to "warn": warnings are a findings
-        failure (exit 1)."""
         result = runner.invoke(app, ["check", "-d", _DIAG_DOMAIN])
         assert result.exit_code == 1
 
     def test_default_warn_info_only_exits_zero(self):
-        """Unset [lint].level: an info-only domain exits 0 (info never gates)."""
         result = runner.invoke(app, ["check", "-d", _INFO_DOMAIN])
         assert result.exit_code == 0
 
     def test_level_error_opts_out_of_warning_gating(self):
-        """[lint].level="error": a domain with warnings now exits 0."""
         result = runner.invoke(app, ["check", "-d", _LEVEL_ERROR_DOMAIN])
         assert result.exit_code == 0
 
     def test_level_error_still_gates_errors(self):
-        """[lint].level="error": a domain that sets the floor to "error" and
-        has a structural error still exits 1 — the error floor is invariant."""
         result = runner.invoke(app, ["check", "-d", _LEVEL_ERROR_WITH_ERROR_DOMAIN])
         assert result.exit_code == 1
 
     def test_malformed_suppressions_exits_with_clean_error(self):
-        """A non-integer [lint].suppressions count is a usage error (exit 2),
-        not a traceback — validated before the IR build runs. The message goes
-        to stderr (result.output mixes both streams)."""
+        """A non-integer ``[lint].suppressions`` count fails before the IR build runs.
+
+        The message goes to stderr, and ``result.output`` mixes both streams.
+        """
         result = runner.invoke(app, ["check", "-d", _BAD_SUPPRESSIONS_DOMAIN])
         assert result.exit_code == 2
         assert "[lint].suppressions" in result.output
         assert "non-negative integer" in result.output
 
     def test_malformed_lint_table_exits_with_clean_error(self):
-        """A non-table [lint] value (e.g. ``lint = 5``) is a usage error (exit
-        2), not a bare AttributeError — validated before any [lint] key is
-        read."""
+        # The check runs before any key is read, so no bare AttributeError
+        # reaches the user.
         result = runner.invoke(app, ["check", "-d", _BAD_LINT_TABLE_DOMAIN])
         assert result.exit_code == 2
         assert "[lint]" in result.output
         assert "must be a table" in result.output
 
     def test_level_info_gates_info(self):
-        """[lint].level="info": an info-only domain is a findings failure
-        (exit 1)."""
         result = runner.invoke(app, ["check", "-d", _LEVEL_INFO_DOMAIN])
         assert result.exit_code == 1
 
     def test_invalid_lint_level_exits_with_error(self):
-        """An invalid [lint].level value is a usage error (exit 2)."""
         result = runner.invoke(app, ["check", "-d", _LEVEL_INVALID_DOMAIN])
         assert result.exit_code == 2
         assert "Invalid [lint].level" in result.output
 
 
 _CLEAN_DOMAIN = "tests/support/domains/test19/domain19.py:domain"
-# Two bare aggregates → a code that repeats across two elements (test38)
+# Two bare aggregates, so one code repeats across two elements (test38).
 _DEDUP_DOMAIN = "tests/support/domains/test38/domain38.py:domain"
-# Published event with no external brokers → a warning whose ``element`` is the
-# domain name, which does not resolve to a source file (test39)
+# A published event with no external brokers gives a warning on the domain name.
+# The domain name does not resolve to a source file (test39).
 _DOMAIN_SCOPED_DOMAIN = "tests/support/domains/test39/domain39.py:domain"
 
 
 class _EmptyRegistryDomain:
-    """Minimal stand-in for a domain with no registered elements.
+    """Stand-in for a domain with no registered elements.
 
-    ``_format_sarif`` only reads ``domain._domain_registry._elements`` (via
-    ``_element_module_map``); an empty registry keeps these descriptor-shaping
-    unit tests hermetic — no real ``Domain`` is constructed or activated."""
+    ``_format_sarif`` reads only ``domain._domain_registry._elements``, through
+    ``_element_module_map``. The empty registry lets these unit tests run without
+    building or activating a real ``Domain``.
+    """
 
     class _domain_registry:
         _elements: dict = {}
@@ -446,11 +392,7 @@ class _EmptyRegistryDomain:
 
 @pytest.mark.no_test_domain
 class TestCheckSarifOutput:
-    """``--format sarif`` emits a pinned SARIF 2.1.0 document."""
-
     def test_sarif_well_formed(self):
-        """A run with diagnostics produces a valid SARIF 2.1.0 shell with the
-        pinned schema, protean driver, and one deduplicated rule per ruleId."""
         result = runner.invoke(app, ["check", "-d", _DIAG_DOMAIN, "-f", "sarif"])
         data = json.loads(result.output)
 
@@ -467,13 +409,12 @@ class TestCheckSarifOutput:
             driver["informationUri"] == "https://docs.proteanhq.com/reference/cli/check"
         )
 
-        # Dedup invariant: one reportingDescriptor per unique ruleId.
         rule_ids = {r["ruleId"] for r in run["results"]}
         assert len(rule_ids) > 0, "Expected SARIF results but got none"
         assert len(driver["rules"]) == len(rule_ids)
 
-        # Every rule helpUri points at the live docs domain so Code Scanning
-        # resolves it (docs.proteanhq.com, not the retired docs.protean.io).
+        # Code Scanning resolves each rule's helpUri, so it points at
+        # docs.proteanhq.com. The old docs.protean.io domain is retired.
         assert len(driver["rules"]) > 0
         for descriptor in driver["rules"]:
             assert descriptor["helpUri"].startswith(
@@ -484,9 +425,7 @@ class TestCheckSarifOutput:
             assert res["ruleId"] in descriptor_ids
 
     def test_sarif_dedup_collapses_repeated_codes(self):
-        """test38's two bare aggregates each emit AGGREGATE_WITHOUT_COMMAND_HANDLER,
-        so the code genuinely repeats across results — yet it collapses to a
-        single reportingDescriptor whose shortDescription is the first occurrence."""
+        # test38's two bare aggregates each emit AGGREGATE_WITHOUT_COMMAND_HANDLER.
         result = runner.invoke(app, ["check", "-d", _DEDUP_DOMAIN, "-f", "sarif"])
         run = json.loads(result.output)["runs"][0]
 
@@ -497,17 +436,14 @@ class TestCheckSarifOutput:
 
         descriptors = [r for r in run["tool"]["driver"]["rules"] if r["id"] == code]
         assert len(descriptors) == 1, "Repeated code must collapse to one descriptor"
-        # First occurrence wins: the descriptor keeps the first result's message.
         assert (
             descriptors[0]["shortDescription"]["text"] == repeated[0]["message"]["text"]
         )
 
-        # And no descriptor is duplicated overall.
         descriptor_ids = [r["id"] for r in run["tool"]["driver"]["rules"]]
         assert len(descriptor_ids) == len(set(descriptor_ids))
 
     def test_sarif_empty_domain(self):
-        """A clean domain yields empty results and rules, exit 0."""
         result = runner.invoke(app, ["check", "-d", _CLEAN_DOMAIN, "-f", "sarif"])
         assert result.exit_code == 0
         run = json.loads(result.output)["runs"][0]
@@ -515,9 +451,6 @@ class TestCheckSarifOutput:
         assert run["tool"]["driver"]["rules"] == []
 
     def test_sarif_diagnostics_path_has_metadata_and_safe_location(self):
-        """A warning diagnostic surfaces with mapped level, a non-empty
-        fullDescription (from the rule's rationale), and a location that is either
-        a real path or [] — never a KeyError."""
         result = runner.invoke(app, ["check", "-d", _DIAG_DOMAIN, "-f", "sarif"])
         run = json.loads(result.output)["runs"][0]
         warnings = [r for r in run["results"] if r["level"] == "warning"]
@@ -530,7 +463,6 @@ class TestCheckSarifOutput:
                 assert isinstance(uri, str) and uri
 
         descriptors = {r["id"]: r for r in run["tool"]["driver"]["rules"]}
-        # At least one warning descriptor carries its rule's rationale.
         rationales = [
             descriptors[r["ruleId"]]["fullDescription"]["text"] for r in warnings
         ]
@@ -539,8 +471,7 @@ class TestCheckSarifOutput:
         )
 
     def test_sarif_resolvable_element_yields_physical_location(self):
-        """test28's DEPRECATED_ELEMENT points at the registered ``Order``
-        aggregate, whose FQN resolves to a real source file."""
+        """test28's DEPRECATED_ELEMENT points at the registered ``Order`` aggregate."""
         result = runner.invoke(app, ["check", "-d", _DEPRECATED_DOMAIN, "-f", "sarif"])
         run = json.loads(result.output)["runs"][0]
         deprecated = [r for r in run["results"] if r["ruleId"] == "DEPRECATED_ELEMENT"]
@@ -555,8 +486,6 @@ class TestCheckSarifOutput:
         assert not uri.startswith("/")
 
     def test_sarif_validator_errors_path(self):
-        """A validator-error run (test30) emits error results with no location
-        and no physicalLocation, and does not raise on missing rule metadata."""
         result = runner.invoke(
             app, ["check", "-d", _UPCASTER_ERR_DOMAIN, "-f", "sarif"]
         )
@@ -566,13 +495,11 @@ class TestCheckSarifOutput:
         for res in run["results"]:
             assert res["level"] == "error"
             assert res["locations"] == []
-        # Descriptors for validator errors carry no rule rationale or help.
         for descriptor in run["tool"]["driver"]["rules"]:
             assert descriptor["fullDescription"]["text"] == ""
             assert descriptor["help"]["text"] == ""
 
     def test_sarif_level_mapping_info_becomes_note(self):
-        """An info diagnostic maps to SARIF ``note`` (never ``info``)."""
         result = runner.invoke(app, ["check", "-d", _INFO_DOMAIN, "-f", "sarif"])
         run = json.loads(result.output)["runs"][0]
         levels = {r["level"] for r in run["results"]}
@@ -581,18 +508,18 @@ class TestCheckSarifOutput:
         assert "info" not in levels
 
     def test_sarif_exit_code_matches_rich(self):
-        """The new format does not alter the exit-code block: a warning domain
-        exits 2 under both rich and sarif — and the output really is SARIF (an
-        unimplemented format would degrade to rich and pass this vacuously)."""
+        """A warning domain exits 2 under both rich and sarif.
+
+        An unimplemented format would fall back to rich, so the test also checks
+        that the output is SARIF.
+        """
         rich = runner.invoke(app, ["check", "-d", _DIAG_DOMAIN])
         sarif = runner.invoke(app, ["check", "-d", _DIAG_DOMAIN, "-f", "sarif"])
         assert sarif.exit_code == rich.exit_code == 1
-        # Assert the SARIF branch actually ran, not the rich fallback.
         assert json.loads(sarif.output)["version"] == "2.1.0"
 
     def test_sarif_ignores_level_filter(self):
-        """SARIF is machine-consumed (Code Scanning upload); a display --level
-        must not strip findings. test25 warnings/info survive --level error."""
+        """GitHub Code Scanning reads the SARIF file, so a display --level must not strip findings."""
         unfiltered = runner.invoke(app, ["check", "-d", _DIAG_DOMAIN, "-f", "sarif"])
         filtered = runner.invoke(
             app, ["check", "-d", _DIAG_DOMAIN, "-f", "sarif", "--level", "error"]
@@ -607,8 +534,6 @@ class TestCheckSarifOutput:
         assert filtered_ids == unfiltered_ids
 
     def test_sarif_domain_scoped_diagnostic_has_no_location(self):
-        """A diagnostic whose element is the domain name (not a class FQN) does
-        not resolve to a file, so its result carries an empty locations list."""
         result = runner.invoke(
             app, ["check", "-d", _DOMAIN_SCOPED_DOMAIN, "-f", "sarif"]
         )
@@ -620,9 +545,7 @@ class TestCheckSarifOutput:
         assert scoped[0]["locations"] == []
 
     def test_sarif_help_text_merges_suggestion_distinct_from_fix(self):
-        """When a diagnostic's suggestion differs from its rule.fix, the
-        descriptor help text carries both (fixture diagnostics always have
-        suggestion == fix, so this is asserted on a synthetic result)."""
+        """The fixture domains carry no diagnostic whose suggestion differs from its fix."""
         derived = _EmptyRegistryDomain()
         result = {
             "errors": [],
@@ -642,8 +565,6 @@ class TestCheckSarifOutput:
         assert descriptor["help"]["text"] == "do the fix\na different suggestion"
 
     def test_sarif_help_text_no_duplication_when_suggestion_equals_fix(self):
-        """When suggestion == fix (the common case) the help text is just the fix,
-        with no duplicated line."""
         derived = _EmptyRegistryDomain()
         result = {
             "errors": [],
@@ -663,17 +584,15 @@ class TestCheckSarifOutput:
         assert descriptor["help"]["text"] == "do the fix"
 
     def test_resolve_location_unknown_fqn_returns_none(self):
-        """An FQN absent from the module map (validator errors, domain-scoped
-        diagnostics) resolves to None, never raising."""
+        # Validator errors and domain-scoped diagnostics carry an FQN that is
+        # absent from the module map.
         assert _resolve_sarif_location("no.Such.Element", {}) is None
 
     def test_resolve_location_unresolvable_module_returns_none(self):
-        """A mapped module that find_spec cannot locate degrades to None."""
         assert _resolve_sarif_location("x.Y", {"x.Y": "no_such_module_zzz"}) is None
 
     def test_resolve_location_find_spec_error_returns_none(self, caplog):
-        """A module name whose parent package cannot be imported makes find_spec
-        raise (ModuleNotFoundError); the failure is logged and degrades to None."""
+        """find_spec raises ModuleNotFoundError when the parent package cannot be imported."""
         with caplog.at_level(logging.DEBUG, logger="protean.cli.check"):
             assert (
                 _resolve_sarif_location("x.Y", {"x.Y": "no_such_parent_zzz.child"})
@@ -682,8 +601,7 @@ class TestCheckSarifOutput:
         assert "Cannot locate module no_such_parent_zzz.child" in caplog.text
 
     def test_resolve_location_spec_without_origin_returns_none(self, monkeypatch):
-        """A module whose spec has no origin (e.g. a namespace package) resolves
-        to None rather than emitting a location with a null uri."""
+        """A namespace package has a spec with no origin, so no location gets a null uri."""
         import importlib.util
 
         monkeypatch.setattr(
@@ -692,8 +610,6 @@ class TestCheckSarifOutput:
         assert _resolve_sarif_location("x.Y", {"x.Y": "some_module"}) is None
 
     def test_element_module_map_skips_internal_elements(self):
-        """Internal (platform-generated) elements are excluded from the module
-        map, so they never surface a SARIF location."""
 
         class _Public:
             pass
@@ -718,9 +634,7 @@ class TestCheckSarifOutput:
     def test_workspace_relative_uri_resolves_against_github_workspace(
         self, monkeypatch
     ):
-        """When GITHUB_WORKSPACE is set, the emitted path is relative to it — not
-        the process's current directory — so a step that ``cd``s into a
-        subdirectory still maps onto the checked-out repo."""
+        """A step that ``cd``s into a subdirectory still maps onto the checked-out repo."""
         monkeypatch.setenv("GITHUB_WORKSPACE", "/workspace/repo")
         assert (
             _workspace_relative_uri("/workspace/repo/src/protean/foo.py")
@@ -730,8 +644,7 @@ class TestCheckSarifOutput:
     def test_workspace_relative_uri_falls_back_to_absolute_on_valueerror(
         self, monkeypatch
     ):
-        """When a relative path is impossible (e.g. a different drive on Windows,
-        which raises ValueError), the absolute origin is returned unchanged."""
+        """A path on another Windows drive has no relative form and raises ValueError."""
         monkeypatch.delenv("GITHUB_WORKSPACE", raising=False)
 
         def _raise(*_a, **_k):
@@ -743,10 +656,7 @@ class TestCheckSarifOutput:
 
 @pytest.mark.no_test_domain
 class TestCheckGithubAnnotations:
-    """``--format github-annotations`` emits workflow-command lines."""
-
     def test_annotation_levels(self):
-        """Warnings map to ::warning, info to ::notice."""
         result = runner.invoke(
             app, ["check", "-d", _DIAG_DOMAIN, "-f", "github-annotations"]
         )
@@ -758,7 +668,6 @@ class TestCheckGithubAnnotations:
             assert ln.startswith(("::warning", "::notice", "::error"))
 
     def test_annotation_error_level(self):
-        """Validator errors map to ::error with no file= parameter."""
         result = runner.invoke(
             app, ["check", "-d", _UPCASTER_ERR_DOMAIN, "-f", "github-annotations"]
         )
@@ -770,8 +679,6 @@ class TestCheckGithubAnnotations:
             assert ln.split("::", 2)[1] == "error"
 
     def test_annotation_resolvable_element_includes_file(self):
-        """A diagnostic on a registered element carries file= before the second
-        ``::`` separator."""
         result = runner.invoke(
             app, ["check", "-d", _DEPRECATED_DOMAIN, "-f", "github-annotations"]
         )
@@ -783,7 +690,6 @@ class TestCheckGithubAnnotations:
         assert head.startswith("notice")
 
     def test_annotation_empty_domain(self):
-        """A clean domain produces no annotation lines, exit 0."""
         result = runner.invoke(
             app, ["check", "-d", _CLEAN_DOMAIN, "-f", "github-annotations"]
         )
@@ -791,9 +697,7 @@ class TestCheckGithubAnnotations:
         assert result.output.strip() == ""
 
     def test_annotation_exit_code_matches_rich(self):
-        """The new format shares the exit-code block with rich, and the output
-        really is annotation lines (an unimplemented format would degrade to rich
-        and pass this vacuously)."""
+        """An unimplemented format would fall back to rich, so the test also checks for annotation lines."""
         rich = runner.invoke(app, ["check", "-d", _DIAG_DOMAIN])
         gha = runner.invoke(
             app, ["check", "-d", _DIAG_DOMAIN, "-f", "github-annotations"]
@@ -803,7 +707,6 @@ class TestCheckGithubAnnotations:
         assert lines and all(ln.startswith("::") for ln in lines)
 
     def test_annotation_ignores_level_filter(self):
-        """--level must not strip machine-consumed annotation lines."""
         unfiltered = runner.invoke(
             app, ["check", "-d", _DIAG_DOMAIN, "-f", "github-annotations"]
         )
@@ -825,7 +728,6 @@ class TestCheckGithubAnnotations:
         assert filtered_lines == unfiltered_lines
 
     def test_annotation_domain_scoped_diagnostic_has_no_file(self):
-        """A diagnostic whose element does not resolve emits no file= parameter."""
         result = runner.invoke(
             app, ["check", "-d", _DOMAIN_SCOPED_DOMAIN, "-f", "github-annotations"]
         )
@@ -837,8 +739,7 @@ class TestCheckGithubAnnotations:
         assert head == "warning"
 
     def test_annotation_resolvable_element_uses_relative_file(self):
-        """The file= path is workspace-relative, not absolute, so GitHub can map
-        it to the PR diff."""
+        """GitHub maps a workspace-relative file= path onto the PR diff."""
         result = runner.invoke(
             app, ["check", "-d", _DEPRECATED_DOMAIN, "-f", "github-annotations"]
         )
@@ -852,9 +753,7 @@ class TestCheckGithubAnnotations:
 
 
 class TestEscapeAnnotation:
-    """``_escape_annotation`` escapes %, CR, LF in the order that avoids
-    double-escaping. Fixtures cannot easily carry these bytes in a diagnostic
-    message, so the escaping branch is unit-tested directly."""
+    """A fixture would need a diagnostic message that holds %, CR and LF, so these tests escape strings directly."""
 
     def test_percent_escaped(self):
         assert _escape_annotation("100%") == "100%25"
@@ -869,18 +768,14 @@ class TestEscapeAnnotation:
         assert _escape_annotation("a%\r\nb") == "a%25%0D%0Ab"
 
     def test_percent_escaped_before_newline(self):
-        """A literal ``%0A`` in the input must not be double-escaped: because
-        ``%`` is replaced first, the input's ``%`` becomes ``%25`` and the
-        digits are untouched — the result is ``%250A``, not ``%25%0A``."""
+        """``%`` is replaced first, so a literal ``%0A`` becomes ``%250A`` and never ``%25%0A``."""
         assert _escape_annotation("%0A") == "%250A"
-        # The wrong order (\n first) would turn a real newline into %0A and then
-        # re-escape its % to %250A; assert a real newline is NOT double-escaped.
+        # With \n replaced first, a real newline would become %0A and then %250A.
         assert _escape_annotation("\n") == "%0A"
 
 
 class TestEscapeProperty:
-    """``_escape_property`` escapes a ``file=`` value with the two extra
-    delimiters (``:`` and ``,``) that would otherwise corrupt the annotation."""
+    """A ``file=`` value also escapes ``:`` and ``,``, which would otherwise corrupt the annotation."""
 
     def test_comma_escaped(self):
         assert _escape_property("a,b") == "a%2Cb"
@@ -889,7 +784,7 @@ class TestEscapeProperty:
         assert _escape_property("C:/x") == "C%3A/x"
 
     def test_inherits_message_escapes(self):
-        # % / CR / LF still escaped, and % first (no double-escaping).
+        # Message escaping still applies, with % first.
         assert _escape_property("a%\r\nb") == "a%25%0D%0Ab"
 
     def test_windows_path_and_comma_together(self):
@@ -971,9 +866,10 @@ class Placement:
     pass
 """
 
-# Loads ``argv[1]`` under the module name ``protean check`` gives it, then prints
-# ``Domain.check(traverse=False)`` as JSON. A fresh interpreter, so the asset's
-# elements are not registered a second time in the test process.
+# The script loads ``argv[1]`` under the module name that ``protean check`` gives
+# it, and prints ``Domain.check(traverse=False)`` as JSON. It runs in a fresh
+# interpreter, so the asset's elements are not registered a second time in the
+# test process.
 _CHECK_WITHOUT_TRAVERSAL = """
 import importlib
 import json

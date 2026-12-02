@@ -1,9 +1,3 @@
-"""`view_for` on a cache-backed projection reads keys the service builds.
-
-A key `add` writes is the key `view_for(...).get` and `view_for(...).count`
-read on the adapter under test.
-"""
-
 import pytest
 
 from protean.core.projection import BaseProjection
@@ -34,7 +28,7 @@ def seeded(domain):
     cache = domain.cache_for(OrderSummary)
     cache.add(OrderSummary(order_id="ord-1", status="placed"))
     cache.add(OrderSummary(order_id="ord-2", status="shipped"))
-    # Another projection's entry in the same cache, which `count` must skip.
+    # `count` must skip this entry of another projection in the same cache.
     cache.add(CustomerSummary(customer_id="cus-1", name="Ada"))
 
 

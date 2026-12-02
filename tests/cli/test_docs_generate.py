@@ -1,9 +1,3 @@
-"""Tests for ``protean docs generate`` CLI command.
-
-Covers option combinations, mutual exclusivity, error handling,
-file output, and all generator types.
-"""
-
 from __future__ import annotations
 
 import json
@@ -21,11 +15,6 @@ from protean.ir.generators.agents import generate_agents_md
 from protean.ir.generators.llms import generate_llms_txt
 
 runner = CliRunner()
-
-
-# ---------------------------------------------------------------------------
-# Minimal IR fixtures
-# ---------------------------------------------------------------------------
 
 
 def _field(
@@ -112,7 +101,6 @@ def _ir(
 
 
 def _minimal_ir() -> dict[str, Any]:
-    """An IR with one cluster, one command, one event, and a command handler."""
     return _ir(
         clusters={
             "app.Order": _cluster(
@@ -133,12 +121,11 @@ def _minimal_ir() -> dict[str, Any]:
 
 
 def _multi_element_ir(*, swap: bool = False) -> dict[str, Any]:
-    """An IR with multiple clusters, commands, events, handlers, and
-    projections, all inserted out of sorted order.
+    """Return an IR with several elements of each kind, inserted out of sorted order.
 
-    ``swap`` reverses every dict's insertion order. Because the generator sorts
-    every traversal, both orderings must render byte-identical output, so this
-    fixture is what actually exercises the sorting.
+    With ``swap``, every dict holds its items in reverse order. The generator
+    sorts every traversal, so both orderings must render byte-identical output.
+    This fixture exercises the sorting.
     """
 
     def _d(items: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -178,22 +165,13 @@ def _multi_element_ir(*, swap: bool = False) -> dict[str, Any]:
     )
 
 
-# ---------------------------------------------------------------------------
-# Test: Input validation
-# ---------------------------------------------------------------------------
-
-
 class TestInputValidation:
-    """Tests for mutual exclusivity and invalid option combos."""
-
     def test_no_source_provided(self):
-        """Error when neither --domain nor --ir is given."""
         result = runner.invoke(app, ["generate"])
         assert result.exit_code != 0
         assert "provide either --domain or --ir" in result.output
 
     def test_both_domain_and_ir(self, tmp_path):
-        """Error when both --domain and --ir are given."""
         ir_file = tmp_path / "test.json"
         ir_file.write_text(json.dumps(_ir()), encoding="utf-8")
 
@@ -205,7 +183,6 @@ class TestInputValidation:
         assert "--domain and --ir are mutually exclusive" in result.output
 
     def test_invalid_type(self, tmp_path):
-        """Error for an unrecognised --type value."""
         ir_file = tmp_path / "test.json"
         ir_file.write_text(json.dumps(_ir()), encoding="utf-8")
 
@@ -217,7 +194,6 @@ class TestInputValidation:
         assert "invalid --type" in result.output
 
     def test_invalid_format(self, tmp_path):
-        """Error for an unrecognised --format value."""
         ir_file = tmp_path / "test.json"
         ir_file.write_text(json.dumps(_ir()), encoding="utf-8")
 
@@ -229,7 +205,6 @@ class TestInputValidation:
         assert "invalid --format" in result.output
 
     def test_cluster_with_wrong_type(self, tmp_path):
-        """Error when --cluster is used with --type other than clusters/all."""
         ir_file = tmp_path / "test.json"
         ir_file.write_text(json.dumps(_ir()), encoding="utf-8")
 
@@ -241,7 +216,6 @@ class TestInputValidation:
         assert "--cluster can only be used with" in result.output
 
     def test_mermaid_format_with_catalog(self, tmp_path):
-        """Error when --format=mermaid is used with --type=catalog."""
         ir_file = tmp_path / "test.json"
         ir_file.write_text(json.dumps(_ir()), encoding="utf-8")
 
@@ -253,16 +227,8 @@ class TestInputValidation:
         assert "--format=mermaid is not supported for --type=catalog" in result.output
 
 
-# ---------------------------------------------------------------------------
-# Test: IR file loading
-# ---------------------------------------------------------------------------
-
-
 class TestIRFileLoading:
-    """Tests for loading IR from a JSON file."""
-
     def test_load_from_file(self, tmp_path):
-        """Generate from a valid IR JSON file."""
         ir_data = _minimal_ir()
         ir_file = tmp_path / "test-ir.json"
         ir_file.write_text(json.dumps(ir_data), encoding="utf-8")
@@ -275,7 +241,6 @@ class TestIRFileLoading:
         assert "classDiagram" in result.output
 
     def test_missing_file(self):
-        """Error when the IR file doesn't exist."""
         result = runner.invoke(
             app,
             ["generate", "--ir=/nonexistent/path.json"],
@@ -283,7 +248,6 @@ class TestIRFileLoading:
         assert result.exit_code != 0
 
     def test_invalid_json(self, tmp_path):
-        """Error when the IR file contains invalid JSON."""
         bad_file = tmp_path / "bad.json"
         bad_file.write_text("not valid json {{{", encoding="utf-8")
 
@@ -294,17 +258,9 @@ class TestIRFileLoading:
         assert result.exit_code != 0
 
 
-# ---------------------------------------------------------------------------
-# Test: Domain loading
-# ---------------------------------------------------------------------------
-
-
 class TestDomainLoading:
-    """Tests for loading IR from a live domain."""
-
     @patch("protean.cli._ir_utils.derive_domain")
     def test_load_from_domain(self, mock_derive):
-        """Generate from a live domain."""
         mock_domain = mock_derive.return_value
         mock_domain.init.return_value = None
         mock_domain.to_ir.return_value = _minimal_ir()
@@ -314,14 +270,12 @@ class TestDomainLoading:
             ["generate", "--domain=my_app", "--type=events"],
         )
         assert result.exit_code == 0
-        # Per-cluster event flows use flowchart TD
         assert "flowchart TD" in result.output
         mock_derive.assert_called_once_with("my_app")
         mock_domain.init.assert_called_once()
 
     @patch("protean.cli._ir_utils.derive_domain")
     def test_domain_not_found(self, mock_derive):
-        """Error when the domain cannot be loaded."""
         from protean.exceptions import NoDomainException
 
         mock_derive.side_effect = NoDomainException("no such module")
@@ -333,14 +287,7 @@ class TestDomainLoading:
         assert result.exit_code != 0
 
 
-# ---------------------------------------------------------------------------
-# Test: Individual generator types
-# ---------------------------------------------------------------------------
-
-
 class TestGeneratorTypes:
-    """Tests for each --type option."""
-
     @pytest.fixture()
     def ir_file(self, tmp_path) -> Path:
         ir_data = _minimal_ir()
@@ -355,7 +302,6 @@ class TestGeneratorTypes:
         )
         assert result.exit_code == 0
         assert "classDiagram" in result.output
-        # Should be in markdown format by default
         assert "```mermaid" in result.output
 
     def test_type_events(self, ir_file):
@@ -364,7 +310,6 @@ class TestGeneratorTypes:
             ["generate", f"--ir={ir_file}", "--type=events"],
         )
         assert result.exit_code == 0
-        # Per-cluster event flows use flowchart TD
         assert "flowchart TD" in result.output
         assert "```mermaid" in result.output
 
@@ -374,7 +319,6 @@ class TestGeneratorTypes:
             ["generate", f"--ir={ir_file}", "--type=handlers"],
         )
         assert result.exit_code == 0
-        # Per-cluster command handlers use flowchart LR
         assert "flowchart LR" in result.output
         assert "```mermaid" in result.output
 
@@ -389,28 +333,18 @@ class TestGeneratorTypes:
         assert "PlaceOrder" in result.output
 
     def test_type_all(self, ir_file):
-        """--type=all produces all four sections."""
         result = runner.invoke(
             app,
             ["generate", f"--ir={ir_file}", "--type=all"],
         )
         assert result.exit_code == 0
-        # All four sections present
         assert "classDiagram" in result.output
         assert "flowchart LR" in result.output
         assert "flowchart TD" in result.output
-        # Catalog section (Markdown tables)
         assert "PlaceOrder" in result.output
 
 
-# ---------------------------------------------------------------------------
-# Test: llms.txt context pack (--type=llms)
-# ---------------------------------------------------------------------------
-
-
 class TestLlmsType:
-    """Tests for the ``--type=llms`` versioned context pack."""
-
     @pytest.fixture()
     def ir_file(self, tmp_path) -> Path:
         path = tmp_path / "test-ir.json"
@@ -418,10 +352,8 @@ class TestLlmsType:
         return path
 
     def test_framework_layer_runs_with_no_source(self):
-        """--type=llms needs neither --domain nor --ir: it emits the framework layer."""
         result = runner.invoke(app, ["generate", "--type=llms"])
         assert result.exit_code == 0
-        # H1 names Protean and carries the installed version.
         assert f"# Protean {protean.__version__}" in result.output
         # Core-documentation links to the areas --type=all covers.
         assert "## Core documentation" in result.output
@@ -444,18 +376,14 @@ class TestLlmsType:
         assert "https://docs.proteanhq.com/guides/evolving-events/" in result.output
 
     def test_no_source_run_has_no_project_overlay(self):
-        """With no source, only the framework layer renders: no project overlay."""
         result = runner.invoke(app, ["generate", "--type=llms"])
         assert result.exit_code == 0
         assert "## Project" not in result.output
 
     def test_project_overlay_lists_ir_elements(self, ir_file):
-        """With an IR, the overlay names the project's aggregate, command, event, handler."""
         result = runner.invoke(app, ["generate", f"--ir={ir_file}", "--type=llms"])
         assert result.exit_code == 0
-        # Framework layer is still present...
         assert f"# Protean {protean.__version__}" in result.output
-        # ...and the overlay names the project and its elements.
         assert "## Project: test" in result.output
         assert "**Order** (`app.Order`)" in result.output
         assert "Commands: PlaceOrder" in result.output
@@ -465,7 +393,6 @@ class TestLlmsType:
         assert "### Projections" not in result.output
 
     def test_overlay_lists_projections(self, tmp_path):
-        """A projection in the IR renders under a Projections subsection."""
         ir_file = tmp_path / "em-ir.json"
         ir_file.write_text(json.dumps(_event_model_ir()), encoding="utf-8")
         result = runner.invoke(app, ["generate", f"--ir={ir_file}", "--type=llms"])
@@ -474,35 +401,27 @@ class TestLlmsType:
         assert "**OrderSummary** (`app.OrderSummary`)" in result.output
 
     def test_version_string_is_named(self):
-        """The literal installed version substring appears in the output."""
         result = runner.invoke(app, ["generate", "--type=llms"])
         assert result.exit_code == 0
         assert protean.__version__ in result.output
 
     def test_overlay_renders_elements_in_sorted_order(self):
-        """Clusters, commands, events, handlers, and projections render in
-        sorted order regardless of the IR's insertion order.
+        """The fixture inserts every element out of order.
 
-        The fixture inserts every element out of order, so this fails if any
-        traversal drops its ``sorted()``.
+        This test fails if any traversal drops its ``sorted()``.
         """
         out = generate_llms_txt(_multi_element_ir(), version="9.9.9")
         # Non-empty guard: both clusters actually rendered.
         assert "app.Apple" in out and "app.Zebra" in out
         # Clusters sorted by FQN: Apple before Zebra despite Zebra inserted first.
         assert out.index("app.Apple") < out.index("app.Zebra")
-        # Commands sorted within the Zebra cluster.
         assert out.index("CancelZebra") < out.index("ShipZebra")
-        # Events sorted within the Zebra cluster.
         assert out.index("ZebraCancelled") < out.index("ZebraShipped")
         # Command and event handlers merged and sorted (exercises event_handlers).
         assert "Handlers: ZebraCommandHandler, ZebraEventHandler" in out
-        # Projections sorted by FQN.
         assert out.index("ASummary") < out.index("ZSummary")
 
     def test_byte_stable_across_insertion_order_and_volatile_fields(self):
-        """The same project renders identical bytes no matter the IR dict's
-        insertion order or its volatile top-level fields."""
         ir_a = _multi_element_ir(swap=False)
         ir_a["generated_at"] = "2020-01-01T00:00:00Z"
         ir_a["checksum"] = "aaaa"
@@ -514,14 +433,11 @@ class TestLlmsType:
         out_b = generate_llms_txt(ir_b, version="9.9.9")
         # Non-empty guard: the overlay actually rendered content.
         assert "app.Zebra" in out_a and "app.Apple" in out_a
-        # Same content, different insertion order and volatile fields -> same bytes.
         assert out_a == out_b
-        # Volatile timestamps never leak into the render.
         assert "2020-01-01" not in out_a
         assert "2099-12-31" not in out_b
 
     def test_byte_stable_no_source(self):
-        """The framework layer renders identical, non-empty bytes each time."""
         first = generate_llms_txt(None, version="9.9.9")
         second = generate_llms_txt(None, version="9.9.9")
         assert first == second
@@ -532,9 +448,6 @@ class TestLlmsType:
         )
 
     def test_overlay_falls_back_to_fqn_and_renders_bare_project_heading(self):
-        """No domain name renders a bare '## Project'; an unnamed aggregate and
-        projection fall back to their FQN short name, and empty element lines
-        are omitted."""
         ir = _ir(
             clusters={
                 "app.Widget": {
@@ -561,7 +474,6 @@ class TestLlmsType:
         assert "Handlers:" not in out
 
     def test_both_domain_and_ir_still_aborts(self, ir_file):
-        """--type=llms keeps --domain and --ir mutually exclusive."""
         result = runner.invoke(
             app,
             ["generate", "--type=llms", "--domain=my_app", f"--ir={ir_file}"],
@@ -570,13 +482,11 @@ class TestLlmsType:
         assert "--domain and --ir are mutually exclusive" in result.output
 
     def test_cluster_option_rejected(self):
-        """--cluster is not valid for --type=llms."""
         result = runner.invoke(app, ["generate", "--type=llms", "--cluster=app.Order"])
         assert result.exit_code != 0
         assert "--cluster can only be used with" in result.output
 
     def test_annotations_option_rejected(self, ir_file):
-        """--annotations is only valid for --type=event-model."""
         result = runner.invoke(
             app,
             ["generate", f"--ir={ir_file}", "--type=llms", "--annotations=x.toml"],
@@ -585,26 +495,23 @@ class TestLlmsType:
         assert "--annotations can only be used with --type=event-model" in result.output
 
     def test_mermaid_format_rejected(self):
-        """llms emits a Markdown context pack, so --format=mermaid is refused."""
+        """The llms type emits a Markdown context pack, so --format=mermaid is refused."""
         result = runner.invoke(app, ["generate", "--type=llms", "--format=mermaid"])
         assert result.exit_code != 0
         assert "--format=mermaid is not supported for --type=llms" in result.output
 
     def test_no_source_relaxation_is_scoped_to_llms(self):
-        """A non-llms type with no source still aborts: the relaxation is llms-only."""
         result = runner.invoke(app, ["generate", "--type=catalog"])
         assert result.exit_code != 0
         assert "provide either --domain or --ir" in result.output
 
     def test_llms_not_bundled_into_type_all(self, ir_file):
-        """--type=all must not carry the llms framework layer."""
         result = runner.invoke(app, ["generate", f"--ir={ir_file}", "--type=all"])
         assert result.exit_code == 0
         assert "## Core documentation" not in result.output
         assert f"# Protean {protean.__version__}" not in result.output
 
     def test_write_to_file(self, ir_file, tmp_path):
-        """--type=llms honors --output."""
         out_file = tmp_path / "llms.txt"
         result = runner.invoke(
             app,
@@ -617,7 +524,6 @@ class TestLlmsType:
         assert "## Project: test" in content
 
     def test_empty_ir_overlay_reports_no_clusters(self, tmp_path):
-        """An IR with no clusters still renders the overlay with a sentinel."""
         ir_file = tmp_path / "empty.json"
         ir_file.write_text(json.dumps(_ir()), encoding="utf-8")
         result = runner.invoke(app, ["generate", f"--ir={ir_file}", "--type=llms"])
@@ -626,8 +532,6 @@ class TestLlmsType:
         assert "_No aggregate clusters._" in result.output
 
     def test_bare_empty_ir_file_still_renders_overlay(self, tmp_path):
-        """An IR file holding just `{}` is a valid source, so the overlay
-        renders with its sentinel instead of being silently skipped."""
         ir_file = tmp_path / "bare.json"
         ir_file.write_text("{}", encoding="utf-8")
         result = runner.invoke(app, ["generate", f"--ir={ir_file}", "--type=llms"])
@@ -637,26 +541,17 @@ class TestLlmsType:
         assert "_No aggregate clusters._" in result.output
 
     def test_empty_dict_ir_differs_from_no_source(self):
-        """`{}` (a source that happens to be empty) and None (no source at all)
-        are different inputs: only the former gets a project overlay."""
+        """`{}` is an empty source, and None is no source at all."""
         with_source = generate_llms_txt({}, version="9.9.9")
         no_source = generate_llms_txt(None, version="9.9.9")
         assert "## Project" in with_source
         assert "_No aggregate clusters._" in with_source
         assert "## Project" not in no_source
-        # Both still carry the framework layer.
         assert "# Protean 9.9.9" in with_source
         assert "# Protean 9.9.9" in no_source
 
 
-# ---------------------------------------------------------------------------
-# Test: AGENTS.md constraint pack (--type=agents)
-# ---------------------------------------------------------------------------
-
-
 class TestAgentsType:
-    """Tests for the ``--type=agents`` negative-constraint pack."""
-
     @pytest.fixture()
     def ir_file(self, tmp_path) -> Path:
         path = tmp_path / "test-ir.json"
@@ -664,18 +559,14 @@ class TestAgentsType:
         return path
 
     def test_runs_with_no_source(self):
-        """--type=agents needs neither --domain nor --ir: it emits the pack."""
         result = runner.invoke(app, ["generate", "--type=agents"])
         assert result.exit_code == 0
-        # H1 names Protean and carries the installed version.
         assert f"# Protean {protean.__version__}" in result.output
         assert "## Do not break these rules" in result.output
-        # A known error-level code is rendered as a prohibition.
         assert "**Do not** write code that causes this error:" in result.output
         assert "(`CONFIG_EVENT_STORE_NOT_INITIALIZED`)" in result.output
 
     def test_prints_the_generator_output(self):
-        """The command prints exactly what the generator produces."""
         result = runner.invoke(app, ["generate", "--type=agents"])
         assert result.exit_code == 0
         expected = generate_agents_md(version=protean.__version__)
@@ -691,7 +582,6 @@ class TestAgentsType:
         assert "ADAPTER_CALL_IN_DOMAIN" not in result.output
 
     def test_write_to_file(self, tmp_path):
-        """--type=agents honors --output."""
         out_file = tmp_path / "AGENTS.md"
         result = runner.invoke(
             app,
@@ -703,11 +593,10 @@ class TestAgentsType:
         assert content == generate_agents_md(version=protean.__version__)
 
     def test_broken_source_is_ignored(self):
-        """A broken --domain does not abort agents: the source is truly ignored.
+        """The agents pack derives only from the registry, so the command skips the source.
 
-        agents derives only from the registry, so a bad source must not be
-        loaded. Uses a real nonexistent module (no mock) so the load path is
-        exercised: without the skip, load_domain_ir would raise and abort here.
+        A real nonexistent module exercises the load path with no mock. Without
+        the skip, load_domain_ir would raise and abort here.
         """
         result = runner.invoke(
             app, ["generate", "--type=agents", "--domain=nonexistent_module_xyz"]
@@ -717,7 +606,6 @@ class TestAgentsType:
         assert "(`CONFIG_EVENT_STORE_NOT_INITIALIZED`)" in result.output
 
     def test_source_is_not_loaded_when_given(self, ir_file):
-        """A valid --ir source is not loaded: agents skips the IR load entirely."""
         with patch("protean.cli.docs.load_ir_file") as mock_load:
             result = runner.invoke(
                 app, ["generate", "--type=agents", f"--ir={ir_file}"]
@@ -727,13 +615,12 @@ class TestAgentsType:
         assert generate_agents_md(version=protean.__version__).strip() in result.output
 
     def test_mermaid_format_rejected(self):
-        """agents emits a Markdown constraint pack, so --format=mermaid is refused."""
+        """`--type=agents` writes a Markdown constraint pack, so the CLI refuses --format=mermaid."""
         result = runner.invoke(app, ["generate", "--type=agents", "--format=mermaid"])
         assert result.exit_code != 0
         assert "--format=mermaid is not supported for --type=agents" in result.output
 
     def test_cluster_option_rejected(self):
-        """--cluster is not valid for --type=agents."""
         result = runner.invoke(
             app, ["generate", "--type=agents", "--cluster=app.Order"]
         )
@@ -741,7 +628,6 @@ class TestAgentsType:
         assert "--cluster can only be used with" in result.output
 
     def test_annotations_option_rejected(self):
-        """--annotations is only valid for --type=event-model."""
         result = runner.invoke(
             app, ["generate", "--type=agents", "--annotations=x.toml"]
         )
@@ -749,27 +635,19 @@ class TestAgentsType:
         assert "--annotations can only be used with --type=event-model" in result.output
 
     def test_not_bundled_into_type_all(self, ir_file):
-        """--type=all must not carry the agents constraint pack."""
         result = runner.invoke(app, ["generate", f"--ir={ir_file}", "--type=all"])
         assert result.exit_code == 0
         assert "## Do not break these rules" not in result.output
         assert "(`CONFIG_EVENT_STORE_NOT_INITIALIZED`)" not in result.output
 
     def test_invalid_type_message_lists_agents(self, ir_file):
-        """The invalid-type error names the valid set, including agents."""
         result = runner.invoke(app, ["generate", f"--ir={ir_file}", "--type=bogus"])
         assert result.exit_code != 0
         assert "invalid --type" in result.output
         assert "agents" in result.output
 
 
-# ---------------------------------------------------------------------------
-# Test: Event model slice timeline (--type=event-model)
-# ---------------------------------------------------------------------------
-
-
 def _event_model_ir() -> dict[str, Any]:
-    """One command -> event -> projection slice (the AC1 shape)."""
     ir = _ir(
         clusters={
             "app.Order": _cluster(
@@ -802,8 +680,6 @@ def _event_model_ir() -> dict[str, Any]:
 
 
 class TestEventModelType:
-    """Tests for the ``--type=event-model`` slice timeline."""
-
     @pytest.fixture()
     def ir_file(self, tmp_path) -> Path:
         path = tmp_path / "event-model-ir.json"
@@ -811,7 +687,6 @@ class TestEventModelType:
         return path
 
     def test_mermaid_renders_slice(self, ir_file):
-        """AC1: the command -> event -> read-model slice renders as Mermaid."""
         result = runner.invoke(
             app,
             ["generate", f"--ir={ir_file}", "--type=event-model", "--format=mermaid"],
@@ -824,11 +699,9 @@ class TestEventModelType:
             "evt_app_OrderPlaced --> rm_app_Order_app_OrderSummaryProjector"
             in result.output
         )
-        # Raw Mermaid: no fences
         assert "```mermaid" not in result.output
 
     def test_markdown_renders_same_content_in_a_fence(self, ir_file):
-        """AC2: markdown renders the same slice inside a titled mermaid fence."""
         result = runner.invoke(
             app,
             ["generate", f"--ir={ir_file}", "--type=event-model", "--format=markdown"],
@@ -842,7 +715,6 @@ class TestEventModelType:
         )
 
     def test_markdown_leads_each_slice_with_gwt(self, ir_file):
-        """Markdown emits the GWT block ahead of the diagram fence."""
         result = runner.invoke(
             app,
             ["generate", f"--ir={ir_file}", "--type=event-model", "--format=markdown"],
@@ -852,13 +724,11 @@ class TestEventModelType:
         assert "> **Given** Order" in result.output
         assert "> **When** PlaceOrder" in result.output
         assert "> **Then** OrderPlaced" in result.output
-        # The GWT leads: it appears before the diagram fence for the slice.
         assert result.output.index("> **Given** Order") < result.output.index(
             "```mermaid"
         )
 
     def test_markdown_interleaves_gwt_and_fence_per_slice(self, tmp_path):
-        """Each slice leads with its own GWT then its own fence, in order."""
         ir = _ir(
             clusters={
                 "app.Order": _cluster(
@@ -910,10 +780,9 @@ class TestEventModelType:
             ["generate", f"--ir={ir_file}", "--type=event-model", "--format=mermaid"],
         )
         assert result.exit_code == 0
-        # The slice actually rendered (not empty or garbage output)...
+        # The slice rendered, so the GWT checks below are not vacuous.
         assert "flowchart LR" in result.output
         assert "agg_app_Order --> evt_app_OrderPlaced" in result.output
-        # ...and it carries no GWT prose.
         assert "**Given**" not in result.output
         assert "**When**" not in result.output
         assert "**Then**" not in result.output
@@ -954,7 +823,6 @@ class TestEventModelType:
         assert result.output.strip() == "flowchart LR"
 
     def test_not_bundled_into_type_all(self, ir_file):
-        """--type=all must not carry the event-model slice section."""
         result = runner.invoke(
             app,
             ["generate", f"--ir={ir_file}", "--type=all"],
@@ -964,7 +832,6 @@ class TestEventModelType:
 
     @patch("protean.cli._ir_utils.derive_domain")
     def test_from_domain(self, mock_derive):
-        """The type is reachable through the --domain path too."""
         mock_domain = mock_derive.return_value
         mock_domain.init.return_value = None
         mock_domain.to_ir.return_value = _event_model_ir()
@@ -980,11 +847,6 @@ class TestEventModelType:
         )
 
 
-# ---------------------------------------------------------------------------
-# Test: Event-model annotations (--annotations)
-# ---------------------------------------------------------------------------
-
-
 def _write_ir(tmp_path: Path, name: str = "event-model-ir.json") -> Path:
     path = tmp_path / name
     path.write_text(json.dumps(_event_model_ir()), encoding="utf-8")
@@ -992,8 +854,6 @@ def _write_ir(tmp_path: Path, name: str = "event-model-ir.json") -> Path:
 
 
 class TestEventModelAnnotations:
-    """Tests for the ``--annotations`` layer on ``--type=event-model``."""
-
     def _run(self, ir_file: Path, *extra: str):
         return runner.invoke(
             app,
@@ -1001,7 +861,6 @@ class TestEventModelAnnotations:
         )
 
     def test_ac1_aggregate_note_merges_into_its_slice(self, tmp_path):
-        """A note keyed by the aggregate FQN renders in that slice section."""
         ir_file = _write_ir(tmp_path)
         ann = tmp_path / "annotations.toml"
         ann.write_text(
@@ -1019,7 +878,6 @@ class TestEventModelAnnotations:
         )
 
     def test_ac1_note_absent_from_other_slices(self, tmp_path):
-        """A note keyed to one aggregate does not appear in a sibling slice."""
         ir = _ir(
             clusters={
                 "app.Order": _cluster(
@@ -1062,7 +920,6 @@ class TestEventModelAnnotations:
         assert "> **Owner:** Fulfillment" in result.output
 
     def test_ac4_unmatched_annotation_is_reported(self, tmp_path):
-        """A key matching no element lands in the unmatched report."""
         ir_file = _write_ir(tmp_path)
         ann = tmp_path / "annotations.toml"
         ann.write_text(
@@ -1075,7 +932,6 @@ class TestEventModelAnnotations:
         assert "- `app.Ghost`" in result.output
 
     def test_ac4_unmatched_report_does_not_disturb_matched_slices(self, tmp_path):
-        """A stray key adds only the report; the slices match the no-key render."""
         ir_file = _write_ir(tmp_path)
         baseline = self._run(ir_file)
         assert baseline.exit_code == 0
@@ -1093,7 +949,6 @@ class TestEventModelAnnotations:
         assert head.rstrip("\n") == baseline.output.rstrip("\n")
 
     def test_ac5_no_annotations_render_is_byte_identical(self, tmp_path):
-        """With no annotations file, the render carries no annotation artifacts."""
         ir_file = _write_ir(tmp_path)
         no_file = self._run(ir_file)
         empty_file = tmp_path / "empty.toml"
@@ -1116,7 +971,6 @@ class TestEventModelAnnotations:
         assert "Invalid TOML" in result.output
 
     def test_ac6_malformed_file_writes_no_output(self, tmp_path):
-        """A parse error aborts before the --output target is written."""
         ir_file = _write_ir(tmp_path)
         ann = tmp_path / "annotations.toml"
         ann.write_text("broken = = toml", encoding="utf-8")
@@ -1129,7 +983,6 @@ class TestEventModelAnnotations:
         assert not out_file.exists()
 
     def test_invalid_entry_shape_aborts(self, tmp_path):
-        """An entry without a string note is rejected, naming the file."""
         ir_file = _write_ir(tmp_path)
         ann = tmp_path / "annotations.toml"
         # note is a number, not a string.
@@ -1140,7 +993,6 @@ class TestEventModelAnnotations:
         assert "string 'note'" in result.output
 
     def test_non_utf8_file_aborts_naming_the_file(self, tmp_path):
-        """A mis-encoded file aborts with a message naming the file (AC6)."""
         ir_file = _write_ir(tmp_path)
         ann = tmp_path / "annotations.toml"
         # A latin-1 accented byte (0xe9) is not valid UTF-8.
@@ -1191,7 +1043,6 @@ class TestEventModelAnnotations:
         assert "\n## Forged Heading" not in result.output
 
     def test_invalid_owner_type_aborts(self, tmp_path):
-        """An owner that is not a string is rejected, naming the file."""
         ir_file = _write_ir(tmp_path)
         ann = tmp_path / "annotations.toml"
         ann.write_text(
@@ -1204,7 +1055,6 @@ class TestEventModelAnnotations:
         assert "'owner'" in result.output
 
     def test_annotations_key_not_a_table_aborts(self, tmp_path):
-        """A top-level `annotations` that is not a table is rejected."""
         ir_file = _write_ir(tmp_path)
         ann = tmp_path / "annotations.toml"
         ann.write_text('annotations = "just a string"\n', encoding="utf-8")
@@ -1214,7 +1064,6 @@ class TestEventModelAnnotations:
         assert "must be a table" in result.output
 
     def test_entry_not_a_table_aborts(self, tmp_path):
-        """An annotation value that is not a table is rejected."""
         ir_file = _write_ir(tmp_path)
         ann = tmp_path / "annotations.toml"
         # A bare key under [annotations] parses to a string value, not a table.
@@ -1226,7 +1075,6 @@ class TestEventModelAnnotations:
         assert "must be a table" in result.output
 
     def test_unreadable_path_aborts(self, tmp_path):
-        """A path that exists but cannot be read as a file aborts cleanly."""
         ir_file = _write_ir(tmp_path)
         # A directory passes the exists() check but fails read_bytes().
         ann_dir = tmp_path / "annotations.toml"
@@ -1236,7 +1084,6 @@ class TestEventModelAnnotations:
         assert "Could not read" in result.output
 
     def test_missing_explicit_path_aborts(self, tmp_path):
-        """An explicit --annotations path that does not exist is an error."""
         ir_file = _write_ir(tmp_path)
         missing = tmp_path / "nope.toml"
         result = self._run(ir_file, f"--annotations={missing}")
@@ -1245,7 +1092,6 @@ class TestEventModelAnnotations:
         assert "not found" in result.output
 
     def test_ac7_override_reads_the_given_path(self, tmp_path):
-        """--annotations at a non-default path renders its notes."""
         ir_file = _write_ir(tmp_path)
         ann = tmp_path / "custom" / "notes.toml"
         ann.parent.mkdir()
@@ -1292,7 +1138,6 @@ class TestEventModelAnnotations:
         assert "Unmatched annotations" not in result.output
 
     def test_override_wins_over_the_default_path(self, tmp_path, monkeypatch):
-        """When --annotations is given, the default path is not read."""
         monkeypatch.chdir(tmp_path)
         ir_file = Path("ir.json")
         ir_file.write_text(json.dumps(_event_model_ir()), encoding="utf-8")
@@ -1321,7 +1166,6 @@ class TestEventModelAnnotations:
         assert "DEFAULT PATH NOTE." not in result.output
 
     def test_annotations_rejected_for_other_types(self, tmp_path):
-        """--annotations only applies to --type=event-model."""
         ir_file = _write_ir(tmp_path)
         ann = tmp_path / "annotations.toml"
         ann.write_text('[annotations."app.Order"]\nnote = "x"\n', encoding="utf-8")
@@ -1361,7 +1205,6 @@ class TestEventModelAnnotations:
         assert "Unmatched annotations" not in result.output
 
     def test_mermaid_mode_keeps_flowchart_and_appends_report(self, tmp_path):
-        """Mermaid mode leaves the flowchart body and appends only the report."""
         ir_file = _write_ir(tmp_path)
         ann = tmp_path / "annotations.toml"
         ann.write_text(
@@ -1382,14 +1225,7 @@ class TestEventModelAnnotations:
         )
 
 
-# ---------------------------------------------------------------------------
-# Test: Output format
-# ---------------------------------------------------------------------------
-
-
 class TestOutputFormat:
-    """Tests for --format option."""
-
     @pytest.fixture()
     def ir_file(self, tmp_path) -> Path:
         ir_data = _minimal_ir()
@@ -1405,23 +1241,19 @@ class TestOutputFormat:
         )
         assert result.exit_code == 0
         assert "```mermaid" in result.output
-        # Per-cluster event flow titles use "Event Flow: <name>"
         assert "## Event Flow: Order" in result.output
 
     def test_mermaid_format(self, ir_file):
-        """--format=mermaid outputs raw Mermaid syntax."""
         result = runner.invoke(
             app,
             ["generate", f"--ir={ir_file}", "--type=events", "--format=mermaid"],
         )
         assert result.exit_code == 0
         assert "flowchart LR" in result.output
-        # No markdown fences
         assert "```mermaid" not in result.output
         assert "## Event Flows" not in result.output
 
     def test_mermaid_format_handlers(self, ir_file):
-        """--format=mermaid works for handlers."""
         result = runner.invoke(
             app,
             ["generate", f"--ir={ir_file}", "--type=handlers", "--format=mermaid"],
@@ -1431,7 +1263,6 @@ class TestOutputFormat:
         assert "```mermaid" not in result.output
 
     def test_mermaid_format_clusters(self, ir_file):
-        """--format=mermaid works for clusters."""
         result = runner.invoke(
             app,
             ["generate", f"--ir={ir_file}", "--type=clusters", "--format=mermaid"],
@@ -1450,18 +1281,10 @@ class TestOutputFormat:
         assert "classDiagram" in result.output
         assert "flowchart LR" in result.output
         assert "flowchart TD" in result.output
-        # Mermaid fences not present for diagrams
         assert "```mermaid" not in result.output
 
 
-# ---------------------------------------------------------------------------
-# Test: Cluster filtering
-# ---------------------------------------------------------------------------
-
-
 class TestClusterFiltering:
-    """Tests for the --cluster option."""
-
     @pytest.fixture()
     def multi_cluster_ir_file(self, tmp_path) -> Path:
         ir_data = _ir(
@@ -1491,7 +1314,6 @@ class TestClusterFiltering:
         return path
 
     def test_filter_specific_cluster(self, multi_cluster_ir_file):
-        """--cluster filters to a single cluster."""
         result = runner.invoke(
             app,
             [
@@ -1503,11 +1325,9 @@ class TestClusterFiltering:
         )
         assert result.exit_code == 0
         assert "Order" in result.output
-        # Payment should NOT be in output
         assert "Payment" not in result.output
 
     def test_filter_nonexistent_cluster(self, multi_cluster_ir_file):
-        """--cluster with non-matching FQN produces empty diagram."""
         result = runner.invoke(
             app,
             [
@@ -1522,7 +1342,6 @@ class TestClusterFiltering:
         assert "classDiagram" in result.output
 
     def test_no_cluster_filter_shows_all(self, multi_cluster_ir_file):
-        """Without --cluster, all clusters are shown."""
         result = runner.invoke(
             app,
             [
@@ -1547,13 +1366,10 @@ class TestClusterFiltering:
             ],
         )
         assert result.exit_code == 0
-        # Cluster section should be filtered
-        # Event flows use TD (per-cluster), other sections also present
         assert "flowchart TD" in result.output
         assert "classDiagram" in result.output
 
     def test_cluster_filter_mermaid_format(self, multi_cluster_ir_file):
-        """--cluster with --format=mermaid outputs raw Mermaid for filtered cluster."""
         result = runner.invoke(
             app,
             [
@@ -1570,14 +1386,7 @@ class TestClusterFiltering:
         assert "```mermaid" not in result.output
 
 
-# ---------------------------------------------------------------------------
-# Test: File output
-# ---------------------------------------------------------------------------
-
-
 class TestFileOutput:
-    """Tests for the --output option."""
-
     @pytest.fixture()
     def ir_file(self, tmp_path) -> Path:
         ir_data = _minimal_ir()
@@ -1586,7 +1395,6 @@ class TestFileOutput:
         return path
 
     def test_write_to_file(self, ir_file, tmp_path):
-        """--output writes to the specified file."""
         out_file = tmp_path / "output" / "docs.md"
         result = runner.invoke(
             app,
@@ -1600,7 +1408,6 @@ class TestFileOutput:
         assert "classDiagram" in content
 
     def test_creates_parent_directories(self, ir_file, tmp_path):
-        """--output creates intermediate directories."""
         out_file = tmp_path / "deep" / "nested" / "dir" / "docs.md"
         result = runner.invoke(
             app,
@@ -1610,24 +1417,15 @@ class TestFileOutput:
         assert out_file.exists()
 
     def test_stdout_when_no_output(self, ir_file):
-        """Without --output, content goes to stdout."""
         result = runner.invoke(
             app,
             ["generate", f"--ir={ir_file}", "--type=events"],
         )
         assert result.exit_code == 0
-        # Per-cluster event flows use flowchart TD
         assert "flowchart TD" in result.output
 
 
-# ---------------------------------------------------------------------------
-# Test: Empty IR
-# ---------------------------------------------------------------------------
-
-
 class TestEmptyIR:
-    """Tests for generating docs from an empty IR."""
-
     @pytest.fixture()
     def empty_ir_file(self, tmp_path) -> Path:
         ir_data = _ir()
@@ -1680,7 +1478,6 @@ class TestEmptyIR:
             ["generate", f"--ir={empty_ir_file}", "--type=catalog"],
         )
         assert result.exit_code == 0
-        # Empty catalog produces the title and a placeholder message
         assert "# Event & Command Catalog" in result.output
         assert "_No clusters found._" in result.output
 
@@ -1692,16 +1489,11 @@ class TestEmptyIR:
         assert result.exit_code == 0
 
 
-# ---------------------------------------------------------------------------
-# Test: Full integration with example IR
-# ---------------------------------------------------------------------------
-
-
 class TestFullIntegration:
-    """Tests using the bundled ordering-ir.json example.
+    """These tests use the bundled ordering-ir.json example.
 
-    The fixture asserts the file exists so a missing or moved example
-    causes a loud failure rather than a silent skip.
+    The fixture asserts that the file exists, so a missing or moved example fails
+    the run and is never skipped.
     """
 
     @pytest.fixture()
@@ -1718,20 +1510,17 @@ class TestFullIntegration:
         return path
 
     def test_all_from_example(self, ordering_ir_path):
-        """Full generation from the ordering example."""
         result = runner.invoke(
             app,
             ["generate", f"--ir={ordering_ir_path}"],
         )
         assert result.exit_code == 0
-        # All four sections
         assert "classDiagram" in result.output
         assert "flowchart LR" in result.output
         assert "flowchart TD" in result.output
         assert "# Event & Command Catalog" in result.output
 
     def test_mermaid_from_example(self, ordering_ir_path):
-        """Mermaid output from the ordering example."""
         result = runner.invoke(
             app,
             [
@@ -1746,7 +1535,6 @@ class TestFullIntegration:
         assert "```mermaid" not in result.output
 
     def test_cluster_filter_from_example(self, ordering_ir_path):
-        """Cluster filter with the ordering example."""
         result = runner.invoke(
             app,
             [
@@ -1760,7 +1548,6 @@ class TestFullIntegration:
         assert "Order" in result.output
 
     def test_file_output_from_example(self, ordering_ir_path, tmp_path):
-        """Write full docs from ordering example to file."""
         out_file = tmp_path / "architecture.md"
         result = runner.invoke(
             app,
@@ -1780,14 +1567,7 @@ class TestFullIntegration:
         assert "# Event & Command Catalog" in content
 
 
-# ---------------------------------------------------------------------------
-# Test: llms.txt snapshot drift check (--check) and the opt-in config key
-# ---------------------------------------------------------------------------
-
-
 class TestLlmsCheck:
-    """Tests for ``--check`` on ``--type=llms``: byte-exact drift, no write."""
-
     @pytest.fixture()
     def ir_file(self, tmp_path) -> Path:
         path = tmp_path / "test-ir.json"
@@ -1795,8 +1575,6 @@ class TestLlmsCheck:
         return path
 
     def test_check_reports_drift_and_writes_nothing(self, tmp_path):
-        """A committed file that differs from a fresh render exits non-zero and
-        leaves the file untouched."""
         snap = tmp_path / "llms.txt"
         snap.write_text("stale content\n", encoding="utf-8")
 
@@ -1806,12 +1584,10 @@ class TestLlmsCheck:
 
         assert result.exit_code != 0
         assert "drift" in result.output.lower()
-        # The file is unchanged: --check writes nothing on the mismatch branch.
         assert snap.read_text(encoding="utf-8") == "stale content\n"
 
     def test_check_passes_when_matching_and_writes_nothing(self, tmp_path):
-        """A round-trip (generate to the path, then --check the path) exits 0
-        and writes nothing, proving the write and the compare agree on bytes."""
+        """A generate then ``--check`` round trip shows the write and the compare agree on bytes."""
         snap = tmp_path / "llms.txt"
         gen = runner.invoke(app, ["generate", "--type=llms", f"--output={snap}"])
         assert gen.exit_code == 0
@@ -1829,10 +1605,12 @@ class TestLlmsCheck:
         assert snap.read_bytes() == before
 
     def test_write_output_disables_newline_translation(self, tmp_path):
-        """The write and the --check compare have to agree on bytes. With
-        translation left on, Python writes CRLF on Windows while the check
-        compares LF, so a fresh generate-then-check round trip would report
-        drift there and nowhere else."""
+        """The write and the --check compare have to agree on bytes.
+
+        With translation left on, Python writes CRLF on Windows while the check
+        compares LF, so a fresh generate-then-check round trip would report drift
+        there and nowhere else.
+        """
         target = tmp_path / "nested" / "llms.txt"
 
         _write_output(str(target), "a\nb\n")
@@ -1845,7 +1623,6 @@ class TestLlmsCheck:
         assert mock_write.call_args.kwargs.get("newline") == ""
 
     def test_check_missing_file_is_drift(self, tmp_path):
-        """A missing snapshot file counts as drift and creates nothing."""
         snap = tmp_path / "does-not-exist.txt"
 
         result = runner.invoke(
@@ -1857,7 +1634,6 @@ class TestLlmsCheck:
         assert not snap.exists()
 
     def test_check_rejected_for_non_llms(self, ir_file):
-        """--check is guarded to --type=llms, like --cluster and --annotations."""
         result = runner.invoke(
             app, ["generate", f"--ir={ir_file}", "--type=catalog", "--check"]
         )
@@ -1876,8 +1652,6 @@ class TestLlmsCheck:
 
 
 class TestDomainSnapshotConfig:
-    """Tests for the opt-in ``[tool.protean.docs].domain_snapshot`` key."""
-
     def _write_pyproject(self, directory: Path, *, path="llms.txt", domain="my_app"):
         (directory / "pyproject.toml").write_text(
             "[tool.protean.docs]\n"
@@ -1889,9 +1663,6 @@ class TestDomainSnapshotConfig:
     def test_config_driven_generate_then_check(
         self, mock_derive, tmp_path, monkeypatch
     ):
-        """With the key set, generate writes the snapshot from the configured
-        domain to the configured path, and a following --check exits 0 — with
-        no --domain/--output on the command line."""
         mock_domain = mock_derive.return_value
         mock_domain.init.return_value = None
         mock_domain.to_ir.return_value = _minimal_ir()
@@ -1910,8 +1681,6 @@ class TestDomainSnapshotConfig:
         assert check.exit_code == 0, check.output
 
     def test_default_project_creates_no_snapshot(self, tmp_path, monkeypatch):
-        """A project with no key generates the framework layer to stdout and
-        creates no snapshot file (the default surface is unchanged)."""
         (tmp_path / "pyproject.toml").write_text(
             "[tool.other]\nx = 1\n", encoding="utf-8"
         )
@@ -1928,7 +1697,6 @@ class TestDomainSnapshotConfig:
     def test_output_flag_overrides_config_path(
         self, mock_derive, tmp_path, monkeypatch
     ):
-        """An explicit --output wins over the configured snapshot path."""
         mock_domain = mock_derive.return_value
         mock_domain.init.return_value = None
         mock_domain.to_ir.return_value = _minimal_ir()
@@ -1954,7 +1722,6 @@ class TestDomainSnapshotConfig:
     def test_domain_flag_overrides_config_domain(
         self, mock_derive, tmp_path, monkeypatch
     ):
-        """An explicit --domain wins over the configured domain entry point."""
         mock_domain = mock_derive.return_value
         mock_domain.init.return_value = None
         mock_domain.to_ir.return_value = _minimal_ir()
@@ -1977,8 +1744,6 @@ class TestDomainSnapshotConfig:
 
     @patch("protean.cli._ir_utils.derive_domain")
     def test_domain_toml_parity(self, mock_derive, tmp_path, monkeypatch):
-        """The key resolves the same from [docs] in domain.toml as it does from
-        [tool.protean.docs] in pyproject.toml."""
         mock_domain = mock_derive.return_value
         mock_domain.init.return_value = None
         mock_domain.to_ir.return_value = _minimal_ir()
@@ -1996,7 +1761,6 @@ class TestDomainSnapshotConfig:
         assert (tmp_path / "llms.txt").read_text(encoding="utf-8") == expected
 
     def test_malformed_key_missing_domain_aborts(self, tmp_path, monkeypatch):
-        """The key present but missing 'domain' aborts, naming the requirement."""
         (tmp_path / "pyproject.toml").write_text(
             '[tool.protean.docs]\ndomain_snapshot = { path = "llms.txt" }\n',
             encoding="utf-8",
@@ -2009,7 +1773,6 @@ class TestDomainSnapshotConfig:
         assert "domain" in result.output
 
     def test_malformed_key_not_a_table_aborts(self, tmp_path, monkeypatch):
-        """The key present but a bare string (not a table) aborts."""
         (tmp_path / "pyproject.toml").write_text(
             '[tool.protean.docs]\ndomain_snapshot = "llms.txt"\n',
             encoding="utf-8",
@@ -2026,8 +1789,8 @@ class TestDomainSnapshotConfig:
     def test_malformed_key_in_domain_toml_names_the_docs_section(
         self, tmp_path, monkeypatch
     ):
-        """In a domain.toml the key lives under [docs], with no tool.protean
-        prefix, so the abort has to name that section and not pyproject's."""
+        # domain.toml holds the key under [docs], with no tool.protean prefix, so
+        # the abort names that section.
         (tmp_path / "domain.toml").write_text(
             '[docs]\ndomain_snapshot = "llms.txt"\n',
             encoding="utf-8",
@@ -2042,7 +1805,6 @@ class TestDomainSnapshotConfig:
         assert "tool.protean" not in squeezed
 
     def test_malformed_key_empty_path_aborts(self, tmp_path, monkeypatch):
-        """The key present with an empty 'path' aborts, naming the requirement."""
         (tmp_path / "pyproject.toml").write_text(
             '[tool.protean.docs]\ndomain_snapshot = { path = "", domain = "my_app" }\n',
             encoding="utf-8",
@@ -2055,9 +1817,10 @@ class TestDomainSnapshotConfig:
         assert "path" in result.output
 
     def test_unparseable_config_aborts(self, tmp_path, monkeypatch):
-        """An unparseable config file aborts, naming the file. Nothing else
-        loads it in the no-flag workflow, so falling back would drop the
-        configured domain and output without a word."""
+        """Nothing else loads the config file in the no-flag workflow.
+
+        A fallback would drop the configured domain and output without a message.
+        """
         (tmp_path / "pyproject.toml").write_text(
             "[tool.protean.docs\nthis is not valid toml\n", encoding="utf-8"
         )
@@ -2071,8 +1834,6 @@ class TestDomainSnapshotConfig:
         assert not (tmp_path / "llms.txt").exists()
 
     def test_non_table_docs_section_falls_back_to_no_key(self, tmp_path, monkeypatch):
-        """A ``docs`` value that is not a table is treated as no key: the
-        framework layer prints to stdout and no snapshot is created."""
         (tmp_path / "pyproject.toml").write_text(
             '[tool.protean]\ndocs = "not-a-table"\n', encoding="utf-8"
         )
@@ -2087,9 +1848,6 @@ class TestDomainSnapshotConfig:
     def test_non_table_intermediate_level_falls_back_to_no_key(
         self, tmp_path, monkeypatch
     ):
-        """A parseable pyproject where an intermediate level (``tool.protean``)
-        is a scalar, not a table, falls back to no key instead of crashing: the
-        framework layer prints to stdout and no snapshot is created."""
         (tmp_path / "pyproject.toml").write_text(
             '[tool]\nprotean = "not-a-table"\n', encoding="utf-8"
         )
@@ -2105,11 +1863,12 @@ class TestDomainSnapshotConfig:
     def test_generated_project_layout_reads_the_root_pyproject(
         self, mock_derive, tmp_path, monkeypatch
     ):
-        """A `protean new` project keeps its domain.toml under src/<package>/,
-        where a run from the project root does not look: discovery starts at
-        the current directory because the key has to be readable before any
-        domain is loaded. The root pyproject.toml is the file that carries the
-        key there, and it is the one the run reads."""
+        """A `protean new` project keeps its domain.toml under src/<package>/.
+
+        A run from the project root does not look there. The run has to read the
+        key before it loads any domain. For that reason, discovery starts at the
+        current directory.
+        """
         mock_domain = mock_derive.return_value
         mock_domain.init.return_value = None
         mock_domain.to_ir.return_value = _minimal_ir()
@@ -2135,10 +1894,9 @@ class TestDomainSnapshotConfig:
     def test_config_values_resolve_against_the_config_file(
         self, mock_derive, tmp_path, monkeypatch
     ):
-        """Run from a subdirectory, the configured path and domain still name
-        what the config file names. Anchored to the working directory instead,
-        generate would drop a second snapshot in the subdirectory and --check
-        would read that one, leaving the committed snapshot unchecked."""
+        # With paths resolved from the working directory, generate would write a
+        # second snapshot in the subdirectory. --check would then read that copy,
+        # and nothing would check the committed snapshot.
         mock_domain = mock_derive.return_value
         mock_domain.init.return_value = None
         mock_domain.to_ir.return_value = _minimal_ir()
@@ -2160,11 +1918,9 @@ class TestDomainSnapshotConfig:
     def test_generated_project_layout_loads_the_real_domain(
         self, tmp_path, monkeypatch
     ):
-        """The documented value works on a real `protean new` layout, with no
-        mock in the way. The package's `__init__.py` is empty there and the
-        domain lives in `src/<package>/domain.py`, so the key has to name the
-        file. Run for real, the snapshot carries the project overlay and the
-        `--check` that follows reads that same file and passes."""
+        # The key takes its documented value. The package's ``__init__.py`` is
+        # empty in this layout and the domain is in ``src/<package>/domain.py``,
+        # so the key has to name that file.
         package = tmp_path / "src" / "snapshot_layout_app"
         package.mkdir(parents=True)
         # Empty, the way `protean new` leaves it.

@@ -1,8 +1,8 @@
-"""Tests for the post-generation setup that ``protean new`` runs.
+"""Stub the tools that ``protean new`` runs after it generates a project.
 
-The setup shells out to ``uv``, ``git`` and ``pre-commit``. These tests replace
-the ``subprocess``, ``shutil`` and ``os`` names inside ``protean.cli.new`` with
-stand-ins, so no real tool runs and no global module is patched.
+The tests replace the ``subprocess``, ``shutil`` and ``os`` names inside
+``protean.cli.new``. No real ``uv``, ``git`` or ``pre-commit`` runs. No global
+module is patched.
 """
 
 import importlib

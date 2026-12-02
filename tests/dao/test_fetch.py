@@ -1,5 +1,3 @@
-"""The `DAO` service's public read path: `fetch`, `count` and `raw`."""
-
 from contextlib import contextmanager
 from unittest.mock import PropertyMock, patch
 
@@ -130,8 +128,6 @@ class TestFetch:
 
 
 def _record_session_and_conversion(monkeypatch, dao, converter):
-    """Record, in order, when ``dao.session_scope`` exits and when
-    ``converter`` on the model class runs."""
     events: list[str] = []
     scope = dao.session_scope
 

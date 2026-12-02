@@ -1,5 +1,3 @@
-"""Tests for CLI outbox commands (protean outbox ...)."""
-
 from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock, patch
 
@@ -25,7 +23,6 @@ runner = CliRunner()
 
 
 def _mock_domain(has_outbox: bool = True) -> MagicMock:
-    """A domain whose ``load_domain`` machinery is fully stubbed out."""
     domain = MagicMock()
     domain.has_outbox = has_outbox
     return domain
@@ -42,7 +39,6 @@ class TestOutboxReconcile:
 
         assert result.exit_code == 0, result.output
         assert "Reconciled 3 outbox row(s)" in result.output
-        # The command must initialize the domain and delegate to the reconciler.
         domain.init.assert_called_once()
         reconcile.assert_called_once_with(domain, provider_name="default", limit=1000)
 
@@ -100,7 +96,9 @@ class TestOutboxReconcile:
         ):
             result = runner.invoke(app, ["outbox", "reconcile", "--domain", "x.py"])
 
-        output = " ".join(result.output.split())  # undo terminal line wrapping
+        output = " ".join(
+            result.output.split()
+        )  # Join the lines Rich wrapped at the terminal width.
         assert 'default_subscription_type = "stream" under [server]' in output
         assert "enable_outbox = true" in output
 
@@ -137,10 +135,6 @@ class TestOutboxReconcile:
         assert result.exit_code != 0
         assert "Error loading Protean domain" in result.output
 
-
-# ---------------------------------------------------------------------------
-# halted, retry and discard, against a real domain
-# ---------------------------------------------------------------------------
 
 BASE_TIME = datetime(2026, 1, 1, tzinfo=UTC)
 CATEGORY = "test::counter"

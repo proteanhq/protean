@@ -12,5 +12,5 @@ from protean.infra.broker import Broker
 
 @pytest.fixture
 def broker(test_domain: Domain) -> Broker:
-    """The `Broker` service over the adapter under test."""
+    """Return the `Broker` service over the adapter under test."""
     return test_domain.brokers["default"]

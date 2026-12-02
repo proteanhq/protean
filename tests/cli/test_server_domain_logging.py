@@ -48,13 +48,16 @@ def _write_domain(
 ) -> str:
     """Write a domain module and its ``domain.toml`` into a new directory.
 
-    ``module_setup`` is code placed at the top of the module, run on import.
-    Returns a value usable as ``--domain``: the module's file path, or with
-    ``package=True`` the name of a package whose ``__init__.py`` holds the
-    domain. ``Domain.init()`` re-imports a single-file domain module while it
-    traverses the directory, which would run ``module_setup`` a second time;
-    a package is imported once. Each module gets
-    a unique name so ``sys.modules`` never hands back an earlier test's domain.
+    ``module_setup`` is code placed at the top of the module, and it runs on
+    import. With ``package=True`` the domain goes into a package's
+    ``__init__.py``, which Python imports once. ``Domain.init()`` re-imports a
+    single-file module during its directory traversal and runs ``module_setup``
+    again. The helper gives each module a unique name, so ``sys.modules`` cannot
+    return an earlier test's domain.
+
+    Returns:
+        The ``--domain`` value. It is the module's file path, or the package
+        name when ``package`` is true.
     """
     name = f"logdomain_{uuid.uuid4().hex[:8]}"
     directory = base / name
@@ -290,10 +293,11 @@ class TestMultiWorkerServer:
 
 
 def _spawned_worker_kwargs(*args: str) -> list[dict[str, object]]:
-    """Run ``protean`` with the spawn context mocked; return each worker's kwargs.
+    """Run ``protean`` with the spawn context mocked and return each worker's kwargs.
 
-    No process starts. The Supervisor's monitor loop and the Reloader's file
-    watch are patched out so the command returns once the workers are spawned.
+    No process starts. The helper patches out the Supervisor's monitor loop and
+    the Reloader's file watch. The command then returns once it spawns the
+    workers.
     """
     mock_ctx = MagicMock()
     mock_process = mock_ctx.Process.return_value
