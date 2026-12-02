@@ -90,6 +90,14 @@ Protean raises `IncorrectUsageError` for a column with no length, such as
 column. Protean raises only when that column is a primary key or
 is `unique=True`.
 
+SQL Server also refuses a `max` type as a key column of an index. A string field
+with no `max_length` maps to `VARCHAR(max)`. A `Text` field also maps to
+`VARCHAR(max)`, and a `Dict` or `List` field maps to `NVARCHAR(max)`. When a
+declared `Index` names such a field as a key column, Protean raises
+`IncorrectUsageError` with the index and the field. The model builder raises,
+and so does `protean schema render --indexes` for `mssql`. Protean accepts the
+same field as an `include=` column.
+
 ## Date and time columns
 
 | Field      | Column      |

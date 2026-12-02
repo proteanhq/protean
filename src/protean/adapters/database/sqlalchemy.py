@@ -962,13 +962,18 @@ def _mysql_table_kwargs(
     }
 
 
-def _owns_schema_through_a_custom_model(entity_cls: typing.Any) -> bool:
-    """Return whether a custom database model declares this entity's MySQL columns.
+def _owns_schema_through_a_custom_model(
+    entity_cls: typing.Any, database_type: str
+) -> bool:
+    """Return whether a custom database model declares this entity's columns.
+
+    ``database_type`` is the provider's database type, ``mysql`` or ``mssql``.
+    A model registered with no database type counts for every provider.
 
     The offline renderer has no engine and builds a temporary table. It cannot
     see the columns a custom model declares. A check on the entity's fields
     would reject an index over a column the model narrowed. It would also pass
-    an index over a column the model widened past the cap. The renderer skips these
+    an index over a column the model widened. The renderer skips these
     entities, and ``protean db setup`` checks them against the real columns.
 
     MariaDB has no database type of its own, so a model for either server is
@@ -979,7 +984,7 @@ def _owns_schema_through_a_custom_model(entity_cls: typing.Any) -> bool:
     registered = current_domain._database_models.get(
         _fully_qualified_name(entity_cls), {}
     )
-    return bool(registered.get(MysqlDatabase.database_type) or registered.get(None))
+    return bool(registered.get(database_type) or registered.get(None))
 
 
 # InnoDB sizes an index key part by the column's storage width, and applies the
@@ -1320,6 +1325,146 @@ def _reject_unindexable_mysql_key(
         )
 
 
+def _is_unbounded_mssql_type(column_type: typing.Any) -> bool:
+    """Return whether SQL Server stores ``column_type`` as a ``max`` type.
+
+    A ``String`` with no length is ``VARCHAR(max)``, and ``Text`` is one too
+    whatever length it declares. ``MSSQLJSON`` is ``NVARCHAR(max)``, and a
+    binary column is ``VARBINARY(max)``.
+    """
+    # ``MSSQLJSON`` and ``PickleType`` are ``TypeDecorator`` subclasses, so
+    # neither is an instance of the type it stores.
+    if isinstance(
+        column_type,
+        (MSSQLJSON, sa_types.Text, sa_types.LargeBinary, sa_types.PickleType),
+    ):
+        return True
+    return isinstance(column_type, sa_types.String) and not column_type.length
+
+
+def _mssql_field_column_type(field_obj: typing.Any) -> typing.Any:
+    """Return the column type ``_build_column`` gives ``field_obj`` on SQL Server.
+
+    The date and time adjustments ``_build_column`` makes afterwards are left
+    out, because they never change whether the type is bounded.
+
+    Needs an active domain context when the field is an identifier or an
+    association column, which take the domain's ``identity_type``.
+    """
+    resolved_type = _column_resolved_type(field_obj)
+    sa_type_cls, type_args = _dialect_column_type(
+        _field_mapping_for(field_obj), field_obj, resolved_type, "mssql"
+    )
+    sa_type_cls = sa_type_cls or sa_types.String
+    type_kwargs = _column_type_kwargs(field_obj, sa_type_cls, resolved_type, "mssql")
+    return sa_type_cls(*type_args, **type_kwargs)
+
+
+def _mssql_column_fields(entity_cls: typing.Any) -> dict[str, typing.Any]:
+    """Map each name an index may use to the field stored in that column.
+
+    An index may name a declared field or the persisted attribute behind it.
+    """
+    columns = attributes(entity_cls)
+    # A declared name whose field is not stored in a column, such as a value
+    # object's logical name, is left out. ``_make_sa_indexes`` raises for it.
+    return {
+        **columns,
+        **{
+            name: field_obj
+            for name, field_obj in fields(entity_cls).items()
+            if (field_obj.attribute_name or name) in columns
+        },
+    }
+
+
+def _unbounded_mssql_key_fields(
+    index: ProteanIndex,
+    entity_fields: Mapping[str, typing.Any],
+    column_for: Callable[[str], typing.Any] | None,
+) -> list[str]:
+    """Return the names in ``index.fields`` whose column is a SQL Server ``max`` type."""
+    unbounded: list[str] = []
+    for field_name in index.fields:
+        if column_for is not None:
+            column_type = getattr(column_for(field_name), "type", None)
+        else:
+            field_obj = entity_fields.get(field_name)
+            if field_obj is None:
+                continue
+            if isinstance(field_obj, _ShadowField):
+                field_obj = field_obj.field_obj
+            column_type = _mssql_field_column_type(field_obj)
+
+        if _is_unbounded_mssql_type(column_type):
+            unbounded.append(field_name)
+    return unbounded
+
+
+def _check_mssql_index_key_columns(
+    declared: typing.Any,
+    entity_cls: typing.Any,
+    column_for: Callable[[str], typing.Any] | None = None,
+) -> None:
+    """Reject a declared ``Index`` whose key columns include a SQL Server ``max`` type.
+
+    SQL Server refuses such an index at ``CREATE INDEX`` with an error that
+    names no field. The check reads ``Index.fields`` only, because SQL Server
+    accepts a ``max`` column in ``include=``.
+
+    With ``column_for``, the check reads the model's columns. The offline
+    renderer passes no ``column_for``, because its temporary table has no real
+    column types. The check then derives each column type from the declared
+    field.
+
+    Raises:
+        IncorrectUsageError: A key column of a declared index has no bounded
+            length on SQL Server.
+    """
+    entity_fields = _mssql_column_fields(entity_cls)
+    for index in declared:
+        if not isinstance(index, ProteanIndex):
+            continue
+
+        unbounded = _unbounded_mssql_key_fields(index, entity_fields, column_for)
+        if unbounded:
+            _reject_unbounded_mssql_key(index, entity_cls, unbounded, entity_fields)
+
+
+def _reject_unbounded_mssql_key(
+    index: ProteanIndex,
+    entity_cls: typing.Any,
+    unbounded: list[str],
+    entity_fields: Mapping[str, typing.Any],
+) -> None:
+    """Raise ``IncorrectUsageError`` naming the unbounded key columns of ``index``."""
+    name = index.name or f"over {', '.join(index.fields)}"
+    # An association column holds the referenced aggregate's identity, which
+    # the entity never declared, so a max_length remedy would not apply.
+    references = [
+        field_name
+        for field_name in unbounded
+        if type(entity_fields.get(field_name)) is _ReferenceField
+    ]
+    if references:
+        remedy = (
+            f"{', '.join(references)} "
+            f"{'hold' if len(references) > 1 else 'holds'} the referenced "
+            f"aggregate's string identity. Use a 'uuid' or 'integer' "
+            f"identity_type, or declare the column in a custom database model."
+        )
+    else:
+        remedy = "Give the field a max_length (e.g. Field(max_length=255))."
+
+    raise IncorrectUsageError(
+        f"Index {name!r} on '{entity_cls.__name__}' covers "
+        f"{', '.join(unbounded)}, which "
+        f"{'map' if len(unbounded) > 1 else 'maps'} to a SQL Server max "
+        f"type. SQL Server cannot use a max type as an index key column. "
+        f"{remedy} An unbounded field may go in include= instead."
+    )
+
+
 def _build_sa_indexes(
     model_cls: typing.Any, entity_cls: typing.Any, dialect_name: str
 ) -> tuple[list[SAIndex], list[RawIndex]]:
@@ -1342,6 +1487,8 @@ def _build_sa_indexes(
 
     if dialect_name in _MYSQL_DIALECTS:
         _check_mysql_index_key_widths(declared, entity_cls, declared_column_for)
+    elif dialect_name == "mssql":
+        _check_mssql_index_key_columns(declared, entity_cls, declared_column_for)
 
     return _make_sa_indexes(
         declared,
@@ -1356,9 +1503,9 @@ def _build_sa_indexes(
 def render_index_ddl(entity_cls: typing.Any, dialect_name: str) -> list[str]:
     """Render an entity's index declarations to ``CREATE INDEX`` DDL strings.
 
-    Needs no database connection. On the MySQL and MariaDB dialects it needs an
-    active domain context, because an identifier column is sized from the
-    domain's ``identity_type``. ``write_index_ddl`` pushes one.
+    Needs no database connection. On the MySQL, MariaDB and SQL Server
+    dialects it needs an active domain context, because an identifier column
+    is sized from the domain's ``identity_type``. ``write_index_ddl`` pushes one.
 
     Returns:
         One statement per declared index for ``dialect_name``, including the
@@ -1368,7 +1515,8 @@ def render_index_ddl(entity_cls: typing.Any, dialect_name: str) -> list[str]:
     Raises:
         IncorrectUsageError: ``dialect_name`` is not a member of
             :data:`~protean.core.index.RENDERED_INDEX_DIALECTS`, or, on MySQL
-            and MariaDB, an index key is wider than InnoDB allows.
+            and MariaDB, an index key is wider than InnoDB allows, or, on SQL
+            Server, an index key column is a ``max`` type.
     """
     # Falling back to another dialect's compiler would emit that dialect's DDL
     # under the requested name, so an unknown dialect is refused.
@@ -1378,13 +1526,17 @@ def render_index_ddl(entity_cls: typing.Any, dialect_name: str) -> list[str]:
     if not declared:
         return []
 
+    # Same guards as the live model builder. Rendering is offline, but the
+    # DDL it writes is meant to be applied, and the server rejects a bad key
+    # at apply time with an error that names no fields.
     if dialect_name in _MYSQL_DIALECTS and not _owns_schema_through_a_custom_model(
-        entity_cls
+        entity_cls, MysqlDatabase.database_type
     ):
-        # Same guard as the live model builder. Rendering is offline, but the
-        # DDL it writes is meant to be applied, and InnoDB rejects an oversized
-        # key at apply time with an error that names no fields.
         _check_mysql_index_key_widths(declared, entity_cls)
+    elif dialect_name == "mssql" and not _owns_schema_through_a_custom_model(
+        entity_cls, MssqlDatabase.database_type
+    ):
+        _check_mssql_index_key_columns(declared, entity_cls)
 
     attr_for = _attribute_map(entity_cls)
     table_name = entity_cls.meta_.schema_name or entity_cls.derive_schema_name()
