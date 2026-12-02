@@ -350,4 +350,42 @@ class TestProjectionStatus:
         env = assert_envelope(result.stdout)
         assert env["status"] == "error"
         assert "Error loading Protean domain" in env["data"]["error"]
+
+    def _write_raising_domain(self, tmp_path, name):
+        path = tmp_path / f"{name}.py"
+        path.write_text(
+            "from protean import Domain\n"
+            'domain = Domain(name="Boom")\n'
+            'raise RuntimeError("config missing")\n'
+        )
+        return str(path)
+
+    def test_json_import_error_is_envelope(self, tmp_path):
+        name = "boom_projection_json"
+        path = self._write_raising_domain(tmp_path, name)
+        try:
+            result = runner.invoke(
+                app, ["projection", "status", "--domain", path, "--json"]
+            )
+        finally:
+            sys.modules.pop(name, None)
+
+        assert result.exit_code == EXIT_USAGE
+        env = assert_envelope(result.stdout)
+        assert env["status"] == "error"
+        assert (
+            "Error loading Protean domain: RuntimeError: config missing"
+            in env["data"]["error"]
+        )
+
+    def test_import_error_without_json_exits_1(self, tmp_path):
+        name = "boom_projection_plain"
+        path = self._write_raising_domain(tmp_path, name)
+        try:
+            result = runner.invoke(app, ["projection", "status", "--domain", path])
+        finally:
+            sys.modules.pop(name, None)
+
+        assert result.exit_code == 1
+        assert "config missing" in result.output
         assert "[red]" not in result.stdout

@@ -117,6 +117,13 @@ def check(
     except NoDomainException as exc:
         msg = f"Error loading Protean domain: {exc.args[0]}"
         _fail_usage(format, msg)
+    except Exception as exc:  # noqa: BLE001 - CLI boundary: importing user code can raise anything
+        # Discovery converts only ImportError to NoDomainException. Any other
+        # error at import, such as a SyntaxError or a RuntimeError, also means
+        # the domain did not load.
+        _fail_usage(
+            format, f"Error loading Protean domain: {type(exc).__name__}: {exc}"
+        )
 
     assert derived_domain is not None
 
