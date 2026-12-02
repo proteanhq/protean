@@ -819,24 +819,27 @@ class TestGitignore:
 
 
 def _event_store_choices(tmp_path: Path, database: str) -> list[str]:
-    """Return the `event_store` choices copier offers for *database*.
+    """Return the event stores copier accepts as the `event_store` answer for *database*.
 
-    Copier's error for an answer outside the choices names every valid one.
+    Copier names the valid choices in its error only from 9.15.1, above the
+    `scaffold` floor, so the helper tries each event store as an answer.
     """
-    result = runner.invoke(
-        app,
-        [
-            *("new", "shop", "-o", str(tmp_path), "--defaults", "--skip-setup"),
-            *("--dry-run", "-d", f"database={database}", "-d", "event_store=none"),
-        ],
-    )
-    assert isinstance(result.exception, ValueError), result.output
-    match = re.fullmatch(
-        r"Invalid choice for 'event_store': 'none' is not in \[(.*)\]",
-        str(result.exception),
-    )
-    assert match, str(result.exception)
-    return re.findall(r"'([^']+)'", match.group(1))
+    accepted = []
+    for event_store in ("memory", "message-db", "sql"):
+        result = runner.invoke(
+            app,
+            [
+                *("new", "shop", "-o", str(tmp_path), "--defaults", "--skip-setup"),
+                *("--dry-run", "-d", f"database={database}"),
+                *("-d", f"event_store={event_store}"),
+            ],
+        )
+        if result.exit_code == 0:
+            accepted.append(event_store)
+        else:
+            assert isinstance(result.exception, ValueError), result.output
+            assert str(result.exception).startswith("Invalid choice")
+    return accepted
 
 
 SQL_EVENT_STORE_DATABASES = [
@@ -889,8 +892,10 @@ class TestSqlEventStoreChoice:
         )
 
         assert result.exit_code != 0
-        assert str(result.exception) == (
-            "Invalid choice for 'event_store': 'sql' is not in ['memory', 'message-db']"
+        assert isinstance(result.exception, ValueError)
+        assert str(result.exception).startswith("Invalid choice")
+        assert str(result.exception).endswith(
+            ": the SQL event store needs a SQLite or PostgreSQL database"
         )
         assert not (tmp_path / "shop").exists()
 
