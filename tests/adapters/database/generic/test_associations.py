@@ -4,7 +4,7 @@ import pytest
 
 from protean.core.aggregate import BaseAggregate
 from protean.core.entity import BaseEntity
-from protean.fields import DateTime, HasMany, Reference, String, Text
+from protean.fields import DateTime, HasMany, HasOne, Reference, String, Text
 
 
 class Comment(BaseEntity):
@@ -20,10 +20,23 @@ class Post(BaseAggregate):
     comments = HasMany(Comment)
 
 
+class Cover(BaseEntity):
+    image: String(max_length=255, required=True)
+
+    album = Reference("Album")
+
+
+class Album(BaseAggregate):
+    name: String(max_length=255, required=True)
+    cover = HasOne(Cover)
+
+
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Post)
     test_domain.register(Comment, part_of=Post)
+    test_domain.register(Album)
+    test_domain.register(Cover, part_of=Album)
     test_domain.init(traverse=False)
 
 
@@ -137,3 +150,44 @@ class TestHasManyRemoval:
         updated = test_domain.repository_for(Post).get(post.id)
         assert len(updated.comments) == 1
         assert updated.comments[0].content == "Keep me"
+
+
+@pytest.mark.basic_storage
+class TestUnsavedChildChanges:
+    """Replace or remove a child that was never stored, then save."""
+
+    def test_replacing_an_unsaved_has_one_child_stores_only_the_second(
+        self, test_domain
+    ):
+        album = Album(name="First", cover=Cover(image="i.png"))
+        album.cover = Cover(image="j.png")
+        test_domain.repository_for(Album).add(album)
+
+        retrieved = test_domain.repository_for(Album).get(album.id)
+        assert retrieved.cover.image == "j.png"
+
+    def test_replacing_a_stored_has_one_child_twice_stores_only_the_last(
+        self, test_domain
+    ):
+        album_repo = test_domain.repository_for(Album)
+        album = Album(name="First", cover=Cover(image="a.png"))
+        album_repo.add(album)
+
+        retrieved = album_repo.get(album.id)
+        first_id = retrieved.cover.id
+        retrieved.cover = Cover(image="b.png")
+        retrieved.cover = Cover(image="c.png")
+        album_repo.add(retrieved)
+
+        updated = album_repo.get(album.id)
+        assert updated.cover.image == "c.png"
+        assert updated.cover.id != first_id
+
+    def test_removing_an_unsaved_has_many_child_stores_no_comment(self, test_domain):
+        comment = Comment(content="Removed", added_on=datetime.now(UTC))
+        post = Post(title="Post", body="Body", comments=[comment])
+        post.remove_comments(comment)
+        test_domain.repository_for(Post).add(post)
+
+        retrieved = test_domain.repository_for(Post).get(post.id)
+        assert retrieved.comments == []

@@ -1,0 +1,132 @@
+"""Saving an aggregate after replacing or removing a child that was never stored.
+
+A child that was never stored has no record, so the save writes no delete for it.
+"""
+
+import pytest
+
+from .child_entities import Comment, Post, PostMeta
+
+
+@pytest.fixture(autouse=True)
+def register_elements(test_domain):
+    test_domain.register(Post)
+    test_domain.register(PostMeta, part_of=Post)
+    test_domain.register(Comment, part_of=Post)
+    test_domain.init(traverse=False)
+
+
+def _stored_metas(test_domain, post):
+    return (
+        test_domain.repository_for(PostMeta)
+        ._dao.query.filter(post_id=post.id)
+        .all()
+        .items
+    )
+
+
+def _stored_comments(test_domain, post):
+    return (
+        test_domain.repository_for(Comment)
+        ._dao.query.filter(post_id=post.id)
+        .all()
+        .items
+    )
+
+
+def _new_post(**kwargs):
+    return Post(title="Test", slug="test", content="Hello", **kwargs)
+
+
+class TestReplacingAHasOneChildBeforeTheFirstSave:
+    def test_the_save_stores_only_the_second_child(self, test_domain):
+        post = _new_post(post_meta=PostMeta(likes=1))
+        second = PostMeta(likes=2)
+        post.post_meta = second
+
+        test_domain.repository_for(Post).add(post)
+
+        stored = _stored_metas(test_domain, post)
+        assert [(meta.id, meta.likes) for meta in stored] == [(second.id, 2)]
+
+    def test_assigning_none_stores_no_child(self, test_domain):
+        post = _new_post(post_meta=PostMeta(likes=1))
+        post.post_meta = None
+
+        test_domain.repository_for(Post).add(post)
+
+        assert _stored_metas(test_domain, post) == []
+        assert test_domain.repository_for(Post).get(post.id).post_meta is None
+
+    def test_replacing_again_after_a_save_deletes_the_stored_child(self, test_domain):
+        post_repo = test_domain.repository_for(Post)
+        post = _new_post(post_meta=PostMeta(likes=1))
+        post_repo.add(post)
+
+        latest = PostMeta(likes=3)
+        post.post_meta = PostMeta(likes=2)
+        post.post_meta = latest
+        post_repo.add(post)
+
+        stored = _stored_metas(test_domain, post)
+        assert [(meta.id, meta.likes) for meta in stored] == [(latest.id, 3)]
+
+
+class TestReplacingAStoredHasOneChildTwice:
+    @pytest.fixture
+    def stored_post(self, test_domain):
+        post = _new_post(post_meta=PostMeta(likes=1))
+        return test_domain.repository_for(Post).add(post)
+
+    def test_the_save_deletes_the_stored_child_and_stores_the_last(
+        self, test_domain, stored_post
+    ):
+        post_repo = test_domain.repository_for(Post)
+        post = post_repo.get(stored_post.id)
+        first_id = post.post_meta.id
+
+        post.post_meta = PostMeta(likes=2)
+        latest = PostMeta(likes=3)
+        post.post_meta = latest
+        post_repo.add(post)
+
+        stored = _stored_metas(test_domain, post)
+        assert [(meta.id, meta.likes) for meta in stored] == [(latest.id, 3)]
+        assert first_id != latest.id
+
+    def test_assigning_the_stored_child_back_keeps_it_stored(
+        self, test_domain, stored_post
+    ):
+        post_repo = test_domain.repository_for(Post)
+        post = post_repo.get(stored_post.id)
+        first = post.post_meta
+
+        post.post_meta = PostMeta(likes=2)
+        post.post_meta = first
+        post_repo.add(post)
+
+        stored = _stored_metas(test_domain, post)
+        assert [(meta.id, meta.likes) for meta in stored] == [(first.id, 1)]
+
+
+class TestRemovingAHasManyChildBeforeTheFirstSave:
+    def test_the_save_stores_no_comment(self, test_domain):
+        comment = Comment(content="First")
+        post = _new_post(comments=[comment])
+        post.remove_comments(comment)
+
+        test_domain.repository_for(Post).add(post)
+
+        assert _stored_comments(test_domain, post) == []
+        assert test_domain.repository_for(Post).get(post.id).comments == []
+
+    def test_the_save_stores_the_comments_that_stay(self, test_domain):
+        removed = Comment(content="Removed")
+        kept = Comment(content="Kept")
+        post = _new_post(comments=[removed, kept])
+        post.remove_comments(removed)
+
+        test_domain.repository_for(Post).add(post)
+
+        stored = _stored_comments(test_domain, post)
+        assert [comment.id for comment in stored] == [kept.id]
