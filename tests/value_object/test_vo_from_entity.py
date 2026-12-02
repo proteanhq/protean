@@ -302,6 +302,8 @@ class TestUnresolvedAssociationTarget:
         message = str(exc.value)
         assert "Notebook.note" in message
         assert "'Note'" in message
+        assert "Pass the class itself to HasOne" in message
+        assert "project after domain.init()" in message
 
     def test_has_many_with_string_target_raises(self):
         class Article(BaseAggregate):
@@ -314,6 +316,8 @@ class TestUnresolvedAssociationTarget:
         message = str(exc.value)
         assert "Article.tags" in message
         assert "'Tag'" in message
+        assert "Pass the class itself to HasMany" in message
+        assert "project after domain.init()" in message
 
     def test_value_object_from_entity_field_with_string_target_raises(self):
         class Journal(BaseAggregate):
@@ -326,6 +330,37 @@ class TestUnresolvedAssociationTarget:
         message = str(exc.value)
         assert "Journal.entry" in message
         assert "'Entry'" in message
+        assert "Pass the class itself to HasOne" in message
+
+    def test_string_target_on_nested_entity_raises(self):
+        class Shelf(BaseEntity):
+            label: String()
+            books = HasMany("Book")
+
+        class Library(BaseAggregate):
+            name: String()
+            shelf = HasOne(Shelf)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            value_object_from_entity(Library)
+
+        message = str(exc.value)
+        assert "Shelf.books" in message
+        assert "'Book'" in message
+
+    def test_value_object_field_with_string_target_raises(self):
+        class Warehouse(BaseAggregate):
+            name: String()
+            address = ValueObject("Address")
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            value_object_from_entity(Warehouse)
+
+        message = str(exc.value)
+        assert "Warehouse.address" in message
+        assert "'Address'" in message
+        assert "Pass the class itself to ValueObject" in message
+        assert "project after domain.init()" in message
 
     def test_excluded_string_target_does_not_raise(self):
         class Diary(BaseAggregate):
