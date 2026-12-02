@@ -119,6 +119,27 @@ class TestHasOneSetEdgeCases:
         assert meta.blog is second
         assert meta.state_.is_changed is True
 
+    def test_has_one_set_stored_entity_on_a_copy_of_its_parent_stays_unchanged(
+        self, test_domain
+    ):
+        """A stored, unchanged child linked to another object of the same parent
+        stays unchanged."""
+        test_domain.register(Blog)
+        test_domain.register(BlogMeta, part_of=Blog)
+        test_domain.register(BlogPost, part_of=Blog)
+        test_domain.init(traverse=False)
+
+        meta = BlogMeta(description="About blog")
+        first = Blog(title="My Blog", meta=meta)
+        meta.state_.mark_saved()
+
+        copy = Blog(id=first.id, title="My Blog")
+        copy.meta = meta
+
+        assert meta.blog_id == first.id
+        assert meta.blog is copy
+        assert meta.state_.is_changed is False
+
     def test_has_one_set_updated_entity(self, test_domain):
         """Assigning same entity with changed state -> UPDATED."""
         test_domain.register(Blog)
