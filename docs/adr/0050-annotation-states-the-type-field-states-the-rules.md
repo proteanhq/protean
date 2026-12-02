@@ -595,9 +595,10 @@ Order.from_dict(stored, rebuild=True)     # rebuild mode
   breaking, and names the field and the data migration it needs. A looser field
   check is safe. The IR records each invariant and validator by a hash of its
   source code, and a hash shows only that the code changed. A validator object
-  built with arguments, such as `MyLimit(5)`, keeps its source when an argument
-  changes, so the IR also records those arguments. `ir diff` judges every change
-  to an invariant, a validator or a validator's arguments as breaking.
+  built with arguments, such as `MyLimit(5)`, keeps the same source when an
+  argument changes. The IR records those arguments beside the hash. `ir diff`
+  judges every change to an invariant, a validator or a validator's arguments as
+  breaking.
 
 A path that skips a check would let invalid data into the domain, even if
 only in memory.
