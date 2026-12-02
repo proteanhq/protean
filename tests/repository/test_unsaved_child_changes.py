@@ -1,6 +1,7 @@
-"""Saving an aggregate after replacing or removing a child that was never stored.
+"""Saving an aggregate after child changes that once made the save raise.
 
 A child that was never stored has no record, so the save writes no delete for it.
+A stored child that was replaced or removed is deleted once.
 """
 
 import pytest

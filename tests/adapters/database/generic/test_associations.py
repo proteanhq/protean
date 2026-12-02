@@ -154,7 +154,7 @@ class TestHasManyRemoval:
 
 @pytest.mark.basic_storage
 class TestUnsavedChildChanges:
-    """Replace or remove a child that was never stored, then save."""
+    """Change a child twice between saves, then save."""
 
     def test_replacing_an_unsaved_has_one_child_stores_only_the_second(
         self, test_domain
