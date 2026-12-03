@@ -99,7 +99,6 @@ def test_chain_of_names_resolves_in_any_order(test_domain):
     class Geo(BaseValueObject):
         lat = String()
 
-    # The outermost class registers first, so one rebuild pass cannot complete it.
     test_domain.register(Outer)
     test_domain.register(Address)
     test_domain.register(Geo)
