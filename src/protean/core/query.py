@@ -83,6 +83,7 @@ class BaseQuery(Element, BaseModel, OptionsMixin, Generic[TResult]):
 
     model_config = ConfigDict(
         extra="forbid",
+        validate_default=True,
         ignored_types=(
             FieldSpec,
             FieldBase,

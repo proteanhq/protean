@@ -24,7 +24,12 @@ from protean.exceptions import (
     ConfigurationError,
     NotSupportedError,
 )
-from protean.fields.resolved import ResolvedField
+from protean.exceptions import ValidationError as ProteanValidationError
+from protean.fields.resolved import (
+    ResolvedField,
+    pydantic_errors_and_codes,
+    validation_error_from_pydantic,
+)
 from protean.fields.spec import FieldSpec, resolve_fieldspecs
 from protean.utils import (
     DomainObjects,
@@ -157,6 +162,7 @@ class BaseProcessManager(Element, BaseModel, HandlerMixin, OptionsMixin):
 
     model_config = ConfigDict(
         validate_assignment=True,
+        validate_default=True,
         extra="forbid",
         ignored_types=(FieldSpec, str, int, float, bool, list, dict, tuple, set, type),
     )
@@ -257,7 +263,10 @@ class BaseProcessManager(Element, BaseModel, HandlerMixin, OptionsMixin):
             merged.update(kwargs)
             kwargs = merged
 
-        super().__init__(**kwargs)
+        try:
+            super().__init__(**kwargs)
+        except ValidationError as e:
+            raise validation_error_from_pydantic(e) from e
 
     def mark_as_complete(self) -> None:
         """End the process for this instance, so it handles no further events."""
@@ -411,25 +420,52 @@ class BaseProcessManager(Element, BaseModel, HandlerMixin, OptionsMixin):
             # read-only ``MappingProxyType``.
             pm_dict = vars(pm)
 
+            defaults: dict[str, Any] = {}
             for fname, finfo in cls.model_fields.items():
+                pm_dict[fname] = None
                 if finfo.default is not PydanticUndefined:
-                    pm_dict[fname] = finfo.default
+                    defaults[fname] = finfo.default
                 elif finfo.default_factory is not None:
                     # Pydantic types ``default_factory`` as a 0-arg or a 1-arg
                     # (validated data) callable. Protean uses only the 0-arg
                     # form, so the cast allows a call without arguments.
                     default_factory = cast(Callable[[], Any], finfo.default_factory)
-                    pm_dict[fname] = default_factory()
-                else:
-                    pm_dict[fname] = None
+                    defaults[fname] = default_factory()
 
             id_field_name = getattr(cls, _ID_FIELD_NAME, None)
             if id_field_name:
+                defaults.pop(id_field_name, None)
                 pm_dict[id_field_name] = correlation_value
 
+            cls._apply_defaults(pm, defaults)
             return pm
         else:
             return None
+
+    @staticmethod
+    def _apply_defaults(pm: "BaseProcessManager", defaults: dict[str, Any]) -> None:
+        """Validate each default in ``defaults`` and write the result to ``pm``.
+
+        Raises:
+            ValidationError: A default fails its field's validation. ``messages``
+                holds every failing field.
+        """
+        errors: dict[str, list[str]] = {}
+        codes: list[str] = []
+        for fname, value in defaults.items():
+            try:
+                setattr(pm, fname, value)
+            except ValidationError as e:
+                field_errors, field_codes = pydantic_errors_and_codes(e)
+                errors.update(field_errors)
+                codes.extend(field_codes)
+
+        # Assignment marks each field as set. A new instance has no fields set
+        # by the caller, as ``__init__`` with no arguments leaves it.
+        object.__setattr__(pm, "__pydantic_fields_set__", set())
+
+        if errors:
+            raise ProteanValidationError(errors, codes=codes)
 
     @classmethod
     def _from_transitions(

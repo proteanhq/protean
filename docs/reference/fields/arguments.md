@@ -75,6 +75,11 @@ The default value for the field if no value is provided.
 This can be a value or a callable object. If callable, the function will be
 called every time a new object is created.
 
+Protean validates the default, or the callable's result, the same as a value
+the caller passes. A default that the field rejects raises `ValidationError`
+when the object is created. A default that the field can convert is stored
+converted, so `Integer(default="3")` stores `3`.
+
 ```python hl_lines="16"
 --8<-- "guides/domain-definition/fields/options/003.py:full"
 ```

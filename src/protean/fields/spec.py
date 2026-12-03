@@ -232,7 +232,8 @@ class FieldSpec:
         ``choices`` become a ``Literal`` of their values. A field that is not
         required, has no default and is not an identifier becomes Optional. An
         auto-increment identifier is Optional too, because the DAO assigns its value
-        at persistence time.
+        at persistence time. A field whose default is ``None`` is Optional, so the
+        validated default passes.
         """
         resolved: Any = self.python_type
 
@@ -253,7 +254,7 @@ class FieldSpec:
             not self.required
             and self.default is _UNSET
             and (not self.identifier or is_increment_id)
-        ):
+        ) or self.default is None:
             resolved = resolved | None
 
         return resolved

@@ -104,8 +104,13 @@ OptionalStdlibDatetime = Annotated[datetime | None, AfterValidator(_stdlib_timez
 """A nullable ``datetime`` field type whose parsed values carry a stdlib ``timezone``."""
 
 
-def _stdlib_timezone_each(v: list[Any]) -> list[Any]:
-    """Apply :func:`_stdlib_timezone` to each datetime in a list, nested or not."""
+def _stdlib_timezone_each(v: list[Any] | None) -> list[Any] | None:
+    """Apply :func:`_stdlib_timezone` to each datetime in a list, nested or not.
+
+    ``None`` is returned unchanged.
+    """
+    if v is None:
+        return None
     return [
         _stdlib_timezone_each(item)
         if isinstance(item, list)
