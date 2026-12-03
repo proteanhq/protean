@@ -420,8 +420,8 @@ def projection_factory(element_cls: type[_T], domain: Any, **opts: Any) -> type[
 
     Raises:
         IncorrectUsageError: The projection is not abstract and has no
-            identifier, or it is stored in a cache and its identifier is
-            assigned by a database (``increment=True``).
+            identifier, or it is not abstract, is stored in a cache, and its
+            identifier is assigned by a database (``increment=True``).
         NotSupportedError: The projection names neither a database nor a cache.
     """
     if "limit" in opts and opts["limit"] is not None and opts["limit"] < 0:
@@ -457,13 +457,13 @@ def projection_factory(element_cls: type[_T], domain: Any, **opts: Any) -> type[
 
 def _check_cache_identifier(projection_cls: type[BaseProjection]) -> None:
     # A cache never assigns an identifier, so a database-assigned one stays
-    # `None` and every entry would land under the same key.
+    # `None` and every entry is written under the same key.
     id_f = id_field(projection_cls)
     if id_f is not None and getattr(id_f, "increment", False):
         raise IncorrectUsageError(
             f"Projection `{projection_cls.__name__}` is stored in a cache, so its "
             f"identifier `{id_f.field_name}` cannot be assigned by a database "
-            "(`increment=True`). Pass the identifier when you create the "
-            "projection, or use `Auto(identifier=True)` or a default that "
-            "generates one."
+            "(`increment=True`). Use `Auto(identifier=True)` so that it is "
+            "generated, or declare it as `Identifier(identifier=True)` and pass "
+            "the identifier when you create the projection."
         )

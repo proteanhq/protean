@@ -153,11 +153,11 @@ The `Cache` service that `domain.caches[name]` returns has these methods:
 | `get_connection()` | Return the underlying cache connection |
 | `key_for(projection_cls, identifier)` | The key of one entry, such as `order_summary:::ord-123`. See [Key Format](#key-format) |
 | `pattern_for(projection_cls)` | The glob over every entry of a projection, such as `order_summary:::*` |
-| `add(projection, ttl=None)` | Store a projection with optional TTL override |
+| `add(projection, ttl=None)` | Store a projection with optional TTL override. Raises `IncorrectUsageError` if the projection's id is `None` |
 | `get(key)` | Retrieve a projection by key |
 | `_get_all(key_pattern)` | Private. Up to 1000 matching projections, in key order, then it truncates and warns. A bounded utility for tests and small stores, not a production read path |
 | `count(key_pattern)` | Count entries matching a pattern |
-| `remove(projection)` | Remove a cached projection. Does nothing if no record exists for it |
+| `remove(projection)` | Remove a cached projection. Does nothing if no record exists for it. Raises `IncorrectUsageError` if the projection's id is `None` |
 | `remove_by_key(key)` | Remove an entry by key. Does nothing if the key is absent |
 | `remove_by_key_pattern(key_pattern)` | Remove entries matching a pattern. Does nothing if the pattern matches no keys |
 | `clear()` | Remove every key in the cache's backing store. On Redis that is every key in the configured database |
