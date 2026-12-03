@@ -1019,3 +1019,66 @@ class TestPriceBookReproduction:
             r"message Line \{\n  optional string sku = 1;\n\}",
             schemas[fqn(OrderPlaced)],
         )
+
+
+class TestStringReference:
+    """A value object named by a string and registered after the holder gets
+    the same IR as one passed as a class."""
+
+    @staticmethod
+    def _build(by_name):
+        domain = Domain(name="Tariff")
+        rate = type(
+            "Rate", (BaseValueObject,), {"__module__": "tariff", "amount": String()}
+        )
+        target = "Rate" if by_name else rate
+        domain.aggregate(
+            type(
+                "Order",
+                (),
+                {
+                    "__module__": "tariff",
+                    "rates": Dict(value_type=ValueObject(target)),
+                    "history": List(content_type=ValueObject(target)),
+                },
+            )
+        )
+        # Registered without ``part_of``: Rate joins Order's cluster only
+        # through the fields.
+        domain.value_object(rate)
+        domain.init(traverse=False)
+        return domain.to_ir()
+
+    @staticmethod
+    def _fields(ir):
+        return ir["clusters"]["tariff.Order"]["aggregate"]["fields"]
+
+    @pytest.mark.no_test_domain
+    def test_dict_entry_matches_the_class_form(self):
+        by_name = self._fields(self._build(by_name=True))["rates"]
+        by_class = self._fields(self._build(by_name=False))["rates"]
+
+        assert by_name == by_class
+        assert by_name == {
+            "kind": "dict",
+            "type": "Dict",
+            "content_type": "Rate",
+            "target": "tariff.Rate",
+            "default": "<callable>",
+        }
+
+    @pytest.mark.no_test_domain
+    def test_list_entry_matches_the_class_form(self):
+        by_name = self._fields(self._build(by_name=True))["history"]
+        by_class = self._fields(self._build(by_name=False))["history"]
+
+        assert by_name == by_class
+        assert by_name["content_type"] == "Rate"
+
+    @pytest.mark.no_test_domain
+    def test_value_object_joins_the_cluster_as_in_the_class_form(self):
+        by_name = self._build(by_name=True)["clusters"]["tariff.Order"]
+        by_class = self._build(by_name=False)["clusters"]["tariff.Order"]
+
+        assert list(by_name["value_objects"]) == ["tariff.Rate"]
+        assert by_name["value_objects"] == by_class["value_objects"]

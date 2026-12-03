@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from protean.core.aggregate import BaseAggregate
 from protean.core.command_handler import derive_command_stream_category
@@ -11,12 +11,60 @@ from protean.core.database_model import check_database_model_fields
 from protean.core.event_sourced_repository import check_event_sourced_part_of
 from protean.core.process_manager import BaseProcessManager
 from protean.exceptions import ConfigurationError, NotSupportedError
+from protean.fields.embedded import ValueObject
+from protean.fields.resolved import ResolvedField
 from protean.utils import PART_OF_KINDS, DomainObjects, _check_part_of_kind
+from protean.utils.reflection import _FIELDS
 
 if TYPE_CHECKING:
+    from protean.core.value_object import BaseValueObject
     from protean.domain import Domain
 
 logger = logging.getLogger(__name__)
+
+
+def _resolve_container_value_object(
+    domain: Domain, descriptor: ValueObject, owner_cls: Any
+) -> None:
+    """Resolve the string value object of a ``Dict`` or ``List`` field.
+
+    The owner's Pydantic model and its ``ResolvedField`` entries then carry the
+    class in place of the string, as if the class had been declared first.
+
+    Raises:
+        ConfigurationError: No value object is registered under the string.
+    """
+    # A subclass registered next to its parent records the same descriptor, and
+    # the parent's entry may have resolved it already.
+    if isinstance(descriptor.value_object_cls, str):
+        vo_cls = cast(
+            "type[BaseValueObject]",
+            domain.fetch_element_cls_from_registry(
+                descriptor.value_object_cls, (DomainObjects.VALUE_OBJECT,)
+            ),
+        )
+        descriptor._resolve_to_cls(domain, vo_cls, owner_cls)
+
+    # The annotation names the value object by the string, such as
+    # ``dict[str, 'Rate']``. Every resolved container value object of the
+    # owner goes in the namespace, so a later rebuild keeps the earlier ones.
+    resolved = {
+        field_name: spec.content_type.value_object_cls
+        for field_name, spec in getattr(owner_cls, "__protean_field_meta__", {}).items()
+        if isinstance(getattr(spec, "content_type", None), ValueObject)
+        and isinstance(spec.content_type.value_object_cls, type)
+    }
+    namespace = {vo_cls.__name__: vo_cls for vo_cls in resolved.values()}
+    # A string another field still holds leaves the model incomplete until
+    # that field resolves, so this rebuild does not raise.
+    owner_cls.model_rebuild(force=True, raise_errors=False, _types_namespace=namespace)
+
+    fields_dict = getattr(owner_cls, _FIELDS)
+    for field_name in resolved:
+        field_info = owner_cls.model_fields[field_name]
+        fields_dict[field_name] = ResolvedField(
+            field_name, field_info, field_info.annotation
+        )
 
 
 class ElementResolver:
@@ -70,6 +118,11 @@ class ElementResolver:
                                 (DomainObjects.VALUE_OBJECT,),
                             )
                             field_obj._resolve_to_cls(self._domain, to_cls, owner_cls)
+                        case "ContainerValueObject":
+                            field_obj, owner_cls, _ = params
+                            _resolve_container_value_object(
+                                self._domain, field_obj, owner_cls
+                            )
                         case "AggregateCls":
                             cls = params
                             to_cls = self._resolve_part_of(cls)

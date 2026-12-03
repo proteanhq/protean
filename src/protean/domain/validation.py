@@ -77,6 +77,12 @@ class DomainValidator:
                             f"`{owner_cls.__name__}.{field_obj.field_name}` "
                             f"references `{target_name}` via ValueObject"
                         )
+                    case "ContainerValueObject":
+                        _, owner_cls, field_name = params
+                        details.append(
+                            f"`{owner_cls.__name__}.{field_name}` "
+                            f"references `{target_name}` via ValueObject"
+                        )
                     case "AggregateCls":
                         cls = params
                         details.append(
