@@ -2660,13 +2660,16 @@ def _record_pending_field_resolutions(
                 ("ValueObject", (field_obj.content_type, new_cls))
             )
 
-    # A ``List`` whose ``content_type`` is a ``ValueObject`` appears only in
+    # A ``Dict`` or ``List`` whose values are a ``ValueObject`` appears only in
     # the ``FieldSpec`` metadata.
     field_meta = getattr(new_cls, "__protean_field_meta__", {})
-    for spec in field_meta.values():
+    for field_name, spec in field_meta.items():
         ct = getattr(spec, "content_type", None)
         if isinstance(ct, ValueObject) and isinstance(ct.value_object_cls, str):
-            pending[ct.value_object_cls].append(("ValueObject", (ct, new_cls)))
+            # The inner descriptor has no field name, so the entry carries it.
+            pending[ct.value_object_cls].append(
+                ("ContainerValueObject", (ct, new_cls, field_name))
+            )
 
 
 def _record_pending_meta_resolutions(

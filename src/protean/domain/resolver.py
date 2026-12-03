@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast, get_origin
+
+from pydantic.fields import FieldInfo
 
 from protean.core.aggregate import BaseAggregate
 from protean.core.command_handler import derive_command_stream_category
@@ -11,12 +13,60 @@ from protean.core.database_model import check_database_model_fields
 from protean.core.event_sourced_repository import check_event_sourced_part_of
 from protean.core.process_manager import BaseProcessManager
 from protean.exceptions import ConfigurationError, NotSupportedError
+from protean.fields.embedded import ValueObject
+from protean.fields.resolved import ResolvedField
 from protean.utils import PART_OF_KINDS, DomainObjects, _check_part_of_kind
+from protean.utils.reflection import _FIELDS
 
 if TYPE_CHECKING:
+    from protean.core.value_object import BaseValueObject
     from protean.domain import Domain
 
 logger = logging.getLogger(__name__)
+
+
+def _resolve_container_value_object(
+    domain: Domain, descriptor: ValueObject, owner_cls: Any, field_name: str
+) -> None:
+    """Resolve the string value object of the ``Dict`` or ``List`` field ``field_name``.
+
+    The owner's Pydantic model and its ``ResolvedField`` entry then carry the
+    class in place of the string, as if the class had been declared first.
+
+    Raises:
+        ConfigurationError: No value object is registered under the string.
+    """
+    # A subclass registered next to its parent records the same descriptor, and
+    # the parent's entry may have resolved it already.
+    if isinstance(descriptor.value_object_cls, str):
+        registered = cast(
+            "type[BaseValueObject]",
+            domain.fetch_element_cls_from_registry(
+                descriptor.value_object_cls, (DomainObjects.VALUE_OBJECT,)
+            ),
+        )
+        descriptor._resolve_to_cls(domain, registered, owner_cls)
+
+    # The field's type comes from the resolved descriptor. A lookup by name in
+    # a namespace misses a dotted name such as ``"money.Rate"``, and binds to
+    # the wrong class when two value objects share a ``__name__``.
+    spec = owner_cls.__protean_field_meta__[field_name]
+    vo_cls = descriptor.value_object_cls
+    if get_origin(spec.python_type) is dict:
+        spec.python_type = dict[str, vo_cls]  # type: ignore[valid-type]
+    else:
+        spec.python_type = list[vo_cls]  # type: ignore[valid-type]
+    annotation = spec.resolve_annotated()
+    owner_cls.__annotations__[field_name] = annotation
+    owner_cls.__pydantic_fields__[field_name] = FieldInfo.from_annotation(annotation)
+    # A string another field still holds leaves the model incomplete until
+    # that field resolves, so this rebuild does not raise.
+    owner_cls.model_rebuild(force=True, raise_errors=False)
+
+    field_info = owner_cls.model_fields[field_name]
+    getattr(owner_cls, _FIELDS)[field_name] = ResolvedField(
+        field_name, field_info, field_info.annotation
+    )
 
 
 class ElementResolver:
@@ -70,6 +120,11 @@ class ElementResolver:
                                 (DomainObjects.VALUE_OBJECT,),
                             )
                             field_obj._resolve_to_cls(self._domain, to_cls, owner_cls)
+                        case "ContainerValueObject":
+                            field_obj, owner_cls, field_name = params
+                            _resolve_container_value_object(
+                                self._domain, field_obj, owner_cls, field_name
+                            )
                         case "AggregateCls":
                             cls = params
                             to_cls = self._resolve_part_of(cls)
