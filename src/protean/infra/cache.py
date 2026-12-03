@@ -11,7 +11,11 @@ from typing import TYPE_CHECKING, Any, cast
 
 from typing_extensions import override
 
-from protean.exceptions import ConfigurationError, NotSupportedError
+from protean.exceptions import (
+    ConfigurationError,
+    IncorrectUsageError,
+    NotSupportedError,
+)
 from protean.infra.registry import caches as cache_registry
 from protean.port.cache import (
     CAPABILITY_PORTS,
@@ -222,6 +226,11 @@ class Cache:
         assert id_f is not None
         assert id_f.field_name is not None
         identifier = getattr(projection, id_f.field_name)
+        if identifier is None:
+            raise IncorrectUsageError(
+                f"Projection `{type(projection).__name__}` has no value for its "
+                f"identifier `{id_f.field_name}`, so it has no cache key."
+            )
         return self.key_for(type(projection), identifier)
 
     def _projection_cls(self, key: str) -> "type[BaseProjection]":
@@ -303,6 +312,8 @@ class Cache:
                 seconds. The message names the cache, and nothing is cached.
             NotSupportedError: The caller supplied `ttl` and the cache does not
                 support `CacheCapabilities.TTL`. Nothing is cached.
+            IncorrectUsageError: The projection's identifier is `None`.
+                Nothing is cached.
         """
         resolved_ttl = self._write_ttl(ttl)
         self._adapter.put(self._key_for(projection), projection.to_dict(), resolved_ttl)
@@ -361,7 +372,12 @@ class Cache:
         return self._pattern_port().count_matching(key_pattern)
 
     def remove(self, projection: "BaseProjection") -> None:
-        """Remove the projection's entry. Does nothing if there is none."""
+        """Remove the projection's entry. Does nothing if there is none.
+
+        Raises:
+            IncorrectUsageError: The projection's identifier is `None`.
+                Nothing is removed.
+        """
         self._adapter.delete(self._key_for(projection))
 
     def remove_by_key(self, key: str) -> None:
