@@ -64,3 +64,61 @@ def test_abstract_projection_with_two_identifier_fields_is_not_checked(
         name = String()
 
     assert Pair.meta_.abstract is True
+
+
+def test_decorated_subclass_adding_second_identifier_raises(test_domain):
+    @test_domain.projection
+    class Base:
+        customer_id = Identifier(identifier=True)
+
+    with pytest.raises(NotSupportedError) as exc:
+
+        @test_domain.projection
+        class Pair(Base):
+            product_id = Identifier(identifier=True)
+
+    message = exc.value.args[0]["_projection"][0]
+    assert "projection Pair: customer_id, product_id." in message
+
+
+def test_subclass_of_abstract_base_adding_second_identifier_raises(test_domain):
+    @test_domain.projection(abstract=True)
+    class Base:
+        customer_id = Identifier(identifier=True)
+
+    with pytest.raises(NotSupportedError) as exc:
+
+        @test_domain.projection
+        class Pair(Base):
+            product_id = Identifier(identifier=True)
+
+    message = exc.value.args[0]["_projection"][0]
+    assert "projection Pair: customer_id, product_id." in message
+
+
+def test_subclass_of_abstract_base_with_two_identifiers_raises(test_domain):
+    @test_domain.projection(abstract=True)
+    class Base:
+        customer_id = Identifier(identifier=True)
+        product_id = Identifier(identifier=True)
+
+    with pytest.raises(NotSupportedError) as exc:
+
+        @test_domain.projection
+        class Pair(Base):
+            quantity = Integer(default=0)
+
+    message = exc.value.args[0]["_projection"][0]
+    assert "projection Pair: customer_id, product_id." in message
+
+
+def test_subclass_of_abstract_base_with_one_identifier_registers(test_domain):
+    @test_domain.projection(abstract=True)
+    class Base:
+        customer_id = Identifier(identifier=True)
+
+    @test_domain.projection
+    class Pair(Base):
+        quantity = Integer(default=0)
+
+    assert id_field(Pair).field_name == "customer_id"
