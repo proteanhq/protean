@@ -119,6 +119,71 @@ class TestEntityHolder:
         line = Line(rates={"a": {"amount": "1"}})
         assert line.rates == {"a": Rate(amount="1")}
 
+    def test_list_content_type_is_the_class(self, test_domain):
+        class Line(BaseEntity):
+            history = List(content_type=ValueObject("Rate"))
+
+        class Rate(BaseValueObject):
+            amount = String()
+
+        class Cart(BaseAggregate):
+            lines = HasMany(Line)
+
+        test_domain.register(Cart)
+        test_domain.register(Line, part_of=Cart)
+        test_domain.register(Rate, part_of=Cart)
+        test_domain.init(traverse=False)
+
+        assert fields(Line)["history"].content_type is Rate
+        line = Line(history=[{"amount": "1"}])
+        assert line.history == [Rate(amount="1")]
+
+
+def _rate_in_module(module):
+    return type("Rate", (BaseValueObject,), {"__module__": module, "amount": String()})
+
+
+class TestFullyQualifiedName:
+    def test_dotted_name_resolves_to_the_class(self, test_domain):
+        class Order(BaseAggregate):
+            rates = Dict(value_type=ValueObject("money.Rate"))
+            history = List(content_type=ValueObject("money.Rate"))
+
+        Rate = _rate_in_module("money")
+        test_domain.register(Order)
+        test_domain.register(Rate)
+        test_domain.init(traverse=False)
+
+        assert fields(Order)["rates"].content_type is Rate
+        assert fields(Order)["history"].content_type is Rate
+        order = Order(rates={"a": {"amount": "1"}}, history=[{"amount": "2"}])
+        assert order.rates == {"a": Rate(amount="1")}
+        assert order.history == [Rate(amount="2")]
+
+
+class TestTwoValueObjectsWithOneName:
+    def test_each_field_keeps_its_own_class(self, test_domain):
+        rate_a = _rate_in_module("mod_a")
+        rate_b = type(
+            "Rate", (BaseValueObject,), {"__module__": "mod_b", "code": String()}
+        )
+
+        # ``b`` names its value object by a string and is declared before
+        # ``a``, which passes the other ``Rate`` as a class.
+        class Order(BaseAggregate):
+            b = Dict(value_type=ValueObject("mod_b.Rate"))
+            a = Dict(value_type=ValueObject(rate_a))
+
+        test_domain.register(Order)
+        test_domain.register(rate_b)
+        test_domain.init(traverse=False)
+
+        assert fields(Order)["b"].content_type is rate_b
+        assert fields(Order)["a"].content_type is rate_a
+        order = Order(b={"k": {"code": "x"}}, a={"k": {"amount": "1"}})
+        assert order.b == {"k": rate_b(code="x")}
+        assert order.a == {"k": rate_a(amount="1")}
+
 
 class TestOwnerWithTwoStrings:
     def test_each_field_gets_its_class(self, test_domain):
@@ -178,3 +243,24 @@ class TestUnknownName:
         message = str(exc.value)
         assert f"`Order.{field_name}` references `Missing` via ValueObject" in message
         assert "Order.None" not in message
+
+    def test_unknown_name_beside_a_resolved_one_names_only_the_unknown(
+        self, test_domain
+    ):
+        class Order(BaseAggregate):
+            rates = Dict(value_type=ValueObject("Rate"))
+            fees = List(content_type=ValueObject("Missing"))
+
+        class Rate(BaseValueObject):
+            amount = String()
+
+        test_domain.register(Order)
+        test_domain.register(Rate)
+
+        with pytest.raises(ConfigurationError) as exc:
+            test_domain.init(traverse=False)
+
+        message = str(exc.value)
+        assert "`Order.fees` references `Missing` via ValueObject" in message
+        assert "Order.rates" not in message
+        assert fields(Order)["rates"].content_type is Rate

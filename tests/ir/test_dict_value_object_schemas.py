@@ -26,6 +26,7 @@ from protean.domain import Domain
 from protean.fields import (
     Dict,
     Float,
+    HasMany,
     HasOne,
     Identifier,
     Integer,
@@ -1073,7 +1074,12 @@ class TestStringReference:
         by_class = self._fields(self._build(by_name=False))["history"]
 
         assert by_name == by_class
-        assert by_name["content_type"] == "Rate"
+        assert by_name == {
+            "kind": "list",
+            "type": "List",
+            "content_type": "Rate",
+            "default": "<callable>",
+        }
 
     @pytest.mark.no_test_domain
     def test_value_object_joins_the_cluster_as_in_the_class_form(self):
@@ -1082,3 +1088,62 @@ class TestStringReference:
 
         assert list(by_name["value_objects"]) == ["tariff.Rate"]
         assert by_name["value_objects"] == by_class["value_objects"]
+
+
+class TestStringReferenceOnOtherHolders:
+    """A value object holder and an entity holder get the same IR with a
+    string reference as with a class."""
+
+    @staticmethod
+    def _build(holder_base, by_name):
+        domain = Domain(name="Tariff")
+        rate = type(
+            "Rate", (BaseValueObject,), {"__module__": "tariff", "amount": String()}
+        )
+        target = "Rate" if by_name else rate
+        holder = type(
+            "Holder",
+            (holder_base,),
+            {
+                "__module__": "tariff",
+                "rates": Dict(value_type=ValueObject(target)),
+                "history": List(content_type=ValueObject(target)),
+            },
+        )
+        order = type(
+            "Order",
+            (BaseAggregate,),
+            {"__module__": "tariff", "holder": _holder_field(holder_base, holder)},
+        )
+        domain.register(order)
+        domain.register(holder, part_of=order)
+        domain.register(rate, part_of=order)
+        domain.init(traverse=False)
+        return domain.to_ir()["clusters"]["tariff.Order"]
+
+    @pytest.mark.no_test_domain
+    def test_value_object_holder_matches_the_class_form(self):
+        by_name = self._build(BaseValueObject, by_name=True)
+        by_class = self._build(BaseValueObject, by_name=False)
+
+        holder = by_name["value_objects"]["tariff.Holder"]["fields"]
+        assert holder["rates"]["content_type"] == "Rate"
+        assert holder["history"]["content_type"] == "Rate"
+        assert by_name["value_objects"] == by_class["value_objects"]
+
+    @pytest.mark.no_test_domain
+    def test_entity_holder_matches_the_class_form(self):
+        by_name = self._build(BaseEntity, by_name=True)
+        by_class = self._build(BaseEntity, by_name=False)
+
+        holder = by_name["entities"]["tariff.Holder"]["fields"]
+        assert holder["rates"]["content_type"] == "Rate"
+        assert holder["history"]["content_type"] == "Rate"
+        assert by_name["entities"] == by_class["entities"]
+        assert by_name["value_objects"] == by_class["value_objects"]
+
+
+def _holder_field(holder_base, holder):
+    if holder_base is BaseEntity:
+        return HasMany(holder)
+    return ValueObject(holder)

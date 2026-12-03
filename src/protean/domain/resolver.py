@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, cast, get_origin
+
+from pydantic.fields import FieldInfo
 
 from protean.core.aggregate import BaseAggregate
 from protean.core.command_handler import derive_command_stream_category
@@ -24,11 +26,11 @@ logger = logging.getLogger(__name__)
 
 
 def _resolve_container_value_object(
-    domain: Domain, descriptor: ValueObject, owner_cls: Any
+    domain: Domain, descriptor: ValueObject, owner_cls: Any, field_name: str
 ) -> None:
-    """Resolve the string value object of a ``Dict`` or ``List`` field.
+    """Resolve the string value object of the ``Dict`` or ``List`` field ``field_name``.
 
-    The owner's Pydantic model and its ``ResolvedField`` entries then carry the
+    The owner's Pydantic model and its ``ResolvedField`` entry then carry the
     class in place of the string, as if the class had been declared first.
 
     Raises:
@@ -37,34 +39,34 @@ def _resolve_container_value_object(
     # A subclass registered next to its parent records the same descriptor, and
     # the parent's entry may have resolved it already.
     if isinstance(descriptor.value_object_cls, str):
-        vo_cls = cast(
+        registered = cast(
             "type[BaseValueObject]",
             domain.fetch_element_cls_from_registry(
                 descriptor.value_object_cls, (DomainObjects.VALUE_OBJECT,)
             ),
         )
-        descriptor._resolve_to_cls(domain, vo_cls, owner_cls)
+        descriptor._resolve_to_cls(domain, registered, owner_cls)
 
-    # The annotation names the value object by the string, such as
-    # ``dict[str, 'Rate']``. Every resolved container value object of the
-    # owner goes in the namespace, so a later rebuild keeps the earlier ones.
-    resolved = {
-        field_name: spec.content_type.value_object_cls
-        for field_name, spec in getattr(owner_cls, "__protean_field_meta__", {}).items()
-        if isinstance(getattr(spec, "content_type", None), ValueObject)
-        and isinstance(spec.content_type.value_object_cls, type)
-    }
-    namespace = {vo_cls.__name__: vo_cls for vo_cls in resolved.values()}
+    # The field's type comes from the resolved descriptor. A lookup by name in
+    # a namespace misses a dotted name such as ``"money.Rate"``, and binds to
+    # the wrong class when two value objects share a ``__name__``.
+    spec = owner_cls.__protean_field_meta__[field_name]
+    vo_cls = descriptor.value_object_cls
+    if get_origin(spec.python_type) is dict:
+        spec.python_type = dict[str, vo_cls]  # type: ignore[valid-type]
+    else:
+        spec.python_type = list[vo_cls]  # type: ignore[valid-type]
+    annotation = spec.resolve_annotated()
+    owner_cls.__annotations__[field_name] = annotation
+    owner_cls.__pydantic_fields__[field_name] = FieldInfo.from_annotation(annotation)
     # A string another field still holds leaves the model incomplete until
     # that field resolves, so this rebuild does not raise.
-    owner_cls.model_rebuild(force=True, raise_errors=False, _types_namespace=namespace)
+    owner_cls.model_rebuild(force=True, raise_errors=False)
 
-    fields_dict = getattr(owner_cls, _FIELDS)
-    for field_name in resolved:
-        field_info = owner_cls.model_fields[field_name]
-        fields_dict[field_name] = ResolvedField(
-            field_name, field_info, field_info.annotation
-        )
+    field_info = owner_cls.model_fields[field_name]
+    getattr(owner_cls, _FIELDS)[field_name] = ResolvedField(
+        field_name, field_info, field_info.annotation
+    )
 
 
 class ElementResolver:
@@ -119,9 +121,9 @@ class ElementResolver:
                             )
                             field_obj._resolve_to_cls(self._domain, to_cls, owner_cls)
                         case "ContainerValueObject":
-                            field_obj, owner_cls, _ = params
+                            field_obj, owner_cls, field_name = params
                             _resolve_container_value_object(
-                                self._domain, field_obj, owner_cls
+                                self._domain, field_obj, owner_cls, field_name
                             )
                         case "AggregateCls":
                             cls = params
