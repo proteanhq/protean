@@ -419,3 +419,20 @@ def test_unregistered_value_object_embedded_in_an_aggregate_resolves(test_domain
 
     customer = Customer(addr=Address(city="x", geo=Geo(lat="1")))
     assert isinstance(customer.addr.geo, Geo)
+
+
+@pytest.mark.parametrize("alias", ["list", "union"])
+def test_descriptor_naming_an_alias_over_value_objects_fails_init(test_domain, alias):
+    geo_cls = _geo_class()
+    other_geo_cls = _other_geo_class()
+    GeoAlias = list[geo_cls] if alias == "list" else geo_cls | other_geo_cls  # noqa: F841
+
+    class Address(BaseValueObject):
+        geo = ValueObject("GeoAlias", required=True)
+
+    test_domain.register(Address)
+
+    with pytest.raises(ConfigurationError) as exc:
+        test_domain.init(traverse=False)
+
+    assert "`Address.geo` references `GeoAlias` via ValueObject" in str(exc.value)

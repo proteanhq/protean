@@ -7,7 +7,16 @@ import builtins
 import logging
 import sys
 from collections.abc import Container, Mapping
-from typing import TYPE_CHECKING, Any, ForwardRef, cast, get_args, get_origin
+from types import UnionType
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    ForwardRef,
+    Union,
+    cast,
+    get_args,
+    get_origin,
+)
 
 from pydantic.errors import PydanticUndefinedAnnotation
 from pydantic.fields import FieldInfo
@@ -449,12 +458,12 @@ def _classes_in(annotation: Any) -> list[type]:
 
 def _names_value_object(annotation: Any) -> bool:
     """Return whether ``annotation`` is a value object class, optionally with ``None``."""
-    args = [
-        arg for arg in get_args(annotation) or (annotation,) if arg is not type(None)
-    ]
-    return bool(args) and all(
-        isinstance(arg, type) and issubclass(arg, BaseValueObject) for arg in args
-    )
+    if get_origin(annotation) in (Union, UnionType):
+        args = [arg for arg in get_args(annotation) if arg is not type(None)]
+        if len(args) != 1:
+            return False
+        annotation = args[0]
+    return isinstance(annotation, type) and issubclass(annotation, BaseValueObject)
 
 
 def _unknown_names(annotation: Any, known: Container[str]) -> list[str]:
