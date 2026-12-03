@@ -320,6 +320,25 @@ def _check_part_of_kind(element_cls: type[OptionsMixin]) -> None:
     )
 
 
+def _reject_invariants(cls: type, hint: str = "") -> None:
+    """Raise ``IncorrectUsageError`` when *cls* or a base class has an ``@invariant`` method.
+
+    *hint* is appended to the message when given.
+    """
+    # ``vars()`` reads plain class dicts, so the scan never evaluates a
+    # Pydantic class attribute the way ``getattr`` would.
+    for klass in cls.__mro__:
+        for name, attr in vars(klass).items():
+            if callable(attr) and hasattr(attr, "_invariant"):
+                kind = _kind_label(DomainObjects(getattr(cls, "element_type")))
+                message = (
+                    f"{kind} `{cls.__name__}` declares invariant `{name}`, but "
+                    "invariants run only on aggregates, entities, value objects "
+                    "and domain services."
+                )
+                raise IncorrectUsageError(f"{message} {hint}" if hint else message)
+
+
 def _rebuild_function_with_new_class_cell(
     func: Callable[..., Any] | None,
     new_cls: type,

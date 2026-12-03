@@ -6,7 +6,10 @@ from datetime import UTC, datetime
 import pytest
 
 from protean.adapters.database.sqlalchemy import render_index_ddl
+from protean.core.entity import invariant
 from protean.domain import Domain
+from protean.exceptions import IncorrectUsageError
+from protean.fields import Identifier, Integer, String
 from protean.port.event_store import EventStorePort
 from protean.utils.eventing import DomainMeta, MessageHeaders, Metadata
 from protean.utils.outbox import _CLAIM_ORDER, OUTBOX_INDEXES, Outbox, OutboxStatus
@@ -249,3 +252,34 @@ class TestPublishedSchemaIds:
         shipped = json.loads((PAGE.parents[3] / schema).read_text())["$id"]
 
         assert f"\n- `{shipped}`\n" in _section(SCHEMA_IDS)
+
+
+class TestInvariantsRejected:
+    def test_the_page_prints_the_message_the_command_raises(self):
+        domain = Domain(name="MigrationDocs")
+
+        @domain.aggregate
+        class Order:
+            name: String()
+
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            @domain.command(part_of=Order)
+            class PlaceOrder:
+                order_id: Identifier(identifier=True)
+                quantity: Integer()
+
+                @invariant.post
+                def quantity_is_positive(self):
+                    pass
+
+        comment = re.search(
+            r"^# (IncorrectUsageError: Command `PlaceOrder`.*?)\n```",
+            PAGE.read_text(),
+            flags=re.MULTILINE | re.DOTALL,
+        )
+        assert comment is not None
+        printed = " ".join(
+            line.removeprefix("# ") for line in comment.group(1).splitlines()
+        )
+        assert printed == f"IncorrectUsageError: {exc.value}"

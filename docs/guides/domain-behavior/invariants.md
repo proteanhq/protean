@@ -15,6 +15,12 @@ explicit and visible in the model, with the `@invariant`
 decorator. You can define invariants on Aggregates, Entities, Value Objects,
 and [Domain Services](domain-services.md).
 
+!!! warning "Commands, events, queries and projections take no invariants"
+    A command, event, query or projection with an `@invariant` method raises
+    `IncorrectUsageError` when Python creates the class. The check covers
+    methods inherited from a base class too. Put a rule on a command's or
+    event's data in field constraints and `validators=[...]`.
+
 For background on why invariants are fundamental to DDD and how they keep
 your domain always valid, see
 [Invariants concept](../../concepts/foundations/invariants.md).

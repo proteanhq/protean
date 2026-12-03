@@ -3,7 +3,6 @@
 import contextlib
 import inspect
 import json
-from collections import defaultdict
 from typing import TYPE_CHECKING, Any, ClassVar, Generic, cast
 
 from pydantic import BaseModel, ConfigDict
@@ -24,6 +23,7 @@ from protean.utils import (
     _check_part_of_kind,
     _derive_element_class,
     _ensure_template_dict,
+    _reject_invariants,
 )
 from protean.utils.container import Element, OptionsMixin
 from protean.utils.eventing import _annotate_value_object_fields
@@ -119,7 +119,7 @@ class BaseQuery(Element, BaseModel, OptionsMixin, Generic[TResult]):
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
 
-        setattr(cls, "_invariants", defaultdict(dict))
+        _reject_invariants(cls)
         # ``__pydantic_init_subclass__`` fills this in once Pydantic has built
         # ``model_fields``.
         setattr(cls, _FIELDS, {})

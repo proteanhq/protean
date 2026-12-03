@@ -208,6 +208,10 @@ Commands should validate data structure and presence, not business rules.
 "Is `customer_id` provided?" is a command concern. "Does this customer exist?"
 is a handler concern.
 
+A command or event with an `@invariant` method raises `IncorrectUsageError`
+when Python creates the class. Field constraints and `validators=[...]` carry
+the rules on a command's or event's data.
+
 ---
 
 ## The Layers in Action

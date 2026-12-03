@@ -5,7 +5,6 @@ import hashlib
 import inspect
 import json
 import logging
-from collections import defaultdict
 from collections.abc import Callable, Container, Mapping
 from datetime import UTC, datetime
 from enum import Enum
@@ -29,7 +28,7 @@ from protean.fields.base import FieldBase
 from protean.fields.embedded import ValueObject as ValueObjectField
 from protean.fields.resolved import ResolvedField
 from protean.fields.spec import FieldSpec, resolve_fieldspecs
-from protean.utils import OptionalStdlibDatetime
+from protean.utils import OptionalStdlibDatetime, _reject_invariants
 from protean.utils.container import Element, OptionsMixin
 from protean.utils.globals import _domain_now, current_domain
 from protean.utils.reflection import _FIELDS, _ID_FIELD_NAME, fields
@@ -444,7 +443,11 @@ class BaseMessageType(Element, BaseModel, OptionsMixin):
         elif not hasattr(cls, "__version__"):
             cls.__version__ = 1
 
-        setattr(cls, "_invariants", defaultdict(dict))
+        _reject_invariants(
+            cls,
+            hint="Express rules on a command's or event's data with field "
+            "constraints and `validators=[...]`.",
+        )
         # ``__pydantic_init_subclass__`` fills this in once Pydantic builds the fields.
         setattr(cls, _FIELDS, {})
 
