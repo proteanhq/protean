@@ -221,10 +221,13 @@ registry maps it.
       class that a consumer domain in the same code base maps.
     - A mapped class with a `part_of`, such as a foreign type string mapped onto
       one of the domain's own events, registers as usual.
-    - A domain that maps a class another live domain holds uses that domain's
-      type string. A different string raises at the mapping or at the holder's
-      `init()`, whichever runs second, and the error names both domains. With
-      two strings on one class, one domain's handlers would never run.
+    - Every live domain that maps or holds one class uses one type string for
+      it. A domain that maps a class another live domain holds uses that
+      domain's type string, and two domains that map a class no domain holds
+      use the same string. A different string raises at the second mapping or
+      at the holder's `init()`, whichever runs second, and the error names both
+      domains. The mapping sets the type string on the class itself, so with
+      two strings one domain's handlers would never run.
     - An event with no `part_of` and no mapping raises at `init()`, and the
       message names `part_of` and `register_external_event()`.
 
