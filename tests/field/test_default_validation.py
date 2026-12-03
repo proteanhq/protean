@@ -17,7 +17,7 @@ from protean.core.process_manager import BaseProcessManager
 from protean.core.projection import BaseProjection
 from protean.core.query import BaseQuery
 from protean.exceptions import ValidationError
-from protean.fields import Auto, Identifier, Integer, String
+from protean.fields import Auto, DateTime, Identifier, Integer, List, String
 from protean.utils.mixins import handle
 
 KINDS = [
@@ -192,6 +192,25 @@ def test_a_field_with_a_default_of_none_accepts_a_later_none(test_domain, kind):
     subject.qty = None
 
     assert subject.qty is None
+
+
+DATETIME_LISTS = [
+    pytest.param(List(content_type=DateTime(), default=None), id="flat"),
+    pytest.param(
+        List(content_type=List(content_type=DateTime()), default=None), id="nested"
+    ),
+]
+
+
+@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("field", DATETIME_LISTS)
+def test_a_datetime_list_with_a_default_of_none_starts_as_none(
+    test_domain, kind, field
+):
+    cls = _build(test_domain, kind, {"stamps": field})
+
+    assert _construct(cls).stamps is None
+    assert _construct(cls, stamps=None).stamps is None
 
 
 def test_an_identifier_with_a_default_of_none_starts_as_none(test_domain):
