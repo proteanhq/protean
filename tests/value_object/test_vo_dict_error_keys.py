@@ -63,6 +63,28 @@ class FindUser(BaseQuery):
     email = ValueObject(Email)
 
 
+class Contact(BaseValueObject):
+    address: String()
+    email = ValueObject(Email, required=True)
+
+
+class ChangeEmail(BaseCommand):
+    address: String()
+    email = ValueObject(Email, required=True)
+    home = ValueObject(Address)
+
+
+class EmailChanged(BaseEvent):
+    address: String()
+    email = ValueObject(Email, required=True)
+    home = ValueObject(Address)
+
+
+class FindByEmail(BaseQuery):
+    address: String()
+    email = ValueObject(Email, required=True)
+
+
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Email)
@@ -74,15 +96,23 @@ def register_elements(test_domain):
     test_domain.register(Registered, part_of=User)
     test_domain.register(UserCard)
     test_domain.register(FindUser, part_of=UserCard)
+    test_domain.register(Contact)
+    test_domain.register(ChangeEmail, part_of=User)
+    test_domain.register(EmailChanged, part_of=User)
+    test_domain.register(FindByEmail, part_of=UserCard)
     test_domain.init(traverse=False)
 
 
 def _assign_on_aggregate(value):
-    User().email = value
+    user = User()
+    user.email = value
+    return user
 
 
 def _assign_on_entity(value):
-    Profile().email = value
+    profile = Profile()
+    profile.email = value
+    return profile
 
 
 @pytest.mark.parametrize(
@@ -121,13 +151,14 @@ class TestDictErrorKeys:
         assert exc.value.messages == {"email.address": ["is malformed"]}
         assert "EMAIL_MALFORMED" in exc.value.codes
 
-    def test_valid_dict_raises_no_error(self, build):
-        build({"address": "a@b.c"})
+    def test_invariant_error_keeps_its_location(self, build):
+        with pytest.raises(ValidationError) as exc:
+            build({"address": "no-at-sign"})
 
+        assert exc.value.location == "Email"
 
-def test_valid_dict_builds_the_value_object():
-    assert User(email={"address": "a@b.c"}).email == Email(address="a@b.c")
-    assert Register(email={"address": "a@b.c"}).email == Email(address="a@b.c")
+    def test_valid_dict_builds_the_value_object(self, build):
+        assert build({"address": "a@b.c"}).email == Email(address="a@b.c")
 
 
 def test_value_object_instance_still_sets():
@@ -137,11 +168,56 @@ def test_value_object_instance_still_sets():
     assert user.email == Email(address="a@b.c")
 
 
-def test_value_nested_two_levels_has_both_prefixes():
+@pytest.mark.parametrize(
+    "element_cls",
+    [Contact, ChangeEmail, EmailChanged, FindByEmail],
+    ids=["value-object", "command", "event", "query"],
+)
+def test_required_field_is_keyed_under_the_outer_field(element_cls):
     with pytest.raises(ValidationError) as exc:
-        User(home={"city": "Pune", "street": {}})
+        element_cls(email={"adress": "a@b.c"})
 
-    assert exc.value.messages == {"home.street.line": ["is required"]}
+    assert exc.value.messages == {
+        "email.address": ["is required"],
+        "email.adress": ["Extra inputs are not permitted"],
+    }
+
+
+@pytest.mark.parametrize(
+    "element_cls",
+    [User, ChangeEmail, EmailChanged],
+    ids=["aggregate", "command", "event"],
+)
+def test_value_nested_two_levels_has_both_prefixes(element_cls):
+    with pytest.raises(ValidationError) as exc:
+        element_cls(
+            email={"address": "a@b.c"}, home={"city": "Pune", "street": {"x": "y"}}
+        )
+
+    assert exc.value.messages == {
+        "home.street.line": ["is required"],
+        "home.street.x": ["Extra inputs are not permitted"],
+    }
+
+
+def test_value_object_inside_a_value_object_built_by_the_caller():
+    with pytest.raises(ValidationError) as exc:
+        Address(city="Pune", street={"x": "y"})
+
+    assert exc.value.messages == {
+        "street.line": ["is required"],
+        "street.x": ["Extra inputs are not permitted"],
+    }
+
+
+def test_unbound_descriptor_keeps_the_inner_keys():
+    with pytest.raises(ValidationError) as exc:
+        ValueObject(Email)._load({"adress": "a@b.c"})
+
+    assert exc.value.messages == {
+        "address": ["is required"],
+        "adress": ["Extra inputs are not permitted"],
+    }
 
 
 def test_value_object_built_by_the_caller_keeps_its_own_key():

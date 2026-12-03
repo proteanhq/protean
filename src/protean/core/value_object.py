@@ -584,7 +584,9 @@ def _project_association(
     )
 
     if isinstance(value, HasOne):
-        annotations[key] = child_vo_cls | None
+        annotations[key] = Annotated[
+            child_vo_cls | None, _value_object_from_dict(child_vo_cls)
+        ]
         namespace[key] = None
         return vo_descriptor
 
@@ -612,11 +614,12 @@ def _project_value_object_field(
     Raises ``IncorrectUsageError`` when the field's value object class is
     still a name string that the domain has not resolved to a class.
     """
-    vo_cls = _resolved_target(entity_cls, key, value, value.value_object_cls)
+    vo_cls = cast(Any, _resolved_target(entity_cls, key, value, value.value_object_cls))
+    build = _value_object_from_dict(vo_cls)
     if getattr(value, "required", False):
-        annotations[key] = vo_cls
+        annotations[key] = Annotated[vo_cls, build]
     else:
-        annotations[key] = cast(Any, vo_cls) | None
+        annotations[key] = Annotated[vo_cls | None, build]
         namespace[key] = None
 
 

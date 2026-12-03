@@ -204,6 +204,7 @@ class ValueObject(Field):
                 raise ValidationError(
                     flatten_field_messages(self.field_name, err.messages),
                     codes=err.codes,
+                    location=err.location,
                 ) from err
 
         if not isinstance(value, self._value_object_cls):
@@ -309,6 +310,8 @@ def _value_object_from_dict(value_object_cls: type) -> BeforeValidator:
         try:
             return value_object_cls(**value)
         except ValidationError as err:
-            raise _FieldValidatorError(err.messages, err.codes) from err
+            raise _FieldValidatorError(
+                err.messages, err.codes, location=err.location
+            ) from err
 
     return BeforeValidator(build)

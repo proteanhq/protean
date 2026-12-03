@@ -231,9 +231,20 @@ def pydantic_errors_and_codes(
 
 
 def validation_error_from_pydantic(exc: PydanticValidationError) -> ValidationError:
-    """Return a Protean ``ValidationError`` with the messages and codes of ``exc``."""
+    """Return a Protean ``ValidationError`` with the messages and codes of ``exc``.
+
+    When every error in ``exc`` comes from a field validator and carries the
+    same ``location``, the returned error carries it too. Otherwise its
+    ``location`` is ``None``.
+    """
     errors, codes = pydantic_errors_and_codes(exc)
-    return ValidationError(errors, codes=codes)
+    locations = {
+        cause.location if isinstance(cause, _FieldValidatorError) else None
+        for error in exc.errors()
+        for cause in [error.get("ctx", {}).get("error")]
+    }
+    location = locations.pop() if len(locations) == 1 else None
+    return ValidationError(errors, codes=codes, location=location)
 
 
 def custom_field_declaration(field_info: Any) -> tuple[Any, Any]:

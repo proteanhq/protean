@@ -9,7 +9,7 @@ from collections.abc import Mapping
 from enum import Enum
 from functools import partial
 from types import TracebackType
-from typing import TYPE_CHECKING, Any, ClassVar, TypeVar, cast
+from typing import TYPE_CHECKING, Annotated, Any, ClassVar, TypeVar, cast
 
 from pydantic import Field as PydanticField
 from pydantic import PrivateAttr
@@ -40,6 +40,7 @@ from protean.exceptions import (
 )
 from protean.fields import HasMany, HasOne, Reference, ValueObject
 from protean.fields.basic import ValueObjectList
+from protean.fields.embedded import _value_object_from_dict
 from protean.fields.resolved import ResolvedField
 from protean.fields.tempdata import AssociationCache
 from protean.utils import (
@@ -708,7 +709,8 @@ def _pydantic_element_to_fact_event(element_cls: type[Any]) -> Any:
             # because it holds a string reference during registration. Fact
             # events are built after resolution, so it holds the class.
             assert not isinstance(value.value_object_cls, str)
-            annotations[key] = value.value_object_cls | None
+            vo_cls = value.value_object_cls
+            annotations[key] = Annotated[vo_cls | None, _value_object_from_dict(vo_cls)]
             namespace[key] = None
             association_descriptors[key] = value
 
@@ -762,7 +764,7 @@ def _fact_event_association(
     assert not isinstance(vo_cls, str)
 
     if isinstance(value, HasOne):
-        annotations[key] = vo_cls | None
+        annotations[key] = Annotated[vo_cls | None, _value_object_from_dict(vo_cls)]
         namespace[key] = None
         return vo_descriptor
 

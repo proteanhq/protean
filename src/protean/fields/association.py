@@ -410,6 +410,7 @@ class HasOne(Association):
                 raise ValidationError(
                     flatten_field_messages(self.field_name, err.messages),
                     codes=err.codes,
+                    location=err.location,
                 ) from err
 
         super().__set__(instance, value)
