@@ -638,9 +638,13 @@ def resolve_fieldspecs(cls: type) -> None:
 
     cls.__annotations__ = resolved_annots
 
-    if field_meta:
-        existing: dict[str, FieldSpec] = getattr(cls, "__protean_field_meta__", {})
-        setattr(cls, "__protean_field_meta__", {**existing, **field_meta})
+    existing: dict[str, FieldSpec] = getattr(cls, "__protean_field_meta__", {})
+    # A plain annotation overrides an inherited field, so the parent's spec
+    # no longer describes it.
+    overridden = {name for name in own_annots if name not in field_meta}
+    if field_meta or overridden & existing.keys():
+        inherited = {k: v for k, v in existing.items() if k not in overridden}
+        setattr(cls, "__protean_field_meta__", {**inherited, **field_meta})
 
 
 def _is_datetime_list(tp: Any) -> bool:

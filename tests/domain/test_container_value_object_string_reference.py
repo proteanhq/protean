@@ -8,7 +8,7 @@ import pytest
 from protean.core.aggregate import BaseAggregate
 from protean.core.entity import BaseEntity
 from protean.core.value_object import BaseValueObject
-from protean.exceptions import ConfigurationError
+from protean.exceptions import ConfigurationError, ValidationError
 from protean.fields import Dict, HasMany, List, String, ValueObject
 from protean.utils.reflection import fields
 
@@ -229,6 +229,28 @@ class TestSubclassedHolder:
         assert fields(SubHolder)["by_key"].content_type is Rate
         holder = SubHolder(by_key={"a": {"amount": "1"}}, label="x")
         assert holder.by_key == {"a": Rate(amount="1")}
+
+    def test_subclass_override_keeps_its_own_type(self, test_domain):
+        class Holder(BaseValueObject):
+            by_key = Dict(value_type=ValueObject("Rate"))
+
+        class SubHolder(Holder):
+            by_key: str = "fixed"
+
+        class Rate(BaseValueObject):
+            amount = String()
+
+        test_domain.register(Holder)
+        test_domain.register(SubHolder)
+        test_domain.register(Rate)
+        test_domain.init(traverse=False)
+
+        assert fields(Holder)["by_key"].content_type is Rate
+        assert SubHolder.model_fields["by_key"].annotation is str
+        assert SubHolder().by_key == "fixed"
+        assert SubHolder(by_key="other").by_key == "other"
+        with pytest.raises(ValidationError):
+            SubHolder(by_key={"a": {"amount": "1"}})
 
 
 class TestUnknownName:
