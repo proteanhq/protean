@@ -88,4 +88,5 @@ def test_a_dict_with_a_wrong_key_raises_validation_error(
     with pytest.raises(ValidationError) as exc:
         nested.Address(street="1 Main", coordinates={"lat": 1.0})
 
-    assert "latitude" in exc.value.messages
+    assert "coordinates.latitude" in exc.value.messages
+    assert "latitude" not in exc.value.messages

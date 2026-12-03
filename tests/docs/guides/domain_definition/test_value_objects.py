@@ -162,7 +162,8 @@ def test_account_rejects_a_balance_dict_with_a_negative_amount():
     with example.domain.domain_context(), pytest.raises(ValidationError) as exc:
         example.Account(balance={"currency": "USD", "amount": D(-1)}, name="X")
 
-    assert "amount" in exc.value.messages
+    assert "balance.amount" in exc.value.messages
+    assert "amount" not in exc.value.messages
 
 
 def test_duration_defaults_total_seconds_from_start_and_end():
