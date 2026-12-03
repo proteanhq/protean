@@ -3,10 +3,12 @@
 from functools import lru_cache
 from typing import TYPE_CHECKING, Any
 
+from pydantic import BeforeValidator
 from typing_extensions import override
 
-from protean.exceptions import IncorrectUsageError
+from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import Field
+from protean.fields.base import _FieldValidatorError, flatten_field_messages
 from protean.utils.reflection import declared_fields
 
 if TYPE_CHECKING:
@@ -193,7 +195,16 @@ class ValueObject(Field):
         assert not isinstance(self._value_object_cls, str)
 
         if isinstance(value, dict):
-            value = self._value_object_cls(**value)
+            try:
+                value = self._value_object_cls(**value)
+            except ValidationError as err:
+                # A ``ValueObjectList`` item type is never bound to a field name.
+                if self.field_name is None:
+                    raise
+                raise ValidationError(
+                    flatten_field_messages(self.field_name, err.messages),
+                    codes=err.codes,
+                ) from err
 
         if not isinstance(value, self._value_object_cls):
             self.fail("invalid", value=value)
@@ -280,3 +291,24 @@ class ValueObjectFromEntity(ValueObject):
 
         vo_cls = value_object_from_entity(entity_cls)
         super().__init__(value_object_cls=vo_cls, **kwargs)
+
+
+def _value_object_from_dict(value_object_cls: type) -> BeforeValidator:
+    """Return a Pydantic validator that builds ``value_object_cls`` from a dict.
+
+    The validator re-raises the value object's ``ValidationError`` as a
+    ``_FieldValidatorError``, so the converter keys each message under the
+    field's name with a dot: ``{"address": [...]}`` on ``email`` becomes
+    ``{"email.address": [...]}``. A value that is not a dict passes through
+    unchanged for Pydantic's own type check.
+    """
+
+    def build(value: Any) -> Any:
+        if not isinstance(value, dict):
+            return value
+        try:
+            return value_object_cls(**value)
+        except ValidationError as err:
+            raise _FieldValidatorError(err.messages, err.codes) from err
+
+    return BeforeValidator(build)

@@ -9,7 +9,16 @@ from collections import defaultdict
 from collections.abc import Callable, Container, Mapping
 from datetime import UTC, datetime
 from enum import Enum
-from typing import TYPE_CHECKING, Any, ClassVar, NoReturn, Self, Union, cast
+from typing import (
+    TYPE_CHECKING,
+    Annotated,
+    Any,
+    ClassVar,
+    NoReturn,
+    Self,
+    Union,
+    cast,
+)
 from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, PrivateAttr
@@ -27,6 +36,7 @@ from protean.exceptions import (
 from protean.fields.association import Association, Reference
 from protean.fields.base import FieldBase
 from protean.fields.embedded import ValueObject as ValueObjectField
+from protean.fields.embedded import _value_object_from_dict
 from protean.fields.resolved import ResolvedField
 from protean.fields.spec import FieldSpec, resolve_fieldspecs
 from protean.utils import OptionalStdlibDatetime
@@ -345,11 +355,12 @@ def _annotate_value_object_fields(
     for name, value in candidates.items():
         if not isinstance(value, ValueObjectField):
             continue
-        vo_cls = value.value_object_cls
+        vo_cls = cast(Any, value.value_object_cls)
+        build = _value_object_from_dict(vo_cls)
         if value.required:
-            own_annots[name] = vo_cls
+            own_annots[name] = Annotated[vo_cls, build]
         else:
-            own_annots[name] = cast(Any, vo_cls) | None
+            own_annots[name] = Annotated[vo_cls | None, build]
             defaults_to_set[name] = None
     return defaults_to_set
 

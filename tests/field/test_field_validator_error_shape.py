@@ -440,15 +440,18 @@ def depot_cls(test_domain):
 
 
 @pytest.mark.parametrize(
-    "kwargs", [{"site_city": "toolong"}, {"site": {"city": "toolong"}}]
+    ("kwargs", "key"),
+    [({"site_city": "toolong"}, "city"), ({"site": {"city": "toolong"}}, "site.city")],
 )
-def test_value_object_own_field_error_keeps_its_own_key(depot_cls, kwargs):
+def test_value_object_own_field_error_reported_beside_outer_error(
+    depot_cls, kwargs, key
+):
     with pytest.raises(ValidationError) as exc:
         depot_cls(label="x", **kwargs)
 
     assert exc.value.messages == {
         "label": ["has x"],
-        "city": ["String should have at most 3 characters"],
+        key: ["String should have at most 3 characters"],
     }
 
 

@@ -15,7 +15,7 @@ from protean.utils.reflection import (
     id_field,
 )
 
-from .base import Field, FieldBase
+from .base import Field, FieldBase, flatten_field_messages
 from .mixins import FieldCacheMixin, FieldDescriptorMixin
 from .tempdata import HasManyChanges, HasOneChanges
 
@@ -403,7 +403,14 @@ class HasOne(Association):
     @override
     def __set__(self, instance: Any, value: Any) -> None:
         if isinstance(value, dict):
-            value = self._target_cls(**value)
+            assert self.field_name is not None
+            try:
+                value = self._target_cls(**value)
+            except ValidationError as err:
+                raise ValidationError(
+                    flatten_field_messages(self.field_name, err.messages),
+                    codes=err.codes,
+                ) from err
 
         super().__set__(instance, value)
 

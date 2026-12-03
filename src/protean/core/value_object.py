@@ -31,6 +31,7 @@ from protean.fields.association import HasMany, HasOne, Reference
 from protean.fields.basic import ValueObjectList
 from protean.fields.embedded import ValueObject as ValueObjectDescriptor
 from protean.fields.embedded import ValueObject as ValueObjectField
+from protean.fields.embedded import _value_object_from_dict
 from protean.fields.resolved import (
     ResolvedField,
     custom_field_declaration,
@@ -205,11 +206,12 @@ def _reject_vo_field_constraints(cls: type) -> None:
 
 
 def _vo_descriptor_annotation(descriptor: ValueObjectDescriptor) -> Any:
-    vo_cls = descriptor.value_object_cls
+    vo_cls = cast(Any, descriptor.value_object_cls)
+    build = _value_object_from_dict(vo_cls)
     if getattr(descriptor, "required", False):
-        return vo_cls
+        return Annotated[vo_cls, build]
     pf = PydanticField(default=None)
-    return Annotated[cast(Any, vo_cls) | None, pf]
+    return Annotated[vo_cls | None, build, pf]
 
 
 class BaseValueObject(Element, BaseModel, OptionsMixin):
