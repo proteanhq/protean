@@ -106,7 +106,34 @@ def test_a_default_of_the_wrong_type_raises_at_creation(test_domain, kind, field
     with pytest.raises(ValidationError) as exc:
         _construct(cls)
 
-    assert "qty" in exc.value.messages
+    assert list(exc.value.messages) == ["qty"]
+    assert "required" not in exc.value.messages["qty"][0]
+
+
+@pytest.mark.parametrize("field", BAD_DEFAULTS)
+def test_a_process_manager_started_by_an_event_validates_its_defaults(
+    test_domain, field
+):
+    cls = _build(test_domain, "process_manager", {"qty": field})
+
+    with pytest.raises(ValidationError) as exc:
+        cls._load_or_create("abc", is_start=True)
+
+    assert list(exc.value.messages) == ["qty"]
+
+
+def test_a_process_manager_started_by_an_event_coerces_its_defaults(test_domain):
+    cls = _build(
+        test_domain,
+        "process_manager",
+        {"qty": Integer(default="3"), "label": String(default="draft")},
+    )
+
+    pm = cls._load_or_create("abc", is_start=True)
+
+    assert pm.qty == 3
+    assert isinstance(pm.qty, int)
+    assert pm.label == "draft"
 
 
 def test_a_process_manager_reports_a_value_of_the_wrong_type_by_field(test_domain):
@@ -147,6 +174,24 @@ def test_a_default_of_none_starts_as_none(test_domain, kind):
     cls = _build(test_domain, kind, {"note": String(default=None)})
 
     assert _construct(cls).note is None
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_a_field_with_a_default_of_none_accepts_none(test_domain, kind):
+    # A default of None makes the field Optional, so an explicit None passes too.
+    cls = _build(test_domain, kind, {"note": String(default=None)})
+
+    assert _construct(cls, note=None).note is None
+
+
+@pytest.mark.parametrize("kind", ["aggregate", "entity", "projection"])
+def test_a_field_with_a_default_of_none_accepts_a_later_none(test_domain, kind):
+    cls = _build(test_domain, kind, {"qty": Integer(default=None)})
+    subject = _construct(cls, qty=3)
+
+    subject.qty = None
+
+    assert subject.qty is None
 
 
 def test_an_identifier_with_a_default_of_none_starts_as_none(test_domain):

@@ -19,7 +19,7 @@ def register_elements(test_domain):
     test_domain.init(traverse=False)
 
 
-@pytest.mark.database
+@pytest.mark.basic_storage
 @pytest.mark.usefixtures("db")
 def test_an_aggregate_with_defaults_round_trips(test_domain):
     repo = test_domain.repository_for(Ticket)
