@@ -167,3 +167,4 @@ See `TEMPLATE.md` in the `adr/` directory for the ADR template.
 | [0048](0048-sql-event-store.md) | Protean stores events in SQLite and PostgreSQL through SQLAlchemy |
 | [0049](0049-adapter-ports-as-protocols.md) | An adapter port is a Protocol of adapter operations, wrapped by a framework service |
 | [0050](0050-annotation-states-the-type-field-states-the-rules.md) | The annotation states a field's type, and `field()` states its constraints and roles |
+| [0051](0051-declare-an-element-with-a-class-statement.md) | Declare an element with a class statement that names its base |

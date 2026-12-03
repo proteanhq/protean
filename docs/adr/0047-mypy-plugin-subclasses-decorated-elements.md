@@ -1,6 +1,6 @@
 # ADR-0047: The mypy plugin makes a decorated element a subclass of its base
 
-**Status:** Accepted
+**Status:** Superseded by ADR-0051
 
 **Date:** October 2026
 
