@@ -98,6 +98,34 @@ def test_a_subclassed_command_raises_at_class_definition():
                 pass
 
 
+@pytest.mark.parametrize("wrapper", [classmethod, staticmethod])
+def test_an_invariant_wrapped_in_classmethod_or_staticmethod_raises(wrapper):
+    with pytest.raises(IncorrectUsageError, match="`Register`.*`name_is_set`"):
+
+        class Register(BaseCommand):
+            user_id = Identifier(identifier=True)
+            name = String()
+
+            name_is_set = wrapper(invariant.post(lambda *args: None))
+
+
+@pytest.mark.parametrize("wrapper", [classmethod, staticmethod])
+def test_an_inherited_invariant_wrapped_in_classmethod_or_staticmethod_raises(
+    test_domain, wrapper
+):
+    class Mixin:
+        name_is_set = wrapper(invariant.pre(lambda *args: None))
+
+    test_domain.register(User)
+
+    with pytest.raises(IncorrectUsageError, match="`Register`.*`name_is_set`"):
+
+        @test_domain.command(part_of=User)
+        class Register(Mixin):
+            user_id = Identifier(identifier=True)
+            name = String()
+
+
 def test_the_message_points_to_field_constraints_and_validators():
     with pytest.raises(IncorrectUsageError) as exc:
 

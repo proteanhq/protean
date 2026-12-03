@@ -346,6 +346,9 @@ def _reject_invariants(cls: type, element_type: str) -> None:
     # The scan reads class dicts the way ``BaseEntity._discover_invariants`` does.
     for klass in cls.__mro__:
         for name, attr in vars(klass).items():
+            # ``classmethod`` and ``staticmethod`` hide the marker on the wrapped function.
+            if isinstance(attr, (classmethod, staticmethod)):
+                attr = attr.__func__
             if callable(attr) and hasattr(attr, "_invariant"):
                 message = (
                     f"{_kind_label(kind)} `{cls.__name__}` declares invariant "
