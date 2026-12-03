@@ -11,7 +11,7 @@ class UserView:
     email: String()
 ```
 
-**Fix**: Add at least one field with `identifier=True`:
+**Fix**: Add one field with `identifier=True`:
 
 ```python
 @domain.projection

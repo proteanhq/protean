@@ -72,7 +72,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin):
     Projections are mutable. Two projections are equal when their
     identifiers are equal. They accept basic field types and ``ValueObject``
     fields. ``Reference``, ``HasOne`` and ``HasMany`` fields are not allowed.
-    Every projection must have at least one field marked ``identifier=True``.
+    Every projection must have exactly one field marked ``identifier=True``.
     Each attribute of a ``ValueObject`` field can be queried on its own. See
     the Projections guide for storage and querying.
 
@@ -235,17 +235,31 @@ class BaseProjection(Element, BaseModel, OptionsMixin):
 
     @classmethod
     def __track_id_field(cls) -> None:
-        """Find the field marked ``identifier=True`` and record its name."""
-        id_fld = next(
-            (
-                field
-                for _, field in getattr(cls, _FIELDS, {}).items()
-                if getattr(field, "identifier", False)
-            ),
-            None,
-        )
-        if id_fld is not None:
-            setattr(cls, _ID_FIELD_NAME, id_fld.field_name)
+        """Record the name of the field marked ``identifier=True``.
+
+        Raises ``NotSupportedError`` when more than one field is marked.
+        """
+        id_fields = [
+            field
+            for _, field in getattr(cls, _FIELDS, {}).items()
+            if getattr(field, "identifier", False)
+        ]
+
+        if len(id_fields) > 1:
+            names = ", ".join(field.field_name for field in id_fields)
+            raise NotSupportedError(
+                {
+                    "_projection": [
+                        (
+                            f"Multiple identifier fields found in projection {cls.__name__}: "
+                            f"{names}. Only one identifier field is allowed. To key a row "
+                            "on both values, use one identifier field built from them."
+                        )
+                    ]
+                }
+            )
+        if id_fields:
+            setattr(cls, _ID_FIELD_NAME, id_fields[0].field_name)
 
     @staticmethod
     def _is_vo_descriptor(klass: type, name: str) -> bool:

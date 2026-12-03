@@ -1,6 +1,6 @@
 ---
 name: projection
-description: Define a Protean projection (read model), a denormalized, query-optimized data structure used on the read side of CQRS. Projections are closer to the database than domain aggregates and can be stored in either a database (provider) or cache (e.g., Redis). They support basic field types (String, Integer, Float, Identifier, DateTime, etc.) and ValueObject fields (stored as flattened shadow fields), but not References or Associations. Every projection must have at least one identifier field. Projections are populated by projectors in response to domain events. Use when you need to define a read model, create a query-optimized view, build a denormalized data structure, define a CQRS read side schema, or when the user asks to "create a projection", "define a read model", "add a query view", "build a denormalized view", "create a CQRS projection", or "define a read-optimized model".
+description: Define a Protean projection (read model), a denormalized, query-optimized data structure used on the read side of CQRS. Projections are closer to the database than domain aggregates and can be stored in either a database (provider) or cache (e.g., Redis). They support basic field types (String, Integer, Float, Identifier, DateTime, etc.) and ValueObject fields (stored as flattened shadow fields), but not References or Associations. Every projection must have exactly one identifier field. Projections are populated by projectors in response to domain events. Use when you need to define a read model, create a query-optimized view, build a denormalized data structure, define a CQRS read side schema, or when the user asks to "create a projection", "define a read model", "add a query view", "build a denormalized view", "create a CQRS projection", or "define a read-optimized model".
 license: Apache-2.0
 compatibility: Requires Python 3.11+, protean framework
 metadata:
@@ -27,7 +27,7 @@ A projection is a read model: a flat record shaped for one query and filled by a
 | **Populated by** | Commands and domain logic | Projectors consuming domain events |
 | **Storage** | Database via repository | Database (provider) or cache |
 | **Decorator** | `@domain.aggregate` | `@domain.projection` |
-| **Identity** | Auto-generated `id` or custom | Must declare at least one `identifier=True` field |
+| **Identity** | Auto-generated `id` or custom | Must declare exactly one `identifier=True` field |
 
 ## Basic structure
 
@@ -49,7 +49,7 @@ class ProductInventory:
 
 ## Key rules
 
-1. **At least one identifier field**: Every non-abstract projection must have a field with `identifier=True`; abstract projections are exempt from this check
+1. **Exactly one identifier field**: Every non-abstract projection must have one field with `identifier=True`, and a second one raises `NotSupportedError`; abstract projections are exempt from this check
 2. **No Reference or Association fields**: `Reference` and Associations (`HasOne`/`HasMany`) are rejected. Basic field types and `ValueObject` fields are allowed; a `ValueObject` is stored as flattened shadow fields (e.g. `address_street`, `address_city`)
 3. **Use @domain.projection decorator**: Register with domain: `@domain.projection` or `domain.register(MyProjection)`
 4. **Projections are denormalized**: Flatten nested/related data into basic fields
