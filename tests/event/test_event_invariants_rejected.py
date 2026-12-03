@@ -70,6 +70,22 @@ def test_an_invariant_inherited_from_a_mixin_raises_and_names_the_subclass():
             name = String()
 
 
+def test_an_invariant_inherited_from_a_mixin_raises_on_a_decorated_event(test_domain):
+    test_domain.register(User)
+
+    with pytest.raises(
+        IncorrectUsageError, match="`Registered`.*`name_must_be_long`"
+    ) as exc:
+
+        @test_domain.event(part_of=User)
+        class Registered(NameMustBeLong):
+            user_id = Identifier(identifier=True)
+            name = String()
+
+    assert HINT in str(exc.value)
+    assert test_domain.registry.events == {}
+
+
 def test_a_subclassed_event_raises_at_class_definition():
     with pytest.raises(IncorrectUsageError, match="`Registered`.*`name_is_set`"):
 
@@ -105,6 +121,9 @@ def test_an_event_with_a_field_validator_registers_and_validates(test_domain):
         name = String(validators=[MinLengthValidator(3)])
 
     test_domain.init(traverse=False)
+
+    # Only the kinds that run invariants carry an ``_invariants`` registry.
+    assert not hasattr(Registered, "_invariants")
 
     assert Registered(user_id="1", name="Ada").name == "Ada"
 

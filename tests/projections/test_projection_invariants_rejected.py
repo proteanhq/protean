@@ -61,6 +61,22 @@ def test_an_invariant_inherited_from_a_mixin_raises_and_names_the_subclass():
             name = String()
 
 
+def test_an_invariant_inherited_from_a_mixin_raises_on_a_decorated_projection(
+    test_domain,
+):
+    with pytest.raises(
+        IncorrectUsageError, match="`ProductInventory`.*`name_must_be_set`"
+    ) as exc:
+
+        @test_domain.projection
+        class ProductInventory(NameMustBeSet):
+            product_id = Identifier(identifier=True)
+            name = String()
+
+    assert "validators=" not in str(exc.value)
+    assert test_domain.registry.projections == {}
+
+
 def test_a_subclassed_projection_raises_at_class_definition():
     with pytest.raises(IncorrectUsageError, match="`ProductInventory`.*`name_is_set`"):
 

@@ -119,7 +119,7 @@ class BaseQuery(Element, BaseModel, OptionsMixin, Generic[TResult]):
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
 
-        _reject_invariants(cls)
+        _reject_invariants(cls, cls.element_type)
         # ``__pydantic_init_subclass__`` fills this in once Pydantic has built
         # ``model_fields``.
         setattr(cls, _FIELDS, {})

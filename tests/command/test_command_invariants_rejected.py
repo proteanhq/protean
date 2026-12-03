@@ -70,6 +70,22 @@ def test_an_invariant_inherited_from_a_mixin_raises_and_names_the_subclass():
             name = String()
 
 
+def test_an_invariant_inherited_from_a_mixin_raises_on_a_decorated_command(test_domain):
+    test_domain.register(User)
+
+    with pytest.raises(
+        IncorrectUsageError, match="`Register`.*`name_must_be_long`"
+    ) as exc:
+
+        @test_domain.command(part_of=User)
+        class Register(NameMustBeLong):
+            user_id = Identifier(identifier=True)
+            name = String()
+
+    assert HINT in str(exc.value)
+    assert test_domain.registry.commands == {}
+
+
 def test_a_subclassed_command_raises_at_class_definition():
     with pytest.raises(IncorrectUsageError, match="`Register`.*`name_is_set`"):
 
@@ -105,6 +121,9 @@ def test_a_command_with_a_field_validator_registers_and_validates(test_domain):
         name = String(validators=[MinLengthValidator(3)])
 
     test_domain.init(traverse=False)
+
+    # Only the kinds that run invariants carry an ``_invariants`` registry.
+    assert not hasattr(Register, "_invariants")
 
     assert Register(user_id="1", name="Ada").name == "Ada"
 

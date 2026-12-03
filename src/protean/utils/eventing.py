@@ -443,11 +443,7 @@ class BaseMessageType(Element, BaseModel, OptionsMixin):
         elif not hasattr(cls, "__version__"):
             cls.__version__ = 1
 
-        _reject_invariants(
-            cls,
-            hint="Express rules on a command's or event's data with field "
-            "constraints and `validators=[...]`.",
-        )
+        _reject_invariants(cls, cls.element_type)
         # ``__pydantic_init_subclass__`` fills this in once Pydantic builds the fields.
         setattr(cls, _FIELDS, {})
 

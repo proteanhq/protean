@@ -591,12 +591,13 @@ Order.from_dict(stored, rebuild=True)     # rebuild mode
   that does not accept `None` and still holds `None` after the events raises
   with a message that says so.
 - `protean ir diff` judges a stricter field check, a new invariant, or a
-  changed invariant or validator, on an aggregate, an entity or a projection as
-  breaking, and names the field and the data migration it needs. A looser field
-  check is safe. The IR records each invariant and validator by a hash of its
-  source code, and a hash shows only that the code changed. A validator object
-  built with arguments, such as `MyLimit(5)`, keeps the same source when an
-  argument changes. The IR records those arguments beside the hash. `ir diff`
+  changed invariant or validator, on an aggregate or an entity as breaking,
+  and names the field and the data migration it needs. It judges a stricter
+  field check or a changed validator on a projection the same way. A looser
+  field check is safe. The IR records each invariant and validator by a hash of
+  its source code, and a hash shows only that the code changed. A validator
+  object built with arguments, such as `MyLimit(5)`, keeps the same source when
+  an argument changes. The IR records those arguments beside the hash. `ir diff`
   judges every change to an invariant, a validator or a validator's arguments as
   breaking.
 

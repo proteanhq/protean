@@ -164,7 +164,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin):
     @override
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
-        _reject_invariants(cls)
+        _reject_invariants(cls, cls.element_type)
         setattr(cls, _FIELDS, {})
 
         # Resolve FieldSpec declarations before Pydantic processes annotations

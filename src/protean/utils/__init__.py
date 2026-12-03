@@ -320,22 +320,39 @@ def _check_part_of_kind(element_cls: type[OptionsMixin]) -> None:
     )
 
 
-def _reject_invariants(cls: type, hint: str = "") -> None:
+_MESSAGE_INVARIANT_HINT = (
+    "Express rules on a command's or event's data with field constraints and "
+    "`validators=[...]`."
+)
+
+# The kinds that reject ``@invariant`` methods, each with the hint the error adds.
+_INVARIANT_FREE_KINDS: dict[DomainObjects, str] = {
+    DomainObjects.COMMAND: _MESSAGE_INVARIANT_HINT,
+    DomainObjects.EVENT: _MESSAGE_INVARIANT_HINT,
+    DomainObjects.QUERY: "",
+    DomainObjects.PROJECTION: "",
+}
+
+
+def _reject_invariants(cls: type, element_type: str) -> None:
     """Raise ``IncorrectUsageError`` when *cls* or a base class has an ``@invariant`` method.
 
-    *hint* is appended to the message when given.
+    The check applies only when *element_type* is a command, event, query or
+    projection.
     """
-    # ``vars()`` reads plain class dicts, so the scan never evaluates a
-    # Pydantic class attribute the way ``getattr`` would.
+    if element_type not in _INVARIANT_FREE_KINDS:
+        return
+    kind = DomainObjects(element_type)
+    # The scan reads class dicts the way ``BaseEntity._discover_invariants`` does.
     for klass in cls.__mro__:
         for name, attr in vars(klass).items():
             if callable(attr) and hasattr(attr, "_invariant"):
-                kind = _kind_label(DomainObjects(getattr(cls, "element_type")))
                 message = (
-                    f"{kind} `{cls.__name__}` declares invariant `{name}`, but "
-                    "invariants run only on aggregates, entities, value objects "
-                    "and domain services."
+                    f"{_kind_label(kind)} `{cls.__name__}` declares invariant "
+                    f"`{name}`, but invariants run only on aggregates, entities, "
+                    "value objects and domain services."
                 )
+                hint = _INVARIANT_FREE_KINDS[kind]
                 raise IncorrectUsageError(f"{message} {hint}" if hint else message)
 
 
@@ -787,6 +804,8 @@ def _derive_element_class(
     _check_element_options(base_cls, opts)
 
     if not issubclass(element_cls, base_cls):
+        # The rebuilt class drops the user's bases, so scan them first.
+        _reject_invariants(element_cls, getattr(base_cls, "element_type", ""))
         element_cls = _rebuild_on_base(element_cls, base_cls, opts)
     else:
         _set_meta_on_subclass(element_cls, base_cls, opts)

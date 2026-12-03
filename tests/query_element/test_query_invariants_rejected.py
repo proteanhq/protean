@@ -64,6 +64,21 @@ def test_an_invariant_inherited_from_a_mixin_raises_and_names_the_subclass():
             customer_id = Identifier()
 
 
+def test_an_invariant_inherited_from_a_mixin_raises_on_a_decorated_query(test_domain):
+    test_domain.register(OrderSummary)
+
+    with pytest.raises(
+        IncorrectUsageError, match="`GetOrders`.*`customer_must_be_set`"
+    ) as exc:
+
+        @test_domain.query(part_of=OrderSummary)
+        class GetOrders(CustomerMustBeSet):
+            customer_id = Identifier()
+
+    assert "validators=" not in str(exc.value)
+    assert test_domain.registry.queries == {}
+
+
 def test_a_subclassed_query_raises_at_class_definition():
     with pytest.raises(IncorrectUsageError, match="`GetOrders`.*`customer_is_set`"):
 
@@ -99,6 +114,9 @@ def test_a_query_with_a_field_validator_registers_and_validates(test_domain):
         status = String(validators=[MinLengthValidator(3)])
 
     test_domain.init(traverse=False)
+
+    # Only the kinds that run invariants carry an ``_invariants`` registry.
+    assert not hasattr(GetOrders, "_invariants")
 
     assert GetOrders(status="open").status == "open"
 
