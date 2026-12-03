@@ -149,9 +149,9 @@ class TestIntegerIdentityUnderUuidStrategyIsRefused:
             domain.init(traverse=False)
 
         _assert_refused(exc, "Ticket")
-        # The column follows the domain setting, so it is text, not integer.
-        assert "no SQL integer column" not in str(exc.value)
-        assert 'domain `identity_type` ("string")' in str(exc.value)
+        # The field's own integer type gives an integer column.
+        assert "no SQL integer column holds it" in str(exc.value)
+        assert "follows the" not in str(exc.value)
 
     def test_the_uuid_strategy_from_the_field_is_refused(self):
         domain = sqlite_domain(
@@ -253,22 +253,54 @@ class TestIntegerIdentityUnderUuidStrategyIsRefused:
 
 
 @pytest.mark.sqlite
-class TestANonIntegerIdentityOnAnIntegerDomainIsRefused:
-    @pytest.mark.parametrize("identity_type", ["string", "uuid"])
-    def test_a_field_that_overrides_the_type(self, identity_type):
+class TestANonIntegerIdentityOnAnIntegerDomainIsStored:
+    @pytest.mark.parametrize(
+        "identity_type, column_type", [("string", "VARCHAR(255)"), ("uuid", "CHAR(32)")]
+    )
+    def test_a_field_that_overrides_the_type(self, identity_type, column_type):
         domain = sqlite_domain(identity_type="integer")
 
         @domain.aggregate
         class Ticket(BaseAggregate):
             ticket_id: Auto(identifier=True, identity_type=identity_type)
 
-        with pytest.raises(ConfigurationError) as exc:
-            domain.init(traverse=False)
+        domain.init(traverse=False)
+        ticket, loaded = round_trip(domain, Ticket)
+        with domain.domain_context():
+            dao = domain.repository_for(Ticket)._dao
+            column = dao.database_model_cls.__table__.columns["ticket_id"]
+            dialect = provider_adapter(domain, "default")._engine.dialect
 
-        message = str(exc.value)
-        assert "Aggregate `Ticket`" in message
-        assert f"generates a {identity_type} identity" in message
-        assert "its column is an integer column" in message
+        assert column.type.compile(dialect=dialect) == column_type
+        assert loaded.ticket_id == ticket.ticket_id
+        assert type(loaded.ticket_id) is str
+
+
+@pytest.mark.sqlite
+class TestAnIntegerIdentityOnAnotherDomainGetsAnIntegerColumn:
+    @pytest.mark.parametrize("domain_type", ["string", "uuid"])
+    def test_a_field_that_sets_the_integer_type(self, domain_type):
+        domain = sqlite_domain(
+            identity_type=domain_type,
+            identity_strategy="function",
+            identity_function=next_int,
+        )
+
+        @domain.aggregate
+        class Ticket(BaseAggregate):
+            ticket_id: Auto(identifier=True, identity_type="integer")
+
+        domain.init(traverse=False)
+        ticket, loaded = round_trip(domain, Ticket)
+        with domain.domain_context():
+            dao = domain.repository_for(Ticket)._dao
+            column = dao.database_model_cls.__table__.columns["ticket_id"]
+            dialect = provider_adapter(domain, "default")._engine.dialect
+
+        assert column.type.compile(dialect=dialect) == "INTEGER"
+        assert loaded.ticket_id == ticket.ticket_id
+        # The field holds an ``Auto`` identity as a string.
+        assert type(loaded.ticket_id) is str
 
 
 @pytest.mark.sqlite

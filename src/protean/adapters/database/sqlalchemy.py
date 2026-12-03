@@ -408,22 +408,71 @@ class MSSQLJSON(TypeDecorator[typing.Any]):
             return value
 
 
-def _get_identity_type() -> type[sa_types.TypeEngine[typing.Any]]:
-    """Return the column type for the domain's configured ``identity_type``.
+def _identity_type_column(identity_type: str) -> type[sa_types.TypeEngine[typing.Any]]:
+    """Return the column type that stores an identity of ``identity_type``.
 
-    If `current_domain` is not yet available, it simply means that Protean is still being loaded.
-    Default to `Identity.STRING`
+    Raises:
+        ConfigurationError: ``identity_type`` is not a known identity type.
     """
-    if current_domain.config["identity_type"] == IdentityType.INTEGER.value:
+    if identity_type == IdentityType.INTEGER.value:
         return _IntegerIdentity
-    elif current_domain.config["identity_type"] == IdentityType.STRING.value:
+    elif identity_type == IdentityType.STRING.value:
         return sa_types.String
-    elif current_domain.config["identity_type"] == IdentityType.UUID.value:
+    elif identity_type == IdentityType.UUID.value:
         return GUID
     else:
-        raise ConfigurationError(
-            f"Unknown Identity Type {current_domain.config['identity_type']}"
-        )
+        raise ConfigurationError(f"Unknown Identity Type {identity_type}")
+
+
+def _get_identity_type() -> type[sa_types.TypeEngine[typing.Any]]:
+    """Return the column type for the domain's configured ``identity_type``."""
+    return _identity_type_column(current_domain.config["identity_type"])
+
+
+def _identifier_column_type(field_obj: ResolvedField) -> typing.Any:
+    """Return the column type of an identifier the database does not assign.
+
+    The implicit ``id``, and an ``Auto`` or ``Identifier`` field, take the
+    ``identity_type`` the field sets, or the domain's when it sets none. Any
+    other identifier takes the column of its own Python type, and a union of
+    several types takes a string column.
+    """
+    if field_obj._auto_generated or field_obj.field_kind in ("auto", "identifier"):
+        if field_obj._identity_type:
+            return _identity_type_column(field_obj._identity_type)
+        return _get_identity_type()
+    if _is_multi_type_union(field_obj._python_type):
+        return sa_types.String
+    python_type = _resolve_python_type(field_obj)
+    # ``_IntegerIdentity`` also binds an integer that arrives as a string.
+    if python_type is int:
+        return _IntegerIdentity
+    if python_type is uuid.UUID:
+        return GUID
+    if python_type is None:
+        return sa_types.String
+    return _PYTHON_TYPE_TO_SA.get(python_type, sa_types.String)
+
+
+def _is_multi_type_union(python_type: typing.Any) -> bool:
+    """Return whether ``python_type`` is a union of more than one type besides ``None``."""
+    if typing.get_origin(python_type) not in (types.UnionType, typing.Union):
+        return False
+    args = [a for a in typing.get_args(python_type) if a is not type(None)]
+    return len(args) > 1
+
+
+def _link_target_id_field(field_obj: _ReferenceField) -> ResolvedField | None:
+    """Return the identifier field of the entity a link column points to.
+
+    Returns ``None`` while the target is still a class name, or when its
+    identifier is not a ``ResolvedField``.
+    """
+    to_cls = field_obj.reference.to_cls
+    if isinstance(to_cls, str):
+        return None
+    target_id = id_field(to_cls)
+    return target_id if isinstance(target_id, ResolvedField) else None
 
 
 def _checked_identity_field(
@@ -494,12 +543,9 @@ def _refuse_unstorable_identity(
     Applies to an identifier that ``_generate_identity`` fills in: an ``Auto``,
     an ``Identifier`` with no default, or the implicit ``id``. Its effective
     ``identity_type`` and ``identity_strategy`` are the field's own when set,
-    and the domain configuration otherwise. Two cases are refused:
-
-    - An integer identity under the ``uuid`` strategy, which makes a 128-bit
-      number no SQL integer column holds.
-    - An identity that is not an integer on a domain whose ``identity_type``
-      is ``integer``, where the column is an integer column.
+    and the domain configuration otherwise. An integer identity under the
+    ``uuid`` strategy is refused, because it makes a 128-bit number no SQL
+    integer column holds.
 
     Skipped: identifiers the database assigns (``increment=True``), abstract
     elements, the elements of an event-sourced aggregate, and an element whose
@@ -519,8 +565,7 @@ def _refuse_unstorable_identity(
     identity_type, identity_strategy = declared
 
     config = provider.domain.config
-    domain_type = config["identity_type"]
-    identity_type = identity_type or domain_type
+    identity_type = identity_type or config["identity_type"]
     identity_strategy = identity_strategy or config["identity_strategy"]
     integer = IdentityType.INTEGER.value
     element_type = getattr(element_cls, "element_type", None)
@@ -531,30 +576,15 @@ def _refuse_unstorable_identity(
     )
 
     if identity_type == integer and identity_strategy == IdentityStrategy.UUID.value:
-        if domain_type == integer:
-            reason = "no SQL integer column holds it"
-        else:
-            reason = (
-                "SQL providers do not support it. The column type follows the "
-                f'domain `identity_type` ("{domain_type}"), not the field'
-            )
         raise ConfigurationError(
             f"{owner} uses an integer identity under the `uuid` identity "
             f"strategy. The `uuid` strategy makes a 128-bit integer, and "
-            f'{reason}. Set `identity_strategy = "function"` with an '
+            f"no SQL integer column holds it. Set "
+            f'`identity_strategy = "function"` with an '
             f"`identity_function` that returns integers that fit the column, "
             f"so the id is set when the object is created. Or declare the "
             f"identifier as `Auto(increment=True)`, so the database assigns "
             f"the id on the first save."
-        )
-
-    if domain_type == integer and identity_type != integer:
-        raise ConfigurationError(
-            f"{owner} generates a {identity_type} identity, but the domain "
-            f'`identity_type` is "integer", so its column is an integer column. '
-            f"The column type follows the domain setting, not the field. Drop "
-            f"`identity_type` from the field, or store the identifier in a "
-            f"domain whose `identity_type` matches it."
         )
 
 
@@ -1099,21 +1129,53 @@ def _mysql_fixed_field_key_width(field_obj: typing.Any) -> int:
     return 0
 
 
-def _mysql_identity_key_width() -> int:
-    """Return the bytes an identity column contributes to an index key.
+def _mysql_identity_key_width(column_type: typing.Any) -> int:
+    """Return the bytes an identity column of ``column_type`` adds to an index key.
 
-    Mapped by ``_get_identity_type`` from the domain's ``identity_type``, not
-    from anything the field declares: a string identity is VARCHAR(255), a UUID
-    is CHAR(32), an integer is INT. An integer identity takes four bytes. A
+    ``column_type`` is ``String``, ``GUID`` or a key of
+    ``_MYSQL_FIXED_KEY_WIDTHS``. A string identity is VARCHAR(255), a UUID is
+    CHAR(32), and an integer is INT, which takes four bytes. A
     ``VARCHAR(768)`` fills the 3072-byte cap alone, so an index over it and an
     integer identity needs 3076 bytes, and MySQL refuses it.
     """
-    identity_type = _get_identity_type()
-    if identity_type is sa_types.String:
+    if column_type is sa_types.String:
         return _IDENTITY_STRING_LENGTH * _MYSQL_BYTES_PER_CHAR
-    if identity_type is GUID:
+    if column_type is GUID:
         return 32 * _MYSQL_BYTES_PER_CHAR
-    return _MYSQL_FIXED_KEY_WIDTHS[sa_types.Integer]
+    return _MYSQL_FIXED_KEY_WIDTHS[column_type]
+
+
+def _mysql_identifier_key_width(field_obj: typing.Any) -> int | None:
+    """Return the key width of an identifier or association column.
+
+    Returns ``None`` for any other field, and for an identifier the database
+    assigns.
+    """
+    # An association column takes the type of the identifier it holds. A
+    # ``_ReferenceField`` is not a ``ResolvedField``, so it has to be handled
+    # ahead of that check.
+    if type(field_obj) is _ReferenceField:
+        target_id = _link_target_id_field(field_obj)
+        if target_id is None:
+            return _mysql_identity_key_width(_get_identity_type())
+        # A link to an identifier the database assigns is an ``INTEGER``
+        # column.
+        if target_id.increment:
+            return _MYSQL_FIXED_KEY_WIDTHS[sa_types.Integer]
+        field_obj = target_id
+
+    if not (
+        isinstance(field_obj, ResolvedField)
+        and field_obj.identifier
+        and not field_obj.increment
+    ):
+        return None
+    column_type = _identifier_column_type(field_obj)
+    if column_type in (sa_types.String, GUID) or (
+        column_type in _MYSQL_FIXED_KEY_WIDTHS
+    ):
+        return _mysql_identity_key_width(column_type)
+    return _mysql_fixed_field_key_width(field_obj)
 
 
 def _mysql_field_key_width(
@@ -1128,14 +1190,9 @@ def _mysql_field_key_width(
     ``TEXT`` or BLOB, and to ``json_columns`` when it is stored as ``JSON``.
     Such a field, and a field that is not a mapped column, gives 0.
     """
-    # An identifier, and an association column referencing one, are both
-    # sized from the domain's ``identity_type`` rather than from anything
-    # the field declares. A ``_ReferenceField`` is not a ``ResolvedField``,
-    # so it has to be handled ahead of that check.
-    if type(field_obj) is _ReferenceField or (
-        isinstance(field_obj, ResolvedField) and field_obj.identifier
-    ):
-        return _mysql_identity_key_width()
+    identifier_width = _mysql_identifier_key_width(field_obj)
+    if identifier_width is not None:
+        return identifier_width
 
     # A ``ValueObjectList`` is not a ``ResolvedField`` either. It maps to
     # JSON, or to a BLOB when ``pickled``, and neither is indexable. The
@@ -1369,11 +1426,14 @@ def _mssql_field_column_type(field_obj: typing.Any) -> typing.Any:
     out, because they never change whether the type is bounded.
 
     Needs an active domain context when the field is an identifier or an
-    association column, which take the domain's ``identity_type``.
+    association column that takes the domain's ``identity_type``.
     """
     resolved_type = _column_resolved_type(field_obj)
     sa_type_cls, type_args = _dialect_column_type(
-        _field_mapping_for(field_obj), field_obj, resolved_type, "mssql"
+        _field_mapping_for(field_obj),
+        _column_type_field(field_obj),
+        resolved_type,
+        "mssql",
     )
     sa_type_cls = sa_type_cls or sa_types.String
     type_kwargs = _column_type_kwargs(field_obj, sa_type_cls, resolved_type, "mssql")
@@ -1480,8 +1540,9 @@ def _reject_unbounded_mssql_key(
         remedy = (
             f"{', '.join(references)} "
             f"{'hold' if len(references) > 1 else 'holds'} the referenced "
-            f"aggregate's string identity. Use a 'uuid' identity_type, or "
-            f"declare the column in a custom database model."
+            f"aggregate's string identity. Give that aggregate a 'uuid' or "
+            f"integer identifier, or declare the column in a custom database "
+            f"model."
         )
     else:
         remedy = (
@@ -1544,7 +1605,7 @@ def render_index_ddl(entity_cls: typing.Any, dialect_name: str) -> list[str]:
 
     Needs no database connection. On the MySQL, MariaDB and SQL Server
     dialects it needs an active domain context, because the type of an
-    identifier or association column depends on the domain's
+    identifier or association column can follow the domain's
     ``identity_type``. ``write_index_ddl`` pushes one.
 
     Returns:
@@ -1706,23 +1767,40 @@ def _mysql_column_type(
     return sa_type_cls, kwargs
 
 
+def _resolved_field_column_type(field_obj: ResolvedField) -> typing.Any:
+    if field_obj.increment:
+        return sa_types.Integer
+    if field_obj.identifier:
+        return _identifier_column_type(field_obj)
+    python_type = _resolve_python_type(field_obj)
+    if isinstance(python_type, type) and issubclass(python_type, BaseValueObject):
+        return sa_types.PickleType
+    if python_type is None:
+        return sa_types.String
+    return _PYTHON_TYPE_TO_SA.get(python_type, sa_types.String)
+
+
+def _link_column_type(field_obj: _ReferenceField) -> typing.Any:
+    # A link column holds the identity of the entity it points to, so it
+    # takes that identifier's column type. A custom database model that
+    # declares the target's identity column does not change it.
+    target_id = _link_target_id_field(field_obj)
+    if target_id is None:
+        return _get_identity_type()
+    # ``_IntegerIdentity`` also binds a link value that arrives as a string.
+    if target_id.increment:
+        return _IntegerIdentity
+    return _resolved_field_column_type(target_id)
+
+
 def _field_mapping_for(field_obj: typing.Any) -> typing.Any:
     """Return the SQLAlchemy type class for a field."""
     if isinstance(field_obj, ResolvedField):
-        if field_obj.increment:
-            return sa_types.Integer
-        if field_obj.identifier:
-            return _get_identity_type()
-        python_type = _resolve_python_type(field_obj)
-        if isinstance(python_type, type) and issubclass(python_type, BaseValueObject):
-            return sa_types.PickleType
-        if python_type is None:
-            return sa_types.String
-        return _PYTHON_TYPE_TO_SA.get(python_type, sa_types.String)
+        return _resolved_field_column_type(field_obj)
 
     field_cls = type(field_obj)
     if field_cls is _ReferenceField:
-        return _get_identity_type()
+        return _link_column_type(field_obj)
     if field_cls is ValueObject:
         return sa_types.PickleType
     if field_cls is ValueObjectList:
@@ -1730,9 +1808,28 @@ def _field_mapping_for(field_obj: typing.Any) -> typing.Any:
     return sa_types.String
 
 
+def _column_type_field(field_obj: typing.Any) -> typing.Any:
+    """Return the field whose type, length, precision and scale a column takes.
+
+    A link column takes them from the identifier of the entity it points to,
+    once that entity is resolved. Any other column takes them from its own
+    field. Key constraints always come from ``field_obj``.
+    """
+    if type(field_obj) is _ReferenceField:
+        target_id = _link_target_id_field(field_obj)
+        if target_id is not None:
+            return target_id
+    return field_obj
+
+
 def _column_resolved_type(field_obj: typing.Any) -> type[typing.Any] | None:
     """Return the Python type the dialect checks read off a field."""
+    field_obj = _column_type_field(field_obj)
     if isinstance(field_obj, ResolvedField):
+        # ``_identifier_column_type`` stores an identifier of several types as
+        # a string, so the dialect must not turn its first arm into JSON.
+        if field_obj.identifier and _is_multi_type_union(field_obj._python_type):
+            return str
         return _resolve_python_type(field_obj)
     elif isinstance(field_obj, ValueObjectList):
         return list
@@ -1864,17 +1961,19 @@ def _column_type_kwargs(
         and isinstance(field_obj, ResolvedField)
         and not field_obj.identifier
     ):
-        # ``_field_mapping_for`` types an identity column, not
-        # the field's own max_length, and an Integer or GUID
-        # column takes no length.
+        # An identifier column takes its length in the first
+        # branch, and an Integer or GUID identifier column
+        # takes none, whatever the field's max_length.
         type_kwargs["length"] = field_obj.max_length
-    elif resolved_type is decimal.Decimal and isinstance(field_obj, ResolvedField):
+    elif resolved_type is decimal.Decimal and isinstance(
+        type_field := _column_type_field(field_obj), ResolvedField
+    ):
         # Without precision and scale, NUMERIC is arbitrary-precision
         # (lossless) on backends that support it.
-        if field_obj.precision is not None:
-            type_kwargs["precision"] = field_obj.precision
-        if field_obj.scale is not None:
-            type_kwargs["scale"] = field_obj.scale
+        if type_field.precision is not None:
+            type_kwargs["precision"] = type_field.precision
+        if type_field.scale is not None:
+            type_kwargs["scale"] = type_field.scale
     return type_kwargs
 
 
@@ -1933,7 +2032,10 @@ def _build_column(
     resolved_type = _column_resolved_type(field_obj)
 
     sa_type_cls, type_args = _dialect_column_type(
-        _field_mapping_for(field_obj), field_obj, resolved_type, dialect_name
+        _field_mapping_for(field_obj),
+        _column_type_field(field_obj),
+        resolved_type,
+        dialect_name,
     )
 
     if not sa_type_cls:
@@ -1944,6 +2046,11 @@ def _build_column(
         "nullable": not required,
         "unique": field_obj.unique,
     }
+    if field_obj.identifier:
+        # The database assigns a key only for ``Auto(increment=True)``. Left
+        # to SQLAlchemy's default, any integer key becomes IDENTITY on SQL
+        # Server, which rejects the value the domain supplies.
+        col_args["autoincrement"] = bool(getattr(field_obj, "increment", False))
 
     type_kwargs = _column_type_kwargs(
         field_obj, sa_type_cls, resolved_type, dialect_name

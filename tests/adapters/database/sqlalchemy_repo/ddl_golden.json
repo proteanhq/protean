@@ -252,7 +252,7 @@
       "indexes": [
         "CREATE INDEX ix_counter_id_total ON counter (id, total)"
       ],
-      "table": "CREATE TABLE counter (\n\ttotal INTEGER, \n\tid INTEGER AUTO_INCREMENT, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE counter (\n\ttotal INTEGER, \n\tid INTEGER, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -262,21 +262,22 @@
   "mariadb/integer_identity_function_strategy/CounterItem": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE counter_item (\n\tamount INTEGER, \n\tid INTEGER AUTO_INCREMENT, \n\tcounter_with_items_id INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE counter_item (\n\tamount INTEGER, \n\tid INTEGER, \n\tcounter_with_items_id INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": null
     }
   },
   "mariadb/integer_identity_function_strategy/CounterWithItems": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE counter_with_items (\n\tid INTEGER AUTO_INCREMENT, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE counter_with_items (\n\tid INTEGER, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mariadb/integer_identity_function_strategy/StringIdInIntegerDomain": {
     "model": {
-      "error": "ConfigurationError",
-      "message": "Aggregate `StringIdInIntegerDomain` on provider `mariadb` (mysql) generates a string identity, but the domain `identity_type` is \"integer\", so its column is an integer column. The column type follows the domain setting, not the field. Drop `identity_type` from the field, or store the identifier in a domain whose `identity_type` matches it."
+      "indexes": [],
+      "table": "CREATE TABLE string_id_in_integer_domain (\n\tref VARCHAR(255), \n\t_version INTEGER, \n\tPRIMARY KEY (ref), \n\tUNIQUE (ref)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "version_id_col": "_version"
     }
   },
   "mariadb/integer_identity_uuid_strategy/Counter": {
@@ -307,7 +308,7 @@
   "mariadb/integer_identity_uuid_strategy/IntegerKeyed": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE integer_keyed (\n\tcode INTEGER NOT NULL AUTO_INCREMENT, \n\t_version INTEGER, \n\tPRIMARY KEY (code), \n\tUNIQUE (code)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE integer_keyed (\n\tcode INTEGER NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (code), \n\tUNIQUE (code)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
@@ -321,7 +322,7 @@
   "mariadb/keys/KeyedByString": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE keyed_by_string (\n\tcode CHAR(32) NOT NULL, \n\tname VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (code), \n\tUNIQUE (code)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE keyed_by_string (\n\tcode VARCHAR(255) NOT NULL, \n\tname VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (code), \n\tUNIQUE (code)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
@@ -712,7 +713,7 @@
       "indexes": [
         "CREATE INDEX ix_counter_id_total ON dbo.counter (id, total)"
       ],
-      "table": "CREATE TABLE dbo.counter (\n\ttotal INTEGER NULL, \n\tid INTEGER NOT NULL IDENTITY, \n\t_version INTEGER NULL, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE dbo.counter (\n\ttotal INTEGER NULL, \n\tid INTEGER NOT NULL, \n\t_version INTEGER NULL, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -722,21 +723,22 @@
   "mssql/integer_identity_function_strategy/CounterItem": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE dbo.counter_item (\n\tamount INTEGER NULL, \n\tid INTEGER NOT NULL IDENTITY, \n\tcounter_with_items_id INTEGER NULL, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE dbo.counter_item (\n\tamount INTEGER NULL, \n\tid INTEGER NOT NULL, \n\tcounter_with_items_id INTEGER NULL, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": null
     }
   },
   "mssql/integer_identity_function_strategy/CounterWithItems": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE dbo.counter_with_items (\n\tid INTEGER NOT NULL IDENTITY, \n\t_version INTEGER NULL, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE dbo.counter_with_items (\n\tid INTEGER NOT NULL, \n\t_version INTEGER NULL, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "mssql/integer_identity_function_strategy/StringIdInIntegerDomain": {
     "model": {
-      "error": "ConfigurationError",
-      "message": "Aggregate `StringIdInIntegerDomain` on provider `mssql` (mssql) generates a string identity, but the domain `identity_type` is \"integer\", so its column is an integer column. The column type follows the domain setting, not the field. Drop `identity_type` from the field, or store the identifier in a domain whose `identity_type` matches it."
+      "indexes": [],
+      "table": "CREATE TABLE dbo.string_id_in_integer_domain (\n\tref VARCHAR(255) NOT NULL, \n\t_version INTEGER NULL, \n\tPRIMARY KEY (ref), \n\tUNIQUE (ref)\n)",
+      "version_id_col": "_version"
     }
   },
   "mssql/integer_identity_uuid_strategy/Counter": {
@@ -767,7 +769,7 @@
   "mssql/integer_identity_uuid_strategy/IntegerKeyed": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE dbo.integer_keyed (\n\tcode INTEGER NOT NULL IDENTITY, \n\t_version INTEGER NULL, \n\tPRIMARY KEY (code), \n\tUNIQUE (code)\n)",
+      "table": "CREATE TABLE dbo.integer_keyed (\n\tcode INTEGER NOT NULL, \n\t_version INTEGER NULL, \n\tPRIMARY KEY (code), \n\tUNIQUE (code)\n)",
       "version_id_col": "_version"
     }
   },
@@ -781,7 +783,7 @@
   "mssql/keys/KeyedByString": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE dbo.keyed_by_string (\n\tcode UNIQUEIDENTIFIER NOT NULL, \n\tname VARCHAR(50) NULL, \n\t_version INTEGER NULL, \n\tPRIMARY KEY (code), \n\tUNIQUE (code)\n)",
+      "table": "CREATE TABLE dbo.keyed_by_string (\n\tcode VARCHAR(255) NOT NULL, \n\tname VARCHAR(50) NULL, \n\t_version INTEGER NULL, \n\tPRIMARY KEY (code), \n\tUNIQUE (code)\n)",
       "version_id_col": "_version"
     }
   },
@@ -871,11 +873,11 @@
   "mssql/string_associations/Book": {
     "model": {
       "error": "IncorrectUsageError",
-      "message": "Index 'over shelf_id' on 'Book' covers shelf_id, which maps to a SQL Server max, TEXT, NTEXT, IMAGE or XML column. SQL Server cannot use any of these as an index key column. shelf_id holds the referenced aggregate's string identity. Use a 'uuid' identity_type, or declare the column in a custom database model. A max or XML column may go in include= instead. A TEXT, NTEXT or IMAGE column may not."
+      "message": "Index 'over shelf_id' on 'Book' covers shelf_id, which maps to a SQL Server max, TEXT, NTEXT, IMAGE or XML column. SQL Server cannot use any of these as an index key column. shelf_id holds the referenced aggregate's string identity. Give that aggregate a 'uuid' or integer identifier, or declare the column in a custom database model. A max or XML column may go in include= instead. A TEXT, NTEXT or IMAGE column may not."
     },
     "rendered": {
       "error": "IncorrectUsageError",
-      "message": "Index 'over shelf_id' on 'Book' covers shelf_id, which maps to a SQL Server max, TEXT, NTEXT, IMAGE or XML column. SQL Server cannot use any of these as an index key column. shelf_id holds the referenced aggregate's string identity. Use a 'uuid' identity_type, or declare the column in a custom database model. A max or XML column may go in include= instead. A TEXT, NTEXT or IMAGE column may not."
+      "message": "Index 'over shelf_id' on 'Book' covers shelf_id, which maps to a SQL Server max, TEXT, NTEXT, IMAGE or XML column. SQL Server cannot use any of these as an index key column. shelf_id holds the referenced aggregate's string identity. Give that aggregate a 'uuid' or integer identifier, or declare the column in a custom database model. A max or XML column may go in include= instead. A TEXT, NTEXT or IMAGE column may not."
     }
   },
   "mssql/string_associations/Label": {
@@ -1170,7 +1172,7 @@
       "indexes": [
         "CREATE INDEX ix_counter_id_total ON counter (id, total)"
       ],
-      "table": "CREATE TABLE counter (\n\ttotal INTEGER, \n\tid INTEGER AUTO_INCREMENT, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE counter (\n\ttotal INTEGER, \n\tid INTEGER, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -1180,21 +1182,22 @@
   "mysql/integer_identity_function_strategy/CounterItem": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE counter_item (\n\tamount INTEGER, \n\tid INTEGER AUTO_INCREMENT, \n\tcounter_with_items_id INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE counter_item (\n\tamount INTEGER, \n\tid INTEGER, \n\tcounter_with_items_id INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": null
     }
   },
   "mysql/integer_identity_function_strategy/CounterWithItems": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE counter_with_items (\n\tid INTEGER AUTO_INCREMENT, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE counter_with_items (\n\tid INTEGER, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mysql/integer_identity_function_strategy/StringIdInIntegerDomain": {
     "model": {
-      "error": "ConfigurationError",
-      "message": "Aggregate `StringIdInIntegerDomain` on provider `mysql` (mysql) generates a string identity, but the domain `identity_type` is \"integer\", so its column is an integer column. The column type follows the domain setting, not the field. Drop `identity_type` from the field, or store the identifier in a domain whose `identity_type` matches it."
+      "indexes": [],
+      "table": "CREATE TABLE string_id_in_integer_domain (\n\tref VARCHAR(255), \n\t_version INTEGER, \n\tPRIMARY KEY (ref), \n\tUNIQUE (ref)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "version_id_col": "_version"
     }
   },
   "mysql/integer_identity_uuid_strategy/Counter": {
@@ -1225,7 +1228,7 @@
   "mysql/integer_identity_uuid_strategy/IntegerKeyed": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE integer_keyed (\n\tcode INTEGER NOT NULL AUTO_INCREMENT, \n\t_version INTEGER, \n\tPRIMARY KEY (code), \n\tUNIQUE (code)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE integer_keyed (\n\tcode INTEGER NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (code), \n\tUNIQUE (code)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
@@ -1239,7 +1242,7 @@
   "mysql/keys/KeyedByString": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE keyed_by_string (\n\tcode CHAR(32) NOT NULL, \n\tname VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (code), \n\tUNIQUE (code)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE keyed_by_string (\n\tcode VARCHAR(255) NOT NULL, \n\tname VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (code), \n\tUNIQUE (code)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
@@ -1638,7 +1641,7 @@
       "indexes": [
         "CREATE INDEX ix_counter_id_total ON public.counter (id, total)"
       ],
-      "table": "CREATE TABLE public.counter (\n\ttotal INTEGER, \n\tid SERIAL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.counter (\n\ttotal INTEGER, \n\tid INTEGER, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -1648,21 +1651,22 @@
   "postgresql/integer_identity_function_strategy/CounterItem": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.counter_item (\n\tamount INTEGER, \n\tid SERIAL, \n\tcounter_with_items_id INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.counter_item (\n\tamount INTEGER, \n\tid INTEGER, \n\tcounter_with_items_id INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": null
     }
   },
   "postgresql/integer_identity_function_strategy/CounterWithItems": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.counter_with_items (\n\tid SERIAL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.counter_with_items (\n\tid INTEGER, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "postgresql/integer_identity_function_strategy/StringIdInIntegerDomain": {
     "model": {
-      "error": "ConfigurationError",
-      "message": "Aggregate `StringIdInIntegerDomain` on provider `postgresql` (postgresql) generates a string identity, but the domain `identity_type` is \"integer\", so its column is an integer column. The column type follows the domain setting, not the field. Drop `identity_type` from the field, or store the identifier in a domain whose `identity_type` matches it."
+      "indexes": [],
+      "table": "CREATE TABLE public.string_id_in_integer_domain (\n\tref VARCHAR(255), \n\t_version INTEGER, \n\tPRIMARY KEY (ref), \n\tUNIQUE (ref)\n)",
+      "version_id_col": "_version"
     }
   },
   "postgresql/integer_identity_uuid_strategy/Counter": {
@@ -1693,7 +1697,7 @@
   "postgresql/integer_identity_uuid_strategy/IntegerKeyed": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.integer_keyed (\n\tcode SERIAL NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (code), \n\tUNIQUE (code)\n)",
+      "table": "CREATE TABLE public.integer_keyed (\n\tcode INTEGER NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (code), \n\tUNIQUE (code)\n)",
       "version_id_col": "_version"
     }
   },
@@ -1707,7 +1711,7 @@
   "postgresql/keys/KeyedByString": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.keyed_by_string (\n\tcode UUID NOT NULL, \n\tname VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (code), \n\tUNIQUE (code)\n)",
+      "table": "CREATE TABLE public.keyed_by_string (\n\tcode VARCHAR(255) NOT NULL, \n\tname VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (code), \n\tUNIQUE (code)\n)",
       "version_id_col": "_version"
     }
   },
@@ -2132,8 +2136,9 @@
   },
   "sqlite/integer_identity_function_strategy/StringIdInIntegerDomain": {
     "model": {
-      "error": "ConfigurationError",
-      "message": "Aggregate `StringIdInIntegerDomain` on provider `sqlite` (sqlite) generates a string identity, but the domain `identity_type` is \"integer\", so its column is an integer column. The column type follows the domain setting, not the field. Drop `identity_type` from the field, or store the identifier in a domain whose `identity_type` matches it."
+      "indexes": [],
+      "table": "CREATE TABLE string_id_in_integer_domain (\n\tref VARCHAR(255), \n\t_version INTEGER, \n\tPRIMARY KEY (ref), \n\tUNIQUE (ref)\n)",
+      "version_id_col": "_version"
     }
   },
   "sqlite/integer_identity_uuid_strategy/Counter": {
@@ -2178,7 +2183,7 @@
   "sqlite/keys/KeyedByString": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE keyed_by_string (\n\tcode CHAR(32) NOT NULL, \n\tname VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (code), \n\tUNIQUE (code)\n)",
+      "table": "CREATE TABLE keyed_by_string (\n\tcode VARCHAR(255) NOT NULL, \n\tname VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (code), \n\tUNIQUE (code)\n)",
       "version_id_col": "_version"
     }
   },
