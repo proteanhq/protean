@@ -339,8 +339,11 @@ class BaseEntity(Element, BaseModel, OptionsMixin):
         # to the methods by name.
         _invariants: ClassVar[defaultdict[str, dict[str, Callable[..., Any]]]]
 
+    # ``validate_default`` passes defaults through the field schema like
+    # assigned values, so a default of the wrong type raises at creation.
     model_config = ConfigDict(
         validate_assignment=True,
+        validate_default=True,
         extra="forbid",
         ignored_types=(
             HasOne,

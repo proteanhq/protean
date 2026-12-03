@@ -378,6 +378,7 @@ class BaseMessageType(Element, BaseModel, OptionsMixin):
 
     model_config = ConfigDict(
         extra="forbid",
+        validate_default=True,
         ignored_types=(
             FieldSpec,
             FieldBase,

@@ -24,7 +24,7 @@ from protean.exceptions import (
     ConfigurationError,
     NotSupportedError,
 )
-from protean.fields.resolved import ResolvedField
+from protean.fields.resolved import ResolvedField, validation_error_from_pydantic
 from protean.fields.spec import FieldSpec, resolve_fieldspecs
 from protean.utils import (
     DomainObjects,
@@ -157,6 +157,7 @@ class BaseProcessManager(Element, BaseModel, HandlerMixin, OptionsMixin):
 
     model_config = ConfigDict(
         validate_assignment=True,
+        validate_default=True,
         extra="forbid",
         ignored_types=(FieldSpec, str, int, float, bool, list, dict, tuple, set, type),
     )
@@ -257,7 +258,10 @@ class BaseProcessManager(Element, BaseModel, HandlerMixin, OptionsMixin):
             merged.update(kwargs)
             kwargs = merged
 
-        super().__init__(**kwargs)
+        try:
+            super().__init__(**kwargs)
+        except ValidationError as e:
+            raise validation_error_from_pydantic(e) from e
 
     def mark_as_complete(self) -> None:
         """End the process for this instance, so it handles no further events."""

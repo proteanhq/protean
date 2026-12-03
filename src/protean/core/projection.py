@@ -114,6 +114,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin):
 
     model_config = ConfigDict(
         validate_assignment=True,
+        validate_default=True,
         extra="forbid",
         ignored_types=(
             HasOne,
