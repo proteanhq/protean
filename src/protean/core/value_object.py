@@ -382,9 +382,16 @@ class BaseValueObject(Element, BaseModel, OptionsMixin):
         The class keeps its old schema until ``model_rebuild(force=True)`` runs.
         """
         required = cls.__value_object_names__[field_name][1]
-        cls.__pydantic_fields__[field_name] = FieldInfo.from_annotation(
-            _vo_annotation(vo_cls, required)
-        )
+        annotation = _vo_annotation(vo_cls, required)
+        # The class-level assignment carries the field's default and
+        # ``Field()`` options. Pydantic's own rebuild reads the same attribute.
+        assign = cls.__pydantic_fields__[field_name]._original_assignment
+        if assign is PydanticUndefined:
+            finfo = FieldInfo.from_annotation(annotation)
+        else:
+            finfo = FieldInfo.from_annotated_attribute(annotation, assign)
+            finfo._original_assignment = assign
+        cls.__pydantic_fields__[field_name] = finfo
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         if args:

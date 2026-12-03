@@ -201,7 +201,8 @@ annotation.
 
 The domain resolves these names in its registered value objects. It also
 resolves them in the value objects that a registered element embeds by class,
-as `ValueObject(Address)`.
+as `ValueObject(Address)`, `List(content_type=ValueObject(Address))` or
+`addresses: list[Address]`.
 
 When a value object is embedded in an aggregate, its fields are flattened
 one level for persistence. Each column name joins the aggregate's field name

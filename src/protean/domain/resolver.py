@@ -135,22 +135,26 @@ class ElementResolver:
         classes = _value_object_classes(self._domain)
         bindings = [(cls, *self._bind_value_object_names(cls)) for cls in classes]
 
+        # A class that embeds a rebuilt class rebuilds after it, because its
+        # schema holds a copy of the embedded class's old schema.
+        rebuilt: set[type[BaseValueObject]] = set()
         for cls, bound, unbound in bindings:
-            if bound or not cls.__pydantic_complete__:
+            force = bound or any(
+                embedded in rebuilt for embedded in _embedded_value_objects(cls)
+            )
+            if force or not cls.__pydantic_complete__:
                 try:
                     # ``force=True`` replaces the schema that Pydantic built
                     # while defining the class, when the defining function or
                     # module held another class under the same name.
-                    cls.model_rebuild(force=bound, _types_namespace=namespace)
+                    cls.model_rebuild(force=force, _types_namespace=namespace)
                 except PydanticUndefinedAnnotation as exc:
                     self._record_unresolved_annotations(cls, namespace, unbound, exc)
                 else:
                     cls._rebind_fields()
+                    rebuilt.add(cls)
             for fname in unbound:
-                if not (
-                    cls.__pydantic_complete__
-                    and _names_value_object(cls.model_fields[fname].annotation)
-                ):
+                if not _value_object_name_resolved(cls, fname):
                     name = cls.__value_object_names__[fname][0]
                     self._add_pending(name, ("ValueObjectName", (fname, cls)))
 
@@ -284,9 +288,16 @@ class ElementResolver:
                     self._domain, field_obj, owner_cls, field_name
                 )
             case "ValueObjectName":
-                self._domain.fetch_element_cls_from_registry(
-                    name, (DomainObjects.VALUE_OBJECT,)
-                )
+                field_name, vo_cls = params
+                if not _value_object_name_resolved(vo_cls, field_name):
+                    raise ConfigurationError(
+                        {
+                            "element": (
+                                f"`{vo_cls.__name__}` names an "
+                                f"unknown value object `{name}`"
+                            )
+                        }
+                    )
             case "ValueObjectAnnotation":
                 _field_name, vo_cls = params
                 if not vo_cls.__pydantic_complete__:
@@ -424,30 +435,64 @@ def _unique_names(classes: list[type[BaseValueObject]]) -> dict[str, type]:
 def _value_object_classes(domain: Domain) -> list[type[BaseValueObject]]:
     """Return the registered value objects and the value objects that elements embed.
 
-    A value object counts when a registered element embeds it with
-    ``ValueObject(<class>)``, or another value object in the result names it in
-    a field's type.
+    A value object counts when a registered element or a value object in the
+    result names it in a field's type, or embeds it with ``ValueObject(<class>)``.
+    Each value object comes after the value objects it embeds, except within a
+    cycle.
     """
     found: dict[type[BaseValueObject], None] = {}
-    stack: list[Any] = [
-        cls for classes in domain.registry.elements.values() for cls in classes
-    ]
-    stack.reverse()
-    while stack:
-        cls = stack.pop()
-        if isinstance(cls, type) and issubclass(cls, BaseValueObject):
-            if cls not in found:
-                found[cls] = None
-                for finfo in cls.model_fields.values():
-                    stack.extend(_classes_in(finfo.annotation))
-            continue
-        stack.extend(
-            field.value_object_cls
-            for field in getattr(cls, _FIELDS, {}).values()
-            if isinstance(field, ValueObjectField)
-            and isinstance(field.value_object_cls, type)
-        )
+    visited: set[type[BaseValueObject]] = set()
+    for classes in domain.registry.elements.values():
+        for cls in classes:
+            roots = [cls] if _is_value_object(cls) else _embedded_value_objects(cls)
+            for root in roots:
+                _visit_value_object(root, found, visited)
     return list(found)
+
+
+def _visit_value_object(
+    cls: type[BaseValueObject],
+    found: dict[type[BaseValueObject], None],
+    visited: set[type[BaseValueObject]],
+) -> None:
+    """Add ``cls`` to ``found`` after the value objects it embeds."""
+    if cls in visited:
+        return
+    visited.add(cls)
+    for embedded in _embedded_value_objects(cls):
+        _visit_value_object(embedded, found, visited)
+    found[cls] = None
+
+
+def _embedded_value_objects(cls: Any) -> list[type[BaseValueObject]]:
+    """Return the value objects that ``cls`` names in its fields' types or descriptors."""
+    candidates: list[Any] = [
+        embedded
+        for finfo in getattr(cls, "model_fields", {}).values()
+        for embedded in _classes_in(finfo.annotation)
+    ]
+    candidates.extend(
+        field.value_object_cls
+        for field in getattr(cls, _FIELDS, {}).values()
+        if isinstance(field, ValueObjectField)
+    )
+    return [embedded for embedded in candidates if _is_value_object(embedded)]
+
+
+def _is_value_object(cls: Any) -> bool:
+    """Return whether ``cls`` is a value object class other than ``BaseValueObject``."""
+    return (
+        isinstance(cls, type)
+        and issubclass(cls, BaseValueObject)
+        and cls is not BaseValueObject
+    )
+
+
+def _value_object_name_resolved(cls: type[BaseValueObject], field_name: str) -> bool:
+    """Return whether the ``ValueObject("<name>")`` field of ``cls`` holds a value object."""
+    return cls.__pydantic_complete__ and _names_value_object(
+        cls.model_fields[field_name].annotation
+    )
 
 
 def _classes_in(annotation: Any) -> list[type]:

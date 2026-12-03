@@ -17,3 +17,7 @@ class AnnotatedAddress(BaseValueObject):
 class RequiredAddress(BaseValueObject):
     city = String()
     geo = ValueObject("Geo", required=True)
+
+
+class RetryAddress(BaseValueObject):
+    geo = ValueObject("RetryGeo")

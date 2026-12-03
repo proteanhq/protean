@@ -11,18 +11,20 @@ from datetime import datetime
 from typing import get_args
 
 import pytest
-from pydantic import computed_field
+from pydantic import Field, computed_field
 
 from protean.core.aggregate import BaseAggregate
 from protean.core.value_object import BaseValueObject
 from protean.exceptions import ConfigurationError, ValidationError
-from protean.fields import String, ValueObject
+from protean.fields import List, String, ValueObject
 from protean.utils.reflection import attributes, fields
 
+from . import vo_cross_module_address
 from .vo_cross_module_address import (
     AnnotatedAddress,
     DescriptorAddress,
     RequiredAddress,
+    RetryAddress,
 )
 from .vo_cross_module_geo import Geo as CrossModuleGeo
 
@@ -309,6 +311,22 @@ def test_second_init_reports_an_unknown_name_once(test_domain):
     assert str(exc.value).count("`Address.geo`") == 1
 
 
+def test_init_after_the_module_supplies_an_unknown_name_succeeds(
+    test_domain, monkeypatch
+):
+    test_domain.register(RetryAddress)
+
+    with pytest.raises(ConfigurationError):
+        test_domain.init(traverse=False)
+
+    monkeypatch.setattr(
+        vo_cross_module_address, "RetryGeo", CrossModuleGeo, raising=False
+    )
+    test_domain.init(traverse=False)
+
+    assert isinstance(RetryAddress(geo=CrossModuleGeo(lat="1")).geo, CrossModuleGeo)
+
+
 def test_computed_field_naming_an_unknown_type_fails_init(test_domain):
     class Address(BaseValueObject):
         city = String()
@@ -436,3 +454,84 @@ def test_descriptor_naming_an_alias_over_value_objects_fails_init(test_domain, a
         test_domain.init(traverse=False)
 
     assert "`Address.geo` references `GeoAlias` via ValueObject" in str(exc.value)
+
+
+def test_descriptor_annotation_keeps_its_default_after_init(test_domain):
+    class Geo(BaseValueObject):
+        lat = String()
+
+    class Address(BaseValueObject):
+        geo: ValueObject("Geo", required=True) = Geo(lat="1")
+
+    test_domain.register(Geo)
+    test_domain.register(Address)
+    test_domain.init(traverse=False)
+
+    assert Address().geo == Geo(lat="1")
+
+
+def test_descriptor_annotation_keeps_its_alias_after_init(test_domain):
+    class Address(BaseValueObject):
+        geo: ValueObject("Geo") = Field(None, alias="g")
+
+    class Geo(BaseValueObject):
+        lat = String()
+
+    test_domain.register(Geo)
+    test_domain.register(Address)
+    test_domain.init(traverse=False)
+
+    assert Address(g=Geo(lat="1")).geo == Geo(lat="1")
+
+
+def test_field_typed_as_the_value_object_base_class_passes_init(test_domain):
+    class Holder(BaseValueObject):
+        payload: BaseValueObject | None = None
+
+    test_domain.register(Holder)
+    test_domain.init(traverse=False)
+
+    assert Holder().payload is None
+
+
+def test_unregistered_value_object_in_an_aggregate_list_resolves(test_domain):
+    class Address(BaseValueObject):
+        city = String()
+        geo = ValueObject("Geo")
+
+    class Geo(BaseValueObject):
+        lat = String()
+
+    class Customer(BaseAggregate):
+        addresses = List(content_type=ValueObject(Address))
+
+    test_domain.register(Geo)
+    test_domain.register(Customer)
+    test_domain.init(traverse=False)
+
+    customer = Customer(addresses=[Address(city="x", geo=Geo(lat="1"))])
+    assert customer.addresses[0].geo == Geo(lat="1")
+
+
+def test_complete_value_object_rebuilds_after_the_value_object_it_embeds(
+    test_domain,
+):
+    class Geo(BaseValueObject):
+        lat = String()
+
+    class Address(BaseValueObject):
+        geo = ValueObject("Geo")
+
+    class Outer(BaseValueObject):
+        address: Address | None = None
+
+    class Geo(BaseValueObject):  # noqa: F811
+        lng = String()
+
+    test_domain.register(Geo)
+    test_domain.register(Outer)
+    test_domain.init(traverse=False)
+
+    assert "lng" in str(Outer.model_json_schema())
+    outer = Outer(address=Address(geo=Geo(lng="2")))
+    assert outer.address.geo == Geo(lng="2")
