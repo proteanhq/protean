@@ -6,7 +6,7 @@
 ## `ValueObject`
 
 Represents a field that holds a value object. This field is used to embed a
-Value Object within an entity.
+Value Object within an entity or within another value object.
 
 **Arguments**
 

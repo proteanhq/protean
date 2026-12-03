@@ -12,3 +12,8 @@ class DescriptorAddress(BaseValueObject):
 class AnnotatedAddress(BaseValueObject):
     city = String()
     geo: "Geo | None" = None  # noqa: F821
+
+
+class RequiredAddress(BaseValueObject):
+    city = String()
+    geo = ValueObject("Geo", required=True)

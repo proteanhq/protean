@@ -19,7 +19,7 @@ from protean.core.event_sourced_repository import check_event_sourced_part_of
 from protean.core.process_manager import BaseProcessManager
 from protean.core.value_object import BaseValueObject
 from protean.exceptions import ConfigurationError, NotSupportedError
-from protean.fields.embedded import ValueObject
+from protean.fields.embedded import ValueObject as ValueObjectField
 from protean.fields.resolved import ResolvedField
 from protean.utils import PART_OF_KINDS, DomainObjects, _check_part_of_kind
 from protean.utils.reflection import _FIELDS
@@ -31,7 +31,7 @@ logger = logging.getLogger(__name__)
 
 
 def _resolve_container_value_object(
-    domain: Domain, descriptor: ValueObject, owner_cls: Any, field_name: str
+    domain: Domain, descriptor: ValueObjectField, owner_cls: Any, field_name: str
 ) -> None:
     """Resolve the string value object of the ``Dict`` or ``List`` field ``field_name``.
 
@@ -89,65 +89,132 @@ class ElementResolver:
         self._domain = domain
 
     def rebuild_value_objects(self) -> None:
-        """Resolve the class names in value object fields to registered value objects.
+        """Resolve the class names in value object fields.
 
         A value object can name another value object by a string, as
-        ``ValueObject("Geo")`` or ``geo: "Geo | None"``. Pydantic leaves such a
-        class incomplete until the name resolves. This step rebuilds each
-        incomplete registered value object against the registered value
-        objects, repeating while a pass completes at least one class, so a chain
-        of names resolves in any order.
+        ``ValueObject("Geo")`` or ``geo: "Geo | None"``. This step covers the
+        registered value objects and the value objects that registered
+        elements embed.
+
+        A ``ValueObject("<name>")`` field takes the value object the registry
+        holds under that name or fully qualified name. When the registry does
+        not hold exactly one, the field keeps the class that Pydantic found
+        while it built the class, and that class must be a value object.
+
+        Pydantic resolves a string annotation. A name that the defining
+        function or module already holds resolves while Python defines the
+        class. Any other name resolves here, from the defining function, then
+        the registered value objects, then the defining module. A name that
+        two registered value objects share stays out of the registered set.
 
         A name that stays unresolved is recorded in
         ``_pending_class_resolutions`` for each field that holds it, and
-        ``DomainValidator`` reports it. A name shared by two registered value
-        objects stays out of the namespace. Pydantic still searches the
-        defining module, so such a name stays unresolved only when that module
-        does not define it either.
+        ``DomainValidator`` reports it.
+
+        Raises:
+            ConfigurationError: A value object stays incomplete for a reason
+                that no field's annotation explains, such as a
+                ``computed_field`` return type that names an unknown class.
         """
-        classes: list[type[BaseValueObject]] = [
+        registered: list[type[BaseValueObject]] = [
             record.cls for record in self._domain.registry.value_objects.values()
         ]
-        namespace = _unique_names(classes)
+        namespace = _unique_names(registered)
 
-        incomplete = [cls for cls in classes if not cls.__pydantic_complete__]
-        while incomplete:
-            for cls in incomplete:
-                cls.model_rebuild(_types_namespace=namespace, raise_errors=False)
-            remaining = [cls for cls in incomplete if not cls.__pydantic_complete__]
-            if len(remaining) == len(incomplete):
-                break
-            incomplete = remaining
+        # Every name binds before any class rebuilds, because rebuilding a
+        # class also builds the schema of each value object it embeds.
+        classes = _value_object_classes(self._domain)
+        bindings = [(cls, *self._bind_value_object_names(cls)) for cls in classes]
 
-        for cls in incomplete:
-            self._record_unresolved_annotations(cls, namespace)
+        for cls, bound, unbound in bindings:
+            if bound or not cls.__pydantic_complete__:
+                try:
+                    # ``force=True`` replaces the schema that Pydantic built
+                    # while defining the class, when the defining function or
+                    # module held another class under the same name.
+                    cls.model_rebuild(force=bound, _types_namespace=namespace)
+                except PydanticUndefinedAnnotation as exc:
+                    self._record_unresolved_annotations(cls, namespace, unbound, exc)
+                else:
+                    cls._rebind_fields()
+            for fname in unbound:
+                if not (
+                    cls.__pydantic_complete__
+                    and _names_value_object(cls.model_fields[fname].annotation)
+                ):
+                    name = cls.__value_object_names__[fname][0]
+                    self._add_pending(name, ("ValueObjectName", (fname, cls)))
+
+    def _bind_value_object_names(
+        self, cls: type[BaseValueObject]
+    ) -> tuple[bool, list[str]]:
+        """Bind each ``ValueObject("<name>")`` field of ``cls`` to the registry's class.
+
+        Returns:
+            Whether any field was bound, and the fields whose name the
+            registry does not hold exactly once.
+        """
+        unbound: list[str] = []
+        bound = False
+        for fname, (name, _required) in cls.__value_object_names__.items():
+            try:
+                vo_cls = self._domain.fetch_element_cls_from_registry(
+                    name, (DomainObjects.VALUE_OBJECT,)
+                )
+            except ConfigurationError:
+                unbound.append(fname)
+            else:
+                cls._bind_value_object_name(fname, vo_cls)
+                bound = True
+        return bound, unbound
 
     def _record_unresolved_annotations(
-        self, cls: type[BaseValueObject], namespace: Mapping[str, type]
+        self,
+        cls: type[BaseValueObject],
+        namespace: Mapping[str, type],
+        unbound: list[str],
+        exc: PydanticUndefinedAnnotation,
     ) -> None:
         """Record one pending resolution per field and unknown name in ``cls``.
 
+        The fields in ``unbound`` are recorded by name, so their annotations
+        are skipped.
+
         Raises:
-            PydanticUndefinedAnnotation: No field's forward reference holds a
-                name missing from the namespaces Pydantic searches.
+            ConfigurationError: Neither an unbound field, an unknown name in a
+                field's annotation, nor an incomplete value object that a
+                field embeds explains why ``cls`` is incomplete.
         """
-        try:
-            cls.model_rebuild(_types_namespace=namespace)
-        except PydanticUndefinedAnnotation:
-            known: set[str] = {
-                *namespace,
-                *vars(sys.modules[cls.__module__]),
-                *(cls.__pydantic_parent_namespace__ or {}),
-            }
-            recorded = False
-            for fname, finfo in cls.model_fields.items():
-                for name in _unknown_names(finfo.annotation, known):
-                    self._domain._pending_class_resolutions[name].append(
-                        ("ValueObjectAnnotation", (fname, cls))
-                    )
-                    recorded = True
-            if not recorded:
-                raise
+        module = sys.modules.get(cls.__module__)
+        known: set[str] = {
+            *namespace,
+            *(vars(module) if module else {}),
+            *(cls.__pydantic_parent_namespace__ or {}),
+        }
+        explained = bool(unbound)
+        for fname, finfo in cls.model_fields.items():
+            if fname in unbound:
+                continue
+            for name in _unknown_names(finfo.annotation, known):
+                self._add_pending(name, ("ValueObjectAnnotation", (fname, cls)))
+                explained = True
+            # An embedded value object records its own unknown names.
+            explained = explained or any(
+                issubclass(embedded, BaseValueObject)
+                and not embedded.__pydantic_complete__
+                for embedded in _classes_in(finfo.annotation)
+            )
+        if not explained:
+            raise ConfigurationError(
+                {"element": f"`{cls.__name__}` names an undefined type: {exc}"}
+            ) from exc
+
+    def _add_pending(self, name: str, entry: tuple[str, Any]) -> None:
+        # A second ``init()`` or a ``check()`` before ``init()`` records the
+        # same entry again.
+        entries = self._domain._pending_class_resolutions[name]
+        if entry not in entries:
+            entries.append(entry)
 
     def resolve_references(self) -> None:
         """Resolve the domain's pending string references to classes.
@@ -206,6 +273,10 @@ class ElementResolver:
                 field_obj, owner_cls, field_name = params
                 _resolve_container_value_object(
                     self._domain, field_obj, owner_cls, field_name
+                )
+            case "ValueObjectName":
+                self._domain.fetch_element_cls_from_registry(
+                    name, (DomainObjects.VALUE_OBJECT,)
                 )
             case "ValueObjectAnnotation":
                 _field_name, vo_cls = params
@@ -339,6 +410,51 @@ def _unique_names(classes: list[type[BaseValueObject]]) -> dict[str, type]:
     for cls in classes:
         by_name.setdefault(cls.__name__, []).append(cls)
     return {name: found[0] for name, found in by_name.items() if len(found) == 1}
+
+
+def _value_object_classes(domain: Domain) -> list[type[BaseValueObject]]:
+    """Return the registered value objects and the value objects that elements embed.
+
+    A value object counts when a registered element embeds it with
+    ``ValueObject(<class>)``, or another value object in the result names it in
+    a field's type.
+    """
+    found: dict[type[BaseValueObject], None] = {}
+    stack: list[Any] = [
+        cls for classes in domain.registry.elements.values() for cls in classes
+    ]
+    stack.reverse()
+    while stack:
+        cls = stack.pop()
+        if isinstance(cls, type) and issubclass(cls, BaseValueObject):
+            if cls not in found:
+                found[cls] = None
+                for finfo in cls.model_fields.values():
+                    stack.extend(_classes_in(finfo.annotation))
+            continue
+        stack.extend(
+            field.value_object_cls
+            for field in getattr(cls, _FIELDS, {}).values()
+            if isinstance(field, ValueObjectField)
+            and isinstance(field.value_object_cls, type)
+        )
+    return list(found)
+
+
+def _classes_in(annotation: Any) -> list[type]:
+    if isinstance(annotation, type):
+        return [annotation]
+    return [cls for arg in get_args(annotation) for cls in _classes_in(arg)]
+
+
+def _names_value_object(annotation: Any) -> bool:
+    """Return whether ``annotation`` is a value object class, optionally with ``None``."""
+    args = [
+        arg for arg in get_args(annotation) or (annotation,) if arg is not type(None)
+    ]
+    return bool(args) and all(
+        isinstance(arg, type) and issubclass(arg, BaseValueObject) for arg in args
+    )
 
 
 def _unknown_names(annotation: Any, known: Container[str]) -> list[str]:

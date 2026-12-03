@@ -181,15 +181,27 @@ concepts:
 ```
 
 A value object can also name a nested value object by a string, such as
-`location = ValueObject("GeoLocation")`. The domain resolves the name against
-its registered value objects at `domain.init()`. The nested class can then come
-later in the module or live in another module. A string annotation such as
-`location: "GeoLocation | None" = None` resolves the same way.
-When no registered value object holds the name, Python's usual lookup
-applies: the module that defines the value object can supply it. A name that
-two registered value objects share counts as missing from the registry.
-`domain.init()` raises `ConfigurationError` when neither the registry nor the
-module holds the name.
+`location = ValueObject("GeoLocation")`. At `domain.init()`, the domain looks
+the name up among its registered value objects, by class name or by fully
+qualified name. The nested class can then come later in the module or live in
+another module. Sometimes the registry holds no value object with that name,
+or holds two. The field then takes the class that Pydantic finds in the
+defining function or module, and that class must be a value object.
+`domain.init()` raises `ConfigurationError` when the name leads to no value
+object.
+
+A string annotation such as `location: "GeoLocation | None" = None` follows
+Pydantic's lookup. When the defining function or module already holds the name,
+Pydantic resolves it as Python defines the class. Otherwise Pydantic resolves
+it at `domain.init()`. It searches the defining function first, then the
+registered value objects, then the defining module. A name that two registered
+value objects share is left out of that search.
+`domain.init()` raises `ConfigurationError` when no place holds a name in the
+annotation.
+
+The domain resolves these names in its registered value objects. It also
+resolves them in the value objects that a registered element embeds by class,
+as `ValueObject(Address)`.
 
 When a value object is embedded in an aggregate, its fields are flattened
 one level for persistence. Each column name joins the aggregate's field name
