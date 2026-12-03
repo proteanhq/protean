@@ -122,3 +122,21 @@ def test_subclass_of_abstract_base_with_one_identifier_registers(test_domain):
         quantity = Integer(default=0)
 
     assert id_field(Pair).field_name == "customer_id"
+
+
+def test_subclass_of_explicit_abstract_base_adding_second_identifier_raises(
+    test_domain,
+):
+    class Base(BaseProjection):
+        customer_id = Identifier(identifier=True)
+
+    test_domain.projection(Base, abstract=True)
+
+    with pytest.raises(NotSupportedError) as exc:
+
+        @test_domain.projection
+        class Pair(Base):
+            product_id = Identifier(identifier=True)
+
+    message = exc.value.args[0]["_projection"][0]
+    assert "projection Pair: customer_id, product_id." in message

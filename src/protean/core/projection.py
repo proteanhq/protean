@@ -447,20 +447,16 @@ def projection_factory(element_cls: type[_T], domain: Any, **opts: Any) -> type[
     # shows ``meta_`` to the type checker.
     projection_cls = cast(type[BaseProjection], element_cls)
 
-    if not projection_cls.meta_.abstract and not hasattr(
-        projection_cls, _ID_FIELD_NAME
-    ):
+    if not projection_cls.meta_.abstract:
         # A subclass of an abstract projection skipped the count check at class
-        # creation, and the shared re-track in ``_derive_element_class`` sets an
-        # identifier only when exactly one field is marked.
+        # creation, and it can inherit the identifier marker of its base. So the
+        # check runs again here, whether or not the marker is set.
         _track_projection_id_field(projection_cls)
 
-    if not projection_cls.meta_.abstract and not hasattr(
-        projection_cls, _ID_FIELD_NAME
-    ):
-        raise IncorrectUsageError(
-            f"Projection `{projection_cls.__name__}` needs to have at least one identifier"
-        )
+        if not hasattr(projection_cls, _ID_FIELD_NAME):
+            raise IncorrectUsageError(
+                f"Projection `{projection_cls.__name__}` needs to have at least one identifier"
+            )
 
     if not (projection_cls.meta_.database or projection_cls.meta_.cache):
         raise NotSupportedError(
