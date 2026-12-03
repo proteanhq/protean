@@ -18,7 +18,7 @@ from typing import (
     get_origin,
 )
 
-from pydantic.errors import PydanticUndefinedAnnotation
+from pydantic.errors import PydanticSchemaGenerationError, PydanticUndefinedAnnotation
 from pydantic.fields import FieldInfo
 
 from protean.core.aggregate import BaseAggregate
@@ -103,7 +103,8 @@ class ElementResolver:
         A value object can name another value object by a string, as
         ``ValueObject("Geo")`` or ``geo: "Geo | None"``. This step covers the
         registered value objects and the value objects that registered
-        elements embed.
+        elements embed. A registered element that embeds a rebuilt value
+        object rebuilds after it.
 
         A ``ValueObject("<name>")`` field takes the value object the registry
         holds under that name or fully qualified name. When the registry does
@@ -123,7 +124,9 @@ class ElementResolver:
         Raises:
             ConfigurationError: A value object stays incomplete for a reason
                 that no field's annotation explains, such as a
-                ``computed_field`` return type that names an unknown class.
+                ``computed_field`` return type that names an unknown class, or
+                a field's annotation names a class that Pydantic cannot
+                validate.
         """
         registered: list[type[BaseValueObject]] = [
             record.cls for record in self._domain.registry.value_objects.values()
@@ -132,31 +135,64 @@ class ElementResolver:
 
         # Every name binds before any class rebuilds, because rebuilding a
         # class also builds the schema of each value object it embeds.
-        classes = _value_object_classes(self._domain)
-        bindings = [(cls, *self._bind_value_object_names(cls)) for cls in classes]
+        bindings = {
+            cls: self._bind_value_object_names(cls)
+            for cls in _value_object_classes(self._domain)
+        }
 
         # A class that embeds a rebuilt class rebuilds after it, because its
-        # schema holds a copy of the embedded class's old schema.
+        # schema holds a copy of the embedded class's old schema. The order is
+        # read again because a bound name adds an embedding.
         rebuilt: set[type[BaseValueObject]] = set()
-        for cls, bound, unbound in bindings:
+        for cls in _value_object_classes(self._domain):
+            bound, unbound = bindings[cls]
             force = bound or any(
                 embedded in rebuilt for embedded in _embedded_value_objects(cls)
             )
-            if force or not cls.__pydantic_complete__:
-                try:
-                    # ``force=True`` replaces the schema that Pydantic built
-                    # while defining the class, when the defining function or
-                    # module held another class under the same name.
-                    cls.model_rebuild(force=force, _types_namespace=namespace)
-                except PydanticUndefinedAnnotation as exc:
-                    self._record_unresolved_annotations(cls, namespace, unbound, exc)
-                else:
-                    cls._rebind_fields()
-                    rebuilt.add(cls)
+            if (force or not cls.__pydantic_complete__) and self._rebuild_value_object(
+                cls, namespace, unbound, force
+            ):
+                rebuilt.add(cls)
             for fname in unbound:
                 if not _value_object_name_resolved(cls, fname):
                     name = cls.__value_object_names__[fname][0]
                     self._add_pending(name, ("ValueObjectName", (fname, cls)))
+
+        if rebuilt:
+            _rebuild_elements_embedding(self._domain, rebuilt)
+
+    def _rebuild_value_object(
+        self,
+        cls: type[BaseValueObject],
+        namespace: Mapping[str, type],
+        unbound: list[str],
+        force: bool,
+    ) -> bool:
+        """Rebuild ``cls`` and return whether the rebuild completed it.
+
+        Raises:
+            ConfigurationError: A field's annotation names a class that
+                Pydantic cannot validate, and no field in ``unbound`` explains
+                it.
+        """
+        try:
+            # ``force=True`` replaces the schema that Pydantic built while
+            # defining the class, when the defining function or module held
+            # another class under the same name.
+            cls.model_rebuild(force=force, _types_namespace=namespace)
+        except PydanticUndefinedAnnotation as exc:
+            self._record_unresolved_annotations(cls, namespace, unbound, exc)
+            return False
+        except PydanticSchemaGenerationError as exc:
+            # ``rebuild_value_objects`` records an unbound name that resolves
+            # to a class other than a value object.
+            if unbound:
+                return False
+            raise ConfigurationError(
+                {"element": f"`{cls.__name__}` names an invalid type: {exc}"}
+            ) from exc
+        cls._rebind_fields()
+        return True
 
     def _bind_value_object_names(
         self, cls: type[BaseValueObject]
@@ -430,6 +466,18 @@ def _unique_names(classes: list[type[BaseValueObject]]) -> dict[str, type]:
     for cls in classes:
         by_name.setdefault(cls.__name__, []).append(cls)
     return {name: found[0] for name, found in by_name.items() if len(found) == 1}
+
+
+def _rebuild_elements_embedding(
+    domain: Domain, rebuilt: Container[type[BaseValueObject]]
+) -> None:
+    """Rebuild each registered element other than a value object that embeds a class in ``rebuilt``."""
+    for classes in domain.registry.elements.values():
+        for cls in classes:
+            if _is_value_object(cls) or not hasattr(cls, "model_rebuild"):
+                continue
+            if any(embedded in rebuilt for embedded in _embedded_value_objects(cls)):
+                cls.model_rebuild(force=True, raise_errors=False)
 
 
 def _value_object_classes(domain: Domain) -> list[type[BaseValueObject]]:

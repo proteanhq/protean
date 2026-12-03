@@ -6,6 +6,7 @@ inside the test function. The cross-module tests import them from fixture
 modules, and each class with a string reference serves one test case.
 """
 
+import sys
 from dataclasses import dataclass
 from datetime import datetime
 from typing import get_args
@@ -14,7 +15,8 @@ import pytest
 from pydantic import Field, computed_field
 
 from protean.core.aggregate import BaseAggregate
-from protean.core.value_object import BaseValueObject
+from protean.core.event import BaseEvent
+from protean.core.value_object import BaseValueObject, value_object_from_entity
 from protean.exceptions import ConfigurationError, ValidationError
 from protean.fields import List, String, ValueObject
 from protean.utils.reflection import attributes, fields
@@ -535,3 +537,115 @@ def test_complete_value_object_rebuilds_after_the_value_object_it_embeds(
     assert "lng" in str(Outer.model_json_schema())
     outer = Outer(address=Address(geo=Geo(lng="2")))
     assert outer.address.geo == Geo(lng="2")
+
+
+def test_value_object_naming_a_rebuilt_value_object_rebuilds_after_it(test_domain):
+    class Geo(BaseValueObject):
+        lat = String()
+
+    class Outer(BaseValueObject):
+        address = ValueObject("Address")
+
+    class Address(BaseValueObject):
+        geo = ValueObject("Geo")
+
+    class Geo(BaseValueObject):  # noqa: F811
+        lng = String()
+
+    test_domain.register(Outer)
+    test_domain.register(Address)
+    test_domain.register(Geo)
+    test_domain.init(traverse=False)
+
+    assert "lng" in str(Outer.model_json_schema())
+    assert Outer(address={"geo": {"lng": "2"}}).address.geo == Geo(lng="2")
+
+
+def test_elements_embedding_a_rebuilt_value_object_rebuild(test_domain):
+    class Geo(BaseValueObject):
+        lat = String()
+
+    class Address(BaseValueObject):
+        geo = ValueObject("Geo")
+
+    class Geo(BaseValueObject):  # noqa: F811
+        lng = String()
+
+    class Customer(BaseAggregate):
+        address: Address | None = None
+
+    class Moved(BaseEvent):
+        address: Address | None = None
+
+    test_domain.register(Geo)
+    test_domain.register(Customer)
+    test_domain.register(Moved, part_of=Customer)
+    test_domain.init(traverse=False)
+
+    for cls in (Customer, Moved):
+        assert "lng" in str(cls.model_json_schema())
+        assert cls(address={"geo": {"lng": "2"}}).address.geo == Geo(lng="2")
+
+
+def test_value_object_projected_from_an_entity_rebuilds(test_domain):
+    class Geo(BaseValueObject):
+        lat = String()
+
+    class Address(BaseValueObject):
+        geo = ValueObject("Geo")
+
+    class Geo(BaseValueObject):  # noqa: F811
+        lng = String()
+
+    class Customer(BaseAggregate):
+        name = String()
+        address = ValueObject(Address)
+
+    CustomerValueObject = value_object_from_entity(Customer)
+
+    class Registered(BaseEvent):
+        customer = ValueObject(CustomerValueObject)
+
+    test_domain.register(Geo)
+    test_domain.register(Customer)
+    test_domain.register(Registered, part_of=Customer)
+    test_domain.init(traverse=False)
+
+    projected = CustomerValueObject(name="a", address={"geo": {"lng": "2"}})
+    assert projected.address.geo == Geo(lng="2")
+
+
+def test_descriptor_name_found_later_in_the_module_as_a_plain_class_fails_init(
+    test_domain, monkeypatch
+):
+    class Address(BaseValueObject):
+        geo = ValueObject("LaterGeo", required=True)
+
+    class LaterGeo:
+        pass
+
+    monkeypatch.setattr(sys.modules[__name__], "LaterGeo", LaterGeo, raising=False)
+    test_domain.register(Address)
+
+    with pytest.raises(ConfigurationError) as exc:
+        test_domain.init(traverse=False)
+
+    assert "`Address.geo` references `LaterGeo` via ValueObject" in str(exc.value)
+
+
+def test_annotation_found_later_in_the_module_as_a_plain_class_fails_init(
+    test_domain, monkeypatch
+):
+    class Address(BaseValueObject):
+        geo: "LaterGeo"
+
+    class LaterGeo:
+        pass
+
+    monkeypatch.setattr(sys.modules[__name__], "LaterGeo", LaterGeo, raising=False)
+    test_domain.register(Address)
+
+    with pytest.raises(ConfigurationError) as exc:
+        test_domain.init(traverse=False)
+
+    assert "`Address` names an invalid type" in str(exc.value)

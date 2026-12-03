@@ -371,9 +371,12 @@ class BaseValueObject(Element, BaseModel, OptionsMixin):
 
     @classmethod
     def _rebind_fields(cls) -> None:
+        # ``value_object_from_entity`` keeps a projected ``ValueObject`` or
+        # ``HasMany`` field as its descriptor, which holds no field info.
         for fname, field in getattr(cls, _FIELDS, {}).items():
-            finfo = cls.model_fields[fname]
-            field._bind(finfo, finfo.annotation)
+            if isinstance(field, ResolvedField):
+                finfo = cls.model_fields[fname]
+                field._bind(finfo, finfo.annotation)
 
     @classmethod
     def _bind_value_object_name(cls, field_name: str, vo_cls: type) -> None:
