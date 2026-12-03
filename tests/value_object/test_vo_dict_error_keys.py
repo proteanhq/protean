@@ -85,6 +85,22 @@ class FindByEmail(BaseQuery):
     email = ValueObject(Email, required=True)
 
 
+class NamedContact(BaseValueObject):
+    email = ValueObject("Email", required=True)
+
+
+class NamedChangeEmail(BaseCommand):
+    email = ValueObject("Email", required=True)
+
+
+class NamedEmailChanged(BaseEvent):
+    email = ValueObject("Email", required=True)
+
+
+class NamedFindByEmail(BaseQuery):
+    email = ValueObject("Email", required=True)
+
+
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Email)
@@ -100,6 +116,10 @@ def register_elements(test_domain):
     test_domain.register(ChangeEmail, part_of=User)
     test_domain.register(EmailChanged, part_of=User)
     test_domain.register(FindByEmail, part_of=UserCard)
+    test_domain.register(NamedContact)
+    test_domain.register(NamedChangeEmail, part_of=User)
+    test_domain.register(NamedEmailChanged, part_of=User)
+    test_domain.register(NamedFindByEmail, part_of=UserCard)
     test_domain.init(traverse=False)
 
 
@@ -181,6 +201,28 @@ def test_required_field_is_keyed_under_the_outer_field(element_cls):
         "email.address": ["is required"],
         "email.adress": ["Extra inputs are not permitted"],
     }
+
+
+NAMED_TARGET_ELEMENTS = pytest.mark.parametrize(
+    "element_cls",
+    [NamedContact, NamedChangeEmail, NamedEmailChanged, NamedFindByEmail],
+    ids=["value-object", "command", "event", "query"],
+)
+
+
+@NAMED_TARGET_ELEMENTS
+def test_required_field_with_a_string_target_builds_from_a_dict(element_cls):
+    assert element_cls(email={"address": "a@b.c"}).email == Email(address="a@b.c")
+
+
+@NAMED_TARGET_ELEMENTS
+def test_required_field_with_a_string_target_is_keyed_under_the_outer_field(
+    element_cls,
+):
+    with pytest.raises(ValidationError) as exc:
+        element_cls(email={})
+
+    assert exc.value.messages == {"email.address": ["is required"]}
 
 
 @pytest.mark.parametrize(

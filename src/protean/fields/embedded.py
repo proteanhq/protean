@@ -1,9 +1,11 @@
 """Fields that embed a value object in an entity."""
 
 from functools import lru_cache
-from typing import TYPE_CHECKING, Any
+from types import NoneType
+from typing import TYPE_CHECKING, Any, get_args
 
-from pydantic import BeforeValidator
+from pydantic import GetCoreSchemaHandler
+from pydantic_core import CoreSchema, core_schema
 from typing_extensions import override
 
 from protean.exceptions import IncorrectUsageError, ValidationError
@@ -294,8 +296,8 @@ class ValueObjectFromEntity(ValueObject):
         super().__init__(value_object_cls=vo_cls, **kwargs)
 
 
-def _value_object_from_dict(value_object_cls: type) -> BeforeValidator:
-    """Return a Pydantic validator that builds ``value_object_cls`` from a dict.
+class _ValueObjectFromDict:
+    """Pydantic metadata that builds a field's value object from a dict.
 
     The validator re-raises the value object's ``ValidationError`` as a
     ``_FieldValidatorError``, so the converter keys each message under the
@@ -304,14 +306,27 @@ def _value_object_from_dict(value_object_cls: type) -> BeforeValidator:
     unchanged for Pydantic's own type check.
     """
 
-    def build(value: Any) -> Any:
-        if not isinstance(value, dict):
-            return value
-        try:
-            return value_object_cls(**value)
-        except ValidationError as err:
-            raise _FieldValidatorError(
-                err.messages, err.codes, location=err.location
-            ) from err
+    def __get_pydantic_core_schema__(
+        self, source_type: Any, handler: GetCoreSchemaHandler
+    ) -> CoreSchema:
+        # Pydantic passes the annotation after it resolves a string target, so
+        # a field declared as ``ValueObject("Email")`` builds ``Email`` here.
+        value_object_cls = next(
+            arg
+            for arg in get_args(source_type) or (source_type,)
+            if arg is not NoneType
+        )
 
-    return BeforeValidator(build)
+        def build(value: Any) -> Any:
+            if not isinstance(value, dict):
+                return value
+            try:
+                return value_object_cls(**value)
+            except ValidationError as err:
+                raise _FieldValidatorError(
+                    err.messages, err.codes, location=err.location
+                ) from err
+
+        return core_schema.no_info_before_validator_function(
+            build, handler(source_type)
+        )

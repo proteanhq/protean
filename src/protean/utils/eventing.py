@@ -36,7 +36,7 @@ from protean.exceptions import (
 from protean.fields.association import Association, Reference
 from protean.fields.base import FieldBase
 from protean.fields.embedded import ValueObject as ValueObjectField
-from protean.fields.embedded import _value_object_from_dict
+from protean.fields.embedded import _ValueObjectFromDict
 from protean.fields.resolved import ResolvedField
 from protean.fields.spec import FieldSpec, resolve_fieldspecs
 from protean.utils import OptionalStdlibDatetime
@@ -356,7 +356,7 @@ def _annotate_value_object_fields(
         if not isinstance(value, ValueObjectField):
             continue
         vo_cls = cast(Any, value.value_object_cls)
-        build = _value_object_from_dict(vo_cls)
+        build = _ValueObjectFromDict()
         if value.required:
             own_annots[name] = Annotated[vo_cls, build]
         else:

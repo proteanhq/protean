@@ -40,7 +40,7 @@ from protean.exceptions import (
 )
 from protean.fields import HasMany, HasOne, Reference, ValueObject
 from protean.fields.basic import ValueObjectList
-from protean.fields.embedded import _value_object_from_dict
+from protean.fields.embedded import _ValueObjectFromDict
 from protean.fields.resolved import ResolvedField
 from protean.fields.tempdata import AssociationCache
 from protean.utils import (
@@ -710,7 +710,7 @@ def _pydantic_element_to_fact_event(element_cls: type[Any]) -> Any:
             # events are built after resolution, so it holds the class.
             assert not isinstance(value.value_object_cls, str)
             vo_cls = value.value_object_cls
-            annotations[key] = Annotated[vo_cls | None, _value_object_from_dict(vo_cls)]
+            annotations[key] = Annotated[vo_cls | None, _ValueObjectFromDict()]
             namespace[key] = None
             association_descriptors[key] = value
 
@@ -764,7 +764,7 @@ def _fact_event_association(
     assert not isinstance(vo_cls, str)
 
     if isinstance(value, HasOne):
-        annotations[key] = Annotated[vo_cls | None, _value_object_from_dict(vo_cls)]
+        annotations[key] = Annotated[vo_cls | None, _ValueObjectFromDict()]
         namespace[key] = None
         return vo_descriptor
 
