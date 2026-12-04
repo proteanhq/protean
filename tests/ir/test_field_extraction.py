@@ -1,5 +1,7 @@
 """Tests for IRBuilder field extraction."""
 
+from datetime import date, datetime
+from decimal import Decimal as PyDecimal
 from enum import Enum
 
 import pytest
@@ -7,7 +9,7 @@ import pytest
 from protean import Domain
 from protean.fields import ValueObject as VOField
 from protean.fields.basic import ValueObjectList
-from protean.fields.simple import Float, Integer, String
+from protean.fields.simple import Date, DateTime, Decimal, Float, Integer, String
 from protean.ir.builder import IRBuilder
 
 from .elements import (
@@ -614,10 +616,73 @@ class TestChoicesKeepTheirType:
 
 @pytest.mark.no_test_domain
 class TestMixedTypeChoices:
-    """Verify choices of mixed types sort by type name, then value."""
+    """Verify choices of mixed types build and sort the same on every build."""
 
     def test_mixed_choices_sort_by_type_name_then_value(self):
-        assert IRBuilder._choices_list(["a", 3, "b", 1]) == [1, 3, "a", "b"]
+        choices = _choices_ir(code=String(choices=["a", 3, "b", 1]))["code"]["choices"]
+        assert choices == [1, 3, "a", "b"]
 
     def test_mixed_choices_sort_the_same_whatever_the_input_order(self):
-        assert IRBuilder._choices_list([1, "a"]) == IRBuilder._choices_list(["a", 1])
+        first = _choices_ir(code=String(choices=[1, "a"]))["code"]["choices"]
+        second = _choices_ir(code=String(choices=["a", 1]))["code"]["choices"]
+        assert first == second == [1, "a"]
+
+    def test_ints_and_floats_sort_by_value(self):
+        choices = _choices_ir(ratio=Float(choices=[1, 2.5, 0.5]))["ratio"]["choices"]
+        assert choices == [0.5, 1, 2.5]
+
+    def test_equal_values_of_different_types_sort_by_type_name(self):
+        first = _choices_ir(flag=Integer(choices=[True, 1]))["flag"]
+        second = _choices_ir(flag=Integer(choices=[1, True]))["flag"]
+        assert first == second
+        assert first["type"] == "Integer"
+        assert [type(c) for c in first["choices"]] == [bool, int]
+
+
+@pytest.mark.no_test_domain
+class TestChoicesInJsonForm:
+    """Verify choices JSON cannot encode are written in their JSON form."""
+
+    def test_decimal_choices_are_decimal_strings_in_numeric_order(self):
+        choices = _choices_ir(
+            price=Decimal(choices=[PyDecimal("10.50"), PyDecimal("2.5")])
+        )["price"]["choices"]
+        assert choices == ["2.5", "10.50"]
+
+    def test_date_choices_are_iso_strings_in_date_order(self):
+        choices = _choices_ir(day=Date(choices=[date(2021, 1, 1), date(2020, 6, 1)]))[
+            "day"
+        ]["choices"]
+        assert choices == ["2020-06-01", "2021-01-01"]
+
+    def test_datetime_choices_are_iso_strings(self):
+        choices = _choices_ir(at=DateTime(choices=[datetime(2020, 1, 1, 9, 30)]))["at"][
+            "choices"
+        ]
+        assert choices == ["2020-01-01T09:30:00"]
+
+    def test_enum_members_in_a_list_are_written_as_their_values(self):
+        choices = _choices_ir(size=Integer(choices=[_EvenNumber.TEN, _EvenNumber.TWO]))[
+            "size"
+        ]["choices"]
+        assert choices == [2, 10]
+
+    def test_nan_choice_is_written_as_a_string(self):
+        choices = _choices_ir(ratio=Float(choices=[1.0, float("nan"), 0.5]))["ratio"][
+            "choices"
+        ]
+        assert choices == [0.5, 1.0, "nan"]
+
+
+@pytest.mark.no_test_domain
+class TestChoicesFieldType:
+    """Verify the IR type of a numeric field with choices."""
+
+    def test_float_field_with_an_integer_first_choice_is_a_float(self):
+        entry = _choices_ir(ratio=Float(choices=[1, 0.5]))["ratio"]
+        assert entry["type"] == "Float"
+
+    def test_float_type_does_not_depend_on_the_choice_order(self):
+        first = _choices_ir(ratio=Float(choices=[1, 0.5]))["ratio"]
+        second = _choices_ir(ratio=Float(choices=[0.5, 1]))["ratio"]
+        assert first == second
