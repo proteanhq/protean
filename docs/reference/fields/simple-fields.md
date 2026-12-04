@@ -97,8 +97,9 @@ and `False` with a `ValidationError`.
 - **`min_value`**: The minimum numeric value of the field.
 
 Each bound must be a finite number. The field raises `ValidationError` when you
-declare it with a NaN or infinite bound, or with a `decimal.Decimal` or
-numeric-string bound too large for a float.
+declare it with a NaN or infinite bound, a `decimal.Decimal` or numeric-string
+bound too large for a float, or an `int` bound with more digits than Python
+writes as text (4300 by default).
 
 ## Decimal
 
@@ -125,7 +126,8 @@ binary float and never lose precision.
 - **`min_value`**: The minimum numeric value of the field.
 
 Each bound must be a finite number. The field raises `ValidationError` when you
-declare it with a NaN or infinite bound.
+declare it with a NaN or infinite bound, or an `int` bound with more digits
+than Python writes as text (4300 by default).
 
 ## Date
 
