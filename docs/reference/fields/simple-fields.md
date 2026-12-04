@@ -80,6 +80,8 @@ Each bound must be a finite number. The field raises `ValidationError` when you
 declare it with a NaN or infinite bound, a fractional bound too large for a
 float, or an integer bound with more digits than Python writes as text (4300 by
 default).
+With `choices`, the field checks each bound against the type of the choice
+values, as the IR does.
 
 ## Float
 
@@ -100,6 +102,8 @@ Each bound must be a finite number. The field raises `ValidationError` when you
 declare it with a NaN or infinite bound, a `decimal.Decimal` or numeric-string
 bound too large for a float, or an `int` bound with more digits than Python
 writes as text (4300 by default).
+With `choices`, the field checks each bound against the type of the choice
+values, as the IR does.
 
 ## Decimal
 
@@ -128,6 +132,8 @@ binary float and never lose precision.
 Each bound must be a finite number. The field raises `ValidationError` when you
 declare it with a NaN or infinite bound, or an `int` bound with more digits
 than Python writes as text (4300 by default).
+With `choices`, the field checks each bound against the type of the choice
+values, as the IR does.
 
 ## Date
 
