@@ -436,7 +436,7 @@ All possible keys (no single field has all of them):
 | `max_length`, `min_length` | String length constraints |
 | `max_value`, `min_value` | Value bounds. A `decimal.Decimal` bound on a field whose `type` is `Decimal` (a `Decimal` field, or a `Custom` field over `decimal.Decimal`) is written as a decimal string (`"0.01"`). An `Integer` field writes an integral `decimal.Decimal` or numeric-string bound as an integer. Any other `decimal.Decimal` bound, and a numeric-string bound on a `Float` field, is written as a float. An `int` or `float` bound stays a number |
 | `precision`, `scale` | Total digits and digits after the decimal point, on a `Decimal` field that sets them (added in v0.3.0) |
-| `choices` | Sorted list of allowed values |
+| `choices` | Allowed values, sorted by value. Strings, numbers and booleans keep their type, so an `Integer` field lists integers. A `decimal.Decimal` choice is written as a decimal string, and a date or datetime choice as an ISO 8601 string. Equal values of different types, such as `True` and `1`, sort by type name. When the values cannot all be compared, such as strings mixed with numbers, they sort by type name and then by value |
 | `sanitize` | Present only for an explicit `sanitize=True` (declared intent); absent for an unset field, even one sanitized via a domain default |
 | `increment` | Auto-increment flag |
 | `auto_now` | `true` on a `Date` or `DateTime` field that is set to the current time on every save (added in v0.3.0) |
@@ -755,7 +755,8 @@ attributes.
 
 ### List Ordering
 
-All lists are sorted: FQNs alphabetically, `choices` alphabetically, handler
+All lists are sorted: FQNs alphabetically, `choices` by value (with the
+type-name order described for `choices` above), handler
 method names alphabetically, contracts by `__type__`. The one exception is the
 `enrichers` lists, which keep registration order because the order changes
 what a save or a message ends up with.

@@ -1,11 +1,16 @@
 """Tests for IRBuilder field extraction."""
 
+import typing
+from datetime import UTC, date, datetime
+from decimal import Decimal as PyDecimal
+from enum import Enum
+
 import pytest
 
 from protean import Domain
 from protean.fields import ValueObject as VOField
 from protean.fields.basic import ValueObjectList
-from protean.fields.simple import Integer, String
+from protean.fields.simple import Date, DateTime, Decimal, Float, Integer, String
 from protean.ir.builder import IRBuilder
 
 from .elements import (
@@ -562,3 +567,137 @@ class TestMaxValueField:
         domain.init(traverse=False)
         fields = _aggregate_fields(IRBuilder(domain).build(), "Rating")
         assert fields["score"]["max_value"] == 100
+
+
+class _EvenNumber(Enum):
+    TEN = 10
+    TWO = 2
+    FOUR = 4
+
+
+def _choices_ir(**fields) -> dict:
+    """Build the IR of one aggregate with ``fields`` and return its field dicts."""
+    domain = Domain(name="ChoicesTest", root_path=".")
+    aggregate_cls = type("Gauge", (), fields)
+    domain.aggregate(aggregate_cls)
+    domain.init(traverse=False)
+    return _aggregate_fields(IRBuilder(domain).build(), "Gauge")
+
+
+@pytest.mark.no_test_domain
+class TestChoicesKeepTheirType:
+    """Verify list choices keep their type and sort by value."""
+
+    def test_integer_list_choices_stay_integers_in_numeric_order(self):
+        choices = _choices_ir(size=Integer(choices=[10, 2, 4]))["size"]["choices"]
+        assert choices == [2, 4, 10]
+        assert all(type(c) is int for c in choices)
+
+    def test_float_list_choices_stay_floats_in_numeric_order(self):
+        choices = _choices_ir(ratio=Float(choices=[1.5, 0.5]))["ratio"]["choices"]
+        assert choices == [0.5, 1.5]
+        assert all(type(c) is float for c in choices)
+
+    def test_integer_list_and_enum_choices_give_the_same_entry(self):
+        fields = _choices_ir(
+            from_list=Integer(choices=[2, 4, 10]),
+            from_enum=Integer(choices=_EvenNumber),
+        )
+        assert fields["from_list"]["choices"] == [2, 4, 10]
+        assert fields["from_list"]["choices"] == fields["from_enum"]["choices"]
+
+    def test_string_list_choices_sort_alphabetically(self):
+        choices = _choices_ir(tag=String(choices=["b", "a", "c"]))["tag"]["choices"]
+        assert choices == ["a", "b", "c"]
+
+    def test_tuple_choices_are_accepted(self):
+        choices = _choices_ir(size=Integer(choices=(4, 2)))["size"]["choices"]
+        assert choices == [2, 4]
+
+
+@pytest.mark.no_test_domain
+class TestMixedTypeChoices:
+    """Verify choices of mixed types build and sort the same on every build."""
+
+    def test_mixed_choices_sort_by_type_name_then_value(self):
+        choices = _choices_ir(code=String(choices=["a", 3, "b", 1]))["code"]["choices"]
+        assert choices == [1, 3, "a", "b"]
+
+    def test_mixed_choices_sort_the_same_whatever_the_input_order(self):
+        first = _choices_ir(code=String(choices=[1, "a"]))["code"]["choices"]
+        second = _choices_ir(code=String(choices=["a", 1]))["code"]["choices"]
+        assert first == second == [1, "a"]
+
+    def test_ints_and_floats_sort_by_value(self):
+        choices = _choices_ir(ratio=Float(choices=[1, 2.5, 0.5]))["ratio"]["choices"]
+        assert choices == [0.5, 1, 2.5]
+
+    def test_equal_values_of_different_types_sort_by_type_name(self):
+        first = _choices_ir(flag=Integer(choices=[True, 1]))["flag"]
+        second = _choices_ir(flag=Integer(choices=[1, True]))["flag"]
+        assert first == second
+        assert first["type"] == "Integer"
+        assert [type(c) for c in first["choices"]] == [bool, int]
+
+
+@pytest.mark.no_test_domain
+class TestChoicesInJsonForm:
+    """Verify choices JSON cannot encode are written in their JSON form."""
+
+    def test_decimal_choices_are_decimal_strings_in_numeric_order(self):
+        choices = _choices_ir(
+            price=Decimal(choices=[PyDecimal("10.50"), PyDecimal("2.5")])
+        )["price"]["choices"]
+        assert choices == ["2.5", "10.50"]
+
+    def test_date_choices_are_iso_strings_in_date_order(self):
+        choices = _choices_ir(day=Date(choices=[date(2021, 1, 1), date(2020, 6, 1)]))[
+            "day"
+        ]["choices"]
+        assert choices == ["2020-06-01", "2021-01-01"]
+
+    def test_datetime_choices_are_iso_strings(self):
+        choices = _choices_ir(at=DateTime(choices=[datetime(2020, 1, 1, 9, 30)]))["at"][
+            "choices"
+        ]
+        assert choices == ["2020-01-01T09:30:00"]
+
+    def test_naive_and_aware_datetime_choices_sort_naive_first(self):
+        naive = datetime(2020, 1, 1, 9, 30)
+        aware = datetime(2020, 1, 1, 9, 30, tzinfo=UTC)
+        first = _choices_ir(at=DateTime(choices=[aware, naive]))["at"]["choices"]
+        second = _choices_ir(at=DateTime(choices=[naive, aware]))["at"]["choices"]
+        assert first == second == ["2020-01-01T09:30:00", "2020-01-01T09:30:00+00:00"]
+
+    def test_enum_members_in_a_list_are_written_as_their_values(self):
+        choices = _choices_ir(size=Integer(choices=[_EvenNumber.TEN, _EvenNumber.TWO]))[
+            "size"
+        ]["choices"]
+        assert choices == [2, 10]
+
+    def test_nan_choice_is_written_as_a_string(self):
+        choices = _choices_ir(ratio=Float(choices=[1.0, float("nan"), 0.5]))["ratio"][
+            "choices"
+        ]
+        assert choices == [0.5, 1.0, "nan"]
+
+    def test_none_choice_is_written_as_a_string(self):
+        choices = _choices_ir(tag=String(choices=["b", None, "a"]))["tag"]["choices"]
+        assert choices == ["None", "a", "b"]
+
+
+@pytest.mark.no_test_domain
+class TestChoicesFieldType:
+    """Verify the IR type of a numeric field with choices."""
+
+    def test_float_field_with_an_integer_first_choice_is_a_float(self):
+        entry = _choices_ir(ratio=Float(choices=[1, 0.5]))["ratio"]
+        assert entry["type"] == "Float"
+
+    def test_float_type_does_not_depend_on_the_choice_order(self):
+        first = _choices_ir(ratio=Float(choices=[1, 0.5]))["ratio"]
+        second = _choices_ir(ratio=Float(choices=[0.5, 1]))["ratio"]
+        assert first == second
+
+    def test_empty_literal_is_a_string(self):
+        assert IRBuilder._unwrap_type(typing.Literal[()]) is str

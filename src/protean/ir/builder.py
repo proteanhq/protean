@@ -10,6 +10,7 @@ import importlib
 import itertools
 import json
 import logging
+import math
 import types as _types
 import typing
 from collections import deque
@@ -896,7 +897,7 @@ class IRBuilder:
     ) -> None:
         """Add choices, transitions and deprecation markers."""
         if spec is not None and getattr(spec, "choices", None) is not None:
-            entry["choices"] = IRBuilder._choices_list(spec.choices)
+            entry["choices"] = IRBuilder._choices_list(field, spec.choices)
 
         if getattr(field, "transitions", None) is not None:
             entry["transitions"] = field.transitions
@@ -912,12 +913,52 @@ class IRBuilder:
             entry["deprecated_pickled"] = True
 
     @staticmethod
-    def _choices_list(choices: Any) -> list[Any]:
-        """Return a field's choices as a sorted list of values."""
+    def _choices_list(field: Any, choices: Any) -> list[Any]:
+        """Return a field's choices as a list of JSON values sorted by value.
+
+        Values that compare with each other sort by value, and equal values of
+        different types sort by type name. Values that do not all compare, such
+        as strings mixed with numbers, sort by type name and then by value, with
+        naive datetimes before timezone-aware ones. Each
+        sorted value then goes through the field's ``as_dict``, as a default
+        does: a ``decimal.Decimal`` becomes a decimal string and a date or
+        datetime an ISO 8601 string.
+        """
         if isinstance(choices, type) and issubclass(choices, Enum):
-            return sorted(item.value for item in choices)
-        choices_iter: Any = choices
-        return sorted(str(c) for c in choices_iter)
+            values = [item.value for item in choices]
+        else:
+            values = list(choices)
+        values = [IRBuilder._orderable_choice(value) for value in values]
+
+        def type_name(value: Any) -> str:
+            return type(value).__name__
+
+        def is_aware(value: Any) -> bool:
+            # Python cannot compare a naive datetime with an aware one.
+            return isinstance(value, _dt.datetime) and value.utcoffset() is not None
+
+        try:
+            # Python's sort is stable, so the second sort keeps the type-name
+            # order among equal values such as ``True`` and ``1``.
+            ordered = sorted(sorted(values, key=type_name))
+        except TypeError:
+            ordered = sorted(values, key=lambda v: (type_name(v), is_aware(v), v))
+        return [field.as_dict(value) for value in ordered]
+
+    @staticmethod
+    def _orderable_choice(value: Any) -> Any:
+        """Return ``value`` in a form that sorts with the other choices.
+
+        An Enum member becomes its value. A non-finite number and any value
+        that is not a string, number, date or datetime becomes ``str(value)``.
+        """
+        if isinstance(value, Enum):
+            value = value.value
+        if isinstance(value, float | decimal.Decimal) and not math.isfinite(value):
+            return str(value)
+        if isinstance(value, bool | int | float | str | decimal.Decimal | _dt.date):
+            return value
+        return str(value)
 
     def _add_default(self, field: Any, spec: Any | None, entry: dict[str, Any]) -> None:
         """Add the field's default, when it has one."""
@@ -992,6 +1033,7 @@ class IRBuilder:
             ``str | int | UUID`` -> ``str`` (first non-None arg)
             ``list[str]`` -> ``list[str]`` (unchanged)
             ``Literal['A','B'] | None`` -> ``str`` (first Literal arg type)
+            ``Literal[1, 0.5]`` -> ``float`` (the widest of mixed numbers)
             ``Annotated[int, PlainValidator(...)]`` -> ``int``
         """
         if python_type is None:
@@ -1014,12 +1056,25 @@ class IRBuilder:
             return None
 
         if origin is typing.Literal:
-            literal_args = typing.get_args(python_type)
-            if literal_args:
-                return type(literal_args[0])
-            return str
+            return IRBuilder._literal_type(typing.get_args(python_type))
 
         return python_type
+
+    @staticmethod
+    def _literal_type(literal_args: tuple[Any, ...]) -> type:
+        """Return the type of a ``Literal``'s values.
+
+        Mixed numbers give the widest type among them, and any other mix gives
+        the type of the first value.
+        """
+        arg_types = {type(arg) for arg in literal_args}
+        if len(arg_types) > 1 and arg_types <= {bool, int, float}:
+            # A float field accepts an integer choice and an integer field
+            # accepts a boolean one.
+            return float if float in arg_types else int
+        if literal_args:
+            return type(literal_args[0])
+        return str
 
     @staticmethod
     def _is_list_type(python_type: type | None) -> bool:

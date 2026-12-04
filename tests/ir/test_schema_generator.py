@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import json
 
+import jsonschema
 import pytest
 
+from protean import Domain
+from protean.fields.simple import Float, Integer
 from protean.ir.builder import IRBuilder
 from protean.ir.generators.schema import (
     _collect_defs,
@@ -425,6 +428,52 @@ class TestStatusFieldSchema:
     def test_status_default(self):
         p = self.props["status"]
         assert p["default"] == "DRAFT"
+
+
+@pytest.mark.no_test_domain
+class TestNumericChoicesSchema:
+    """Verify numeric list choices generate a numeric ``enum``."""
+
+    @pytest.fixture(autouse=True)
+    def setup(self):
+        domain = Domain(name="NumericChoicesSchema", root_path=".")
+
+        @domain.aggregate
+        class Gauge:
+            size = Integer(choices=[10, 2, 4], required=True)
+
+        domain.init(traverse=False)
+        element = _find_element(IRBuilder(domain).build(), "Gauge")
+        self.prop = generate_element_schema(element)["properties"]["size"]
+
+    def test_enum_lists_integers(self):
+        assert self.prop["enum"] == [2, 4, 10]
+        assert all(type(v) is int for v in self.prop["enum"])
+
+    def test_enum_accepts_an_integer_choice(self):
+        jsonschema.validate(10, self.prop)
+
+    def test_enum_rejects_the_choice_as_a_string(self):
+        with pytest.raises(jsonschema.ValidationError):
+            jsonschema.validate("10", self.prop)
+
+
+@pytest.mark.no_test_domain
+class TestMixedNumericChoicesSchema:
+    """Verify a float field whose first choice is an integer accepts its floats."""
+
+    def test_enum_accepts_a_float_choice(self):
+        domain = Domain(name="MixedNumericChoicesSchema", root_path=".")
+
+        @domain.aggregate
+        class Gauge:
+            ratio = Float(choices=[1, 0.5], required=True)
+
+        domain.init(traverse=False)
+        element = _find_element(IRBuilder(domain).build(), "Gauge")
+        prop = generate_element_schema(element)["properties"]["ratio"]
+        assert prop["enum"] == [0.5, 1]
+        jsonschema.validate(0.5, prop)
 
 
 # ---------------------------------------------------------------------------
