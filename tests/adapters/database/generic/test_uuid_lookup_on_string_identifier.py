@@ -13,12 +13,16 @@ from protean.utils.query import Q
 
 class Parcel(BaseAggregate):
     batch: Identifier()
-    label: String(max_length=20)
+    label: String(max_length=36)
 
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Parcel)
+
+
+class SubUUID(UUID):
+    pass
 
 
 def _ids(results):
@@ -91,6 +95,38 @@ class TestUUIDLookupOnStringIdentifier:
 
         assert repo.find_by(batch=batch).id == match.id
         assert repo.find_by(batch=str(batch)).id == match.id
+
+    @pytest.mark.parametrize(
+        "lookup", ["iexact", "contains", "icontains", "startswith", "endswith"]
+    )
+    def test_a_text_lookup_with_a_uuid_finds_the_row(self, saved, lookup):
+        repo, batch, match, _ = saved
+
+        by_uuid = _ids(repo.query.filter(**{f"batch__{lookup}": batch}).all())
+
+        assert by_uuid == {match.id}
+        assert by_uuid == _ids(
+            repo.query.filter(**{f"batch__{lookup}": str(batch)}).all()
+        )
+
+    def test_a_uuid_on_a_string_field_finds_the_row(self, saved):
+        repo, _, match, _ = saved
+        repo.add(Parcel(batch=uuid4(), label=str(UUID(int=7))))
+
+        results = repo.query.filter(label=UUID(int=7)).all()
+
+        assert [item.label for item in results.items] == [str(UUID(int=7))]
+        assert match.id not in _ids(results)
+
+    def test_in_with_a_uuid_and_none_finds_the_row(self, saved):
+        repo, batch, match, _ = saved
+
+        assert _ids(repo.query.filter(batch__in=[batch, None]).all()) == {match.id}
+
+    def test_a_uuid_subclass_finds_the_row(self, saved):
+        repo, batch, match, _ = saved
+
+        assert _ids(repo.query.filter(batch=SubUUID(str(batch))).all()) == {match.id}
 
 
 @pytest.mark.basic_storage

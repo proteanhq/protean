@@ -1,4 +1,5 @@
 import logging
+from uuid import UUID
 
 import pytest
 from sqlalchemy import inspect
@@ -246,6 +247,10 @@ class TestPartialIndexPredicate:
     def test_comparison_lookup(self, test_domain):
         ddl = self._ddl(test_domain, Q(priority__gte=5))
         assert "WHERE priority >= 5" in ddl
+
+    def test_a_uuid_on_a_string_column_renders_as_its_string(self, test_domain):
+        ddl = self._ddl(test_domain, Q(status__in=[UUID(int=1)]))
+        assert f"WHERE status IN ('{UUID(int=1)}')" in ddl
 
     def test_isnull_lookup(self, test_domain):
         ddl = self._ddl(test_domain, Q(locked_by__isnull=True))
