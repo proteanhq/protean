@@ -4142,6 +4142,10 @@ operators = {
 }
 
 
+def _uuid_as_str(value: typing.Any) -> typing.Any:
+    return str(value) if isinstance(value, uuid.UUID) else value
+
+
 class DefaultLookup(LookupPort):
     """The base SQLAlchemy lookup, which compares a model column with a value.
 
@@ -4170,11 +4174,21 @@ class DefaultLookup(LookupPort):
         """Return the right side of the comparison.
 
         An ``F`` target resolves to the column it names, so it renders as a
-        column-to-column predicate instead of a bind parameter.
+        column-to-column predicate instead of a bind parameter. A ``UUID``
+        target, alone or inside a list or tuple, binds as its hyphenated string
+        unless the column is a ``GUID``.
         """
         if isinstance(self.target, F):
             return getattr(self.database_model_cls, self.target.name)
-        return self.target
+        # The type comes from the model attribute because the MSSQL
+        # ``process_source`` wraps string columns in ``collate``.
+        if isinstance(getattr(self.database_model_cls, self.source).type, GUID):
+            return self.target
+        # SQLAlchemy binds a bare ``UUID`` as 32 hex digits on SQLite, which
+        # never equals the hyphenated string a string column holds.
+        if isinstance(self.target, (list, tuple)):
+            return type(self.target)(_uuid_as_str(item) for item in self.target)
+        return _uuid_as_str(self.target)
 
     def as_expression(self) -> typing.Any:
         """Return the SQLAlchemy expression for this comparison."""
