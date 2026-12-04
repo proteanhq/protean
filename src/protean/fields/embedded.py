@@ -1,12 +1,16 @@
 """Fields that embed a value object in an entity."""
 
 from functools import lru_cache
-from typing import TYPE_CHECKING, Any
+from types import NoneType
+from typing import TYPE_CHECKING, Any, get_args
 
+from pydantic import GetCoreSchemaHandler
+from pydantic_core import CoreSchema, core_schema
 from typing_extensions import override
 
-from protean.exceptions import IncorrectUsageError
+from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import Field
+from protean.fields.base import _FieldValidatorError, flatten_field_messages
 from protean.utils.reflection import declared_fields
 
 if TYPE_CHECKING:
@@ -193,7 +197,17 @@ class ValueObject(Field):
         assert not isinstance(self._value_object_cls, str)
 
         if isinstance(value, dict):
-            value = self._value_object_cls(**value)
+            try:
+                value = self._value_object_cls(**value)
+            except ValidationError as err:
+                # A ``ValueObjectList`` item type is never bound to a field name.
+                if self.field_name is None:
+                    raise
+                raise ValidationError(
+                    flatten_field_messages(self.field_name, err.messages),
+                    codes=err.codes,
+                    location=err.location,
+                ) from err
 
         if not isinstance(value, self._value_object_cls):
             self.fail("invalid", value=value)
@@ -280,3 +294,39 @@ class ValueObjectFromEntity(ValueObject):
 
         vo_cls = value_object_from_entity(entity_cls)
         super().__init__(value_object_cls=vo_cls, **kwargs)
+
+
+class _ValueObjectFromDict:
+    """Pydantic metadata that builds a field's value object from a dict.
+
+    The validator re-raises the value object's ``ValidationError`` as a
+    ``_FieldValidatorError``, so the converter keys each message under the
+    field's name with a dot: ``{"address": [...]}`` on ``email`` becomes
+    ``{"email.address": [...]}``. A value that is not a dict passes through
+    unchanged for Pydantic's own type check.
+    """
+
+    def __get_pydantic_core_schema__(
+        self, source_type: Any, handler: GetCoreSchemaHandler
+    ) -> CoreSchema:
+        # Pydantic passes the annotation after it resolves a string target, so
+        # a field declared as ``ValueObject("Email")`` builds ``Email`` here.
+        value_object_cls = next(
+            arg
+            for arg in get_args(source_type) or (source_type,)
+            if arg is not NoneType
+        )
+
+        def build(value: Any) -> Any:
+            if not isinstance(value, dict):
+                return value
+            try:
+                return value_object_cls(**value)
+            except ValidationError as err:
+                raise _FieldValidatorError(
+                    err.messages, err.codes, location=err.location
+                ) from err
+
+        return core_schema.no_info_before_validator_function(
+            build, handler(source_type)
+        )

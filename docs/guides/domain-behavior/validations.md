@@ -186,9 +186,12 @@ so the error holds that one field. An update through the repository's DAO
 assigns each value in turn and reports every failing field, with its codes.
 
 A value object passed as a dict is built before the aggregate's own validators
-run. When one of the value object's own fields fails, the key is that field's
-name, with no aggregate field prefix: a failing `city` on a value object passed
-to `address` gives `{'city': [...]}`.
+run. When one of the value object's own fields fails, the key joins the outer
+field's name and the inner field's name with a dot. A failing `city` on a value
+object passed to `address` gives `{'address.city': [...]}`. A dict passed to a
+`HasOne` association follows the same rule. The error keeps the codes that the nested
+object raised. When the nested object is the only failure, the error also keeps
+its location.
 
 For more details on the `validators` field option and the `error_messages`
 option for customizing error text, see the

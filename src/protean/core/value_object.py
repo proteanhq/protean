@@ -31,6 +31,7 @@ from protean.fields.association import HasMany, HasOne, Reference
 from protean.fields.basic import ValueObjectList
 from protean.fields.embedded import ValueObject as ValueObjectDescriptor
 from protean.fields.embedded import ValueObject as ValueObjectField
+from protean.fields.embedded import _ValueObjectFromDict
 from protean.fields.resolved import (
     ResolvedField,
     custom_field_declaration,
@@ -205,11 +206,12 @@ def _reject_vo_field_constraints(cls: type) -> None:
 
 
 def _vo_descriptor_annotation(descriptor: ValueObjectDescriptor) -> Any:
-    vo_cls = descriptor.value_object_cls
+    vo_cls = cast(Any, descriptor.value_object_cls)
+    build = _ValueObjectFromDict()
     if getattr(descriptor, "required", False):
-        return vo_cls
+        return Annotated[vo_cls, build]
     pf = PydanticField(default=None)
-    return Annotated[cast(Any, vo_cls) | None, pf]
+    return Annotated[vo_cls | None, build, pf]
 
 
 class BaseValueObject(Element, BaseModel, OptionsMixin):
@@ -582,7 +584,7 @@ def _project_association(
     )
 
     if isinstance(value, HasOne):
-        annotations[key] = child_vo_cls | None
+        annotations[key] = Annotated[child_vo_cls | None, _ValueObjectFromDict()]
         namespace[key] = None
         return vo_descriptor
 
@@ -610,11 +612,12 @@ def _project_value_object_field(
     Raises ``IncorrectUsageError`` when the field's value object class is
     still a name string that the domain has not resolved to a class.
     """
-    vo_cls = _resolved_target(entity_cls, key, value, value.value_object_cls)
+    vo_cls = cast(Any, _resolved_target(entity_cls, key, value, value.value_object_cls))
+    build = _ValueObjectFromDict()
     if getattr(value, "required", False):
-        annotations[key] = vo_cls
+        annotations[key] = Annotated[vo_cls, build]
     else:
-        annotations[key] = cast(Any, vo_cls) | None
+        annotations[key] = Annotated[vo_cls | None, build]
         namespace[key] = None
 
 

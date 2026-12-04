@@ -307,14 +307,17 @@ class _FieldValidatorError(ValueError):
 
     Pydantic maps a ``ValueError`` from a field's validator to that field.
     This subclass carries the validator's ``messages`` (or the ``error``
-    string set on the validator, which replaces them) and its ``codes``, so
-    the converter can rebuild them under the field's name.
+    string set on the validator, which replaces them), its ``codes`` and its
+    ``location``, so the converter can rebuild them under the field's name.
     """
 
-    def __init__(self, messages: Any, codes: list[str]) -> None:
+    def __init__(
+        self, messages: Any, codes: list[str], location: str | None = None
+    ) -> None:
         super().__init__(messages if isinstance(messages, str) else str(messages))
         self.messages = messages
         self.codes = codes
+        self.location = location
 
 
 def flatten_field_messages(field_name: str, messages: Any) -> dict[str, list[str]]:
