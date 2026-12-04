@@ -9,12 +9,13 @@ argument when the field is declared.
 import datetime
 import decimal
 import sys
+from typing import Annotated, Literal
 
 import pytest
 
 from protean.exceptions import ValidationError
 from protean.fields import Custom, Date, Decimal, Float, Integer
-from protean.fields.spec import _bound_problem
+from protean.fields.spec import _TOO_LARGE, _bound_base_type, _bound_problem
 
 INF = float("inf")
 
@@ -152,10 +153,55 @@ class TestAcceptedBounds:
         assert getattr(spec, key) == value
 
 
-def test_a_python_type_that_is_not_a_class_is_checked_as_a_float():
-    # ``Custom`` accepts any type, such as ``int | None``, and the IR writes a
-    # ``Decimal`` bound on it as a float.
-    assert _bound_problem(decimal.Decimal("1E+10000"), int | None) == (
+class TestOptionalPythonType:
+    # ``Custom`` accepts any type, such as ``int | None``. The IR writes a bound
+    # on it as it writes one on ``int``.
+    def test_an_integral_bound_is_checked_as_an_integer(self):
+        spec = Custom(int | None, max_value=decimal.Decimal("1E+400"))
+
+        assert spec.max_value == decimal.Decimal("1E+400")
+        assert _error(
+            lambda: Custom(int | None, max_value=decimal.Decimal("1E+10000"))
+        ) == ("max_value", _TOO_LARGE)
+
+    def test_a_fractional_bound_is_checked_as_a_float(self):
+        shown = "1" + "0" * 400 + ".5"
+
+        assert _error(lambda: Custom(int | None, max_value=decimal.Decimal(shown))) == (
+            "max_value",
+            f"{shown} does not fit a float",
+        )
+
+    def test_a_decimal_bound_on_an_annotated_decimal_is_kept(self):
+        spec = Custom(
+            Annotated[decimal.Decimal, "meta"] | None,
+            max_value=decimal.Decimal("1E+10000"),
+        )
+
+        assert spec.max_value == decimal.Decimal("1E+10000")
+
+
+class TestLiteralPythonType:
+    @pytest.mark.parametrize("python_type", [Literal[1, 2], Literal[True, 2] | None])
+    def test_an_integral_bound_is_checked_as_an_integer(self, python_type):
+        assert (
+            _bound_problem(decimal.Decimal("1E+400"), _bound_base_type(python_type))
+            is None
+        )
+
+    def test_a_mix_with_a_float_is_checked_as_a_float(self):
+        assert _bound_problem(
+            decimal.Decimal("1E+400"), _bound_base_type(Literal[1, 0.5])
+        ) == ("1E+400 does not fit a float")
+
+    def test_an_empty_literal_is_checked_as_a_string(self):
+        assert _bound_base_type(Literal[()]) is str
+
+
+def test_a_bound_on_a_decimal_subclass_is_checked_as_a_float():
+    class Money(decimal.Decimal):
+        pass
+
+    assert _bound_problem(decimal.Decimal("1E+10000"), Money) == (
         "1E+10000 does not fit a float"
     )
-    assert _bound_problem(decimal.Decimal(5), int | None) is None

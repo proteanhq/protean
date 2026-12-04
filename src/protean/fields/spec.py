@@ -9,10 +9,11 @@ import json
 import math
 import reprlib
 import sys
+import types
 import warnings
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from enum import Enum
-from typing import Annotated, Any, Literal, final, get_args, get_origin
+from typing import Annotated, Any, Literal, Union, final, get_args, get_origin
 from uuid import uuid4
 
 from pydantic import AfterValidator, BeforeValidator
@@ -351,9 +352,30 @@ def _check_bounds(spec: FieldSpec) -> None:
     for name in ("min_value", "max_value"):
         bound = getattr(spec, name)
         if bound is not None:
-            problem = _bound_problem(bound, spec.python_type)
+            problem = _bound_problem(bound, _bound_base_type(spec.python_type))
             if problem is not None:
                 raise ProteanValidationError({name: [problem]})
+
+
+def _bound_base_type(python_type: Any) -> Any:
+    # Unwraps the type the way ``IRBuilder._unwrap_type`` does, so a bound on
+    # ``int | None`` is checked as the IR writes it on ``int``.
+    if get_origin(python_type) is Annotated:
+        return _bound_base_type(get_args(python_type)[0])
+    if get_origin(python_type) in (types.UnionType, Union):
+        args = [arg for arg in get_args(python_type) if arg is not type(None)]
+        return _bound_base_type(args[0]) if args else None
+    if get_origin(python_type) is Literal:
+        return _literal_base_type(get_args(python_type))
+    return python_type
+
+
+def _literal_base_type(literal_args: tuple[Any, ...]) -> type:
+    # Follows ``IRBuilder._literal_type``: mixed numbers give the widest type.
+    arg_types = {type(arg) for arg in literal_args}
+    if len(arg_types) > 1 and arg_types <= {bool, int, float}:
+        return float if float in arg_types else int
+    return type(literal_args[0]) if literal_args else str
 
 
 def _bound_problem(value: Any, python_type: type) -> str | None:
@@ -383,7 +405,9 @@ def _decimal_bound_problem(value: decimal.Decimal, python_type: type) -> str | N
     # Checked before any comparison: comparing a signalling NaN raises.
     if not value.is_finite():
         return f"must be a finite number, not {value}"
-    if isinstance(python_type, type) and issubclass(python_type, decimal.Decimal):
+    # The IR names only ``decimal.Decimal`` itself a Decimal field. It writes a
+    # bound on a subclass as a float.
+    if python_type is decimal.Decimal:
         return None
     if python_type is int and value == value.to_integral_value():
         return None if _integral_decimal_fits_str(value) else _TOO_LARGE

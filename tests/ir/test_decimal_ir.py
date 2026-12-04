@@ -181,8 +181,8 @@ class TestDecimalBounds:
     def test_non_integral_decimal_bound_for_an_integer_type_is_a_float(
         self, value, expected
     ):
-        # An Integer field rejects such a bound when it is declared, so the
-        # helper is exercised directly.
+        # An Integer field rejects an infinite or NaN bound when it is
+        # declared, so the helper is exercised directly.
         bound = IRBuilder._ir_bound(decimal.Decimal(value), "Integer")
 
         assert type(bound) is float
