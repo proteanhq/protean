@@ -208,8 +208,14 @@ class ElasticsearchModel(Document, BaseDatabaseModel):
         item_dict: dict[str, _Any] = {}
 
         values = item.to_dict()
-        for field_name in attributes(cls.meta_.part_of):
-            item_dict[field_name] = values.get(field_name, None)
+        for attr_name, attr_obj in attributes(cls.meta_.part_of).items():
+            # ``from_entity`` writes a field under its ``referenced_as`` name,
+            # and the entity takes the field name.
+            if attr_obj.referenced_as:
+                field_name = attr_obj.field_name or attr_name
+                item_dict[field_name] = values.get(attr_obj.referenced_as, None)
+            else:
+                item_dict[attr_name] = values.get(attr_name, None)
 
         assert item.meta is not None
         identifier = cls._identity_from_meta(item.meta.id)
