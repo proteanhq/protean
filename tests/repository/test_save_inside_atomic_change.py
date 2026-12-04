@@ -113,6 +113,18 @@ class TestDaoBackedSaveInsideTheBlock:
         assert ledger._version == version_before
         assert repo.get(ledger.id).reviewer == "bob"
 
+    def test_the_rejection_escapes_a_block_left_invalid(self, test_domain):
+        repo = test_domain.repository_for(Ledger)
+        ledger = _stored_ledger(test_domain)
+
+        with pytest.raises(IncorrectUsageError, match="atomic_change"):
+            with atomic_change(ledger):
+                ledger.reviewer = ledger.updated_by
+                repo.add(ledger)
+
+        assert ledger.reviewer == "bob"
+        assert repo.get(ledger.id).reviewer == "bob"
+
     def test_repository_add_raises_inside_a_unit_of_work(self, test_domain):
         repo = test_domain.repository_for(Ledger)
         ledger = _stored_ledger(test_domain)

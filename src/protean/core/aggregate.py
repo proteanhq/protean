@@ -953,7 +953,9 @@ class atomic_change:
     A save of the aggregate, or of one of its entities, inside the block
     raises ``IncorrectUsageError``. So does a ``UnitOfWork`` commit after
     ``repository.add()`` saved the aggregate. Save and commit after the block
-    exits. ``DAO.delete()``, ``DAO.update_all()`` and ``DAO.delete_all()`` run
+    exits. When the error leaves the block and the exit check also fails, the
+    block undoes its changes and raises the ``IncorrectUsageError``.
+    ``DAO.delete()``, ``DAO.update_all()`` and ``DAO.delete_all()`` run
     no such check, so a row deleted inside the block stays deleted when the
     exit check fails.
 
@@ -1012,6 +1014,10 @@ class atomic_change:
             # Events raised inside the block describe changes that were just
             # undone, so they go too.
             self.aggregate._rewind_events(self._event_mark)
+            # A caller catches the save rejection around the block, so the
+            # failed exit check must not replace it.
+            if isinstance(exc_val, _SaveInsideAtomicChangeError):
+                return
             raise
         finally:
             self.aggregate._disable_invariant_checks = self._checks_were_disabled
@@ -1066,6 +1072,10 @@ class atomic_change:
                 )
 
 
+class _SaveInsideAtomicChangeError(IncorrectUsageError):
+    """A save, or a ``UnitOfWork`` commit, of an aggregate inside an open ``atomic_change`` block."""
+
+
 def _reject_save_inside_atomic_change(entity_obj: Any) -> None:
     """Raise ``IncorrectUsageError`` when ``entity_obj``'s aggregate is inside an open ``atomic_change`` block.
 
@@ -1073,7 +1083,7 @@ def _reject_save_inside_atomic_change(entity_obj: Any) -> None:
     """
     root = getattr(entity_obj, "_root", None) or entity_obj
     if isinstance(root, BaseAggregate) and root._atomic_snapshots:
-        raise IncorrectUsageError(
+        raise _SaveInsideAtomicChangeError(
             f"`{type(root).__name__}` cannot be saved inside an open "
             "`atomic_change` block. Save it after the block exits."
         )
