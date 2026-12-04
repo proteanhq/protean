@@ -1,5 +1,6 @@
 """Tests for IRBuilder field extraction."""
 
+import typing
 from datetime import date, datetime
 from decimal import Decimal as PyDecimal
 from enum import Enum
@@ -673,6 +674,10 @@ class TestChoicesInJsonForm:
         ]
         assert choices == [0.5, 1.0, "nan"]
 
+    def test_none_choice_is_written_as_a_string(self):
+        choices = _choices_ir(tag=String(choices=["b", None, "a"]))["tag"]["choices"]
+        assert choices == ["None", "a", "b"]
+
 
 @pytest.mark.no_test_domain
 class TestChoicesFieldType:
@@ -686,3 +691,6 @@ class TestChoicesFieldType:
         first = _choices_ir(ratio=Float(choices=[1, 0.5]))["ratio"]
         second = _choices_ir(ratio=Float(choices=[0.5, 1]))["ratio"]
         assert first == second
+
+    def test_empty_literal_is_a_string(self):
+        assert IRBuilder._unwrap_type(typing.Literal[()]) is str
