@@ -89,9 +89,10 @@ def Dict(  # pyright: ignore[reportRedeclaration]
 
     Args:
         value_type: ``None`` gives an untyped ``dict | list`` that holds JSON
-            content: ``None``, ``bool``, ``int``, ``float``, ``str``, and lists
-            and ``str``-keyed dicts of these at any depth. Other content raises
-            ``ValidationError`` keyed on the field. A ``ValueObject`` descriptor, as in
+            content: ``None``, ``bool``, ``int``, finite ``float``, ``str``, and
+            lists and ``str``-keyed dicts of these at any depth, each of exactly
+            that type. Other content raises ``ValidationError`` keyed on the
+            field. A ``ValueObject`` descriptor, as in
             ``Dict(value_type=ValueObject(Addr))``, gives ``dict[str, Addr]``: a
             map from a string key to a value object, which builds and validates
             each value.

@@ -5,6 +5,9 @@ import datetime as _dt
 import decimal
 import functools
 import inspect
+import json
+import math
+import reprlib
 import warnings
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from enum import Enum
@@ -480,9 +483,11 @@ def _type_coercion_validators(spec: FieldSpec) -> list[Any]:
             BeforeValidator(functools.partial(_reject_bool_each, depth=depth))
         )
 
-    # ``dict | list`` is the untyped ``Dict()``. Its content is stored as JSON.
-    if spec.python_type == dict | list:
-        validators.append(AfterValidator(_require_json_content))
+    # ``dict | list`` is the untyped ``Dict()``, and ``List(content_type=Dict())``
+    # holds a list of them. Their content is stored as JSON. Before, not after:
+    # Pydantic's lax mode turns a top-level set or tuple into a list.
+    if spec.python_type == dict | list or _is_untyped_dict(spec.content_type):
+        validators.append(BeforeValidator(_require_json_content))
 
     return validators
 
@@ -722,51 +727,93 @@ def _reject_bool_each(v: Any, depth: int = 1) -> Any:
     return checked
 
 
+def _is_untyped_dict(spec: Any) -> bool:
+    return isinstance(spec, FieldSpec) and spec.python_type == dict | list
+
+
+_JSON_SCALAR_TYPES = (type(None), bool, int, float, str)
+
+
 def _require_json_content(v: Any) -> Any:
     """Return ``v`` unchanged when it holds only JSON content.
 
-    JSON content is ``None``, a ``bool``, ``int``, ``float`` or ``str``, a
+    JSON content is ``None``, a ``bool``, ``int``, finite ``float`` or ``str``, a
     ``list`` of JSON content, or a ``dict`` with ``str`` keys and JSON content
-    values, at any depth.
+    values, at any depth. Each type must match exactly, so an enum member that
+    subclasses ``int`` or ``str`` is refused.
 
     Raises:
-        PydanticCustomError: A value or key inside ``v`` is of another
-            type. The message names the type and its path inside ``v``.
+        PydanticCustomError: A value or key inside ``v`` is of another type, a
+            float is not finite, or a dict or list contains itself. The message
+            names the type and its path inside ``v``.
     """
-    _check_json_content(v, "")
+    # The walk keeps its own stack: Python's recursion limit would stop a
+    # recursive walk on deeply nested content that JSON stores.
+    ancestors: set[int] = set()
+    stack: list[tuple[Any, str, bool]] = [(v, "", False)]
+    while stack:
+        value, path, leaving = stack.pop()
+        if leaving:
+            ancestors.discard(id(value))
+            continue
+        children = _json_children(value, path)
+        if not children:
+            continue
+        if id(value) in ancestors:
+            raise PydanticCustomError(
+                "json_value",
+                "Value at {location} contains itself, which JSON cannot store",
+                {"location": _json_location(path)},
+            )
+        ancestors.add(id(value))
+        stack.append((value, path, True))
+        # Reversed, so the walk reports the first bad item in the value's order.
+        stack.extend(
+            (child, child_path, False) for child, child_path in reversed(children)
+        )
     return v
 
 
-def _check_json_content(v: Any, path: str) -> None:
-    if v is None or isinstance(v, (bool, int, float, str)):
-        return
-    if isinstance(v, list):
-        for index, item in enumerate(v):
-            _check_json_content(item, f"{path}[{index}]")
-        return
-    if isinstance(v, dict):
-        _check_json_dict(v, path)
-        return
+def _json_children(v: Any, path: str) -> list[tuple[Any, str]]:
+    """Return the items of a JSON list or dict, each with its path.
+
+    A JSON scalar has no items. Any other value raises ``PydanticCustomError``.
+    """
+    if type(v) in _JSON_SCALAR_TYPES:
+        if type(v) is float and not math.isfinite(v):
+            raise PydanticCustomError(
+                "json_value",
+                "Value at {location} is {value}, which is not a JSON number",
+                {"location": _json_location(path), "value": repr(v)},
+            )
+        return []
+    if type(v) is list:
+        return [(item, f"{path}[{index}]") for index, item in enumerate(v)]
+    if type(v) is dict:
+        return [(item, _json_key_path(path, key)) for key, item in v.items()]
     raise PydanticCustomError(
         "json_value",
-        "Value at {location} is of type {type}, which JSON cannot store",
+        "Value at {location} is of type {type}, which is not a JSON type",
         {"location": _json_location(path), "type": type(v).__name__},
     )
 
 
-def _check_json_dict(v: dict[Any, Any], path: str) -> None:
-    for key, item in v.items():
-        if not isinstance(key, str):
-            raise PydanticCustomError(
-                "json_value",
-                "Key {key} at {location} is of type {type}, but a JSON key must be a str",
-                {
-                    "key": repr(key),
-                    "location": _json_location(path),
-                    "type": type(key).__name__,
-                },
-            )
-        _check_json_content(item, f"{path}.{key}" if path else key)
+def _json_key_path(path: str, key: Any) -> str:
+    if type(key) is not str:
+        raise PydanticCustomError(
+            "json_value",
+            "Key {key} at {location} is of type {type}, but a JSON key must be a str",
+            {
+                "key": reprlib.repr(key),
+                "location": _json_location(path),
+                "type": type(key).__name__,
+            },
+        )
+    # A key that is not a plain name is quoted, so a key holding ``.`` or ``[``
+    # and the empty key read unambiguously.
+    if key.isidentifier():
+        return f"{path}.{key}" if path else key
+    return f"{path}[{json.dumps(key)}]"
 
 
 def _json_location(path: str) -> str:

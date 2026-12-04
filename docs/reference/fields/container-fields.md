@@ -188,23 +188,31 @@ Out[2]:
 A `Dict()` field declared without `value_type` holds JSON content. Its value is
 a dict or a list. At any depth, it may contain these values:
 
-- `None`, `bool`, `int`, `float` and `str`
+- `None`, `bool`, `int`, `str` and a finite `float`
 - a list of these values
 - a dict with `str` keys and these values
 
 Any other value raises `ValidationError` keyed on the field name. Examples are a
-`datetime`, a `Decimal`, a set, a tuple inside the dict or list, or a key that is
-not a `str`. A tuple as the whole value is stored as a list. The error
-names the value's type and its path inside the dict. Convert such a value before
-you assign it, for example with `isoformat()` for a `datetime` or `str()` for a
-`Decimal`.
+`datetime`, a `Decimal`, a set, a tuple, `float("nan")`, a dict that contains
+itself, or a key that is not a `str`. Each type must match exactly, so an enum
+member that subclasses `int` or `str` also raises. The error names the value's
+path inside the dict and why JSON cannot hold it, such as the value's type. Convert such a value before you assign it,
+for example with `isoformat()` for a `datetime` or `str()` for a `Decimal`.
 
 ```python
 # fragment
 event = UserEvent(name="UserRegistered", payload={"joined_at": datetime.now()})
 # ValidationError: {'payload': ["Value at 'joined_at' is of type datetime,
-# which JSON cannot store"]}
+# which is not a JSON type"]}
 ```
+
+The check runs when you build the object and when you assign the field. A
+change made inside the stored dict or list, such as `user.payload["at"] =
+datetime.now()`, is not checked. On a SQL database, the save then raises
+`TypeError` that names the type.
+
+`List(content_type=Dict())` holds a list of such dicts. Each dict follows the
+same rule.
 
 ### Dict of Value Objects
 
