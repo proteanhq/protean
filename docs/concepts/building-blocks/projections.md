@@ -39,9 +39,9 @@ to a cache (such as Redis) for high-speed access. The choice depends on the
 read pattern. Caching suits high-throughput, low-latency lookups, while
 database storage suits complex queries and long-term retention.
 
-### Every projection has at least one identifier. { data-toc-label="Identity" }
+### Every projection has exactly one identifier. { data-toc-label="Identity" }
 
-Each projection must define at least one identifier field. This ensures every
+Each projection must define exactly one identifier field. This ensures every
 projection record can be uniquely addressed for retrieval, updating, and
 deletion.
 

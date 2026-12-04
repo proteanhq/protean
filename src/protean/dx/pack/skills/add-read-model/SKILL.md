@@ -60,7 +60,7 @@ Every field here is written by the Step 4 projector. Declare a field only once a
 **Key rules for projections** (see [projection](../projection/SKILL.md)):
 - Basic field types and `ValueObject` only. No `Reference`, `HasOne` or `HasMany`
 - A `ValueObject` field is stored as flattened columns (`address_city`, ...)
-- At least one field with `identifier=True`
+- Exactly one field with `identifier=True`
 - Flatten nested data into basic fields
 - Use `@domain.projection` decorator
 

@@ -72,7 +72,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin):
     Projections are mutable. Two projections are equal when their
     identifiers are equal. They accept basic field types and ``ValueObject``
     fields. ``Reference``, ``HasOne`` and ``HasMany`` fields are not allowed.
-    Every projection must have at least one field marked ``identifier=True``.
+    Every projection must have exactly one field marked ``identifier=True``.
     Each attribute of a ``ValueObject`` field can be queried on its own. See
     the Projections guide for storage and querying.
 
@@ -235,17 +235,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin):
 
     @classmethod
     def __track_id_field(cls) -> None:
-        """Find the field marked ``identifier=True`` and record its name."""
-        id_fld = next(
-            (
-                field
-                for _, field in getattr(cls, _FIELDS, {}).items()
-                if getattr(field, "identifier", False)
-            ),
-            None,
-        )
-        if id_fld is not None:
-            setattr(cls, _ID_FIELD_NAME, id_fld.field_name)
+        _track_projection_id_field(cls)
 
     @staticmethod
     def _is_vo_descriptor(klass: type, name: str) -> bool:
@@ -410,6 +400,34 @@ class BaseProjection(Element, BaseModel, OptionsMixin):
         )
 
 
+def _track_projection_id_field(cls: type) -> None:
+    """Record the name of the field marked ``identifier=True`` on projection *cls*.
+
+    Raises ``NotSupportedError`` when more than one field is marked.
+    """
+    id_fields = [
+        field
+        for _, field in getattr(cls, _FIELDS, {}).items()
+        if getattr(field, "identifier", False)
+    ]
+
+    if len(id_fields) > 1:
+        names = ", ".join(field.field_name for field in id_fields)
+        raise NotSupportedError(
+            {
+                "_projection": [
+                    (
+                        f"Multiple identifier fields found in projection {cls.__name__}: "
+                        f"{names}. Only one identifier field is allowed. To key a row "
+                        "on both values, use one identifier field built from them."
+                    )
+                ]
+            }
+        )
+    if id_fields:
+        setattr(cls, _ID_FIELD_NAME, id_fields[0].field_name)
+
+
 _T = TypeVar("_T")
 
 
@@ -429,12 +447,16 @@ def projection_factory(element_cls: type[_T], domain: Any, **opts: Any) -> type[
     # shows ``meta_`` to the type checker.
     projection_cls = cast(type[BaseProjection], element_cls)
 
-    if not projection_cls.meta_.abstract and not hasattr(
-        projection_cls, _ID_FIELD_NAME
-    ):
-        raise IncorrectUsageError(
-            f"Projection `{projection_cls.__name__}` needs to have at least one identifier"
-        )
+    if not projection_cls.meta_.abstract:
+        # A subclass of an abstract projection skipped the count check at class
+        # creation, and it can inherit the identifier marker of its base. So the
+        # check runs again here, whether or not the marker is set.
+        _track_projection_id_field(projection_cls)
+
+        if not hasattr(projection_cls, _ID_FIELD_NAME):
+            raise IncorrectUsageError(
+                f"Projection `{projection_cls.__name__}` needs to have at least one identifier"
+            )
 
     if not (projection_cls.meta_.database or projection_cls.meta_.cache):
         raise NotSupportedError(

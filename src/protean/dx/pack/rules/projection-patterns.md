@@ -54,4 +54,4 @@ or `stream_categories` (the event sources):
 
 ## Must Have an Identifier
 
-Every projection must have at least one field with `identifier=True`.
+Every projection must have exactly one field with `identifier=True`.
