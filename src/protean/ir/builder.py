@@ -918,7 +918,8 @@ class IRBuilder:
 
         Values that compare with each other sort by value, and equal values of
         different types sort by type name. Values that do not all compare, such
-        as strings mixed with numbers, sort by type name and then by value. Each
+        as strings mixed with numbers, sort by type name and then by value, with
+        naive datetimes before timezone-aware ones. Each
         sorted value then goes through the field's ``as_dict``, as a default
         does: a ``decimal.Decimal`` becomes a decimal string and a date or
         datetime an ISO 8601 string.
@@ -932,12 +933,16 @@ class IRBuilder:
         def type_name(value: Any) -> str:
             return type(value).__name__
 
+        def is_aware(value: Any) -> bool:
+            # Python cannot compare a naive datetime with an aware one.
+            return isinstance(value, _dt.datetime) and value.utcoffset() is not None
+
         try:
             # Python's sort is stable, so the second sort keeps the type-name
             # order among equal values such as ``True`` and ``1``.
             ordered = sorted(sorted(values, key=type_name))
         except TypeError:
-            ordered = sorted(values, key=lambda v: (type_name(v), v))
+            ordered = sorted(values, key=lambda v: (type_name(v), is_aware(v), v))
         return [field.as_dict(value) for value in ordered]
 
     @staticmethod
