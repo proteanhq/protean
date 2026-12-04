@@ -277,7 +277,7 @@ class Association(FieldBase, FieldDescriptorMixin, FieldCacheMixin):
     def _cast_to_type(self, value: Any) -> Any:
         """Return ``value`` without validation.
 
-        ``HasOne.__set__`` and ``HasMany.add()`` check the type against ``to_cls``.
+        ``HasOne.__set__``, ``HasMany.__set__`` and ``HasMany.add()`` check the type against ``to_cls``.
         """
         return value
 
@@ -413,10 +413,10 @@ class HasOne(Association):
                     location=err.location,
                 ) from err
 
-        super().__set__(instance, value)
-
         if value is not None and not isinstance(value, self._target_cls):
             raise _wrong_type_error(self)
+
+        super().__set__(instance, value)
 
         if value is not None:
             _link_has_one_child(self, instance, value)
@@ -476,6 +476,7 @@ class HasMany(Association):
             else:
                 values.append(item)
 
+        _check_item_types(self, values)
         super().__set__(instance, values)
 
         if value is not None:
@@ -507,13 +508,14 @@ class HasMany(Association):
         Raises:
             ValidationError: An item is not an instance of the target entity.
         """
+        items = [items] if not isinstance(items, list) else items
+        _check_item_types(self, items)
+
         super().__set__(instance, items)
         _precheck_root(instance)
 
         assert self.field_name is not None
         data = getattr(instance, self.field_name)
-        items = [items] if not isinstance(items, list) else items
-        _check_item_types(self, items)
 
         entity_id_name = _id_field_name(self._target_cls)
         instance_id_name = _id_field_name(instance)
