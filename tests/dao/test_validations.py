@@ -3,7 +3,7 @@ import pytest
 from protean._deprecation import RemovedInProtean020Warning
 from protean.core.aggregate import BaseAggregate
 from protean.exceptions import ValidationError
-from protean.fields import Integer, String
+from protean.fields import Auto, Integer, String
 
 from .elements import Person, PersonRepository, User
 
@@ -13,6 +13,12 @@ class Member(BaseAggregate):
     age = Integer()
 
 
+class Tag(BaseAggregate):
+    id = Auto(identifier=True, referenced_as="tag_ref")
+    label = String(unique=True, referenced_as="tag_label")
+    rank = Integer()
+
+
 class TestValidations:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
@@ -20,6 +26,7 @@ class TestValidations:
         test_domain.register(PersonRepository, part_of=Person)
         test_domain.register(User)
         test_domain.register(Member)
+        test_domain.register(Tag)
 
     def test_unique(self, test_domain):
         test_domain.repository_for(User)._dao.create(
@@ -86,6 +93,26 @@ class TestValidations:
             "name": ["Member with name 'Ann' is already present."]
         }
         assert dao.get(bob.id).name == "Bob"
+
+    def test_dao_update_skips_its_own_row_when_the_identifier_has_referenced_as(
+        self, test_domain
+    ):
+        dao = test_domain.repository_for(Tag)._dao
+        tag = dao.create(label="red", rank=1)
+
+        with pytest.warns(RemovedInProtean020Warning):
+            dao.update(tag, rank=2)
+
+        assert dao.get(tag.id).rank == 2
+
+    def test_unique_field_with_referenced_as_allows_many_empty_values(
+        self, test_domain
+    ):
+        repo = test_domain.repository_for(Tag)
+        repo.add(Tag(rank=1))
+        repo.add(Tag(rank=2))
+
+        assert sorted(tag.rank for tag in repo.query.all().items) == [1, 2]
 
     def test_that_field_required_validations_are_triggered_on_incorrect_attribute_setting(
         self,

@@ -194,11 +194,12 @@ class ElasticsearchModel(Document, BaseDatabaseModel):
         # Elasticsearch stores the document identity in ``meta.id``.
         id_field_obj = id_field(cls.meta_.part_of)
         assert id_field_obj is not None
-        id_field_name = id_field_obj.field_name
+        # ``_entity_to_dict`` keys the identifier by its stored name.
+        id_attribute_name = id_field_obj.get_attribute_name()
 
-        if id_field_name in item_dict:
+        if id_attribute_name in item_dict:
             assert model_obj.meta is not None
-            model_obj.meta.id = item_dict[id_field_name]
+            model_obj.meta.id = item_dict[id_attribute_name]
 
         return model_obj
 
@@ -210,8 +211,9 @@ class ElasticsearchModel(Document, BaseDatabaseModel):
         values = item.to_dict()
         for attr_name, attr_obj in attributes(cls.meta_.part_of).items():
             # ``from_entity`` writes a field under its ``referenced_as`` name,
-            # and the entity takes the field name.
-            if attr_obj.referenced_as:
+            # and the entity takes the field name. A value object's shadow
+            # field is the exception: the entity takes it by attribute name.
+            if attr_obj.referenced_as and not isinstance(attr_obj, _ShadowField):
                 field_name = attr_obj.field_name or attr_name
                 item_dict[field_name] = values.get(attr_obj.referenced_as, None)
             else:
