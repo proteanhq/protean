@@ -1,8 +1,16 @@
 import pytest
 
+from protean._deprecation import RemovedInProtean020Warning
+from protean.core.aggregate import BaseAggregate
 from protean.exceptions import ValidationError
+from protean.fields import Integer, String
 
 from .elements import Person, PersonRepository, User
+
+
+class Member(BaseAggregate):
+    name = String(required=True, unique=True, referenced_as="fullname")
+    age = Integer()
 
 
 class TestValidations:
@@ -11,6 +19,7 @@ class TestValidations:
         test_domain.register(Person)
         test_domain.register(PersonRepository, part_of=Person)
         test_domain.register(User)
+        test_domain.register(Member)
 
     def test_unique(self, test_domain):
         test_domain.repository_for(User)._dao.create(
@@ -24,6 +33,59 @@ class TestValidations:
         assert err.value.messages == {
             "email": ["User with email 'john.doe@gmail.com' is already present."]
         }
+
+    def test_unique_field_with_referenced_as_rejects_a_duplicate(self, test_domain):
+        repo = test_domain.repository_for(Member)
+        repo.add(Member(name="Ann"))
+
+        with pytest.raises(ValidationError) as err:
+            repo.add(Member(name="Ann"))
+
+        assert err.value.messages == {
+            "name": ["Member with name 'Ann' is already present."]
+        }
+        assert len(repo.query.all().items) == 1
+
+    def test_unique_field_with_referenced_as_allows_saving_the_same_aggregate(
+        self, test_domain
+    ):
+        repo = test_domain.repository_for(Member)
+        member = Member(name="Ann", age=30)
+        repo.add(member)
+
+        stored = repo.get(member.id)
+        stored.age = 31
+        repo.add(stored)
+
+        assert repo.get(member.id).age == 31
+        assert len(repo.query.all().items) == 1
+
+    def test_dao_update_of_a_unique_field_with_referenced_as_skips_its_own_row(
+        self, test_domain
+    ):
+        dao = test_domain.repository_for(Member)._dao
+        member = dao.create(name="Ann", age=30)
+
+        with pytest.warns(RemovedInProtean020Warning):
+            dao.update(member, age=31)
+
+        assert dao.get(member.id).age == 31
+
+    def test_dao_update_to_a_taken_value_of_a_unique_field_with_referenced_as(
+        self, test_domain
+    ):
+        dao = test_domain.repository_for(Member)._dao
+        dao.create(name="Ann")
+        bob = dao.create(name="Bob")
+
+        with pytest.raises(ValidationError) as err:
+            with pytest.warns(RemovedInProtean020Warning):
+                dao.update(bob, name="Ann")
+
+        assert err.value.messages == {
+            "name": ["Member with name 'Ann' is already present."]
+        }
+        assert dao.get(bob.id).name == "Bob"
 
     def test_that_field_required_validations_are_triggered_on_incorrect_attribute_setting(
         self,
