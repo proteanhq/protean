@@ -486,8 +486,12 @@ def _type_coercion_validators(spec: FieldSpec) -> list[Any]:
     # ``dict | list`` is the untyped ``Dict()``, and ``List(content_type=Dict())``
     # holds a list of them. Their content is stored as JSON. Before, not after:
     # Pydantic's lax mode turns a top-level set or tuple into a list.
-    if spec.python_type == dict | list or _is_untyped_dict(spec.content_type):
+    if spec.python_type == dict | list:
         validators.append(BeforeValidator(_require_json_content))
+    elif depth := _untyped_dict_list_depth(spec):
+        validators.append(
+            BeforeValidator(functools.partial(_require_json_content_each, depth=depth))
+        )
 
     return validators
 
@@ -727,8 +731,36 @@ def _reject_bool_each(v: Any, depth: int = 1) -> Any:
     return checked
 
 
-def _is_untyped_dict(spec: Any) -> bool:
-    return isinstance(spec, FieldSpec) and spec.python_type == dict | list
+def _untyped_dict_list_depth(spec: FieldSpec) -> int:
+    """Return how many ``List`` specs deep ``spec`` nests before an untyped ``Dict()``.
+
+    Returns 0 when ``spec`` is not a list of untyped dicts.
+    """
+    content = spec.content_type
+    if get_origin(spec.python_type) is not list or not isinstance(content, FieldSpec):
+        return 0
+    if content.python_type == dict | list:
+        return 1
+    inner = _untyped_dict_list_depth(content)
+    return inner + 1 if inner else 0
+
+
+def _require_json_content_each(v: Any, depth: int = 1) -> Any:
+    """Apply :func:`_require_json_content` to the items ``depth`` lists deep.
+
+    Each of the ``depth`` outer levels may be any iterable Pydantic accepts as a
+    list, such as a tuple or a generator, and is returned as a list. A value that
+    is not such an iterable is returned unchanged, so Pydantic reports it.
+    """
+    return _require_json_content(_outer_lists(v, depth))
+
+
+def _outer_lists(v: Any, depth: int) -> Any:
+    if isinstance(v, (str, bytes, bytearray, Mapping)) or not isinstance(v, Iterable):
+        return v
+    if depth == 1:
+        return list(v)
+    return [_outer_lists(item, depth - 1) for item in v]
 
 
 _JSON_SCALAR_TYPES = (type(None), bool, int, float, str)

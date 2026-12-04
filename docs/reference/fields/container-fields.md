@@ -212,7 +212,8 @@ datetime.now()`, is not checked. On a SQL database, the save then raises
 `TransactionError`. Its message holds the `TypeError` that names the type.
 
 `List(content_type=Dict())` holds a list of such dicts. Each dict follows the
-same rule.
+same rule, and so does each dict in a nested `List(content_type=List(...))`.
+The list itself may be passed as a tuple or a generator, as for any `List`.
 
 ### Dict of Value Objects
 

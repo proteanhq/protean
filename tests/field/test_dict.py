@@ -61,6 +61,7 @@ class Shelf(BaseAggregate):
     dimensions = Dict(value_type=ValueObject(Dimension))
     readings = List()
     rows = List(content_type=Dict())
+    grids = List(content_type=List(content_type=Dict()))
 
 
 class Variant(BaseEntity):
@@ -449,6 +450,49 @@ class TestFieldsOutsideTheRule:
         assert exc_info.value.messages == {
             "rows": ["Value at '[1].at' is of type datetime, which is not a JSON type"]
         }
+
+    def test_list_of_dicts_accepts_a_tuple_or_generator(self):
+        from_tuple = Shelf(rows=({"ok": 1},))
+        from_generator = Shelf(rows=({"ok": n} for n in range(2)))
+
+        assert from_tuple.rows == [{"ok": 1}]
+        assert from_generator.rows == [{"ok": 0}, {"ok": 1}]
+
+    def test_list_of_dicts_rejects_a_tuple_inside_a_dict(self):
+        with pytest.raises(ValidationError) as exc_info:
+            Shelf(rows=({"ok": (1, 2)},))
+
+        assert exc_info.value.messages == {
+            "rows": ["Value at '[0].ok' is of type tuple, which is not a JSON type"]
+        }
+
+    def test_nested_list_of_dicts_accepts_json_content(self):
+        shelf = Shelf(grids=(({"at": "2026-01-01"},), [{"tags": ["a"]}]))
+
+        assert shelf.grids == [[{"at": "2026-01-01"}], [{"tags": ["a"]}]]
+
+    def test_nested_list_of_dicts_rejects_other_content(self):
+        with pytest.raises(ValidationError) as exc_info:
+            Shelf(grids=[[{"ok": 1}], [{"at": datetime(2026, 1, 1)}]])
+
+        assert exc_info.value.messages == {
+            "grids": [
+                "Value at '[1][0].at' is of type datetime, which is not a JSON type"
+            ]
+        }
+
+    def test_nested_list_of_dicts_rejects_other_content_on_assignment(self):
+        shelf = Shelf(grids=[[{"ok": 1}]])
+
+        with pytest.raises(ValidationError) as exc_info:
+            shelf.grids = [[{"at": datetime(2026, 1, 1)}]]
+
+        assert exc_info.value.messages == {
+            "grids": [
+                "Value at '[0][0].at' is of type datetime, which is not a JSON type"
+            ]
+        }
+        assert shelf.grids == [[{"ok": 1}]]
 
     def test_untyped_list_still_accepts_a_datetime(self):
         moment = datetime(2026, 1, 1)
