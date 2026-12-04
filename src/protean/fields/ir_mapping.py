@@ -138,9 +138,11 @@ def ir_bound(value: Any, ir_type: str) -> Any:
 def bound_problem(value: Any, ir_type: str) -> str | None:
     """Return why the IR cannot write a numeric bound as JSON, or None.
 
-    It follows the conversion ``ir_bound`` applies to an int, a float, a
-    ``decimal.Decimal`` or a numeric string. It returns None for a bound of
-    any other type, such as a bool or a date.
+    It rejects a NaN or infinite bound on any field, and otherwise follows the
+    conversion ``ir_bound`` applies to an int, a float, a ``decimal.Decimal``
+    or a numeric string. It also parses a numeric string on a Decimal field,
+    which ``ir_bound`` writes unchanged, so ``"Infinity"`` is rejected there.
+    It returns None for a bound of any other type, such as a bool or a date.
     """
     if isinstance(value, str) and ir_type in ("Integer", "Float", "Decimal"):
         try:
