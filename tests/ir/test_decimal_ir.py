@@ -6,14 +6,16 @@ import decimal
 import json
 import math
 import re
-from typing import Any
+from typing import Annotated, Any, Literal
 
 import jsonschema
 import pytest
+from pydantic import Field
 
 from protean import Domain
 from protean._deprecation import RemovedInProtean020Warning
-from protean.fields import Custom, Decimal, Float, Integer, List, String
+from protean.exceptions import ValidationError
+from protean.fields import Auto, Custom, Decimal, Float, Integer, List, String
 from protean.ir import SCHEMA_PATH
 from protean.ir.builder import IRBuilder
 from protean.ir.constants import canonical_ir
@@ -315,6 +317,85 @@ class TestDecimalBounds:
         assert type(bound) is type(expected)
         json.dumps(canonical_ir(ir), allow_nan=False)
         _validate(ir)
+
+
+_D = decimal.Decimal
+
+
+class TestCheckMatchesTheIR:
+    """A field accepts a bound only when the IR writes it as strict JSON."""
+
+    @pytest.mark.parametrize(
+        "fields",
+        [
+            pytest.param(
+                lambda: {"x": Auto(increment=True, max_value=_D("1E+400"))},
+                id="auto-increment",
+            ),
+            pytest.param(
+                lambda: {"x": Decimal(choices=(1, 2), max_value=_D("1E+5000"))},
+                id="integer-choices",
+            ),
+            pytest.param(
+                lambda: {"x": Decimal(choices=(0.5, 1.5), max_value=_D("1E+400"))},
+                id="float-choices",
+            ),
+            pytest.param(
+                lambda: {"x": Custom(Literal["a", 1], max_value=_D("1E+400"))},
+                id="string-literal",
+            ),
+            pytest.param(
+                lambda: {
+                    "__annotations__": {"x": Annotated[float, Field(le=math.inf)]}
+                },
+                id="pydantic-infinite",
+            ),
+            pytest.param(
+                lambda: {
+                    "__annotations__": {"x": Annotated[int, Field(le=_D("1E+10000"))]}
+                },
+                id="pydantic-too-long",
+            ),
+        ],
+    )
+    def test_a_bound_the_ir_cannot_write_raises(self, fields):
+        # The ``Field`` bounds raise when Protean builds the class, the others
+        # when the test declares the field.
+        with pytest.raises(ValidationError):
+            _build(**fields())
+
+    @pytest.mark.parametrize(
+        ("fields", "expected"),
+        [
+            (lambda: {"x": Float(choices=(1, 2), max_value=_D("1E+400"))}, 10**400),
+            (
+                lambda: {"x": Custom(Literal[1, 2], max_value=_D("1E+400"))},
+                10**400,
+            ),
+            (lambda: {"x": Custom(int | None, max_value=_D("1E+400"))}, 10**400),
+            (lambda: {"x": Integer(max_value="100")}, 100),
+            (
+                lambda: {
+                    "__annotations__": {"x": Annotated[float, Field(le=_D("1E+300"))]}
+                },
+                1e300,
+            ),
+        ],
+        ids=[
+            "integer-choices",
+            "integer-literal",
+            "optional-int",
+            "string",
+            "pydantic",
+        ],
+    )
+    def test_an_accepted_bound_is_written_as_strict_json(self, fields, expected):
+        ir = _build(**fields())
+
+        bound = _field(ir, "x")["max_value"]
+        assert bound == expected
+        assert type(bound) is type(expected)
+        json.dumps(canonical_ir(ir), allow_nan=False)
 
 
 class TestSchemaValidation:

@@ -14,6 +14,7 @@ from pydantic_core import PydanticUndefined
 from typing_extensions import TypeForm
 
 from protean.exceptions import ValidationError
+from protean.fields import ir_mapping
 from protean.fields.base import (
     _FieldValidatorError,
     flatten_field_messages,
@@ -100,6 +101,7 @@ class ResolvedField:
         self.max_value: Any = None
         if field_info is not None:
             _read_constraint_metadata(self, field_info.metadata)
+            _check_bounds(self)
 
     @property
     def pickled(self) -> bool:
@@ -203,6 +205,24 @@ def _read_constraint_metadata(field: "ResolvedField", metadata: list[Any]) -> No
             field.max_value = m.le
         elif isinstance(m, Lt):
             field.max_value = m.lt
+
+
+def _check_bounds(field: "ResolvedField") -> None:
+    """Raise ``ValidationError`` keyed on a bound the IR cannot write as JSON.
+
+    A Pydantic constraint such as ``Field(le=...)`` never passes through
+    ``FieldSpec``, so the bound is checked here.
+    """
+    python_type: Any = field._python_type
+    ir_type = ir_mapping.resolve_type_name(
+        ir_mapping.unwrap_type(python_type), field.field_kind
+    )
+    for name in ("min_value", "max_value"):
+        bound = getattr(field, name)
+        if bound is not None:
+            problem = ir_mapping.bound_problem(bound, ir_type)
+            if problem is not None:
+                raise ValidationError({name: [problem]})
 
 
 def convert_pydantic_errors(exc: PydanticValidationError) -> dict[str, list[str]]:

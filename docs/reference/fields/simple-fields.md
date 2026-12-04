@@ -76,6 +76,11 @@ part, and rejects `True` and `False`, with a `ValidationError`.
 - **`max_value`**: The maximum numeric value of the field.
 - **`min_value`**: The minimum numeric value of the field.
 
+Each bound must be a finite number. The field raises `ValidationError` when you
+declare it with a NaN or infinite bound, a fractional bound too large for a
+float, or an integer bound with more digits than Python writes as text (4300 by
+default).
+
 ## Float
 
 A floating-point number represented in Python by a float instance. The field
@@ -90,6 +95,10 @@ and `False` with a `ValidationError`.
 
 - **`max_value`**: The maximum numeric value of the field.
 - **`min_value`**: The minimum numeric value of the field.
+
+Each bound must be a finite number. The field raises `ValidationError` when you
+declare it with a NaN or infinite bound, or with a `decimal.Decimal` or
+numeric-string bound too large for a float.
 
 ## Decimal
 
@@ -114,6 +123,9 @@ binary float and never lose precision.
   scale and Pydantic `decimal_places`.
 - **`max_value`**: The maximum numeric value of the field.
 - **`min_value`**: The minimum numeric value of the field.
+
+Each bound must be a finite number. The field raises `ValidationError` when you
+declare it with a NaN or infinite bound.
 
 ## Date
 

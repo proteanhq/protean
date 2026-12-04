@@ -24,6 +24,7 @@ from protean.core.aggregate import BaseAggregate
 from protean.core.index import Index, RawIndex
 from protean.core.value_object import BaseValueObject
 from protean.exceptions import ConfigurationError
+from protean.fields import ir_mapping
 from protean.fields.association import HasMany, HasOne, Reference
 from protean.fields.basic import ValueObjectList
 from protean.fields.embedded import ValueObject
@@ -984,34 +985,8 @@ class IRBuilder:
 
     @staticmethod
     def _ir_bound(value: Any, ir_type: str) -> Any:
-        """Return a JSON-encodable form of a ``min_value`` / ``max_value`` bound.
-
-        JSON cannot encode a ``decimal.Decimal``. On a Decimal field such a
-        bound becomes ``str(value)``, which is lossless and keeps trailing
-        zeros. On any other field it becomes a number, because the JSON Schema
-        generator writes those bounds as ``minimum`` / ``maximum``: an ``int``
-        when it is integral on an Integer field, and a ``float`` otherwise, so
-        a fractional bound on an Integer field is not rounded to an integer.
-        A numeric string bound on an Integer or Float field is converted the
-        same way. Every other bound comes back as is.
-        """
-        if isinstance(value, str) and ir_type in ("Integer", "Float"):
-            try:
-                value = decimal.Decimal(value)
-            except decimal.InvalidOperation:
-                # The schema check reports a value that is not a number.
-                return value
-        if not isinstance(value, decimal.Decimal):
-            return value
-        if ir_type == "Decimal":
-            return str(value)
-        if (
-            ir_type == "Integer"
-            and value.is_finite()
-            and value == value.to_integral_value()
-        ):
-            return int(value)
-        return float(value)
+        """Return a JSON-encodable form of a ``min_value`` / ``max_value`` bound."""
+        return ir_mapping.ir_bound(value, ir_type)
 
     @staticmethod
     def _serialize_default(field: Any, default: Any) -> Any:
@@ -1026,55 +1001,13 @@ class IRBuilder:
 
     @staticmethod
     def _unwrap_type(python_type: type | None) -> type | None:
-        """Return the base concrete type under a union, ``Literal`` or ``Annotated``.
-
-        Examples:
-            ``float | None`` -> ``float``
-            ``str | int | UUID`` -> ``str`` (first non-None arg)
-            ``list[str]`` -> ``list[str]`` (unchanged)
-            ``Literal['A','B'] | None`` -> ``str`` (first Literal arg type)
-            ``Literal[1, 0.5]`` -> ``float`` (the widest of mixed numbers)
-            ``Annotated[int, PlainValidator(...)]`` -> ``int``
-        """
-        if python_type is None:
-            return None
-
-        # A custom field with Pydantic validators or serializers wraps its
-        # concrete type in ``Annotated``. The wrapper carries that metadata.
-        # ``Custom`` accepts any class. A class can carry an unrelated
-        # ``__metadata__`` attribute, so the check calls ``get_origin`` and
-        # never reads that attribute.
-        if typing.get_origin(python_type) is typing.Annotated:
-            return IRBuilder._unwrap_type(typing.get_args(python_type)[0])
-
-        origin = typing.get_origin(python_type)
-
-        if origin is _types.UnionType or origin is typing.Union:
-            args = [a for a in typing.get_args(python_type) if a is not type(None)]
-            if args:
-                return IRBuilder._unwrap_type(args[0])
-            return None
-
-        if origin is typing.Literal:
-            return IRBuilder._literal_type(typing.get_args(python_type))
-
-        return python_type
+        """Return the base concrete type under a union, ``Literal`` or ``Annotated``."""
+        return ir_mapping.unwrap_type(python_type)
 
     @staticmethod
     def _literal_type(literal_args: tuple[Any, ...]) -> type:
-        """Return the type of a ``Literal``'s values.
-
-        Mixed numbers give the widest type among them, and any other mix gives
-        the type of the first value.
-        """
-        arg_types = {type(arg) for arg in literal_args}
-        if len(arg_types) > 1 and arg_types <= {bool, int, float}:
-            # A float field accepts an integer choice and an integer field
-            # accepts a boolean one.
-            return float if float in arg_types else int
-        if literal_args:
-            return type(literal_args[0])
-        return str
+        """Return the type of a ``Literal``'s values."""
+        return ir_mapping.literal_type(literal_args)
 
     @staticmethod
     def _is_list_type(python_type: type | None) -> bool:
@@ -1101,37 +1034,7 @@ class IRBuilder:
     @staticmethod
     def _resolve_type_name(python_type: type | None, kind: str) -> str:
         """Return the IR type name of a Python type and field kind, else ``String``."""
-        _TYPE_MAP: dict[tuple[type, str], str] = {
-            (str, "standard"): "String",
-            (str, "text"): "Text",
-            (str, "identifier"): "Identifier",
-            (str, "status"): "Status",
-            (str, "auto"): "Auto",
-            (int, "standard"): "Integer",
-            (int, "auto"): "Auto",
-            (float, "standard"): "Float",
-            (decimal.Decimal, "standard"): "Decimal",
-            (bool, "standard"): "Boolean",
-            (_dt.date, "standard"): "Date",
-            (_dt.datetime, "standard"): "DateTime",
-        }
-        if python_type is not None:
-            result = _TYPE_MAP.get((python_type, kind))
-            if result:
-                return result
-            if kind == "custom":
-                # A custom field over a primitive stores that primitive, because
-                # ``as_dict`` returns the value unchanged. The IR names that
-                # primitive type. The schema, Avro and Protobuf generators read
-                # this name. Without the lookup, ``Custom(int, ...)`` is
-                # persisted as an integer but published as a string. An
-                # arbitrary class serializes through its own ``to_dict``, whose
-                # shape the builder cannot know, so it keeps the String
-                # fallback.
-                primitive = _TYPE_MAP.get((python_type, "standard"))
-                if primitive:
-                    return primitive
-        return "String"
+        return ir_mapping.resolve_type_name(python_type, kind)
 
     @staticmethod
     def _python_type_name(python_type: type | None) -> str:

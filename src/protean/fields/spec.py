@@ -9,11 +9,10 @@ import json
 import math
 import reprlib
 import sys
-import types
 import warnings
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from enum import Enum
-from typing import Annotated, Any, Literal, Union, final, get_args, get_origin
+from typing import Annotated, Any, Literal, final, get_args, get_origin
 from uuid import uuid4
 
 from pydantic import AfterValidator, BeforeValidator
@@ -23,6 +22,7 @@ from typing_extensions import override
 
 from protean.exceptions import ConfigurationError
 from protean.exceptions import ValidationError as ProteanValidationError
+from protean.fields import ir_mapping
 from protean.fields.base import (
     EMPTY_VALUES,
     _FieldValidatorError,
@@ -115,9 +115,10 @@ class FieldSpec:
     Raises:
         ValidationError: ``auto_now`` or ``auto_now_add`` is set on a field that is
             not a date or datetime, both are set, or the field is also required.
-            ``min_value`` or ``max_value`` is NaN or infinite, too large for a
-            float where the IR writes it as one, or an integer with more digits
-            than Python writes as text.
+            ``min_value`` or ``max_value`` is NaN or infinite, a
+            ``decimal.Decimal`` or numeric string too large for a float where
+            the IR writes it as one, or an integer with more digits than Python
+            writes as text.
     """
 
     # The ``Auto`` factory sets these on the instance, and this class reads them
@@ -248,11 +249,7 @@ class FieldSpec:
         resolved: Any = self.python_type
 
         if self.choices is not None:
-            if isinstance(self.choices, type) and issubclass(self.choices, Enum):
-                choices_values = tuple(item.value for item in self.choices)
-            else:
-                choices_values = tuple(self.choices)
-            resolved = Literal[choices_values]
+            resolved = Literal[_choice_values(self.choices)]
 
         # Pydantic needs a custom type's validators and serializers to parse it.
         custom_metadata = getattr(self, "_custom_metadata", ())
@@ -348,95 +345,27 @@ class FieldSpec:
 # A subclass could override a private name on ``FieldSpec``. The helpers below are
 # module functions for that reason.
 def _check_bounds(spec: FieldSpec) -> None:
-    """Raise ``ValidationError`` keyed on a bound the IR cannot hold as JSON."""
+    """Raise ``ValidationError`` keyed on a bound the IR cannot write as JSON."""
+    if spec.min_value is None and spec.max_value is None:
+        return
+    python_type: Any = spec.python_type
+    if spec.choices is not None:
+        python_type = Literal[_choice_values(spec.choices)]
+    ir_type = ir_mapping.resolve_type_name(
+        ir_mapping.unwrap_type(python_type), spec.field_kind
+    )
     for name in ("min_value", "max_value"):
         bound = getattr(spec, name)
         if bound is not None:
-            problem = _bound_problem(bound, _bound_base_type(spec.python_type))
+            problem = ir_mapping.bound_problem(bound, ir_type)
             if problem is not None:
                 raise ProteanValidationError({name: [problem]})
 
 
-def _bound_base_type(python_type: Any) -> Any:
-    # Unwraps the type the way ``IRBuilder._unwrap_type`` does, so a bound on
-    # ``int | None`` is checked as the IR writes it on ``int``.
-    if get_origin(python_type) is Annotated:
-        return _bound_base_type(get_args(python_type)[0])
-    if get_origin(python_type) in (types.UnionType, Union):
-        args = [arg for arg in get_args(python_type) if arg is not type(None)]
-        return _bound_base_type(args[0]) if args else None
-    if get_origin(python_type) is Literal:
-        return _literal_base_type(get_args(python_type))
-    return python_type
-
-
-def _literal_base_type(literal_args: tuple[Any, ...]) -> type:
-    # Follows ``IRBuilder._literal_type``: mixed numbers give the widest type.
-    arg_types = {type(arg) for arg in literal_args}
-    if len(arg_types) > 1 and arg_types <= {bool, int, float}:
-        return float if float in arg_types else int
-    return type(literal_args[0]) if literal_args else str
-
-
-def _bound_problem(value: Any, python_type: type) -> str | None:
-    """Return why the IR cannot hold a ``min_value`` / ``max_value`` bound, or None.
-
-    It follows the conversion ``IRBuilder._ir_bound`` applies, so every numeric
-    bound it accepts (an int, a float, a ``decimal.Decimal`` or a numeric string)
-    becomes a finite JSON number or a ``Decimal`` string in the IR. It returns
-    None for any other bound, such as a bool or a date, and leaves it to the
-    other checks.
-    """
-    if isinstance(value, str) and python_type in (int, float, decimal.Decimal):
-        try:
-            value = decimal.Decimal(value)
-        except decimal.InvalidOperation:
-            # The schema check reports a value that is not a number.
-            return None
-    if isinstance(value, bool):
-        return None
-    if isinstance(value, float):
-        return None if math.isfinite(value) else f"must be a finite number, not {value}"
-    if isinstance(value, int):
-        return None if _fits_int_str(value) else _TOO_LARGE
-    if isinstance(value, decimal.Decimal):
-        return _decimal_bound_problem(value, python_type)
-    return None
-
-
-def _decimal_bound_problem(value: decimal.Decimal, python_type: type) -> str | None:
-    # Checked before any comparison: comparing a signalling NaN raises.
-    if not value.is_finite():
-        return f"must be a finite number, not {value}"
-    # The IR names only ``decimal.Decimal`` itself a Decimal field. It writes a
-    # bound on a subclass as a float.
-    if python_type is decimal.Decimal:
-        return None
-    if python_type is int and value == value.to_integral_value():
-        return None if _integral_decimal_fits_str(value) else _TOO_LARGE
-    if math.isinf(float(value)):
-        return f"{value} does not fit a float"
-    return None
-
-
-_TOO_LARGE = "is too large to write out: it has more digits than Python writes as text"
-
-
-def _fits_int_str(value: int) -> bool:
-    try:
-        str(value)
-    except ValueError:
-        return False
-    return True
-
-
-def _integral_decimal_fits_str(value: decimal.Decimal) -> bool:
-    # Counts the digits from the exponent, so a bound such as ``1E+10000`` is
-    # never built as an int.
-    if value.is_zero():
-        return True
-    limit = sys.get_int_max_str_digits()
-    return not limit or value.adjusted() + 1 <= limit
+def _choice_values(choices: type[Enum] | Iterable[Any]) -> tuple[Any, ...]:
+    if isinstance(choices, type) and issubclass(choices, Enum):
+        return tuple(item.value for item in choices)
+    return tuple(choices)
 
 
 def _add_length_and_value_bounds(spec: FieldSpec, kwargs: dict[str, Any]) -> None:
