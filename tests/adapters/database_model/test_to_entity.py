@@ -21,6 +21,15 @@ class PersonWithVO(BaseAggregate):
     address = ValueObject(Address)
 
 
+class AddressWithReferencedAs(BaseValueObject):
+    street = String(max_length=100, referenced_as="strt")
+
+
+class PersonWithReferencedAsInVO(BaseAggregate):
+    name = String(max_length=50, required=True)
+    address = ValueObject(AddressWithReferencedAs)
+
+
 class PersonWithReferencedAs(BaseAggregate):
     name = String(max_length=50, referenced_as="full_name")
     age = Integer(default=21, referenced_as="years")
@@ -95,6 +104,27 @@ class TestToEntityWithReferencedAs:
 
         assert restored.name == "Eve"
         assert restored.age == 35
+
+
+class TestToEntityWithReferencedAsInValueObject:
+    @pytest.fixture(autouse=True)
+    def register_elements(self, test_domain):
+        test_domain.register(PersonWithReferencedAsInVO)
+        test_domain.init(traverse=False)
+
+    def test_value_object_field_with_referenced_as_roundtrip(self, test_domain):
+        person = PersonWithReferencedAsInVO(
+            name="Frank", address=AddressWithReferencedAs(street="Main")
+        )
+        model_cls = test_domain.repository_for(
+            PersonWithReferencedAsInVO
+        )._database_model
+
+        assert model_cls._entity_to_dict(person)["strt"] == "Main"
+
+        restored = model_cls.to_entity(model_cls.from_entity(person))
+
+        assert restored.address == AddressWithReferencedAs(street="Main")
 
 
 class TestMemoryGetValueOverride:

@@ -525,9 +525,15 @@ def _validate_unique(dao: DAO, entity_obj: Any, create: bool = True) -> None:
     Raises:
         ValidationError: A stored row holds the value of a unique field.
     """
-    filters, excludes = {}, {}
+    filters: dict[str, Any] = {}
+    excludes: dict[str, Any] = {}
 
-    for field_name, field_obj in unique_fields(dao.entity_cls).items():
+    # ``unique_fields()`` is keyed by stored attribute name, which differs from
+    # the field name under ``referenced_as``. The entity, ``exists()`` and
+    # ``declared_fields()`` all take the field name.
+    for field_obj in unique_fields(dao.entity_cls).values():
+        field_name = field_obj.field_name
+        assert field_name is not None
         lookup_value = getattr(entity_obj, field_name, None)
 
         if lookup_value in (None, "", [], (), {}):
