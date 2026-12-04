@@ -1,11 +1,14 @@
 """Tests that validate generated IR output against the JSON Schema."""
 
 import json
+from enum import Enum
 from pathlib import Path
 
 import pytest
 from jsonschema import ValidationError, validate
 
+from protean import Domain
+from protean.fields.simple import Float, Integer
 from protean.ir import EXAMPLES_DIR, load_schema
 from protean.ir.builder import IRBuilder
 
@@ -103,3 +106,42 @@ class TestExampleFileValidation:
                 f"  Path: {'.'.join(str(p) for p in exc.absolute_path)}\n"
                 f"  Message: {exc.message}"
             )
+
+
+class _Level(Enum):
+    LOW = 1
+    HIGH = 3
+
+
+@pytest.mark.no_test_domain
+class TestNumericChoicesValidation:
+    """Validate IR whose fields carry numeric choices against the JSON Schema."""
+
+    def test_numeric_choices_validate(self, schema):
+        domain = Domain(name="NumericChoices", root_path=".")
+
+        @domain.aggregate
+        class Gauge:
+            size = Integer(choices=[2, 4, 10])
+            level = Integer(choices=_Level)
+            ratio = Float(choices=[0.5, 1.5])
+
+        domain.init(traverse=False)
+        ir = IRBuilder(domain).build()
+        cluster = next(iter(ir["clusters"].values()))
+        assert cluster["aggregate"]["fields"]["level"]["choices"] == [1, 3]
+        validate(instance=ir, schema=schema)
+
+    def test_boolean_choice_fails_validation(self, schema):
+        domain = Domain(name="BooleanChoice", root_path=".")
+
+        @domain.aggregate
+        class Gauge:
+            size = Integer(choices=[2, 4])
+
+        domain.init(traverse=False)
+        ir = IRBuilder(domain).build()
+        cluster = next(iter(ir["clusters"].values()))
+        cluster["aggregate"]["fields"]["size"]["choices"] = [True]
+        with pytest.raises(ValidationError):
+            validate(instance=ir, schema=schema)

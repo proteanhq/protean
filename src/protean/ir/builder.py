@@ -913,11 +913,19 @@ class IRBuilder:
 
     @staticmethod
     def _choices_list(choices: Any) -> list[Any]:
-        """Return a field's choices as a sorted list of values."""
+        """Return a field's choices as a list of values sorted by value.
+
+        Each value keeps its type. When the values cannot be compared, such as
+        a mix of strings and integers, they sort by type name and then value.
+        """
         if isinstance(choices, type) and issubclass(choices, Enum):
-            return sorted(item.value for item in choices)
-        choices_iter: Any = choices
-        return sorted(str(c) for c in choices_iter)
+            values = [item.value for item in choices]
+        else:
+            values = list(choices)
+        try:
+            return sorted(values)
+        except TypeError:
+            return sorted(values, key=lambda v: (type(v).__name__, v))
 
     def _add_default(self, field: Any, spec: Any | None, entry: dict[str, Any]) -> None:
         """Add the field's default, when it has one."""

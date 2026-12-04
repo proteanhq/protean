@@ -1,11 +1,13 @@
 """Tests for IRBuilder field extraction."""
 
+from enum import Enum
+
 import pytest
 
 from protean import Domain
 from protean.fields import ValueObject as VOField
 from protean.fields.basic import ValueObjectList
-from protean.fields.simple import Integer, String
+from protean.fields.simple import Float, Integer, String
 from protean.ir.builder import IRBuilder
 
 from .elements import (
@@ -562,3 +564,60 @@ class TestMaxValueField:
         domain.init(traverse=False)
         fields = _aggregate_fields(IRBuilder(domain).build(), "Rating")
         assert fields["score"]["max_value"] == 100
+
+
+class _EvenNumber(Enum):
+    TEN = 10
+    TWO = 2
+    FOUR = 4
+
+
+def _choices_ir(**fields) -> dict:
+    """Build the IR of one aggregate with ``fields`` and return its field dicts."""
+    domain = Domain(name="ChoicesTest", root_path=".")
+    aggregate_cls = type("Gauge", (), fields)
+    domain.aggregate(aggregate_cls)
+    domain.init(traverse=False)
+    return _aggregate_fields(IRBuilder(domain).build(), "Gauge")
+
+
+@pytest.mark.no_test_domain
+class TestChoicesKeepTheirType:
+    """Verify list choices keep their type and sort by value."""
+
+    def test_integer_list_choices_stay_integers_in_numeric_order(self):
+        choices = _choices_ir(size=Integer(choices=[10, 2, 4]))["size"]["choices"]
+        assert choices == [2, 4, 10]
+        assert all(type(c) is int for c in choices)
+
+    def test_float_list_choices_stay_floats_in_numeric_order(self):
+        choices = _choices_ir(ratio=Float(choices=[1.5, 0.5]))["ratio"]["choices"]
+        assert choices == [0.5, 1.5]
+        assert all(type(c) is float for c in choices)
+
+    def test_integer_list_and_enum_choices_give_the_same_entry(self):
+        fields = _choices_ir(
+            from_list=Integer(choices=[2, 4, 10]),
+            from_enum=Integer(choices=_EvenNumber),
+        )
+        assert fields["from_list"]["choices"] == [2, 4, 10]
+        assert fields["from_list"]["choices"] == fields["from_enum"]["choices"]
+
+    def test_string_list_choices_sort_alphabetically(self):
+        choices = _choices_ir(tag=String(choices=["b", "a", "c"]))["tag"]["choices"]
+        assert choices == ["a", "b", "c"]
+
+    def test_tuple_choices_are_accepted(self):
+        choices = _choices_ir(size=Integer(choices=(4, 2)))["size"]["choices"]
+        assert choices == [2, 4]
+
+
+@pytest.mark.no_test_domain
+class TestMixedTypeChoices:
+    """Verify choices of mixed types sort by type name, then value."""
+
+    def test_mixed_choices_sort_by_type_name_then_value(self):
+        assert IRBuilder._choices_list(["a", 3, "b", 1]) == [1, 3, "a", "b"]
+
+    def test_mixed_choices_sort_the_same_whatever_the_input_order(self):
+        assert IRBuilder._choices_list([1, "a"]) == IRBuilder._choices_list(["a", 1])
