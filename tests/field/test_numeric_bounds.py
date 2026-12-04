@@ -13,6 +13,7 @@ import sys
 from typing import Annotated, Literal
 
 import pytest
+from annotated_types import Ge, Gt
 from pydantic import Field
 
 from protean.core.aggregate import BaseAggregate
@@ -272,6 +273,16 @@ class TestPydanticConstraint:
                 Annotated[int, Field(le=decimal.Decimal("1E+10000"))],
                 "max_value",
                 TOO_LARGE,
+            ),
+            (
+                Annotated[float, Gt(INF), Ge(0)],
+                "min_value",
+                "must be a finite number, not inf",
+            ),
+            (
+                Annotated[float, Field(lt=float("nan"), le=1.5)],
+                "max_value",
+                "must be a finite number, not nan",
             ),
         ],
     )
