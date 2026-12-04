@@ -749,6 +749,9 @@ class DAO:
             Nothing is written in that case.
 
         Raises:
+            IncorrectUsageError: The entity's aggregate is inside an open
+                ``atomic_change`` block. Nothing is written, even when another
+                row holds the unique key.
             ValidationError: ``save`` rejected the entity, and no other row
                 holds the unique key.
         """
@@ -801,6 +804,8 @@ class DAO:
             The updated entity.
 
         Raises:
+            IncorrectUsageError: The entity's aggregate is inside an open
+                ``atomic_change`` block. Nothing is applied or written.
             ObjectNotFoundError: ``entity_obj`` was never persisted.
             ValidationError: A field value or a uniqueness constraint fails
                 validation.

@@ -9,10 +9,12 @@ import pytest
 from protean.core.aggregate import BaseAggregate, apply, atomic_change
 from protean.core.entity import BaseEntity, invariant
 from protean.core.event import BaseEvent
+from protean.core.index import Index
 from protean.core.projection import BaseProjection
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import HasMany, Identifier, String
+from protean.port.database import DatabaseCapabilities
 
 
 class Note(BaseEntity):
@@ -30,6 +32,10 @@ class Ledger(BaseAggregate):
             raise ValidationError(
                 {"_ledger": ["The updater cannot also review the ledger"]}
             )
+
+
+class Badge(BaseAggregate):
+    code: String(max_length=20, unique=True)
 
 
 class LedgerSummary(BaseProjection):
@@ -71,6 +77,7 @@ class Wallet(BaseAggregate):
 def register_elements(test_domain):
     test_domain.register(Ledger)
     test_domain.register(Note, part_of=Ledger)
+    test_domain.register(Badge, indexes=[Index("code", unique=True)])
     test_domain.register(LedgerSummary)
     test_domain.register(Wallet, event_sourced=True)
     test_domain.register(WalletOpened, part_of=Wallet)
@@ -144,6 +151,35 @@ class TestDaoBackedSaveInsideTheBlock:
                     repo._dao.update(ledger, reviewer="carol")
 
         assert repo.get(ledger.id).reviewer == "bob"
+
+    def test_save_if_absent_raises_when_the_provider_checks_the_key_first(
+        self, test_domain, monkeypatch
+    ):
+        repo = test_domain.repository_for(Badge)
+        repo.add(Badge(code="gold"))
+        monkeypatch.setattr(
+            type(repo._dao.provider),
+            "capabilities",
+            property(lambda self: DatabaseCapabilities.IN_MEMORY),
+        )
+        badge = Badge(code="gold")
+
+        with atomic_change(badge):
+            with pytest.raises(IncorrectUsageError, match="atomic_change"):
+                repo._dao.save_if_absent(badge)
+
+    def test_a_dao_update_to_a_taken_unique_value_raises(self, test_domain):
+        repo = test_domain.repository_for(Badge)
+        repo.add(Badge(code="gold"))
+        badge = Badge(code="silver")
+        repo.add(badge)
+
+        with atomic_change(badge):
+            with pytest.raises(IncorrectUsageError, match="atomic_change"):
+                with pytest.warns(DeprecationWarning):
+                    repo._dao.update(badge, code="gold")
+
+        assert repo.get(badge.id).code == "silver"
 
     def test_the_enricher_does_not_run(self, test_domain):
         calls = []

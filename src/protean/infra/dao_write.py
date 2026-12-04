@@ -449,6 +449,8 @@ def save_if_absent(dao: DAO, entity_obj: Any, *, apply_hooks: bool = True) -> An
 
     `DAO.save_if_absent` states the contract.
     """
+    # Reject before the unique-key lookup, which can return ``None`` first.
+    _reject_save_inside_atomic_change(entity_obj)
     # The call goes through the DAO method, so a patch of
     # `DAO._save_if_key_free` applies here.
     if DatabaseCapabilities.INSERT_IF_ABSENT not in dao.provider.capabilities:
@@ -505,6 +507,8 @@ def _apply_update(
     logger.debug(
         f"Updating existing `{dao.entity_cls.__name__}` object with id {entity_obj.id}"
     )
+
+    _reject_save_inside_atomic_change(entity_obj)
 
     if not entity_obj.state_.is_persisted:
         raise ObjectNotFoundError(
