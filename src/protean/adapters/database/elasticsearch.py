@@ -194,12 +194,12 @@ class ElasticsearchModel(Document, BaseDatabaseModel):
         # Elasticsearch stores the document identity in ``meta.id``.
         id_field_obj = id_field(cls.meta_.part_of)
         assert id_field_obj is not None
-        # ``_entity_to_dict`` keys the identifier by its stored name.
+        # ``_entity_to_dict`` writes every attribute, and keys the identifier
+        # by its stored name.
         id_attribute_name = id_field_obj.get_attribute_name()
-
-        if id_attribute_name in item_dict:
-            assert model_obj.meta is not None
-            model_obj.meta.id = item_dict[id_attribute_name]
+        assert id_attribute_name is not None
+        assert model_obj.meta is not None
+        model_obj.meta.id = item_dict[id_attribute_name]
 
         return model_obj
 
