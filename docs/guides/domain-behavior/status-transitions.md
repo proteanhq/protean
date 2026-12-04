@@ -109,7 +109,9 @@ transition map:
 
 When using `atomic_change` to batch multiple mutations, the framework captures
 status snapshots on entry and validates the **start-to-end** transition on exit.
-Intermediate states are not checked:
+The check covers the `Status` fields of the aggregate and of its child
+entities, including a child linked or removed inside the block. Intermediate
+states are not checked:
 
 ```python
 --8<-- "guides/domain-behavior/status-transitions/002.py:atomic_valid"
