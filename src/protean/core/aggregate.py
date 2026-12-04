@@ -950,8 +950,12 @@ class atomic_change:
     ``_event_position`` go back to their values from block entry.
     An exception raised by the block body does not undo the block's changes.
 
-    A save of the aggregate inside the block raises ``IncorrectUsageError``.
-    Save it after the block exits.
+    A save of the aggregate, or of one of its entities, inside the block
+    raises ``IncorrectUsageError``. So does a ``UnitOfWork`` commit after
+    ``repository.add()`` saved the aggregate. Save and commit after the block
+    exits. ``DAO.delete()``, ``DAO.update_all()`` and ``DAO.delete_all()`` run
+    no such check, so a row deleted inside the block stays deleted when the
+    exit check fails.
 
     Args:
         aggregate: The aggregate whose invariant checks the block turns off.

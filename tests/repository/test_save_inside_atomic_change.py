@@ -109,7 +109,7 @@ class TestDaoBackedSaveInsideTheBlock:
             ledger.reviewer = "carol"
 
         assert "`atomic_change`" in str(exc.value)
-        assert "Ledger" in str(exc.value)
+        assert "`Ledger`" in str(exc.value)
         assert ledger._version == version_before
         assert repo.get(ledger.id).reviewer == "bob"
 
@@ -149,6 +149,7 @@ class TestDaoBackedSaveInsideTheBlock:
             with pytest.raises(IncorrectUsageError, match="atomic_change"):
                 with pytest.warns(DeprecationWarning):
                     repo._dao.update(ledger, reviewer="carol")
+            assert ledger.reviewer == "bob"
 
         assert repo.get(ledger.id).reviewer == "bob"
 
@@ -202,6 +203,41 @@ class TestDaoBackedSaveInsideTheBlock:
         assert calls == []
         assert ledger.updated_by == "carol"
 
+    def test_the_enricher_does_not_run_on_a_direct_dao_save(self, test_domain):
+        calls = []
+
+        @test_domain.aggregate_enricher
+        def stamp_audit(aggregate):
+            if isinstance(aggregate, Ledger):
+                calls.append(aggregate.reviewer)
+                aggregate.updated_by = "alice"
+
+        repo = test_domain.repository_for(Ledger)
+        ledger = _stored_ledger(test_domain)
+        calls.clear()
+
+        with atomic_change(ledger):
+            ledger.updated_by = "carol"
+            with pytest.raises(IncorrectUsageError, match="atomic_change"):
+                repo._dao.save(ledger)
+
+        assert calls == []
+        assert ledger.updated_by == "carol"
+
+    def test_a_removal_only_add_deletes_no_child_row(self, test_domain):
+        repo = test_domain.repository_for(Ledger)
+        ledger = _stored_ledger(test_domain)
+        ledger.add_notes(Note(body="first"))
+        repo.add(ledger)
+        ledger = repo.get(ledger.id)
+
+        with atomic_change(ledger):
+            ledger.remove_notes(ledger.notes[0])
+            with pytest.raises(IncorrectUsageError, match="atomic_change"):
+                repo.add(ledger)
+
+        assert [note.body for note in repo.get(ledger.id).notes] == ["first"]
+
     def test_a_child_save_raises_while_its_root_is_in_a_block(self, test_domain):
         repo = test_domain.repository_for(Ledger)
         ledger = _stored_ledger(test_domain)
@@ -233,6 +269,25 @@ class TestEventSourcedSaveInsideTheBlock:
                 repo.add(wallet)
 
         assert len(_wallet_messages(test_domain, wallet)) == messages_before
+
+        repo.add(wallet)
+
+        assert len(_wallet_messages(test_domain, wallet)) == 2
+        assert repo.get(wallet.id).owner == "alice"
+
+    def test_repository_add_raises_inside_a_unit_of_work(self, test_domain):
+        repo = test_domain.repository_for(Wallet)
+        wallet = Wallet.open()
+        repo.add(wallet)
+        wallet = repo.get(wallet.id)
+
+        with UnitOfWork():
+            with atomic_change(wallet):
+                wallet.set_owner("alice")
+                with pytest.raises(IncorrectUsageError, match="atomic_change"):
+                    repo.add(wallet)
+
+        assert len(_wallet_messages(test_domain, wallet)) == 1
 
     def test_repository_add_raises_with_no_events(self, test_domain):
         repo = test_domain.repository_for(Wallet)
@@ -268,6 +323,42 @@ class TestEventSourcedSaveInsideTheBlock:
         repo.add(loaded)
 
         assert repo.get(wallet.id).owner == "alice"
+
+
+class TestUnitOfWorkCommitInsideTheBlock:
+    def test_a_commit_raises_and_stores_no_event(self, test_domain):
+        repo = test_domain.repository_for(Wallet)
+        uow = UnitOfWork()
+        uow.start()
+        wallet = Wallet.open()
+        repo.add(wallet)
+
+        with atomic_change(wallet):
+            wallet.set_owner("alice")
+            with pytest.raises(IncorrectUsageError, match="`Wallet`"):
+                uow.commit()
+            assert uow.in_progress
+            assert _wallet_messages(test_domain, wallet) == []
+
+        uow.commit()
+
+        assert len(_wallet_messages(test_domain, wallet)) == 2
+        assert repo.get(wallet.id).owner == "alice"
+
+    def test_a_commit_of_another_aggregate_is_not_checked(self, test_domain):
+        ledger_repo = test_domain.repository_for(Ledger)
+        ledger = _stored_ledger(test_domain)
+        uow = UnitOfWork()
+        uow.start()
+        wallet = Wallet.open()
+        test_domain.repository_for(Wallet).add(wallet)
+
+        with atomic_change(ledger):
+            ledger.reviewer = "carol"
+            uow.commit()
+
+        assert len(_wallet_messages(test_domain, wallet)) == 1
+        assert ledger_repo.get(ledger.id).reviewer == "bob"
 
 
 class TestSavesOutsideABlock:

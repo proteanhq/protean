@@ -202,7 +202,7 @@ class BaseRepository(Element, OptionsMixin):
 
         Raises:
             IncorrectUsageError: The aggregate is inside an open
-                ``atomic_change`` block. Nothing is written.
+                ``atomic_change`` block. No row is written.
         """
         if has_domain_context():
             g._access_log_repo_saves = getattr(g, "_access_log_repo_saves", 0) + 1

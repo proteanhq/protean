@@ -189,19 +189,22 @@ modification of a closed account, and the save failed (#1663).
 
 Before this amendment, a save inside an open `atomic_change` block wrote its
 row at once. The block checks the invariants only on its exit, so the stored
-row could hold a state no check had passed. A failed exit check undid the
-in-memory state and left the row stored. An event-sourced aggregate had the
-same gap: its events were appended, and a failed exit check rewound only the
-in-memory events (#1813).
+row could hold a state no check had passed. Outside a Unit of Work, a failed
+exit check undid the in-memory state and left the row stored. An
+event-sourced aggregate had the same gap: its events were appended, and a
+failed exit check rewound only the in-memory events (#1813).
 
 **Amended decision:**
 
 - **A save inside an open `atomic_change` block raises.** `repository.add()`
-  on both repository kinds, and `DAO.save()`, raise `IncorrectUsageError`
-  naming `atomic_change` when the aggregate, or the root of the entity being
-  saved, has a block open. The check runs before any hook, before the version
-  advances and before any row or event is written. It applies with or without
-  a Unit of Work. Code saves the aggregate after the block exits.
+  on both repository kinds, `DAO.save()`, `DAO.save_if_absent()` and
+  `DAO.update()` raise `IncorrectUsageError` naming `atomic_change` when the
+  aggregate, or the root of the entity being saved, has a block open. The
+  check runs before any hook, before the version advances and before any row
+  or event is written. It applies with or without a Unit of Work.
+  `UnitOfWork.commit()` raises it too when an aggregate the transaction saved
+  has a block open. Code saves the aggregate, and commits, after the block
+  exits.
 
 **Alternatives considered:**
 

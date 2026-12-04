@@ -614,32 +614,25 @@ class TestPreInvariantsDoNotRunOnHookWrites:
     ):
         # ``updated_by`` is already "alice" from the first save. The block's
         # own change breaks the invariant, and the block's exit check reports
-        # it before the save after the block runs any hook.
-        calls = []
-
+        # it with no hook ``location``.
         @test_domain.aggregate_enricher
         def stamp_audit(aggregate):
             if isinstance(aggregate, Ledger):
-                calls.append(aggregate.reviewer)
                 aggregate.updated_by = "alice"
 
         repo = test_domain.repository_for(Ledger)
         ledger = Ledger(reviewer="bob")
         repo.add(ledger)
         ledger = repo.get(ledger.id)
-        calls.clear()
 
         with pytest.raises(ValidationError) as exc:
             with atomic_change(ledger):
                 ledger.reviewer = "alice"
-            repo.add(ledger)
 
         assert exc.value.messages == {
             "_ledger": ["The updater cannot also review the ledger"]
         }
         assert exc.value.location == "Ledger"
-        assert calls == []
-        assert repo.get(ledger.id).reviewer == "bob"
 
 
 class TestPostInvariantFailuresNameTheHook:
@@ -822,8 +815,8 @@ class TestPostInvariantFailuresNameTheHook:
         repo._dao.save(ledger, apply_hooks=False)
         ledger = repo.get(ledger.id)
 
-        # Left in place, updated_by == reviewer would fail the hook's exit
-        # check and hide the enricher's own exception.
+        # The enricher's write would make updated_by equal the reviewer. The
+        # save undoes it and raises the enricher's own exception.
         with atomic_change(ledger):
             ledger.reviewer = "carol"
         with pytest.raises(RuntimeError, match="audit sink down"):
