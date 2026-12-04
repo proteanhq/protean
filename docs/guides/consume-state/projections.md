@@ -58,6 +58,10 @@ class ProductInventory:
 When both `cache` and `database` are specified, the `cache` parameter takes
 precedence.
 
+A cache never assigns an identifier, so a cache-backed projection needs its id
+set before it is cached. Registering a cache-backed projection whose identifier
+has `increment=True` raises `IncorrectUsageError`.
+
 ### Supported Field Types
 
 Projections support basic field types (`String`, `Integer`, `Float`,
