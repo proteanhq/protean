@@ -1,11 +1,12 @@
 """An untyped ``Dict()`` field accepts only JSON content.
 
 A value the field cannot store as JSON (a ``datetime``, a ``Decimal``, a set,
-a tuple, an enum member, a float that is not finite, any other object, or a
-non-``str`` key) raises ``ValidationError`` keyed on the field name, on
-construction and on assignment.
+a tuple, an enum member, a float that is not finite, an int too long for
+``json.dumps``, any other object, or a non-``str`` key) raises
+``ValidationError`` keyed on the field name, on construction and on assignment.
 """
 
+import sys
 from datetime import datetime
 from decimal import Decimal
 from enum import IntEnum, StrEnum
@@ -220,6 +221,36 @@ class TestNonFiniteFloatIsRejected:
             product.attributes = [1.5, number]
 
         assert product.attributes == {}
+
+
+class TestIntTooLongForJsonIsRejected:
+    def test_on_construction(self):
+        limit = sys.get_int_max_str_digits()
+
+        with pytest.raises(ValidationError) as exc_info:
+            Product(name="Lamp", attributes={"ok": 1, "serial": [10**limit]})
+
+        assert _error_messages(exc_info) == [
+            (
+                f"Value at 'serial[0]' is an int with more than {limit} digits, "
+                "which json.dumps cannot write"
+            )
+        ]
+
+    def test_on_assignment(self):
+        product = Product(name="Lamp")
+
+        with pytest.raises(ValidationError):
+            product.attributes = {"serial": -(10 ** sys.get_int_max_str_digits())}
+
+        assert product.attributes == {}
+
+    def test_an_int_at_the_limit_is_accepted(self):
+        largest = 10 ** sys.get_int_max_str_digits() - 1
+
+        product = Product(name="Lamp", attributes={"serial": largest})
+
+        assert product.attributes == {"serial": largest}
 
 
 NON_STR_KEYS = [

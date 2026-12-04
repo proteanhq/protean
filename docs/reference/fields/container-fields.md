@@ -194,7 +194,8 @@ a dict or a list. At any depth, it may contain these values:
 
 Any other value raises `ValidationError` keyed on the field name. Examples are a
 `datetime`, a `Decimal`, a set, a tuple, `float("nan")`, a dict that contains
-itself, or a key that is not a `str`. Each type must match exactly, so an enum
+itself, an `int` with more digits than `sys.get_int_max_str_digits()` allows
+(4300 by default), or a key that is not a `str`. Each type must match exactly, so an enum
 member that subclasses `int` or `str` also raises. The error names the value's
 path inside the dict and why JSON cannot hold it, such as the value's type. Convert such a value before you assign it,
 for example with `isoformat()` for a `datetime` or `str()` for a `Decimal`.
