@@ -113,6 +113,21 @@ class TestDictFieldPersistence:
         assert retrieved.metadata_field["tags"] == ["a", "b"]
         assert retrieved.metadata_field["scores"] == [1, 2, 3]
 
+    def test_persist_nested_json_content_loads_back_equal(self, test_domain):
+        content = {
+            "price": 9.5,
+            "stock": 3,
+            "active": True,
+            "note": None,
+            "sizes": [{"label": "S", "widths": [1.5, 2.5]}, {"label": "M"}],
+            "nested": {"deeper": [None, "", "x"]},
+        }
+        holder = MetadataHolder(name="json-content", metadata_field=content)
+        test_domain.repository_for(MetadataHolder).add(holder)
+
+        retrieved = test_domain.repository_for(MetadataHolder).get(holder.id)
+        assert retrieved.metadata_field == content
+
 
 @pytest.mark.basic_storage
 class TestComplexFieldUpdate:

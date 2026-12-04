@@ -165,11 +165,6 @@ Out[9]: 3
 
 A field that represents a dictionary.
 
-**Optional Arguments**
-
-- **`pickled`**: Whether the dict should be pickled when stored. Defaults to
-`False`.
-
 ```python hl_lines="10"
 --8<-- "guides/domain-definition/fields/container-fields/002.py:full"
 ```
@@ -191,11 +186,36 @@ Out[2]:
  '_version': -1}
 ```
 
-!!!note
-    Some database implementations (like Postgresql) can store dicts as JSON
-    by default. You can force it to store the pickled value as a Python object
-    by specifying pickled=True. Databases that don’t support lists store
-    the field as a python object.
+A `Dict()` field declared without `value_type` holds JSON content. Its value is
+a dict or a list. At any depth, it may contain these values:
+
+- `None`, `bool`, `int`, `str` and a finite `float`
+- a list of these values
+- a dict with `str` keys and these values
+
+Any other value raises `ValidationError` keyed on the field name. Examples are a
+`datetime`, a `Decimal`, a set, a tuple, `float("nan")`, a dict that contains
+itself, an `int` with more digits than `sys.get_int_max_str_digits()` allows
+(4300 by default), or a key that is not a `str`. Each type must match exactly, so an enum
+member that subclasses `int` or `str` also raises. The error names the value's
+path inside the dict and why JSON cannot hold it, such as the value's type. Convert such a value before you assign it,
+for example with `isoformat()` for a `datetime` or `str()` for a `Decimal`.
+
+```python
+# fragment
+event = UserEvent(name="UserRegistered", payload={"joined_at": datetime.now()})
+# ValidationError: {'payload': ["Value at 'joined_at' is of type datetime,
+# which is not a JSON type"]}
+```
+
+The check runs when you build the object and when you assign the field. A
+change made inside the stored dict or list, such as `user.payload["at"] =
+datetime.now()`, is not checked. On a SQL database, the save then raises
+`TransactionError`. Its message holds the `TypeError` that names the type.
+
+`List(content_type=Dict())` holds a list of such dicts. Each dict follows the
+same rule, and so does each dict in a nested `List(content_type=List(...))`.
+The list itself may be passed as a tuple or a generator, as for any `List`.
 
 ### Dict of Value Objects
 

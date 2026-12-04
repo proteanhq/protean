@@ -591,7 +591,7 @@ def _refuse_unstorable_identity(
 def _default(value: typing.Any) -> typing.Any:
     if isinstance(value, BaseValueObject):
         return value.to_dict()
-    raise TypeError()
+    raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
 
 
 def _custom_json_dumps(value: typing.Any) -> str:

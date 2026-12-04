@@ -5,6 +5,10 @@ import datetime as _dt
 import decimal
 import functools
 import inspect
+import json
+import math
+import reprlib
+import sys
 import warnings
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from enum import Enum
@@ -480,6 +484,16 @@ def _type_coercion_validators(spec: FieldSpec) -> list[Any]:
             BeforeValidator(functools.partial(_reject_bool_each, depth=depth))
         )
 
+    # ``dict | list`` is the untyped ``Dict()``, and ``List(content_type=Dict())``
+    # holds a list of them. Their content is stored as JSON. Before, not after:
+    # Pydantic's lax mode turns a top-level set or tuple into a list.
+    if spec.python_type == dict | list:
+        validators.append(BeforeValidator(_require_json_content))
+    elif depth := _untyped_dict_list_depth(spec):
+        validators.append(
+            BeforeValidator(functools.partial(_require_json_content_each, depth=depth))
+        )
+
     return validators
 
 
@@ -716,6 +730,159 @@ def _reject_bool_each(v: Any, depth: int = 1) -> Any:
     ):
         return v
     return checked
+
+
+def _untyped_dict_list_depth(spec: FieldSpec) -> int:
+    """Return how many ``List`` specs deep ``spec`` nests before an untyped ``Dict()``.
+
+    Returns 0 when ``spec`` is not a list of untyped dicts.
+    """
+    content = spec.content_type
+    if get_origin(spec.python_type) is not list or not isinstance(content, FieldSpec):
+        return 0
+    if content.python_type == dict | list:
+        return 1
+    inner = _untyped_dict_list_depth(content)
+    return inner + 1 if inner else 0
+
+
+def _require_json_content_each(v: Any, depth: int = 1) -> Any:
+    """Apply :func:`_require_json_content` to the items ``depth`` lists deep.
+
+    Each of the ``depth`` outer levels may be any iterable Pydantic accepts as a
+    list, such as a tuple or a generator, and is returned as a list. A value that
+    is not such an iterable is returned unchanged, so Pydantic reports it.
+    """
+    return _require_json_content(_outer_lists(v, depth))
+
+
+def _outer_lists(v: Any, depth: int) -> Any:
+    if isinstance(v, (str, bytes, bytearray, Mapping)) or not isinstance(v, Iterable):
+        return v
+    if depth == 1:
+        return list(v)
+    return [_outer_lists(item, depth - 1) for item in v]
+
+
+_JSON_SCALAR_TYPES = (type(None), bool, int, float, str)
+
+# A path inside the content is a chain of ``(parent, step)`` pairs, with ``None``
+# for the top level. The walk renders it only for an error, so a deep value does
+# not hold a full path string at every level.
+_JsonPath = tuple[Any, str] | None
+
+
+def _require_json_content(v: Any) -> Any:
+    """Return ``v`` unchanged when it holds only JSON content.
+
+    JSON content is ``None``, a ``bool``, ``int``, finite ``float`` or ``str``, a
+    ``list`` of JSON content, or a ``dict`` with ``str`` keys and JSON content
+    values, at any depth. Each type must match exactly, so an enum member that
+    subclasses ``int`` or ``str`` is refused. An ``int`` must have no more digits
+    than ``sys.get_int_max_str_digits()`` allows, so ``json.dumps`` can write it.
+
+    Raises:
+        PydanticCustomError: A value or key inside ``v`` is of another type, a
+            float is not finite, an int has too many digits, or a dict or list
+            contains itself. The message names the type and its path inside ``v``.
+    """
+    # The walk keeps its own stack: Python's recursion limit would stop a
+    # recursive walk on deeply nested content that JSON stores.
+    ancestors: set[int] = set()
+    stack: list[tuple[Any, _JsonPath, bool]] = [(v, None, False)]
+    while stack:
+        value, path, leaving = stack.pop()
+        if leaving:
+            ancestors.discard(id(value))
+            continue
+        children = _json_children(value, path)
+        if not children:
+            continue
+        if id(value) in ancestors:
+            raise PydanticCustomError(
+                "json_value",
+                "Value at {location} contains itself, which JSON cannot store",
+                {"location": _json_location(path)},
+            )
+        ancestors.add(id(value))
+        stack.append((value, path, True))
+        # Reversed, so the walk visits items in the value's order. A dict's keys
+        # are all checked in _json_children before any of its values.
+        stack.extend(
+            (child, child_path, False) for child, child_path in reversed(children)
+        )
+    return v
+
+
+def _json_children(v: Any, path: _JsonPath) -> list[tuple[Any, _JsonPath]]:
+    """Return the items of a JSON list or dict, each with its path.
+
+    A JSON scalar has no items. Any other value raises ``PydanticCustomError``.
+    """
+    if type(v) in _JSON_SCALAR_TYPES:
+        if type(v) is float and not math.isfinite(v):
+            raise PydanticCustomError(
+                "json_value",
+                "Value at {location} is {value}, which is not a JSON number",
+                {"location": _json_location(path), "value": repr(v)},
+            )
+        if type(v) is int:
+            _require_writable_int(v, path)
+        return []
+    if type(v) is list:
+        return [(item, (path, f"[{index}]")) for index, item in enumerate(v)]
+    if type(v) is dict:
+        return [(item, (path, _json_key_step(path, key))) for key, item in v.items()]
+    raise PydanticCustomError(
+        "json_value",
+        "Value at {location} is of type {type}, which is not a JSON type",
+        {"location": _json_location(path), "type": type(v).__name__},
+    )
+
+
+def _require_writable_int(v: int, path: _JsonPath) -> None:
+    limit = sys.get_int_max_str_digits()
+    # An int with more than ``limit`` digits has more than ``3 * limit`` bits, so
+    # only such an int needs the conversion that finds its digit count.
+    if not limit or v.bit_length() <= 3 * limit:
+        return
+    try:
+        str(v)
+    except ValueError:
+        raise PydanticCustomError(
+            "json_value",
+            "Value at {location} is an int with more than {limit} digits, "
+            "which json.dumps cannot write",
+            {"location": _json_location(path), "limit": limit},
+        ) from None
+
+
+def _json_key_step(path: _JsonPath, key: Any) -> str:
+    if type(key) is not str:
+        raise PydanticCustomError(
+            "json_value",
+            "Key {key} at {location} is of type {type}, but a JSON key must be a str",
+            {
+                "key": reprlib.repr(key),
+                "location": _json_location(path),
+                "type": type(key).__name__,
+            },
+        )
+    # A key that is not a plain name is quoted, so a key holding ``.`` or ``[``
+    # and the empty key read unambiguously.
+    if key.isidentifier():
+        return f".{key}"
+    return f"[{json.dumps(key)}]"
+
+
+def _json_location(path: _JsonPath) -> str:
+    if path is None:
+        return "the top level"
+    steps: list[str] = []
+    while path is not None:
+        path, step = path
+        steps.append(step)
+    return "'" + "".join(reversed(steps)).removeprefix(".") + "'"
 
 
 def _coerce_to_str(v: Any) -> str:

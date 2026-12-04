@@ -267,7 +267,7 @@ HASH_SPACE = [
     ("none-one", lambda: String(), None, "a", False, True),
     ("list", lambda: List(content_type=Decimal()), [D("1.0")], [D(1)], True, False),
     ("list-differs", lambda: List(content_type=Integer()), [1], [2], False, False),
-    ("dict", lambda: Dict(), {"a": D("1.0")}, {"a": D(1)}, True, False),
+    ("dict", lambda: Dict(), {"a": 1.0}, {"a": 1}, True, False),
     (
         "nested-vo",
         lambda: ValueObject(Inner),
