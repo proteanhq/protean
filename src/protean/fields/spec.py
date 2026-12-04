@@ -381,8 +381,11 @@ def _literal_base_type(literal_args: tuple[Any, ...]) -> type:
 def _bound_problem(value: Any, python_type: type) -> str | None:
     """Return why the IR cannot hold a ``min_value`` / ``max_value`` bound, or None.
 
-    It follows the conversion ``IRBuilder._ir_bound`` applies, so every bound it
-    accepts becomes a finite JSON number or a ``Decimal`` string in the IR.
+    It follows the conversion ``IRBuilder._ir_bound`` applies, so every numeric
+    bound it accepts (an int, a float, a ``decimal.Decimal`` or a numeric string)
+    becomes a finite JSON number or a ``Decimal`` string in the IR. It returns
+    None for any other bound, such as a bool or a date, and leaves it to the
+    other checks.
     """
     if isinstance(value, str) and python_type in (int, float, decimal.Decimal):
         try:
