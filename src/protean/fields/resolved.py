@@ -213,6 +213,10 @@ def _check_bounds(field: "ResolvedField") -> None:
     A Pydantic constraint such as ``Field(le=...)`` never passes through
     ``FieldSpec``, so the bound is checked here.
     """
+    if field.min_value is None and field.max_value is None:
+        # A field without bounds can have a type that is not hashable, such
+        # as ``list[Annotated[int, {...}]]``, which the type lookup rejects.
+        return
     python_type: Any = field._python_type
     ir_type = ir_mapping.resolve_type_name(
         ir_mapping.unwrap_type(python_type), field.field_kind
