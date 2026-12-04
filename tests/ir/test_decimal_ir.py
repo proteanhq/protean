@@ -16,6 +16,7 @@ from protean._deprecation import RemovedInProtean020Warning
 from protean.fields import Custom, Decimal, Float, Integer, List, String
 from protean.ir import SCHEMA_PATH
 from protean.ir.builder import IRBuilder
+from protean.ir.constants import canonical_ir
 from protean.ir.diff import _AVRO_CHANGE_SAFETY, classify_changes, diff_ir
 from protean.ir.generators.avro import generate_avro_schema
 from protean.ir.generators.protobuf import generate_proto_schema
@@ -296,6 +297,24 @@ class TestDecimalBounds:
 
         with pytest.raises(jsonschema.ValidationError):
             jsonschema.validate(ir, json.loads(SCHEMA_PATH.read_text()))
+
+    @pytest.mark.parametrize(
+        ("spec", "expected"),
+        [
+            (Float(max_value=1.5), 1.5),
+            (Float(max_value=decimal.Decimal("1E+300")), 1e300),
+            (Integer(max_value=decimal.Decimal("1E+300")), 10**300),
+            (Decimal(max_value=decimal.Decimal("1E+10000")), "1E+10000"),
+        ],
+    )
+    def test_finite_bound_is_written_as_strict_json(self, spec, expected):
+        ir = _build(x=spec)
+
+        bound = _field(ir, "x")["max_value"]
+        assert bound == expected
+        assert type(bound) is type(expected)
+        json.dumps(canonical_ir(ir), allow_nan=False)
+        _validate(ir)
 
 
 class TestSchemaValidation:

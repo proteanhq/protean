@@ -114,6 +114,9 @@ class FieldSpec:
     Raises:
         ValidationError: ``auto_now`` or ``auto_now_add`` is set on a field that is
             not a date or datetime, both are set, or the field is also required.
+            ``min_value`` or ``max_value`` is NaN or infinite, too large for a
+            float where the IR writes it as one, or an integer with more digits
+            than Python writes as text.
     """
 
     # The ``Auto`` factory sets these on the instance, and this class reads them
@@ -230,6 +233,8 @@ class FieldSpec:
                     }
                 )
 
+        _check_bounds(self)
+
     def resolve_type(self) -> Any:
         """Return the type annotation Pydantic validates the field against.
 
@@ -341,6 +346,72 @@ class FieldSpec:
 
 # A subclass could override a private name on ``FieldSpec``. The helpers below are
 # module functions for that reason.
+def _check_bounds(spec: FieldSpec) -> None:
+    """Raise ``ValidationError`` keyed on a bound the IR cannot hold as JSON."""
+    for name in ("min_value", "max_value"):
+        bound = getattr(spec, name)
+        if bound is not None:
+            problem = _bound_problem(bound, spec.python_type)
+            if problem is not None:
+                raise ProteanValidationError({name: [problem]})
+
+
+def _bound_problem(value: Any, python_type: type) -> str | None:
+    """Return why the IR cannot hold a ``min_value`` / ``max_value`` bound, or None.
+
+    It follows the conversion ``IRBuilder._ir_bound`` applies, so every bound it
+    accepts becomes a finite JSON number or a ``Decimal`` string in the IR.
+    """
+    if isinstance(value, str) and python_type in (int, float, decimal.Decimal):
+        try:
+            value = decimal.Decimal(value)
+        except decimal.InvalidOperation:
+            # The schema check reports a value that is not a number.
+            return None
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, float):
+        return None if math.isfinite(value) else f"must be a finite number, not {value}"
+    if isinstance(value, int):
+        return None if _fits_int_str(value) else _TOO_LARGE
+    if isinstance(value, decimal.Decimal):
+        return _decimal_bound_problem(value, python_type)
+    return None
+
+
+def _decimal_bound_problem(value: decimal.Decimal, python_type: type) -> str | None:
+    # Checked before any comparison: comparing a signalling NaN raises.
+    if not value.is_finite():
+        return f"must be a finite number, not {value}"
+    if isinstance(python_type, type) and issubclass(python_type, decimal.Decimal):
+        return None
+    if python_type is int and value == value.to_integral_value():
+        return None if _integral_decimal_fits_str(value) else _TOO_LARGE
+    if math.isinf(float(value)):
+        return f"{value} does not fit a float"
+    return None
+
+
+_TOO_LARGE = "is too large to write out: it has more digits than Python writes as text"
+
+
+def _fits_int_str(value: int) -> bool:
+    try:
+        str(value)
+    except ValueError:
+        return False
+    return True
+
+
+def _integral_decimal_fits_str(value: decimal.Decimal) -> bool:
+    # Counts the digits from the exponent, so a bound such as ``1E+10000`` is
+    # never built as an int.
+    if value.is_zero():
+        return True
+    limit = sys.get_int_max_str_digits()
+    return not limit or value.adjusted() + 1 <= limit
+
+
 def _add_length_and_value_bounds(spec: FieldSpec, kwargs: dict[str, Any]) -> None:
     if isinstance(spec.python_type, type) and issubclass(spec.python_type, str):
         if spec.max_length is not None:
