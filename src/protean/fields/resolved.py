@@ -46,7 +46,15 @@ class ResolvedField:
         self, field_name: str, field_info: Any, python_type: TypeForm[Any] | None
     ) -> None:
         self.field_name = field_name
-        self.attribute_name = field_name
+        self._bind(field_info, python_type)
+
+    def _bind(self, field_info: Any, python_type: TypeForm[Any] | None) -> None:
+        """Read the field's options and type from ``field_info`` and ``python_type``.
+
+        A value object calls it again when Pydantic rebuilds the model and the
+        field's forward reference resolves to a class.
+        """
+        self.attribute_name = self.field_name
         self._python_type: TypeForm[Any] | None = python_type
         self._field_info = field_info
 

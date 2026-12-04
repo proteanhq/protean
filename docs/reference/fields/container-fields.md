@@ -6,11 +6,12 @@
 ## `ValueObject`
 
 Represents a field that holds a value object. This field is used to embed a
-Value Object within an entity.
+Value Object within an entity or within another value object.
 
 **Arguments**
 
-- **`value_object_cls`**: The class of the value object to be embedded.
+- **`value_object_cls`**: The class of the value object to be embedded, or
+  its name as a string. The domain resolves a name at `domain.init()`.
 
 ```python hl_lines="7-15 20"
 --8<-- "guides/domain-definition/fields/container-fields/003.py:full"

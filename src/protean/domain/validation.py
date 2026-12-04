@@ -83,6 +83,18 @@ class DomainValidator:
                             f"`{owner_cls.__name__}.{field_name}` "
                             f"references `{target_name}` via ValueObject"
                         )
+                    case "ValueObjectName":
+                        field_name, vo_cls = params
+                        details.append(
+                            f"`{vo_cls.__name__}.{field_name}` "
+                            f"references `{target_name}` via ValueObject"
+                        )
+                    case "ValueObjectAnnotation":
+                        field_name, vo_cls = params
+                        details.append(
+                            f"`{vo_cls.__name__}.{field_name}` has a type "
+                            f"annotation that names undefined `{target_name}`"
+                        )
                     case "AggregateCls":
                         cls = params
                         details.append(

@@ -510,6 +510,10 @@ class Domain:
         if traverse is True:
             self._traverse()
 
+        # An aggregate builds the shadow fields of an embedded value object
+        # from its fields, so value objects resolve their class names first.
+        self._rebuild_value_objects()
+
         self._resolve_references()
 
         # Later steps, such as ``_assign_aggregate_clusters``, need resolved
@@ -1021,6 +1025,9 @@ class Domain:
         )
 
         return cast("type[_T]", new_cls)
+
+    def _rebuild_value_objects(self) -> None:
+        self._resolver.rebuild_value_objects()
 
     def _resolve_references(self) -> None:
         self._resolver.resolve_references()

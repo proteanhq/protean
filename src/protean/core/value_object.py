@@ -10,6 +10,7 @@ from typing import (
     Annotated,
     Any,
     ClassVar,
+    ForwardRef,
     Self,
     TypeVar,
     cast,
@@ -206,12 +207,20 @@ def _reject_vo_field_constraints(cls: type) -> None:
 
 
 def _vo_descriptor_annotation(descriptor: ValueObjectDescriptor) -> Any:
-    vo_cls = cast(Any, descriptor.value_object_cls)
+    return _vo_annotation(
+        descriptor.value_object_cls, getattr(descriptor, "required", False)
+    )
+
+
+def _vo_annotation(vo_cls: type | str, required: bool) -> Any:
     build = _ValueObjectFromDict()
-    if getattr(descriptor, "required", False):
-        return Annotated[vo_cls, build]
+    if required:
+        return Annotated[cast(Any, vo_cls), build]
     pf = PydanticField(default=None)
-    return Annotated[vo_cls | None, build, pf]
+    # A class name becomes a forward reference, which the domain resolves at
+    # ``init()``. ``"Geo" | None`` raises ``TypeError``.
+    vo_type = ForwardRef(vo_cls) if isinstance(vo_cls, str) else vo_cls
+    return Annotated[vo_type | None, build, pf]
 
 
 class BaseValueObject(Element, BaseModel, OptionsMixin):
@@ -251,6 +260,9 @@ class BaseValueObject(Element, BaseModel, OptionsMixin):
         _invariants: ClassVar[defaultdict[str, dict[str, Callable[..., Any]]]]
         # ``_value_hashed_fields`` caches the fields hashed by value here.
         __value_hashed_fields__: ClassVar[frozenset[str]]
+        # Maps each field declared as ``ValueObject("<name>")`` to the name and
+        # the descriptor's ``required`` flag.
+        __value_object_names__: ClassVar[dict[str, tuple[str, bool]]]
 
     # ``validate_default`` passes defaults through the field schema like
     # assigned values. The schema then bounds every stored value, and
@@ -306,18 +318,32 @@ class BaseValueObject(Element, BaseModel, OptionsMixin):
         _reject_vo_field_constraints(cls)
 
         own_annots = inspect.get_annotations(cls)
-        processed: set[str] = set()
+        processed: dict[str, ValueObjectDescriptor] = {}
 
         for name, value in list(vars(cls).items()):
             if isinstance(value, ValueObjectDescriptor):
                 with contextlib.suppress(AttributeError):
                     delattr(cls, name)
-                own_annots[name] = _vo_descriptor_annotation(value)
-                processed.add(name)
+                processed[name] = value
 
         for name, value in list(own_annots.items()):
-            if name not in processed and isinstance(value, ValueObjectDescriptor):
-                own_annots[name] = _vo_descriptor_annotation(value)
+            if isinstance(value, ValueObjectDescriptor):
+                processed.setdefault(name, value)
+
+        # A subclass inherits its parent's names unless it redeclares the field.
+        names = {
+            fname: entry
+            for fname, entry in getattr(cls, "__value_object_names__", {}).items()
+            if fname not in own_annots and fname not in processed
+        }
+        for name, descriptor in processed.items():
+            own_annots[name] = _vo_descriptor_annotation(descriptor)
+            if isinstance(descriptor.value_object_cls, str):
+                names[name] = (
+                    descriptor.value_object_cls,
+                    bool(getattr(descriptor, "required", False)),
+                )
+        cls.__value_object_names__ = names
 
         cls.__annotations__ = own_annots
 
@@ -332,6 +358,43 @@ class BaseValueObject(Element, BaseModel, OptionsMixin):
         for fname, finfo in cls.model_fields.items():
             fields_dict[fname] = ResolvedField(fname, finfo, finfo.annotation)
         setattr(cls, _FIELDS, fields_dict)
+
+    @classmethod
+    @override
+    def __pydantic_on_complete__(cls) -> None:
+        # A rebuild resolves forward references and replaces ``model_fields``.
+        # An entity's shadow fields hold the resolved fields, so the update
+        # happens in place. The class definition calls this hook before
+        # ``__pydantic_init_subclass__`` fills the dict.
+        super().__pydantic_on_complete__()
+        cls._rebind_fields()
+
+    @classmethod
+    def _rebind_fields(cls) -> None:
+        # ``value_object_from_entity`` keeps a projected ``ValueObject`` or
+        # ``HasMany`` field as its descriptor, which holds no field info.
+        for fname, field in getattr(cls, _FIELDS, {}).items():
+            if isinstance(field, ResolvedField):
+                finfo = cls.model_fields[fname]
+                field._bind(finfo, finfo.annotation)
+
+    @classmethod
+    def _bind_value_object_name(cls, field_name: str, vo_cls: type) -> None:
+        """Point the field declared as ``ValueObject("<name>")`` at ``vo_cls``.
+
+        The class keeps its old schema until ``model_rebuild(force=True)`` runs.
+        """
+        required = cls.__value_object_names__[field_name][1]
+        annotation = _vo_annotation(vo_cls, required)
+        # The class-level assignment carries the field's default and
+        # ``Field()`` options. Pydantic's own rebuild reads the same attribute.
+        assign = cls.__pydantic_fields__[field_name]._original_assignment
+        if assign is PydanticUndefined:
+            finfo = FieldInfo.from_annotation(annotation)
+        else:
+            finfo = FieldInfo.from_annotated_attribute(annotation, assign)
+            finfo._original_assignment = assign
+        cls.__pydantic_fields__[field_name] = finfo
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         if args:
