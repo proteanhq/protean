@@ -39,6 +39,7 @@ from protean.fields.spec import FieldSpec, resolve_fieldspecs
 from protean.utils import (
     DomainObjects,
     _derive_element_class,
+    _reject_invariants,
     inflection,
 )
 from protean.utils.container import DerivedDefault, Element, OptionsMixin
@@ -163,6 +164,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin):
     @override
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
+        _reject_invariants(cls, cls.element_type)
         setattr(cls, _FIELDS, {})
 
         # Resolve FieldSpec declarations before Pydantic processes annotations
