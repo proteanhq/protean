@@ -480,6 +480,10 @@ def _type_coercion_validators(spec: FieldSpec) -> list[Any]:
             BeforeValidator(functools.partial(_reject_bool_each, depth=depth))
         )
 
+    # ``dict | list`` is the untyped ``Dict()``. Its content is stored as JSON.
+    if spec.python_type == dict | list:
+        validators.append(AfterValidator(_require_json_content))
+
     return validators
 
 
@@ -716,6 +720,57 @@ def _reject_bool_each(v: Any, depth: int = 1) -> Any:
     ):
         return v
     return checked
+
+
+def _require_json_content(v: Any) -> Any:
+    """Return ``v`` unchanged when it holds only JSON content.
+
+    JSON content is ``None``, a ``bool``, ``int``, ``float`` or ``str``, a
+    ``list`` of JSON content, or a ``dict`` with ``str`` keys and JSON content
+    values, at any depth.
+
+    Raises:
+        PydanticCustomError: A value or key inside ``v`` is of another
+            type. The message names the type and its path inside ``v``.
+    """
+    _check_json_content(v, "")
+    return v
+
+
+def _check_json_content(v: Any, path: str) -> None:
+    if v is None or isinstance(v, (bool, int, float, str)):
+        return
+    if isinstance(v, list):
+        for index, item in enumerate(v):
+            _check_json_content(item, f"{path}[{index}]")
+        return
+    if isinstance(v, dict):
+        _check_json_dict(v, path)
+        return
+    raise PydanticCustomError(
+        "json_value",
+        "Value at {location} is of type {type}, which JSON cannot store",
+        {"location": _json_location(path), "type": type(v).__name__},
+    )
+
+
+def _check_json_dict(v: dict[Any, Any], path: str) -> None:
+    for key, item in v.items():
+        if not isinstance(key, str):
+            raise PydanticCustomError(
+                "json_value",
+                "Key {key} at {location} is of type {type}, but a JSON key must be a str",
+                {
+                    "key": repr(key),
+                    "location": _json_location(path),
+                    "type": type(key).__name__,
+                },
+            )
+        _check_json_content(item, f"{path}.{key}" if path else key)
+
+
+def _json_location(path: str) -> str:
+    return f"'{path}'" if path else "the top level"
 
 
 def _coerce_to_str(v: Any) -> str:

@@ -164,11 +164,6 @@ Out[9]: 3
 
 A field that represents a dictionary.
 
-**Optional Arguments**
-
-- **`pickled`**: Whether the dict should be pickled when stored. Defaults to
-`False`.
-
 ```python hl_lines="10"
 --8<-- "guides/domain-definition/fields/container-fields/002.py:full"
 ```
@@ -190,11 +185,25 @@ Out[2]:
  '_version': -1}
 ```
 
-!!!note
-    Some database implementations (like Postgresql) can store dicts as JSON
-    by default. You can force it to store the pickled value as a Python object
-    by specifying pickled=True. Databases that don’t support lists store
-    the field as a python object.
+A `Dict()` field declared without `value_type` holds JSON content. Its value is
+a dict or a list. At any depth, it may contain these values:
+
+- `None`, `bool`, `int`, `float` and `str`
+- a list of these values
+- a dict with `str` keys and these values
+
+Any other value raises `ValidationError` keyed on the field name. Examples are a
+`datetime`, a `Decimal`, a set, a tuple, or a key that is not a `str`. The error
+names the value's type and its path inside the dict. Convert such a value before
+you assign it, for example with `isoformat()` for a `datetime` or `str()` for a
+`Decimal`.
+
+```python
+# fragment
+event = UserEvent(name="UserRegistered", payload={"joined_at": datetime.now()})
+# ValidationError: {'payload': ["Value at 'joined_at' is of type datetime,
+# which JSON cannot store"]}
+```
 
 ### Dict of Value Objects
 
