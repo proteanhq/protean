@@ -767,7 +767,8 @@ def _require_json_content(v: Any) -> Any:
             )
         ancestors.add(id(value))
         stack.append((value, path, True))
-        # Reversed, so the walk reports the first bad item in the value's order.
+        # Reversed, so the walk visits items in the value's order. A dict's keys
+        # are all checked in _json_children before any of its values.
         stack.extend(
             (child, child_path, False) for child, child_path in reversed(children)
         )

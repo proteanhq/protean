@@ -209,7 +209,7 @@ event = UserEvent(name="UserRegistered", payload={"joined_at": datetime.now()})
 The check runs when you build the object and when you assign the field. A
 change made inside the stored dict or list, such as `user.payload["at"] =
 datetime.now()`, is not checked. On a SQL database, the save then raises
-`TypeError` that names the type.
+`TransactionError`. Its message holds the `TypeError` that names the type.
 
 `List(content_type=Dict())` holds a list of such dicts. Each dict follows the
 same rule.
