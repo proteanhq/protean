@@ -801,6 +801,27 @@ def _q_field_names(criteria: Q) -> set[str]:
     return names
 
 
+def _uuid_as_str(value: typing.Any) -> typing.Any:
+    return str(value) if isinstance(value, uuid.UUID) else value
+
+
+def _bind_value_for(column: typing.Any, value: typing.Any) -> typing.Any:
+    """Return ``value`` with each ``UUID``, alone or inside a list or tuple, as its
+    hyphenated string when ``column`` has a string type, and ``value`` unchanged
+    otherwise."""
+    # SQLAlchemy infers a ``Uuid`` bind type for a bare ``UUID``. That type
+    # renders 32 hex digits on SQLite and MySQL and a native uuid on PostgreSQL,
+    # and none of these equals the hyphenated string a string column holds.
+    # A ``relationship()`` attribute has no ``type``.
+    if not isinstance(getattr(column, "type", None), sa_types.String):
+        return value
+    if isinstance(value, tuple):
+        return tuple(_uuid_as_str(item) for item in value)
+    if isinstance(value, list):
+        return [_uuid_as_str(item) for item in value]
+    return _uuid_as_str(value)
+
+
 def _partial_index_predicate(
     criteria: Q, column_for: Callable[[str], typing.Any]
 ) -> typing.Any:
@@ -820,7 +841,8 @@ def _partial_index_predicate(
                 f"Lookup '{op}' is not supported in a partial-index `where=` "
                 f"predicate. Supported: {sorted(_PARTIAL_INDEX_OPS)}."
             )
-        clauses.append(_PARTIAL_INDEX_OPS[op](column_for(field_name), value))
+        column = column_for(field_name)
+        clauses.append(_PARTIAL_INDEX_OPS[op](column, _bind_value_for(column, value)))
 
     combined = and_(*clauses) if criteria.connector == criteria.AND else or_(*clauses)
     return ~combined if criteria.negated else combined
@@ -4170,11 +4192,15 @@ class DefaultLookup(LookupPort):
         """Return the right side of the comparison.
 
         An ``F`` target resolves to the column it names, so it renders as a
-        column-to-column predicate instead of a bind parameter.
+        column-to-column predicate instead of a bind parameter. On a string
+        column, a ``UUID`` target, alone or inside a list or tuple, binds as its
+        hyphenated string.
         """
         if isinstance(self.target, F):
             return getattr(self.database_model_cls, self.target.name)
-        return self.target
+        return _bind_value_for(
+            getattr(self.database_model_cls, self.source), self.target
+        )
 
     def as_expression(self) -> typing.Any:
         """Return the SQLAlchemy expression for this comparison."""
@@ -4211,9 +4237,10 @@ class IContains(DefaultLookup):
 
     @override
     def process_target(self) -> typing.Any:
-        """Return target in lowercase."""
-        assert isinstance(self.target, str)
-        return f"%{super().process_target()}%"
+        """Return the target wrapped in ``%`` wildcards."""
+        target = super().process_target()
+        assert isinstance(target, str)
+        return f"%{target}%"
 
 
 @SADatabase.register_lookup
