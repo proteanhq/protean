@@ -118,11 +118,6 @@ class TestUUIDLookupOnStringIdentifier:
         assert [item.label for item in results.items] == [str(UUID(int=7))]
         assert match.id not in _ids(results)
 
-    def test_in_with_a_uuid_and_none_finds_the_row(self, saved):
-        repo, batch, match, _ = saved
-
-        assert _ids(repo.query.filter(batch__in=[batch, None]).all()) == {match.id}
-
     def test_a_uuid_subclass_finds_the_row(self, saved):
         repo, batch, match, _ = saved
 

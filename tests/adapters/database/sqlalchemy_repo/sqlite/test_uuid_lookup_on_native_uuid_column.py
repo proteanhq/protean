@@ -1,4 +1,4 @@
-"""A ``UUID`` lookup on a column a custom model declares with a native UUID type."""
+"""A ``UUID`` lookup on a custom model's native UUID column and string column."""
 
 from uuid import uuid4
 
@@ -55,3 +55,9 @@ def test_icontains_with_a_uuid_on_a_string_column_finds_the_row(saved):
     session, value = saved
 
     assert _pks(session, IContains("text", value, database_model_cls=Row)) == {1}
+
+
+def test_in_with_a_uuid_and_none_on_a_string_column_finds_the_row(saved):
+    session, value = saved
+
+    assert _pks(session, In("text", [value, None], database_model_cls=Row)) == {1}
