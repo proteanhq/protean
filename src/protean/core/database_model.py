@@ -8,6 +8,7 @@ from typing_extensions import override
 
 from protean.core.queryset import Record
 from protean.exceptions import IncorrectUsageError, NotSupportedError
+from protean.fields.embedded import _ShadowField
 from protean.fields.resolved import serialize_custom_value
 from protean.utils import (
     DomainObjects,
@@ -112,7 +113,8 @@ class BaseDatabaseModel(Element, OptionsMixin):
         item_dict: dict[str, Any] = {}
         for attr_name, attr_obj in attributes(cls.meta_.part_of).items():
             referenced_as = attr_obj.referenced_as
-            if referenced_as:
+            # The entity takes a value object's shadow field by attribute name.
+            if referenced_as and not isinstance(attr_obj, _ShadowField):
                 # ``Field.__set_name__`` sets ``field_name`` on every field
                 # ``attributes()`` returns. The ``or attr_name`` fallback only
                 # satisfies the ``str | None`` type.
@@ -183,14 +185,16 @@ def _entity_to_dict(
         field_name = attr_obj.field_name
         attribute_name = attr_obj.attribute_name
         referenced_as = attr_obj.referenced_as
-        if referenced_as:
+        # A value object's shadow field holds its value under the attribute
+        # name, so only a plain field with ``referenced_as`` reads by field name.
+        if referenced_as and not isinstance(attr_obj, _ShadowField):
+            value = getattr(entity, field_name, None)
+            key = referenced_as
+        else:
             # ``_set_embedded_values`` removes the shadow fields of a None
             # value object from ``__dict__``. They are not Pydantic model
             # fields, so a bare ``getattr`` would raise ``AttributeError``
             # through Pydantic's ``__getattr__``.
-            value = getattr(entity, field_name, None)
-            key = referenced_as
-        else:
             value = getattr(entity, attribute_name, None)
             key = attribute_name
 

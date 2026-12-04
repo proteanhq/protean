@@ -32,5 +32,6 @@ def test_an_aggregate_with_referenced_as_in_a_value_object_loads(test_domain):
 
         assert loaded.id == shop.id
         assert loaded.name == "Corner"
+        assert loaded.address == Address(street="Main")
     finally:
         adapter.drop_schema()
