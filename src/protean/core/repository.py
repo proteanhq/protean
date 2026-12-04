@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Self, TypeVar, cast
 
 from typing_extensions import override
 
-from protean.core.aggregate import BaseAggregate
+from protean.core.aggregate import BaseAggregate, _reject_save_inside_atomic_change
 from protean.core.unit_of_work import UnitOfWork
 from protean.domain.context import has_domain_context
 from protean.exceptions import (
@@ -199,6 +199,10 @@ class BaseRepository(Element, OptionsMixin):
 
         Returns:
             The item passed in.
+
+        Raises:
+            IncorrectUsageError: The aggregate is inside an open
+                ``atomic_change`` block. Nothing is written.
         """
         if has_domain_context():
             g._access_log_repo_saves = getattr(g, "_access_log_repo_saves", 0) + 1
@@ -220,6 +224,9 @@ class BaseRepository(Element, OptionsMixin):
                 raise
 
     def _do_add(self, item: Any) -> Any:
+        # Reject before a Unit of Work starts, so nothing needs a rollback.
+        _reject_save_inside_atomic_change(item)
+
         # Command and event handlers run inside a Unit of Work, so one in
         # progress is the active session. A call outside one gets its own Unit
         # of Work, committed below.

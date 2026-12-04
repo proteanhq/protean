@@ -950,6 +950,9 @@ class atomic_change:
     ``_event_position`` go back to their values from block entry.
     An exception raised by the block body does not undo the block's changes.
 
+    A save of the aggregate inside the block raises ``IncorrectUsageError``.
+    Save it after the block exits.
+
     Args:
         aggregate: The aggregate whose invariant checks the block turns off.
     """
@@ -1059,6 +1062,19 @@ class atomic_change:
                 )
 
 
+def _reject_save_inside_atomic_change(entity_obj: Any) -> None:
+    """Raise ``IncorrectUsageError`` when ``entity_obj``'s aggregate is inside an open ``atomic_change`` block.
+
+    A projection, or an entity saved on its own, has no aggregate, so it passes.
+    """
+    root = getattr(entity_obj, "_root", None) or entity_obj
+    if isinstance(root, BaseAggregate) and root._atomic_snapshots:
+        raise IncorrectUsageError(
+            f"`{type(root).__name__}` cannot be saved inside an open "
+            "`atomic_change` block. Save it after the block exits."
+        )
+
+
 class _pre_persist_change(atomic_change):
     """An ``atomic_change`` block for one pre-persist hook of ``DAO.save``.
 
@@ -1083,9 +1099,6 @@ class _pre_persist_change(atomic_change):
             aggregate and that entity. Without ``writes_only``, the block
             snapshots the whole tree, because an enricher can change any
             child.
-        defer_checks: Set inside a caller's own ``atomic_change`` block. The
-            block undoes a raising hook and skips the exit checks. The
-            caller's block checks the final state on its exit.
     """
 
     _run_precheck = False
@@ -1096,12 +1109,10 @@ class _pre_persist_change(atomic_change):
         location: str,
         *,
         writes_only: BaseEntity | None = None,
-        defer_checks: bool = False,
     ) -> None:
         super().__init__(aggregate)
         self._location = location
         self._writes_only = writes_only
-        self._defer_checks = defer_checks
 
     @override
     def _take_snapshots(self) -> list[_EntitySnapshot]:
@@ -1127,10 +1138,6 @@ class _pre_persist_change(atomic_change):
             # A location the hook set on its own error is more specific.
             if isinstance(exc_val, ValidationError) and exc_val.location is None:
                 exc_val.location = self._location
-            return
-        if self._defer_checks:
-            self.aggregate._atomic_snapshots.pop()
-            self.aggregate._disable_invariant_checks = self._checks_were_disabled
             return
         try:
             super().__exit__(None, None, None)

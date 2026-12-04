@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Self, TypeVar, cast
 
 from typing_extensions import override
 
-from protean.core.aggregate import BaseAggregate
+from protean.core.aggregate import BaseAggregate, _reject_save_inside_atomic_change
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import (
     IncorrectUsageError,
@@ -73,6 +73,10 @@ class BaseEventSourcedRepository(Element, OptionsMixin):
         ``add()`` starts one and commits it before returning. When the
         aggregate declares fact events, ``add()`` first raises one with the
         aggregate's state.
+
+        Raises:
+            IncorrectUsageError: ``aggregate`` is inside an open
+                ``atomic_change`` block. No event is stored.
         """
         tracer = self._domain.tracer
 
@@ -100,6 +104,8 @@ class BaseEventSourcedRepository(Element, OptionsMixin):
     def _do_add(self, aggregate: BaseAggregate) -> None:
         if aggregate is None:
             raise IncorrectUsageError("Aggregate object to persist is invalid")
+
+        _reject_save_inside_atomic_change(aggregate)
 
         if len(aggregate._events) > 0:
             # Command and event handlers run inside a Unit of Work, so one in

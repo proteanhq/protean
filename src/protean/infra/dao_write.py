@@ -22,10 +22,11 @@ The write operations keep these guarantees:
   hook on an aggregate raises or breaks an invariant, the save undoes the
   hook's writes and aborts.
   The ``ValidationError`` names the hook in ``location``, unless the hook
-  raised one that already has a ``location``. Inside a caller's own
-  ``atomic_change`` block, only a raising hook is undone. The caller's block
-  checks the invariants when it exits. A projection, or an entity
+  raised one that already has a ``location``. A projection, or an entity
   saved on its own, gets no undo and no ``location``.
+- No save inside ``atomic_change``. A save of an aggregate, or of one of its
+  entities, inside an open ``atomic_change`` block raises
+  ``IncorrectUsageError`` before any hook runs or any row is written.
 - Uniqueness. A create, through ``create`` or a ``save`` of a new entity,
   checks every unique field that holds a value. It skips a field that is
   ``None`` or empty. A ``save`` of a persisted entity checks none. A
@@ -44,7 +45,11 @@ from contextlib import contextmanager
 from functools import reduce
 from typing import TYPE_CHECKING, Any, cast, get_args
 
-from protean.core.aggregate import BaseAggregate, _pre_persist_change
+from protean.core.aggregate import (
+    BaseAggregate,
+    _pre_persist_change,
+    _reject_save_inside_atomic_change,
+)
 from protean.core.index import Index
 from protean.exceptions import ObjectNotFoundError, ValidationError
 from protean.port.dao import InsertIfAbsentPort
@@ -103,11 +108,7 @@ def _pre_persist_hook(
     When the object belongs to an aggregate, the writes run in a
     ``_pre_persist_change`` block on the aggregate root. A projection, or an
     entity saved on its own, has no aggregate to check, so its writes run as
-    they are. Inside a caller's own ``atomic_change`` block the aggregate may
-    be mid-change, so the block only undoes a raising hook's writes and leaves
-    the checks to the caller's block. That block checks the final state on its
-    exit and undoes the in-memory changes if it fails, but a save made inside
-    it has already written its row.
+    they are.
     """
     root = getattr(entity_obj, "_root", None) or entity_obj
     if not isinstance(root, BaseAggregate):
@@ -119,7 +120,6 @@ def _pre_persist_hook(
         root,
         location,
         writes_only=writes_only,
-        defer_checks=root._disable_invariant_checks,
     ):
         yield
 
@@ -331,9 +331,13 @@ def _save(dao: DAO, entity_obj: Any, *, apply_hooks: bool, if_absent: bool) -> A
     row.
 
     Raises:
+        IncorrectUsageError: The entity's aggregate is inside an open
+            ``atomic_change`` block.
         _UniqueKeyTaken: With ``if_absent``, another row holds a unique key of
             the entity.
     """
+    # Reject before the version advances and before any hook writes.
+    _reject_save_inside_atomic_change(entity_obj)
     logger.debug(f"Saving `{dao.entity_cls.__name__}` object")
 
     expected_version: int | None = None
