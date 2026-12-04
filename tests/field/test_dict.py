@@ -1,7 +1,7 @@
 """An untyped ``Dict()`` field accepts only JSON content.
 
 A value the field cannot store as JSON (a ``datetime``, a ``Decimal``, a set,
-a tuple, any other object, or a non-``str`` key) raises ``ValidationError``
+a nested tuple, any other object, or a non-``str`` key) raises ``ValidationError``
 keyed on the field name, on construction and on assignment.
 """
 
@@ -170,6 +170,11 @@ class TestJsonContentIsAccepted:
         product = Product(name="Lamp", attributes=[1, "two", {"three": [3.0]}])
 
         assert product.attributes == [1, "two", {"three": [3.0]}]
+
+    def test_top_level_tuple_is_stored_as_a_list(self):
+        product = Product(name="Lamp", attributes=("red", "blue"))
+
+        assert product.attributes == ["red", "blue"]
 
     def test_empty_dict_and_default(self):
         assert Product(name="Lamp", attributes={}).attributes == {}

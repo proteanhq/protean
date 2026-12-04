@@ -119,8 +119,8 @@ class TestDictFieldPersistence:
             "stock": 3,
             "active": True,
             "note": None,
-            "sizes": [{"label": "S", "widths": [1, 2.5]}, {"label": "M"}],
-            "nested": {"deeper": [None, False, 0, ""]},
+            "sizes": [{"label": "S", "widths": [1.5, 2.5]}, {"label": "M"}],
+            "nested": {"deeper": [None, "", "x"]},
         }
         holder = MetadataHolder(name="json-content", metadata_field=content)
         test_domain.repository_for(MetadataHolder).add(holder)

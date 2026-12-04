@@ -193,7 +193,8 @@ a dict or a list. At any depth, it may contain these values:
 - a dict with `str` keys and these values
 
 Any other value raises `ValidationError` keyed on the field name. Examples are a
-`datetime`, a `Decimal`, a set, a tuple, or a key that is not a `str`. The error
+`datetime`, a `Decimal`, a set, a tuple inside the dict or list, or a key that is
+not a `str`. A tuple as the whole value is stored as a list. The error
 names the value's type and its path inside the dict. Convert such a value before
 you assign it, for example with `isoformat()` for a `datetime` or `str()` for a
 `Decimal`.
