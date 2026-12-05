@@ -438,7 +438,8 @@ Protean adds a key to each sort on an optional field to place empty fields
 last. A plain index does not hold that key. So for each declared `Index` that
 covers an optional field, Protean builds a second index, named after the first
 with an `_nl` suffix, that holds the key. A sort on the index's fields reads
-that index on every SQL database. PostgreSQL places empty fields this way
+that index. On MySQL and MariaDB, Protean skips the second index when the extra
+key parts would exceed the InnoDB limits of 16 key parts or 3072 bytes. PostgreSQL places empty fields this way
 already and gets no second index. Set `null_sort_indexes = false` on the
 database's `[databases.<name>]` block to build only the declared index. Sorts
 then return the same order without an index to read.

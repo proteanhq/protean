@@ -28,7 +28,13 @@ from protean.fields import Integer, String
 from protean.port.dao import HoldBack
 from protean.utils.query import Q
 from protean.utils.reflection import attributes
-from tests.shared import MARIADB_URI, MSSQL_URI, MYSQL_URI, POSTGRES_URI
+from tests.shared import (
+    MARIADB_URI,
+    MSSQL_URI,
+    MYSQL_URI,
+    POSTGRES_URI,
+    provider_adapter,
+)
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -97,7 +103,7 @@ def domain_for():
         domain = _build_domain(provider_name, uri, **db_options)
         context = domain.domain_context()
         context.push()
-        provider = domain.databases["default"]
+        provider = provider_adapter(domain)
         for element in (Item, Pair, Ranked, Shelved):
             domain.repository_for(element)._dao
         if create_tables:
@@ -109,7 +115,7 @@ def domain_for():
     yield build
 
     for domain, context in reversed(built):
-        provider = domain.databases["default"]
+        provider = provider_adapter(domain)
         provider._metadata.drop_all(provider._engine)
         provider.close()
         context.pop()
@@ -120,7 +126,7 @@ def _table(domain, element):
 
 
 def _seed(domain, element, rows):
-    provider = domain.databases["default"]
+    provider = provider_adapter(domain)
     table = _table(domain, element)
     with provider._engine.begin() as conn:
         conn.execute(table.insert(), rows)
@@ -160,7 +166,7 @@ def _seed_pairs(domain):
 def _captured_selects(domain, run):
     """Run ``run`` and return the ``(statement, parameters)`` of each
     statement it sent that has an ``ORDER BY``."""
-    engine = domain.databases["default"]._engine
+    engine = provider_adapter(domain)._engine
     captured = []
 
     def capture(conn, cursor, statement, parameters, context, executemany):
@@ -178,7 +184,7 @@ def _captured_selects(domain, run):
 
 def _plan(domain, statement, parameters):
     """Return the server's plan for ``statement`` as a list of text lines."""
-    engine = domain.databases["default"]._engine
+    engine = provider_adapter(domain)._engine
     dialect = engine.dialect.name
     with engine.connect() as conn:
         if dialect == "sqlite":
@@ -225,7 +231,7 @@ def _plan_of_ordered_read(domain, element, *order):
 
 
 def _live_index_names(domain, element):
-    engine = domain.databases["default"]._engine
+    engine = provider_adapter(domain)._engine
     table = _table(domain, element).name
     dialect = engine.dialect.name
     query = {
@@ -243,7 +249,7 @@ def _live_index_names(domain, element):
 
 
 def _live_column_names(domain, element):
-    engine = domain.databases["default"]._engine
+    engine = provider_adapter(domain)._engine
     return {
         column["name"]
         for column in inspect(engine).get_columns(_table(domain, element).name)
@@ -251,7 +257,7 @@ def _live_column_names(domain, element):
 
 
 def _index_ddl(domain, element, name):
-    engine = domain.databases["default"]._engine
+    engine = provider_adapter(domain)._engine
     (index,) = [ix for ix in _table(domain, element).indexes if ix.name == name]
     return str(CreateIndex(index).compile(dialect=engine.dialect)).strip()
 
@@ -271,7 +277,7 @@ def _ordered_seqs(domain, *order):
 class TestIdentifierColumnOnSqlite:
     def test_identifier_column_is_not_null(self, domain_for):
         domain = domain_for(SORT_INDEX_SERVERS[0].values[0])
-        engine = domain.databases["default"]._engine
+        engine = provider_adapter(domain)._engine
 
         columns = {c["name"]: c for c in inspect(engine).get_columns("item")}
 
@@ -280,7 +286,7 @@ class TestIdentifierColumnOnSqlite:
 
     def test_a_null_identifier_is_refused(self, domain_for):
         domain = domain_for(SORT_INDEX_SERVERS[0].values[0])
-        engine = domain.databases["default"]._engine
+        engine = provider_adapter(domain)._engine
 
         with pytest.raises(IntegrityError, match="NOT NULL"):
             with engine.begin() as conn:
@@ -309,7 +315,7 @@ class TestIdentifierColumnOnSqlite:
             [{"id": f"s{n:03d}", "status": "ready"} for n in range(10)],
         )
         dao = domain.repository_for(Shelved)._dao._adapter
-        provider = domain.databases["default"]
+        provider = provider_adapter(domain)
         hold_back = HoldBack(
             group_by=("status",),
             applies=Q(status__isnull=False),
@@ -389,7 +395,7 @@ class TestSortIndexes:
         domain = domain_for(server)
         _seed_items(domain)
         repo = domain.repository_for(Item)
-        engine = domain.databases["default"]._engine
+        engine = provider_adapter(domain)._engine
         captured = []
 
         def capture(conn, cursor, statement, parameters, context, executemany):
@@ -450,7 +456,7 @@ class TestSortIndexKeys:
         domain.init(traverse=False)
         with domain.domain_context():
             ddl = _index_ddl(domain, Pair, "ix_pair_a_b_nl")
-            domain.databases["default"].close()
+            provider_adapter(domain).close()
 
         assert ddl == (
             "CREATE INDEX ix_pair_a_b_nl ON pair "
@@ -513,7 +519,7 @@ def _innodb_index_names(uri, element, index):
     )
     domain.register(element, indexes=[index])
     domain.init(traverse=False)
-    provider = domain.databases["default"]
+    provider = provider_adapter(domain)
     try:
         with domain.domain_context():
             domain.repository_for(element)._dao
@@ -622,7 +628,7 @@ class TestNullSortIndexesSetting:
 
     def test_the_setting_never_reaches_the_engine(self):
         domain = _build_domain("sqlite", "sqlite://", null_sort_indexes=False)
-        provider = domain.databases["default"]
+        provider = provider_adapter(domain)
 
         assert "null_sort_indexes" not in provider._additional_engine_args()
         provider.close()
@@ -648,11 +654,11 @@ class TestGeneratedColumnNameClash:
         with domain.domain_context():
             with pytest.raises(IncorrectUsageError, match="_nl_seq"):
                 domain.repository_for(Clashing)._dao
-            domain.databases["default"].close()
+            provider_adapter(domain).close()
 
 
 def _differences(domain):
-    provider = domain.databases["default"]
+    provider = provider_adapter(domain)
     with provider._engine.connect() as conn:
         context = MigrationContext.configure(
             conn,
@@ -665,7 +671,7 @@ def _differences(domain):
 
 def _upgrade(domain):
     """Generate a migration for the domain's tables and apply its upgrade."""
-    provider = domain.databases["default"]
+    provider = provider_adapter(domain)
     with provider._engine.connect() as conn:
         options = configure_options(
             provider._metadata, provider._engine.dialect.name, conn
@@ -714,7 +720,7 @@ class TestSchemaMigrations:
         self, domain_for, server
     ):
         domain = domain_for(server, create_tables=False)
-        provider = domain.databases["default"]
+        provider = provider_adapter(domain)
         provider._metadata.drop_all(provider._engine)
 
         _upgrade(domain)
