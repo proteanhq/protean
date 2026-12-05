@@ -55,7 +55,7 @@ class Tag(BaseEntity):
     name: String(default="t")
 
 
-# --- Delete order: each child class name sorts before its parent's ---------
+# --- Delete order: each child's class name sorts before its parent's ------
 class Shelf(BaseAggregate):
     name: String(default="s")
     racks = HasMany(f"{_MODULE}.Rack")
@@ -68,10 +68,10 @@ class Rack(BaseEntity):
 
 class Bin(BaseEntity):
     name: String(default="b")
-    caps = HasMany(f"{_MODULE}.Cap")
+    bags = HasMany(f"{_MODULE}.Bag")
 
 
-class Cap(BaseEntity):
+class Bag(BaseEntity):
     name: String(default="c")
 
 
@@ -88,7 +88,7 @@ def register_elements(test_domain):
     test_domain.register(Shelf)
     test_domain.register(Rack, part_of=Shelf)
     test_domain.register(Bin, part_of=Rack)
-    test_domain.register(Cap, part_of=Bin)
+    test_domain.register(Bag, part_of=Bin)
     test_domain.init(traverse=False)
 
 
@@ -294,7 +294,7 @@ class TestRemoveOnDatabase:
 
     def test_descendant_rows_deleted_before_their_parent(self):
         """On the in-memory backend nothing is captured, so the order check is skipped."""
-        shelf = Shelf(racks=[Rack(bins=[Bin(caps=[Cap()])])])
+        shelf = Shelf(racks=[Rack(bins=[Bin(bags=[Bag()])])])
         current_domain.repository_for(Shelf).add(shelf)
         shelf = current_domain.repository_for(Shelf).get(shelf.id)
 
@@ -302,7 +302,7 @@ class TestRemoveOnDatabase:
         with capture_queries() as captured, UnitOfWork():
             current_domain.repository_for(Shelf).add(shelf)
 
-        assert _stored(Cap) == []
+        assert _stored(Bag) == []
         tables = _deleted_tables(captured)
         if not tables:
             engine = getattr(
@@ -310,4 +310,4 @@ class TestRemoveOnDatabase:
             )
             assert engine is None, "no DELETEs captured on a SQL backend"
             return
-        assert tables.index("cap") < tables.index("bin") < tables.index("rack")
+        assert tables.index("bag") < tables.index("bin") < tables.index("rack")
