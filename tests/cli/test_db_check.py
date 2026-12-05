@@ -178,6 +178,8 @@ class TestCheckReportsAgreement:
 
         assert result.exit_code == 0, result.output
         assert result.stdout.strip() == MATCHES
+        _, tables, _ = schema_state(shop)
+        assert "order" in tables
 
 
 class TestCheckReportsDifferences:

@@ -228,6 +228,11 @@ class TestASharedSqlEventStore:
         result = project.run_ok("migrate", "-m", "nothing")
         assert "No changes detected; no migration written." in result.output
 
+    def test_a_copied_model_reads_the_store_from_domain_toml(self, project, database):
+        start_at_head(project, MODELS / "product.py")
+
+        assert {"product", "messages", "snapshots"} <= table_names(sqlite_url(database))
+
     def test_the_migration_renders_the_json_columns_with_the_sa_prefix(self, project):
         project.write(PRODUCT)
         project.run_ok("init")

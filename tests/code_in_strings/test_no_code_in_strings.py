@@ -43,7 +43,8 @@ SNAPSHOT = HERE / "snapshot.txt"
 EXEMPT: dict[str, str] = {
     "tests/cli/test_domain_loading.py::TestLocateDomain"
     ".test_import_error_inside_module_raises_no_domain_exception#1": (
-        "imports a module that does not exist, to raise ImportError on load"
+        "broken on purpose: it imports a module that does not exist, so "
+        "locate_domain raises NoDomainException"
     ),
 }
 

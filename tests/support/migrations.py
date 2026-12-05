@@ -342,10 +342,13 @@ class MigrationsProject:
 def write_domain_toml(directory: Path, config: dict[str, Any]) -> None:
     """Write ``config`` to ``directory/domain.toml``, each dict as an inline table.
 
-    Each value is a string, a bool or a dict of those.
+    Each value is a string, a bool or a dict of those, nested to any depth.
     """
     (directory / "domain.toml").write_text(
-        "".join(f"{key} = {_toml_value(value)}\n" for key, value in config.items()),
+        "".join(
+            f"{json.dumps(key)} = {_toml_value(value)}\n"
+            for key, value in config.items()
+        ),
         encoding="utf-8",
     )
 
@@ -358,7 +361,8 @@ def _toml_value(value: Any) -> str:
     if isinstance(value, bool):
         return "true" if value else "false"
     if isinstance(value, str):
-        # A JSON string is a valid TOML basic string.
+        # A JSON string is a valid TOML basic string for text up to U+FFFF.
+        # TOML rejects the surrogate pair that JSON writes past U+FFFF.
         return json.dumps(value)
     raise TypeError(f"No TOML form for {value!r}")
 
@@ -376,6 +380,9 @@ def make_project(
     """
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("PROTEAN_DOMAIN", raising=False)
+    # With DOMAIN_ROOT_PATH set, Domain() reads its config from that folder and
+    # ignores the domain.toml that copy_model writes.
+    monkeypatch.delenv("DOMAIN_ROOT_PATH", raising=False)
     monkeypatch.setenv("PROTEAN_NO_AUTO_LOGGING", "1")
     monkeypatch.setattr(sys, "path", sys.path[:])
     return MigrationsProject(tmp_path, databases, identity_type)

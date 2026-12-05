@@ -265,7 +265,10 @@ class TestApplyCommandLive:
         )
         assert result.exit_code == 0, result.output
         ddl = out / "schemas" / "Article" / "article.indexes.mysql.sql"
-        assert "CREATE INDEX ix_keyed" in ddl.read_text(encoding="utf-8")
+        # Only an index over the identity reads ``identity_type`` for MySQL.
+        assert "CREATE INDEX ix_keyed ON article (id, slug)" in ddl.read_text(
+            encoding="utf-8"
+        )
 
     def test_an_unknown_dialect_reads_as_a_usage_error(self, tmp_path, monkeypatch):
         module = tmp_path / "shop_cli_domain.py"
