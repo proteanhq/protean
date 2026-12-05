@@ -41,6 +41,7 @@ variable, and uses the value after `|` when it is not set.
 |--------|---------|-------------|
 | `provider` | Required | Must be `"sqlite"` for the SQLite provider |
 | `database_uri` | Required | SQLite connection string |
+| `null_sort_indexes` | `true` | Build a sort index for each declared `Index` on an optional field |
 
 ### Connection String Formats
 

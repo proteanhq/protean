@@ -27,7 +27,10 @@ from sqlalchemy.exc import SAWarning
 from sqlalchemy.sql import ClauseElement
 from sqlalchemy.sql.schema import ColumnCollectionConstraint
 
-from protean.adapters.database.sqlalchemy import _raw_indexes_of
+from protean.adapters.database.sqlalchemy import (
+    NULL_SORT_INDEX_INFO_KEY,
+    _raw_indexes_of,
+)
 from protean.core.index import RawIndex
 from protean.exceptions import ConfigurationError
 
@@ -135,6 +138,7 @@ class _Comparison:
 
     def __init__(self, metadata: MetaData, connection: Connection | None) -> None:
         self.owned = _OwnedTables(metadata, connection)
+        self.connection = connection
         self.sqlite = connection is not None and connection.dialect.name == "sqlite"
 
     def include_name(self, name: str | None, type_: str, parent_names: Any) -> bool:
@@ -148,9 +152,32 @@ class _Comparison:
             return name is not None and self.owned.table(schema, name) is not None
         return True
 
+    def _is_expression_sort_index(self, index: Index, name: str | None) -> bool:
+        """Return True when the model gives ``index``'s table a sort index named
+        ``name`` that holds an expression."""
+        if index.table is None:
+            return False
+        table = self.owned.table(index.table.schema, index.table.name)
+        return table is not None and any(
+            model_index.name == name
+            and model_index.info.get(NULL_SORT_INDEX_INFO_KEY)
+            and any(not isinstance(part, Column) for part in model_index.expressions)
+            for model_index in table.indexes
+        )
+
     def include_object(
         self, obj: Any, name: str | None, type_: str, reflected: bool, compare_to: Any
     ) -> bool:
+        if type_ == "index" and self._is_expression_sort_index(obj, name):
+            # Reflection returns a sort index's key expression in a form that
+            # never matches the model's, so autogenerate would drop and create
+            # the index on every run. The index is compared by name only.
+            if reflected or self.connection is None:
+                return False
+            table_name, schema = obj.table.name, obj.table.schema
+            if not inspect(self.connection).has_table(table_name, schema=schema):
+                return True
+            return name not in _index_names(self.connection, table_name, schema)
         if type_ == "index" and reflected and compare_to is None:
             # A raw index is in the database and not in ``Table.indexes``, so
             # without this autogenerate would drop it. Only its DDL names an
@@ -182,8 +209,11 @@ class _Comparison:
         _drop_primary_key_nullability(self.owned, script.downgrade_ops)
         if context.dialect.name == "sqlite":
             _rebuild_indexes_after_copy(context, self.owned, script)
-        created = _add_raw_indexes_to_new_tables(self.owned, script.upgrade_ops.ops)
-        _add_missing_raw_indexes(context, self.owned, script, created)
+        created = _add_raw_indexes_to_new_tables(
+            self.owned, script.upgrade_ops.ops, self.sqlite
+        )
+        _add_missing_indexes(context, self.owned, script, created)
+        _drop_stale_sort_indexes(context, self.owned, script)
         # An empty migration adds a step to the history that does nothing.
         if script.upgrade_ops.is_empty():
             directives[:] = []
@@ -198,8 +228,10 @@ def differences(context: Any, metadata: MetaData) -> list[str]:
     ``.<index or constraint name>`` where there is one, such as
     ``add_column order.discount``. A table in a schema other than the provider's is named
     ``<schema>.<table>``. The lines are sorted. The comparison leaves out the
-    differences that a generated migration leaves out. It reports a named raw index that an
-    existing table lacks as ``add_index``. Nothing is written to the database.
+    differences that a generated migration leaves out. It reports a named raw index, or a
+    SQLite sort index, that an existing table lacks as ``add_index``, and a SQLite sort
+    index the model no longer declares as ``remove_index``. Nothing is written to the
+    database.
 
     Raises:
         ConfigurationError: The database is not at the latest revision of the
@@ -249,7 +281,11 @@ def _compare(migration_context: MigrationContext, metadata: MetaData) -> list[st
     ]
     lines += [
         f"add_index {owned.label(table.schema, table.name)}.{name}"
-        for table, name, _ in _missing_raw_indexes(connection, owned, set())
+        for table, name, _ in _missing_indexes(connection, owned, set())
+    ]
+    lines += [
+        f"remove_index {owned.label(table.schema, table.name)}.{name}"
+        for table, name, _ in _stale_sort_indexes(connection, owned)
     ]
     return sorted(lines)
 
@@ -316,10 +352,11 @@ def _is_primary_key(constraint: Any) -> bool:
 def _drop_primary_key_nullability(owned: _OwnedTables, container: Any) -> None:
     """Remove the nullability changes autogenerate finds on primary key columns.
 
-    Protean declares an identifier column nullable. PostgreSQL, MySQL and SQL
-    Server store a primary key column as NOT NULL, so on them the model and the
-    database differ there and the difference means nothing. An op left with no
-    change, and a table left with no op, are removed.
+    Protean declares an identifier column NOT NULL. A SQLite table that an
+    earlier Protean release created holds a nullable identifier, so the model
+    and the database differ there. Changing it copies the whole table, and
+    Protean never writes a NULL identifier. An op left with no change, and a
+    table left with no op, are removed.
     """
     if container is None:
         return
@@ -351,9 +388,10 @@ def _is_primary_key_column(
 
 
 def _add_raw_indexes_to_new_tables(
-    owned: _OwnedTables, upgrade: list[Any]
+    owned: _OwnedTables, upgrade: list[Any], sqlite: bool
 ) -> set[tuple[str | None, str]]:
-    """Put every raw index of a table right after the op that creates it.
+    """Put every raw index of a table, and on SQLite every sort index, right
+    after the op that creates it.
 
     Returns the schema, as reflection names it, and the name of each table the
     migration creates.
@@ -363,12 +401,23 @@ def _add_raw_indexes_to_new_tables(
         op = upgrade[position]
         if isinstance(op, ops.CreateTableOp):
             created.add((owned.normalized(op.schema), op.table_name))
-            sql = [
-                _execute_sql(raw.ddl)
-                for raw in _raw_indexes(owned.table(op.schema, op.table_name))
-            ]
-            upgrade[position + 1 : position + 1] = sql
+            table = owned.table(op.schema, op.table_name)
+            new_ops: list[Any] = [_execute_sql(raw.ddl) for raw in _raw_indexes(table)]
+            if sqlite and table is not None:
+                new_ops += [
+                    ops.CreateIndexOp.from_index(index)
+                    for index in _sort_indexes(table)
+                ]
+            upgrade[position + 1 : position + 1] = new_ops
     return created
+
+
+def _sort_indexes(table: Table) -> list[Index]:
+    """Return the table's sort indexes, sorted by name."""
+    return sorted(
+        (index for index in table.indexes if index.info.get(NULL_SORT_INDEX_INFO_KEY)),
+        key=lambda index: str(index.name),
+    )
 
 
 def _rebuild_indexes_after_copy(
@@ -512,59 +561,146 @@ def _lossy_indexes(table: Table) -> list[tuple[str, Any]]:
     return lossy
 
 
-def _add_missing_raw_indexes(
+def _add_missing_indexes(
     context: MigrationContext,
     owned: _OwnedTables,
     script: Any,
     created: set[tuple[str | None, str]],
 ) -> None:
-    """Add the named raw indexes that existing tables lack to ``script``.
+    """Add the indexes that existing tables lack and autogenerate does not
+    detect to ``script``.
 
     A table exists when the database has it and the migration does not create
-    it. Each named raw index the database has no index of that name for is
-    created in the upgrade and dropped in the downgrade.
+    it. Each index :func:`_missing_indexes` returns is created in the upgrade
+    and dropped in the downgrade.
     """
     connection = context.connection
     assert connection is not None
-    for table, name, ddl in _missing_raw_indexes(connection, owned, created):
-        script.upgrade_ops.ops.append(_execute_sql(ddl))
+    for table, name, create in _missing_indexes(connection, owned, created):
+        script.upgrade_ops.ops.append(create)
         script.downgrade_ops.ops.insert(
             0, ops.DropIndexOp(name, table.name, schema=table.schema)
         )
 
 
-def _missing_raw_indexes(
+def _missing_indexes(
     connection: Connection,
     owned: _OwnedTables,
     created: set[tuple[str | None, str]],
-) -> list[tuple[Table, str, str]]:
-    """Return the table, name and DDL of each named raw index an existing table lacks.
+) -> list[tuple[Table, str, Any]]:
+    """Return the table, name and create op of each index an existing table
+    lacks and autogenerate does not detect.
 
-    A table exists when the database has it in the table's schema and its
-    schema and name are not in ``created``. A schema the database lacks has
-    no tables. A raw index is lacking when the table has no index of its name.
+    Autogenerate detects neither a named raw index nor, on SQLite, a sort
+    index, which holds an expression. A table exists when
+    :func:`_existing_tables` returns it and its schema and name are not in
+    ``created``. An index is lacking when the table has no index of its name.
     """
-    inspector = inspect(connection)
-    # Reflecting tables in a schema the database lacks raises on SQLite and
-    # MySQL, and a declared schema may not exist yet.
-    schemas = {owned.normalized(schema) for schema in inspector.get_schema_names()}
-    existing = {
-        (schema, name)
-        for schema in owned.schemas
-        if schema is None or schema in schemas
-        for name in inspector.get_table_names(schema=schema)
-    } - created
-    missing: list[tuple[Table, str, str]] = []
+    existing = _existing_tables(connection, owned) - created
+    sqlite = connection.dialect.name == "sqlite"
+    missing: list[tuple[Table, str, Any]] = []
     for (schema, table_name), table in owned.tables.items():
         if (schema, table_name) not in existing:
             continue
         present = _index_names(connection, table_name, schema)
         missing += [
-            (table, raw.name, raw.ddl)
+            (table, raw.name, _execute_sql(raw.ddl))
             for raw in _raw_indexes(table)
             if raw.name and raw.name not in present
         ]
+        if sqlite:
+            missing += [
+                (table, str(index.name), ops.CreateIndexOp.from_index(index))
+                for index in _sort_indexes(table)
+                if index.name not in present
+            ]
     return missing
+
+
+def _existing_tables(
+    connection: Connection, owned: _OwnedTables
+) -> set[tuple[str | None, str]]:
+    """Return the schema and name of each table the database has in a schema
+    the model uses. A schema the database lacks has no tables."""
+    inspector = inspect(connection)
+    # Reflecting tables in a schema the database lacks raises on SQLite and
+    # MySQL, and a declared schema may not exist yet.
+    schemas = {owned.normalized(schema) for schema in inspector.get_schema_names()}
+    return {
+        (schema, name)
+        for schema in owned.schemas
+        if schema is None or schema in schemas
+        for name in inspector.get_table_names(schema=schema)
+    }
+
+
+# The NULL-placement key a sort index holds, as SQLite stores it.
+_NULL_SORT_KEY_SQL = re.compile(r"\bTHEN\s+1\s+ELSE\s+0\s+END\b", re.IGNORECASE)
+
+
+def _drop_stale_sort_indexes(
+    context: MigrationContext, owned: _OwnedTables, script: Any
+) -> None:
+    """Drop each index :func:`_stale_sort_indexes` returns in ``script``.
+
+    The upgrade drops the index. The downgrade creates it again from the
+    statement SQLite stored for it, after its other ops, unless the downgrade
+    copies the table and so already rebuilds every stored index.
+    """
+    connection = context.connection
+    assert connection is not None
+    for table, name, sql in _stale_sort_indexes(connection, owned):
+        script.upgrade_ops.ops.append(
+            _drop_if_exists(connection, owned, name, table.schema)
+        )
+        # The downgrade may first restore a column the index holds.
+        if not _copies_in(owned, script.downgrade_ops, table):
+            script.downgrade_ops.ops.append(
+                _execute_sql(_in_schema(connection, sql, table.schema))
+            )
+
+
+def _copies_in(owned: _OwnedTables, container: Any, table: Table) -> bool:
+    """Return whether an op of ``container`` copies ``table``."""
+    return any(
+        isinstance(op, ops.ModifyTableOps)
+        and op.table_name == table.name
+        and owned.normalized(op.schema) == owned.normalized(table.schema)
+        and _copies_table(op)
+        for op in container.ops
+    )
+
+
+def _stale_sort_indexes(
+    connection: Connection, owned: _OwnedTables
+) -> list[tuple[Table, str, str]]:
+    """Return the table, name and stored statement of each SQLite sort index
+    that an existing table holds and the model no longer declares.
+
+    A sort index is named ``<index>_nl`` and holds a NULL-placement key.
+    SQLAlchemy does not reflect a SQLite expression index, so autogenerate
+    never proposes to drop one. Other databases need no such step.
+    """
+    if connection.dialect.name != "sqlite":
+        return []
+    existing = _existing_tables(connection, owned)
+    stale: list[tuple[Table, str, str]] = []
+    for (schema, table_name), table in owned.tables.items():
+        raw = _raw_indexes(table)
+        # Only its DDL names an unnamed raw index, so such a table drops none.
+        if (schema, table_name) not in existing or any(not index.name for index in raw):
+            continue
+        declared = {index.name for index in table.indexes} | {
+            index.name for index in raw
+        }
+        stale += [
+            (table, name, sql)
+            for name, sql in _stored_index_sql(connection, table_name, schema)
+            if name.endswith("_nl")
+            and name not in declared
+            and _NULL_SORT_KEY_SQL.search(sql)
+        ]
+    return stale
 
 
 def _index_names(

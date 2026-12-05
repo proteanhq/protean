@@ -1105,14 +1105,14 @@ class TestTableArgs:
         assert _mysql_table_kwargs("postgresql", {}) == {}
         assert _mysql_table_kwargs("sqlite", {"collation": "utf8mb4_bin"}) == {}
 
-    def test_a_non_mysql_provider_carries_no_type_options(self):
+    def test_a_non_mysql_provider_carries_no_collation(self):
         provider = SqliteDatabase(
             name="sqlite",
             domain=host_domain([]),
             config={"provider": "sqlite", "database_uri": "sqlite:///:memory:"},
         )
 
-        assert provider._model_type_options() == {}
+        assert provider._model_type_options() == {"null_sort_indexes": True}
 
     def test_a_collation_override_reaches_the_table(self):
         domain = host_domain([Article])

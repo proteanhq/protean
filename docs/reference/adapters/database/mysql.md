@@ -73,12 +73,20 @@ For MariaDB, use the `mariadb+pymysql://` scheme:
 | `collation` | per dialect (see below) | Default collation of created tables; must be a `utf8mb4_` collation |
 | `pool_size` | 5 | Connections held open in the pool |
 | `max_overflow` | 10 | Connections opened beyond `pool_size` under load |
+| `null_sort_indexes` | `true` | Build a sort index for each declared `Index` on an optional field |
 
 Use the scheme that matches the server. SQLAlchemy reports the dialect as
 `mysql` for `mysql+pymysql://` and `mariadb` for `mariadb+pymysql://`. The
 provider reads the dialect name to decide how to emit table DDL. Pointing a
 `mysql+pymysql://` URI at a MariaDB server works, but the DDL is written for
 MySQL.
+A sort index is one case. On MySQL it is a functional index, which MariaDB
+refuses, and on MariaDB it reads a generated column. Protean picks the MariaDB
+form when the dialect has connected to a MariaDB server, as it has after
+`Domain.init()`. `protean db upgrade --sql` and `protean db downgrade --sql`
+write SQL without connecting, so with a `mysql+pymysql://` URI they write the
+functional index, and MariaDB refuses that SQL. Use the `mariadb+pymysql://`
+scheme, or set `null_sort_indexes = false`.
 
 ## Capabilities
 
