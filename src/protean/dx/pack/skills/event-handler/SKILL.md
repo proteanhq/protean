@@ -76,6 +76,7 @@ class OrderEventHandler:
 | `subscription_type` | `None` | `SubscriptionType` for the server's subscription (`STREAM` or `EVENT_STORE`). `None` uses the default |
 | `subscription_profile` | `None` | `SubscriptionProfile` preset for the subscription (`PRODUCTION`, `FAST`, `BATCH`, `DEBUG`, `PROJECTION`). `None` uses the default |
 | `subscription_config` | `{}` | Custom subscription settings, such as `messages_per_tick`, that override the type and profile defaults |
+| `abstract` | `False` | Marks a base class that other handlers subclass. A class statement with `abstract=True` registers nothing |
 | `suppress_checks` | `()` | Diagnostic codes `protean check` should not report for this handler |
 
 ## Quick example: Multiple events

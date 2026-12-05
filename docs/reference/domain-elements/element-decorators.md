@@ -61,8 +61,9 @@ one. When two of these name different domains, the class statement raises
 `IncorrectUsageError`. A class with no domain registers when you call
 `domain.register(cls)`, with the class keywords it was declared with.
 
-`abstract=True` marks a base for other classes. Protean registers no abstract
-class, and an abstract class statement adds no `id` field.
+`abstract=True` marks a base for other classes. A class statement with
+`abstract=True` registers nothing and adds no `id` field. `domain.register(cls)`
+with no options raises `IncorrectUsageError` for an abstract class.
 
 A class statement raises `ConfigurationError` for these keywords:
 
@@ -75,12 +76,13 @@ A class statement raises `ConfigurationError` for these keywords:
 An inner `class Meta:` raises `ConfigurationError`, on a class statement and on
 a decorated class.
 
-mypy and pyright check the class keywords of handlers, services, repositories,
-database models, subscribers and upcasters. They do not check the class
-keywords of aggregates, entities, value objects, commands, events, queries,
-projections and process managers. Pydantic's metaclass on those bases accepts
-any keyword, so a checker cannot read their signature. Protean still checks
-every keyword when the class statement runs.
+mypy and pyright report an unknown class keyword on handlers, services,
+repositories, database models, subscribers and upcasters. Aggregates, entities,
+value objects, commands, events, queries, projections and process managers
+declare a typed `__init_subclass__` too. A type checker sees Pydantic's
+metaclass on these bases, and its `__new__` takes any keyword. mypy 2.4 and pyright 1.1.414 accept a keyword the
+metaclass `__new__` takes, so neither checker reports an unknown keyword on
+these kinds. Protean checks every keyword when the class statement runs.
 
 ---
 

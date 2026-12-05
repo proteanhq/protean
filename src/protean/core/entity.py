@@ -487,10 +487,10 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         """Inject an ``id`` field when the class declares no identifier field.
 
         The method runs for classes that subclass ``BaseEntity`` or
-        ``BaseAggregate`` directly. It skips the two base classes, and classes
+        ``BaseAggregate`` directly. It skips the two base classes, classes
         that ``_prepare_pydantic_namespace`` marks with
-        ``__auto_id_handled__``. Those classes inject ``id`` themselves and
-        follow the ``auto_add_id_field`` option.
+        ``__auto_id_handled__``, and classes whose own class keywords set
+        ``abstract=True`` or ``auto_add_id_field=False``.
         """
         if cls.__name__ in ("BaseEntity", "BaseAggregate"):
             return

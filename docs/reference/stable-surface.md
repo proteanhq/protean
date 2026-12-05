@@ -135,12 +135,11 @@ disappears.
 These are settled decisions about the shape of the surface, recorded here so
 they are not mistaken for oversights.
 
-**Element base classes are deliberately not re-exported at the top level.**
-`protean` exports `Domain` but not `BaseAggregate`; you reach elements through
-decorators (`@domain.aggregate`), not by subclassing an imported base. The
-asymmetry is intentional. Fields and exceptions *are* imported directly,
-because you name them in your own code. Element base classes are not, because
-the decorator is the supported way to declare an element.
+**Element base classes are exported under their kind names.** `protean`
+exports `Aggregate`, `Entity`, `Command` and the other element bases, so a
+class statement such as `class Order(Aggregate, domain=domain)` declares an
+element. A decorator such as `@domain.aggregate` declares the same element. The
+`Base*` names, such as `BaseAggregate`, stay in their `protean.core` modules.
 
 **Boolean element options are bare predicates.** An option that answers yes or
 no is named as the predicate itself (`abstract`, `auto_add_id_field`), not

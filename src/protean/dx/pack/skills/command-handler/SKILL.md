@@ -72,6 +72,7 @@ class OrderCommandHandler:
 | `subscription_type` | `None` | `SubscriptionType` for the server's subscription. `None` uses the default |
 | `subscription_profile` | `None` | `SubscriptionProfile` preset for the subscription. `None` uses the default |
 | `subscription_config` | `{}` | Custom subscription settings that override the type and profile defaults |
+| `abstract` | `False` | Marks a base class that other handlers subclass. A class statement with `abstract=True` registers nothing |
 | `suppress_checks` | `()` | Diagnostic codes `protean check` should not report for this handler |
 
 ## Quick example: Multiple commands
