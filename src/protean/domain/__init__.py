@@ -975,12 +975,15 @@ class Domain:
         ``meta_.part_of`` must already be a class.
 
         Raises:
-            IncorrectUsageError: When a model for the same target and
+            IncorrectUsageError: When another model for the same target and
                 database type is already recorded.
         """
         entity_key = fqn(model_cls.meta_.part_of)
         db_key = model_cls.meta_.database_type  # e.g., "postgresql", "sqlite", or None
-        if db_key in self._database_models[entity_key]:
+        # A decorator on a class whose class statement already registered it
+        # files the same class again.
+        recorded = self._database_models[entity_key].get(db_key)
+        if recorded is not None and recorded is not model_cls:
             raise IncorrectUsageError(
                 f"A database model for `{model_cls.meta_.part_of.__name__}` "
                 f"targeting database `{db_key}` is already registered",

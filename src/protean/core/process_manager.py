@@ -543,6 +543,12 @@ class BaseProcessManager(
             if getattr(domain_obj, "is_complete"):
                 pm._is_complete = True
 
+        # A transition stored before the process manager had an ``id`` holds
+        # none, so the identity takes the correlation value, as a new instance does.
+        id_field_name = getattr(cls, _ID_FIELD_NAME, None)
+        if id_field_name and pm_dict.get(id_field_name) is None:
+            pm_dict[id_field_name] = correlation_value
+
         # The stored state is JSON, so a date, a datetime or a decimal comes
         # back as a string. Assigning through the model converts it to the
         # field's type. A value that no longer validates, such as one written

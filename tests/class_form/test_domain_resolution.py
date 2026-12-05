@@ -4,6 +4,7 @@ import pytest
 
 from protean import (
     Aggregate,
+    DatabaseModel,
     Domain,
     DomainService,
     Entity,
@@ -141,6 +142,36 @@ def test_a_decorated_event_on_a_class_form_aggregate_registers_once():
 
     events = [record.cls for record in shop.registry.events.values()]
     assert events == [OrderPlaced]
+
+
+def test_a_decorated_database_model_with_a_part_of_keyword_registers_once():
+    shop = Domain(name="Shop")
+
+    class Order(Aggregate, domain=shop):
+        name = String()
+
+    @shop.database_model(schema_name="orders")
+    class OrderModel(DatabaseModel, part_of=Order):
+        pass
+
+    models = [record.cls for record in shop.registry.database_models.values()]
+    assert models == [OrderModel]
+    assert OrderModel.meta_.schema_name == "orders"
+
+
+def test_a_second_database_model_for_the_same_target_raises():
+    shop = Domain(name="Shop")
+
+    class Order(Aggregate, domain=shop):
+        name = String()
+
+    class OrderModel(DatabaseModel, part_of=Order):
+        pass
+
+    with pytest.raises(IncorrectUsageError, match="already registered"):
+
+        class OtherOrderModel(DatabaseModel, part_of=Order):
+            pass
 
 
 def test_a_decorated_subclass_of_an_abstract_base_registers_once():
