@@ -81,6 +81,9 @@ def project(tmp_path, monkeypatch):
     """Run each test from ``tmp_path`` and forget the domain module afterwards."""
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("PROTEAN_DOMAIN", raising=False)
+    # With DOMAIN_ROOT_PATH set, Domain() reads its config from that folder and
+    # ignores the domain.toml that write_domain writes.
+    monkeypatch.delenv("DOMAIN_ROOT_PATH", raising=False)
     monkeypatch.setenv("PROTEAN_NO_AUTO_LOGGING", "1")
     original_path = sys.path[:]
     original_modules = set(sys.modules)

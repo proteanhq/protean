@@ -361,9 +361,10 @@ def _toml_value(value: Any) -> str:
     if isinstance(value, bool):
         return "true" if value else "false"
     if isinstance(value, str):
-        # A JSON string is a valid TOML basic string for text up to U+FFFF.
-        # TOML rejects the surrogate pair that JSON writes past U+FFFF.
-        return json.dumps(value)
+        # JSON escapes the quote, the backslash and U+0000 to U+001F the way a
+        # TOML basic string does. ensure_ascii would write a surrogate pair past
+        # U+FFFF, which TOML rejects, and JSON leaves DEL bare, which TOML forbids.
+        return json.dumps(value, ensure_ascii=False).replace("\x7f", "\\u007f")
     raise TypeError(f"No TOML form for {value!r}")
 
 
