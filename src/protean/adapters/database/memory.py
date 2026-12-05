@@ -40,13 +40,19 @@ from protean.port.database import (
     RawQueryDatabasePort,
     SessionProtocol,
 )
-from protean.utils import _fully_qualified_name, ensure_utc_aware, occ_trace
+from protean.utils import (
+    DomainObjects,
+    _fully_qualified_name,
+    ensure_utc_aware,
+    occ_trace,
+)
 from protean.utils.container import Options
 from protean.utils.globals import current_uow
 from protean.utils.query import F, Q, split_lookup_key
 from protean.utils.reflection import fields, id_field
 
 if TYPE_CHECKING:
+    from protean.core.aggregate import BaseAggregate
     from protean.core.entity import BaseEntity
     from protean.core.projection import BaseProjection
     from protean.domain import Domain
@@ -205,12 +211,15 @@ class MemorySession:
     #   live store must still hold for the commit to apply.
     # - ``created``: the ``(schema, identifier)`` of each record this session
     #   inserted.
-    # - ``if_absent``: ``(schema, identifier)`` -> a check of whether a live
-    #   record holds the row's unique key. ``DictDAO``'s ``*_if_absent``
-    #   members write these rows. The commit drops such a row when another
-    #   session committed a record with its key first.
-    # - ``dropped``: the ``(schema, identifier)`` of each row the latest commit
-    #   dropped that way. Each commit resets it.
+    # - ``if_absent``: ``(schema, identifier)`` -> a pair of checks: whether a
+    #   live record holds the row's unique key, and whether the row's aggregate
+    #   raised events. ``DictDAO``'s ``*_if_absent`` members write these rows.
+    #   When another session committed a record with the row's key first,
+    #   :meth:`flush` refuses the row if its aggregate raised events, and
+    #   otherwise :meth:`flush` or the commit drops it.
+    # - ``dropped``: the ``(schema, identifier)`` of each row the latest flush
+    #   and commit dropped that way. The first flush of a hold resets it, and so
+    #   does a commit with no flush before it.
     # - ``flush_held``: ``True`` while a passed :meth:`flush` holds ``lock`` for
     #   this thread until commit, rollback or close.
     _db: dict[str, typing.Any]
@@ -295,20 +304,26 @@ class MemorySession:
         key_taken: typing.Callable[
             [dict[str, typing.Any], dict[typing.Any, typing.Any]], bool
         ],
+        raised_events: typing.Callable[[], bool] = lambda: False,
     ) -> None:
-        """Make the commit drop the written record when ``key_taken`` returns true.
+        """Make the flush or the commit drop the written record when ``key_taken`` returns true.
 
         ``key_taken`` receives two arguments. The first is the record as this
         session last wrote it. The second is the live records of ``schema``
         that this session neither wrote nor deleted. It returns whether a live record holds the record's unique key.
+
+        ``raised_events`` returns whether the record's aggregate holds events
+        that this commit appends. :meth:`flush` calls it, and refuses the
+        commit instead of dropping the record when it returns true.
         """
-        self._db["if_absent"][(schema, identifier)] = key_taken
+        self._db["if_absent"][(schema, identifier)] = (key_taken, raised_events)
 
     @property
     def dropped_rows(self) -> frozenset[tuple[str, typing.Any]]:
-        """The ``(schema, identifier)`` of each row the latest :meth:`commit` dropped.
+        """The ``(schema, identifier)`` of each row the latest flush and commit dropped.
 
-        The commit drops a row when a live record holds its unique key.
+        :meth:`flush` or :meth:`commit` drops a row when a live record holds its
+        unique key and the row's aggregate raised no events.
         """
         return frozenset(self._db["dropped"])
 
@@ -318,13 +333,16 @@ class MemorySession:
         self._db["created"].clear()
         self._db["if_absent"].clear()
 
-    def _drop_rows_whose_key_is_taken(self, live: dict[str, typing.Any]) -> None:
-        """Drop each ``*_if_absent`` row whose unique key a live record now holds.
+    def _rows_whose_key_is_taken(
+        self, live: dict[str, typing.Any]
+    ) -> list[tuple[str, typing.Any]]:
+        """Return each ``*_if_absent`` row whose unique key a live record now holds.
 
         Another session committed that record after this session checked the key.
         """
         ops = self._db["ops"]
-        for (schema, identifier), key_taken in self._db["if_absent"].items():
+        taken = []
+        for (schema, identifier), (key_taken, _) in self._db["if_absent"].items():
             if ops.get((schema, identifier)) != "write":
                 continue
             others = {
@@ -333,37 +351,70 @@ class MemorySession:
                 if (schema, record_id) not in ops
             }
             if key_taken(self._db["data"][schema][identifier], others):
-                del ops[(schema, identifier)]
-                self._db["data"][schema].pop(identifier, None)
-                self._db["dropped"].add((schema, identifier))
+                taken.append((schema, identifier))
+        return taken
 
-    def flush(self) -> None:
-        """Check the recorded versions and hold the provider lock.
+    def _refuse_rows_with_events(self, rows: list[tuple[str, typing.Any]]) -> None:
+        """Refuse the commit when an aggregate of ``rows`` raised events.
 
-        The lock stays held until :meth:`commit`, :meth:`rollback` or
-        :meth:`close`. Changes nothing in the store. A Unit of Work calls it
-        before it appends events. A stale write then fails before any event is
-        durable. No other session can commit between this check and
-        :meth:`commit`.
+        Dropping such a row would leave its events in the event store with no
+        row behind them.
 
         Raises:
-            ExpectedVersionError: A recorded version is stale. The lock is
-                released before the error propagates.
+            ExpectedVersionError: An aggregate of ``rows`` raised events.
+        """
+        for schema, identifier in rows:
+            _, raised_events = self._db["if_absent"][(schema, identifier)]
+            if raised_events():
+                raise ExpectedVersionError(
+                    f"Unique key already taken "
+                    f"(Schema: {schema}, Identifier: {identifier})"
+                )
+
+    def _drop_rows(self, rows: list[tuple[str, typing.Any]]) -> None:
+        for schema, identifier in rows:
+            del self._db["ops"][(schema, identifier)]
+            self._db["data"][schema].pop(identifier, None)
+            self._db["dropped"].add((schema, identifier))
+
+    def flush(self) -> None:
+        """Check the recorded versions and unique keys, and hold the provider lock.
+
+        The lock stays held until :meth:`commit`, :meth:`rollback` or
+        :meth:`close`. Changes nothing in the live store. A Unit of Work calls
+        it before it appends events. A stale write then fails before any event
+        is durable. No other session can commit between this check and
+        :meth:`commit`.
+
+        A ``*_if_absent`` row whose unique key another session committed first
+        is dropped from the session and recorded in :attr:`dropped_rows`,
+        unless its aggregate raised events.
+
+        Raises:
+            ExpectedVersionError: A recorded version is stale, or another
+                session committed the unique key of a ``*_if_absent`` row whose
+                aggregate raised events. The session drops no row, and the lock
+                is released before the error propagates.
         """
         lock = self._db["lock"]
         lock.acquire()
         try:
-            _refuse_stale_versions(
-                self._provider._databases, self._db["version_checks"]
-            )
+            live = self._provider._databases
+            _refuse_stale_versions(live, self._db["version_checks"])
+            taken = self._rows_whose_key_is_taken(live)
+            self._refuse_rows_with_events(taken)
         except BaseException:
             lock.release()
             # A failed flush after a passed one also drops the earlier hold.
             self._release_flush_hold()
             raise
         if self._db["flush_held"]:
-            # A second flush keeps the single hold the first one took.
+            # A second flush keeps the single hold the first one took, and the
+            # rows the first one dropped.
             lock.release()
+        else:
+            self._db["dropped"].clear()
+        self._drop_rows(taken)
         self._db["flush_held"] = True
 
     def _release_flush_hold(self) -> None:
@@ -390,11 +441,17 @@ class MemorySession:
             live = self._provider._databases
             data = self._db["data"]
             checks = self._db["version_checks"]
-            self._db["dropped"].clear()
+            if not self._db["flush_held"]:
+                # A passed flush already reset the record and may have added
+                # rows to it.
+                self._db["dropped"].clear()
 
             _refuse_stale_versions(live, checks)
 
-            self._drop_rows_whose_key_is_taken(live)
+            # A write on this thread can commit a row's key after the flush.
+            # The events are already appended here, so the commit drops the
+            # row whether or not its aggregate raised any.
+            self._drop_rows(self._rows_whose_key_is_taken(live))
 
             # The merge goes record by record, so concurrent writes to other
             # records survive.
@@ -486,12 +543,14 @@ class MemoryDatabase(BaseDatabase, RawQueryDatabasePort):
 
     @override
     def flush(self, session: SessionProtocol) -> None:
-        """Check ``session``'s recorded versions and hold the provider lock.
+        """Check ``session``'s recorded versions and unique keys, and hold the provider lock.
 
         The lock stays held until the session commits, rolls back or closes.
 
         Raises:
-            ExpectedVersionError: A recorded version is stale.
+            ExpectedVersionError: A recorded version is stale, or another
+                session committed the unique key of a ``*_if_absent`` row
+                whose aggregate raised events.
         """
         typing.cast(MemorySession, session).flush()
 
@@ -893,17 +952,31 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
         self, session: MemorySession, model_obj: dict[str, typing.Any]
     ) -> None:
 
+        identifier = self._identifier(model_obj)
+
         def staged_key_taken(
             record: dict[str, typing.Any], records: dict[typing.Any, typing.Any]
         ) -> bool:
             return self._unique_index_collision(record, records, None) is not None
 
+        def raised_events() -> bool:
+            # Read at flush time, so an event raised after the save counts,
+            # as it does for the Unit of Work's own event gathering.
+            if not current_uow or self.entity_cls.element_type != (
+                DomainObjects.AGGREGATE
+            ):
+                return False
+            aggregate = current_uow._tracked_instance(
+                typing.cast("type[BaseAggregate]", self.entity_cls), identifier
+            )
+            return bool(aggregate is not None and aggregate._events)
+
         # Register under the identifier the write assigned, which an
-        # ``Auto(increment=True)`` field only has after ``insert``. The commit
+        # ``Auto(increment=True)`` field only has after ``insert``. The flush
         # checks the record as last written, after any later write in this
         # session.
         session.write_if_absent(
-            self.schema_name, self._identifier(model_obj), staged_key_taken
+            self.schema_name, identifier, staged_key_taken, raised_events
         )
 
     @override
@@ -915,8 +988,10 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
         :meth:`_key_taken` states.
 
         Inside a Unit of Work the row is only staged. Another session can
-        commit a row with the same key first. The commit then drops this row,
-        keeps the other, and records the dropped row in the session's
+        commit a row with the same key first. When this row's aggregate raised
+        events, the session's flush then raises ``ExpectedVersionError`` and the
+        Unit of Work stores nothing. Otherwise the flush or the commit drops
+        this row, keeps the other, and records the dropped row in the session's
         ``dropped_rows``.
         """
         memory_session = cast(MemorySession, session)

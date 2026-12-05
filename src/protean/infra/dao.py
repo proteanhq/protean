@@ -731,9 +731,12 @@ class DAO:
         version.
 
         Inside a Unit of Work the memory adapter only stages the row. Another
-        session can commit a row with the same key first. The Unit of Work's
-        commit then drops this row, after this method has returned the entity,
-        and records the row in the session's ``dropped_rows``.
+        session can commit a row with the same key first, after this method has
+        returned the entity. When the entity's aggregate raised events in this
+        Unit of Work, the commit then raises ``ExpectedVersionError`` and stores
+        no row or event of the Unit of Work. A version retry then gets
+        ``None``. Otherwise the commit drops this row and records it in the
+        session's ``dropped_rows``.
 
         Otherwise this method checks for the key, then saves. Two writers that
         check at the same moment can both pass the check. A store with a unique
