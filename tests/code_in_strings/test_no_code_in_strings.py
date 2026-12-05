@@ -16,6 +16,12 @@ follow a string through a loop variable or a container.
 added. A new string fails the guard, and a converted string must leave the
 snapshot, so the list only shrinks. ``EXEMPT`` holds strings that stay strings on purpose, each with its
 reason.
+
+``EXEMPT_FILES`` exempts a whole file, with its reason. A file qualifies when a
+static analyser only parses each code string the file writes, and the file never
+imports or runs written code through ``importlib``, ``exec``, ``subprocess`` or
+``sys.path``. Every code string in an exempt file passes the guard, including a
+later string that does run code.
 """
 
 from __future__ import annotations
@@ -23,7 +29,7 @@ from __future__ import annotations
 import ast
 import functools
 import textwrap
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from pathlib import Path
 
 import pytest
@@ -35,6 +41,30 @@ SNAPSHOT = HERE / "snapshot.txt"
 
 # Strings that stay strings on purpose, keyed like the snapshot, with the reason.
 EXEMPT: dict[str, str] = {}
+
+# Files whose code strings stay strings, keyed by path, with the reason.
+EXEMPT_FILES: dict[str, str] = {
+    "tests/config/test_default_config_keys.py": (
+        "Writes source to a file only so the default-config-key scan parses it, "
+        "and never imports or runs it."
+    ),
+    "tests/ir/analysis/test_dataflow.py": (
+        "Writes source to a file only so the dataflow analyser parses it, "
+        "and never imports or runs it."
+    ),
+    "tests/ir/analysis/test_element_index.py": (
+        "Writes source to a file only so the element index parses it, "
+        "and never imports or runs it."
+    ),
+    "tests/ir/analysis/test_facts.py": (
+        "Writes source to a file only so fact extraction parses it, "
+        "and never imports or runs it."
+    ),
+    "tests/ir/analysis/test_symbols.py": (
+        "Writes source to a file only so the symbol table parses it, "
+        "and never imports or runs it."
+    ),
+}
 
 SINK_METHODS = frozenset({"write_text", "write", "writelines"})
 SINK_FUNCTIONS = frozenset({"exec"})
@@ -332,6 +362,39 @@ def _run_code_strings() -> frozenset[str]:
     )
 
 
+def _path(key: str) -> str:
+    return key.split("::", 1)[0]
+
+
+def _unlisted(
+    found: frozenset[str],
+    snapshot: set[str],
+    exempt: Mapping[str, str],
+    exempt_files: Mapping[str, str],
+) -> list[str]:
+    """Return the sorted keys in ``found`` that no list or exemption covers."""
+    return sorted(
+        key
+        for key in found - snapshot - exempt.keys()
+        if _path(key) not in exempt_files
+    )
+
+
+def _stale_file_exemptions(
+    found: frozenset[str], exempt_files: Mapping[str, str]
+) -> list[str]:
+    """Return the sorted paths in ``exempt_files`` that hold no key in ``found``."""
+    paths = {_path(key) for key in found}
+    return sorted(path for path in exempt_files if path not in paths)
+
+
+def _covered_twice(
+    snapshot: set[str], exempt: Mapping[str, str], exempt_files: Mapping[str, str]
+) -> list[str]:
+    """Return the sorted snapshot entries and EXEMPT keys whose file is exempt."""
+    return sorted(key for key in snapshot | exempt.keys() if _path(key) in exempt_files)
+
+
 def _snapshot() -> set[str]:
     lines = SNAPSHOT.read_text().splitlines()
     return {line for line in lines if line and not line.startswith("#")}
@@ -345,15 +408,45 @@ Write the code as a .py file instead:
     tests/support/project_tests.py.
   - An example under docs_src/ runs through run_example_tests from
     tests/docs/support.py.
-A string that must stay a string goes into EXEMPT with its reason."""
+A string that must stay a string goes into EXEMPT, or into EXEMPT_FILES when
+the whole file only parses the code it writes, each with its reason."""
 
 
-def test_no_new_test_runs_code_from_a_string() -> None:
-    new = sorted(_run_code_strings() - _snapshot() - EXEMPT.keys())
+def _check_no_new(
+    found: frozenset[str],
+    snapshot: set[str],
+    exempt: Mapping[str, str],
+    exempt_files: Mapping[str, str],
+) -> None:
+    new = _unlisted(found, snapshot, exempt, exempt_files)
     assert not new, (
         "These tests run Python code kept in a string, which ruff and mypy never "
         "check:\n  " + "\n  ".join(new) + WHERE_CODE_GOES
     )
+
+
+def _check_file_exemptions(
+    found: frozenset[str], exempt_files: Mapping[str, str]
+) -> None:
+    stale = _stale_file_exemptions(found, exempt_files)
+    assert not stale, (
+        "Remove these file exemptions, whose file has no code string that a "
+        f"test writes or runs: {stale}"
+    )
+
+
+def _check_not_covered_twice(
+    snapshot: set[str], exempt: Mapping[str, str], exempt_files: Mapping[str, str]
+) -> None:
+    twice = _covered_twice(snapshot, exempt, exempt_files)
+    assert not twice, (
+        "Remove these snapshot entries and EXEMPT keys, whose file is in "
+        "EXEMPT_FILES:\n  " + "\n  ".join(twice)
+    )
+
+
+def test_no_new_test_runs_code_from_a_string() -> None:
+    _check_no_new(_run_code_strings(), _snapshot(), EXEMPT, EXEMPT_FILES)
 
 
 def test_the_snapshot_lists_only_strings_that_remain() -> None:
@@ -367,6 +460,14 @@ def test_the_snapshot_lists_only_strings_that_remain() -> None:
 def test_every_exemption_matches_a_code_string() -> None:
     stale = sorted(EXEMPT.keys() - _run_code_strings())
     assert not stale, f"Remove these EXEMPT entries, which match nothing: {stale}"
+
+
+def test_every_file_exemption_matches_a_code_string() -> None:
+    _check_file_exemptions(_run_code_strings(), EXEMPT_FILES)
+
+
+def test_no_entry_or_exemption_names_a_string_in_an_exempt_file() -> None:
+    _check_not_covered_twice(_snapshot(), EXEMPT, EXEMPT_FILES)
 
 
 HELPER_BY_KEYWORD = '''
@@ -505,3 +606,74 @@ def test_each_binding_of_a_reassigned_name_has_its_own_key() -> None:
 
 def test_a_use_reads_only_the_bindings_before_it() -> None:
     assert _scan({"t.py": REBOUND_AFTER_USE}) == {"t.py::test_it:src"}
+
+
+def test_an_exempt_file_hides_its_code_strings() -> None:
+    found = _scan({"t.py": SINKS})
+    assert _unlisted(found, set(), {}, {"t.py": "reason"}) == []
+
+
+@pytest.mark.parametrize("exempt_path", ["t.py.bak", "t", "t.p"])
+def test_a_file_exemption_covers_only_its_own_path(exempt_path: str) -> None:
+    found = _scan({"t.py": SINKS})
+    assert _unlisted(found, set(), {}, {exempt_path: "reason"}) == [
+        "t.py::SRC",
+        "t.py::test_python_c#1",
+        "t.py::test_python_c_by_keyword#1",
+    ]
+
+
+def test_a_string_in_the_snapshot_or_exempt_is_not_new() -> None:
+    found = _scan({"t.py": SINKS, "u.py": SINKS})
+    snapshot = {"t.py::SRC"}
+    exempt = {"t.py::test_python_c#1": "reason"}
+    assert _unlisted(found, snapshot, exempt, {"u.py": "reason"}) == [
+        "t.py::test_python_c_by_keyword#1"
+    ]
+
+
+def test_a_new_string_fails_the_guard_and_says_where_code_goes() -> None:
+    found = _scan({"t.py": SINKS})
+    with pytest.raises(AssertionError) as failure:
+        _check_no_new(found, set(), {}, {})
+    message = " ".join(str(failure.value).split())
+    assert "t.py::test_python_c#1" in message
+    assert (
+        "into EXEMPT, or into EXEMPT_FILES when the whole file only parses the "
+        "code it writes, each with its reason." in message
+    )
+
+
+def test_a_file_exemption_with_no_code_string_is_stale() -> None:
+    found = _scan({"t.py": PARSED_ONLY})
+    assert _stale_file_exemptions(found, {"t.py": "reason"}) == ["t.py"]
+
+
+def test_a_stale_file_exemption_fails_the_guard_and_names_the_file() -> None:
+    found = _scan({"t.py": PARSED_ONLY})
+    with pytest.raises(AssertionError, match=r"writes or runs: \['t\.py'\]"):
+        _check_file_exemptions(found, {"t.py": "reason"})
+
+
+def test_a_file_exemption_with_a_code_string_passes_the_guard() -> None:
+    _check_file_exemptions(_scan({"t.py": SINKS}), {"t.py": "reason"})
+
+
+def test_an_entry_or_exemption_in_an_exempt_file_fails_the_guard() -> None:
+    snapshot = {"t.py::SRC", "u.py::SRC"}
+    exempt = {"t.py::test_exec#1": "reason"}
+    assert _covered_twice(snapshot, exempt, {"t.py": "reason"}) == [
+        "t.py::SRC",
+        "t.py::test_exec#1",
+    ]
+    with pytest.raises(AssertionError, match="t.py::SRC"):
+        _check_not_covered_twice(snapshot, exempt, {"t.py": "reason"})
+
+
+def test_an_entry_outside_exempt_files_passes_the_guard() -> None:
+    _check_not_covered_twice({"u.py::SRC"}, {}, {"t.py": "reason"})
+
+
+def test_a_file_exemption_with_a_code_string_is_not_stale() -> None:
+    found = _scan({"t.py": SINKS})
+    assert _stale_file_exemptions(found, {"t.py": "reason"}) == []
