@@ -793,8 +793,9 @@ def _differences(domain):
         return _compare(context, provider._metadata)
 
 
-def _upgrade(domain):
-    """Generate a migration for the domain's tables and apply its upgrade."""
+def _upgrade(domain, downgrade=False):
+    """Generate a migration for the domain's tables and apply its upgrade, then
+    its downgrade when ``downgrade`` is set."""
     provider = provider_adapter(domain)
     with provider._engine.connect() as conn:
         options = configure_options(
@@ -805,14 +806,20 @@ def _upgrade(domain):
         script = MigrationScript("rev", produced.upgrade_ops, produced.downgrade_ops)
         options["process_revision_directives"](context, None, [script])
         operations = Operations(context)
-        pending = list(script.upgrade_ops.ops)
-        assert pending
-        while pending:
-            op = pending.pop(0)
-            if isinstance(op, ModifyTableOps):
-                pending[:0] = op.ops
-            else:
-                operations.invoke(op)
+        steps = [script.upgrade_ops] + ([script.downgrade_ops] if downgrade else [])
+        for step in steps:
+            pending = list(step.ops)
+            assert pending
+            while pending:
+                op = pending.pop(0)
+                if isinstance(op, ModifyTableOps):
+                    with operations.batch_alter_table(
+                        op.table_name, schema=op.schema
+                    ) as batch:
+                        for child in op.ops:
+                            batch.invoke(child)
+                else:
+                    operations.invoke(op)
         conn.commit()
 
 
@@ -864,3 +871,94 @@ class TestSchemaMigrations:
 
         assert _differences(domain) == []
         assert _live_index_names(domain, Item) == {"ix_item_seq"}
+
+
+class Stock(BaseAggregate):
+    seq = Integer()
+    label = String(max_length=20)
+
+
+class StockWithoutSeq(BaseAggregate):
+    label = String(max_length=20)
+
+
+class StockWithNote(BaseAggregate):
+    seq = Integer()
+    label = String(max_length=20)
+    note = String(max_length=20)
+
+
+def _stock_domain(uri, element, indexes):
+    domain = Domain(
+        name="Stock",
+        config={"databases": {"default": {"provider": "sqlite", "database_uri": uri}}},
+    )
+    domain.register(element, schema_name="stock", indexes=indexes)
+    domain.init(traverse=False)
+    return domain
+
+
+@pytest.mark.sqlite
+class TestStaleSortIndexesOnSqlite:
+    @pytest.fixture
+    def stock_domain(self, tmp_path):
+        uri = f"sqlite:///{tmp_path / 'stock.db'}"
+        built = []
+
+        def build(element, indexes, create_tables=False):
+            domain = _stock_domain(uri, element, indexes)
+            context = domain.domain_context()
+            context.push()
+            domain.repository_for(element)._dao
+            if create_tables:
+                provider = provider_adapter(domain)
+                provider._metadata.create_all(provider._engine)
+            built.append((domain, context))
+            return domain
+
+        yield build
+
+        for domain, context in reversed(built):
+            provider_adapter(domain).close()
+            context.pop()
+
+    def test_the_downgrade_of_a_removed_field_restores_its_sort_index(
+        self, stock_domain
+    ):
+        before = stock_domain(Stock, [Index("seq")], create_tables=True)
+        after = stock_domain(StockWithoutSeq, [])
+
+        _upgrade(after, downgrade=True)
+
+        assert _live_index_names(before, Stock) == {
+            "ix_stock_seq",
+            "ix_stock_seq_nl",
+        }
+        assert "seq" in _live_column_names(before, Stock)
+
+    def test_a_downgrade_that_copies_the_table_restores_the_sort_index_once(
+        self, stock_domain
+    ):
+        before = stock_domain(Stock, [Index("seq")], create_tables=True)
+        after = stock_domain(StockWithNote, [])
+
+        _upgrade(after, downgrade=True)
+
+        assert _live_index_names(before, Stock) == {
+            "ix_stock_seq",
+            "ix_stock_seq_nl",
+        }
+        assert "note" not in _live_column_names(before, Stock)
+
+    def test_an_unnamed_raw_index_with_a_null_key_is_kept(self, stock_domain):
+        raw = Index.from_sql(
+            "sqlite",
+            "CREATE INDEX ix_manual_nl ON stock "
+            "(CASE WHEN seq IS NULL THEN 1 ELSE 0 END, seq)",
+        )
+        stock_domain(Stock, [raw], create_tables=True)
+        domain = stock_domain(Stock, [raw, Index("label")])
+
+        _upgrade(domain)
+
+        assert "ix_manual_nl" in _live_index_names(domain, Stock)

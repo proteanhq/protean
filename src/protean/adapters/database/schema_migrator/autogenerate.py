@@ -643,8 +643,9 @@ def _drop_stale_sort_indexes(
 ) -> None:
     """Drop each index :func:`_stale_sort_indexes` returns in ``script``.
 
-    The upgrade drops the index, and the downgrade creates it again from the
-    statement SQLite stored for it.
+    The upgrade drops the index. The downgrade creates it again from the
+    statement SQLite stored for it, after its other ops, unless the downgrade
+    copies the table and so already rebuilds every stored index.
     """
     connection = context.connection
     assert connection is not None
@@ -652,9 +653,22 @@ def _drop_stale_sort_indexes(
         script.upgrade_ops.ops.append(
             _drop_if_exists(connection, owned, name, table.schema)
         )
-        script.downgrade_ops.ops.insert(
-            0, _execute_sql(_in_schema(connection, sql, table.schema))
-        )
+        # The downgrade may first restore a column the index holds.
+        if not _copies_in(owned, script.downgrade_ops, table):
+            script.downgrade_ops.ops.append(
+                _execute_sql(_in_schema(connection, sql, table.schema))
+            )
+
+
+def _copies_in(owned: _OwnedTables, container: Any, table: Table) -> bool:
+    """Return whether an op of ``container`` copies ``table``."""
+    return any(
+        isinstance(op, ops.ModifyTableOps)
+        and op.table_name == table.name
+        and owned.normalized(op.schema) == owned.normalized(table.schema)
+        and _copies_table(op)
+        for op in container.ops
+    )
 
 
 def _stale_sort_indexes(
@@ -672,10 +686,12 @@ def _stale_sort_indexes(
     existing = _existing_tables(connection, owned)
     stale: list[tuple[Table, str, str]] = []
     for (schema, table_name), table in owned.tables.items():
-        if (schema, table_name) not in existing:
+        raw = _raw_indexes(table)
+        # Only its DDL names an unnamed raw index, so such a table drops none.
+        if (schema, table_name) not in existing or any(not index.name for index in raw):
             continue
         declared = {index.name for index in table.indexes} | {
-            raw.name for raw in _raw_indexes(table)
+            index.name for index in raw
         }
         stale += [
             (table, name, sql)
