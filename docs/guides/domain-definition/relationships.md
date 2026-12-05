@@ -196,6 +196,12 @@ marks it for deletion during the next persistence operation. Removing an entity
 that was never stored drops it from the pending changes, so the save writes
 nothing for it.
 
+The save also deletes the entities enclosed in a removed entity, at every
+depth. This holds for an entity removed with `remove_<field>`, an entity
+dropped by assigning an empty list to a `HasMany`, and a `HasOne` entity set
+to `None` or replaced. For example, removing an `OrderLine` deletes its stored
+`LineDiscount` rows too. The save deletes the deepest rows first.
+
 ## Loading Behavior
 
 Entity associations within an aggregate are loaded **eagerly**. When you

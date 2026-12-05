@@ -17,6 +17,9 @@ HELPERS = [
     "_sync_has_many",
     "_sync_has_one",
     "_sync_has_one_change",
+    "_remove_with_descendants",
+    "_descendants_of",
+    "_children_in_field",
     "_sync_grandchildren",
     "_clear_caches",
 ]

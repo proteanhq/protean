@@ -456,7 +456,7 @@ def _sync_has_many(
             repo._persist_child(child_cls, item)
 
     for item in cache.removed.values():
-        repo._remove_child(child_cls, item)
+        _remove_with_descendants(repo, child_cls, item)
 
     for item in cache.updated.values():
         repo._persist_child(child_cls, item)
@@ -500,7 +500,7 @@ def _sync_has_one_change(
     elif cache.change == "UPDATED":
         if cache.old_value is not None:
             # The object was replaced, so delete the old record
-            repo._remove_child(child_cls, cache.old_value)
+            _remove_with_descendants(repo, child_cls, cache.old_value)
         else:
             # A prior save can clear the entity's ``is_changed`` flag after
             # ``HasOne.__set__`` recorded the change in ``_temp_cache``.
@@ -508,7 +508,64 @@ def _sync_has_one_change(
 
         repo._persist_child(child_cls, item)
     else:  # "DELETED"
-        repo._remove_child(child_cls, cache.old_value)
+        _remove_with_descendants(repo, child_cls, cache.old_value)
+
+
+def _remove_with_descendants(
+    repo: BaseRepository, child_cls: type[Any], item: Any
+) -> None:
+    """Delete ``item`` and every stored entity linked under it, deepest rows first."""
+    deleted_descendant = False
+    for descendant_cls, descendant in _descendants_of(item):
+        # A child that was never stored has no row, and ``delete`` would raise.
+        if descendant.state_.is_persisted:
+            _remove_with_descendants(repo, descendant_cls, descendant)
+            deleted_descendant = True
+
+    if deleted_descendant:
+        # The generated models carry no foreign-key metadata, so the ORM cannot
+        # order the deletes itself. The flush deletes the descendant rows
+        # before the row that they refer to.
+        repo._dao.flush()
+    repo._remove_child(child_cls, item)
+
+
+def _descendants_of(entity: Any) -> Iterator[tuple[type[Any], Any]]:
+    """Yield ``(class, child)`` for each child of ``entity``, current or removed.
+
+    A child held in both the field and the temp cache is yielded once.
+    """
+    seen: set[int] = set()
+    for field_name, field in association_fields(entity).items():
+        # ``HasOne`` and ``HasMany`` are the only association fields.
+        assert isinstance(field, (HasMany, HasOne))
+        # Associations resolve ``to_cls`` to a class when the domain initializes.
+        child_cls = cast("type[Any]", field.to_cls)
+        for child in _children_in_field(entity, field_name, field):
+            if child is not None and id(child) not in seen:
+                seen.add(id(child))
+                yield child_cls, child
+
+
+def _children_in_field(
+    entity: Any, field_name: str, field: HasMany | HasOne
+) -> list[Any]:
+    """Return the children one association field holds or removed, ``None`` included.
+
+    Removing ``entity`` from its parent also removes its own children, so the
+    association temp cache is the only place that still holds them.
+    """
+    cache = entity._temp_cache.get(field_name)
+    if isinstance(field, HasMany):
+        children = list(getattr(entity, field_name))
+        if isinstance(cache, HasManyChanges):
+            children.extend(cache.removed.values())
+        return children
+
+    children = [getattr(entity, field_name)]
+    if isinstance(cache, HasOneChanges):
+        children.append(cache.old_value)
+    return children
 
 
 def _sync_grandchildren(
