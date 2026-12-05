@@ -18,7 +18,7 @@ snapshot, so the list only shrinks. ``EXEMPT`` holds strings that stay strings o
 reason.
 
 ``EXEMPT_FILES`` exempts a whole file, with its reason. A file qualifies when a
-static analyser only parses each code string it writes, and the file never
+static analyser only parses each code string the file writes, and the file never
 imports or runs written code through ``importlib``, ``exec``, ``subprocess`` or
 ``sys.path``. Every code string in an exempt file passes the guard, including a
 later string that does run code.
@@ -388,6 +388,13 @@ def _stale_file_exemptions(
     return sorted(path for path in exempt_files if path not in paths)
 
 
+def _covered_twice(
+    snapshot: set[str], exempt: Mapping[str, str], exempt_files: Mapping[str, str]
+) -> list[str]:
+    """Return the sorted snapshot entries and EXEMPT keys whose file is exempt."""
+    return sorted(key for key in snapshot | exempt.keys() if _path(key) in exempt_files)
+
+
 def _snapshot() -> set[str]:
     lines = SNAPSHOT.read_text().splitlines()
     return {line for line in lines if line and not line.startswith("#")}
@@ -405,12 +412,40 @@ A string that must stay a string goes into EXEMPT, or into EXEMPT_FILES when
 the whole file only parses the code it writes, each with its reason."""
 
 
-def test_no_new_test_runs_code_from_a_string() -> None:
-    new = _unlisted(_run_code_strings(), _snapshot(), EXEMPT, EXEMPT_FILES)
+def _check_no_new(
+    found: frozenset[str],
+    snapshot: set[str],
+    exempt: Mapping[str, str],
+    exempt_files: Mapping[str, str],
+) -> None:
+    new = _unlisted(found, snapshot, exempt, exempt_files)
     assert not new, (
         "These tests run Python code kept in a string, which ruff and mypy never "
         "check:\n  " + "\n  ".join(new) + WHERE_CODE_GOES
     )
+
+
+def _check_file_exemptions(
+    found: frozenset[str], exempt_files: Mapping[str, str]
+) -> None:
+    stale = _stale_file_exemptions(found, exempt_files)
+    assert not stale, (
+        f"Remove these file exemptions, whose file holds no code string: {stale}"
+    )
+
+
+def _check_not_covered_twice(
+    snapshot: set[str], exempt: Mapping[str, str], exempt_files: Mapping[str, str]
+) -> None:
+    twice = _covered_twice(snapshot, exempt, exempt_files)
+    assert not twice, (
+        "Remove these snapshot entries and EXEMPT keys, whose file is in "
+        "EXEMPT_FILES:\n  " + "\n  ".join(twice)
+    )
+
+
+def test_no_new_test_runs_code_from_a_string() -> None:
+    _check_no_new(_run_code_strings(), _snapshot(), EXEMPT, EXEMPT_FILES)
 
 
 def test_the_snapshot_lists_only_strings_that_remain() -> None:
@@ -427,10 +462,11 @@ def test_every_exemption_matches_a_code_string() -> None:
 
 
 def test_every_file_exemption_matches_a_code_string() -> None:
-    stale = _stale_file_exemptions(_run_code_strings(), EXEMPT_FILES)
-    assert not stale, (
-        f"Remove these file exemptions, whose file holds no code string: {stale}"
-    )
+    _check_file_exemptions(_run_code_strings(), EXEMPT_FILES)
+
+
+def test_no_entry_or_exemption_names_a_string_in_an_exempt_file() -> None:
+    _check_not_covered_twice(_snapshot(), EXEMPT, EXEMPT_FILES)
 
 
 HELPER_BY_KEYWORD = '''
@@ -576,18 +612,65 @@ def test_an_exempt_file_hides_its_code_strings() -> None:
     assert _unlisted(found, set(), {}, {"t.py": "reason"}) == []
 
 
-def test_a_file_exemption_covers_only_its_own_path() -> None:
+@pytest.mark.parametrize("exempt_path", ["t.py.bak", "t", "t.p"])
+def test_a_file_exemption_covers_only_its_own_path(exempt_path: str) -> None:
     found = _scan({"t.py": SINKS})
-    assert _unlisted(found, set(), {}, {"t.py.bak": "reason"}) == [
+    assert _unlisted(found, set(), {}, {exempt_path: "reason"}) == [
         "t.py::SRC",
         "t.py::test_python_c#1",
         "t.py::test_python_c_by_keyword#1",
     ]
 
 
+def test_a_string_in_the_snapshot_or_exempt_is_not_new() -> None:
+    found = _scan({"t.py": SINKS, "u.py": SINKS})
+    snapshot = {"t.py::SRC"}
+    exempt = {"t.py::test_python_c#1": "reason"}
+    assert _unlisted(found, snapshot, exempt, {"u.py": "reason"}) == [
+        "t.py::test_python_c_by_keyword#1"
+    ]
+
+
+def test_a_new_string_fails_the_guard_and_says_where_code_goes() -> None:
+    found = _scan({"t.py": SINKS})
+    with pytest.raises(AssertionError) as failure:
+        _check_no_new(found, set(), {}, {})
+    message = " ".join(str(failure.value).split())
+    assert "t.py::test_python_c#1" in message
+    assert (
+        "into EXEMPT, or into EXEMPT_FILES when the whole file only parses the "
+        "code it writes, each with its reason." in message
+    )
+
+
 def test_a_file_exemption_with_no_code_string_is_stale() -> None:
     found = _scan({"t.py": PARSED_ONLY})
     assert _stale_file_exemptions(found, {"t.py": "reason"}) == ["t.py"]
+
+
+def test_a_stale_file_exemption_fails_the_guard_and_names_the_file() -> None:
+    found = _scan({"t.py": PARSED_ONLY})
+    with pytest.raises(AssertionError, match=r"no code string: \['t\.py'\]"):
+        _check_file_exemptions(found, {"t.py": "reason"})
+
+
+def test_a_file_exemption_with_a_code_string_passes_the_guard() -> None:
+    _check_file_exemptions(_scan({"t.py": SINKS}), {"t.py": "reason"})
+
+
+def test_an_entry_or_exemption_in_an_exempt_file_fails_the_guard() -> None:
+    snapshot = {"t.py::SRC", "u.py::SRC"}
+    exempt = {"t.py::test_exec#1": "reason"}
+    assert _covered_twice(snapshot, exempt, {"t.py": "reason"}) == [
+        "t.py::SRC",
+        "t.py::test_exec#1",
+    ]
+    with pytest.raises(AssertionError, match="t.py::SRC"):
+        _check_not_covered_twice(snapshot, exempt, {"t.py": "reason"})
+
+
+def test_an_entry_outside_exempt_files_passes_the_guard() -> None:
+    _check_not_covered_twice({"u.py::SRC"}, {}, {"t.py": "reason"})
 
 
 def test_a_file_exemption_with_a_code_string_is_not_stale() -> None:
