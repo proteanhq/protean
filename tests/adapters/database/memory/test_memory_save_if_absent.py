@@ -5,12 +5,17 @@ import pytest
 
 from protean.adapters.database.memory import MemoryModel
 from protean.core.aggregate import BaseAggregate
+from protean.core.command import BaseCommand
+from protean.core.command_handler import BaseCommandHandler
 from protean.core.event import BaseEvent
 from protean.core.index import Index
+from protean.core.projection import BaseProjection
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ExpectedVersionError, ValidationError
 from protean.fields import Auto, Identifier, String
 from protean.infra.dao import DAO
+from protean.utils.globals import current_domain
+from protean.utils.mixins import handle
 from tests.shared import provider_adapter
 
 
@@ -296,24 +301,11 @@ def _emails(test_domain, cls, email):
     return sorted(r.note for r in rows)
 
 
-def _register_and_lose_the_key(test_domain, cls=Member, **values):
-    """Save an event-raising aggregate through ``save_if_absent`` and lose its key.
-
-    Returns the aggregate. The Unit of Work's exit raises.
-    """
-    mine = cls(email="a@example.com", **values)
-    with UnitOfWork():
-        assert test_domain.repository_for(cls)._dao.save_if_absent(mine) is mine
-        mine.register()
-        _outside_dao(test_domain, cls).save(cls(email="a@example.com", **values))
-    return mine
-
-
 def test_a_lost_key_with_events_raises_and_stores_no_event(test_domain, members):
     mine = Member(email="a@example.com", note="mine")
     mine.register()
 
-    with pytest.raises(ExpectedVersionError):
+    with pytest.raises(ExpectedVersionError, match="Unique key already taken"):
         with UnitOfWork():
             dao = test_domain.repository_for(Member)._dao
             assert dao.save_if_absent(mine) is mine
@@ -328,13 +320,14 @@ def test_a_lost_key_with_events_raises_and_stores_no_event(test_domain, members)
 def test_the_version_retry_of_a_lost_key_gets_none(test_domain, members):
     mine = Member(email="a@example.com", note="mine")
     mine.register()
-    with pytest.raises(ExpectedVersionError):
+    with pytest.raises(ExpectedVersionError, match="Unique key already taken"):
         with UnitOfWork():
             test_domain.repository_for(Member)._dao.save_if_absent(mine)
             _outside_dao(test_domain, Member).save(
                 Member(email="a@example.com", note="committed first")
             )
 
+    assert len(mine._events) == 1
     with UnitOfWork():
         assert test_domain.repository_for(Member)._dao.save_if_absent(mine) is None
 
@@ -343,18 +336,23 @@ def test_the_version_retry_of_a_lost_key_gets_none(test_domain, members):
 
 
 def test_an_event_raised_after_the_save_counts(test_domain, members):
-    with pytest.raises(ExpectedVersionError):
-        _register_and_lose_the_key(test_domain, note="mine")
+    mine = Member(email="a@example.com", note="mine")
 
-    assert _emails(test_domain, Member, "a@example.com") == ["mine"]
-    rows = test_domain.repository_for(Member).query.all().items
-    assert len(rows) == 1
-    assert len(_stored_events(test_domain, rows[0])) == 0
+    with pytest.raises(ExpectedVersionError, match="Unique key already taken"):
+        with UnitOfWork():
+            assert test_domain.repository_for(Member)._dao.save_if_absent(mine) is mine
+            mine.register()
+            _outside_dao(test_domain, Member).save(
+                Member(email="a@example.com", note="committed first")
+            )
+
+    assert len(_stored_events(test_domain, mine)) == 0
+    assert _emails(test_domain, Member, "a@example.com") == ["committed first"]
 
 
 def test_a_lost_key_with_events_on_an_auto_identifier_raises(test_domain, members):
     mine = AutoMember(email="a@example.com")
-    with pytest.raises(ExpectedVersionError):
+    with pytest.raises(ExpectedVersionError, match="Unique key already taken"):
         with UnitOfWork():
             dao = test_domain.repository_for(AutoMember)._dao
             assert dao.save_if_absent(mine) is mine
@@ -376,7 +374,7 @@ def test_a_lost_key_with_events_stores_nothing_of_the_unit_of_work(
     other = Bystander(name="other")
     other.note()
 
-    with pytest.raises(ExpectedVersionError):
+    with pytest.raises(ExpectedVersionError, match="Unique key already taken"):
         with UnitOfWork():
             test_domain.repository_for(Bystander).add(other)
             test_domain.repository_for(Member)._dao.save_if_absent(mine)
@@ -407,7 +405,7 @@ def test_a_lost_key_without_events_drops_the_row_and_commits(test_domain, member
     assert test_domain.repository_for(Bystander).query.all().total == 1
 
 
-def test_a_row_the_flush_drops_stays_recorded_after_the_commit(test_domain, members):
+def test_a_flush_drops_no_row_and_the_commit_records_the_drop(test_domain, members):
     mine = Member(email="a@example.com", note="mine")
 
     with UnitOfWork() as uow:
@@ -418,35 +416,150 @@ def test_a_row_the_flush_drops_stays_recorded_after_the_commit(test_domain, memb
             Member(email="a@example.com", note="committed first")
         )
         session.flush()
-        assert session.dropped_rows == {(dao.schema_name, mine.id)}
-        # A second flush in the same hold keeps the first one's record.
-        session.flush()
-        assert session.dropped_rows == {(dao.schema_name, mine.id)}
+        assert session.dropped_rows == frozenset()
+        assert (dao.schema_name, mine.id) in session._db["ops"]
 
     assert session.dropped_rows == {(dao.schema_name, mine.id)}
     assert uow._dropped_rows == {(dao.schema_name, mine.id)}
+    assert _emails(test_domain, Member, "a@example.com") == ["committed first"]
+
+
+def test_an_event_raised_after_an_earlier_flush_counts(test_domain, members):
+    mine = Member(email="a@example.com", note="mine")
+
+    with pytest.raises(ExpectedVersionError, match="Unique key already taken"):
+        with UnitOfWork():
+            dao = test_domain.repository_for(Member)._dao
+            assert dao.save_if_absent(mine) is mine
+            _outside_dao(test_domain, Member).save(
+                Member(email="a@example.com", note="committed first")
+            )
+            # A repository flushes like this before it saves child entities.
+            dao.flush()
+            mine.register()
+
+    assert len(_stored_events(test_domain, mine)) == 0
+    assert _emails(test_domain, Member, "a@example.com") == ["committed first"]
+
+
+def test_a_save_after_an_earlier_flush_still_writes_the_staged_row(
+    test_domain, members
+):
+    mine = Member(email="a@example.com", note="mine")
+
+    with UnitOfWork() as uow:
+        dao = test_domain.repository_for(Member)._dao
+        assert dao.save_if_absent(mine) is mine
+        _outside_dao(test_domain, Member).save(
+            Member(email="a@example.com", note="committed first")
+        )
+        dao.flush()
+        mine.note = "changed"
+        assert test_domain.repository_for(Member).add(mine) is mine
+
+    assert uow._dropped_rows == {(dao.schema_name, mine.id)}
+    assert _emails(test_domain, Member, "a@example.com") == ["committed first"]
+
+
+def test_a_free_key_with_events_stores_the_row_and_the_events(test_domain, members):
+    mine = Member(email="a@example.com", note="mine")
+    mine.register()
+
+    with UnitOfWork() as uow:
+        assert test_domain.repository_for(Member)._dao.save_if_absent(mine) is mine
+
+    assert uow._dropped_rows == set()
+    assert len(_stored_events(test_domain, mine)) == 1
+    assert _emails(test_domain, Member, "a@example.com") == ["mine"]
+
+
+def test_a_session_whose_last_commit_dropped_a_row_resets_the_record(
+    test_domain, members
+):
+    with UnitOfWork() as uow:
+        test_domain.repository_for(Member)._dao.save_if_absent(
+            Member(email="a@example.com", note="mine")
+        )
+        session = uow._sessions["default"]
+        _outside_dao(test_domain, Member).save(
+            Member(email="a@example.com", note="committed first")
+        )
+    assert len(session.dropped_rows) == 1
+
+    session.flush()
+    session.commit()
+
+    assert session.dropped_rows == frozenset()
+
+
+class UpperIdMember(BaseAggregate):
+    email: String(max_length=50)
+
+    def register(self) -> None:
+        self.raise_(UpperIdRegistered(upper_id_member_id=self.id))
+
+
+class UpperIdRegistered(BaseEvent):
+    upper_id_member_id: Identifier()
+
+
+class UpperIdMemberModel(MemoryModel):
+    @classmethod
+    def from_entity(cls, entity):
+        record = cls._entity_to_dict(entity)
+        record["id"] = record["id"].upper()
+        return record
+
+
+def test_a_model_that_stores_another_identifier_still_finds_the_events(
+    test_domain, members
+):
+    test_domain.register(UpperIdMember, indexes=[Index("email", unique=True)])
+    test_domain.register(UpperIdRegistered, part_of=UpperIdMember)
+    test_domain.register_database_model(UpperIdMemberModel, part_of=UpperIdMember)
+    test_domain.init(traverse=False)
+    mine = UpperIdMember(email="a@example.com")
+    mine.register()
+    assert mine.id != mine.id.upper()
+
+    with pytest.raises(ExpectedVersionError, match="Unique key already taken"):
+        with UnitOfWork():
+            dao = test_domain.repository_for(UpperIdMember)._dao
+            assert dao.save_if_absent(mine) is mine
+            _outside_dao(test_domain, UpperIdMember).save(
+                UpperIdMember(email="a@example.com")
+            )
+
+    assert len(_stored_events(test_domain, mine)) == 0
+    assert test_domain.repository_for(UpperIdMember).query.all().total == 1
+
+
+class MemberCard(BaseProjection):
+    card_id: Identifier(identifier=True)
+    email: String(max_length=50)
+    note: String(max_length=50)
+
+
+def test_a_lost_key_of_a_projection_drops_the_row(test_domain, members):
+    test_domain.register(MemberCard, indexes=[Index("email", unique=True)])
+    test_domain.init(traverse=False)
+    mine = MemberCard(card_id="1", email="a@example.com", note="mine")
+
+    with UnitOfWork() as uow:
+        dao = test_domain.repository_for(MemberCard)._dao
+        assert dao.save_if_absent(mine) is mine
+        _outside_dao(test_domain, MemberCard).save(
+            MemberCard(card_id="2", email="a@example.com", note="committed first")
+        )
+
+    assert uow._dropped_rows == {(dao.schema_name, "1")}
+    assert _emails(test_domain, MemberCard, "a@example.com") == ["committed first"]
 
 
 def test_a_refused_flush_drops_no_row_and_releases_the_lock(test_domain, members):
     mine = Member(email="a@example.com", note="mine")
     mine.register()
     dao = test_domain.repository_for(Member)._dao
-
-    uow = UnitOfWork()
-    uow.start()
-    try:
-        dao.save_if_absent(mine)
-        session = uow._sessions["default"]
-        _outside_dao(test_domain, Member).save(
-            Member(email="a@example.com", note="committed first")
-        )
-        with pytest.raises(ExpectedVersionError):
-            session.flush()
-        assert session.dropped_rows == frozenset()
-        assert (dao.schema_name, mine.id) in session._db["ops"]
-    finally:
-        uow.rollback()
-
     errors = []
 
     def write_from_another_thread():
@@ -458,10 +571,83 @@ def test_a_refused_flush_drops_no_row_and_releases_the_lock(test_domain, members
         except Exception as exc:  # pragma: no cover - reported below
             errors.append(exc)
 
-    worker = threading.Thread(target=write_from_another_thread, daemon=True)
-    worker.start()
-    worker.join(timeout=5)
+    uow = UnitOfWork()
+    uow.start()
+    try:
+        dao.save_if_absent(mine)
+        session = uow._sessions["default"]
+        _outside_dao(test_domain, Member).save(
+            Member(email="a@example.com", note="committed first")
+        )
+        with pytest.raises(ExpectedVersionError, match="Unique key already taken"):
+            session.flush()
+        assert session.dropped_rows == frozenset()
+        assert (dao.schema_name, mine.id) in session._db["ops"]
+
+        # The Unit of Work is still open, so only the refused flush could
+        # still hold the lock.
+        worker = threading.Thread(target=write_from_another_thread, daemon=True)
+        worker.start()
+        worker.join(timeout=5)
+    finally:
+        uow.rollback()
 
     assert not worker.is_alive()
     assert errors == []
     assert _emails(test_domain, Member, "b@example.com") == ["other thread"]
+
+
+attempts: list[bool] = []
+
+
+class RegisterMember(BaseCommand):
+    member_id: Identifier(identifier=True)
+    email: String(max_length=50)
+
+
+class RegisterMemberHandler(BaseCommandHandler):
+    @handle(RegisterMember)
+    def register(self, command: RegisterMember) -> None:
+        member = Member(id=command.member_id, email=command.email, note="mine")
+        member.register()
+        saved = current_domain.repository_for(Member)._dao.save_if_absent(member)
+        attempts.append(saved is not None)
+        if len(attempts) == 1:
+            _outside_dao(current_domain, Member).save(
+                Member(email=command.email, note="committed first")
+            )
+
+
+def test_the_handler_version_retry_reruns_and_gets_none(test_domain, members):
+    test_domain.register(RegisterMember, part_of=Member)
+    test_domain.register(RegisterMemberHandler, part_of=Member)
+    test_domain.init(traverse=False)
+    attempts.clear()
+
+    test_domain.process(RegisterMember(member_id="m1", email="a@example.com"))
+
+    assert attempts == [True, False]
+    assert len(_stored_events(test_domain, Member(id="m1", email="a@example.com"))) == 0
+    assert _emails(test_domain, Member, "a@example.com") == ["committed first"]
+
+
+def test_a_save_that_flushes_raises_for_an_earlier_lost_key(test_domain, members):
+    mine = Member(email="a@example.com", note="mine")
+    mine.register()
+
+    uow = UnitOfWork()
+    uow.start()
+    try:
+        test_domain.repository_for(Member)._dao.save_if_absent(mine)
+        _outside_dao(test_domain, Member).save(
+            Member(email="a@example.com", note="committed first")
+        )
+        # An ``Auto(increment=True)`` key makes the save flush the session.
+        with pytest.raises(ExpectedVersionError, match="Unique key already taken"):
+            test_domain.repository_for(AutoMember)._dao.save_if_absent(
+                AutoMember(email="b@example.com")
+            )
+    finally:
+        uow.rollback()
+
+    assert len(_stored_events(test_domain, mine)) == 0
