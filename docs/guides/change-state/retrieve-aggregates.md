@@ -437,7 +437,8 @@ SQLite, MySQL, MariaDB and SQL Server sort an empty field first by default.
 Protean adds a key to each sort on an optional field to place empty fields
 last. A plain index does not hold that key. So for each declared `Index` that
 covers an optional field, Protean builds a second index that holds the key.
-The second index takes the first index's name with an `_nl` suffix. The
+The second index takes the first index's name with an `_nl` suffix. Protean
+shortens a name that is too long for the database and ends it with a hash. The
 database can then serve a sort on the index's fields from the second index.
 Protean skips the second index when its extra key parts would pass the
 database's key limits. MySQL and MariaDB allow 16 key parts and 3072 bytes.
