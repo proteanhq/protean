@@ -56,10 +56,10 @@ def unwrap_type(python_type: type | None) -> type | None:
     origin = typing.get_origin(python_type)
 
     if origin is _types.UnionType or origin is typing.Union:
+        # Python folds ``None | None`` to ``NoneType``, so a union always has
+        # a member that is not None.
         args = [a for a in typing.get_args(python_type) if a is not type(None)]
-        if args:
-            return unwrap_type(args[0])
-        return None
+        return unwrap_type(args[0])
 
     if origin is typing.Literal:
         return literal_type(typing.get_args(python_type))

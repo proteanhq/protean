@@ -238,10 +238,9 @@ def _check_bounds(field: "ResolvedField", metadata: list[Any]) -> None:
         ir_mapping.unwrap_type(python_type), field.field_kind
     )
     for name, bound in bounds:
-        if bound is not None:
-            problem = ir_mapping.bound_problem(bound, ir_type)
-            if problem is not None:
-                raise ValidationError({name: [problem]})
+        problem = ir_mapping.bound_problem(bound, ir_type)
+        if problem is not None:
+            raise ValidationError({name: [problem]})
 
 
 def convert_pydantic_errors(exc: PydanticValidationError) -> dict[str, list[str]]:
