@@ -2,9 +2,11 @@
 
 !!! abstract "Applies to: DDD · CQRS · Event Sourcing"
 
-Every domain element in Protean is registered with a decorator on the
-`Domain` instance. The decorator configures the element, wires it into the
-domain registry, and accepts **options** that control its runtime behavior.
+A decorator on the `Domain` instance registers a domain element. The
+decorator configures the element, wires it into the domain registry, and
+accepts **options** that control its runtime behavior. A class statement on
+the element's base class does the same, as
+[Class statements](#class-statements) shows.
 
 Options are passed as keyword arguments:
 
