@@ -211,9 +211,9 @@ class MemorySession:
     #   live store must still hold for the commit to apply.
     # - ``created``: the ``(schema, identifier)`` of each record this session
     #   inserted.
-    # - ``if_absent``: ``(schema, identifier)`` -> a pair of checks: whether a
-    #   live record holds the row's unique key, and whether the row's aggregate
-    #   raised events. ``DictDAO``'s ``*_if_absent`` members write these rows.
+    # - ``if_absent``: ``(schema, identifier)`` -> a check of whether a live
+    #   record holds the row's unique key, and the row's entity class.
+    #   ``DictDAO``'s ``*_if_absent`` members write these rows.
     #   When another session committed a record with the row's key first,
     #   :meth:`flush` refuses the row if its aggregate raised events, and
     #   otherwise :meth:`flush` or the commit drops it.
@@ -304,7 +304,7 @@ class MemorySession:
         key_taken: typing.Callable[
             [dict[str, typing.Any], dict[typing.Any, typing.Any]], bool
         ],
-        raised_events: typing.Callable[[], bool] = lambda: False,
+        entity_cls: "type[BaseEntity]",
     ) -> None:
         """Make the flush or the commit drop the written record when ``key_taken`` returns true.
 
@@ -312,18 +312,19 @@ class MemorySession:
         session last wrote it. The second is the live records of ``schema``
         that this session neither wrote nor deleted. It returns whether a live record holds the record's unique key.
 
-        ``raised_events`` returns whether the record's aggregate holds events
-        that this commit appends. :meth:`flush` calls it, and refuses the
-        commit instead of dropping the record when it returns true.
+        :meth:`flush` refuses the commit instead of dropping the record when
+        the Unit of Work tracks an ``entity_cls`` aggregate with
+        ``identifier`` that holds events.
         """
-        self._db["if_absent"][(schema, identifier)] = (key_taken, raised_events)
+        self._db["if_absent"][(schema, identifier)] = (key_taken, entity_cls)
 
     @property
     def dropped_rows(self) -> frozenset[tuple[str, typing.Any]]:
         """The ``(schema, identifier)`` of each row the latest flush and commit dropped.
 
-        :meth:`flush` or :meth:`commit` drops a row when a live record holds its
-        unique key and the row's aggregate raised no events.
+        :meth:`flush` drops a row when a live record holds its unique key and
+        the row's aggregate raised no events. :meth:`commit` drops each row
+        whose unique key a live record holds.
         """
         return frozenset(self._db["dropped"])
 
@@ -364,12 +365,25 @@ class MemorySession:
             ExpectedVersionError: An aggregate of ``rows`` raised events.
         """
         for schema, identifier in rows:
-            _, raised_events = self._db["if_absent"][(schema, identifier)]
-            if raised_events():
+            _, entity_cls = self._db["if_absent"][(schema, identifier)]
+            if self._raised_events(entity_cls, identifier):
                 raise ExpectedVersionError(
                     f"Unique key already taken "
                     f"(Schema: {schema}, Identifier: {identifier})"
                 )
+
+    @staticmethod
+    def _raised_events(entity_cls: "type[BaseEntity]", identifier: typing.Any) -> bool:
+        """Whether the Unit of Work tracks an ``entity_cls`` aggregate with
+        ``identifier`` that holds events."""
+        # Read at flush time, so an event raised after the save counts, as it
+        # does for the Unit of Work's own event gathering.
+        if not current_uow or entity_cls.element_type != DomainObjects.AGGREGATE:
+            return False
+        aggregate = current_uow._tracked_instance(
+            typing.cast("type[BaseAggregate]", entity_cls), identifier
+        )
+        return bool(aggregate is not None and aggregate._events)
 
     def _drop_rows(self, rows: list[tuple[str, typing.Any]]) -> None:
         for schema, identifier in rows:
@@ -959,24 +973,12 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
         ) -> bool:
             return self._unique_index_collision(record, records, None) is not None
 
-        def raised_events() -> bool:
-            # Read at flush time, so an event raised after the save counts,
-            # as it does for the Unit of Work's own event gathering.
-            if not current_uow or self.entity_cls.element_type != (
-                DomainObjects.AGGREGATE
-            ):
-                return False
-            aggregate = current_uow._tracked_instance(
-                typing.cast("type[BaseAggregate]", self.entity_cls), identifier
-            )
-            return bool(aggregate is not None and aggregate._events)
-
         # Register under the identifier the write assigned, which an
         # ``Auto(increment=True)`` field only has after ``insert``. The flush
         # checks the record as last written, after any later write in this
         # session.
         session.write_if_absent(
-            self.schema_name, identifier, staged_key_taken, raised_events
+            self.schema_name, identifier, staged_key_taken, self.entity_cls
         )
 
     @override
