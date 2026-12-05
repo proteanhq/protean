@@ -6,16 +6,19 @@ import decimal
 import json
 import math
 import re
-from typing import Any
+from typing import Annotated, Any, Literal
 
 import jsonschema
 import pytest
+from pydantic import Field
 
 from protean import Domain
 from protean._deprecation import RemovedInProtean020Warning
-from protean.fields import Custom, Decimal, Float, Integer, List, String
+from protean.exceptions import ValidationError
+from protean.fields import Auto, Custom, Decimal, Float, Integer, List, String
 from protean.ir import SCHEMA_PATH
 from protean.ir.builder import IRBuilder
+from protean.ir.constants import canonical_ir
 from protean.ir.diff import _AVRO_CHANGE_SAFETY, classify_changes, diff_ir
 from protean.ir.generators.avro import generate_avro_schema
 from protean.ir.generators.protobuf import generate_proto_schema
@@ -180,8 +183,8 @@ class TestDecimalBounds:
     def test_non_integral_decimal_bound_for_an_integer_type_is_a_float(
         self, value, expected
     ):
-        # An Integer field rejects such a bound when it is declared, so the
-        # helper is exercised directly.
+        # An Integer field rejects an infinite or NaN bound when it is
+        # declared, so the helper is exercised directly.
         bound = IRBuilder._ir_bound(decimal.Decimal(value), "Integer")
 
         assert type(bound) is float
@@ -296,6 +299,103 @@ class TestDecimalBounds:
 
         with pytest.raises(jsonschema.ValidationError):
             jsonschema.validate(ir, json.loads(SCHEMA_PATH.read_text()))
+
+    @pytest.mark.parametrize(
+        ("spec", "expected"),
+        [
+            (Float(max_value=1.5), 1.5),
+            (Float(max_value=decimal.Decimal("1E+300")), 1e300),
+            (Integer(max_value=decimal.Decimal("1E+300")), 10**300),
+            (Decimal(max_value=decimal.Decimal("1E+10000")), "1E+10000"),
+        ],
+    )
+    def test_finite_bound_is_written_as_strict_json(self, spec, expected):
+        ir = _build(x=spec)
+
+        bound = _field(ir, "x")["max_value"]
+        assert bound == expected
+        assert type(bound) is type(expected)
+        json.dumps(canonical_ir(ir), allow_nan=False)
+        _validate(ir)
+
+
+_D = decimal.Decimal
+
+
+class TestCheckMatchesTheIR:
+    """A field accepts a bound only when the IR writes it as strict JSON."""
+
+    @pytest.mark.parametrize(
+        "fields",
+        [
+            pytest.param(
+                lambda: {"x": Auto(increment=True, max_value=_D("1E+400"))},
+                id="auto-increment",
+            ),
+            pytest.param(
+                lambda: {"x": Decimal(choices=(1, 2), max_value=_D("1E+5000"))},
+                id="integer-choices",
+            ),
+            pytest.param(
+                lambda: {"x": Decimal(choices=(0.5, 1.5), max_value=_D("1E+400"))},
+                id="float-choices",
+            ),
+            pytest.param(
+                lambda: {"x": Custom(Literal["a", 1], max_value=_D("1E+400"))},
+                id="string-literal",
+            ),
+            pytest.param(
+                lambda: {
+                    "__annotations__": {"x": Annotated[float, Field(le=math.inf)]}
+                },
+                id="pydantic-infinite",
+            ),
+            pytest.param(
+                lambda: {
+                    "__annotations__": {"x": Annotated[int, Field(le=_D("1E+10000"))]}
+                },
+                id="pydantic-too-long",
+            ),
+        ],
+    )
+    def test_a_bound_the_ir_cannot_write_raises(self, fields):
+        # The ``Field`` bounds raise when Protean builds the class, the others
+        # when the test declares the field.
+        with pytest.raises(ValidationError):
+            _build(**fields())
+
+    @pytest.mark.parametrize(
+        ("fields", "expected"),
+        [
+            (lambda: {"x": Float(choices=(1, 2), max_value=_D("1E+400"))}, 10**400),
+            (
+                lambda: {"x": Custom(Literal[1, 2], max_value=_D("1E+400"))},
+                10**400,
+            ),
+            (lambda: {"x": Custom(int | None, max_value=_D("1E+400"))}, 10**400),
+            (lambda: {"x": Integer(max_value="100")}, 100),
+            (
+                lambda: {
+                    "__annotations__": {"x": Annotated[float, Field(le=_D("1E+300"))]}
+                },
+                1e300,
+            ),
+        ],
+        ids=[
+            "integer-choices",
+            "integer-literal",
+            "optional-int",
+            "string",
+            "pydantic",
+        ],
+    )
+    def test_an_accepted_bound_is_written_as_strict_json(self, fields, expected):
+        ir = _build(**fields())
+
+        bound = _field(ir, "x")["max_value"]
+        assert bound == expected
+        assert type(bound) is type(expected)
+        json.dumps(canonical_ir(ir), allow_nan=False)
 
 
 class TestSchemaValidation:

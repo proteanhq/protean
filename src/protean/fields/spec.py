@@ -22,6 +22,7 @@ from typing_extensions import override
 
 from protean.exceptions import ConfigurationError
 from protean.exceptions import ValidationError as ProteanValidationError
+from protean.fields import ir_mapping
 from protean.fields.base import (
     EMPTY_VALUES,
     _FieldValidatorError,
@@ -114,6 +115,10 @@ class FieldSpec:
     Raises:
         ValidationError: ``auto_now`` or ``auto_now_add`` is set on a field that is
             not a date or datetime, both are set, or the field is also required.
+            ``min_value`` or ``max_value`` is NaN or infinite, a
+            ``decimal.Decimal`` or numeric string too large for a float where
+            the IR writes it as one, or an integer with more digits than Python
+            writes as text.
     """
 
     # The ``Auto`` factory sets these on the instance, and this class reads them
@@ -230,6 +235,8 @@ class FieldSpec:
                     }
                 )
 
+        _check_bounds(self)
+
     def resolve_type(self) -> Any:
         """Return the type annotation Pydantic validates the field against.
 
@@ -242,11 +249,7 @@ class FieldSpec:
         resolved: Any = self.python_type
 
         if self.choices is not None:
-            if isinstance(self.choices, type) and issubclass(self.choices, Enum):
-                choices_values = tuple(item.value for item in self.choices)
-            else:
-                choices_values = tuple(self.choices)
-            resolved = Literal[choices_values]
+            resolved = Literal[_choice_values(self.choices)]
 
         # Pydantic needs a custom type's validators and serializers to parse it.
         custom_metadata = getattr(self, "_custom_metadata", ())
@@ -341,6 +344,30 @@ class FieldSpec:
 
 # A subclass could override a private name on ``FieldSpec``. The helpers below are
 # module functions for that reason.
+def _check_bounds(spec: FieldSpec) -> None:
+    """Raise ``ValidationError`` keyed on a bound the IR cannot write as JSON."""
+    if spec.min_value is None and spec.max_value is None:
+        return
+    python_type: Any = spec.python_type
+    if spec.choices is not None:
+        python_type = Literal[_choice_values(spec.choices)]
+    ir_type = ir_mapping.resolve_type_name(
+        ir_mapping.unwrap_type(python_type), spec.field_kind
+    )
+    for name in ("min_value", "max_value"):
+        bound = getattr(spec, name)
+        if bound is not None:
+            problem = ir_mapping.bound_problem(bound, ir_type)
+            if problem is not None:
+                raise ProteanValidationError({name: [problem]})
+
+
+def _choice_values(choices: type[Enum] | Iterable[Any]) -> tuple[Any, ...]:
+    if isinstance(choices, type) and issubclass(choices, Enum):
+        return tuple(item.value for item in choices)
+    return tuple(choices)
+
+
 def _add_length_and_value_bounds(spec: FieldSpec, kwargs: dict[str, Any]) -> None:
     if isinstance(spec.python_type, type) and issubclass(spec.python_type, str):
         if spec.max_length is not None:

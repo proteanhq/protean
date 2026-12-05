@@ -24,7 +24,7 @@ HELPERS = {
     ],
     base: ["_load_empty_value", "_check_choices"],
     containers: ["_list_element_type"],
-    resolved: ["_schema_extra", "_read_constraint_metadata"],
+    resolved: ["_schema_extra", "_read_constraint_metadata", "_check_bounds"],
     spec: [
         "_add_length_and_value_bounds",
         "_add_decimal_precision",
@@ -37,6 +37,8 @@ HELPERS = {
         "_factory_name",
         "_repr_declared_parts",
         "_repr_factory_parts",
+        "_check_bounds",
+        "_choice_values",
     ],
 }
 

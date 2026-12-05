@@ -76,6 +76,13 @@ part, and rejects `True` and `False`, with a `ValidationError`.
 - **`max_value`**: The maximum numeric value of the field.
 - **`min_value`**: The minimum numeric value of the field.
 
+Each bound must be a finite number. The field raises `ValidationError` when you
+declare it with a NaN or infinite bound, a fractional bound too large for a
+float, or an integer bound with more digits than Python writes as text (4300 by
+default).
+With `choices`, the field checks each bound against the type of the choice
+values, as the IR does.
+
 ## Float
 
 A floating-point number represented in Python by a float instance. The field
@@ -90,6 +97,13 @@ and `False` with a `ValidationError`.
 
 - **`max_value`**: The maximum numeric value of the field.
 - **`min_value`**: The minimum numeric value of the field.
+
+Each bound must be a finite number. The field raises `ValidationError` when you
+declare it with a NaN or infinite bound, or an `int` bound with more digits than
+Python writes as text (4300 by default). A field without `choices` also raises
+it for a `decimal.Decimal` or numeric-string bound too large for a float. With
+`choices`, the field checks each bound against the type of the choice values,
+as the IR does.
 
 ## Decimal
 
@@ -114,6 +128,12 @@ binary float and never lose precision.
   scale and Pydantic `decimal_places`.
 - **`max_value`**: The maximum numeric value of the field.
 - **`min_value`**: The minimum numeric value of the field.
+
+Each bound must be a finite number. The field raises `ValidationError` when you
+declare it with a NaN or infinite bound, or an `int` bound with more digits
+than Python writes as text (4300 by default).
+With `choices`, the field checks each bound against the type of the choice
+values, as the IR does.
 
 ## Date
 

@@ -8,8 +8,8 @@ import pytest
 from protean.adapters.database.sqlalchemy import render_index_ddl
 from protean.core.entity import invariant
 from protean.domain import Domain
-from protean.exceptions import IncorrectUsageError
-from protean.fields import Identifier, Integer, String
+from protean.exceptions import IncorrectUsageError, ValidationError
+from protean.fields import Float, Identifier, Integer, String
 from protean.port.event_store import EventStorePort
 from protean.utils.eventing import DomainMeta, MessageHeaders, Metadata
 from protean.utils.outbox import _CLAIM_ORDER, OUTBOX_INDEXES, Outbox, OutboxStatus
@@ -283,3 +283,17 @@ class TestInvariantsRejected:
             line.removeprefix("# ") for line in comment.group(1).splitlines()
         )
         assert printed == f"IncorrectUsageError: {exc.value}"
+
+
+class TestNumericBoundsMustBeFinite:
+    def test_the_page_prints_the_message_the_field_raises(self):
+        with pytest.raises(ValidationError) as exc:
+            Float(max_value=float("inf"))
+
+        printed = re.search(
+            r'^price = Float\(max_value=float\("inf"\)\)\n# (ValidationError: .*)$',
+            PAGE.read_text(),
+            flags=re.MULTILINE,
+        )
+        assert printed is not None
+        assert printed.group(1) == f"ValidationError: {exc.value.messages}"
