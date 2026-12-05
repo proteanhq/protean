@@ -22,6 +22,7 @@ from protean.utils.reflection import attributes, declared_fields, id_field
 if TYPE_CHECKING:
     from protean.core.entity import BaseEntity
     from protean.core.projection import BaseProjection
+    from protean.domain import Domain
 
 
 class BaseDatabaseModel(Element, OptionsMixin):
@@ -44,6 +45,7 @@ class BaseDatabaseModel(Element, OptionsMixin):
 
     | Option | Type | Default | Description |
     |--------|------|---------|-------------|
+    | ``abstract`` | ``bool`` | ``False`` | When ``True``, the class is a base for other database models. A class statement does not register it in a domain. |
     | ``database_type`` | ``str`` | ``None`` | The database type this model serves, as the ``database_type`` of a registered database adapter, such as ``"sqlite"``. It is not a provider name. ``None``: the model serves every database type that has no model of its own. |
     | ``part_of`` | ``type`` or ``str`` | Required | The aggregate, entity or projection this model maps, as the class or its name. A name is resolved at ``domain.init()``. |
     | ``schema_name`` | ``str`` | ``None`` | The storage table or collection name. ``None`` uses the ``schema_name`` of the ``part_of`` element. |
@@ -52,6 +54,21 @@ class BaseDatabaseModel(Element, OptionsMixin):
 
     element_type = DomainObjects.DATABASE_MODEL
 
+    if TYPE_CHECKING:
+
+        @override
+        def __init_subclass__(
+            cls,
+            *,
+            domain: "Domain | None" = None,
+            abstract: bool = False,
+            database_type: str | None = None,
+            part_of: type | str | None = None,
+            schema_name: str | None = None,
+            suppress_checks: tuple[str, ...] = (),
+            deprecated: "str | dict[str, str] | None" = None,
+        ) -> None: ...
+
     @override
     def __new__(cls, *args: Any, **kwargs: Any) -> Self:
         if cls is BaseDatabaseModel:
@@ -59,6 +76,7 @@ class BaseDatabaseModel(Element, OptionsMixin):
         return super().__new__(cls)
 
     _default_options: ClassVar[list[tuple[str, Any]]] = [
+        ("abstract", False),
         ("database_type", None),
         ("part_of", None),
         ("schema_name", None),

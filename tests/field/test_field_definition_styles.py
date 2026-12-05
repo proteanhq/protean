@@ -865,10 +865,7 @@ class TestAnnotationIdentifier:
     def test_annot_identifier_with_auto_add_id_field_false(self):
         """auto_add_id_field=False combined with annotation-style identifier."""
 
-        class Agg(BaseAggregate):
-            class Meta:
-                auto_add_id_field = False
-
+        class Agg(BaseAggregate, auto_add_id_field=False):
             order_id: Identifier(identifier=True)
             total: Float(default=0.0)
 

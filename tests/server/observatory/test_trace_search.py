@@ -52,9 +52,6 @@ class User(BaseAggregate):
     user_id = Identifier(identifier=True)
     name = String(required=True)
 
-    class Meta:
-        event_sourced = True
-
 
 class OrderPlaced(BaseEvent):
     order_id = Identifier(required=True)
@@ -64,9 +61,6 @@ class OrderPlaced(BaseEvent):
 class Order(BaseAggregate):
     order_id = Identifier(identifier=True)
     total = String(required=True)
-
-    class Meta:
-        event_sourced = True
 
 
 # ---------------------------------------------------------------------------

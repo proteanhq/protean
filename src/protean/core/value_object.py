@@ -46,9 +46,13 @@ from protean.utils import (
     _derive_element_class,
     _ensure_template_dict,
 )
+from protean.utils.class_form import FRAMEWORK_BUILT, ElementModelMetaclass
 from protean.utils.container import Element, OptionsMixin
 from protean.utils.reflection import _FIELDS
 from protean.utils.reflection import fields as get_fields
+
+if TYPE_CHECKING:
+    from protean.domain import Domain
 
 logger = logging.getLogger(__name__)
 
@@ -223,7 +227,9 @@ def _vo_annotation(vo_cls: type | str, required: bool) -> Any:
     return Annotated[vo_type | None, build, pf]
 
 
-class BaseValueObject(Element, BaseModel, OptionsMixin):
+class BaseValueObject(
+    Element, BaseModel, OptionsMixin, metaclass=ElementModelMetaclass
+):
     """Base class for value objects, immutable domain elements without identity.
 
     A value object is defined by its attribute values. Two value objects with
@@ -252,6 +258,33 @@ class BaseValueObject(Element, BaseModel, OptionsMixin):
     """
 
     element_type: ClassVar[str] = DomainObjects.VALUE_OBJECT
+
+    if TYPE_CHECKING:
+
+        @override
+        def __init_subclass__(
+            cls,
+            *,
+            domain: "Domain | None" = None,
+            abstract: bool = False,
+            part_of: type | str | None = None,
+            suppress_checks: tuple[str, ...] = (),
+            deprecated: "str | dict[str, str] | None" = None,
+        ) -> None: ...
+    else:
+
+        @override
+        def __init_subclass__(cls, **kwargs: Any) -> None:
+            super().__init_subclass__(**kwargs)
+            cls._init_value_object_subclass()
+
+    @classmethod
+    def _init_value_object_subclass(cls) -> None:
+        cls._invariants = defaultdict(dict)
+        setattr(cls, _FIELDS, {})
+
+        # Pydantic reads the annotations after this hook returns.
+        cls._resolve_fieldspecs()
 
     if TYPE_CHECKING:
         # Declared for static checkers only. ``__init_subclass__`` assigns each
@@ -299,16 +332,6 @@ class BaseValueObject(Element, BaseModel, OptionsMixin):
         ("part_of", None),
         ("suppress_checks", ()),
     ]
-
-    @override
-    def __init_subclass__(cls, **kwargs: Any) -> None:
-        super().__init_subclass__(**kwargs)
-
-        cls._invariants = defaultdict(dict)
-        setattr(cls, _FIELDS, {})
-
-        # Pydantic reads the annotations after this hook returns.
-        cls._resolve_fieldspecs()
 
     @classmethod
     def _resolve_fieldspecs(cls) -> None:
@@ -780,7 +803,7 @@ def value_object_from_entity(
 
     _make_identity_fields_optional(entity_cls, annotations, namespace)
 
-    ns = {"__annotations__": annotations, **namespace}
+    ns = {"__annotations__": annotations, **namespace, FRAMEWORK_BUILT: True}
     value_object_cls = type(vo_name, (BaseValueObject,), ns)
 
     cf = getattr(value_object_cls, _FIELDS, {})

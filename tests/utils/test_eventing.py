@@ -16,9 +16,6 @@ class Account(BaseAggregate):
 class AccountOpened(BaseEvent):
     name: String(required=True)
 
-    class Meta:
-        part_of = Account
-
 
 # ---------------------------------------------------------------------------
 # Tests: Message equality, hash, repr, str

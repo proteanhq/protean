@@ -3,13 +3,16 @@
 import logging
 from abc import abstractmethod
 from collections.abc import Mapping
-from typing import Any, ClassVar, Self, TypeVar
+from typing import TYPE_CHECKING, Any, ClassVar, Self, TypeVar
 
 from typing_extensions import override
 
 from protean.exceptions import IncorrectUsageError, NotSupportedError
 from protean.utils import DomainObjects, _derive_element_class
 from protean.utils.container import Element, OptionsMixin
+
+if TYPE_CHECKING:
+    from protean.domain import Domain
 
 logger = logging.getLogger(__name__)
 
@@ -26,6 +29,7 @@ class BaseSubscriber(Element, OptionsMixin):
 
     | Option | Type | Default | Description |
     |--------|------|---------|-------------|
+    | ``abstract`` | ``bool`` | ``False`` | When ``True``, the class is a base for other subscribers. A class statement does not register it in a domain. |
     | ``broker`` | ``str`` | ``"default"`` | The broker to consume from, by its name in the broker config. |
     | ``stream`` | ``str`` | Required | The external stream or topic to subscribe to. |
     | ``suppress_checks`` | ``tuple`` of ``str`` | ``()`` | Diagnostic codes that ``protean check`` does not report for this subscriber. |
@@ -35,6 +39,22 @@ class BaseSubscriber(Element, OptionsMixin):
 
     element_type = DomainObjects.SUBSCRIBER
 
+    if TYPE_CHECKING:
+
+        @override
+        def __init_subclass__(
+            cls,
+            *,
+            domain: "Domain | None" = None,
+            abstract: bool = False,
+            broker: str = "default",
+            stream: str | None = None,
+            suppress_checks: tuple[str, ...] = (),
+            idempotent: bool = False,
+            database: str = "default",
+            deprecated: "str | dict[str, str] | None" = None,
+        ) -> None: ...
+
     @override
     def __new__(cls, *args: Any, **kwargs: Any) -> Self:
         if cls is BaseSubscriber:
@@ -42,6 +62,7 @@ class BaseSubscriber(Element, OptionsMixin):
         return super().__new__(cls)
 
     _default_options: ClassVar[list[tuple[str, Any]]] = [
+        ("abstract", False),
         ("broker", "default"),
         ("stream", None),
         ("suppress_checks", ()),

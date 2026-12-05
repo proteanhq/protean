@@ -1713,9 +1713,6 @@ class {projection.name}:
     """A read-optimized view of {name} aggregates."""
 
 {field_lines}
-
-    class Meta:
-        stream_name = "{slug}"
 '''
 
 

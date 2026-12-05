@@ -51,6 +51,7 @@ class BaseRepository(Element, OptionsMixin):
 
     | Option | Type | Default | Description |
     |--------|------|---------|-------------|
+    | ``abstract`` | ``bool`` | ``False`` | When ``True``, the class is a base for other repositories. A class statement does not register it in a domain. |
     | ``database_type`` | ``str`` | ``"ALL"`` | The database type this repository serves, as ``"ALL"`` or the ``database_type`` of a registered database adapter, such as ``"postgresql"``. It is not a provider name. ``"ALL"`` serves every database type that has no repository of its own. |
     | ``part_of`` | ``type`` or ``str`` | Required | The aggregate this repository persists, as the class or its name. It must be an aggregate that is not event sourced. |
     | ``suppress_checks`` | ``tuple`` of ``str`` | ``()`` | Diagnostic codes that ``protean check`` does not report for this repository. |
@@ -62,7 +63,22 @@ class BaseRepository(Element, OptionsMixin):
 
     element_type = DomainObjects.REPOSITORY
 
+    if TYPE_CHECKING:
+
+        @override
+        def __init_subclass__(
+            cls,
+            *,
+            domain: "Domain | None" = None,
+            abstract: bool = False,
+            deprecated: str | dict[str, str] | None = None,
+            database_type: str = "ALL",
+            part_of: type | str | None = None,
+            suppress_checks: tuple[str, ...] = (),
+        ) -> None: ...
+
     _default_options: ClassVar[list[tuple[str, Any]]] = [
+        ("abstract", False),
         ("database_type", "ALL"),
         ("part_of", None),
         ("suppress_checks", ()),

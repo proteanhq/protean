@@ -115,6 +115,7 @@ from protean.utils import (
 from protean.utils import (
     Processing as Processing,
 )
+from protean.utils.class_form import CLASS_DOMAIN, CLASS_KEYWORDS, FRAMEWORK_BUILT
 from protean.utils.container import Element
 from protean.utils.idempotency import IdempotencyStore
 from protean.utils.logging import (
@@ -974,12 +975,15 @@ class Domain:
         ``meta_.part_of`` must already be a class.
 
         Raises:
-            IncorrectUsageError: When a model for the same target and
+            IncorrectUsageError: When another model for the same target and
                 database type is already recorded.
         """
         entity_key = fqn(model_cls.meta_.part_of)
         db_key = model_cls.meta_.database_type  # e.g., "postgresql", "sqlite", or None
-        if db_key in self._database_models[entity_key]:
+        # A decorator on a class whose class statement already registered it
+        # files the same class again.
+        recorded = self._database_models[entity_key].get(db_key)
+        if recorded is not None and recorded is not model_cls:
             raise IncorrectUsageError(
                 f"A database model for `{model_cls.meta_.part_of.__name__}` "
                 f"targeting database `{db_key}` is already registered",
@@ -996,7 +1000,38 @@ class Domain:
         auto_generated: bool = False,
         **opts: Any,
     ) -> type[_T]:
-        """Build an element class from ``element_cls`` and register it."""
+        """Build an element class from ``element_cls`` and register it.
+
+        The class keywords of a class statement join ``opts``.
+
+        Raises:
+            IncorrectUsageError: When the class statement gave ``element_cls``
+                another domain.
+            ConfigurationError: When an option in ``opts`` gives a class
+                keyword another value.
+        """
+        class_domain = element_cls.__dict__.get(CLASS_DOMAIN)
+        if class_domain is not None and class_domain is not self:
+            raise IncorrectUsageError(
+                f"`{element_cls.__name__}` belongs to domain `{class_domain.name}` "
+                f"through its class statement, so domain `{self.name}` cannot "
+                f"register it.",
+                location="Domain.register",
+            )
+        class_keywords = element_cls.__dict__.get(CLASS_KEYWORDS, {})
+        conflicts = sorted(
+            name
+            for name in set(opts) & set(class_keywords)
+            if opts[name] != class_keywords[name]
+        )
+        if conflicts:
+            names = ", ".join(f"`{name}`" for name in conflicts)
+            raise ConfigurationError(
+                f"`{element_cls.__name__}` sets {names} as a class keyword and "
+                f"gets another value as an option. Set each option in one place."
+            )
+        opts = {**class_keywords, **opts}
+
         factory = self.factory_for(element_type)
         # ``type[_T]`` does not show the attributes the factory adds, such as
         # ``meta_`` and ``element_type``. ``new_cls`` is ``Any`` until the
@@ -1073,6 +1108,13 @@ class Domain:
         """Register an element with the domain.
 
         Returns the element class built from ``element_cls`` for its element type.
+        With no options, a class from a class statement registers with the
+        class keywords it was declared with.
+
+        Raises:
+            NotSupportedError: When ``element_cls`` is no element class.
+            IncorrectUsageError: When, with no options, ``element_cls`` is
+                abstract or its class statement already gave it a domain.
         """
         if getattr(element_cls, "element_type", None) not in list(DomainObjects):
             raise NotSupportedError(
@@ -1080,6 +1122,21 @@ class Domain:
                 code=DiagnosticCode.UNSUPPORTED_ELEMENT_CLASS,
                 location="Domain.register",
             )
+
+        if not kwargs and not internal and not auto_generated:
+            if getattr(element_cls.__dict__.get("meta_"), "abstract", False):
+                raise IncorrectUsageError(
+                    f"`{element_cls.__name__}` is abstract. Register a concrete "
+                    f"subclass of it.",
+                    location="Domain.register",
+                )
+            class_domain = element_cls.__dict__.get(CLASS_DOMAIN)
+            if class_domain is not None:
+                raise IncorrectUsageError(
+                    f"`{element_cls.__name__}` already belongs to domain "
+                    f"`{class_domain.name}` through its class statement.",
+                    location="Domain.register",
+                )
 
         return self._register_element(
             element_cls.element_type, element_cls, internal, auto_generated, **kwargs
@@ -2228,7 +2285,9 @@ class Domain:
             return cast(BaseEventSourcedRepository, registered[-1](self))
 
         repository_cls: type[BaseEventSourcedRepository] = type(
-            aggregate_cls.__name__ + "Repository", (BaseEventSourcedRepository,), {}
+            aggregate_cls.__name__ + "Repository",
+            (BaseEventSourcedRepository,),
+            {FRAMEWORK_BUILT: True},
         )
         repository_cls = event_sourced_repository_factory(
             repository_cls, self, part_of=aggregate_cls

@@ -42,9 +42,6 @@ class Customer(BaseAggregate):
 class CustomerEvent(BaseEvent):
     name: String(required=True)
 
-    class Meta:
-        part_of = Customer
-
 
 # ---------------------------------------------------------------------------
 # Test: Template dict with descriptor and shadow kwargs

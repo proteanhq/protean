@@ -11,12 +11,36 @@ from protean.exceptions import ConfigurationError, IncorrectUsageError
 from protean.fields import HasMany, HasOne
 from protean.ir.diagnostics import DiagnosticCode
 from protean.utils import DomainObjects, fqn
-from protean.utils.reflection import declared_fields
+from protean.utils.reflection import declared_fields, has_fields
 
 if TYPE_CHECKING:
     from protean.domain import Domain
 
 logger = logging.getLogger(__name__)
+
+
+def _inherited_association_hint(owner_cls: type, field_name: str) -> str:
+    """Explain an association a class inherits from a concrete aggregate or entity.
+
+    The child entity names the parent in ``part_of``, so the subclass's copy of
+    the field never resolves.
+    """
+    for base in owner_cls.__mro__[1:]:
+        meta = base.__dict__.get("meta_")
+        if (
+            meta is not None
+            and not meta.abstract
+            and has_fields(base)
+            and field_name in declared_fields(base)
+            and getattr(base, "element_type", None)
+            in (DomainObjects.AGGREGATE, DomainObjects.ENTITY)
+        ):
+            return (
+                f" (`{owner_cls.__name__}` inherits it from the concrete "
+                f"`{base.__name__}`. To share fields, declare an abstract base "
+                f"with `abstract=True` and subclass it)"
+            )
+    return ""
 
 
 class DomainValidator:
@@ -70,6 +94,9 @@ class DomainValidator:
                             f"`{owner_cls.__name__}.{field_obj.field_name}` "
                             f"references `{target_name}` via "
                             f"{type(field_obj).__name__}"
+                            + _inherited_association_hint(
+                                owner_cls, field_obj.field_name
+                            )
                         )
                     case "ValueObject":
                         field_obj, owner_cls = params
@@ -305,6 +332,9 @@ class DomainValidator:
     def _validate_entity_providers(self) -> None:
         registry = self._domain.registry
         for entity in registry._elements[DomainObjects.ENTITY.value].values():
+            # An abstract entity names no aggregate, so it has no cluster.
+            if entity.cls.meta_.abstract:
+                continue
             if (
                 entity.cls.meta_.aggregate_cluster.meta_.database
                 != entity.cls.meta_.database

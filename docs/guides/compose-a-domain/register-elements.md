@@ -16,8 +16,9 @@ lists every domain decorator, with examples.
 
 ## Passing additional options
 
-There might be additional options you will pass in a `Meta` inner class,
-depending upon the element being registered.
+Each element takes options as decorator arguments. The options depend on
+the element kind. A [class statement](../../reference/domain-elements/element-decorators.md#class-statements)
+takes the same options as class keywords.
 
 ```python hl_lines="7"
 --8<-- "guides/compose-a-domain/015.py:full"

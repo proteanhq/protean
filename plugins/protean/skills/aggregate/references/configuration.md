@@ -13,7 +13,7 @@ class Order:
     ...
 ```
 
-An inner `class Meta:` on the aggregate is ignored. Protean does not read it, so options set there have no effect. Use the decorator options.
+An inner `class Meta:` on the aggregate raises `ConfigurationError`. Use the decorator options.
 
 ## Configuration Options
 

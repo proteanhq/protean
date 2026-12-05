@@ -1,7 +1,7 @@
 """The event base class and the factory that registers an event."""
 
 import logging
-from typing import Any, ClassVar, Self, TypeVar, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Self, TypeVar, cast
 
 from pydantic import ValidationError as PydanticValidationError
 from typing_extensions import override
@@ -29,6 +29,9 @@ from protean.utils.eventing import (
 )
 from protean.utils.globals import _domain_now, g
 from protean.utils.telemetry import inject_traceparent_from_context
+
+if TYPE_CHECKING:
+    from protean.domain import Domain
 
 logger = logging.getLogger(__name__)
 
@@ -76,6 +79,23 @@ class BaseEvent(BaseMessageType):
     """
 
     element_type: ClassVar[str] = DomainObjects.EVENT
+
+    if TYPE_CHECKING:
+
+        @override
+        def __init_subclass__(
+            cls,
+            *,
+            domain: "Domain | None" = None,
+            abstract: bool = False,
+            part_of: type | str | None = None,
+            published: bool = False,
+            suppress_checks: tuple[str, ...] = (),
+            version: int | None = None,
+            superseded_by: type | str | None = None,
+            lenient: bool | None = None,
+            deprecated: "str | dict[str, str] | None" = None,
+        ) -> None: ...
 
     @override
     def __new__(cls, *args: Any, **kwargs: Any) -> Self:

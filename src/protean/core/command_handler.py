@@ -1,6 +1,6 @@
 """The command handler base class and the factory that registers a command handler."""
 
-from typing import Any, ClassVar, Self, TypeVar
+from typing import TYPE_CHECKING, Any, ClassVar, Self, TypeVar
 
 from typing_extensions import override
 
@@ -8,6 +8,16 @@ from protean.exceptions import IncorrectUsageError, NotSupportedError
 from protean.utils import DomainObjects, _check_part_of_kind, _derive_element_class
 from protean.utils.container import Element, OptionsMixin
 from protean.utils.mixins import HandlerMixin
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+    from datetime import timedelta
+
+    from protean.domain import Domain
+    from protean.server.subscription.profiles import (
+        SubscriptionProfile,
+        SubscriptionType,
+    )
 
 
 class BaseCommandHandler(Element, HandlerMixin, OptionsMixin):
@@ -21,6 +31,7 @@ class BaseCommandHandler(Element, HandlerMixin, OptionsMixin):
 
     | Option | Type | Default | Description |
     |--------|------|---------|-------------|
+    | ``abstract`` | ``bool`` | ``False`` | When ``True``, the class is a base for other command handlers. A class statement does not register it in a domain. |
     | ``part_of`` | ``type`` or ``str`` | Required | The aggregate whose commands this handler processes, as the class or its name. |
     | ``stream_category`` | ``str`` | ``None`` | Read-only. Derived from the associated aggregate's stream category. |
     | ``timeout`` | seconds or ``timedelta`` | ``None`` | Default validity window for commands routed to this handler. Overrides the domain-level ``command_default_timeout``. A deadline or timeout passed to ``domain.process()`` overrides it. ``None`` uses ``command_default_timeout``, and when that is unset too, commands get no window. |
@@ -58,7 +69,29 @@ class BaseCommandHandler(Element, HandlerMixin, OptionsMixin):
 
     element_type = DomainObjects.COMMAND_HANDLER
 
+    if TYPE_CHECKING:
+
+        @override
+        def __init_subclass__(
+            cls,
+            *,
+            domain: "Domain | None" = None,
+            abstract: bool = False,
+            part_of: type | str | None = None,
+            timeout: "float | timedelta | None" = None,
+            retries: int | None = None,
+            backoff: str | None = None,
+            retry_exceptions: "type | str | Iterable[type | str] | None" = None,
+            sequential_by: str | None = None,
+            subscription_type: "SubscriptionType | str | None" = None,
+            subscription_profile: "SubscriptionProfile | str | None" = None,
+            subscription_config: dict[str, Any] | None = None,
+            suppress_checks: tuple[str, ...] = (),
+            deprecated: "str | dict[str, str] | None" = None,
+        ) -> None: ...
+
     _default_options: ClassVar[list[tuple[str, Any]]] = [
+        ("abstract", False),
         ("part_of", None),
         ("stream_category", None),
         ("timeout", None),

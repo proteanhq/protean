@@ -1,7 +1,7 @@
 """The event handler base class and the factory that registers an event handler."""
 
 import logging
-from typing import Any, ClassVar, Self, TypeVar
+from typing import TYPE_CHECKING, Any, ClassVar, Self, TypeVar
 
 from typing_extensions import override
 
@@ -9,6 +9,15 @@ from protean.exceptions import IncorrectUsageError, NotSupportedError
 from protean.utils import DomainObjects, _check_part_of_kind, _derive_element_class
 from protean.utils.container import DerivedDefault, Element, OptionsMixin
 from protean.utils.mixins import HandlerMixin
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+
+    from protean.domain import Domain
+    from protean.server.subscription.profiles import (
+        SubscriptionProfile,
+        SubscriptionType,
+    )
 
 logger = logging.getLogger(__name__)
 
@@ -24,6 +33,7 @@ class BaseEventHandler(Element, HandlerMixin, OptionsMixin):
 
     | Option | Type | Default | Description |
     |--------|------|---------|-------------|
+    | ``abstract`` | ``bool`` | ``False`` | When ``True``, the class is a base for other event handlers. A class statement does not register it in a domain. |
     | ``part_of`` | ``type`` or ``str`` | ``None`` | The aggregate whose events this handler processes, as the class or its name. Registration fails unless ``part_of`` or ``stream_category`` is set. |
     | ``source_stream`` | ``str`` | ``None`` | Only events whose origin stream is in this category reach the handler. A value without ``::`` gets the domain prefix. Only an event store subscription applies this filter. |
     | ``stream_category`` | ``str`` | From ``part_of`` | The stream category to subscribe to. A value without ``::`` gets the domain prefix (``all_orders`` becomes ``<domain>::all_orders``). ``$all`` stays as written. |
@@ -67,6 +77,28 @@ class BaseEventHandler(Element, HandlerMixin, OptionsMixin):
 
     element_type = DomainObjects.EVENT_HANDLER
 
+    if TYPE_CHECKING:
+
+        @override
+        def __init_subclass__(
+            cls,
+            *,
+            domain: "Domain | None" = None,
+            abstract: bool = False,
+            part_of: type | str | None = None,
+            source_stream: str | None = None,
+            stream_category: str | None = None,
+            retries: int | None = None,
+            backoff: str | None = None,
+            retry_exceptions: "type | str | Iterable[type | str] | None" = None,
+            sequential_by: str | None = None,
+            subscription_type: "SubscriptionType | str | None" = None,
+            subscription_profile: "SubscriptionProfile | str | None" = None,
+            subscription_config: dict[str, Any] | None = None,
+            suppress_checks: tuple[str, ...] = (),
+            deprecated: "str | dict[str, str] | None" = None,
+        ) -> None: ...
+
     @override
     def __new__(cls, *args: Any, **kwargs: Any) -> Self:
         if cls is BaseEventHandler:
@@ -74,6 +106,7 @@ class BaseEventHandler(Element, HandlerMixin, OptionsMixin):
         return super().__new__(cls)
 
     _default_options: ClassVar[list[tuple[str, Any]]] = [
+        ("abstract", False),
         ("part_of", None),
         ("source_stream", None),
         # A string ``part_of`` is not resolved at class creation.

@@ -15,6 +15,7 @@ from protean.exceptions import ConfigurationError
 from protean.infra.registry import databases as database_registry
 from protean.port.database import BaseDatabase
 from protean.utils import DomainObjects, _fully_qualified_name
+from protean.utils.class_form import FRAMEWORK_BUILT
 
 if TYPE_CHECKING:
     from protean.domain import Domain
@@ -141,7 +142,9 @@ class Databases(collections.abc.MutableMapping[str, BaseDatabase]):
     def _construct_repository(
         self, part_of: type["OptionsMixin"]
     ) -> type[BaseRepository]:
-        repository_cls = type(part_of.__name__ + "Repository", (BaseRepository,), {})
+        repository_cls = type(
+            part_of.__name__ + "Repository", (BaseRepository,), {FRAMEWORK_BUILT: True}
+        )
         repository_cls = repository_factory(
             repository_cls, self.domain, part_of=part_of, _auto_constructed=True
         )

@@ -135,12 +135,11 @@ disappears.
 These are settled decisions about the shape of the surface, recorded here so
 they are not mistaken for oversights.
 
-**Element base classes are deliberately not re-exported at the top level.**
-`protean` exports `Domain` but not `BaseAggregate`; you reach elements through
-decorators (`@domain.aggregate`), not by subclassing an imported base. The
-asymmetry is intentional. Fields and exceptions *are* imported directly,
-because you name them in your own code. Element base classes are not, because
-the decorator is the supported way to declare an element.
+**Element base classes are exported under their kind names.** `protean`
+exports `Aggregate`, `Entity`, `Command` and the other element bases, so a
+class statement such as `class Order(Aggregate, domain=domain)` declares an
+element. A decorator such as `@domain.aggregate` declares the same element. The
+`Base*` names, such as `BaseAggregate`, stay in their `protean.core` modules.
 
 **Boolean element options are bare predicates.** An option that answers yes or
 no is named as the predicate itself (`abstract`, `auto_add_id_field`), not
@@ -176,17 +175,36 @@ or `protean.integrations.*`; see their own reference pages for those.
 
 | Export | Module | Tier |
 |--------|--------|------|
+| `Aggregate` | `protean` | Stable |
+| `ApplicationService` | `protean` | Stable |
+| `Command` | `protean` | Stable |
+| `CommandHandler` | `protean` | Stable |
+| `DatabaseModel` | `protean` | Stable |
 | `Domain` | `protean` | Stable |
+| `DomainService` | `protean` | Stable |
 | `Engine` | `protean` | Stable |
+| `Entity` | `protean` | Stable |
+| `Event` | `protean` | Stable |
+| `EventHandler` | `protean` | Stable |
+| `EventSourcedRepository` | `protean` | Stable |
 | `F` | `protean` | Stable |
 | `Index` | `protean` | Stable |
 | `Priority` | `protean` | Stable |
+| `ProcessManager` | `protean` | Stable |
+| `Projection` | `protean` | Stable |
+| `Projector` | `protean` | Stable |
 | `Q` | `protean` | Stable |
+| `Query` | `protean` | Stable |
+| `QueryHandler` | `protean` | Stable |
 | `QuerySet` | `protean` | Stable |
 | `ReadOnlyQuerySet` | `protean` | Stable |
 | `ReadView` | `protean` | Stable |
 | `Record` | `protean` | Stable |
+| `Repository` | `protean` | Stable |
+| `Subscriber` | `protean` | Stable |
 | `UnitOfWork` | `protean` | Stable |
+| `Upcaster` | `protean` | Stable |
+| `ValueObject` | `protean` | Stable |
 | `apply` | `protean` | Stable |
 | `atomic_change` | `protean` | Stable |
 | `current_domain` | `protean` | Stable |
@@ -197,6 +215,7 @@ or `protean.integrations.*`; see their own reference pages for those.
 | `handle` | `protean` | Stable |
 | `has_domain_context` | `protean` | Stable |
 | `invariant` | `protean` | Stable |
+| `on` | `protean` | Stable |
 | `processing_priority` | `protean` | Stable |
 | `read` | `protean` | Stable |
 | `use_case` | `protean` | Stable |

@@ -52,7 +52,21 @@ class BaseEventSourcedRepository(Element, OptionsMixin):
 
     element_type = DomainObjects.EVENT_SOURCED_REPOSITORY
 
+    if TYPE_CHECKING:
+
+        @override
+        def __init_subclass__(
+            cls,
+            *,
+            domain: "Domain | None" = None,
+            abstract: bool = False,
+            part_of: type | str | None = None,
+            suppress_checks: tuple[str, ...] = (),
+            deprecated: "str | dict[str, str] | None" = None,
+        ) -> None: ...
+
     _default_options: ClassVar[list[tuple[str, Any]]] = [
+        ("abstract", False),
         ("part_of", None),
         ("suppress_checks", ()),
     ]

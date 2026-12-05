@@ -5,7 +5,7 @@ from __future__ import annotations
 import functools
 import logging
 from collections.abc import Callable
-from typing import Any, ClassVar, Self, TypeVar
+from typing import TYPE_CHECKING, Any, ClassVar, Self, TypeVar
 
 from typing_extensions import override
 
@@ -17,6 +17,9 @@ from protean.exceptions import (
 )
 from protean.utils import DomainObjects, _check_part_of_kind, _derive_element_class
 from protean.utils.container import Element, OptionsMixin
+
+if TYPE_CHECKING:
+    from protean.domain import Domain
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +37,7 @@ class BaseApplicationService(Element, OptionsMixin):
 
     | Option | Type | Default | Description |
     |--------|------|---------|-------------|
+    | ``abstract`` | ``bool`` | ``False`` | When ``True``, the class is a base for other application services. A class statement does not register it in a domain. |
     | ``part_of`` | ``type`` or ``str`` | Required | The aggregate whose use cases this service runs, as the class or its name. |
     | ``suppress_checks`` | ``tuple`` of ``str`` | ``()`` | Diagnostic codes that ``protean check`` does not report for this service. |
 
@@ -52,6 +56,19 @@ class BaseApplicationService(Element, OptionsMixin):
 
     element_type = DomainObjects.APPLICATION_SERVICE
 
+    if TYPE_CHECKING:
+
+        @override
+        def __init_subclass__(
+            cls,
+            *,
+            domain: Domain | None = None,
+            abstract: bool = False,
+            part_of: type | str | None = None,
+            suppress_checks: tuple[str, ...] = (),
+            deprecated: str | dict[str, str] | None = None,
+        ) -> None: ...
+
     @override
     def __new__(cls, *args: Any, **kwargs: Any) -> Self:
         if cls is BaseApplicationService:
@@ -63,6 +80,7 @@ class BaseApplicationService(Element, OptionsMixin):
         return object.__new__(cls)
 
     _default_options: ClassVar[list[tuple[str, Any]]] = [
+        ("abstract", False),
         ("part_of", None),
         ("suppress_checks", ()),
     ]

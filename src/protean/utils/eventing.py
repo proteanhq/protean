@@ -39,6 +39,7 @@ from protean.fields.embedded import _ValueObjectFromDict
 from protean.fields.resolved import ResolvedField
 from protean.fields.spec import FieldSpec, resolve_fieldspecs
 from protean.utils import OptionalStdlibDatetime, _reject_invariants
+from protean.utils.class_form import ElementModelMetaclass
 from protean.utils.container import Element, OptionsMixin
 from protean.utils.globals import _domain_now, current_domain
 from protean.utils.reflection import _FIELDS, _ID_FIELD_NAME, fields
@@ -364,7 +365,9 @@ def _annotate_value_object_fields(
     return defaults_to_set
 
 
-class BaseMessageType(Element, BaseModel, OptionsMixin):
+class BaseMessageType(
+    Element, BaseModel, OptionsMixin, metaclass=ElementModelMetaclass
+):
     """Base class of commands and events.
 
     A subclass declares its fields with Python type annotations and optional
