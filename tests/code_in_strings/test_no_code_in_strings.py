@@ -430,7 +430,8 @@ def _check_file_exemptions(
 ) -> None:
     stale = _stale_file_exemptions(found, exempt_files)
     assert not stale, (
-        f"Remove these file exemptions, whose file holds no code string: {stale}"
+        "Remove these file exemptions, whose file has no code string that a "
+        f"test writes or runs: {stale}"
     )
 
 
@@ -650,7 +651,7 @@ def test_a_file_exemption_with_no_code_string_is_stale() -> None:
 
 def test_a_stale_file_exemption_fails_the_guard_and_names_the_file() -> None:
     found = _scan({"t.py": PARSED_ONLY})
-    with pytest.raises(AssertionError, match=r"no code string: \['t\.py'\]"):
+    with pytest.raises(AssertionError, match=r"writes or runs: \['t\.py'\]"):
         _check_file_exemptions(found, {"t.py": "reason"})
 
 
