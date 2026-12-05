@@ -941,8 +941,9 @@ class atomic_change:
     """Context manager that turns off invariant checks on an aggregate inside the block.
 
     On exit, the block checks each status field of the aggregate and of its
-    child entities, from its value at entry to its value at exit. Batched changes, and the ``@apply``
-    handlers of an event-sourced aggregate, then count as one transition.
+    child entities, from the field's value at entry to its value at exit.
+    Batched changes, and the ``@apply`` handlers of an event-sourced
+    aggregate, then count as one transition.
 
     When the checks on exit fail, the aggregate, its child entities, and the
     children linked inside the block go back to their state from block entry.
@@ -1031,7 +1032,7 @@ class atomic_change:
 def _check_status_transition(
     fname: str, start_value: Any, end_value: Any, transitions: dict[str, list[str]]
 ) -> None:
-    """Raise ``ValidationError`` when ``transitions`` does not allow the move from start to end.
+    """Raise ``ValidationError`` when ``transitions`` forbids the move from start to end.
 
     An unchanged value, or a start of ``None``, passes.
     """

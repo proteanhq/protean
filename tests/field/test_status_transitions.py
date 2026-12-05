@@ -580,15 +580,24 @@ class TestStatusOnEntityInAtomicChange:
             item_status = Status(
                 ItemStatus, default="PENDING", transitions=ITEM_TRANSITIONS
             )
+            review_status = Status(ItemStatus, transitions=ITEM_TRANSITIONS)
             updated_at = DateTime(auto_now=True)
+
+        @test_domain.event(part_of="Order")
+        class OrderRenamed:
+            name = String()
 
         @test_domain.aggregate
         class Order:
             name = String(default="order")
+            order_status = Status(
+                ItemStatus, default="PENDING", transitions=ITEM_TRANSITIONS
+            )
             items = HasMany(LineItem)
 
         self.Order = Order
         self.LineItem = LineItem
+        self.OrderRenamed = OrderRenamed
         test_domain.init(traverse=False)
 
     def _order_with_item(self, item_status: str):
@@ -649,6 +658,91 @@ class TestStatusOnEntityInAtomicChange:
             item.item_status = "PENDING"
 
         assert item.item_status == "PENDING"
+
+    def test_child_field_with_no_start_value_passes(self):
+        order = self._order_with_item("PENDING")
+        item = order.items[0]
+        assert item.review_status is None
+
+        with atomic_change(order):
+            item.review_status = "ON_HOLD"
+
+        assert item.review_status == "ON_HOLD"
+
+    def test_every_child_loaded_at_entry_is_checked(self):
+        order = self.Order(items=[self.LineItem(), self.LineItem()])
+        first, second = order.items
+        first.item_status = "APPROVED"
+
+        with pytest.raises(ValidationError) as exc, atomic_change(order):
+            first.item_status = "PENDING"
+            second.item_status = "APPROVED"
+
+        assert exc.value.messages == {
+            "item_status": [
+                (
+                    "Invalid status transition from 'APPROVED'. "
+                    "'APPROVED' is a terminal state with no allowed transitions"
+                )
+            ]
+        }
+        assert first.item_status == "APPROVED"
+        assert second.item_status == "PENDING"
+
+    def test_every_child_linked_inside_block_is_checked(self):
+        order = self.Order()
+        first = self.LineItem(item_status="APPROVED")
+        second = self.LineItem()
+
+        with pytest.raises(ValidationError) as exc, atomic_change(order):
+            order.add_items([first, second])
+            first.item_status = "PENDING"
+            second.item_status = "APPROVED"
+
+        assert "item_status" in exc.value.messages
+        assert first.item_status == "APPROVED"
+        assert second.item_status == "PENDING"
+        assert order.items == []
+
+    def test_aggregate_is_checked_before_its_children(self):
+        order = self._order_with_item("APPROVED")
+        order.order_status = "APPROVED"
+
+        with pytest.raises(ValidationError) as exc, atomic_change(order):
+            order.order_status = "PENDING"
+            order.items[0].item_status = "PENDING"
+
+        assert list(exc.value.messages) == ["order_status"]
+
+    def test_events_raised_in_block_are_discarded_on_child_failure(self):
+        order = self._order_with_item("APPROVED")
+        events_before = list(order._events)
+
+        with pytest.raises(ValidationError), atomic_change(order):
+            order.raise_(self.OrderRenamed(name="renamed"))
+            order.items[0].item_status = "PENDING"
+
+        assert order._events == events_before
+
+    def test_aggregate_enricher_moving_child_illegally_raises_on_save(
+        self, test_domain
+    ):
+        def reopen_items(aggregate):
+            for item in aggregate.items:
+                item.item_status = "PENDING"
+
+        repo = test_domain.repository_for(self.Order)
+        order = self._order_with_item("APPROVED")
+        test_domain.register_aggregate_enricher(reopen_items)
+
+        with pytest.raises(ValidationError) as exc:
+            repo.add(order)
+
+        assert "item_status" in exc.value.messages
+        assert exc.value.location == (
+            f"aggregate enricher {__name__}.{reopen_items.__qualname__} on Order"
+        )
+        assert order.items[0].item_status == "APPROVED"
 
     def test_child_linked_inside_block_is_checked(self):
         order = self.Order()
