@@ -93,7 +93,8 @@ A class statement raises `ConfigurationError` for these keywords and attributes:
 - an option the framework sets, such as `aggregate_cluster`.
 - a Pydantic setting, such as `frozen` or `extra`. For an immutable element,
   declare a `ValueObject`.
-- a `meta_` attribute in the class body. Protean sets `meta_`.
+- a `meta_` attribute in the class body that holds no `Options` object, or
+  that comes with class keywords. Protean sets `meta_`.
 
 An inner `class Meta:` raises `ConfigurationError`, on a class statement and on
 a decorated class.
@@ -101,9 +102,10 @@ a decorated class.
 mypy and pyright report an unknown class keyword, and a keyword value of the
 wrong type, on handlers, services, repositories, database models, subscribers
 and upcasters. They report neither on aggregates, entities, value objects,
-commands, events, queries, projections and process managers. A type checker
-sees Pydantic's metaclass on these bases, and its `__new__` takes any keyword.
-Protean checks every keyword when the class statement runs.
+commands, events, queries, projections and process managers. These bases
+declare a typed `__init_subclass__` for type checkers. Pydantic's metaclass on
+these bases takes any keyword in its `__new__`, and the checkers read that
+signature first. Protean checks every keyword when the class statement runs.
 
 ---
 
