@@ -3,6 +3,7 @@
 import copy
 import decimal
 import functools
+import hashlib
 import importlib
 import json
 import logging
@@ -24,6 +25,7 @@ import sqlalchemy.dialects.postgresql as psql
 from sqlalchemy import (
     DDL,
     Column,
+    Computed,
     MetaData,
     Table,
     and_,
@@ -33,6 +35,7 @@ from sqlalchemy import (
     event,
     func,
     inspect,
+    literal_column,
     or_,
     orm,
     select,
@@ -54,6 +57,7 @@ from sqlalchemy.orm import Session, scoped_session, sessionmaker
 from sqlalchemy.orm.exc import StaleDataError
 from sqlalchemy.pool import QueuePool
 from sqlalchemy.schema import CreateIndex
+from sqlalchemy.sql.elements import Grouping
 from sqlalchemy.types import CHAR, TypeDecorator
 from typing_extensions import override
 
@@ -855,11 +859,12 @@ def _index_dialect_kwargs(
     attr_for: dict[str, str],
     dialect_name: str,
     owner_name: str,
+    warn: bool = True,
 ) -> dict[str, typing.Any]:
     """Return the SQLAlchemy ``Index`` kwargs for ``index`` on ``dialect_name``.
 
-    Logs a warning and drops ``where=`` or ``include=`` when the dialect cannot
-    express it.
+    Drops ``where=`` or ``include=`` when the dialect cannot express it, and
+    logs a warning when ``warn`` is true.
     """
     kwargs: dict[str, typing.Any] = {"unique": index.unique}
 
@@ -868,7 +873,7 @@ def _index_dialect_kwargs(
             kwargs[f"{dialect_name}_where"] = _partial_index_predicate(
                 index.where, column_for
             )
-        else:
+        elif warn:
             logger.warning(
                 "Partial index '%s' on '%s' declares where=, which the '%s' "
                 "dialect does not support; emitting a full index instead.",
@@ -882,7 +887,7 @@ def _index_dialect_kwargs(
             kwargs[f"{dialect_name}_include"] = [
                 attr_for.get(f, f) for f in index.include
             ]
-        else:
+        elif warn:
             logger.warning(
                 "Index '%s' on '%s' declares include=, which the '%s' dialect "
                 "does not support; emitting an index without covering columns.",
@@ -941,6 +946,214 @@ def _make_sa_indexes(
         sa_indexes.append(SAIndex(name, *columns, **kwargs))
 
     return sa_indexes, raw_indexes
+
+
+# The dialects that sort NULL as the smallest value. A sort on a nullable column
+# puts a NULL-placement key before the column there, and each declared index on
+# a nullable column gains a sort index that holds the same key.
+_NULL_SORT_INDEX_DIALECTS = frozenset({"sqlite", "mysql", "mariadb", "mssql"})
+# The ``Index.info`` key that marks a sort index.
+NULL_SORT_INDEX_INFO_KEY = "protean_null_sort"
+
+# The dialects whose sort index reads the NULL-placement key from a generated
+# column. MariaDB has no expression index. SQL Server indexes an expression only
+# through a computed column.
+_GENERATED_NULL_KEY_DIALECTS = frozenset({"mariadb", "mssql"})
+
+# The generated NULL-placement key columns of each model table, keyed by the
+# name of the column each one tests. Kept beside the table for the same reason
+# as ``_raw_indexes_by_table``.
+_null_key_columns_by_table: weakref.WeakKeyDictionary[Table, dict[str, Column[int]]] = (
+    weakref.WeakKeyDictionary()
+)
+
+
+def _null_sort_key(column: typing.Any) -> typing.Any:
+    """Return the NULL-placement key of ``column``: 1 for NULL, 0 otherwise.
+
+    The 1 and 0 render as SQL literals. SQLite matches an expression index only
+    against literals, so a bound parameter would keep the sort index from
+    serving the sort.
+    """
+    return case((column.is_(None), literal_column("1")), else_=literal_column("0"))
+
+
+def _fit_identifier(name: str, max_length: int) -> str:
+    """Return ``name``, shortened and suffixed with a hash of it when longer
+    than ``max_length``."""
+    if len(name) <= max_length:
+        return name
+    digest = hashlib.sha1(name.encode(), usedforsecurity=False).hexdigest()[:8]
+    return f"{name[: max_length - len(digest) - 1]}_{digest}"
+
+
+def _null_sort_dialect(
+    dialect: typing.Any, options: Mapping[str, typing.Any]
+) -> str | None:
+    """Return the dialect to build sort indexes for, or ``None`` to build none.
+
+    ``options`` are the provider's ``_type_options``. A ``mysql+pymysql://``
+    URI reports ``mysql`` until its first connection finds a MariaDB server.
+    """
+    if not options.get("null_sort_indexes", True):
+        return None
+    name = "mariadb" if getattr(dialect, "is_mariadb", False) else dialect.name
+    return name if name in _NULL_SORT_INDEX_DIALECTS else None
+
+
+def _null_key_column(
+    table: Table, column: Column[typing.Any], max_length: int, owner_name: str
+) -> Column[int]:
+    """Return the generated column that holds ``column``'s NULL-placement key.
+
+    The first call for ``column`` adds the generated column to ``table``. The
+    mapper never sees it, so it is not a field of the entity.
+
+    Raises:
+        IncorrectUsageError: ``table`` already has a column with the generated
+            column's name.
+    """
+    key_columns = _null_key_columns_by_table.setdefault(table, {})
+    if column.name not in key_columns:
+        name = _fit_identifier(f"_nl_{column.name}", max_length)
+        if name in table.c:
+            raise IncorrectUsageError(
+                f"'{owner_name}' has a column named '{name}', the name of the "
+                f"generated column that holds the NULL-placement key of "
+                f"'{column.name}'. Rename the column, or set "
+                f"null_sort_indexes = false on the database."
+            )
+        key_column = Column(name, sa_types.Integer, Computed(_null_sort_key(column)))
+        table.append_column(key_column)
+        key_columns[column.name] = key_column
+    return key_columns[column.name]
+
+
+def _sort_index_parts(
+    table: Table,
+    column: Column[typing.Any],
+    descending: bool,
+    dialect_name: str,
+    max_length: int,
+    owner_name: str,
+) -> list[typing.Any]:
+    """Return the sort index key parts for one field: its NULL-placement key
+    when the column is nullable, then the column."""
+    parts: list[typing.Any] = []
+    if column.nullable:
+        if dialect_name in _GENERATED_NULL_KEY_DIALECTS:
+            parts.append(_null_key_column(table, column, max_length, owner_name))
+        elif dialect_name == "mysql":
+            # MySQL reads a functional key part only inside its own parentheses.
+            parts.append(Grouping(_null_sort_key(column)))
+        else:
+            parts.append(_null_sort_key(column))
+    parts.append(column)
+    return [part.desc() for part in parts] if descending else parts
+
+
+def _add_null_sort_indexes(model_cls: typing.Any) -> None:
+    """Add a sort index to the model's table for each declared ``Index`` that
+    covers a nullable column.
+
+    The sort index puts each nullable column's NULL-placement key before the
+    column, so a sort that places NULL last ascending can read the index in
+    order. The plain index stays, and filters keep using it. PostgreSQL, a
+    provider with ``null_sort_indexes = false``, and :func:`render_index_ddl`
+    build no sort index.
+    """
+    engine_dialect = model_cls.__dict__["engine"].dialect
+    dialect_name = _null_sort_dialect(
+        engine_dialect, model_cls.__dict__.get("_type_options") or {}
+    )
+    if dialect_name is None:
+        return
+
+    entity_cls = model_cls.__dict__["meta_"].part_of
+    table = model_cls.__table__
+    attr_for = _attribute_map(entity_cls)
+    max_length = engine_dialect.max_identifier_length
+
+    def column_for(field_name: str) -> typing.Any:
+        return table.c[attr_for.get(field_name, field_name)]
+
+    for index in getattr(entity_cls.meta_, "indexes", ()) or ():
+        if not isinstance(index, ProteanIndex):
+            continue
+        columns = [column_for(f) for f in index.fields]
+        if not any(column.nullable for column in columns):
+            continue
+        if dialect_name in ("mysql", "mariadb") and not _fits_innodb_sort_key(
+            index, columns, column_for
+        ):
+            continue
+
+        parts = []
+        for field_name, column in zip(index.fields, columns, strict=True):
+            parts.extend(
+                _sort_index_parts(
+                    table,
+                    column,
+                    field_name in index.desc,
+                    dialect_name,
+                    max_length,
+                    entity_cls.__name__,
+                )
+            )
+        name = _fit_identifier(f"{index.resolved_name(table.name)}_nl", max_length)
+        kwargs = _index_dialect_kwargs(
+            index,
+            name,
+            column_for,
+            attr_for,
+            dialect_name,
+            entity_cls.__name__,
+            warn=False,
+        )
+        # The plain index enforces any uniqueness.
+        kwargs["unique"] = False
+        # A ``Column`` bound to ``table`` attaches the index to it.
+        SAIndex(name, *parts, info={NULL_SORT_INDEX_INFO_KEY: True}, **kwargs)
+
+
+# InnoDB caps an index at 16 key parts.
+_MYSQL_MAX_INDEX_KEY_PARTS = 16
+
+
+def _fits_innodb_sort_key(
+    index: ProteanIndex,
+    columns: list[typing.Any],
+    column_for: Callable[[str], typing.Any],
+) -> bool:
+    """Return True when InnoDB can hold the sort index for ``index``.
+
+    The sort index adds a 4-byte key part for each nullable column. A declared
+    index that fits InnoDB's caps exactly has no room for them, and the plain
+    index still serves it.
+    """
+    keys = sum(1 for column in columns if column.nullable)
+    width, _, _ = _mysql_index_key_width_from_columns(index, column_for)
+    return (
+        len(columns) + keys <= _MYSQL_MAX_INDEX_KEY_PARTS
+        and width + keys * _mysql_fixed_column_key_width(sa_types.Integer())
+        <= _MYSQL_MAX_INDEX_KEY_BYTES
+    )
+
+
+def _null_sort_indexes_setting(name: str, config: Mapping[str, typing.Any]) -> bool:
+    """Return the database's ``null_sort_indexes`` setting, ``True`` when absent.
+
+    Raises:
+        ConfigurationError: The value is not a boolean.
+    """
+    value = config.get("null_sort_indexes", True)
+    # A TOML string such as "false" would read as true.
+    if not isinstance(value, bool):
+        raise ConfigurationError(
+            f"Database '{name}' sets null_sort_indexes={value!r}. It must be "
+            f"true or false."
+        )
+    return value
 
 
 def _attribute_map(entity_cls: typing.Any) -> dict[str, str]:
@@ -2045,7 +2258,8 @@ def _build_column(
 
     ``field_obj`` is the field itself, already unwrapped from any
     ``_ShadowField``, and ``attribute_name`` is the persisted attribute name.
-    The column is NOT NULL when ``required`` is true.
+    The column is NOT NULL when ``required`` is true or the field is the
+    identifier.
 
     Raises:
         IncorrectUsageError: The dialect cannot store the field as a key
@@ -2065,7 +2279,9 @@ def _build_column(
 
     col_args: dict[str, typing.Any] = {
         "primary_key": field_obj.identifier,
-        "nullable": not required,
+        # A primary key is NOT NULL on every database. SQLite stores a NULL
+        # key unless the column says so.
+        "nullable": not required and not field_obj.identifier,
         "unique": field_obj.unique,
     }
     if field_obj.identifier:
@@ -2199,6 +2415,11 @@ class SqlalchemyModel(orm.DeclarativeBase, BaseDatabaseModel):
             }
 
         super().__init_subclass__(**kwargs)
+
+        # A generated key column has to join the table after the mapper is
+        # built, so the entity never maps it.
+        if "meta_" in cls.__dict__:
+            _add_null_sort_indexes(cls)
 
         matching = [raw for raw in raw_indexes if raw.dialect == raw_dialect]
         for raw in matching:
@@ -2661,14 +2882,19 @@ class SADAO(
 
         SQLite, MySQL and SQL Server sort NULL as the smallest value. MySQL and
         SQL Server have no ``NULLS LAST``. On those dialects a nullable column
-        gets a ``CASE`` on ``IS NULL`` as its first sort clause.
+        gets a NULL-placement key as its first sort clause. The key is the
+        column's generated key column when the table has one, and a ``CASE`` on
+        ``IS NULL`` otherwise.
         """
         clauses = []
         if (
             col.nullable
             and self.provider._engine.dialect.name not in self._NULLS_LARGEST_DIALECTS
         ):
-            is_null = case((col.is_(None), 1), else_=0)
+            table = typing.cast("Table", self.database_model_cls.__table__)
+            is_null = _null_key_columns_by_table.get(table, {}).get(col.name)
+            if is_null is None:
+                is_null = _null_sort_key(col)
             clauses.append(is_null.desc() if descending else is_null)
         clauses.append(col.desc() if descending else col)
         return clauses
@@ -3211,16 +3437,16 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
     # keyword argument, so a provider that adds a config key of its own has to
     # add it here too or ``create_engine`` rejects it.
     _NON_ENGINE_CONN_KEYS: ClassVar[frozenset[str]] = frozenset(
-        {"provider", "database_uri", "schema", "managed"}
+        {"provider", "database_uri", "schema", "managed", "null_sort_indexes"}
     )
 
     def _model_type_options(self) -> dict[str, typing.Any]:
-        """Return the provider settings for column mapping.
+        """Return the provider settings for column and index mapping.
 
         Every constructed model class holds them as ``_type_options``, and
-        column mapping reads them there. Empty for providers that need none.
+        column and index mapping read them there.
         """
-        return {}
+        return {"null_sort_indexes": self._null_sort_indexes}
 
     def _additional_engine_args(self) -> dict[str, typing.Any]:
         """Return the ``create_engine`` keyword arguments beyond the URL."""
@@ -3256,6 +3482,8 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
         self, name: str, domain: "Domain", config: Mapping[str, typing.Any]
     ) -> None:
         super().__init__(name, domain, config)
+
+        self._null_sort_indexes = _null_sort_indexes_setting(name, config)
 
         self._engine = create_engine(
             self._engine_url(),
@@ -4093,7 +4321,7 @@ class MysqlDatabase(SADatabase):
 
     @override
     def _model_type_options(self) -> dict[str, typing.Any]:
-        return {"collation": self.collation}
+        return {**super()._model_type_options(), "collation": self.collation}
 
     @override
     def _get_database_specific_engine_args(self) -> dict[str, typing.Any]:

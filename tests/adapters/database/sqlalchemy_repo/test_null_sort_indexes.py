@@ -1,0 +1,723 @@
+"""Sorts on nullable columns that a declared index serves on every SQL database.
+
+SQLite, MySQL, MariaDB and SQL Server sort NULL as the smallest value. The
+adapter puts a NULL-placement key before a nullable sort column so that NULL
+sorts last ascending, as on PostgreSQL. A declared ``Index`` on a nullable
+column gains a sort index that holds the same key, so a limited sort reads an
+index in order instead of sorting every row. Each test reads the query plan the
+server reports for the SQL the repository sends.
+"""
+
+import pytest
+from alembic.autogenerate import produce_migrations
+from alembic.operations import Operations
+from alembic.operations.ops import MigrationScript, ModifyTableOps
+from alembic.runtime.migration import MigrationContext
+from sqlalchemy import event, inspect, text
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.schema import CreateIndex
+
+from protean import Domain, Index
+from protean.adapters.database.schema_migrator.autogenerate import (
+    _compare,
+    configure_options,
+)
+from protean.core.aggregate import BaseAggregate
+from protean.exceptions import ConfigurationError, IncorrectUsageError
+from protean.fields import Integer, String
+from protean.port.dao import HoldBack
+from protean.utils.query import Q
+from protean.utils.reflection import attributes
+from tests.shared import MARIADB_URI, MSSQL_URI, MYSQL_URI, POSTGRES_URI
+
+pytestmark = pytest.mark.no_test_domain
+
+SORT_INDEX_SERVERS = [
+    pytest.param(
+        ("sqlite", "sqlite:///:memory:"), id="sqlite", marks=pytest.mark.sqlite
+    ),
+    pytest.param(("mysql", MYSQL_URI), id="mysql", marks=pytest.mark.mysql),
+    pytest.param(("mysql", MARIADB_URI), id="mariadb", marks=pytest.mark.mysql),
+    pytest.param(("mssql", MSSQL_URI), id="mssql", marks=pytest.mark.mssql),
+]
+
+GENERATED_COLUMN_SERVERS = [
+    pytest.param(("mysql", MARIADB_URI), id="mariadb", marks=pytest.mark.mysql),
+    pytest.param(("mssql", MSSQL_URI), id="mssql", marks=pytest.mark.mssql),
+]
+
+# Enough rows that each planner prefers an index scan to a table scan.
+ROW_COUNT = 2000
+
+
+class Item(BaseAggregate):
+    seq = Integer()
+    label = String(max_length=20)
+
+
+class Pair(BaseAggregate):
+    a = Integer()
+    b = Integer()
+
+
+class Ranked(BaseAggregate):
+    rank = Integer(required=True)
+
+
+class Shelved(BaseAggregate):
+    """An identifier-ordered element for the claim and bounded-delete paths."""
+
+    status = String(max_length=20)
+
+
+def _build_domain(provider, uri, **db_options):
+    domain = Domain(
+        name="Null sort indexes",
+        config={
+            "databases": {
+                "default": {"provider": provider, "database_uri": uri, **db_options}
+            }
+        },
+    )
+    domain.register(Item, indexes=[Index("seq")])
+    domain.register(Pair, indexes=[Index("a", "b")])
+    domain.register(Ranked, indexes=[Index("rank")])
+    domain.register(Shelved)
+    domain.init(traverse=False)
+    return domain
+
+
+@pytest.fixture
+def domain_for():
+    """Build a domain on a server, create its tables, and drop them afterwards."""
+    built = []
+
+    def build(server, create_tables=True, **db_options):
+        provider_name, uri = server
+        domain = _build_domain(provider_name, uri, **db_options)
+        context = domain.domain_context()
+        context.push()
+        provider = domain.databases["default"]
+        for element in (Item, Pair, Ranked, Shelved):
+            domain.repository_for(element)._dao
+        if create_tables:
+            provider._metadata.drop_all(provider._engine)
+            provider._metadata.create_all(provider._engine)
+        built.append((domain, context))
+        return domain
+
+    yield build
+
+    for domain, context in reversed(built):
+        provider = domain.databases["default"]
+        provider._metadata.drop_all(provider._engine)
+        provider.close()
+        context.pop()
+
+
+def _table(domain, element):
+    return domain.repository_for(element)._dao.database_model_cls.__table__
+
+
+def _seed(domain, element, rows):
+    provider = domain.databases["default"]
+    table = _table(domain, element)
+    with provider._engine.begin() as conn:
+        conn.execute(table.insert(), rows)
+        dialect = provider._engine.dialect.name
+        if dialect in ("mysql", "mariadb"):
+            conn.exec_driver_sql(f"ANALYZE TABLE {table.name}")
+        elif dialect == "mssql":
+            conn.exec_driver_sql(f"UPDATE STATISTICS {table.name}")
+
+
+def _seed_items(domain):
+    _seed(
+        domain,
+        Item,
+        [
+            {"id": f"i{n:05d}", "seq": None if n % 7 == 0 else n, "label": "x"}
+            for n in range(ROW_COUNT)
+        ],
+    )
+
+
+def _seed_pairs(domain):
+    _seed(
+        domain,
+        Pair,
+        [
+            {
+                "id": f"p{n:05d}",
+                "a": None if n % 5 == 0 else n % 11,
+                "b": None if n % 3 == 0 else n,
+            }
+            for n in range(ROW_COUNT)
+        ],
+    )
+
+
+def _captured_selects(domain, run):
+    """Run ``run`` and return the ``(statement, parameters)`` of each
+    statement it sent that has an ``ORDER BY``."""
+    engine = domain.databases["default"]._engine
+    captured = []
+
+    def capture(conn, cursor, statement, parameters, context, executemany):
+        if "ORDER BY" in statement:
+            captured.append((statement, parameters))
+
+    event.listen(engine, "before_cursor_execute", capture)
+    try:
+        run()
+    finally:
+        event.remove(engine, "before_cursor_execute", capture)
+    assert captured
+    return captured
+
+
+def _plan(domain, statement, parameters):
+    """Return the server's plan for ``statement`` as a list of text lines."""
+    engine = domain.databases["default"]._engine
+    dialect = engine.dialect.name
+    with engine.connect() as conn:
+        if dialect == "sqlite":
+            rows = conn.exec_driver_sql(
+                f"EXPLAIN QUERY PLAN {statement}", parameters
+            ).all()
+            return [row[3] for row in rows]
+        if dialect in ("mysql", "mariadb"):
+            rows = conn.exec_driver_sql(f"EXPLAIN {statement}", parameters).mappings()
+            return [f"key={row['key']} extra={row['Extra']}" for row in rows]
+        # SQL Server returns no showplan for a prepared statement, so the
+        # bound values go inline.
+        for value in parameters:
+            literal = str(value) if isinstance(value, int) else f"'{value}'"
+            statement = statement.replace("?", literal, 1)
+        cursor = conn.connection.dbapi_connection.cursor()
+        cursor.execute("SET SHOWPLAN_TEXT ON")
+        try:
+            cursor.execute(statement)
+            lines = []
+            while True:
+                if cursor.description is not None:
+                    lines.extend(str(row[0]) for row in cursor.fetchall())
+                if not cursor.nextset():
+                    break
+        finally:
+            cursor.execute("SET SHOWPLAN_TEXT OFF")
+        return lines
+
+
+def _sort_steps(plan):
+    """Return the plan lines that show a sort of the rows."""
+    markers = ("USE TEMP B-TREE FOR ORDER BY", "Using filesort", "|--Sort(")
+    return [line for line in plan if any(marker in line for marker in markers)]
+
+
+def _plan_of_ordered_read(domain, element, *order):
+    repo = domain.repository_for(element)
+    captured = _captured_selects(
+        domain, lambda: repo._dao.query.order_by(list(order)).limit(3).all()
+    )
+    statement, parameters = captured[0]
+    return statement, _plan(domain, statement, parameters)
+
+
+def _live_index_names(domain, element):
+    engine = domain.databases["default"]._engine
+    table = _table(domain, element).name
+    dialect = engine.dialect.name
+    query = {
+        "sqlite": "SELECT name FROM sqlite_master WHERE type = 'index' "
+        "AND tbl_name = :t",
+        "mysql": "SELECT DISTINCT index_name FROM information_schema.statistics "
+        "WHERE table_schema = DATABASE() AND table_name = :t",
+        "mssql": "SELECT name FROM sys.indexes WHERE object_id = OBJECT_ID(:t) "
+        "AND is_primary_key = 0 AND name IS NOT NULL",
+        "postgresql": "SELECT indexname FROM pg_indexes WHERE tablename = :t",
+    }["mysql" if dialect == "mariadb" else dialect]
+    with engine.connect() as conn:
+        names = conn.execute(text(query), {"t": table}).scalars().all()
+    return {name for name in names if name.startswith("ix_")}
+
+
+def _live_column_names(domain, element):
+    engine = domain.databases["default"]._engine
+    return {
+        column["name"]
+        for column in inspect(engine).get_columns(_table(domain, element).name)
+    }
+
+
+def _index_ddl(domain, element, name):
+    engine = domain.databases["default"]._engine
+    (index,) = [ix for ix in _table(domain, element).indexes if ix.name == name]
+    return str(CreateIndex(index).compile(dialect=engine.dialect)).strip()
+
+
+def _ordered_seqs(domain, *order):
+    return [
+        item.seq
+        for item in domain.repository_for(Item)
+        ._dao.query.order_by(list(order))
+        .limit(ROW_COUNT)
+        .all()
+        .items
+    ]
+
+
+@pytest.mark.sqlite
+class TestIdentifierColumnOnSqlite:
+    def test_identifier_column_is_not_null(self, domain_for):
+        domain = domain_for(SORT_INDEX_SERVERS[0].values[0])
+        engine = domain.databases["default"]._engine
+
+        columns = {c["name"]: c for c in inspect(engine).get_columns("item")}
+
+        assert columns["id"]["nullable"] is False
+        assert columns["seq"]["nullable"] is True
+
+    def test_a_null_identifier_is_refused(self, domain_for):
+        domain = domain_for(SORT_INDEX_SERVERS[0].values[0])
+        engine = domain.databases["default"]._engine
+
+        with pytest.raises(IntegrityError, match="NOT NULL"):
+            with engine.begin() as conn:
+                conn.exec_driver_sql(
+                    "INSERT INTO item (id, seq, label) VALUES (NULL, 1, 'x')"
+                )
+
+    @pytest.mark.parametrize("key", ["id", "-id"])
+    def test_an_identifier_sort_has_no_null_key_and_reads_the_index(
+        self, domain_for, key
+    ):
+        domain = domain_for(SORT_INDEX_SERVERS[0].values[0])
+        _seed_items(domain)
+
+        statement, plan = _plan_of_ordered_read(domain, Item, key)
+
+        assert "CASE" not in statement
+        assert plan
+        assert _sort_steps(plan) == []
+
+    def test_claim_paths_sort_an_identifier_with_no_null_key(self, domain_for):
+        domain = domain_for(SORT_INDEX_SERVERS[0].values[0])
+        _seed(
+            domain,
+            Shelved,
+            [{"id": f"s{n:03d}", "status": "ready"} for n in range(10)],
+        )
+        dao = domain.repository_for(Shelved)._dao._adapter
+        provider = domain.databases["default"]
+        hold_back = HoldBack(
+            group_by=("status",),
+            applies=Q(status__isnull=False),
+            holds=Q(status="ready"),
+            order=("id",),
+            lane_of=lambda row: 0,
+        )
+
+        def run():
+            with provider._session_factory() as session:
+                dao.claim_candidates(
+                    session, Q(status="ready"), 2, 0, ["id"], hold_back
+                )
+                dao.claim(session, Q(status="ready"), {"status": "x"}, 2, ["-id"])
+                dao.delete_top(session, Q(), 2, "id")
+                session.commit()
+
+        statements = [s for s, _ in _captured_selects(domain, run)]
+
+        assert len(statements) == 3
+        assert all("CASE" not in statement for statement in statements)
+
+
+@pytest.mark.sqlite
+class TestNullSortKeyLiterals:
+    def test_the_key_renders_its_values_as_literals(self, domain_for):
+        domain = domain_for(SORT_INDEX_SERVERS[0].values[0])
+        repo = domain.repository_for(Pair)
+
+        ((statement, parameters),) = _captured_selects(
+            domain, lambda: repo._dao.query.order_by(["a"]).limit(3).all()
+        )
+
+        assert "CASE WHEN (pair.a IS NULL) THEN 1 ELSE 0 END" in statement
+        # Only the LIMIT and OFFSET are bound.
+        assert len(parameters) == 2
+
+
+class TestSortIndexes:
+    @pytest.mark.parametrize("server", SORT_INDEX_SERVERS)
+    def test_a_nullable_index_gains_a_sort_index(self, domain_for, server):
+        domain = domain_for(server)
+
+        assert _live_index_names(domain, Item) == {"ix_item_seq", "ix_item_seq_nl"}
+
+    @pytest.mark.parametrize("server", SORT_INDEX_SERVERS)
+    def test_an_index_on_required_columns_gains_no_sort_index(self, domain_for, server):
+        domain = domain_for(server)
+
+        assert _live_index_names(domain, Ranked) == {"ix_ranked_rank"}
+
+    @pytest.mark.parametrize("server", SORT_INDEX_SERVERS)
+    @pytest.mark.parametrize("key", ["seq", "-seq"])
+    def test_a_limited_sort_reads_the_sort_index(self, domain_for, server, key):
+        domain = domain_for(server)
+        _seed_items(domain)
+
+        _, plan = _plan_of_ordered_read(domain, Item, key)
+
+        assert plan
+        assert _sort_steps(plan) == []
+        assert any("ix_item_seq_nl" in line for line in plan)
+
+    @pytest.mark.parametrize("server", SORT_INDEX_SERVERS)
+    def test_a_two_column_sort_reads_the_sort_index(self, domain_for, server):
+        domain = domain_for(server)
+        _seed_pairs(domain)
+
+        _, plan = _plan_of_ordered_read(domain, Pair, "a", "b")
+
+        assert plan
+        assert _sort_steps(plan) == []
+        assert any("ix_pair_a_b_nl" in line for line in plan)
+
+    @pytest.mark.parametrize("server", SORT_INDEX_SERVERS)
+    def test_a_filter_reads_the_plain_index(self, domain_for, server):
+        domain = domain_for(server)
+        _seed_items(domain)
+        repo = domain.repository_for(Item)
+        engine = domain.databases["default"]._engine
+        captured = []
+
+        def capture(conn, cursor, statement, parameters, context, executemany):
+            if "WHERE" in statement and "count" not in statement.lower():
+                captured.append((statement, parameters))
+
+        event.listen(engine, "before_cursor_execute", capture)
+        try:
+            repo._dao.query.filter(seq=5).all()
+        finally:
+            event.remove(engine, "before_cursor_execute", capture)
+
+        # Every dialect also sorts the filtered rows by identifier.
+        statement, parameters = captured[0]
+        plan = _plan(domain, statement, parameters)
+        assert any("ix_item_seq" in line and "_nl" not in line for line in plan)
+
+    @pytest.mark.parametrize("server", SORT_INDEX_SERVERS)
+    @pytest.mark.parametrize(
+        "order, expected",
+        [
+            (("seq",), [1, 2, 3, None, None]),
+            (("-seq",), [None, None, 3, 2, 1]),
+        ],
+    )
+    def test_nulls_sort_last_ascending_and_first_descending(
+        self, domain_for, server, order, expected
+    ):
+        domain = domain_for(server)
+        repo = domain.repository_for(Item)
+        for seq in (2, None, 3, 1, None):
+            repo.add(Item(seq=seq))
+
+        assert _ordered_seqs(domain, *order) == expected
+
+
+@pytest.mark.sqlite
+class TestSortIndexKeys:
+    def test_the_sort_index_puts_each_null_key_before_its_column(self, domain_for):
+        domain = domain_for(SORT_INDEX_SERVERS[0].values[0])
+
+        assert _index_ddl(domain, Pair, "ix_pair_a_b_nl") == (
+            "CREATE INDEX ix_pair_a_b_nl ON pair "
+            "(CASE WHEN (a IS NULL) THEN 1 ELSE 0 END, a, "
+            "CASE WHEN (b IS NULL) THEN 1 ELSE 0 END, b)"
+        )
+
+    def test_a_descending_field_sorts_its_null_key_descending(self):
+        domain = Domain(
+            name="Descending sort index",
+            config={
+                "databases": {
+                    "default": {"provider": "sqlite", "database_uri": "sqlite://"}
+                }
+            },
+        )
+        domain.register(Pair, indexes=[Index("a", "b", desc=("b",))])
+        domain.init(traverse=False)
+        with domain.domain_context():
+            ddl = _index_ddl(domain, Pair, "ix_pair_a_b_nl")
+            domain.databases["default"].close()
+
+        assert ddl == (
+            "CREATE INDEX ix_pair_a_b_nl ON pair "
+            "(CASE WHEN (a IS NULL) THEN 1 ELSE 0 END, a, "
+            "CASE WHEN (b IS NULL) THEN 1 ELSE 0 END DESC, b DESC)"
+        )
+
+
+class TestGeneratedKeyColumns:
+    @pytest.mark.parametrize("server", GENERATED_COLUMN_SERVERS)
+    def test_the_table_holds_a_generated_key_column(self, domain_for, server):
+        domain = domain_for(server)
+
+        assert _live_column_names(domain, Item) == {
+            "id",
+            "seq",
+            "label",
+            "_version",
+            "_nl_seq",
+        }
+
+    @pytest.mark.parametrize("server", GENERATED_COLUMN_SERVERS)
+    def test_the_generated_column_is_not_a_field(self, domain_for, server):
+        domain = domain_for(server)
+        repo = domain.repository_for(Item)
+        repo.add(Item(id="one", seq=None, label="x"))
+
+        item = repo.get("one")
+
+        assert item.to_dict() == {"id": "one", "seq": None, "label": "x", "_version": 0}
+        assert set(attributes(Item)) == {"id", "seq", "label", "_version"}
+        item_ir = next(
+            element
+            for element in domain.to_ir()["clusters"].values()
+            if element["aggregate"]["name"] == "Item"
+        )["aggregate"]
+        assert set(item_ir["fields"]) == {"id", "seq", "label"}
+
+    @pytest.mark.parametrize("server", GENERATED_COLUMN_SERVERS)
+    def test_the_sort_reads_the_generated_column(self, domain_for, server):
+        domain = domain_for(server)
+
+        statement, _ = _plan_of_ordered_read(domain, Item, "seq")
+
+        assert "_nl_seq" in statement
+        assert "CASE" not in statement
+
+
+INNODB_SERVERS = [
+    pytest.param(MYSQL_URI, id="mysql", marks=pytest.mark.mysql),
+    pytest.param(MARIADB_URI, id="mariadb", marks=pytest.mark.mysql),
+]
+
+
+def _innodb_index_names(uri, element, index):
+    """Create ``element``'s table on an InnoDB server and return its index names."""
+    domain = Domain(
+        name="InnoDB sort key limits",
+        config={"databases": {"default": {"provider": "mysql", "database_uri": uri}}},
+    )
+    domain.register(element, indexes=[index])
+    domain.init(traverse=False)
+    provider = domain.databases["default"]
+    try:
+        with domain.domain_context():
+            domain.repository_for(element)._dao
+            provider._metadata.drop_all(provider._engine)
+            provider._metadata.create_all(provider._engine)
+            return _live_index_names(domain, element)
+    finally:
+        provider._metadata.drop_all(provider._engine)
+        provider.close()
+
+
+def _wide_element(max_length):
+    class Edge(BaseAggregate):
+        slug = String(max_length=max_length)
+        rank = Integer()
+
+    return Edge
+
+
+def _many_column_element(count):
+    return type("Spread", (BaseAggregate,), {f"c{i}": Integer() for i in range(count)})
+
+
+class TestSortIndexesWithinInnoDBLimits:
+    """Each sort key adds a 4-byte key part, and InnoDB caps an index at 3072
+    bytes and 16 key parts."""
+
+    @pytest.mark.parametrize("uri", INNODB_SERVERS)
+    def test_a_sort_index_that_fills_the_byte_cap_is_built(self, uri):
+        # 765 characters take 3060 bytes, the Integer adds 4, and the two
+        # sort keys add 8, for exactly 3072.
+        names = _innodb_index_names(
+            uri, _wide_element(765), Index("slug", "rank", name="ix_edge")
+        )
+
+        assert names == {"ix_edge", "ix_edge_nl"}
+
+    @pytest.mark.parametrize("uri", INNODB_SERVERS)
+    def test_a_sort_index_past_the_byte_cap_is_left_out(self, uri):
+        names = _innodb_index_names(
+            uri, _wide_element(766), Index("slug", "rank", name="ix_edge")
+        )
+
+        assert names == {"ix_edge"}
+
+    @pytest.mark.parametrize("uri", INNODB_SERVERS)
+    def test_a_sort_index_with_sixteen_key_parts_is_built(self, uri):
+        fields = [f"c{i}" for i in range(8)]
+        names = _innodb_index_names(
+            uri, _many_column_element(8), Index(*fields, name="ix_spread")
+        )
+
+        assert names == {"ix_spread", "ix_spread_nl"}
+
+    @pytest.mark.parametrize("uri", INNODB_SERVERS)
+    def test_a_sort_index_past_sixteen_key_parts_is_left_out(self, uri):
+        fields = [f"c{i}" for i in range(9)]
+        names = _innodb_index_names(
+            uri, _many_column_element(9), Index(*fields, name="ix_spread")
+        )
+
+        assert names == {"ix_spread"}
+
+
+class TestSortIndexesSwitchedOff:
+    @pytest.mark.parametrize("server", SORT_INDEX_SERVERS)
+    def test_only_the_plain_index_is_built(self, domain_for, server):
+        domain = domain_for(server, null_sort_indexes=False)
+
+        assert _live_index_names(domain, Item) == {"ix_item_seq"}
+        assert _live_column_names(domain, Item) == {"id", "seq", "label", "_version"}
+
+    @pytest.mark.parametrize("server", SORT_INDEX_SERVERS)
+    def test_nulls_still_sort_last_ascending_and_first_descending(
+        self, domain_for, server
+    ):
+        domain = domain_for(server, null_sort_indexes=False)
+        repo = domain.repository_for(Item)
+        for seq in (2, None, 1):
+            repo.add(Item(seq=seq))
+
+        assert _ordered_seqs(domain, "seq") == [1, 2, None]
+        assert _ordered_seqs(domain, "-seq") == [None, 2, 1]
+
+
+@pytest.mark.postgresql
+class TestPostgresql:
+    def test_no_sort_index_and_no_null_key(self, domain_for):
+        domain = domain_for(("postgresql", POSTGRES_URI))
+        repo = domain.repository_for(Item)
+
+        ((statement, _),) = _captured_selects(
+            domain, lambda: repo._dao.query.order_by(["seq"]).limit(3).all()
+        )
+
+        assert _live_index_names(domain, Item) == {"ix_item_seq"}
+        assert _live_column_names(domain, Item) == {"id", "seq", "label", "_version"}
+        assert "CASE" not in statement
+
+
+class TestNullSortIndexesSetting:
+    @pytest.mark.parametrize("value", ["false", "true", 0, 1, None, ""])
+    def test_a_value_that_is_not_a_boolean_is_refused(self, value):
+        with pytest.raises(ConfigurationError, match="null_sort_indexes"):
+            _build_domain("sqlite", "sqlite://", null_sort_indexes=value)
+
+    def test_the_setting_never_reaches_the_engine(self):
+        domain = _build_domain("sqlite", "sqlite://", null_sort_indexes=False)
+        provider = domain.databases["default"]
+
+        assert "null_sort_indexes" not in provider._additional_engine_args()
+        provider.close()
+
+
+@pytest.mark.mssql
+class TestGeneratedColumnNameClash:
+    def test_a_column_with_the_generated_name_is_refused(self):
+        class Clashing(BaseAggregate):
+            seq = Integer()
+            nl_seq = Integer(referenced_as="_nl_seq")
+
+        domain = Domain(
+            name="Clash",
+            config={
+                "databases": {
+                    "default": {"provider": "mssql", "database_uri": MSSQL_URI}
+                }
+            },
+        )
+        domain.register(Clashing, indexes=[Index("seq")])
+        domain.init(traverse=False)
+        with domain.domain_context():
+            with pytest.raises(IncorrectUsageError, match="_nl_seq"):
+                domain.repository_for(Clashing)._dao
+            domain.databases["default"].close()
+
+
+def _differences(domain):
+    provider = domain.databases["default"]
+    with provider._engine.connect() as conn:
+        context = MigrationContext.configure(
+            conn,
+            opts=configure_options(
+                provider._metadata, provider._engine.dialect.name, conn
+            ),
+        )
+        return _compare(context, provider._metadata)
+
+
+def _upgrade(domain):
+    """Generate a migration for the domain's tables and apply its upgrade."""
+    provider = domain.databases["default"]
+    with provider._engine.connect() as conn:
+        options = configure_options(
+            provider._metadata, provider._engine.dialect.name, conn
+        )
+        context = MigrationContext.configure(conn, opts=options)
+        produced = produce_migrations(context, provider._metadata)
+        script = MigrationScript("rev", produced.upgrade_ops, produced.downgrade_ops)
+        options["process_revision_directives"](context, None, [script])
+        operations = Operations(context)
+        pending = list(script.upgrade_ops.ops)
+        assert pending
+        while pending:
+            op = pending.pop(0)
+            if isinstance(op, ModifyTableOps):
+                pending[:0] = op.ops
+            else:
+                operations.invoke(op)
+        conn.commit()
+
+
+class TestSchemaMigrations:
+    @pytest.mark.parametrize("server", SORT_INDEX_SERVERS)
+    def test_a_migration_adds_the_sort_index_to_an_existing_table(
+        self, domain_for, server, tmp_path
+    ):
+        if server[0] == "sqlite":
+            # The two domains must share one database.
+            server = ("sqlite", f"sqlite:///{tmp_path / 'migrate.db'}")
+        domain_for(server, null_sort_indexes=False)
+        domain = domain_for(server, create_tables=False)
+        assert "add_index item.ix_item_seq_nl" in _differences(domain)
+
+        _upgrade(domain)
+
+        assert _differences(domain) == []
+        assert "ix_item_seq_nl" in _live_index_names(domain, Item)
+
+    @pytest.mark.parametrize("server", SORT_INDEX_SERVERS)
+    def test_a_table_with_its_sort_indexes_has_no_differences(self, domain_for, server):
+        domain = domain_for(server)
+
+        assert _differences(domain) == []
+
+    @pytest.mark.parametrize("server", SORT_INDEX_SERVERS)
+    def test_a_migration_that_creates_a_table_creates_its_sort_index(
+        self, domain_for, server
+    ):
+        domain = domain_for(server, create_tables=False)
+        provider = domain.databases["default"]
+        provider._metadata.drop_all(provider._engine)
+
+        _upgrade(domain)
+
+        assert _live_index_names(domain, Item) == {"ix_item_seq", "ix_item_seq_nl"}
+        assert _differences(domain) == []

@@ -433,6 +433,16 @@ An empty field (`None`) sorts after every value in ascending order, and before
 every value in descending order. The in-memory adapter and every SQL database
 sort it this way. Elasticsearch puts empty fields last in both directions.
 
+SQLite, MySQL, MariaDB and SQL Server sort an empty field first by default.
+Protean adds a key to each sort on an optional field to place empty fields
+last. A plain index does not hold that key. So for each declared `Index` that
+covers an optional field, Protean builds a second index, named after the first
+with an `_nl` suffix, that holds the key. A sort on the index's fields reads
+that index on every SQL database. PostgreSQL places empty fields this way
+already and gets no second index. Set `null_sort_indexes = false` on the
+database's `[databases.<name>]` block to build only the declared index. Sorts
+then return the same order without an index to read.
+
 ## Pagination
 
 ### Controlling result size

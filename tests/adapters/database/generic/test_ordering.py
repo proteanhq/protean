@@ -13,9 +13,14 @@ class Person(BaseAggregate):
     created_at: DateTime(default=datetime.now())
 
 
+class Reading(BaseAggregate):
+    value: Integer()
+
+
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Person)
+    test_domain.register(Reading)
 
 
 @pytest.mark.basic_storage
@@ -90,3 +95,26 @@ class TestDAOOrderingFunctionality:
 
         people = test_domain.repository_for(Person)._dao.query.order_by("-id").all()
         assert people.first.id == "4"
+
+
+# The ``transactional`` capability selects the memory and SQL providers.
+# Elasticsearch places a missing value by its own sort rules.
+@pytest.mark.transactional
+class TestNullOrdering:
+    @pytest.mark.parametrize(
+        "order_by, expected",
+        [
+            ("value", [1, 2, 3, None, None]),
+            ("-value", [None, None, 3, 2, 1]),
+        ],
+    )
+    def test_none_sorts_last_ascending_and_first_descending(
+        self, test_domain, order_by, expected
+    ):
+        dao = test_domain.repository_for(Reading)._dao
+        for value in (2, None, 3, 1, None):
+            dao.create(value=value)
+
+        readings = dao.query.order_by(order_by).all().items
+
+        assert [reading.value for reading in readings] == expected

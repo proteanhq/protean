@@ -283,6 +283,7 @@ directly on the `[databases.<name>]` block:
 | `pool_size` | `5` | Base connections kept open per worker |
 | `max_overflow` | `10` | Additional temporary connections beyond `pool_size` |
 | `pool_recycle` | unset | Recycle connections older than N seconds |
+| `null_sort_indexes` | `true` | Build a sort index for each declared `Index` on an optional field (SQLite, MySQL, MariaDB and SQL Server) |
 
 Setting `pool_size` below `5` makes `Domain.init()` log a `LOW_POOL_SIZE`
 warning (suppressed when `PROTEAN_ENV` is `development` or `testing`).

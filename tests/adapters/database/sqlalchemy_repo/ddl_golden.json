@@ -2,9 +2,10 @@
   "mariadb/associations/Book": {
     "model": {
       "indexes": [
-        "CREATE INDEX ix_book_shelf_id ON book (shelf_id)"
+        "CREATE INDEX ix_book_shelf_id ON book (shelf_id)",
+        "CREATE INDEX ix_book_shelf_id_nl ON book (_nl_shelf_id, shelf_id)"
       ],
-      "table": "CREATE TABLE book (\n\ttitle VARCHAR(100), \n\tpublished_at DATETIME(6) NOT NULL, \n\tid CHAR(32), \n\tshelf_id CHAR(32), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE book (\n\ttitle VARCHAR(100), \n\tpublished_at DATETIME(6) NOT NULL, \n\tid CHAR(32) NOT NULL, \n\tshelf_id CHAR(32), \n\t_nl_shelf_id INTEGER GENERATED ALWAYS AS (CASE WHEN (shelf_id IS NULL) THEN 1 ELSE 0 END), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": null
     },
     "rendered": [
@@ -14,44 +15,45 @@
   "mariadb/associations/Label": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE label (\n\ttext VARCHAR(30), \n\tid CHAR(32), \n\tshelf_id CHAR(32), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE label (\n\ttext VARCHAR(30), \n\tid CHAR(32) NOT NULL, \n\tshelf_id CHAR(32), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": null
     }
   },
   "mariadb/associations/Shelf": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE shelf (\n\tname VARCHAR(50), \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE shelf (\n\tname VARCHAR(50), \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mariadb/column_mapping_elements/Article": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE article (\n\ttitle VARCHAR(50), \n\t`body` TEXT, \n\tunbounded TEXT, \n\tpublished_at DATETIME(6), \n\ttags JSON, \n\textra JSON, \n\tviews INTEGER, \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE article (\n\ttitle VARCHAR(50), \n\t`body` TEXT, \n\tunbounded TEXT, \n\tpublished_at DATETIME(6), \n\ttags JSON, \n\textra JSON, \n\tviews INTEGER, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mariadb/column_mapping_elements/Graded": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE graded (\n\tstatus VARCHAR(20), \n\trequired_status VARCHAR(20) NOT NULL, \n\tenum_status VARCHAR(20), \n\tlevel INTEGER, \n\trequired_level INTEGER NOT NULL, \n\tratio FLOAT, \n\tflag BOOL, \n\tprice NUMERIC(5, 2), \n\tday DATE, \n\tmoment DATETIME(6), \n\tgrade INTEGER, \n\tstage INTEGER, \n\tnamed_stage VARCHAR(10), \n\tmixed TEXT, \n\tbool_and_int TEXT, \n\tmixed_enum TEXT, \n\tliteral_union TEXT, \n\tliteral_or_str TEXT, \n\tbyte_code TEXT, \n\tint_or_literal INTEGER, \n\tlist_or_literal JSON, \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE graded (\n\tstatus VARCHAR(20), \n\trequired_status VARCHAR(20) NOT NULL, \n\tenum_status VARCHAR(20), \n\tlevel INTEGER, \n\trequired_level INTEGER NOT NULL, \n\tratio FLOAT, \n\tflag BOOL, \n\tprice NUMERIC(5, 2), \n\tday DATE, \n\tmoment DATETIME(6), \n\tgrade INTEGER, \n\tstage INTEGER, \n\tnamed_stage VARCHAR(10), \n\tmixed TEXT, \n\tbool_and_int TEXT, \n\tmixed_enum TEXT, \n\tliteral_union TEXT, \n\tliteral_or_str TEXT, \n\tbyte_code TEXT, \n\tint_or_literal INTEGER, \n\tlist_or_literal JSON, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mariadb/column_mapping_elements/JsonHolder": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE json_holder (\n\tpayload JSON, \n\tlabels JSON, \n\tname VARCHAR(50), \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE json_holder (\n\tpayload JSON, \n\tlabels JSON, \n\tname VARCHAR(50), \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mariadb/custom_model/Ticket": {
     "model": {
       "indexes": [
-        "CREATE INDEX ix_ticket_subject_body ON ticket (subject, `body`)"
+        "CREATE INDEX ix_ticket_subject_body ON ticket (subject, `body`)",
+        "CREATE INDEX ix_ticket_subject_body_nl ON ticket (_nl_subject, subject, _nl_body, `body`)"
       ],
-      "table": "CREATE TABLE ticket (\n\tsubject VARCHAR(80), \n\t`body` VARCHAR(500), \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs COMMENT='tickets' ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE ticket (\n\tsubject VARCHAR(80), \n\t`body` VARCHAR(500), \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\t_nl_subject INTEGER GENERATED ALWAYS AS (CASE WHEN (subject IS NULL) THEN 1 ELSE 0 END), \n\t_nl_body INTEGER GENERATED ALWAYS AS (CASE WHEN (`body` IS NULL) THEN 1 ELSE 0 END), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs COMMENT='tickets' ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -61,105 +63,105 @@
   "mariadb/fields/Catalogue": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE catalogue (\n\ttitle VARCHAR(100) NOT NULL, \n\tslug VARCHAR(60), \n\tsummary TEXT, \n\tunbounded TEXT, \n\tpages INTEGER, \n\trating FLOAT, \n\tactive BOOL, \n\tpublished_on DATE, \n\tpublished_at DATETIME(6), \n\tprice NUMERIC(10, 2), \n\tloose_price NUMERIC, \n\tattributes JSON, \n\ttags JSON, \n\tlabels JSON, \n\tcounts JSON, \n\tplain_counts JSON, \n\tblobs JSON, \n\tmeasures JSON, \n\tpickled_list_measures JSON, \n\tratings JSON, \n\tsequence INTEGER, \n\texternal_id TEXT, \n\tstatus VARCHAR(10), \n\tlevel INTEGER, \n\tbare_list JSON, \n\tmixed_choice TEXT, \n\tmeasure_obj BLOB, \n\tid CHAR(32), \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\tlegacy_measures JSON, \n\tpickled_measures BLOB, \n\tlegacy_names JSON, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (slug), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE catalogue (\n\ttitle VARCHAR(100) NOT NULL, \n\tslug VARCHAR(60), \n\tsummary TEXT, \n\tunbounded TEXT, \n\tpages INTEGER, \n\trating FLOAT, \n\tactive BOOL, \n\tpublished_on DATE, \n\tpublished_at DATETIME(6), \n\tprice NUMERIC(10, 2), \n\tloose_price NUMERIC, \n\tattributes JSON, \n\ttags JSON, \n\tlabels JSON, \n\tcounts JSON, \n\tplain_counts JSON, \n\tblobs JSON, \n\tmeasures JSON, \n\tpickled_list_measures JSON, \n\tratings JSON, \n\tsequence INTEGER, \n\texternal_id TEXT, \n\tstatus VARCHAR(10), \n\tlevel INTEGER, \n\tbare_list JSON, \n\tmixed_choice TEXT, \n\tmeasure_obj BLOB, \n\tid CHAR(32) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\tlegacy_measures JSON, \n\tpickled_measures BLOB, \n\tlegacy_names JSON, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (slug), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mariadb/generic_column_elements/ArrayHolder": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE array_holder (\n\tname VARCHAR(100) NOT NULL, \n\titems JSON, \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE array_holder (\n\tname VARCHAR(100) NOT NULL, \n\titems JSON, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mariadb/generic_column_elements/Campaign": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE campaign (\n\tlabel VARCHAR(100) NOT NULL, \n\tstarts_on DATE, \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE campaign (\n\tlabel VARCHAR(100) NOT NULL, \n\tstarts_on DATE, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mariadb/generic_column_elements/Config": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE config (\n\tname VARCHAR(100) NOT NULL, \n\ttags JSON, \n\tmetadata_field JSON, \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE config (\n\tname VARCHAR(100) NOT NULL, \n\ttags JSON, \n\tmetadata_field JSON, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mariadb/generic_column_elements/JsonDocument": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE json_document (\n\tname VARCHAR(100) NOT NULL, \n\tdata JSON, \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE json_document (\n\tname VARCHAR(100) NOT NULL, \n\tdata JSON, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mariadb/generic_column_elements/MetadataHolder": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE metadata_holder (\n\tname VARCHAR(100) NOT NULL, \n\tmetadata_field JSON, \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE metadata_holder (\n\tname VARCHAR(100) NOT NULL, \n\tmetadata_field JSON, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mariadb/generic_column_elements/Money": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE money (\n\tlabel VARCHAR(100) NOT NULL, \n\tamount NUMERIC(19, 4), \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE money (\n\tlabel VARCHAR(100) NOT NULL, \n\tamount NUMERIC(19, 4), \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mariadb/generic_column_elements/Slot": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE slot (\n\tname VARCHAR(50), \n\tat DATETIME(6), \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE slot (\n\tname VARCHAR(50), \n\tat DATETIME(6), \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mariadb/generic_column_elements/TaggedItem": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE tagged_item (\n\tname VARCHAR(100) NOT NULL, \n\ttags JSON, \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE tagged_item (\n\tname VARCHAR(100) NOT NULL, \n\ttags JSON, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mariadb/generic_ordering_elements/Person": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE person (\n\tfirst_name VARCHAR(50) NOT NULL, \n\tlast_name VARCHAR(50) NOT NULL, \n\tage INTEGER, \n\tcreated_at DATETIME(6), \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE person (\n\tfirst_name VARCHAR(50) NOT NULL, \n\tlast_name VARCHAR(50) NOT NULL, \n\tage INTEGER, \n\tcreated_at DATETIME(6), \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mariadb/generic_query_elements/Contact": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE contact (\n\tfirst_name VARCHAR(50) NOT NULL, \n\tlast_name VARCHAR(50) NOT NULL, \n\tage INTEGER, \n\tnickname VARCHAR(50), \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE contact (\n\tfirst_name VARCHAR(50) NOT NULL, \n\tlast_name VARCHAR(50) NOT NULL, \n\tage INTEGER, \n\tnickname VARCHAR(50), \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mariadb/generic_query_elements/Customer": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE customer (\n\tname VARCHAR(100) NOT NULL, \n\tid CHAR(32), \n\temail_address VARCHAR(254) NOT NULL, \n\tbilling_address_street VARCHAR(100), \n\tbilling_address_city VARCHAR(50), \n\tbilling_address_zip_code VARCHAR(10), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE customer (\n\tname VARCHAR(100) NOT NULL, \n\tid CHAR(32) NOT NULL, \n\temail_address VARCHAR(254) NOT NULL, \n\tbilling_address_street VARCHAR(100), \n\tbilling_address_city VARCHAR(50), \n\tbilling_address_zip_code VARCHAR(10), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mariadb/generic_query_elements/Person": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE person (\n\tfirst_name VARCHAR(50) NOT NULL, \n\tlast_name VARCHAR(50) NOT NULL, \n\tage INTEGER, \n\tcreated_at DATETIME(6), \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE person (\n\tfirst_name VARCHAR(50) NOT NULL, \n\tlast_name VARCHAR(50) NOT NULL, \n\tage INTEGER, \n\tcreated_at DATETIME(6), \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mariadb/generic_query_elements/RetryTask": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE retry_task (\n\tretry_count INTEGER, \n\tmax_retries INTEGER, \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE retry_task (\n\tretry_count INTEGER, \n\tmax_retries INTEGER, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mariadb/generic_query_elements/Subscriber": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE subscriber (\n\tname VARCHAR(100) NOT NULL, \n\tid CHAR(32), \n\tphone_number VARCHAR(20), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE subscriber (\n\tname VARCHAR(100) NOT NULL, \n\tid CHAR(32) NOT NULL, \n\tphone_number VARCHAR(20), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
@@ -187,10 +189,13 @@
     "model": {
       "indexes": [
         "CREATE INDEX ix_sized_keys_address_city ON sized_keys (address_city)",
+        "CREATE INDEX ix_sized_keys_address_city_nl ON sized_keys (_nl_address_city, address_city)",
         "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amount_code ON sized_keys (flag, count, ratio, day, at, amount, loose_amount, code)",
-        "CREATE INDEX ix_sized_keys_id_code ON sized_keys (id, code)"
+        "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amount_code_nl ON sized_keys (_nl_flag, flag, _nl_count, count, _nl_ratio, ratio, _nl_day, day, _nl_at, at, _nl_amount, amount, _nl_loose_amount, loose_amount, _nl_code, code)",
+        "CREATE INDEX ix_sized_keys_id_code ON sized_keys (id, code)",
+        "CREATE INDEX ix_sized_keys_id_code_nl ON sized_keys (id, _nl_code, code)"
       ],
-      "table": "CREATE TABLE sized_keys (\n\tflag BOOL, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat DATETIME(6), \n\tamount NUMERIC(12, 3), \n\tloose_amount NUMERIC, \n\tcode VARCHAR(100), \n\tid CHAR(32), \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE sized_keys (\n\tflag BOOL, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat DATETIME(6), \n\tamount NUMERIC(12, 3), \n\tloose_amount NUMERIC, \n\tcode VARCHAR(100), \n\tid CHAR(32) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\t_nl_flag INTEGER GENERATED ALWAYS AS (CASE WHEN (flag IS NULL) THEN 1 ELSE 0 END), \n\t_nl_count INTEGER GENERATED ALWAYS AS (CASE WHEN (count IS NULL) THEN 1 ELSE 0 END), \n\t_nl_ratio INTEGER GENERATED ALWAYS AS (CASE WHEN (ratio IS NULL) THEN 1 ELSE 0 END), \n\t_nl_day INTEGER GENERATED ALWAYS AS (CASE WHEN (day IS NULL) THEN 1 ELSE 0 END), \n\t_nl_at INTEGER GENERATED ALWAYS AS (CASE WHEN (at IS NULL) THEN 1 ELSE 0 END), \n\t_nl_amount INTEGER GENERATED ALWAYS AS (CASE WHEN (amount IS NULL) THEN 1 ELSE 0 END), \n\t_nl_loose_amount INTEGER GENERATED ALWAYS AS (CASE WHEN (loose_amount IS NULL) THEN 1 ELSE 0 END), \n\t_nl_code INTEGER GENERATED ALWAYS AS (CASE WHEN (code IS NULL) THEN 1 ELSE 0 END), \n\t_nl_address_city INTEGER GENERATED ALWAYS AS (CASE WHEN (address_city IS NULL) THEN 1 ELSE 0 END), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -233,11 +238,15 @@
     "model": {
       "indexes": [
         "CREATE INDEX ix_indexed_job_correlation_id ON indexed_job (correlation_id)",
+        "CREATE INDEX ix_indexed_job_correlation_id_nl ON indexed_job (_nl_correlation_id, correlation_id)",
         "CREATE INDEX ix_job_active ON indexed_job (status, priority DESC)",
+        "CREATE INDEX ix_job_active_nl ON indexed_job (_nl_status, status, _nl_priority DESC, priority DESC)",
         "CREATE INDEX ix_job_failed_or_low ON indexed_job (status)",
+        "CREATE INDEX ix_job_failed_or_low_nl ON indexed_job (_nl_status, status)",
+        "CREATE INDEX uq_indexed_job_message_id_nl ON indexed_job (_nl_message_id, message_id)",
         "CREATE UNIQUE INDEX uq_indexed_job_message_id ON indexed_job (message_id)"
       ],
-      "table": "CREATE TABLE indexed_job (\n\tstatus VARCHAR(32), \n\tpriority INTEGER, \n\tmessage_id VARCHAR(64), \n\tcorrelation_id VARCHAR(64), \n\tnote VARCHAR(200), \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE indexed_job (\n\tstatus VARCHAR(32), \n\tpriority INTEGER, \n\tmessage_id VARCHAR(64), \n\tcorrelation_id VARCHAR(64), \n\tnote VARCHAR(200), \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\t_nl_status INTEGER GENERATED ALWAYS AS (CASE WHEN (status IS NULL) THEN 1 ELSE 0 END), \n\t_nl_priority INTEGER GENERATED ALWAYS AS (CASE WHEN (priority IS NULL) THEN 1 ELSE 0 END), \n\t_nl_message_id INTEGER GENERATED ALWAYS AS (CASE WHEN (message_id IS NULL) THEN 1 ELSE 0 END), \n\t_nl_correlation_id INTEGER GENERATED ALWAYS AS (CASE WHEN (correlation_id IS NULL) THEN 1 ELSE 0 END), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -250,9 +259,10 @@
   "mariadb/integer_identity_function_strategy/Counter": {
     "model": {
       "indexes": [
-        "CREATE INDEX ix_counter_id_total ON counter (id, total)"
+        "CREATE INDEX ix_counter_id_total ON counter (id, total)",
+        "CREATE INDEX ix_counter_id_total_nl ON counter (id, _nl_total, total)"
       ],
-      "table": "CREATE TABLE counter (\n\ttotal INTEGER, \n\tid INTEGER, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE counter (\n\ttotal INTEGER, \n\tid INTEGER NOT NULL, \n\t_version INTEGER, \n\t_nl_total INTEGER GENERATED ALWAYS AS (CASE WHEN (total IS NULL) THEN 1 ELSE 0 END), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -262,21 +272,21 @@
   "mariadb/integer_identity_function_strategy/CounterItem": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE counter_item (\n\tamount INTEGER, \n\tid INTEGER, \n\tcounter_with_items_id INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE counter_item (\n\tamount INTEGER, \n\tid INTEGER NOT NULL, \n\tcounter_with_items_id INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": null
     }
   },
   "mariadb/integer_identity_function_strategy/CounterWithItems": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE counter_with_items (\n\tid INTEGER, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE counter_with_items (\n\tid INTEGER NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mariadb/integer_identity_function_strategy/StringIdInIntegerDomain": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE string_id_in_integer_domain (\n\tref VARCHAR(255), \n\t_version INTEGER, \n\tPRIMARY KEY (ref), \n\tUNIQUE (ref)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE string_id_in_integer_domain (\n\tref VARCHAR(255) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (ref), \n\tUNIQUE (ref)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
@@ -301,7 +311,7 @@
   "mariadb/integer_identity_uuid_strategy/Incremented": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE incremented (\n\tseq INTEGER AUTO_INCREMENT, \n\t_version INTEGER, \n\tPRIMARY KEY (seq), \n\tUNIQUE (seq)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE incremented (\n\tseq INTEGER NOT NULL AUTO_INCREMENT, \n\t_version INTEGER, \n\tPRIMARY KEY (seq), \n\tUNIQUE (seq)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
@@ -353,65 +363,66 @@
   "mariadb/mssql_elements/MssqlTestEntity": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE mssql_test_entity (\n\tname VARCHAR(50), \n\tdescription VARCHAR(200), \n\tage INTEGER, \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE mssql_test_entity (\n\tname VARCHAR(50), \n\tdescription VARCHAR(200), \n\tage INTEGER, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mariadb/mssql_elements/MssqlTimestampedEntity": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE mssql_timestamped_entity (\n\tlabel VARCHAR(50), \n\toccurred_at DATETIME(6), \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE mssql_timestamped_entity (\n\tlabel VARCHAR(50), \n\toccurred_at DATETIME(6), \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mariadb/postgresql_elements/Alien": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE alien (\n\tfirst_name VARCHAR(50) NOT NULL, \n\tlast_name VARCHAR(50) NOT NULL, \n\tage INTEGER, \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE alien (\n\tfirst_name VARCHAR(50) NOT NULL, \n\tlast_name VARCHAR(50) NOT NULL, \n\tage INTEGER, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mariadb/postgresql_elements/ComplexUser": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE complex_user (\n\tpassword VARCHAR(255) NOT NULL, \n\tid CHAR(32), \n\temail_address VARCHAR(254) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE complex_user (\n\tpassword VARCHAR(255) NOT NULL, \n\tid CHAR(32) NOT NULL, \n\temail_address VARCHAR(254) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mariadb/postgresql_elements/Person": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE person (\n\tfirst_name VARCHAR(50) NOT NULL, \n\tlast_name VARCHAR(50) NOT NULL, \n\tage INTEGER, \n\tcreated_at DATETIME(6), \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE person (\n\tfirst_name VARCHAR(50) NOT NULL, \n\tlast_name VARCHAR(50) NOT NULL, \n\tage INTEGER, \n\tcreated_at DATETIME(6), \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mariadb/postgresql_elements/User": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE user (\n\temail VARCHAR(255) NOT NULL, \n\tpassword VARCHAR(3026), \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (email), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE user (\n\temail VARCHAR(255) NOT NULL, \n\tpassword VARCHAR(3026), \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (email), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mariadb/repository_elements/Person": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE person (\n\tfirst_name VARCHAR(50) NOT NULL, \n\tlast_name VARCHAR(50) NOT NULL, \n\tage INTEGER, \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE person (\n\tfirst_name VARCHAR(50) NOT NULL, \n\tlast_name VARCHAR(50) NOT NULL, \n\tage INTEGER, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mariadb/repository_elements/User": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE user (\n\tpassword VARCHAR(255) NOT NULL, \n\tid CHAR(32), \n\temail_address VARCHAR(254) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE user (\n\tpassword VARCHAR(255) NOT NULL, \n\tid CHAR(32) NOT NULL, \n\temail_address VARCHAR(254) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mariadb/string_associations/Book": {
     "model": {
       "indexes": [
-        "CREATE INDEX ix_book_shelf_id ON book (shelf_id)"
+        "CREATE INDEX ix_book_shelf_id ON book (shelf_id)",
+        "CREATE INDEX ix_book_shelf_id_nl ON book (_nl_shelf_id, shelf_id)"
       ],
-      "table": "CREATE TABLE book (\n\ttitle VARCHAR(100), \n\tpublished_at DATETIME(6) NOT NULL, \n\tid VARCHAR(255), \n\tshelf_id VARCHAR(255), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE book (\n\ttitle VARCHAR(100), \n\tpublished_at DATETIME(6) NOT NULL, \n\tid VARCHAR(255) NOT NULL, \n\tshelf_id VARCHAR(255), \n\t_nl_shelf_id INTEGER GENERATED ALWAYS AS (CASE WHEN (shelf_id IS NULL) THEN 1 ELSE 0 END), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": null
     },
     "rendered": [
@@ -421,14 +432,14 @@
   "mariadb/string_associations/Label": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE label (\n\ttext VARCHAR(30), \n\tid VARCHAR(255), \n\tshelf_id VARCHAR(255), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE label (\n\ttext VARCHAR(30), \n\tid VARCHAR(255) NOT NULL, \n\tshelf_id VARCHAR(255), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": null
     }
   },
   "mariadb/string_associations/Shelf": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE shelf (\n\tname VARCHAR(50), \n\tid VARCHAR(255), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE shelf (\n\tname VARCHAR(50), \n\tid VARCHAR(255) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
@@ -436,10 +447,13 @@
     "model": {
       "indexes": [
         "CREATE INDEX ix_sized_keys_address_city ON sized_keys (address_city)",
+        "CREATE INDEX ix_sized_keys_address_city_nl ON sized_keys (_nl_address_city, address_city)",
         "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amount_code ON sized_keys (flag, count, ratio, day, at, amount, loose_amount, code)",
-        "CREATE INDEX ix_sized_keys_id_code ON sized_keys (id, code)"
+        "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amount_code_nl ON sized_keys (_nl_flag, flag, _nl_count, count, _nl_ratio, ratio, _nl_day, day, _nl_at, at, _nl_amount, amount, _nl_loose_amount, loose_amount, _nl_code, code)",
+        "CREATE INDEX ix_sized_keys_id_code ON sized_keys (id, code)",
+        "CREATE INDEX ix_sized_keys_id_code_nl ON sized_keys (id, _nl_code, code)"
       ],
-      "table": "CREATE TABLE sized_keys (\n\tflag BOOL, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat DATETIME(6), \n\tamount NUMERIC(12, 3), \n\tloose_amount NUMERIC, \n\tcode VARCHAR(100), \n\tid VARCHAR(255), \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE sized_keys (\n\tflag BOOL, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat DATETIME(6), \n\tamount NUMERIC(12, 3), \n\tloose_amount NUMERIC, \n\tcode VARCHAR(100), \n\tid VARCHAR(255) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\t_nl_flag INTEGER GENERATED ALWAYS AS (CASE WHEN (flag IS NULL) THEN 1 ELSE 0 END), \n\t_nl_count INTEGER GENERATED ALWAYS AS (CASE WHEN (count IS NULL) THEN 1 ELSE 0 END), \n\t_nl_ratio INTEGER GENERATED ALWAYS AS (CASE WHEN (ratio IS NULL) THEN 1 ELSE 0 END), \n\t_nl_day INTEGER GENERATED ALWAYS AS (CASE WHEN (day IS NULL) THEN 1 ELSE 0 END), \n\t_nl_at INTEGER GENERATED ALWAYS AS (CASE WHEN (at IS NULL) THEN 1 ELSE 0 END), \n\t_nl_amount INTEGER GENERATED ALWAYS AS (CASE WHEN (amount IS NULL) THEN 1 ELSE 0 END), \n\t_nl_loose_amount INTEGER GENERATED ALWAYS AS (CASE WHEN (loose_amount IS NULL) THEN 1 ELSE 0 END), \n\t_nl_code INTEGER GENERATED ALWAYS AS (CASE WHEN (code IS NULL) THEN 1 ELSE 0 END), \n\t_nl_address_city INTEGER GENERATED ALWAYS AS (CASE WHEN (address_city IS NULL) THEN 1 ELSE 0 END), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -451,16 +465,17 @@
   "mariadb/value_object_nullability/Invoice": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE invoice (\n\tid CHAR(32), \n\tdiscount_amount FLOAT, \n\tdiscount_currency VARCHAR(3), \n\ttotal_amount FLOAT NOT NULL, \n\ttotal_currency VARCHAR(3), \n\tprice_money BLOB, \n\tprice_label VARCHAR(20), \n\tlist_price_money BLOB NOT NULL, \n\tlist_price_label VARCHAR(20), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE invoice (\n\tid CHAR(32) NOT NULL, \n\tdiscount_amount FLOAT, \n\tdiscount_currency VARCHAR(3), \n\ttotal_amount FLOAT NOT NULL, \n\ttotal_currency VARCHAR(3), \n\tprice_money BLOB, \n\tprice_label VARCHAR(20), \n\tlist_price_money BLOB NOT NULL, \n\tlist_price_label VARCHAR(20), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mssql/associations/Book": {
     "model": {
       "indexes": [
-        "CREATE INDEX ix_book_shelf_id ON dbo.book (shelf_id)"
+        "CREATE INDEX ix_book_shelf_id ON dbo.book (shelf_id)",
+        "CREATE INDEX ix_book_shelf_id_nl ON dbo.book (_nl_shelf_id, shelf_id)"
       ],
-      "table": "CREATE TABLE dbo.book (\n\ttitle VARCHAR(100) NULL, \n\tpublished_at DATETIME2 NOT NULL, \n\tid UNIQUEIDENTIFIER NOT NULL, \n\tshelf_id UNIQUEIDENTIFIER NULL, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE dbo.book (\n\ttitle VARCHAR(100) NULL, \n\tpublished_at DATETIME2 NOT NULL, \n\tid UNIQUEIDENTIFIER NOT NULL, \n\tshelf_id UNIQUEIDENTIFIER NULL, \n\t_nl_shelf_id AS (CASE WHEN (shelf_id IS NULL) THEN 1 ELSE 0 END), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": null
     },
     "rendered": [
@@ -506,9 +521,10 @@
     "model": {
       "indexes": [
         "CREATE INDEX ix_ticket_subject_body ON dbo.ticket (subject, body)",
+        "CREATE INDEX ix_ticket_subject_body_nl ON dbo.ticket (_nl_subject, subject, _nl_body, body)",
         "execute sp_addextendedproperty 'MS_Description', N'tickets', 'schema', dbo, 'table', ticket"
       ],
-      "table": "CREATE TABLE dbo.ticket (\n\tsubject VARCHAR(80) NULL, \n\tbody VARCHAR(500) NULL, \n\tid UNIQUEIDENTIFIER NOT NULL, \n\t_version INTEGER NULL, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE dbo.ticket (\n\tsubject VARCHAR(80) NULL, \n\tbody VARCHAR(500) NULL, \n\tid UNIQUEIDENTIFIER NOT NULL, \n\t_version INTEGER NULL, \n\t_nl_subject AS (CASE WHEN (subject IS NULL) THEN 1 ELSE 0 END), \n\t_nl_body AS (CASE WHEN (body IS NULL) THEN 1 ELSE 0 END), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -644,10 +660,13 @@
     "model": {
       "indexes": [
         "CREATE INDEX ix_sized_keys_address_city ON dbo.sized_keys (address_city)",
+        "CREATE INDEX ix_sized_keys_address_city_nl ON dbo.sized_keys (_nl_address_city, address_city)",
         "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amount_code ON dbo.sized_keys (flag, count, ratio, day, at, amount, loose_amount, code)",
-        "CREATE INDEX ix_sized_keys_id_code ON dbo.sized_keys (id, code)"
+        "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amount_code_nl ON dbo.sized_keys (_nl_flag, flag, _nl_count, count, _nl_ratio, ratio, _nl_day, day, _nl_at, at, _nl_amount, amount, _nl_loose_amount, loose_amount, _nl_code, code)",
+        "CREATE INDEX ix_sized_keys_id_code ON dbo.sized_keys (id, code)",
+        "CREATE INDEX ix_sized_keys_id_code_nl ON dbo.sized_keys (id, _nl_code, code)"
       ],
-      "table": "CREATE TABLE dbo.sized_keys (\n\tflag BIT NULL, \n\tcount INTEGER NULL, \n\tratio FLOAT NULL, \n\tday DATETIME NULL, \n\tat DATETIME2 NULL, \n\tamount NUMERIC(12, 3) NULL, \n\tloose_amount NUMERIC NULL, \n\tcode VARCHAR(100) NULL, \n\tid UNIQUEIDENTIFIER NOT NULL, \n\taddress_street VARCHAR(100) NULL, \n\taddress_city VARCHAR(50) NULL, \n\t_version INTEGER NULL, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE dbo.sized_keys (\n\tflag BIT NULL, \n\tcount INTEGER NULL, \n\tratio FLOAT NULL, \n\tday DATETIME NULL, \n\tat DATETIME2 NULL, \n\tamount NUMERIC(12, 3) NULL, \n\tloose_amount NUMERIC NULL, \n\tcode VARCHAR(100) NULL, \n\tid UNIQUEIDENTIFIER NOT NULL, \n\taddress_street VARCHAR(100) NULL, \n\taddress_city VARCHAR(50) NULL, \n\t_version INTEGER NULL, \n\t_nl_flag AS (CASE WHEN (flag IS NULL) THEN 1 ELSE 0 END), \n\t_nl_count AS (CASE WHEN (count IS NULL) THEN 1 ELSE 0 END), \n\t_nl_ratio AS (CASE WHEN (ratio IS NULL) THEN 1 ELSE 0 END), \n\t_nl_day AS (CASE WHEN (day IS NULL) THEN 1 ELSE 0 END), \n\t_nl_at AS (CASE WHEN (at IS NULL) THEN 1 ELSE 0 END), \n\t_nl_amount AS (CASE WHEN (amount IS NULL) THEN 1 ELSE 0 END), \n\t_nl_loose_amount AS (CASE WHEN (loose_amount IS NULL) THEN 1 ELSE 0 END), \n\t_nl_code AS (CASE WHEN (code IS NULL) THEN 1 ELSE 0 END), \n\t_nl_address_city AS (CASE WHEN (address_city IS NULL) THEN 1 ELSE 0 END), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -679,9 +698,10 @@
   "mssql/index_widths/WideKey": {
     "model": {
       "indexes": [
-        "CREATE INDEX ix_wide_key_first_second ON dbo.wide_key (first, second)"
+        "CREATE INDEX ix_wide_key_first_second ON dbo.wide_key (first, second)",
+        "CREATE INDEX ix_wide_key_first_second_nl ON dbo.wide_key (_nl_first, first, _nl_second, second)"
       ],
-      "table": "CREATE TABLE dbo.wide_key (\n\tfirst VARCHAR(700) NULL, \n\tsecond VARCHAR(100) NULL, \n\tid UNIQUEIDENTIFIER NOT NULL, \n\t_version INTEGER NULL, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE dbo.wide_key (\n\tfirst VARCHAR(700) NULL, \n\tsecond VARCHAR(100) NULL, \n\tid UNIQUEIDENTIFIER NOT NULL, \n\t_version INTEGER NULL, \n\t_nl_first AS (CASE WHEN (first IS NULL) THEN 1 ELSE 0 END), \n\t_nl_second AS (CASE WHEN (second IS NULL) THEN 1 ELSE 0 END), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -692,12 +712,16 @@
     "model": {
       "indexes": [
         "CREATE INDEX ix_indexed_job_correlation_id ON dbo.indexed_job (correlation_id) INCLUDE (note)",
+        "CREATE INDEX ix_indexed_job_correlation_id_nl ON dbo.indexed_job (_nl_correlation_id, correlation_id) INCLUDE (note)",
         "CREATE INDEX ix_job_active ON dbo.indexed_job (status, priority DESC)",
+        "CREATE INDEX ix_job_active_nl ON dbo.indexed_job (_nl_status, status, _nl_priority DESC, priority DESC)",
         "CREATE INDEX ix_job_failed_or_low ON dbo.indexed_job (status)",
+        "CREATE INDEX ix_job_failed_or_low_nl ON dbo.indexed_job (_nl_status, status)",
         "CREATE INDEX ix_job_ms ON indexed_job (note)",
+        "CREATE INDEX uq_indexed_job_message_id_nl ON dbo.indexed_job (_nl_message_id, message_id)",
         "CREATE UNIQUE INDEX uq_indexed_job_message_id ON dbo.indexed_job (message_id)"
       ],
-      "table": "CREATE TABLE dbo.indexed_job (\n\tstatus VARCHAR(32) NULL, \n\tpriority INTEGER NULL, \n\tmessage_id VARCHAR(64) NULL, \n\tcorrelation_id VARCHAR(64) NULL, \n\tnote VARCHAR(200) NULL, \n\tid UNIQUEIDENTIFIER NOT NULL, \n\t_version INTEGER NULL, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE dbo.indexed_job (\n\tstatus VARCHAR(32) NULL, \n\tpriority INTEGER NULL, \n\tmessage_id VARCHAR(64) NULL, \n\tcorrelation_id VARCHAR(64) NULL, \n\tnote VARCHAR(200) NULL, \n\tid UNIQUEIDENTIFIER NOT NULL, \n\t_version INTEGER NULL, \n\t_nl_status AS (CASE WHEN (status IS NULL) THEN 1 ELSE 0 END), \n\t_nl_priority AS (CASE WHEN (priority IS NULL) THEN 1 ELSE 0 END), \n\t_nl_message_id AS (CASE WHEN (message_id IS NULL) THEN 1 ELSE 0 END), \n\t_nl_correlation_id AS (CASE WHEN (correlation_id IS NULL) THEN 1 ELSE 0 END), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -711,9 +735,10 @@
   "mssql/integer_identity_function_strategy/Counter": {
     "model": {
       "indexes": [
-        "CREATE INDEX ix_counter_id_total ON dbo.counter (id, total)"
+        "CREATE INDEX ix_counter_id_total ON dbo.counter (id, total)",
+        "CREATE INDEX ix_counter_id_total_nl ON dbo.counter (id, _nl_total, total)"
       ],
-      "table": "CREATE TABLE dbo.counter (\n\ttotal INTEGER NULL, \n\tid INTEGER NOT NULL, \n\t_version INTEGER NULL, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE dbo.counter (\n\ttotal INTEGER NULL, \n\tid INTEGER NOT NULL, \n\t_version INTEGER NULL, \n\t_nl_total AS (CASE WHEN (total IS NULL) THEN 1 ELSE 0 END), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -898,10 +923,13 @@
     "model": {
       "indexes": [
         "CREATE INDEX ix_sized_keys_address_city ON dbo.sized_keys (address_city)",
+        "CREATE INDEX ix_sized_keys_address_city_nl ON dbo.sized_keys (_nl_address_city, address_city)",
         "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amount_code ON dbo.sized_keys (flag, count, ratio, day, at, amount, loose_amount, code)",
-        "CREATE INDEX ix_sized_keys_id_code ON dbo.sized_keys (id, code)"
+        "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amount_code_nl ON dbo.sized_keys (_nl_flag, flag, _nl_count, count, _nl_ratio, ratio, _nl_day, day, _nl_at, at, _nl_amount, amount, _nl_loose_amount, loose_amount, _nl_code, code)",
+        "CREATE INDEX ix_sized_keys_id_code ON dbo.sized_keys (id, code)",
+        "CREATE INDEX ix_sized_keys_id_code_nl ON dbo.sized_keys (id, _nl_code, code)"
       ],
-      "table": "CREATE TABLE dbo.sized_keys (\n\tflag BIT NULL, \n\tcount INTEGER NULL, \n\tratio FLOAT NULL, \n\tday DATETIME NULL, \n\tat DATETIME2 NULL, \n\tamount NUMERIC(12, 3) NULL, \n\tloose_amount NUMERIC NULL, \n\tcode VARCHAR(100) NULL, \n\tid VARCHAR(255) NOT NULL, \n\taddress_street VARCHAR(100) NULL, \n\taddress_city VARCHAR(50) NULL, \n\t_version INTEGER NULL, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE dbo.sized_keys (\n\tflag BIT NULL, \n\tcount INTEGER NULL, \n\tratio FLOAT NULL, \n\tday DATETIME NULL, \n\tat DATETIME2 NULL, \n\tamount NUMERIC(12, 3) NULL, \n\tloose_amount NUMERIC NULL, \n\tcode VARCHAR(100) NULL, \n\tid VARCHAR(255) NOT NULL, \n\taddress_street VARCHAR(100) NULL, \n\taddress_city VARCHAR(50) NULL, \n\t_version INTEGER NULL, \n\t_nl_flag AS (CASE WHEN (flag IS NULL) THEN 1 ELSE 0 END), \n\t_nl_count AS (CASE WHEN (count IS NULL) THEN 1 ELSE 0 END), \n\t_nl_ratio AS (CASE WHEN (ratio IS NULL) THEN 1 ELSE 0 END), \n\t_nl_day AS (CASE WHEN (day IS NULL) THEN 1 ELSE 0 END), \n\t_nl_at AS (CASE WHEN (at IS NULL) THEN 1 ELSE 0 END), \n\t_nl_amount AS (CASE WHEN (amount IS NULL) THEN 1 ELSE 0 END), \n\t_nl_loose_amount AS (CASE WHEN (loose_amount IS NULL) THEN 1 ELSE 0 END), \n\t_nl_code AS (CASE WHEN (code IS NULL) THEN 1 ELSE 0 END), \n\t_nl_address_city AS (CASE WHEN (address_city IS NULL) THEN 1 ELSE 0 END), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -920,9 +948,10 @@
   "mysql/associations/Book": {
     "model": {
       "indexes": [
-        "CREATE INDEX ix_book_shelf_id ON book (shelf_id)"
+        "CREATE INDEX ix_book_shelf_id ON book (shelf_id)",
+        "CREATE INDEX ix_book_shelf_id_nl ON book ((CASE WHEN (shelf_id IS NULL) THEN 1 ELSE 0 END), shelf_id)"
       ],
-      "table": "CREATE TABLE book (\n\ttitle VARCHAR(100), \n\tpublished_at DATETIME(6) NOT NULL, \n\tid CHAR(32), \n\tshelf_id CHAR(32), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE book (\n\ttitle VARCHAR(100), \n\tpublished_at DATETIME(6) NOT NULL, \n\tid CHAR(32) NOT NULL, \n\tshelf_id CHAR(32), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": null
     },
     "rendered": [
@@ -932,44 +961,45 @@
   "mysql/associations/Label": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE label (\n\ttext VARCHAR(30), \n\tid CHAR(32), \n\tshelf_id CHAR(32), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE label (\n\ttext VARCHAR(30), \n\tid CHAR(32) NOT NULL, \n\tshelf_id CHAR(32), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": null
     }
   },
   "mysql/associations/Shelf": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE shelf (\n\tname VARCHAR(50), \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE shelf (\n\tname VARCHAR(50), \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mysql/column_mapping_elements/Article": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE article (\n\ttitle VARCHAR(50), \n\tbody TEXT, \n\tunbounded TEXT, \n\tpublished_at DATETIME(6), \n\ttags JSON, \n\textra JSON, \n\tviews INTEGER, \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE article (\n\ttitle VARCHAR(50), \n\tbody TEXT, \n\tunbounded TEXT, \n\tpublished_at DATETIME(6), \n\ttags JSON, \n\textra JSON, \n\tviews INTEGER, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mysql/column_mapping_elements/Graded": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE graded (\n\tstatus VARCHAR(20), \n\trequired_status VARCHAR(20) NOT NULL, \n\tenum_status VARCHAR(20), \n\tlevel INTEGER, \n\trequired_level INTEGER NOT NULL, \n\tratio FLOAT, \n\tflag BOOL, \n\tprice NUMERIC(5, 2), \n\tday DATE, \n\tmoment DATETIME(6), \n\tgrade INTEGER, \n\tstage INTEGER, \n\tnamed_stage VARCHAR(10), \n\tmixed TEXT, \n\tbool_and_int TEXT, \n\tmixed_enum TEXT, \n\tliteral_union TEXT, \n\tliteral_or_str TEXT, \n\tbyte_code TEXT, \n\tint_or_literal INTEGER, \n\tlist_or_literal JSON, \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE graded (\n\tstatus VARCHAR(20), \n\trequired_status VARCHAR(20) NOT NULL, \n\tenum_status VARCHAR(20), \n\tlevel INTEGER, \n\trequired_level INTEGER NOT NULL, \n\tratio FLOAT, \n\tflag BOOL, \n\tprice NUMERIC(5, 2), \n\tday DATE, \n\tmoment DATETIME(6), \n\tgrade INTEGER, \n\tstage INTEGER, \n\tnamed_stage VARCHAR(10), \n\tmixed TEXT, \n\tbool_and_int TEXT, \n\tmixed_enum TEXT, \n\tliteral_union TEXT, \n\tliteral_or_str TEXT, \n\tbyte_code TEXT, \n\tint_or_literal INTEGER, \n\tlist_or_literal JSON, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mysql/column_mapping_elements/JsonHolder": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE json_holder (\n\tpayload JSON, \n\tlabels JSON, \n\tname VARCHAR(50), \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE json_holder (\n\tpayload JSON, \n\tlabels JSON, \n\tname VARCHAR(50), \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mysql/custom_model/Ticket": {
     "model": {
       "indexes": [
-        "CREATE INDEX ix_ticket_subject_body ON ticket (subject, body)"
+        "CREATE INDEX ix_ticket_subject_body ON ticket (subject, body)",
+        "CREATE INDEX ix_ticket_subject_body_nl ON ticket ((CASE WHEN (subject IS NULL) THEN 1 ELSE 0 END), subject, (CASE WHEN (body IS NULL) THEN 1 ELSE 0 END), body)"
       ],
-      "table": "CREATE TABLE ticket (\n\tsubject VARCHAR(80), \n\tbody VARCHAR(500), \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs COMMENT='tickets' ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE ticket (\n\tsubject VARCHAR(80), \n\tbody VARCHAR(500), \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs COMMENT='tickets' ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -979,105 +1009,105 @@
   "mysql/fields/Catalogue": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE catalogue (\n\ttitle VARCHAR(100) NOT NULL, \n\tslug VARCHAR(60), \n\tsummary TEXT, \n\tunbounded TEXT, \n\tpages INTEGER, \n\trating FLOAT, \n\tactive BOOL, \n\tpublished_on DATE, \n\tpublished_at DATETIME(6), \n\tprice NUMERIC(10, 2), \n\tloose_price NUMERIC, \n\tattributes JSON, \n\ttags JSON, \n\tlabels JSON, \n\tcounts JSON, \n\tplain_counts JSON, \n\tblobs JSON, \n\tmeasures JSON, \n\tpickled_list_measures JSON, \n\tratings JSON, \n\tsequence INTEGER, \n\texternal_id TEXT, \n\tstatus VARCHAR(10), \n\tlevel INTEGER, \n\tbare_list JSON, \n\tmixed_choice TEXT, \n\tmeasure_obj BLOB, \n\tid CHAR(32), \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\tlegacy_measures JSON, \n\tpickled_measures BLOB, \n\tlegacy_names JSON, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (slug), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE catalogue (\n\ttitle VARCHAR(100) NOT NULL, \n\tslug VARCHAR(60), \n\tsummary TEXT, \n\tunbounded TEXT, \n\tpages INTEGER, \n\trating FLOAT, \n\tactive BOOL, \n\tpublished_on DATE, \n\tpublished_at DATETIME(6), \n\tprice NUMERIC(10, 2), \n\tloose_price NUMERIC, \n\tattributes JSON, \n\ttags JSON, \n\tlabels JSON, \n\tcounts JSON, \n\tplain_counts JSON, \n\tblobs JSON, \n\tmeasures JSON, \n\tpickled_list_measures JSON, \n\tratings JSON, \n\tsequence INTEGER, \n\texternal_id TEXT, \n\tstatus VARCHAR(10), \n\tlevel INTEGER, \n\tbare_list JSON, \n\tmixed_choice TEXT, \n\tmeasure_obj BLOB, \n\tid CHAR(32) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\tlegacy_measures JSON, \n\tpickled_measures BLOB, \n\tlegacy_names JSON, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (slug), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mysql/generic_column_elements/ArrayHolder": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE array_holder (\n\tname VARCHAR(100) NOT NULL, \n\titems JSON, \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE array_holder (\n\tname VARCHAR(100) NOT NULL, \n\titems JSON, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mysql/generic_column_elements/Campaign": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE campaign (\n\tlabel VARCHAR(100) NOT NULL, \n\tstarts_on DATE, \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE campaign (\n\tlabel VARCHAR(100) NOT NULL, \n\tstarts_on DATE, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mysql/generic_column_elements/Config": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE config (\n\tname VARCHAR(100) NOT NULL, \n\ttags JSON, \n\tmetadata_field JSON, \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE config (\n\tname VARCHAR(100) NOT NULL, \n\ttags JSON, \n\tmetadata_field JSON, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mysql/generic_column_elements/JsonDocument": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE json_document (\n\tname VARCHAR(100) NOT NULL, \n\tdata JSON, \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE json_document (\n\tname VARCHAR(100) NOT NULL, \n\tdata JSON, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mysql/generic_column_elements/MetadataHolder": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE metadata_holder (\n\tname VARCHAR(100) NOT NULL, \n\tmetadata_field JSON, \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE metadata_holder (\n\tname VARCHAR(100) NOT NULL, \n\tmetadata_field JSON, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mysql/generic_column_elements/Money": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE money (\n\tlabel VARCHAR(100) NOT NULL, \n\tamount NUMERIC(19, 4), \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE money (\n\tlabel VARCHAR(100) NOT NULL, \n\tamount NUMERIC(19, 4), \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mysql/generic_column_elements/Slot": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE slot (\n\tname VARCHAR(50), \n\tat DATETIME(6), \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE slot (\n\tname VARCHAR(50), \n\tat DATETIME(6), \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mysql/generic_column_elements/TaggedItem": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE tagged_item (\n\tname VARCHAR(100) NOT NULL, \n\ttags JSON, \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE tagged_item (\n\tname VARCHAR(100) NOT NULL, \n\ttags JSON, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mysql/generic_ordering_elements/Person": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE person (\n\tfirst_name VARCHAR(50) NOT NULL, \n\tlast_name VARCHAR(50) NOT NULL, \n\tage INTEGER, \n\tcreated_at DATETIME(6), \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE person (\n\tfirst_name VARCHAR(50) NOT NULL, \n\tlast_name VARCHAR(50) NOT NULL, \n\tage INTEGER, \n\tcreated_at DATETIME(6), \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mysql/generic_query_elements/Contact": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE contact (\n\tfirst_name VARCHAR(50) NOT NULL, \n\tlast_name VARCHAR(50) NOT NULL, \n\tage INTEGER, \n\tnickname VARCHAR(50), \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE contact (\n\tfirst_name VARCHAR(50) NOT NULL, \n\tlast_name VARCHAR(50) NOT NULL, \n\tage INTEGER, \n\tnickname VARCHAR(50), \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mysql/generic_query_elements/Customer": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE customer (\n\tname VARCHAR(100) NOT NULL, \n\tid CHAR(32), \n\temail_address VARCHAR(254) NOT NULL, \n\tbilling_address_street VARCHAR(100), \n\tbilling_address_city VARCHAR(50), \n\tbilling_address_zip_code VARCHAR(10), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE customer (\n\tname VARCHAR(100) NOT NULL, \n\tid CHAR(32) NOT NULL, \n\temail_address VARCHAR(254) NOT NULL, \n\tbilling_address_street VARCHAR(100), \n\tbilling_address_city VARCHAR(50), \n\tbilling_address_zip_code VARCHAR(10), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mysql/generic_query_elements/Person": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE person (\n\tfirst_name VARCHAR(50) NOT NULL, \n\tlast_name VARCHAR(50) NOT NULL, \n\tage INTEGER, \n\tcreated_at DATETIME(6), \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE person (\n\tfirst_name VARCHAR(50) NOT NULL, \n\tlast_name VARCHAR(50) NOT NULL, \n\tage INTEGER, \n\tcreated_at DATETIME(6), \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mysql/generic_query_elements/RetryTask": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE retry_task (\n\tretry_count INTEGER, \n\tmax_retries INTEGER, \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE retry_task (\n\tretry_count INTEGER, \n\tmax_retries INTEGER, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mysql/generic_query_elements/Subscriber": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE subscriber (\n\tname VARCHAR(100) NOT NULL, \n\tid CHAR(32), \n\tphone_number VARCHAR(20), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE subscriber (\n\tname VARCHAR(100) NOT NULL, \n\tid CHAR(32) NOT NULL, \n\tphone_number VARCHAR(20), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
@@ -1105,10 +1135,13 @@
     "model": {
       "indexes": [
         "CREATE INDEX ix_sized_keys_address_city ON sized_keys (address_city)",
+        "CREATE INDEX ix_sized_keys_address_city_nl ON sized_keys ((CASE WHEN (address_city IS NULL) THEN 1 ELSE 0 END), address_city)",
         "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amount_code ON sized_keys (flag, count, ratio, day, at, amount, loose_amount, code)",
-        "CREATE INDEX ix_sized_keys_id_code ON sized_keys (id, code)"
+        "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amount_code_nl ON sized_keys ((CASE WHEN (flag IS NULL) THEN 1 ELSE 0 END), flag, (CASE WHEN (count IS NULL) THEN 1 ELSE 0 END), count, (CASE WHEN (ratio IS NULL) THEN 1 ELSE 0 END), ratio, (CASE WHEN (day IS NULL) THEN 1 ELSE 0 END), day, (CASE WHEN (at IS NULL) THEN 1 ELSE 0 END), at, (CASE WHEN (amount IS NULL) THEN 1 ELSE 0 END), amount, (CASE WHEN (loose_amount IS NULL) THEN 1 ELSE 0 END), loose_amount, (CASE WHEN (code IS NULL) THEN 1 ELSE 0 END), code)",
+        "CREATE INDEX ix_sized_keys_id_code ON sized_keys (id, code)",
+        "CREATE INDEX ix_sized_keys_id_code_nl ON sized_keys (id, (CASE WHEN (code IS NULL) THEN 1 ELSE 0 END), code)"
       ],
-      "table": "CREATE TABLE sized_keys (\n\tflag BOOL, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat DATETIME(6), \n\tamount NUMERIC(12, 3), \n\tloose_amount NUMERIC, \n\tcode VARCHAR(100), \n\tid CHAR(32), \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE sized_keys (\n\tflag BOOL, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat DATETIME(6), \n\tamount NUMERIC(12, 3), \n\tloose_amount NUMERIC, \n\tcode VARCHAR(100), \n\tid CHAR(32) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -1151,12 +1184,16 @@
     "model": {
       "indexes": [
         "CREATE INDEX ix_indexed_job_correlation_id ON indexed_job (correlation_id)",
+        "CREATE INDEX ix_indexed_job_correlation_id_nl ON indexed_job ((CASE WHEN (correlation_id IS NULL) THEN 1 ELSE 0 END), correlation_id)",
         "CREATE INDEX ix_job_active ON indexed_job (status, priority DESC)",
+        "CREATE INDEX ix_job_active_nl ON indexed_job ((CASE WHEN (status IS NULL) THEN 1 ELSE 0 END), status, (CASE WHEN (priority IS NULL) THEN 1 ELSE 0 END) DESC, priority DESC)",
         "CREATE INDEX ix_job_failed_or_low ON indexed_job (status)",
+        "CREATE INDEX ix_job_failed_or_low_nl ON indexed_job ((CASE WHEN (status IS NULL) THEN 1 ELSE 0 END), status)",
         "CREATE INDEX ix_job_my ON indexed_job (note)",
+        "CREATE INDEX uq_indexed_job_message_id_nl ON indexed_job ((CASE WHEN (message_id IS NULL) THEN 1 ELSE 0 END), message_id)",
         "CREATE UNIQUE INDEX uq_indexed_job_message_id ON indexed_job (message_id)"
       ],
-      "table": "CREATE TABLE indexed_job (\n\tstatus VARCHAR(32), \n\tpriority INTEGER, \n\tmessage_id VARCHAR(64), \n\tcorrelation_id VARCHAR(64), \n\tnote VARCHAR(200), \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE indexed_job (\n\tstatus VARCHAR(32), \n\tpriority INTEGER, \n\tmessage_id VARCHAR(64), \n\tcorrelation_id VARCHAR(64), \n\tnote VARCHAR(200), \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -1170,9 +1207,10 @@
   "mysql/integer_identity_function_strategy/Counter": {
     "model": {
       "indexes": [
-        "CREATE INDEX ix_counter_id_total ON counter (id, total)"
+        "CREATE INDEX ix_counter_id_total ON counter (id, total)",
+        "CREATE INDEX ix_counter_id_total_nl ON counter (id, (CASE WHEN (total IS NULL) THEN 1 ELSE 0 END), total)"
       ],
-      "table": "CREATE TABLE counter (\n\ttotal INTEGER, \n\tid INTEGER, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE counter (\n\ttotal INTEGER, \n\tid INTEGER NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -1182,21 +1220,21 @@
   "mysql/integer_identity_function_strategy/CounterItem": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE counter_item (\n\tamount INTEGER, \n\tid INTEGER, \n\tcounter_with_items_id INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE counter_item (\n\tamount INTEGER, \n\tid INTEGER NOT NULL, \n\tcounter_with_items_id INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": null
     }
   },
   "mysql/integer_identity_function_strategy/CounterWithItems": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE counter_with_items (\n\tid INTEGER, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE counter_with_items (\n\tid INTEGER NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mysql/integer_identity_function_strategy/StringIdInIntegerDomain": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE string_id_in_integer_domain (\n\tref VARCHAR(255), \n\t_version INTEGER, \n\tPRIMARY KEY (ref), \n\tUNIQUE (ref)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE string_id_in_integer_domain (\n\tref VARCHAR(255) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (ref), \n\tUNIQUE (ref)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
@@ -1221,7 +1259,7 @@
   "mysql/integer_identity_uuid_strategy/Incremented": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE incremented (\n\tseq INTEGER AUTO_INCREMENT, \n\t_version INTEGER, \n\tPRIMARY KEY (seq), \n\tUNIQUE (seq)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE incremented (\n\tseq INTEGER NOT NULL AUTO_INCREMENT, \n\t_version INTEGER, \n\tPRIMARY KEY (seq), \n\tUNIQUE (seq)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
@@ -1273,65 +1311,66 @@
   "mysql/mssql_elements/MssqlTestEntity": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE mssql_test_entity (\n\tname VARCHAR(50), \n\tdescription VARCHAR(200), \n\tage INTEGER, \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE mssql_test_entity (\n\tname VARCHAR(50), \n\tdescription VARCHAR(200), \n\tage INTEGER, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mysql/mssql_elements/MssqlTimestampedEntity": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE mssql_timestamped_entity (\n\tlabel VARCHAR(50), \n\toccurred_at DATETIME(6), \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE mssql_timestamped_entity (\n\tlabel VARCHAR(50), \n\toccurred_at DATETIME(6), \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mysql/postgresql_elements/Alien": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE alien (\n\tfirst_name VARCHAR(50) NOT NULL, \n\tlast_name VARCHAR(50) NOT NULL, \n\tage INTEGER, \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE alien (\n\tfirst_name VARCHAR(50) NOT NULL, \n\tlast_name VARCHAR(50) NOT NULL, \n\tage INTEGER, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mysql/postgresql_elements/ComplexUser": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE complex_user (\n\tpassword VARCHAR(255) NOT NULL, \n\tid CHAR(32), \n\temail_address VARCHAR(254) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE complex_user (\n\tpassword VARCHAR(255) NOT NULL, \n\tid CHAR(32) NOT NULL, \n\temail_address VARCHAR(254) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mysql/postgresql_elements/Person": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE person (\n\tfirst_name VARCHAR(50) NOT NULL, \n\tlast_name VARCHAR(50) NOT NULL, \n\tage INTEGER, \n\tcreated_at DATETIME(6), \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE person (\n\tfirst_name VARCHAR(50) NOT NULL, \n\tlast_name VARCHAR(50) NOT NULL, \n\tage INTEGER, \n\tcreated_at DATETIME(6), \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mysql/postgresql_elements/User": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE user (\n\temail VARCHAR(255) NOT NULL, \n\tpassword VARCHAR(3026), \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (email), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE user (\n\temail VARCHAR(255) NOT NULL, \n\tpassword VARCHAR(3026), \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (email), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mysql/repository_elements/Person": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE person (\n\tfirst_name VARCHAR(50) NOT NULL, \n\tlast_name VARCHAR(50) NOT NULL, \n\tage INTEGER, \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE person (\n\tfirst_name VARCHAR(50) NOT NULL, \n\tlast_name VARCHAR(50) NOT NULL, \n\tage INTEGER, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mysql/repository_elements/User": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE user (\n\tpassword VARCHAR(255) NOT NULL, \n\tid CHAR(32), \n\temail_address VARCHAR(254) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE user (\n\tpassword VARCHAR(255) NOT NULL, \n\tid CHAR(32) NOT NULL, \n\temail_address VARCHAR(254) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
   "mysql/string_associations/Book": {
     "model": {
       "indexes": [
-        "CREATE INDEX ix_book_shelf_id ON book (shelf_id)"
+        "CREATE INDEX ix_book_shelf_id ON book (shelf_id)",
+        "CREATE INDEX ix_book_shelf_id_nl ON book ((CASE WHEN (shelf_id IS NULL) THEN 1 ELSE 0 END), shelf_id)"
       ],
-      "table": "CREATE TABLE book (\n\ttitle VARCHAR(100), \n\tpublished_at DATETIME(6) NOT NULL, \n\tid VARCHAR(255), \n\tshelf_id VARCHAR(255), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE book (\n\ttitle VARCHAR(100), \n\tpublished_at DATETIME(6) NOT NULL, \n\tid VARCHAR(255) NOT NULL, \n\tshelf_id VARCHAR(255), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": null
     },
     "rendered": [
@@ -1341,14 +1380,14 @@
   "mysql/string_associations/Label": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE label (\n\ttext VARCHAR(30), \n\tid VARCHAR(255), \n\tshelf_id VARCHAR(255), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE label (\n\ttext VARCHAR(30), \n\tid VARCHAR(255) NOT NULL, \n\tshelf_id VARCHAR(255), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": null
     }
   },
   "mysql/string_associations/Shelf": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE shelf (\n\tname VARCHAR(50), \n\tid VARCHAR(255), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE shelf (\n\tname VARCHAR(50), \n\tid VARCHAR(255) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
@@ -1356,10 +1395,13 @@
     "model": {
       "indexes": [
         "CREATE INDEX ix_sized_keys_address_city ON sized_keys (address_city)",
+        "CREATE INDEX ix_sized_keys_address_city_nl ON sized_keys ((CASE WHEN (address_city IS NULL) THEN 1 ELSE 0 END), address_city)",
         "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amount_code ON sized_keys (flag, count, ratio, day, at, amount, loose_amount, code)",
-        "CREATE INDEX ix_sized_keys_id_code ON sized_keys (id, code)"
+        "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amount_code_nl ON sized_keys ((CASE WHEN (flag IS NULL) THEN 1 ELSE 0 END), flag, (CASE WHEN (count IS NULL) THEN 1 ELSE 0 END), count, (CASE WHEN (ratio IS NULL) THEN 1 ELSE 0 END), ratio, (CASE WHEN (day IS NULL) THEN 1 ELSE 0 END), day, (CASE WHEN (at IS NULL) THEN 1 ELSE 0 END), at, (CASE WHEN (amount IS NULL) THEN 1 ELSE 0 END), amount, (CASE WHEN (loose_amount IS NULL) THEN 1 ELSE 0 END), loose_amount, (CASE WHEN (code IS NULL) THEN 1 ELSE 0 END), code)",
+        "CREATE INDEX ix_sized_keys_id_code ON sized_keys (id, code)",
+        "CREATE INDEX ix_sized_keys_id_code_nl ON sized_keys (id, (CASE WHEN (code IS NULL) THEN 1 ELSE 0 END), code)"
       ],
-      "table": "CREATE TABLE sized_keys (\n\tflag BOOL, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat DATETIME(6), \n\tamount NUMERIC(12, 3), \n\tloose_amount NUMERIC, \n\tcode VARCHAR(100), \n\tid VARCHAR(255), \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE sized_keys (\n\tflag BOOL, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat DATETIME(6), \n\tamount NUMERIC(12, 3), \n\tloose_amount NUMERIC, \n\tcode VARCHAR(100), \n\tid VARCHAR(255) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -1371,7 +1413,7 @@
   "mysql/value_object_nullability/Invoice": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE invoice (\n\tid CHAR(32), \n\tdiscount_amount FLOAT, \n\tdiscount_currency VARCHAR(3), \n\ttotal_amount FLOAT NOT NULL, \n\ttotal_currency VARCHAR(3), \n\tprice_money BLOB, \n\tprice_label VARCHAR(20), \n\tlist_price_money BLOB NOT NULL, \n\tlist_price_label VARCHAR(20), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE invoice (\n\tid CHAR(32) NOT NULL, \n\tdiscount_amount FLOAT, \n\tdiscount_currency VARCHAR(3), \n\ttotal_amount FLOAT NOT NULL, \n\ttotal_currency VARCHAR(3), \n\tprice_money BLOB, \n\tprice_label VARCHAR(20), \n\tlist_price_money BLOB NOT NULL, \n\tlist_price_label VARCHAR(20), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
@@ -1380,7 +1422,7 @@
       "indexes": [
         "CREATE INDEX ix_book_shelf_id ON public.book (shelf_id)"
       ],
-      "table": "CREATE TABLE public.book (\n\ttitle VARCHAR(100), \n\tpublished_at TIMESTAMP WITHOUT TIME ZONE NOT NULL, \n\tid UUID, \n\tshelf_id UUID, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.book (\n\ttitle VARCHAR(100), \n\tpublished_at TIMESTAMP WITHOUT TIME ZONE NOT NULL, \n\tid UUID NOT NULL, \n\tshelf_id UUID, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": null
     },
     "rendered": [
@@ -1390,35 +1432,35 @@
   "postgresql/associations/Label": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.label (\n\ttext VARCHAR(30), \n\tid UUID, \n\tshelf_id UUID, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.label (\n\ttext VARCHAR(30), \n\tid UUID NOT NULL, \n\tshelf_id UUID, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": null
     }
   },
   "postgresql/associations/Shelf": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.shelf (\n\tname VARCHAR(50), \n\tid UUID, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.shelf (\n\tname VARCHAR(50), \n\tid UUID NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "postgresql/column_mapping_elements/Article": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.article (\n\ttitle VARCHAR(50), \n\tbody VARCHAR, \n\tunbounded VARCHAR, \n\tpublished_at TIMESTAMP WITHOUT TIME ZONE, \n\ttags VARCHAR[], \n\textra JSON, \n\tviews INTEGER, \n\tid UUID, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.article (\n\ttitle VARCHAR(50), \n\tbody VARCHAR, \n\tunbounded VARCHAR, \n\tpublished_at TIMESTAMP WITHOUT TIME ZONE, \n\ttags VARCHAR[], \n\textra JSON, \n\tviews INTEGER, \n\tid UUID NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "postgresql/column_mapping_elements/Graded": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.graded (\n\tstatus VARCHAR(20), \n\trequired_status VARCHAR(20) NOT NULL, \n\tenum_status VARCHAR(20), \n\tlevel INTEGER, \n\trequired_level INTEGER NOT NULL, \n\tratio FLOAT, \n\tflag BOOLEAN, \n\tprice NUMERIC(5, 2), \n\tday DATE, \n\tmoment TIMESTAMP WITHOUT TIME ZONE, \n\tgrade INTEGER, \n\tstage INTEGER, \n\tnamed_stage VARCHAR(10), \n\tmixed VARCHAR, \n\tbool_and_int VARCHAR, \n\tmixed_enum VARCHAR, \n\tliteral_union VARCHAR, \n\tliteral_or_str VARCHAR, \n\tbyte_code VARCHAR, \n\tint_or_literal INTEGER, \n\tlist_or_literal INTEGER[], \n\tid UUID, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.graded (\n\tstatus VARCHAR(20), \n\trequired_status VARCHAR(20) NOT NULL, \n\tenum_status VARCHAR(20), \n\tlevel INTEGER, \n\trequired_level INTEGER NOT NULL, \n\tratio FLOAT, \n\tflag BOOLEAN, \n\tprice NUMERIC(5, 2), \n\tday DATE, \n\tmoment TIMESTAMP WITHOUT TIME ZONE, \n\tgrade INTEGER, \n\tstage INTEGER, \n\tnamed_stage VARCHAR(10), \n\tmixed VARCHAR, \n\tbool_and_int VARCHAR, \n\tmixed_enum VARCHAR, \n\tliteral_union VARCHAR, \n\tliteral_or_str VARCHAR, \n\tbyte_code VARCHAR, \n\tint_or_literal INTEGER, \n\tlist_or_literal INTEGER[], \n\tid UUID NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "postgresql/column_mapping_elements/JsonHolder": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.json_holder (\n\tpayload JSON, \n\tlabels VARCHAR[], \n\tname VARCHAR(50), \n\tid UUID, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.json_holder (\n\tpayload JSON, \n\tlabels VARCHAR[], \n\tname VARCHAR(50), \n\tid UUID NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
@@ -1428,7 +1470,7 @@
         "COMMENT ON TABLE public.ticket IS 'tickets'",
         "CREATE INDEX ix_ticket_subject_body ON public.ticket (subject, body)"
       ],
-      "table": "CREATE TABLE public.ticket (\n\tsubject VARCHAR(80), \n\tbody VARCHAR(500), \n\tid UUID, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.ticket (\n\tsubject VARCHAR(80), \n\tbody VARCHAR(500), \n\tid UUID NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -1438,105 +1480,105 @@
   "postgresql/fields/Catalogue": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.catalogue (\n\ttitle VARCHAR(100) NOT NULL, \n\tslug VARCHAR(60), \n\tsummary VARCHAR, \n\tunbounded VARCHAR, \n\tpages INTEGER, \n\trating FLOAT, \n\tactive BOOLEAN, \n\tpublished_on DATE, \n\tpublished_at TIMESTAMP WITHOUT TIME ZONE, \n\tprice NUMERIC(10, 2), \n\tloose_price NUMERIC, \n\tattributes JSON, \n\ttags VARCHAR[], \n\tlabels VARCHAR[], \n\tcounts INTEGER[], \n\tplain_counts INTEGER[], \n\tblobs JSON[], \n\tmeasures JSON[], \n\tpickled_list_measures JSON[], \n\tratings FLOAT[], \n\tsequence INTEGER, \n\texternal_id VARCHAR, \n\tstatus VARCHAR(10), \n\tlevel INTEGER, \n\tbare_list TEXT[], \n\tmixed_choice VARCHAR, \n\tmeasure_obj BYTEA, \n\tid UUID, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\tlegacy_measures JSON[], \n\tpickled_measures BYTEA, \n\tlegacy_names VARCHAR[], \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (slug), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.catalogue (\n\ttitle VARCHAR(100) NOT NULL, \n\tslug VARCHAR(60), \n\tsummary VARCHAR, \n\tunbounded VARCHAR, \n\tpages INTEGER, \n\trating FLOAT, \n\tactive BOOLEAN, \n\tpublished_on DATE, \n\tpublished_at TIMESTAMP WITHOUT TIME ZONE, \n\tprice NUMERIC(10, 2), \n\tloose_price NUMERIC, \n\tattributes JSON, \n\ttags VARCHAR[], \n\tlabels VARCHAR[], \n\tcounts INTEGER[], \n\tplain_counts INTEGER[], \n\tblobs JSON[], \n\tmeasures JSON[], \n\tpickled_list_measures JSON[], \n\tratings FLOAT[], \n\tsequence INTEGER, \n\texternal_id VARCHAR, \n\tstatus VARCHAR(10), \n\tlevel INTEGER, \n\tbare_list TEXT[], \n\tmixed_choice VARCHAR, \n\tmeasure_obj BYTEA, \n\tid UUID NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\tlegacy_measures JSON[], \n\tpickled_measures BYTEA, \n\tlegacy_names VARCHAR[], \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (slug), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "postgresql/generic_column_elements/ArrayHolder": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.array_holder (\n\tname VARCHAR(100) NOT NULL, \n\titems VARCHAR[], \n\tid UUID, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.array_holder (\n\tname VARCHAR(100) NOT NULL, \n\titems VARCHAR[], \n\tid UUID NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "postgresql/generic_column_elements/Campaign": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.campaign (\n\tlabel VARCHAR(100) NOT NULL, \n\tstarts_on DATE, \n\tid UUID, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.campaign (\n\tlabel VARCHAR(100) NOT NULL, \n\tstarts_on DATE, \n\tid UUID NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "postgresql/generic_column_elements/Config": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.config (\n\tname VARCHAR(100) NOT NULL, \n\ttags VARCHAR[], \n\tmetadata_field JSON, \n\tid UUID, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.config (\n\tname VARCHAR(100) NOT NULL, \n\ttags VARCHAR[], \n\tmetadata_field JSON, \n\tid UUID NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "postgresql/generic_column_elements/JsonDocument": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.json_document (\n\tname VARCHAR(100) NOT NULL, \n\tdata JSON, \n\tid UUID, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.json_document (\n\tname VARCHAR(100) NOT NULL, \n\tdata JSON, \n\tid UUID NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "postgresql/generic_column_elements/MetadataHolder": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.metadata_holder (\n\tname VARCHAR(100) NOT NULL, \n\tmetadata_field JSON, \n\tid UUID, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.metadata_holder (\n\tname VARCHAR(100) NOT NULL, \n\tmetadata_field JSON, \n\tid UUID NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "postgresql/generic_column_elements/Money": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.money (\n\tlabel VARCHAR(100) NOT NULL, \n\tamount NUMERIC(19, 4), \n\tid UUID, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.money (\n\tlabel VARCHAR(100) NOT NULL, \n\tamount NUMERIC(19, 4), \n\tid UUID NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "postgresql/generic_column_elements/Slot": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.slot (\n\tname VARCHAR(50), \n\tat TIMESTAMP WITHOUT TIME ZONE, \n\tid UUID, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.slot (\n\tname VARCHAR(50), \n\tat TIMESTAMP WITHOUT TIME ZONE, \n\tid UUID NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "postgresql/generic_column_elements/TaggedItem": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.tagged_item (\n\tname VARCHAR(100) NOT NULL, \n\ttags VARCHAR[], \n\tid UUID, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.tagged_item (\n\tname VARCHAR(100) NOT NULL, \n\ttags VARCHAR[], \n\tid UUID NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "postgresql/generic_ordering_elements/Person": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.person (\n\tfirst_name VARCHAR(50) NOT NULL, \n\tlast_name VARCHAR(50) NOT NULL, \n\tage INTEGER, \n\tcreated_at TIMESTAMP WITHOUT TIME ZONE, \n\tid UUID, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.person (\n\tfirst_name VARCHAR(50) NOT NULL, \n\tlast_name VARCHAR(50) NOT NULL, \n\tage INTEGER, \n\tcreated_at TIMESTAMP WITHOUT TIME ZONE, \n\tid UUID NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "postgresql/generic_query_elements/Contact": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.contact (\n\tfirst_name VARCHAR(50) NOT NULL, \n\tlast_name VARCHAR(50) NOT NULL, \n\tage INTEGER, \n\tnickname VARCHAR(50), \n\tid UUID, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.contact (\n\tfirst_name VARCHAR(50) NOT NULL, \n\tlast_name VARCHAR(50) NOT NULL, \n\tage INTEGER, \n\tnickname VARCHAR(50), \n\tid UUID NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "postgresql/generic_query_elements/Customer": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.customer (\n\tname VARCHAR(100) NOT NULL, \n\tid UUID, \n\temail_address VARCHAR(254) NOT NULL, \n\tbilling_address_street VARCHAR(100), \n\tbilling_address_city VARCHAR(50), \n\tbilling_address_zip_code VARCHAR(10), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.customer (\n\tname VARCHAR(100) NOT NULL, \n\tid UUID NOT NULL, \n\temail_address VARCHAR(254) NOT NULL, \n\tbilling_address_street VARCHAR(100), \n\tbilling_address_city VARCHAR(50), \n\tbilling_address_zip_code VARCHAR(10), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "postgresql/generic_query_elements/Person": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.person (\n\tfirst_name VARCHAR(50) NOT NULL, \n\tlast_name VARCHAR(50) NOT NULL, \n\tage INTEGER, \n\tcreated_at TIMESTAMP WITHOUT TIME ZONE, \n\tid UUID, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.person (\n\tfirst_name VARCHAR(50) NOT NULL, \n\tlast_name VARCHAR(50) NOT NULL, \n\tage INTEGER, \n\tcreated_at TIMESTAMP WITHOUT TIME ZONE, \n\tid UUID NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "postgresql/generic_query_elements/RetryTask": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.retry_task (\n\tretry_count INTEGER, \n\tmax_retries INTEGER, \n\tid UUID, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.retry_task (\n\tretry_count INTEGER, \n\tmax_retries INTEGER, \n\tid UUID NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "postgresql/generic_query_elements/Subscriber": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.subscriber (\n\tname VARCHAR(100) NOT NULL, \n\tid UUID, \n\tphone_number VARCHAR(20), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.subscriber (\n\tname VARCHAR(100) NOT NULL, \n\tid UUID NOT NULL, \n\tphone_number VARCHAR(20), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
@@ -1545,7 +1587,7 @@
       "indexes": [
         "CREATE INDEX ix_json_key_tags ON public.json_key (tags)"
       ],
-      "table": "CREATE TABLE public.json_key (\n\ttags VARCHAR[], \n\tid UUID, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.json_key (\n\ttags VARCHAR[], \n\tid UUID NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -1557,7 +1599,7 @@
       "indexes": [
         "CREATE INDEX ix_pickled_vo_list_key_measures ON public.pickled_vo_list_key (measures)"
       ],
-      "table": "CREATE TABLE public.pickled_vo_list_key (\n\tid UUID, \n\tmeasures BYTEA, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.pickled_vo_list_key (\n\tid UUID NOT NULL, \n\tmeasures BYTEA, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -1571,7 +1613,7 @@
         "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amount_code ON public.sized_keys (flag, count, ratio, day, at, amount, loose_amount, code)",
         "CREATE INDEX ix_sized_keys_id_code ON public.sized_keys (id, code)"
       ],
-      "table": "CREATE TABLE public.sized_keys (\n\tflag BOOLEAN, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat TIMESTAMP WITHOUT TIME ZONE, \n\tamount NUMERIC(12, 3), \n\tloose_amount NUMERIC, \n\tcode VARCHAR(100), \n\tid UUID, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.sized_keys (\n\tflag BOOLEAN, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat TIMESTAMP WITHOUT TIME ZONE, \n\tamount NUMERIC(12, 3), \n\tloose_amount NUMERIC, \n\tcode VARCHAR(100), \n\tid UUID NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -1585,7 +1627,7 @@
       "indexes": [
         "CREATE INDEX ix_text_key_body ON public.text_key (body)"
       ],
-      "table": "CREATE TABLE public.text_key (\n\tbody VARCHAR, \n\tid UUID, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.text_key (\n\tbody VARCHAR, \n\tid UUID NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -1597,7 +1639,7 @@
       "indexes": [
         "CREATE INDEX ix_vo_list_key_measures ON public.vo_list_key (measures)"
       ],
-      "table": "CREATE TABLE public.vo_list_key (\n\tid UUID, \n\tmeasures JSON[], \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.vo_list_key (\n\tid UUID NOT NULL, \n\tmeasures JSON[], \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -1609,7 +1651,7 @@
       "indexes": [
         "CREATE INDEX ix_wide_key_first_second ON public.wide_key (first, second)"
       ],
-      "table": "CREATE TABLE public.wide_key (\n\tfirst VARCHAR(700), \n\tsecond VARCHAR(100), \n\tid UUID, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.wide_key (\n\tfirst VARCHAR(700), \n\tsecond VARCHAR(100), \n\tid UUID NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -1625,7 +1667,7 @@
         "CREATE INDEX ix_job_pg ON indexed_job (note)",
         "CREATE UNIQUE INDEX uq_indexed_job_message_id ON public.indexed_job (message_id)"
       ],
-      "table": "CREATE TABLE public.indexed_job (\n\tstatus VARCHAR(32), \n\tpriority INTEGER, \n\tmessage_id VARCHAR(64), \n\tcorrelation_id VARCHAR(64), \n\tnote VARCHAR(200), \n\tid UUID, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.indexed_job (\n\tstatus VARCHAR(32), \n\tpriority INTEGER, \n\tmessage_id VARCHAR(64), \n\tcorrelation_id VARCHAR(64), \n\tnote VARCHAR(200), \n\tid UUID NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -1641,7 +1683,7 @@
       "indexes": [
         "CREATE INDEX ix_counter_id_total ON public.counter (id, total)"
       ],
-      "table": "CREATE TABLE public.counter (\n\ttotal INTEGER, \n\tid INTEGER, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.counter (\n\ttotal INTEGER, \n\tid INTEGER NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -1651,21 +1693,21 @@
   "postgresql/integer_identity_function_strategy/CounterItem": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.counter_item (\n\tamount INTEGER, \n\tid INTEGER, \n\tcounter_with_items_id INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.counter_item (\n\tamount INTEGER, \n\tid INTEGER NOT NULL, \n\tcounter_with_items_id INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": null
     }
   },
   "postgresql/integer_identity_function_strategy/CounterWithItems": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.counter_with_items (\n\tid INTEGER, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.counter_with_items (\n\tid INTEGER NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "postgresql/integer_identity_function_strategy/StringIdInIntegerDomain": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.string_id_in_integer_domain (\n\tref VARCHAR(255), \n\t_version INTEGER, \n\tPRIMARY KEY (ref), \n\tUNIQUE (ref)\n)",
+      "table": "CREATE TABLE public.string_id_in_integer_domain (\n\tref VARCHAR(255) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (ref), \n\tUNIQUE (ref)\n)",
       "version_id_col": "_version"
     }
   },
@@ -1690,7 +1732,7 @@
   "postgresql/integer_identity_uuid_strategy/Incremented": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.incremented (\n\tseq SERIAL, \n\t_version INTEGER, \n\tPRIMARY KEY (seq), \n\tUNIQUE (seq)\n)",
+      "table": "CREATE TABLE public.incremented (\n\tseq SERIAL NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (seq), \n\tUNIQUE (seq)\n)",
       "version_id_col": "_version"
     }
   },
@@ -1718,84 +1760,84 @@
   "postgresql/keys/PickledKey": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.pickled_key (\n\tid UUID, \n\tmeasures BYTEA, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id), \n\tUNIQUE (measures)\n)",
+      "table": "CREATE TABLE public.pickled_key (\n\tid UUID NOT NULL, \n\tmeasures BYTEA, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id), \n\tUNIQUE (measures)\n)",
       "version_id_col": "_version"
     }
   },
   "postgresql/keys/UnboundedUnique": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.unbounded_unique (\n\thandle VARCHAR, \n\tid UUID, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (handle), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.unbounded_unique (\n\thandle VARCHAR, \n\tid UUID NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (handle), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "postgresql/keys/UniqueAttributes": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.unique_attributes (\n\tattributes JSON, \n\tid UUID, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (attributes), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.unique_attributes (\n\tattributes JSON, \n\tid UUID NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (attributes), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "postgresql/keys/WideUnique": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.wide_unique (\n\thandle VARCHAR(1000), \n\tid UUID, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (handle), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.wide_unique (\n\thandle VARCHAR(1000), \n\tid UUID NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (handle), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "postgresql/mssql_elements/MssqlTestEntity": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.mssql_test_entity (\n\tname VARCHAR(50), \n\tdescription VARCHAR(200), \n\tage INTEGER, \n\tid UUID, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.mssql_test_entity (\n\tname VARCHAR(50), \n\tdescription VARCHAR(200), \n\tage INTEGER, \n\tid UUID NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "postgresql/mssql_elements/MssqlTimestampedEntity": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.mssql_timestamped_entity (\n\tlabel VARCHAR(50), \n\toccurred_at TIMESTAMP WITHOUT TIME ZONE, \n\tid UUID, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.mssql_timestamped_entity (\n\tlabel VARCHAR(50), \n\toccurred_at TIMESTAMP WITHOUT TIME ZONE, \n\tid UUID NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "postgresql/postgresql_elements/Alien": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.alien (\n\tfirst_name VARCHAR(50) NOT NULL, \n\tlast_name VARCHAR(50) NOT NULL, \n\tage INTEGER, \n\tid UUID, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.alien (\n\tfirst_name VARCHAR(50) NOT NULL, \n\tlast_name VARCHAR(50) NOT NULL, \n\tage INTEGER, \n\tid UUID NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "postgresql/postgresql_elements/ComplexUser": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.complex_user (\n\tpassword VARCHAR(255) NOT NULL, \n\tid UUID, \n\temail_address VARCHAR(254) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.complex_user (\n\tpassword VARCHAR(255) NOT NULL, \n\tid UUID NOT NULL, \n\temail_address VARCHAR(254) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "postgresql/postgresql_elements/Person": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.person (\n\tfirst_name VARCHAR(50) NOT NULL, \n\tlast_name VARCHAR(50) NOT NULL, \n\tage INTEGER, \n\tcreated_at TIMESTAMP WITHOUT TIME ZONE, \n\tid UUID, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.person (\n\tfirst_name VARCHAR(50) NOT NULL, \n\tlast_name VARCHAR(50) NOT NULL, \n\tage INTEGER, \n\tcreated_at TIMESTAMP WITHOUT TIME ZONE, \n\tid UUID NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "postgresql/postgresql_elements/User": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.\"user\" (\n\temail VARCHAR(255) NOT NULL, \n\tpassword VARCHAR(3026), \n\tid UUID, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (email), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.\"user\" (\n\temail VARCHAR(255) NOT NULL, \n\tpassword VARCHAR(3026), \n\tid UUID NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (email), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "postgresql/repository_elements/Person": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.person (\n\tfirst_name VARCHAR(50) NOT NULL, \n\tlast_name VARCHAR(50) NOT NULL, \n\tage INTEGER, \n\tid UUID, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.person (\n\tfirst_name VARCHAR(50) NOT NULL, \n\tlast_name VARCHAR(50) NOT NULL, \n\tage INTEGER, \n\tid UUID NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "postgresql/repository_elements/User": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.\"user\" (\n\tpassword VARCHAR(255) NOT NULL, \n\tid UUID, \n\temail_address VARCHAR(254) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.\"user\" (\n\tpassword VARCHAR(255) NOT NULL, \n\tid UUID NOT NULL, \n\temail_address VARCHAR(254) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
@@ -1804,7 +1846,7 @@
       "indexes": [
         "CREATE INDEX ix_book_shelf_id ON public.book (shelf_id)"
       ],
-      "table": "CREATE TABLE public.book (\n\ttitle VARCHAR(100), \n\tpublished_at TIMESTAMP WITHOUT TIME ZONE NOT NULL, \n\tid VARCHAR(255), \n\tshelf_id VARCHAR, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.book (\n\ttitle VARCHAR(100), \n\tpublished_at TIMESTAMP WITHOUT TIME ZONE NOT NULL, \n\tid VARCHAR(255) NOT NULL, \n\tshelf_id VARCHAR, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": null
     },
     "rendered": [
@@ -1814,14 +1856,14 @@
   "postgresql/string_associations/Label": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.label (\n\ttext VARCHAR(30), \n\tid VARCHAR(255), \n\tshelf_id VARCHAR, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.label (\n\ttext VARCHAR(30), \n\tid VARCHAR(255) NOT NULL, \n\tshelf_id VARCHAR, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": null
     }
   },
   "postgresql/string_associations/Shelf": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.shelf (\n\tname VARCHAR(50), \n\tid VARCHAR(255), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.shelf (\n\tname VARCHAR(50), \n\tid VARCHAR(255) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
@@ -1832,7 +1874,7 @@
         "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amount_code ON public.sized_keys (flag, count, ratio, day, at, amount, loose_amount, code)",
         "CREATE INDEX ix_sized_keys_id_code ON public.sized_keys (id, code)"
       ],
-      "table": "CREATE TABLE public.sized_keys (\n\tflag BOOLEAN, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat TIMESTAMP WITHOUT TIME ZONE, \n\tamount NUMERIC(12, 3), \n\tloose_amount NUMERIC, \n\tcode VARCHAR(100), \n\tid VARCHAR(255), \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.sized_keys (\n\tflag BOOLEAN, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat TIMESTAMP WITHOUT TIME ZONE, \n\tamount NUMERIC(12, 3), \n\tloose_amount NUMERIC, \n\tcode VARCHAR(100), \n\tid VARCHAR(255) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -1844,16 +1886,17 @@
   "postgresql/value_object_nullability/Invoice": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.invoice (\n\tid UUID, \n\tdiscount_amount FLOAT, \n\tdiscount_currency VARCHAR(3), \n\ttotal_amount FLOAT NOT NULL, \n\ttotal_currency VARCHAR(3), \n\tprice_money BYTEA, \n\tprice_label VARCHAR(20), \n\tlist_price_money BYTEA NOT NULL, \n\tlist_price_label VARCHAR(20), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.invoice (\n\tid UUID NOT NULL, \n\tdiscount_amount FLOAT, \n\tdiscount_currency VARCHAR(3), \n\ttotal_amount FLOAT NOT NULL, \n\ttotal_currency VARCHAR(3), \n\tprice_money BYTEA, \n\tprice_label VARCHAR(20), \n\tlist_price_money BYTEA NOT NULL, \n\tlist_price_label VARCHAR(20), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "sqlite/associations/Book": {
     "model": {
       "indexes": [
-        "CREATE INDEX ix_book_shelf_id ON book (shelf_id)"
+        "CREATE INDEX ix_book_shelf_id ON book (shelf_id)",
+        "CREATE INDEX ix_book_shelf_id_nl ON book (CASE WHEN (shelf_id IS NULL) THEN 1 ELSE 0 END, shelf_id)"
       ],
-      "table": "CREATE TABLE book (\n\ttitle VARCHAR(100), \n\tpublished_at DATETIME NOT NULL, \n\tid CHAR(32), \n\tshelf_id CHAR(32), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE book (\n\ttitle VARCHAR(100), \n\tpublished_at DATETIME NOT NULL, \n\tid CHAR(32) NOT NULL, \n\tshelf_id CHAR(32), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": null
     },
     "rendered": [
@@ -1863,44 +1906,45 @@
   "sqlite/associations/Label": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE label (\n\ttext VARCHAR(30), \n\tid CHAR(32), \n\tshelf_id CHAR(32), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE label (\n\ttext VARCHAR(30), \n\tid CHAR(32) NOT NULL, \n\tshelf_id CHAR(32), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": null
     }
   },
   "sqlite/associations/Shelf": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE shelf (\n\tname VARCHAR(50), \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE shelf (\n\tname VARCHAR(50), \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "sqlite/column_mapping_elements/Article": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE article (\n\ttitle VARCHAR(50), \n\tbody VARCHAR, \n\tunbounded VARCHAR, \n\tpublished_at DATETIME, \n\ttags JSON, \n\textra JSON, \n\tviews INTEGER, \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE article (\n\ttitle VARCHAR(50), \n\tbody VARCHAR, \n\tunbounded VARCHAR, \n\tpublished_at DATETIME, \n\ttags JSON, \n\textra JSON, \n\tviews INTEGER, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "sqlite/column_mapping_elements/Graded": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE graded (\n\tstatus VARCHAR(20), \n\trequired_status VARCHAR(20) NOT NULL, \n\tenum_status VARCHAR(20), \n\tlevel INTEGER, \n\trequired_level INTEGER NOT NULL, \n\tratio FLOAT, \n\tflag BOOLEAN, \n\tprice NUMERIC(5, 2), \n\tday DATE, \n\tmoment DATETIME, \n\tgrade INTEGER, \n\tstage INTEGER, \n\tnamed_stage VARCHAR(10), \n\tmixed VARCHAR, \n\tbool_and_int VARCHAR, \n\tmixed_enum VARCHAR, \n\tliteral_union VARCHAR, \n\tliteral_or_str VARCHAR, \n\tbyte_code VARCHAR, \n\tint_or_literal INTEGER, \n\tlist_or_literal JSON, \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE graded (\n\tstatus VARCHAR(20), \n\trequired_status VARCHAR(20) NOT NULL, \n\tenum_status VARCHAR(20), \n\tlevel INTEGER, \n\trequired_level INTEGER NOT NULL, \n\tratio FLOAT, \n\tflag BOOLEAN, \n\tprice NUMERIC(5, 2), \n\tday DATE, \n\tmoment DATETIME, \n\tgrade INTEGER, \n\tstage INTEGER, \n\tnamed_stage VARCHAR(10), \n\tmixed VARCHAR, \n\tbool_and_int VARCHAR, \n\tmixed_enum VARCHAR, \n\tliteral_union VARCHAR, \n\tliteral_or_str VARCHAR, \n\tbyte_code VARCHAR, \n\tint_or_literal INTEGER, \n\tlist_or_literal JSON, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "sqlite/column_mapping_elements/JsonHolder": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE json_holder (\n\tpayload JSON, \n\tlabels JSON, \n\tname VARCHAR(50), \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE json_holder (\n\tpayload JSON, \n\tlabels JSON, \n\tname VARCHAR(50), \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "sqlite/custom_model/Ticket": {
     "model": {
       "indexes": [
-        "CREATE INDEX ix_ticket_subject_body ON ticket (subject, body)"
+        "CREATE INDEX ix_ticket_subject_body ON ticket (subject, body)",
+        "CREATE INDEX ix_ticket_subject_body_nl ON ticket (CASE WHEN (subject IS NULL) THEN 1 ELSE 0 END, subject, CASE WHEN (body IS NULL) THEN 1 ELSE 0 END, body)"
       ],
-      "table": "CREATE TABLE ticket (\n\tsubject VARCHAR(80), \n\tbody VARCHAR(500), \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE ticket (\n\tsubject VARCHAR(80), \n\tbody VARCHAR(500), \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -1910,114 +1954,115 @@
   "sqlite/fields/Catalogue": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE catalogue (\n\ttitle VARCHAR(100) NOT NULL, \n\tslug VARCHAR(60), \n\tsummary VARCHAR, \n\tunbounded VARCHAR, \n\tpages INTEGER, \n\trating FLOAT, \n\tactive BOOLEAN, \n\tpublished_on DATE, \n\tpublished_at DATETIME, \n\tprice NUMERIC(10, 2), \n\tloose_price NUMERIC, \n\tattributes JSON, \n\ttags JSON, \n\tlabels JSON, \n\tcounts JSON, \n\tplain_counts JSON, \n\tblobs JSON, \n\tmeasures JSON, \n\tpickled_list_measures JSON, \n\tratings JSON, \n\tsequence INTEGER, \n\texternal_id VARCHAR, \n\tstatus VARCHAR(10), \n\tlevel INTEGER, \n\tbare_list JSON, \n\tmixed_choice VARCHAR, \n\tmeasure_obj BLOB, \n\tid CHAR(32), \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\tlegacy_measures BLOB, \n\tpickled_measures BLOB, \n\tlegacy_names BLOB, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (slug), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE catalogue (\n\ttitle VARCHAR(100) NOT NULL, \n\tslug VARCHAR(60), \n\tsummary VARCHAR, \n\tunbounded VARCHAR, \n\tpages INTEGER, \n\trating FLOAT, \n\tactive BOOLEAN, \n\tpublished_on DATE, \n\tpublished_at DATETIME, \n\tprice NUMERIC(10, 2), \n\tloose_price NUMERIC, \n\tattributes JSON, \n\ttags JSON, \n\tlabels JSON, \n\tcounts JSON, \n\tplain_counts JSON, \n\tblobs JSON, \n\tmeasures JSON, \n\tpickled_list_measures JSON, \n\tratings JSON, \n\tsequence INTEGER, \n\texternal_id VARCHAR, \n\tstatus VARCHAR(10), \n\tlevel INTEGER, \n\tbare_list JSON, \n\tmixed_choice VARCHAR, \n\tmeasure_obj BLOB, \n\tid CHAR(32) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\tlegacy_measures BLOB, \n\tpickled_measures BLOB, \n\tlegacy_names BLOB, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (slug), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "sqlite/generic_column_elements/ArrayHolder": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE array_holder (\n\tname VARCHAR(100) NOT NULL, \n\titems JSON, \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE array_holder (\n\tname VARCHAR(100) NOT NULL, \n\titems JSON, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "sqlite/generic_column_elements/Campaign": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE campaign (\n\tlabel VARCHAR(100) NOT NULL, \n\tstarts_on DATE, \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE campaign (\n\tlabel VARCHAR(100) NOT NULL, \n\tstarts_on DATE, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "sqlite/generic_column_elements/Config": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE config (\n\tname VARCHAR(100) NOT NULL, \n\ttags JSON, \n\tmetadata_field JSON, \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE config (\n\tname VARCHAR(100) NOT NULL, \n\ttags JSON, \n\tmetadata_field JSON, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "sqlite/generic_column_elements/JsonDocument": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE json_document (\n\tname VARCHAR(100) NOT NULL, \n\tdata JSON, \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE json_document (\n\tname VARCHAR(100) NOT NULL, \n\tdata JSON, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "sqlite/generic_column_elements/MetadataHolder": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE metadata_holder (\n\tname VARCHAR(100) NOT NULL, \n\tmetadata_field JSON, \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE metadata_holder (\n\tname VARCHAR(100) NOT NULL, \n\tmetadata_field JSON, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "sqlite/generic_column_elements/Money": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE money (\n\tlabel VARCHAR(100) NOT NULL, \n\tamount NUMERIC(19, 4), \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE money (\n\tlabel VARCHAR(100) NOT NULL, \n\tamount NUMERIC(19, 4), \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "sqlite/generic_column_elements/Slot": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE slot (\n\tname VARCHAR(50), \n\tat DATETIME, \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE slot (\n\tname VARCHAR(50), \n\tat DATETIME, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "sqlite/generic_column_elements/TaggedItem": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE tagged_item (\n\tname VARCHAR(100) NOT NULL, \n\ttags JSON, \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE tagged_item (\n\tname VARCHAR(100) NOT NULL, \n\ttags JSON, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "sqlite/generic_ordering_elements/Person": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE person (\n\tfirst_name VARCHAR(50) NOT NULL, \n\tlast_name VARCHAR(50) NOT NULL, \n\tage INTEGER, \n\tcreated_at DATETIME, \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE person (\n\tfirst_name VARCHAR(50) NOT NULL, \n\tlast_name VARCHAR(50) NOT NULL, \n\tage INTEGER, \n\tcreated_at DATETIME, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "sqlite/generic_query_elements/Contact": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE contact (\n\tfirst_name VARCHAR(50) NOT NULL, \n\tlast_name VARCHAR(50) NOT NULL, \n\tage INTEGER, \n\tnickname VARCHAR(50), \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE contact (\n\tfirst_name VARCHAR(50) NOT NULL, \n\tlast_name VARCHAR(50) NOT NULL, \n\tage INTEGER, \n\tnickname VARCHAR(50), \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "sqlite/generic_query_elements/Customer": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE customer (\n\tname VARCHAR(100) NOT NULL, \n\tid CHAR(32), \n\temail_address VARCHAR(254) NOT NULL, \n\tbilling_address_street VARCHAR(100), \n\tbilling_address_city VARCHAR(50), \n\tbilling_address_zip_code VARCHAR(10), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE customer (\n\tname VARCHAR(100) NOT NULL, \n\tid CHAR(32) NOT NULL, \n\temail_address VARCHAR(254) NOT NULL, \n\tbilling_address_street VARCHAR(100), \n\tbilling_address_city VARCHAR(50), \n\tbilling_address_zip_code VARCHAR(10), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "sqlite/generic_query_elements/Person": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE person (\n\tfirst_name VARCHAR(50) NOT NULL, \n\tlast_name VARCHAR(50) NOT NULL, \n\tage INTEGER, \n\tcreated_at DATETIME, \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE person (\n\tfirst_name VARCHAR(50) NOT NULL, \n\tlast_name VARCHAR(50) NOT NULL, \n\tage INTEGER, \n\tcreated_at DATETIME, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "sqlite/generic_query_elements/RetryTask": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE retry_task (\n\tretry_count INTEGER, \n\tmax_retries INTEGER, \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE retry_task (\n\tretry_count INTEGER, \n\tmax_retries INTEGER, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "sqlite/generic_query_elements/Subscriber": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE subscriber (\n\tname VARCHAR(100) NOT NULL, \n\tid CHAR(32), \n\tphone_number VARCHAR(20), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE subscriber (\n\tname VARCHAR(100) NOT NULL, \n\tid CHAR(32) NOT NULL, \n\tphone_number VARCHAR(20), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "sqlite/index_widths/JsonKey": {
     "model": {
       "indexes": [
-        "CREATE INDEX ix_json_key_tags ON json_key (tags)"
+        "CREATE INDEX ix_json_key_tags ON json_key (tags)",
+        "CREATE INDEX ix_json_key_tags_nl ON json_key (CASE WHEN (tags IS NULL) THEN 1 ELSE 0 END, tags)"
       ],
-      "table": "CREATE TABLE json_key (\n\ttags JSON, \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE json_key (\n\ttags JSON, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -2027,9 +2072,10 @@
   "sqlite/index_widths/PickledVOListKey": {
     "model": {
       "indexes": [
-        "CREATE INDEX ix_pickled_vo_list_key_measures ON pickled_vo_list_key (measures)"
+        "CREATE INDEX ix_pickled_vo_list_key_measures ON pickled_vo_list_key (measures)",
+        "CREATE INDEX ix_pickled_vo_list_key_measures_nl ON pickled_vo_list_key (CASE WHEN (measures IS NULL) THEN 1 ELSE 0 END, measures)"
       ],
-      "table": "CREATE TABLE pickled_vo_list_key (\n\tid CHAR(32), \n\tmeasures BLOB, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE pickled_vo_list_key (\n\tid CHAR(32) NOT NULL, \n\tmeasures BLOB, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -2040,10 +2086,13 @@
     "model": {
       "indexes": [
         "CREATE INDEX ix_sized_keys_address_city ON sized_keys (address_city)",
+        "CREATE INDEX ix_sized_keys_address_city_nl ON sized_keys (CASE WHEN (address_city IS NULL) THEN 1 ELSE 0 END, address_city)",
         "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amount_code ON sized_keys (flag, count, ratio, day, at, amount, loose_amount, code)",
-        "CREATE INDEX ix_sized_keys_id_code ON sized_keys (id, code)"
+        "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amount_code_nl ON sized_keys (CASE WHEN (flag IS NULL) THEN 1 ELSE 0 END, flag, CASE WHEN (count IS NULL) THEN 1 ELSE 0 END, count, CASE WHEN (ratio IS NULL) THEN 1 ELSE 0 END, ratio, CASE WHEN (day IS NULL) THEN 1 ELSE 0 END, day, CASE WHEN (at IS NULL) THEN 1 ELSE 0 END, at, CASE WHEN (amount IS NULL) THEN 1 ELSE 0 END, amount, CASE WHEN (loose_amount IS NULL) THEN 1 ELSE 0 END, loose_amount, CASE WHEN (code IS NULL) THEN 1 ELSE 0 END, code)",
+        "CREATE INDEX ix_sized_keys_id_code ON sized_keys (id, code)",
+        "CREATE INDEX ix_sized_keys_id_code_nl ON sized_keys (id, CASE WHEN (code IS NULL) THEN 1 ELSE 0 END, code)"
       ],
-      "table": "CREATE TABLE sized_keys (\n\tflag BOOLEAN, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat DATETIME, \n\tamount NUMERIC(12, 3), \n\tloose_amount NUMERIC, \n\tcode VARCHAR(100), \n\tid CHAR(32), \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE sized_keys (\n\tflag BOOLEAN, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat DATETIME, \n\tamount NUMERIC(12, 3), \n\tloose_amount NUMERIC, \n\tcode VARCHAR(100), \n\tid CHAR(32) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -2055,9 +2104,10 @@
   "sqlite/index_widths/TextKey": {
     "model": {
       "indexes": [
-        "CREATE INDEX ix_text_key_body ON text_key (body)"
+        "CREATE INDEX ix_text_key_body ON text_key (body)",
+        "CREATE INDEX ix_text_key_body_nl ON text_key (CASE WHEN (body IS NULL) THEN 1 ELSE 0 END, body)"
       ],
-      "table": "CREATE TABLE text_key (\n\tbody VARCHAR, \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE text_key (\n\tbody VARCHAR, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -2067,9 +2117,10 @@
   "sqlite/index_widths/VOListKey": {
     "model": {
       "indexes": [
-        "CREATE INDEX ix_vo_list_key_measures ON vo_list_key (measures)"
+        "CREATE INDEX ix_vo_list_key_measures ON vo_list_key (measures)",
+        "CREATE INDEX ix_vo_list_key_measures_nl ON vo_list_key (CASE WHEN (measures IS NULL) THEN 1 ELSE 0 END, measures)"
       ],
-      "table": "CREATE TABLE vo_list_key (\n\tid CHAR(32), \n\tmeasures BLOB, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE vo_list_key (\n\tid CHAR(32) NOT NULL, \n\tmeasures BLOB, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -2079,9 +2130,10 @@
   "sqlite/index_widths/WideKey": {
     "model": {
       "indexes": [
-        "CREATE INDEX ix_wide_key_first_second ON wide_key (first, second)"
+        "CREATE INDEX ix_wide_key_first_second ON wide_key (first, second)",
+        "CREATE INDEX ix_wide_key_first_second_nl ON wide_key (CASE WHEN (first IS NULL) THEN 1 ELSE 0 END, first, CASE WHEN (second IS NULL) THEN 1 ELSE 0 END, second)"
       ],
-      "table": "CREATE TABLE wide_key (\n\tfirst VARCHAR(700), \n\tsecond VARCHAR(100), \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE wide_key (\n\tfirst VARCHAR(700), \n\tsecond VARCHAR(100), \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -2092,12 +2144,16 @@
     "model": {
       "indexes": [
         "CREATE INDEX ix_indexed_job_correlation_id ON indexed_job (correlation_id)",
+        "CREATE INDEX ix_indexed_job_correlation_id_nl ON indexed_job (CASE WHEN (correlation_id IS NULL) THEN 1 ELSE 0 END, correlation_id)",
         "CREATE INDEX ix_job_active ON indexed_job (status, priority DESC) WHERE status IN ('pending', 'failed')",
+        "CREATE INDEX ix_job_active_nl ON indexed_job (CASE WHEN (status IS NULL) THEN 1 ELSE 0 END, status, CASE WHEN (priority IS NULL) THEN 1 ELSE 0 END DESC, priority DESC) WHERE status IN ('pending', 'failed')",
         "CREATE INDEX ix_job_failed_or_low ON indexed_job (status) WHERE status = 'failed' OR priority <= 3",
+        "CREATE INDEX ix_job_failed_or_low_nl ON indexed_job (CASE WHEN (status IS NULL) THEN 1 ELSE 0 END, status) WHERE status = 'failed' OR priority <= 3",
         "CREATE INDEX ix_job_lite ON indexed_job (note)",
+        "CREATE INDEX uq_indexed_job_message_id_nl ON indexed_job (CASE WHEN (message_id IS NULL) THEN 1 ELSE 0 END, message_id)",
         "CREATE UNIQUE INDEX uq_indexed_job_message_id ON indexed_job (message_id)"
       ],
-      "table": "CREATE TABLE indexed_job (\n\tstatus VARCHAR(32), \n\tpriority INTEGER, \n\tmessage_id VARCHAR(64), \n\tcorrelation_id VARCHAR(64), \n\tnote VARCHAR(200), \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE indexed_job (\n\tstatus VARCHAR(32), \n\tpriority INTEGER, \n\tmessage_id VARCHAR(64), \n\tcorrelation_id VARCHAR(64), \n\tnote VARCHAR(200), \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -2111,9 +2167,10 @@
   "sqlite/integer_identity_function_strategy/Counter": {
     "model": {
       "indexes": [
-        "CREATE INDEX ix_counter_id_total ON counter (id, total)"
+        "CREATE INDEX ix_counter_id_total ON counter (id, total)",
+        "CREATE INDEX ix_counter_id_total_nl ON counter (id, CASE WHEN (total IS NULL) THEN 1 ELSE 0 END, total)"
       ],
-      "table": "CREATE TABLE counter (\n\ttotal INTEGER, \n\tid INTEGER, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE counter (\n\ttotal INTEGER, \n\tid INTEGER NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -2123,21 +2180,21 @@
   "sqlite/integer_identity_function_strategy/CounterItem": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE counter_item (\n\tamount INTEGER, \n\tid INTEGER, \n\tcounter_with_items_id INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE counter_item (\n\tamount INTEGER, \n\tid INTEGER NOT NULL, \n\tcounter_with_items_id INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": null
     }
   },
   "sqlite/integer_identity_function_strategy/CounterWithItems": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE counter_with_items (\n\tid INTEGER, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE counter_with_items (\n\tid INTEGER NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "sqlite/integer_identity_function_strategy/StringIdInIntegerDomain": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE string_id_in_integer_domain (\n\tref VARCHAR(255), \n\t_version INTEGER, \n\tPRIMARY KEY (ref), \n\tUNIQUE (ref)\n)",
+      "table": "CREATE TABLE string_id_in_integer_domain (\n\tref VARCHAR(255) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (ref), \n\tUNIQUE (ref)\n)",
       "version_id_col": "_version"
     }
   },
@@ -2162,7 +2219,7 @@
   "sqlite/integer_identity_uuid_strategy/Incremented": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE incremented (\n\tseq INTEGER, \n\t_version INTEGER, \n\tPRIMARY KEY (seq), \n\tUNIQUE (seq)\n)",
+      "table": "CREATE TABLE incremented (\n\tseq INTEGER NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (seq), \n\tUNIQUE (seq)\n)",
       "version_id_col": "_version"
     }
   },
@@ -2190,93 +2247,94 @@
   "sqlite/keys/PickledKey": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE pickled_key (\n\tid CHAR(32), \n\tmeasures BLOB, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id), \n\tUNIQUE (measures)\n)",
+      "table": "CREATE TABLE pickled_key (\n\tid CHAR(32) NOT NULL, \n\tmeasures BLOB, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id), \n\tUNIQUE (measures)\n)",
       "version_id_col": "_version"
     }
   },
   "sqlite/keys/UnboundedUnique": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE unbounded_unique (\n\thandle VARCHAR, \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (handle), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE unbounded_unique (\n\thandle VARCHAR, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (handle), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "sqlite/keys/UniqueAttributes": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE unique_attributes (\n\tattributes JSON, \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (attributes), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE unique_attributes (\n\tattributes JSON, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (attributes), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "sqlite/keys/WideUnique": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE wide_unique (\n\thandle VARCHAR(1000), \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (handle), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE wide_unique (\n\thandle VARCHAR(1000), \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (handle), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "sqlite/mssql_elements/MssqlTestEntity": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE mssql_test_entity (\n\tname VARCHAR(50), \n\tdescription VARCHAR(200), \n\tage INTEGER, \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE mssql_test_entity (\n\tname VARCHAR(50), \n\tdescription VARCHAR(200), \n\tage INTEGER, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "sqlite/mssql_elements/MssqlTimestampedEntity": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE mssql_timestamped_entity (\n\tlabel VARCHAR(50), \n\toccurred_at DATETIME, \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE mssql_timestamped_entity (\n\tlabel VARCHAR(50), \n\toccurred_at DATETIME, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "sqlite/postgresql_elements/Alien": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE alien (\n\tfirst_name VARCHAR(50) NOT NULL, \n\tlast_name VARCHAR(50) NOT NULL, \n\tage INTEGER, \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE alien (\n\tfirst_name VARCHAR(50) NOT NULL, \n\tlast_name VARCHAR(50) NOT NULL, \n\tage INTEGER, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "sqlite/postgresql_elements/ComplexUser": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE complex_user (\n\tpassword VARCHAR(255) NOT NULL, \n\tid CHAR(32), \n\temail_address VARCHAR(254) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE complex_user (\n\tpassword VARCHAR(255) NOT NULL, \n\tid CHAR(32) NOT NULL, \n\temail_address VARCHAR(254) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "sqlite/postgresql_elements/Person": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE person (\n\tfirst_name VARCHAR(50) NOT NULL, \n\tlast_name VARCHAR(50) NOT NULL, \n\tage INTEGER, \n\tcreated_at DATETIME, \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE person (\n\tfirst_name VARCHAR(50) NOT NULL, \n\tlast_name VARCHAR(50) NOT NULL, \n\tage INTEGER, \n\tcreated_at DATETIME, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "sqlite/postgresql_elements/User": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE user (\n\temail VARCHAR(255) NOT NULL, \n\tpassword VARCHAR(3026), \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (email), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE user (\n\temail VARCHAR(255) NOT NULL, \n\tpassword VARCHAR(3026), \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (email), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "sqlite/repository_elements/Person": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE person (\n\tfirst_name VARCHAR(50) NOT NULL, \n\tlast_name VARCHAR(50) NOT NULL, \n\tage INTEGER, \n\tid CHAR(32), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE person (\n\tfirst_name VARCHAR(50) NOT NULL, \n\tlast_name VARCHAR(50) NOT NULL, \n\tage INTEGER, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "sqlite/repository_elements/User": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE user (\n\tpassword VARCHAR(255) NOT NULL, \n\tid CHAR(32), \n\temail_address VARCHAR(254) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE user (\n\tpassword VARCHAR(255) NOT NULL, \n\tid CHAR(32) NOT NULL, \n\temail_address VARCHAR(254) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
   "sqlite/string_associations/Book": {
     "model": {
       "indexes": [
-        "CREATE INDEX ix_book_shelf_id ON book (shelf_id)"
+        "CREATE INDEX ix_book_shelf_id ON book (shelf_id)",
+        "CREATE INDEX ix_book_shelf_id_nl ON book (CASE WHEN (shelf_id IS NULL) THEN 1 ELSE 0 END, shelf_id)"
       ],
-      "table": "CREATE TABLE book (\n\ttitle VARCHAR(100), \n\tpublished_at DATETIME NOT NULL, \n\tid VARCHAR(255), \n\tshelf_id VARCHAR, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE book (\n\ttitle VARCHAR(100), \n\tpublished_at DATETIME NOT NULL, \n\tid VARCHAR(255) NOT NULL, \n\tshelf_id VARCHAR, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": null
     },
     "rendered": [
@@ -2286,14 +2344,14 @@
   "sqlite/string_associations/Label": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE label (\n\ttext VARCHAR(30), \n\tid VARCHAR(255), \n\tshelf_id VARCHAR, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE label (\n\ttext VARCHAR(30), \n\tid VARCHAR(255) NOT NULL, \n\tshelf_id VARCHAR, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": null
     }
   },
   "sqlite/string_associations/Shelf": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE shelf (\n\tname VARCHAR(50), \n\tid VARCHAR(255), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE shelf (\n\tname VARCHAR(50), \n\tid VARCHAR(255) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
@@ -2301,10 +2359,13 @@
     "model": {
       "indexes": [
         "CREATE INDEX ix_sized_keys_address_city ON sized_keys (address_city)",
+        "CREATE INDEX ix_sized_keys_address_city_nl ON sized_keys (CASE WHEN (address_city IS NULL) THEN 1 ELSE 0 END, address_city)",
         "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amount_code ON sized_keys (flag, count, ratio, day, at, amount, loose_amount, code)",
-        "CREATE INDEX ix_sized_keys_id_code ON sized_keys (id, code)"
+        "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amount_code_nl ON sized_keys (CASE WHEN (flag IS NULL) THEN 1 ELSE 0 END, flag, CASE WHEN (count IS NULL) THEN 1 ELSE 0 END, count, CASE WHEN (ratio IS NULL) THEN 1 ELSE 0 END, ratio, CASE WHEN (day IS NULL) THEN 1 ELSE 0 END, day, CASE WHEN (at IS NULL) THEN 1 ELSE 0 END, at, CASE WHEN (amount IS NULL) THEN 1 ELSE 0 END, amount, CASE WHEN (loose_amount IS NULL) THEN 1 ELSE 0 END, loose_amount, CASE WHEN (code IS NULL) THEN 1 ELSE 0 END, code)",
+        "CREATE INDEX ix_sized_keys_id_code ON sized_keys (id, code)",
+        "CREATE INDEX ix_sized_keys_id_code_nl ON sized_keys (id, CASE WHEN (code IS NULL) THEN 1 ELSE 0 END, code)"
       ],
-      "table": "CREATE TABLE sized_keys (\n\tflag BOOLEAN, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat DATETIME, \n\tamount NUMERIC(12, 3), \n\tloose_amount NUMERIC, \n\tcode VARCHAR(100), \n\tid VARCHAR(255), \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE sized_keys (\n\tflag BOOLEAN, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat DATETIME, \n\tamount NUMERIC(12, 3), \n\tloose_amount NUMERIC, \n\tcode VARCHAR(100), \n\tid VARCHAR(255) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -2316,7 +2377,7 @@
   "sqlite/value_object_nullability/Invoice": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE invoice (\n\tid CHAR(32), \n\tdiscount_amount FLOAT, \n\tdiscount_currency VARCHAR(3), \n\ttotal_amount FLOAT NOT NULL, \n\ttotal_currency VARCHAR(3), \n\tprice_money BLOB, \n\tprice_label VARCHAR(20), \n\tlist_price_money BLOB NOT NULL, \n\tlist_price_label VARCHAR(20), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE invoice (\n\tid CHAR(32) NOT NULL, \n\tdiscount_amount FLOAT, \n\tdiscount_currency VARCHAR(3), \n\ttotal_amount FLOAT NOT NULL, \n\ttotal_currency VARCHAR(3), \n\tprice_money BLOB, \n\tprice_label VARCHAR(20), \n\tlist_price_money BLOB NOT NULL, \n\tlist_price_label VARCHAR(20), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   }
