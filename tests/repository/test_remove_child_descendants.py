@@ -9,6 +9,7 @@ from protean.core.aggregate import BaseAggregate
 from protean.core.entity import BaseEntity
 from protean.core.unit_of_work import UnitOfWork
 from protean.fields import HasMany, HasOne, String
+from protean.infra.dao import DAO
 from protean.integrations.pytest import capture_queries
 from protean.utils.globals import current_domain
 from tests.shared import provider_adapter
@@ -55,7 +56,7 @@ class Tag(BaseEntity):
     name: String(default="t")
 
 
-# --- Delete order: each child's class name sorts before its parent's ------
+# --- Delete order: each descendant row goes before its parent's ----------
 class Shelf(BaseAggregate):
     name: String(default="s")
     racks = HasMany(f"{_MODULE}.Rack")
@@ -190,6 +191,49 @@ class TestRemoveHasManyChild:
         assert _stored(Line) == []
         assert _stored(Part) == []
 
+    def test_part_moved_to_a_kept_line_survives_without_its_marks(self):
+        # ``remove_parts`` empties the moved part's marks in memory, so the
+        # store drops them too.
+        part = Part(marks=[Mark()])
+        dropped = Line(parts=[part])
+        kept = Line()
+        order = Order(lines=[dropped, kept])
+        _save(order)
+        order = _reload(order)
+
+        dropped = next(ln for ln in order.lines if ln.id == dropped.id)
+        kept = next(ln for ln in order.lines if ln.id == kept.id)
+        moved = dropped.parts[0]
+        dropped.remove_parts(moved)
+        kept.add_parts(moved)
+        order.remove_lines(dropped)
+        _save(order)
+
+        assert _stored_ids(Line) == {kept.id}
+        assert _stored_ids(Part) == {part.id}
+        assert _stored(Mark) == []
+
+    def test_two_loaded_copies_of_one_row_are_deleted_once(self):
+        part = Part()
+        first = Line(parts=[part])
+        second = Line()
+        order = Order(lines=[first, second])
+        _save(order)
+        order = _reload(order)
+        copy = _reload(order).lines[0].parts[0]
+        assert copy.id == part.id
+
+        first = next(ln for ln in order.lines if ln.id == first.id)
+        second = next(ln for ln in order.lines if ln.id == second.id)
+        first.remove_parts(first.parts[0])
+        second.add_parts(copy)
+        order.remove_lines(first)
+        order.remove_lines(second)
+        _save(order)
+
+        assert _stored(Line) == []
+        assert _stored(Part) == []
+
     def test_second_save_after_removal_deletes_nothing_more(self):
         order = _reload(_order_with_deep_line())
         order.remove_lines(order.lines[0])
@@ -235,14 +279,49 @@ class TestReplaceOrUnsetHasOneChild:
 
     def test_replace_deletes_descendants_never_loaded(self):
         order = _reload(_order_with_deep_line())
-        # Drop the loaded tags, so the save must fetch them from the store.
-        Note.__container_fields__["tags"].delete_cached_value(order.note)
-        del order.note.__dict__["tags"]
+        old_note = order.note
 
         order.note = Note(text="other")
+        # The assignment's invariant check loads the old note's tags. Dropping
+        # them afterwards leaves the save to fetch them from the store.
+        Note.__container_fields__["tags"].delete_cached_value(old_note)
+        del old_note.__dict__["tags"]
         _save(order)
 
         assert _stored(Tag) == []
+
+
+@pytest.fixture
+def dao_calls(monkeypatch):
+    """Record each ``DAO.flush`` and ``DAO.delete`` call in order."""
+    calls = []
+    original_flush = DAO.flush
+    original_delete = DAO.delete
+
+    def flush(self):
+        calls.append("flush")
+        return original_flush(self)
+
+    def delete(self, entity_obj):
+        calls.append(type(entity_obj).__name__)
+        return original_delete(self, entity_obj)
+
+    monkeypatch.setattr(DAO, "flush", flush)
+    monkeypatch.setattr(DAO, "delete", delete)
+    return calls
+
+
+def test_a_flush_separates_each_descendant_delete_from_its_parents(dao_calls):
+    shelf = Shelf(racks=[Rack(bins=[Bin(bags=[Bag()])])])
+    current_domain.repository_for(Shelf).add(shelf)
+    shelf = current_domain.repository_for(Shelf).get(shelf.id)
+    shelf.remove_racks(shelf.racks[0])
+    dao_calls.clear()
+
+    current_domain.repository_for(Shelf).add(shelf)
+
+    deletes = dao_calls[dao_calls.index("Bag") :]
+    assert deletes[:5] == ["Bag", "flush", "Bin", "flush", "Rack"]
 
 
 _DELETE_FROM = re.compile(r"DELETE\s+FROM\s+([^\s(]+)", re.IGNORECASE)
@@ -290,6 +369,16 @@ class TestRemoveOnDatabase:
         _save(order)
 
         assert _stored_ids(Note) == {new_note.id}
+        assert _stored(Tag) == []
+        assert _stored(Stamp) == []
+
+    def test_unsaved_grandchild_of_a_replaced_child_raises_nothing(self):
+        order = _reload(_order_with_deep_line())
+
+        order.note.add_tags(Tag(name="unsaved"))
+        order.note = Note(text="other")
+        _save(order)
+
         assert _stored(Tag) == []
 
     def test_descendant_rows_deleted_before_their_parent(self):

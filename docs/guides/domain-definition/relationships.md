@@ -199,8 +199,7 @@ nothing for it.
 The save also deletes the entities enclosed in a removed entity, at every
 depth. This holds for an entity removed with `remove_<field>`, an entity
 dropped by assigning an empty list to a `HasMany`, and a `HasOne` entity set
-to `None` or replaced. For example, removing an `OrderLine` deletes its stored
-`LineDiscount` rows too. The save deletes the deepest rows first.
+to `None` or replaced. The save deletes each row after the rows enclosed in it.
 
 ## Loading Behavior
 
