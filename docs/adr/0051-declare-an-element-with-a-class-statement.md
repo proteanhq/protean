@@ -438,7 +438,7 @@ registry maps it.
 
 - The field form of ADR-0050, which removes `protean.fields.ValueObject`, so
   that `ValueObject` names only the base.
-- A process manager that gets its added `id` when it is declared by a class
-  statement.
+- A process manager that gets no added `id` in either form, so that the class
+  statement and the decorator declare the same fields.
 - A domain that keeps its own list of the classes it holds, so that `close()`
   releases them after a test fixture has emptied the registry.
