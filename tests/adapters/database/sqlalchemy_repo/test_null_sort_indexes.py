@@ -758,6 +758,32 @@ class TestSortIndexNameClash:
                 domain.repository_for(Item)._dao
             provider_adapter(domain).close()
 
+    def test_a_raw_index_with_the_sort_index_name_is_refused(self):
+        domain = Domain(
+            name="Raw index clash",
+            config={
+                "databases": {
+                    "default": {"provider": "sqlite", "database_uri": "sqlite://"}
+                }
+            },
+        )
+        domain.register(
+            Item,
+            indexes=[
+                Index("seq"),
+                Index.from_sql(
+                    "sqlite",
+                    "CREATE INDEX ix_item_seq_nl ON item (label)",
+                    name="ix_item_seq_nl",
+                ),
+            ],
+        )
+        domain.init(traverse=False)
+        with domain.domain_context():
+            with pytest.raises(IncorrectUsageError, match="ix_item_seq_nl"):
+                domain.repository_for(Item)._dao
+            provider_adapter(domain).close()
+
 
 class TestSortIndexDialect:
     def test_a_mysql_dialect_on_a_mariadb_server_builds_the_mariadb_form(self):

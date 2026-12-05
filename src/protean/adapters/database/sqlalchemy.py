@@ -1053,9 +1053,11 @@ def _sort_index_parts(
     return [part.desc() for part in parts] if descending else parts
 
 
-def _add_null_sort_indexes(model_cls: typing.Any) -> None:
+def _add_null_sort_indexes(model_cls: typing.Any, raw_names: set[str]) -> None:
     """Add a sort index to the model's table for each declared ``Index`` that
     covers a nullable column.
+
+    ``raw_names`` are the names of the table's ``RawIndex`` declarations.
 
     The sort index puts each nullable column's NULL-placement key before the
     column, so a sort that places NULL last ascending can read the index in
@@ -1107,13 +1109,7 @@ def _add_null_sort_indexes(model_cls: typing.Any) -> None:
                 )
             )
         name = _fit_identifier(f"{index.resolved_name(table.name)}_nl", max_length)
-        if any(existing.name == name for existing in table.indexes):
-            raise IncorrectUsageError(
-                f"'{entity_cls.__name__}' declares an index named '{name}', the "
-                f"name of the sort index for '{index.resolved_name(table.name)}'. "
-                f"Rename the index, or set null_sort_indexes = false on the "
-                f"database."
-            )
+        _check_sort_index_name(name, index, table, raw_names, entity_cls.__name__)
         kwargs = _index_dialect_kwargs(
             index,
             name,
@@ -1127,6 +1123,23 @@ def _add_null_sort_indexes(model_cls: typing.Any) -> None:
         kwargs["unique"] = False
         # A ``Column`` bound to ``table`` attaches the index to it.
         SAIndex(name, *parts, info={NULL_SORT_INDEX_INFO_KEY: True}, **kwargs)
+
+
+def _check_sort_index_name(
+    name: str,
+    index: ProteanIndex,
+    table: Table,
+    raw_names: set[str],
+    owner_name: str,
+) -> None:
+    """Raise ``IncorrectUsageError`` when a declared or raw index of ``table``
+    already holds the sort index name ``name``."""
+    if name in raw_names or any(existing.name == name for existing in table.indexes):
+        raise IncorrectUsageError(
+            f"'{owner_name}' declares an index named '{name}', the name of the "
+            f"sort index for '{index.resolved_name(table.name)}'. Rename the "
+            f"index, or set null_sort_indexes = false on the database."
+        )
 
 
 # InnoDB caps an index at 16 key parts.
@@ -2519,12 +2532,13 @@ class SqlalchemyModel(orm.DeclarativeBase, BaseDatabaseModel):
 
         super().__init_subclass__(**kwargs)
 
+        matching = [raw for raw in raw_indexes if raw.dialect == raw_dialect]
+
         # A generated key column has to join the table after the mapper is
         # built, so the entity never maps it.
         if "meta_" in cls.__dict__:
-            _add_null_sort_indexes(cls)
+            _add_null_sort_indexes(cls, {raw.name for raw in matching if raw.name})
 
-        matching = [raw for raw in raw_indexes if raw.dialect == raw_dialect]
         for raw in matching:
             # ``DDL`` is declared without full annotations in SQLAlchemy,
             # so mypy reports the call as untyped.
