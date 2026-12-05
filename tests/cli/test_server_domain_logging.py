@@ -8,6 +8,7 @@ and asserts the root logger's state once the command has set up logging.
 import json
 import logging
 import queue
+import shutil
 import sys
 import textwrap
 import uuid
@@ -29,6 +30,8 @@ pytestmark = pytest.mark.no_test_domain
 
 runner = CliRunner()
 
+DOMAINS = Path(__file__).parent / "domains"
+
 OBSERVATORY_CLS = "protean.server.observatory.Observatory"
 
 
@@ -44,14 +47,14 @@ def _isolate_env_and_path(monkeypatch, tmp_path):
 
 
 def _write_domain(
-    base: Path, logging_toml: str, module_setup: str = "", package: bool = False
+    base: Path, logging_toml: str, user_logging: bool = False, package: bool = False
 ) -> str:
     """Write a domain module and its ``domain.toml`` into a new directory.
 
-    ``module_setup`` is code placed at the top of the module, and it runs on
-    import. With ``package=True`` the domain goes into a package's
+    With ``user_logging=True`` the module sets up its own logging when it is
+    imported. With ``package=True`` the domain goes into a package's
     ``__init__.py``, which Python imports once. ``Domain.init()`` re-imports a
-    single-file module during its directory traversal and runs ``module_setup``
+    single-file module during its directory traversal and runs that setup
     again. The helper gives each module a unique name, so ``sys.modules`` cannot
     return an earlier test's domain.
 
@@ -64,27 +67,13 @@ def _write_domain(
     directory.mkdir()
     (directory / "domain.toml").write_text(textwrap.dedent(logging_toml))
     module = directory / ("__init__.py" if package else f"{name}.py")
-    module.write_text(
-        textwrap.dedent(module_setup)
-        + f'from protean.domain import Domain\n\ndomain = Domain(name="{name}")\n'
-    )
+    source = "logging_set_up_on_import.py" if user_logging else "logging_from_toml.py"
+    shutil.copyfile(DOMAINS / source, module)
     return name if package else str(module)
 
 
 def _root_filters(filter_type: type) -> list[logging.Filter]:
     return [f for f in logging.getLogger().filters if isinstance(f, filter_type)]
-
-
-# A domain module that sets up its own logging when it is imported.
-USER_LOGGING_SETUP = """\
-import logging
-
-_handler = logging.NullHandler()
-_handler.set_name("user-handler")
-logging.getLogger().addHandler(_handler)
-logging.getLogger().setLevel(logging.CRITICAL)
-
-"""
 
 
 def _root_handler_names() -> list[str | None]:
@@ -217,7 +206,7 @@ class TestNoAutoLoggingOptOut:
         domain = _write_domain(
             tmp_path,
             '[logging]\nlevel = "ERROR"\nredact = ["secret"]\n',
-            module_setup=USER_LOGGING_SETUP,
+            user_logging=True,
             package=True,
         )
 
@@ -232,7 +221,7 @@ class TestNoAutoLoggingOptOut:
         domain = _write_domain(
             tmp_path,
             '[logging]\nlevel = "ERROR"\nredact = ["secret"]\n',
-            module_setup=USER_LOGGING_SETUP,
+            user_logging=True,
             package=True,
         )
 
@@ -246,7 +235,7 @@ class TestNoAutoLoggingOptOut:
         domain = _write_domain(
             tmp_path,
             '[logging]\nlevel = "ERROR"\n',
-            module_setup=USER_LOGGING_SETUP,
+            user_logging=True,
             package=True,
         )
 

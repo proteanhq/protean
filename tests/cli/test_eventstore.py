@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import sys
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -12,6 +13,8 @@ from protean.exceptions import ConfigurationError, NoDomainException
 from protean.infra.integrity import IntegrityReport, IntegrityViolation, ViolationKind
 from tests.cli._envelope import assert_envelope
 from tests.shared import change_working_directory_to
+
+DOMAINS = Path(__file__).parent / "domains"
 
 # A wide terminal stops Rich wrapping a violation token, so the substring
 # assertions hold at any runner width.
@@ -274,10 +277,7 @@ class TestEventStoreVerifyEndToEnd:
             '[event_store]\nprovider = "memory"\n', encoding="utf-8"
         )
         domain_file = tmp_path / "verify_domain.py"
-        domain_file.write_text(
-            "from protean import Domain\n\ndomain = Domain(name='VerifyDemo')\n",
-            encoding="utf-8",
-        )
+        shutil.copyfile(DOMAINS / "verify_demo.py", domain_file)
         return domain_file
 
     def test_real_clean_store_human(self, tmp_path):
@@ -292,19 +292,10 @@ class TestEventStoreVerifyEndToEnd:
         assert "consistent" in result.output
 
     def _write_unreachable_message_db_domain(self, tmp_path: Path) -> Path:
-        # Port 1 refuses connections, so no Message DB service is needed. A
-        # module name of its own keeps the import cache from handing back the
-        # memory-store domain the other tests load.
+        # A module name of its own keeps the import cache from handing back
+        # the memory-store domain the other tests load.
         domain_file = tmp_path / "unreachable_domain.py"
-        domain_file.write_text(
-            "from protean import Domain\n\n"
-            "domain = Domain(name='VerifyDemo')\n"
-            "domain.config['event_store'] = {\n"
-            "    'provider': 'message_db',\n"
-            "    'database_uri': 'postgresql://message_store@127.0.0.1:1/message_store',\n"
-            "}\n",
-            encoding="utf-8",
-        )
+        shutil.copyfile(DOMAINS / "unreachable_message_db.py", domain_file)
         return domain_file
 
     def test_real_unreachable_message_db_json(self, tmp_path):

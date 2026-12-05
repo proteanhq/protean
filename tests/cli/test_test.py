@@ -1,4 +1,5 @@
 import json
+import shutil
 import subprocess
 import sys
 import threading
@@ -47,6 +48,8 @@ from protean.cli.test import (
 from protean.port.broker import BrokerCapabilities
 from protean.port.event_store import EventStoreCapabilities
 from tests.conftest import SERVICE_KEYWORDS, _select_service_tests
+
+CHILD_CHECKS = Path(__file__).parent / "child_checks"
 
 
 @pytest.fixture
@@ -1480,21 +1483,7 @@ class TestRunPytestForMarker:
     def test_run_with_only_skipped_tests_is_skip(self, tmp_path):
         test_dir = tmp_path / "skipped_only"
         test_dir.mkdir()
-        (test_dir / "test_skipped.py").write_text(
-            "import pytest\n"
-            "\n"
-            "@pytest.mark.skip(reason='not supported')\n"
-            "def test_one():\n"
-            "    pass\n"
-            "\n"
-            "@pytest.mark.skip(reason='not supported')\n"
-            "def test_two():\n"
-            "    pass\n"
-            "\n"
-            "@pytest.mark.skip(reason='not supported')\n"
-            "def test_three():\n"
-            "    pass\n"
-        )
+        shutil.copyfile(CHILD_CHECKS / "three_skipped.py", test_dir / "test_skipped.py")
         cmd = [
             sys.executable,
             "-m",
@@ -2652,9 +2641,9 @@ class TestConformanceRuns:
         # pytest configuration, so it runs this failing suite test.
         suite = tmp_path / "tests" / "conformance" / "event_store"
         suite.mkdir(parents=True)
-        (suite / "test_fails.py").write_text("def test_fails():\n    assert False\n")
-        (tmp_path / "tests" / "test_passes.py").write_text(
-            "def test_passes():\n    pass\n"
+        shutil.copyfile(CHILD_CHECKS / "conformance_fails.py", suite / "test_fails.py")
+        shutil.copyfile(
+            CHILD_CHECKS / "suite_passes.py", tmp_path / "tests" / "test_passes.py"
         )
         monkeypatch.chdir(tmp_path)
         result = CliRunner().invoke(app, ["test", "--workers", "0"])
