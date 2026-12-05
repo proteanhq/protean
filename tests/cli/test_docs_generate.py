@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import sys
 from pathlib import Path
 from typing import Any
@@ -1925,17 +1926,8 @@ class TestDomainSnapshotConfig:
         package.mkdir(parents=True)
         # Empty, the way `protean new` leaves it.
         (package / "__init__.py").write_text("", encoding="utf-8")
-        (package / "domain.py").write_text(
-            "from protean import Domain\n"
-            "from protean.fields import String\n"
-            "\n"
-            'domain = Domain(name="SnapshotLayoutApp")\n'
-            "\n"
-            "\n"
-            "@domain.aggregate\n"
-            "class Invoice:\n"
-            "    number = String(max_length=50)\n",
-            encoding="utf-8",
+        shutil.copyfile(
+            Path(__file__).parent / "domains" / "invoice.py", package / "domain.py"
         )
         (tmp_path / "pyproject.toml").write_text(
             "[tool.protean.docs]\n"

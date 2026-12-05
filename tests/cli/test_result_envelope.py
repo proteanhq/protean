@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import sys
 import threading
 from pathlib import Path
@@ -33,7 +34,7 @@ _WARN_DOMAIN = "tests/support/domains/test25/domain25.py:domain"
 # A domain with a structural error surfaced by ``check`` (findings failure).
 _CHECK_ERR_DOMAIN = "tests/support/domains/test26/domain26.py:domain"
 
-_PASSING_TEST = "def test_ok():\n    assert True\n"
+HERE = Path(__file__).parent
 
 
 @pytest.fixture(scope="module")
@@ -182,14 +183,16 @@ class TestCheckEnvelopeConformance:
 
 
 class TestVerifyEnvelopeConformance:
-    def _write_tests(self, tmp_path: Path, body: str) -> Path:
+    def _write_tests(self, tmp_path: Path) -> Path:
         tests_dir = tmp_path / "tests"
         tests_dir.mkdir(parents=True, exist_ok=True)
-        (tests_dir / "test_sample.py").write_text(body)
+        shutil.copyfile(
+            HERE / "child_checks" / "passing.py", tests_dir / "test_sample.py"
+        )
         return tests_dir
 
     def test_green_validates_and_passes(self, schema, tmp_path):
-        tests_dir = self._write_tests(tmp_path, _PASSING_TEST)
+        tests_dir = self._write_tests(tmp_path)
         result = runner.invoke(
             app, ["verify", "-d", _CLEAN_DOMAIN, "--path", str(tests_dir), "--json"]
         )
@@ -244,13 +247,7 @@ class TestMachineOutputCleanStdout:
     def test_check_json_stdout_clean_when_domain_logs(self, tmp_path, schema):
         marker = "LEAKY_LOG_LINE_1329"
         dom = tmp_path / "logging_domain.py"
-        dom.write_text(
-            "import structlog\n"
-            "from protean import Domain\n"
-            # Fires when `protean check` imports the domain module.
-            f'structlog.get_logger("test.leak").warning("{marker}")\n'
-            'domain = Domain(name="LoggingDomain")\n'
-        )
+        shutil.copyfile(HERE / "domains" / "check_logs_on_import.py", dom)
         result = runner.invoke(app, ["check", "-d", f"{dom}:domain", "-f", "json"])
         env = _sole_json_object(result.stdout)
         validate(env, schema)
