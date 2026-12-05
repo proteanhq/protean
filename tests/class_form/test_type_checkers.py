@@ -1,8 +1,8 @@
 """mypy and pyright check the class keywords of a ``Repository`` statement.
 
-The fixture has one correct class and two bad ones. Each checker reports an
-error on each bad line and none on the correct class. The checkers run without
-the Protean mypy plugin.
+The fixture has one correct class, two bad ones and one bad aggregate. Each
+checker reports an error on each bad line and none on the correct class or the
+aggregate. The checkers run without the Protean mypy plugin.
 """
 
 import re
@@ -21,15 +21,18 @@ MYPY_CONFIG = (
 )
 
 
-def _bad_lines() -> dict[int, str]:
+def _marked_lines(mark: str) -> dict[int, str]:
     lines = FIXTURE.read_text().splitlines()
-    return {
-        number: line for number, line in enumerate(lines, start=1) if "# bad:" in line
-    }
+    return {number: line for number, line in enumerate(lines, start=1) if mark in line}
 
 
-def test_the_fixture_marks_two_bad_lines():
+def _bad_lines() -> dict[int, str]:
+    return _marked_lines("# bad:")
+
+
+def test_the_fixture_marks_two_bad_lines_and_one_unchecked_line():
     assert len(_bad_lines()) == 2
+    assert len(_marked_lines("# unchecked:")) == 1
 
 
 def test_mypy_reports_each_bad_keyword():
