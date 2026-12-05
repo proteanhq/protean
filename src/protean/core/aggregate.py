@@ -951,6 +951,15 @@ class atomic_change:
     ``_event_position`` go back to their values from block entry.
     An exception raised by the block body does not undo the block's changes.
 
+    A save of the aggregate, or of one of its entities, inside the block
+    raises ``IncorrectUsageError``. So does a ``UnitOfWork`` commit after
+    ``repository.add()`` saved the aggregate. Save and commit after the block
+    exits. When the error leaves the block and the exit check also fails, the
+    block undoes its changes and raises the ``IncorrectUsageError``.
+    ``DAO.delete()``, ``DAO.update_all()`` and ``DAO.delete_all()`` run
+    no such check, so a row deleted inside the block stays deleted when the
+    exit check fails.
+
     Args:
         aggregate: The aggregate whose invariant checks the block turns off.
     """
@@ -1006,6 +1015,10 @@ class atomic_change:
             # Events raised inside the block describe changes that were just
             # undone, so they go too.
             self.aggregate._rewind_events(self._event_mark)
+            # A caller catches the save rejection around the block, so the
+            # failed exit check must not replace it.
+            if isinstance(exc_val, _SaveInsideAtomicChangeError):
+                return
             raise
         finally:
             self.aggregate._disable_invariant_checks = self._checks_were_disabled
@@ -1071,6 +1084,23 @@ def _check_status_transition(
         )
 
 
+class _SaveInsideAtomicChangeError(IncorrectUsageError):
+    """A save, or a ``UnitOfWork`` commit, of an aggregate inside an open ``atomic_change`` block."""
+
+
+def _reject_save_inside_atomic_change(entity_obj: Any) -> None:
+    """Raise ``IncorrectUsageError`` when ``entity_obj``'s aggregate is inside an open ``atomic_change`` block.
+
+    A projection, or an entity saved on its own, has no aggregate, so it passes.
+    """
+    root = getattr(entity_obj, "_root", None) or entity_obj
+    if isinstance(root, BaseAggregate) and root._atomic_snapshots:
+        raise _SaveInsideAtomicChangeError(
+            f"`{type(root).__name__}` cannot be saved inside an open "
+            "`atomic_change` block. Save it after the block exits."
+        )
+
+
 class _pre_persist_change(atomic_change):
     """An ``atomic_change`` block for one pre-persist hook of ``DAO.save``.
 
@@ -1095,9 +1125,6 @@ class _pre_persist_change(atomic_change):
             aggregate and that entity. Without ``writes_only``, the block
             snapshots the whole tree, because an enricher can change any
             child.
-        defer_checks: Set inside a caller's own ``atomic_change`` block. The
-            block undoes a raising hook and skips the exit checks. The
-            caller's block checks the final state on its exit.
     """
 
     _run_precheck = False
@@ -1108,12 +1135,10 @@ class _pre_persist_change(atomic_change):
         location: str,
         *,
         writes_only: BaseEntity | None = None,
-        defer_checks: bool = False,
     ) -> None:
         super().__init__(aggregate)
         self._location = location
         self._writes_only = writes_only
-        self._defer_checks = defer_checks
 
     @override
     def _take_snapshots(self) -> list[_EntitySnapshot]:
@@ -1139,10 +1164,6 @@ class _pre_persist_change(atomic_change):
             # A location the hook set on its own error is more specific.
             if isinstance(exc_val, ValidationError) and exc_val.location is None:
                 exc_val.location = self._location
-            return
-        if self._defer_checks:
-            self.aggregate._atomic_snapshots.pop()
-            self.aggregate._disable_invariant_checks = self._checks_were_disabled
             return
         try:
             super().__exit__(None, None, None)

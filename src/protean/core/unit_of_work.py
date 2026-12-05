@@ -6,6 +6,7 @@ from collections.abc import Callable, Iterator
 from types import TracebackType
 from typing import TYPE_CHECKING, Any, NamedTuple, Protocol, Self, cast
 
+from protean.core.aggregate import _reject_save_inside_atomic_change
 from protean.exceptions import (
     ConfigurationError,
     ExpectedVersionError,
@@ -262,6 +263,13 @@ class UnitOfWork:
             if (provider_name, *key) in self._saved
         ]
 
+    def _reject_items_inside_atomic_change(self) -> None:
+        """Raise ``IncorrectUsageError`` when an aggregate to commit has an ``atomic_change`` block open."""
+        # Committing it would store the events raised inside the block before
+        # the block's exit check runs.
+        for _, item in self._items_to_commit():
+            _reject_save_inside_atomic_change(item)
+
     def _gather_events(self) -> defaultdict[str, list[Any]]:
         all_events: defaultdict[str, list[Any]] = defaultdict(list)
         for provider, item in self._items_to_commit():
@@ -374,6 +382,9 @@ class UnitOfWork:
                 handler or a deferred command fails.
             BaseException: The exception that failed a nested UnitOfWork, when
                 one did. The transaction is rolled back first.
+            IncorrectUsageError: An aggregate saved in this transaction is
+                inside an open ``atomic_change`` block. Nothing is committed,
+                and the UnitOfWork stays in progress.
         """
         logger.debug("uow.committing", extra={"uow_id": id(self)})
         if not self._in_progress:
@@ -396,6 +407,8 @@ class UnitOfWork:
                 "The transaction was marked rollback-only because a nested "
                 "UnitOfWork rolled back, so it was rolled back instead of committed."
             )
+
+        self._reject_items_inside_atomic_change()
 
         tracer = self.domain.tracer
 

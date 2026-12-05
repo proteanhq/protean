@@ -612,9 +612,9 @@ class TestPreInvariantsDoNotRunOnHookWrites:
     def test_a_business_change_inside_atomic_change_is_blamed_on_the_aggregate(
         self, test_domain
     ):
-        # ``updated_by`` is already "alice" from the first save, so the
-        # enricher writes nothing new. The block's own change breaks the
-        # invariant, and the block's exit check reports it.
+        # ``updated_by`` is already "alice" from the first save. The block's
+        # own change breaks the invariant, and the block's exit check reports
+        # it with no hook ``location``.
         @test_domain.aggregate_enricher
         def stamp_audit(aggregate):
             if isinstance(aggregate, Ledger):
@@ -628,7 +628,6 @@ class TestPreInvariantsDoNotRunOnHookWrites:
         with pytest.raises(ValidationError) as exc:
             with atomic_change(ledger):
                 ledger.reviewer = "alice"
-                repo.add(ledger)
 
         assert exc.value.messages == {
             "_ledger": ["The updater cannot also review the ledger"]
@@ -780,9 +779,7 @@ class TestPostInvariantFailuresNameTheHook:
         with pytest.raises(ObjectNotFoundError):
             repo.get(ledger.id)
 
-    def test_a_save_mid_atomic_change_leaves_the_checks_to_the_block(self, test_domain):
-        # updated_by == reviewer is invalid for a moment inside the block,
-        # when the save runs. The block's exit check sees the final state.
+    def test_a_save_mid_atomic_change_is_rejected_before_the_hooks(self, test_domain):
         @test_domain.aggregate_enricher
         def stamp_audit(aggregate):
             if isinstance(aggregate, Ledger):
@@ -795,12 +792,16 @@ class TestPostInvariantFailuresNameTheHook:
 
         with atomic_change(ledger):
             ledger.reviewer = "carol"
-            repo.add(ledger)
+            with pytest.raises(IncorrectUsageError, match="atomic_change"):
+                repo.add(ledger)
+            assert ledger.updated_by is None
             ledger.reviewer = "dave"
+        repo.add(ledger)
 
-        assert (ledger.updated_by, ledger.reviewer) == ("carol", "dave")
+        got = repo.get(ledger.id)
+        assert (got.updated_by, got.reviewer) == ("carol", "dave")
 
-    def test_a_raising_enricher_mid_atomic_change_is_undone(self, test_domain):
+    def test_a_raising_enricher_after_atomic_change_is_undone(self, test_domain):
         @test_domain.aggregate_enricher
         def audit(aggregate):
             if not isinstance(aggregate, Ledger):
@@ -814,12 +815,12 @@ class TestPostInvariantFailuresNameTheHook:
         repo._dao.save(ledger, apply_hooks=False)
         ledger = repo.get(ledger.id)
 
-        # Left in place, updated_by == reviewer would fail the block's exit
-        # check and hide the enricher's own exception.
+        # The enricher's write would make updated_by equal the reviewer. The
+        # save undoes it and raises the enricher's own exception.
+        with atomic_change(ledger):
+            ledger.reviewer = "carol"
         with pytest.raises(RuntimeError, match="audit sink down"):
-            with atomic_change(ledger):
-                ledger.reviewer = "carol"
-                repo.add(ledger)
+            repo.add(ledger)
 
         assert ledger.updated_by is None
         assert ledger._events == []

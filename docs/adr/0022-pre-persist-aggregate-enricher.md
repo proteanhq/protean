@@ -75,10 +75,10 @@ mechanism; the audit *user* model stays app-defined.
 - On an aggregate saved on its own, the hook does **not** bypass validation:
   the post-invariants still hold after it, and status-transition rules still
   apply to what it writes. The pre-invariants do not run on the hook's writes
-  (see [Amendment](#amendment-october-2026-hook-writes-and-invariants)). No
-  check runs at save time when the save runs inside the caller's own
-  `atomic_change` block. The hook does not touch `_events`, so event raising
-  is unaffected.
+  (see [Amendment](#amendment-october-2026-hook-writes-and-invariants)). A
+  save inside an open `atomic_change` block raises before any hook runs (see
+  [Amendment](#amendment-december-2026-saves-inside-atomic_change)). The hook
+  does not touch `_events`, so event raising is unaffected.
 - The enricher fires on every aggregate persisted through the repository, so it
   must stay fast (read from `g`, not from I/O). This is the same constraint the
   event/command enrichers already carry.
@@ -181,8 +181,34 @@ modification of a closed account, and the save failed (#1663).
   writes are checked and undone the same way as any other batched change. If
   the hook itself raises, its writes are undone and its exception propagates.
   A `ValidationError` it raises gets the hook's `location` unless it already
-  carries one. A save made inside the caller's own `atomic_change` block leaves
-  the checks to that block, which runs them on its exit. That block undoes
-  only the in-memory state, so a write it rejects may already be stored. A
-  save inside the block behaved this way before the amendment too, for
-  business changes and hook writes alike.
+  carries one. A save inside an open `atomic_change` block raises
+  `IncorrectUsageError` before any hook runs, so no hook write and no row is
+  stored while the block is open.
+
+## Amendment (December 2026): saves inside atomic_change
+
+Before this amendment, a save inside an open `atomic_change` block wrote its
+row at once. The block checks the invariants only on its exit, so the stored
+row could hold a state no check had passed. Outside a Unit of Work, a failed
+exit check undid the in-memory state and left the row stored. An
+event-sourced aggregate had the same gap: its events were appended, and a
+failed exit check rewound only the in-memory events (#1813).
+
+**Amended decision:**
+
+- **A save inside an open `atomic_change` block raises.** `repository.add()`
+  on both repository kinds, `DAO.save()`, `DAO.save_if_absent()` and
+  `DAO.update()` raise `IncorrectUsageError` naming `atomic_change` when the
+  aggregate, or the root of the entity being saved, has a block open. The
+  check runs before any hook, before the version advances and before any row
+  or event is written. It applies with or without a Unit of Work.
+  `UnitOfWork.commit()` raises it too when an aggregate the transaction saved
+  has a block open. Code saves the aggregate, and commits, after the block
+  exits.
+
+**Alternatives considered:**
+
+- Hold the save in a transaction until the block exits. Rejected: the exit
+  check passes on the final state, so the invalid mid-block row still commits.
+- Check the state at save time. Rejected: it fails a block whose middle state
+  is invalid by design.

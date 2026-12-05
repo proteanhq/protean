@@ -265,6 +265,10 @@ In [6]: order.total_amount = 120.0
 ValidationError: {'_entity': ['Total should be sum of item prices']}
 ```
 
+Save the aggregate after the block exits. Inside the block, `repository.add()`
+raises `IncorrectUsageError` and stores no row, because the block has not yet
+checked the final state.
+
 `atomic_change` is also used internally by `raise_()` in event-sourced
 aggregates to wrap `@apply` handlers, see [Raising
 Events](raising-events.md#es-raise-apply) for details.

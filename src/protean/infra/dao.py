@@ -676,8 +676,7 @@ class DAO:
 
         The ``@invariant.pre`` checks do not run on these writes. On an
         aggregate, the post-invariants run once after the stamping and once
-        after each enricher, unless the save runs inside an open
-        ``atomic_change`` block. When a check fails, or a hook raises, that
+        after each enricher. When a check fails, or a hook raises, that
         hook's writes are undone and the save aborts. A failed check
         raises a ``ValidationError`` whose ``location`` names the hook. A
         ``ValidationError`` the hook raises gets that ``location`` only when
@@ -705,6 +704,8 @@ class DAO:
             The saved entity.
 
         Raises:
+            IncorrectUsageError: The entity's aggregate is inside an open
+                ``atomic_change`` block. Nothing is written and no hook runs.
             ValidationError: A field value or a uniqueness constraint fails
                 validation.
         """
@@ -748,6 +749,9 @@ class DAO:
             Nothing is written in that case.
 
         Raises:
+            IncorrectUsageError: The entity's aggregate is inside an open
+                ``atomic_change`` block. Nothing is written, even when another
+                row holds the unique key.
             ValidationError: ``save`` rejected the entity, and no other row
                 holds the unique key.
         """
@@ -800,6 +804,8 @@ class DAO:
             The updated entity.
 
         Raises:
+            IncorrectUsageError: The entity's aggregate is inside an open
+                ``atomic_change`` block. Nothing is applied or written.
             ObjectNotFoundError: ``entity_obj`` was never persisted.
             ValidationError: A field value or a uniqueness constraint fails
                 validation.
