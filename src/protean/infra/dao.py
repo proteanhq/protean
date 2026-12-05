@@ -731,9 +731,17 @@ class DAO:
         version.
 
         Inside a Unit of Work the memory adapter only stages the row. Another
-        session can commit a row with the same key first. The Unit of Work's
-        commit then drops this row, after this method has returned the entity,
-        and records the row in the session's ``dropped_rows``.
+        session can commit a row with the same key first, after this method has
+        returned the entity. When the entity is an aggregate that holds events,
+        the session's next flush then raises ``ExpectedVersionError``. That
+        flush is the commit's own, or an earlier one, such as the one a
+        repository runs to save an aggregate's child entities. The Unit of Work
+        rolls back and appends none of its events. A ``@handle`` method re-runs
+        on that error under the ``server.version_retry`` setting, and this
+        method then returns ``None``. Otherwise the commit drops this row and
+        records it in the session's ``dropped_rows``. The commit drops the row
+        and keeps the events when a write on the same thread commits the key
+        after the Unit of Work's flush.
 
         Otherwise this method checks for the key, then saves. Two writers that
         check at the same moment can both pass the check. A store with a unique
@@ -754,6 +762,9 @@ class DAO:
                 row holds the unique key.
             ValidationError: ``save`` rejected the entity, and no other row
                 holds the unique key.
+            ExpectedVersionError: A save that flushes the session, as one with
+                an ``Auto(increment=True)`` key does, found an earlier staged
+                row of an aggregate with events whose key another session took.
         """
         return dao_write.save_if_absent(self, entity_obj, apply_hooks=apply_hooks)
 
