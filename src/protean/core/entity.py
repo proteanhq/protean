@@ -492,7 +492,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         ``__auto_id_handled__``, and classes whose own class keywords set
         ``abstract=True`` or ``auto_add_id_field=False``.
         """
-        if cls.__name__ in ("BaseEntity", "BaseAggregate"):
+        if (cls.__module__, cls.__qualname__) in _ELEMENT_BASES:
             return
         maybe_inject_auto_id(cls)
 
@@ -1153,6 +1153,15 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
                 f"{id_field_name}: {identifier}",
             )
         return f"{self.__class__.__name__} object"
+
+
+# A user class may take one of these names, so the module names them too.
+_ELEMENT_BASES = frozenset(
+    {
+        ("protean.core.entity", "BaseEntity"),
+        ("protean.core.aggregate", "BaseAggregate"),
+    }
+)
 
 
 # A user subclass cannot replace these module-level functions with a method of

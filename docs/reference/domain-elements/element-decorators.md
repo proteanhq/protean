@@ -52,39 +52,58 @@ decorator's options become class keywords, and `domain=` names the domain:
 | `Upcaster` | `Domain.upcaster` |
 | `EventSourcedRepository` | none, use `Domain.register` |
 
-Each kind takes the class keywords listed in the Meta Options table that its
-section below links to. The aggregate takes `event_sourced`. It does not take
-the deprecated `is_event_sourced`.
+Every kind takes `domain`, `abstract` and `deprecated` as class keywords. Each
+kind also takes the options in the Meta Options table that its section below
+links to, with three exceptions:
+
+- An aggregate takes `event_sourced` in place of the deprecated
+  `is_event_sourced`.
+- A command handler refuses `stream_category`. Protean derives it from the
+  aggregate.
+- `EventSourcedRepository` has no section. It takes `part_of` and
+  `suppress_checks`.
 
 A class statement registers the class when Python runs it. The domain comes
-from `domain=`, from a base class, or from the `part_of` class. A base class or
-a `part_of` class passes its domain on only when its own class statement got
-one. When two of these name different domains, the class statement raises
-`IncorrectUsageError`. A class with no domain registers when you call
-`domain.register(cls)`, with the class keywords it was declared with.
+from `domain=`, from a base class, or from each class that `part_of`,
+`projector_for` or `event_type` names. A class named as a string passes no
+domain. A base class or a named class passes its domain on only when its own
+class statement got one. When two of these name different domains, the class
+statement raises `IncorrectUsageError`. A class with no domain registers when
+you call `domain.register(cls)`, with the class keywords it was declared with.
 
-`abstract=True` marks a base for other classes. A class statement with
-`abstract=True` registers nothing and adds no `id` field. `domain.register(cls)`
-with no options raises `IncorrectUsageError` for an abstract class.
+A subclass takes no class keywords from its base classes. A subclass of an
+event declared with `part_of=Order` restates `part_of`. A subclass with no class
+keywords raises `IncorrectUsageError` when its base class names `part_of`,
+`projector_for` or `event_type` and the subclass gets a domain.
 
-A class statement raises `ConfigurationError` for these keywords:
+A decorator, or `domain.register(cls)` with options, keeps the class keywords
+of a class statement and adds its own options. An option that gives a class
+keyword another value raises `ConfigurationError`. A domain other than the one
+the class statement gave raises `IncorrectUsageError`.
+
+`abstract=True` marks a base for other classes. `abstract` takes `True` or
+`False`. A class statement with `abstract=True` registers nothing and adds no
+`id` field. `domain.register(cls)` with no options raises `IncorrectUsageError`
+for an abstract class.
+
+A class statement raises `ConfigurationError` for these keywords and attributes:
 
 - a keyword its kind does not take. The message names the closest keyword when
   one is close.
 - an option the framework sets, such as `aggregate_cluster`.
 - a Pydantic setting, such as `frozen` or `extra`. For an immutable element,
   declare a `ValueObject`.
+- a `meta_` attribute in the class body. Protean sets `meta_`.
 
 An inner `class Meta:` raises `ConfigurationError`, on a class statement and on
 a decorated class.
 
-mypy and pyright report an unknown class keyword on handlers, services,
-repositories, database models, subscribers and upcasters. Aggregates, entities,
-value objects, commands, events, queries, projections and process managers
-declare a typed `__init_subclass__` too. A type checker sees Pydantic's
-metaclass on these bases, and its `__new__` takes any keyword. mypy 2.4 and pyright 1.1.414 accept a keyword the
-metaclass `__new__` takes, so neither checker reports an unknown keyword on
-these kinds. Protean checks every keyword when the class statement runs.
+mypy and pyright report an unknown class keyword, and a keyword value of the
+wrong type, on handlers, services, repositories, database models, subscribers
+and upcasters. They report neither on aggregates, entities, value objects,
+commands, events, queries, projections and process managers. A type checker
+sees Pydantic's metaclass on these bases, and its `__new__` takes any keyword.
+Protean checks every keyword when the class statement runs.
 
 ---
 

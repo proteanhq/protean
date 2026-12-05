@@ -2,9 +2,19 @@
 
 import pytest
 
-from protean import Aggregate, Domain, Entity, Event
-from protean.exceptions import IncorrectUsageError
+from protean import (
+    Aggregate,
+    Domain,
+    DomainService,
+    Entity,
+    Event,
+    Projection,
+    Projector,
+    Upcaster,
+)
+from protean.exceptions import ConfigurationError, IncorrectUsageError
 from protean.fields import HasMany, Identifier, String
+from protean.utils.class_form import CLASS_DOMAIN
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -147,3 +157,133 @@ def test_a_decorated_subclass_of_an_abstract_base_registers_once():
 
     registered = [record.cls for record in shop.registry.aggregates.values()]
     assert registered == [Order]
+
+
+def test_a_class_takes_the_domain_of_each_class_in_its_part_of_list():
+    shop = Domain(name="Shop")
+
+    class Order(Aggregate, domain=shop):
+        name = String()
+
+    class Account(Aggregate, domain=shop):
+        name = String()
+
+    class Transfer(DomainService, part_of=[Order, Account]):
+        pass
+
+    records = [record.cls for record in shop.registry.domain_services.values()]
+    assert records == [Transfer]
+
+
+def test_a_part_of_list_naming_different_domains_raises():
+    shop = Domain(name="Shop")
+    billing = Domain(name="Billing")
+
+    class Order(Aggregate, domain=shop):
+        name = String()
+
+    class Account(Aggregate, domain=billing):
+        name = String()
+
+    with pytest.raises(IncorrectUsageError, match="`Shop`.*`Billing`"):
+
+        class Transfer(DomainService, part_of=[Order, Account]):
+            pass
+
+
+def test_a_projector_takes_the_domain_of_its_projection():
+    shop = Domain(name="Shop")
+
+    class Order(Aggregate, domain=shop):
+        name = String()
+
+    class OrderSummary(Projection, domain=shop):
+        order_id = Identifier(identifier=True)
+
+    class OrderSummaryProjector(
+        Projector, projector_for=OrderSummary, aggregates=[Order]
+    ):
+        pass
+
+    records = [record.cls for record in shop.registry.projectors.values()]
+    assert records == [OrderSummaryProjector]
+
+
+def test_an_upcaster_takes_the_domain_of_its_event():
+    shop = Domain(name="Shop")
+
+    class Order(Aggregate, domain=shop):
+        name = String()
+
+    class OrderPlaced(Event, part_of=Order, version=2):
+        order_id = Identifier()
+
+    class OrderPlacedV1ToV2(
+        Upcaster, event_type=OrderPlaced, from_version=1, to_version=2
+    ):
+        def upcast(self, data):
+            return data
+
+    records = [record.cls for record in shop.registry.upcasters.values()]
+    assert records == [OrderPlacedV1ToV2]
+
+
+def test_a_part_of_name_gives_no_domain():
+    shop = Domain(name="Shop")
+
+    class Order(Aggregate, domain=shop):
+        items = HasMany("LineItem")
+
+    class LineItem(Entity, part_of="Order"):
+        sku = String()
+
+    assert list(shop.registry.entities) == []
+
+
+def test_a_subclass_reads_no_part_of_from_its_parents_meta():
+    shop = Domain(name="Shop")
+
+    class Order(Aggregate, domain=shop):
+        items = HasMany("LineItem")
+
+    @shop.entity(part_of=Order)
+    class LineItem(Entity):
+        sku = String()
+
+    class SpecialItem(LineItem):
+        code = String()
+
+    entities = [record.cls for record in shop.registry.entities.values()]
+    assert entities == [LineItem]
+    assert SpecialItem not in entities
+
+
+def test_a_subclass_with_no_keywords_names_the_part_of_it_needs():
+    shop = Domain(name="Shop")
+
+    class Order(Aggregate, domain=shop):
+        name = String()
+
+    class OrderEvent(Event, part_of=Order, abstract=True):
+        order_id = Identifier()
+
+    with pytest.raises(
+        IncorrectUsageError,
+        match="takes no class keywords from its base class `OrderEvent`. "
+        "Restate `part_of`",
+    ):
+
+        class Placed(OrderEvent):
+            pass
+
+
+def test_a_base_holding_no_domain_object_raises():
+    class Order(Aggregate):
+        name = String()
+
+    setattr(Order, CLASS_DOMAIN, "Shop")
+
+    with pytest.raises(ConfigurationError, match="holds 'Shop' in place of"):
+
+        class Special(Order):
+            code = String()

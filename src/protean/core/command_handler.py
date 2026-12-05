@@ -78,7 +78,6 @@ class BaseCommandHandler(Element, HandlerMixin, OptionsMixin):
             domain: "Domain | None" = None,
             abstract: bool = False,
             part_of: type | str | None = None,
-            stream_category: str | None = None,
             timeout: "float | timedelta | None" = None,
             retries: int | None = None,
             backoff: str | None = None,

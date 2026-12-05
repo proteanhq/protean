@@ -132,7 +132,7 @@ class ProcessingResult(Enum):
 class Outbox(BaseAggregate):
     """Outbox is a collection of messages that are to be sent to the event store."""
 
-    # The framework registers this class itself, so a class statement never does.
+    # The class statement registers this class in no domain.
     __protean_framework_built__ = True
 
     id = Auto(identifier=True)
@@ -706,7 +706,7 @@ class HaltedKey:
 class OutboxRepository(BaseRepository):
     """Repository for querying outbox messages with specialized filtering methods."""
 
-    # The framework registers this class itself, so a class statement never does.
+    # The class statement registers this class in no domain.
     __protean_framework_built__ = True
 
     def _apply_limit_and_execute(

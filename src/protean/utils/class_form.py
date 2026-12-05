@@ -67,6 +67,7 @@ def public_options(cls: "type[OptionsMixin]") -> list[str]:
         if name not in cls._internal_options
         and name not in _FRAMEWORK_SET_OPTIONS
         and name not in _STORAGE_ONLY_OPTIONS
+        and name not in _derived_options(cls)
     ]
     if "is_event_sourced" in defaults:
         names.append("event_sourced")
@@ -85,13 +86,23 @@ def _check_class_keywords(cls: "type[OptionsMixin]", keywords: dict[str, Any]) -
 
     defaults = {name for name, _ in cls._default_options}
     framework_set = sorted(
-        set(keywords) & ((cls._internal_options | _FRAMEWORK_SET_OPTIONS) & defaults)
+        set(keywords)
+        & (
+            (cls._internal_options | _FRAMEWORK_SET_OPTIONS | _derived_options(cls))
+            & defaults
+        )
     )
     if framework_set:
         names = ", ".join(f"`{name}`" for name in framework_set)
         raise ConfigurationError(
             f"Option(s) {names} on `{cls.__name__}` are set by the framework "
             f"and cannot be provided directly."
+        )
+
+    if "abstract" in keywords and not isinstance(keywords["abstract"], bool):
+        raise ConfigurationError(
+            f"`abstract` on `{cls.__name__}` takes `True` or `False`, "
+            f"got {keywords['abstract']!r}."
         )
 
     known = public_options(cls)
@@ -120,10 +131,52 @@ def _check_domain(cls: type, domain: object) -> "Domain":
     return domain
 
 
+# The class keywords that name another element. A class statement gets its
+# domain from each class they name. A name given as a string names no domain.
+_LINK_KEYWORDS = ("part_of", "projector_for", "event_type")
+
+# Options a kind derives itself, keyed by element type name. A class statement
+# refuses them. The decorator still takes them and overwrites the value.
+_DERIVED_OPTIONS: dict[str, frozenset[str]] = {
+    "COMMAND_HANDLER": frozenset({"stream_category"}),
+}
+
+
+def _derived_options(cls: "type[OptionsMixin]") -> frozenset[str]:
+    element_type = getattr(cls, "element_type", None)
+    return _DERIVED_OPTIONS.get(getattr(element_type, "name", ""), frozenset())
+
+
+def _class_domain_of(cls: type, holder: type) -> "Domain | None":
+    holder_domain = getattr(holder, CLASS_DOMAIN, None)
+    if holder_domain is None:
+        return None
+
+    # ``protean.domain`` imports every element module, so this import breaks
+    # the cycle.
+    from protean.domain import Domain  # noqa: PLC0415
+
+    if isinstance(holder_domain, Domain):
+        return holder_domain
+    raise ConfigurationError(
+        f"`{cls.__name__}` reads its domain from `{holder.__name__}`, which "
+        f"holds {holder_domain!r} in place of a `Domain`."
+    )
+
+
+def _linked_classes(keywords: dict[str, Any]) -> list[tuple[str, type]]:
+    linked: list[tuple[str, type]] = []
+    for keyword in _LINK_KEYWORDS:
+        value = keywords.get(keyword)
+        values = value if isinstance(value, (list, tuple)) else [value]
+        linked.extend((keyword, item) for item in values if isinstance(item, type))
+    return linked
+
+
 def _resolve_domain(
-    cls: type, domain: "Domain | None", part_of: object
+    cls: type, domain: "Domain | None", keywords: dict[str, Any]
 ) -> "Domain | None":
-    """Return the one domain that ``domain=``, the bases and ``part_of`` give.
+    """Return the one domain that ``domain=``, the bases and the linked classes give.
 
     Raises:
         IncorrectUsageError: When two of them name different domains.
@@ -132,14 +185,14 @@ def _resolve_domain(
     if domain is not None:
         sources.append(("`domain=`", domain))
     for base in cls.__bases__:
-        base_domain = getattr(base, CLASS_DOMAIN, None)
+        base_domain = _class_domain_of(cls, base)
         if base_domain is not None:
             sources.append((f"its base class `{base.__name__}`", base_domain))
-    if isinstance(part_of, type):
-        part_of_domain = getattr(part_of, CLASS_DOMAIN, None)
-        if part_of_domain is not None:
+    for keyword, linked in _linked_classes(keywords):
+        linked_domain = _class_domain_of(cls, linked)
+        if linked_domain is not None:
             sources.append(
-                (f"its `part_of` class `{part_of.__name__}`", part_of_domain)
+                (f"its `{keyword}` class `{linked.__name__}`", linked_domain)
             )
 
     if not sources:
@@ -164,15 +217,17 @@ def prepare_element_class(cls: "type[OptionsMixin]", kwargs: dict[str, Any]) -> 
 
     Raises:
         ConfigurationError: For an inner ``class Meta:``, a ``domain=`` that is
-            no ``Domain``, or an unknown, renamed or framework-set keyword.
+            no ``Domain``, an unknown, renamed or framework-set keyword, a
+            non-bool ``abstract``, or a namespace ``meta_`` that is no
+            ``Options`` or comes with class keywords.
         IncorrectUsageError: When the class gets two different domains.
     """
     own = cls.__dict__
     if "Meta" in own:
         raise ConfigurationError(
-            f"`{cls.__name__}` declares an inner `class Meta:`, which Protean "
-            f"does not read. Pass its options as class keywords on the class "
-            f"statement, or as decorator arguments."
+            f"`{cls.__name__}` declares an inner `class Meta:`. Protean takes "
+            f"options as class keywords on the class statement, or as decorator "
+            f"arguments."
         )
 
     keywords = {**own.get(PASSED_KEYWORDS, {}), **kwargs}
@@ -183,24 +238,22 @@ def prepare_element_class(cls: "type[OptionsMixin]", kwargs: dict[str, Any]) -> 
         _check_class_keywords(cls, keywords)
 
     if "meta_" in own:
+        if keywords or domain is not None or not isinstance(own["meta_"], Options):
+            raise ConfigurationError(
+                f"`{cls.__name__}` sets `meta_` in its class body. The framework "
+                f"sets `meta_`. Pass options as class keywords."
+            )
         # The framework built this class and set its options.
         setattr(cls, CLASS_KEYWORDS, {})
         setattr(cls, CLASS_DOMAIN, None)
         return
 
-    resolved = _resolve_domain(cls, domain, keywords.get("part_of"))
+    resolved = _resolve_domain(cls, domain, keywords)
 
     options = dict(keywords)
     deprecated = options.pop("deprecated", None)
     if "event_sourced" in options:
         options["is_event_sourced"] = bool(options.pop("event_sourced"))
-
-    parent_meta = getattr(cls, "meta_", None)
-    if not keywords and resolved is None and parent_meta is not None:
-        # A subclass that a decorator registers later reads as abstract until
-        # then when its parent is abstract, as it did when it shared the
-        # parent's ``meta_``. Registration builds its ``meta_`` afresh.
-        options["abstract"] = bool(parent_meta.abstract)
 
     cls.meta_ = Options(options)
     if deprecated is not None:
@@ -213,7 +266,26 @@ def prepare_element_class(cls: "type[OptionsMixin]", kwargs: dict[str, Any]) -> 
         and not keywords.get("abstract")
         and not own.get(FRAMEWORK_BUILT)
     ):
+        if not keywords:
+            _refuse_unstated_links(cls)
         setattr(cls, _PENDING_REGISTRATION, True)
+
+
+def _refuse_unstated_links(cls: type) -> None:
+    """Raise when a base's class statement names a linked class that *cls* does not.
+
+    A subclass takes no class keywords from its bases, so a subclass of an
+    event declared with ``part_of=Order`` has no ``part_of``.
+    """
+    for base in cls.__bases__:
+        base_keywords = base.__dict__.get(CLASS_KEYWORDS, {})
+        for keyword in _LINK_KEYWORDS:
+            if keyword in base_keywords:
+                raise IncorrectUsageError(
+                    f"`{cls.__name__}` takes no class keywords from its base "
+                    f"class `{base.__name__}`. Restate `{keyword}` on its class "
+                    f"statement."
+                )
 
 
 def register_class_statement(cls: type) -> None:

@@ -204,8 +204,7 @@ class BaseProcessManager(
 
         # A process manager gets an ``id`` when it declares no identifier, as
         # the decorator form gives one.
-        if cls.__name__ != "BaseProcessManager":
-            maybe_inject_auto_id(cls)
+        maybe_inject_auto_id(cls)
 
     model_config = ConfigDict(
         validate_assignment=True,

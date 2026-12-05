@@ -188,9 +188,9 @@ class _ElasticsearchModelMeta(IndexMeta):
     ) -> "_ElasticsearchModelMeta":
         if "Meta" in attrs:
             raise ConfigurationError(
-                f"`{name}` declares an inner `class Meta:`, which Protean does "
-                f"not read. Pass its options as class keywords on the class "
-                f"statement, or as decorator arguments."
+                f"`{name}` declares an inner `class Meta:`. Protean takes options "
+                f"as class keywords on the class statement, or as decorator "
+                f"arguments."
             )
         if kwargs:
             attrs[PASSED_KEYWORDS] = kwargs
@@ -211,7 +211,7 @@ class ElasticsearchModel(
     ``Document`` and ``Protocol`` are unrelated.
     """
 
-    # The framework registers this class itself, so a class statement never does.
+    # The class statement registers this class in no domain.
     __protean_framework_built__ = True
 
     # The fields that need a ``.keyword`` subfield for an exact match.

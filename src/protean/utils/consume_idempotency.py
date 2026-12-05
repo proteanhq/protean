@@ -36,7 +36,7 @@ class ProcessedMessage(BaseAggregate):
     deduplicates the same message on its own.
     """
 
-    # The framework registers this class itself, so a class statement never does.
+    # The class statement registers this class in no domain.
     __protean_framework_built__ = True
 
     id = Auto(identifier=True)
@@ -66,7 +66,7 @@ PROCESSED_MESSAGE_INDEXES = [
 class ProcessedMessageRepository(BaseRepository):
     """Store the markers that record which handler processed which message."""
 
-    # The framework registers this class itself, so a class statement never does.
+    # The class statement registers this class in no domain.
     __protean_framework_built__ = True
 
     def is_processed(self, message_id: str, handler: str) -> bool:

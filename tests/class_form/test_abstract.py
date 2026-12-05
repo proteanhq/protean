@@ -109,3 +109,31 @@ def test_concrete_entities_share_fields_through_an_abstract_entity():
 
     assert [record.cls for record in shop.registry.entities.values()] == [LineItem]
     assert {"price", "sku", "id"} <= set(declared_fields(LineItem))
+
+
+def test_a_subclass_of_an_abstract_base_without_keywords_is_concrete():
+    class Base(Aggregate, abstract=True):
+        name = String()
+
+    class Mid(Base):
+        pass
+
+    assert Mid.meta_.abstract is False
+    assert "id" in declared_fields(Mid)
+
+
+def test_an_abstract_intermediate_class_passes_no_id_to_its_subclass():
+    shop = Domain(name="Shop")
+
+    class Base(Aggregate, abstract=True):
+        name = String()
+
+    class Mid(Base, abstract=True):
+        pass
+
+    class Leaf(Mid, domain=shop):
+        order_id = Identifier(identifier=True)
+
+    assert id_field(Leaf).field_name == "order_id"
+    assert "id" not in declared_fields(Leaf)
+    assert [record.cls for record in shop.registry.aggregates.values()] == [Leaf]

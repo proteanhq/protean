@@ -2488,7 +2488,7 @@ class SqlalchemyModel(orm.DeclarativeBase, BaseDatabaseModel):
     metaclass and the Protocol metaclass are unrelated.
     """
 
-    # The framework registers this class itself, so a class statement never does.
+    # The class statement registers this class in no domain.
     __protean_framework_built__ = True
 
     @override

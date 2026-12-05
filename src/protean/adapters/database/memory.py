@@ -102,7 +102,7 @@ class _ReverseCompare:
 class MemoryModel(BaseDatabaseModel, DatabaseModelPort):
     """The database model for records in the in-memory store."""
 
-    # The framework registers this class itself, so a class statement never does.
+    # The class statement registers this class in no domain.
     __protean_framework_built__ = True
 
     @classmethod

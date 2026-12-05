@@ -43,7 +43,6 @@ def build_with_decorators():
 
     @domain.command_handler(
         part_of=Order,
-        stream_category="orders",
         timeout=5.0,
         retries=2,
         backoff="fixed",
@@ -80,6 +79,7 @@ def build_with_decorators():
     @domain.projector(
         projector_for=OrderSummary,
         aggregates=[Order],
+        stream_categories=["orders"],
         retries=2,
         backoff="fixed",
         retry_exceptions=[ValueError],
@@ -137,7 +137,7 @@ def build_with_decorators():
     class CartRepository(BaseEventSourcedRepository):
         pass
 
-    domain.register(CartRepository, part_of=Cart, suppress_checks=())
+    domain.register(CartRepository, part_of=Cart, suppress_checks=(), deprecated="0.18")
 
     domain.init(traverse=False)
     return domain, locals()

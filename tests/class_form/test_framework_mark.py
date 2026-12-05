@@ -71,3 +71,30 @@ def test_each_framework_class_carries_the_mark(module_name, class_name):
     cls = getattr(module, class_name)
 
     assert cls.__dict__.get(FRAMEWORK_BUILT) is True
+
+
+def test_the_mark_keeps_a_subclass_of_a_class_with_a_domain_out_of_it():
+    shop = Domain(name="Shop")
+
+    class Order(Aggregate, domain=shop):
+        name = String()
+
+    OrderCopy = type(
+        "OrderCopy", (Order,), {"__module__": __name__, FRAMEWORK_BUILT: True}
+    )
+
+    aggregates = [record.cls for record in shop.registry.aggregates.values()]
+    assert aggregates == [Order]
+    assert OrderCopy not in aggregates
+
+
+def test_a_subclass_without_the_mark_registers_in_the_domain():
+    shop = Domain(name="Shop")
+
+    class Order(Aggregate, domain=shop):
+        name = String()
+
+    OrderCopy = type("OrderCopy", (Order,), {"__module__": __name__})
+
+    aggregates = [record.cls for record in shop.registry.aggregates.values()]
+    assert aggregates == [Order, OrderCopy]

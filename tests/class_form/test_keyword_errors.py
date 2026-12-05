@@ -1,10 +1,20 @@
 """A class statement refuses a keyword its element kind does not take."""
 
 import pytest
+from pydantic import ConfigDict
 
-from protean import Aggregate, Command, Domain, Entity, ValueObject
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Domain,
+    Entity,
+    Event,
+    ValueObject,
+)
 from protean.exceptions import ConfigurationError
 from protean.fields import HasMany, String
+from protean.utils.container import Options
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -128,3 +138,65 @@ def test_a_decorated_class_without_meta_or_keywords_registers():
 
     assert [record.name for record in shop.registry.entities.values()] == ["LineItem"]
     assert issubclass(LineItem, Entity)
+
+
+@pytest.mark.parametrize("setting", sorted(ConfigDict.__annotations__))
+def test_every_pydantic_setting_raises(setting):
+    with pytest.raises(
+        ConfigurationError, match=f"`{setting}` on `Order` is a Pydantic"
+    ):
+
+        class Order(Aggregate, **{setting: True}):
+            name = String()
+
+
+def test_a_meta_in_the_class_body_with_keywords_raises():
+    with pytest.raises(ConfigurationError, match="sets `meta_` in its class body"):
+
+        class Order(Aggregate, stream_category="orders"):
+            meta_ = Options({"stream_category": "orders"})
+            name = String()
+
+
+def test_a_meta_that_is_no_options_raises():
+    with pytest.raises(ConfigurationError, match="sets `meta_` in its class body"):
+
+        class Order(Aggregate):
+            meta_ = 5
+            name = String()
+
+
+def test_abstract_that_is_no_bool_raises():
+    with pytest.raises(ConfigurationError, match="takes `True` or `False`, got 'no'"):
+
+        class Order(Aggregate, abstract="no"):
+            name = String()
+
+
+def test_an_internal_option_is_set_by_the_framework():
+    with pytest.raises(
+        ConfigurationError, match="`is_fact_event` on `Placed` are set by the framework"
+    ):
+
+        class Placed(Event, stream_category="orders", is_fact_event=True):
+            name = String()
+
+
+def test_a_command_handler_stream_category_is_set_by_the_framework():
+    class Order(Aggregate):
+        name = String()
+
+    with pytest.raises(
+        ConfigurationError,
+        match="`stream_category` on `OrderCommands` are set by the framework",
+    ):
+
+        class OrderCommands(CommandHandler, part_of=Order, stream_category="orders"):
+            pass
+
+
+def test_deprecated_is_stored_in_its_normal_form():
+    class Order(Aggregate, deprecated="0.18"):
+        name = String()
+
+    assert Order.meta_.deprecated == {"since": "0.18"}

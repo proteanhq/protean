@@ -997,7 +997,38 @@ class Domain:
         auto_generated: bool = False,
         **opts: Any,
     ) -> type[_T]:
-        """Build an element class from ``element_cls`` and register it."""
+        """Build an element class from ``element_cls`` and register it.
+
+        The class keywords of a class statement join ``opts``.
+
+        Raises:
+            IncorrectUsageError: When the class statement gave ``element_cls``
+                another domain.
+            ConfigurationError: When an option in ``opts`` gives a class
+                keyword another value.
+        """
+        class_domain = element_cls.__dict__.get(CLASS_DOMAIN)
+        if class_domain is not None and class_domain is not self:
+            raise IncorrectUsageError(
+                f"`{element_cls.__name__}` belongs to domain `{class_domain.name}` "
+                f"through its class statement, so domain `{self.name}` cannot "
+                f"register it.",
+                location="Domain.register",
+            )
+        class_keywords = element_cls.__dict__.get(CLASS_KEYWORDS, {})
+        conflicts = sorted(
+            name
+            for name in set(opts) & set(class_keywords)
+            if opts[name] != class_keywords[name]
+        )
+        if conflicts:
+            names = ", ".join(f"`{name}`" for name in conflicts)
+            raise ConfigurationError(
+                f"`{element_cls.__name__}` sets {names} as a class keyword and "
+                f"gets another value as an option. Set each option in one place."
+            )
+        opts = {**class_keywords, **opts}
+
         factory = self.factory_for(element_type)
         # ``type[_T]`` does not show the attributes the factory adds, such as
         # ``meta_`` and ``element_type``. ``new_cls`` is ``Any`` until the
@@ -1090,8 +1121,7 @@ class Domain:
             )
 
         if not kwargs and not internal and not auto_generated:
-            keywords = element_cls.__dict__.get(CLASS_KEYWORDS, {})
-            if keywords.get("abstract"):
+            if getattr(element_cls.__dict__.get("meta_"), "abstract", False):
                 raise IncorrectUsageError(
                     f"`{element_cls.__name__}` is abstract. Register a concrete "
                     f"subclass of it.",
@@ -1104,9 +1134,6 @@ class Domain:
                     f"`{class_domain.name}` through its class statement.",
                     location="Domain.register",
                 )
-            return self._register_element(
-                element_cls.element_type, element_cls, **keywords
-            )
 
         return self._register_element(
             element_cls.element_type, element_cls, internal, auto_generated, **kwargs

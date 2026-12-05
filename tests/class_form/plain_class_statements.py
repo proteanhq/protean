@@ -68,7 +68,6 @@ def build_with_class_statements():
         CommandHandler,
         domain=domain,
         part_of=Order,
-        stream_category="orders",
         timeout=5.0,
         retries=2,
         backoff="fixed",
@@ -107,6 +106,7 @@ def build_with_class_statements():
         domain=domain,
         projector_for=OrderSummary,
         aggregates=[Order],
+        stream_categories=["orders"],
         retries=2,
         backoff="fixed",
         retry_exceptions=[ValueError],
@@ -176,7 +176,11 @@ def build_with_class_statements():
             return data
 
     class CartRepository(
-        EventSourcedRepository, domain=domain, part_of=Cart, suppress_checks=()
+        EventSourcedRepository,
+        domain=domain,
+        part_of=Cart,
+        suppress_checks=(),
+        deprecated="0.18",
     ):
         pass
 
