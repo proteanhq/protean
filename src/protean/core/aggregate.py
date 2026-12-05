@@ -940,9 +940,10 @@ def _register_apply_handlers(aggregate_cls: type["BaseAggregate"]) -> None:
 class atomic_change:
     """Context manager that turns off invariant checks on an aggregate inside the block.
 
-    On exit, the block checks each status field's transition from its value
-    at entry to its value at exit. Batched changes, and the ``@apply``
-    handlers of an event-sourced aggregate, then count as one transition.
+    On exit, the block checks each status field of the aggregate and of its
+    child entities, from the field's value at entry to its value at exit.
+    Batched changes, and the ``@apply`` handlers of an event-sourced
+    aggregate, then count as one transition.
 
     When the checks on exit fail, the aggregate, its child entities, and the
     children linked inside the block go back to their state from block entry.
@@ -1010,53 +1011,64 @@ class atomic_change:
             self.aggregate._disable_invariant_checks = self._checks_were_disabled
 
     def _validate_status_transitions(self) -> None:
-        """Raise ``ValidationError`` when a status field's change from block entry to exit is not allowed."""
-        fields_dict = getattr(self.aggregate.__class__, _FIELDS, {})
-        # The first entry snapshot is the aggregate's own, taken on entry.
-        start_values = self._entity_snapshots[0].values
+        """Raise ``ValidationError`` when a status field's change from block entry to exit is not allowed.
 
-        for fname, fobj in fields_dict.items():
-            if not isinstance(fobj, ResolvedField) or not fobj.transitions:
-                continue
+        The check covers the status fields of the aggregate and of every child
+        entity the block snapshotted, including children linked or removed
+        inside the block. The aggregate is checked first.
+        """
+        for snapshot in self._entity_snapshots:
+            entity = snapshot.entity
+            for fname, fobj in getattr(entity.__class__, _FIELDS, {}).items():
+                if isinstance(fobj, ResolvedField) and fobj.transitions:
+                    _check_status_transition(
+                        fname,
+                        snapshot.values.get(fname),
+                        getattr(entity, fname, None),
+                        fobj.transitions,
+                    )
 
-            start_value = start_values.get(fname)
-            end_value = getattr(self.aggregate, fname, None)
 
-            start = start_value.value if isinstance(start_value, Enum) else start_value
-            end = end_value.value if isinstance(end_value, Enum) else end_value
+def _check_status_transition(
+    fname: str, start_value: Any, end_value: Any, transitions: dict[str, list[str]]
+) -> None:
+    """Raise ``ValidationError`` when ``transitions`` forbids the move from start to end.
 
-            if start == end or start is None:
-                continue
+    An unchanged value, or a start of ``None``, passes.
+    """
+    start = start_value.value if isinstance(start_value, Enum) else start_value
+    end = end_value.value if isinstance(end_value, Enum) else end_value
 
-            transitions = fobj.transitions
+    if start == end or start is None:
+        return
 
-            if start not in transitions:
-                raise ValidationError(
-                    {
-                        fname: [
-                            (
-                                f"Invalid status transition from '{start}'. "
-                                f"'{start}' is a terminal state with no "
-                                "allowed transitions"
-                            )
-                        ]
-                    }
-                )
+    if start not in transitions:
+        raise ValidationError(
+            {
+                fname: [
+                    (
+                        f"Invalid status transition from '{start}'. "
+                        f"'{start}' is a terminal state with no "
+                        "allowed transitions"
+                    )
+                ]
+            }
+        )
 
-            allowed = transitions[start]
-            if end not in allowed:
-                allowed_str = ", ".join(allowed)
-                raise ValidationError(
-                    {
-                        fname: [
-                            (
-                                f"Invalid status transition from '{start}' "
-                                f"to '{end}'. "
-                                f"Allowed transitions: {allowed_str}"
-                            )
-                        ]
-                    }
-                )
+    allowed = transitions[start]
+    if end not in allowed:
+        allowed_str = ", ".join(allowed)
+        raise ValidationError(
+            {
+                fname: [
+                    (
+                        f"Invalid status transition from '{start}' "
+                        f"to '{end}'. "
+                        f"Allowed transitions: {allowed_str}"
+                    )
+                ]
+            }
+        )
 
 
 class _pre_persist_change(atomic_change):

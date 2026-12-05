@@ -7,7 +7,7 @@ import pytest
 from protean import atomic_change
 from protean.core.aggregate import apply
 from protean.exceptions import ValidationError
-from protean.fields import Float, Identifier, Status, String
+from protean.fields import DateTime, Float, HasMany, Identifier, Status, String
 
 
 class OrderStatus(Enum):
@@ -557,3 +557,298 @@ class TestStatusOnEntity:
 
         with pytest.raises(ValidationError):
             item.item_status = "PENDING"  # APPROVED is terminal
+
+
+class ItemStatus(Enum):
+    PENDING = "PENDING"
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
+    ON_HOLD = "ON_HOLD"
+
+
+ITEM_TRANSITIONS = {
+    ItemStatus.PENDING: [ItemStatus.APPROVED, ItemStatus.REJECTED],
+    # APPROVED, REJECTED and ON_HOLD are terminal
+}
+
+
+class TestStatusOnEntityInAtomicChange:
+    @pytest.fixture(autouse=True)
+    def register_elements(self, test_domain):
+        @test_domain.entity(part_of="Order")
+        class LineItem:
+            item_status = Status(
+                ItemStatus, default="PENDING", transitions=ITEM_TRANSITIONS
+            )
+            review_status = Status(ItemStatus, transitions=ITEM_TRANSITIONS)
+            updated_at = DateTime(auto_now=True)
+
+        @test_domain.event(part_of="Order")
+        class OrderRenamed:
+            name = String()
+
+        @test_domain.aggregate
+        class Order:
+            name = String(default="order")
+            order_status = Status(
+                ItemStatus, default="PENDING", transitions=ITEM_TRANSITIONS
+            )
+            items = HasMany(LineItem)
+
+        self.Order = Order
+        self.LineItem = LineItem
+        self.OrderRenamed = OrderRenamed
+        test_domain.init(traverse=False)
+
+    def _order_with_item(self, item_status: str):
+        order = self.Order(items=[self.LineItem()])
+        if item_status != "PENDING":
+            order.items[0].item_status = item_status
+        return order
+
+    def test_invalid_child_transition_raises_and_restores(self):
+        order = self._order_with_item("APPROVED")
+        item = order.items[0]
+
+        with pytest.raises(ValidationError) as exc, atomic_change(order):
+            item.item_status = "PENDING"
+
+        assert exc.value.messages == {
+            "item_status": [
+                (
+                    "Invalid status transition from 'APPROVED'. "
+                    "'APPROVED' is a terminal state with no allowed transitions"
+                )
+            ]
+        }
+        assert item.item_status == "APPROVED"
+
+    def test_move_not_in_allowed_list_reports_allowed_transitions(self):
+        order = self._order_with_item("PENDING")
+        item = order.items[0]
+
+        with pytest.raises(ValidationError) as exc, atomic_change(order):
+            item.item_status = "ON_HOLD"
+
+        assert exc.value.messages == {
+            "item_status": [
+                (
+                    "Invalid status transition from 'PENDING' to 'ON_HOLD'. "
+                    "Allowed transitions: APPROVED, REJECTED"
+                )
+            ]
+        }
+        assert item.item_status == "PENDING"
+
+    def test_valid_child_transition_passes(self):
+        order = self._order_with_item("PENDING")
+        item = order.items[0]
+
+        with atomic_change(order):
+            item.item_status = "APPROVED"
+
+        assert item.item_status == "APPROVED"
+
+    def test_child_back_at_start_value_passes(self):
+        order = self._order_with_item("PENDING")
+        item = order.items[0]
+
+        with atomic_change(order):
+            item.item_status = "APPROVED"
+            item.item_status = "PENDING"
+
+        assert item.item_status == "PENDING"
+
+    def test_child_field_with_no_start_value_passes(self):
+        order = self._order_with_item("PENDING")
+        item = order.items[0]
+        assert item.review_status is None
+
+        with atomic_change(order):
+            item.review_status = "ON_HOLD"
+
+        assert item.review_status == "ON_HOLD"
+
+    def test_every_child_loaded_at_entry_is_checked(self):
+        order = self.Order(items=[self.LineItem(), self.LineItem()])
+        first, second = order.items
+        first.item_status = "APPROVED"
+
+        with pytest.raises(ValidationError) as exc, atomic_change(order):
+            first.item_status = "PENDING"
+            second.item_status = "APPROVED"
+
+        assert exc.value.messages == {
+            "item_status": [
+                (
+                    "Invalid status transition from 'APPROVED'. "
+                    "'APPROVED' is a terminal state with no allowed transitions"
+                )
+            ]
+        }
+        assert first.item_status == "APPROVED"
+        assert second.item_status == "PENDING"
+
+    def test_every_child_linked_inside_block_is_checked(self):
+        order = self.Order()
+        first = self.LineItem(item_status="APPROVED")
+        second = self.LineItem()
+
+        with pytest.raises(ValidationError) as exc, atomic_change(order):
+            order.add_items([first, second])
+            first.item_status = "PENDING"
+            second.item_status = "APPROVED"
+
+        assert "item_status" in exc.value.messages
+        assert first.item_status == "APPROVED"
+        assert second.item_status == "PENDING"
+        assert order.items == []
+
+    def test_aggregate_is_checked_before_its_children(self):
+        order = self._order_with_item("APPROVED")
+        order.order_status = "APPROVED"
+
+        with pytest.raises(ValidationError) as exc, atomic_change(order):
+            order.order_status = "PENDING"
+            order.items[0].item_status = "PENDING"
+
+        assert list(exc.value.messages) == ["order_status"]
+
+    def test_events_raised_in_block_are_discarded_on_child_failure(self):
+        order = self._order_with_item("APPROVED")
+        events_before = list(order._events)
+
+        with pytest.raises(ValidationError), atomic_change(order):
+            order.raise_(self.OrderRenamed(name="renamed"))
+            order.items[0].item_status = "PENDING"
+
+        assert order._events == events_before
+
+    def test_aggregate_enricher_moving_child_illegally_raises_on_save(
+        self, test_domain
+    ):
+        def reopen_items(aggregate):
+            for item in aggregate.items:
+                item.item_status = "PENDING"
+
+        repo = test_domain.repository_for(self.Order)
+        order = self._order_with_item("APPROVED")
+        test_domain.register_aggregate_enricher(reopen_items)
+
+        with pytest.raises(ValidationError) as exc:
+            repo.add(order)
+
+        assert "item_status" in exc.value.messages
+        assert exc.value.location == (
+            f"aggregate enricher {__name__}.{reopen_items.__qualname__} on Order"
+        )
+        assert order.items[0].item_status == "APPROVED"
+
+    def test_child_linked_inside_block_is_checked(self):
+        order = self.Order()
+        item = self.LineItem(item_status="APPROVED")
+
+        with pytest.raises(ValidationError) as exc, atomic_change(order):
+            order.add_items(item)
+            item.item_status = "PENDING"
+
+        assert "item_status" in exc.value.messages
+        assert item.item_status == "APPROVED"
+        assert order.items == []
+
+    def test_child_removed_inside_block_is_checked(self):
+        order = self._order_with_item("APPROVED")
+        item = order.items[0]
+
+        with pytest.raises(ValidationError) as exc, atomic_change(order):
+            item.item_status = "PENDING"
+            order.remove_items(item)
+
+        assert "item_status" in exc.value.messages
+        assert item.item_status == "APPROVED"
+        assert order.items == [item]
+
+    def test_exception_in_block_skips_child_check(self):
+        order = self._order_with_item("APPROVED")
+        item = order.items[0]
+
+        with pytest.raises(RuntimeError), atomic_change(order):
+            item.item_status = "PENDING"
+            raise RuntimeError("something broke")
+
+        # The block body's exception leaves its changes in place.
+        assert item.item_status == "PENDING"
+
+    def test_auto_now_stamp_on_child_save_does_not_raise(self, test_domain):
+        repo = test_domain.repository_for(self.Order)
+        order = self._order_with_item("APPROVED")
+        repo.add(order)
+
+        order = repo.get(order.id)
+        order.name = "renamed"
+        order.items[0].updated_at = None
+        repo.add(order)
+
+        got = repo.get(order.id)
+        assert got.items[0].item_status == "APPROVED"
+        assert got.items[0].updated_at is not None
+
+
+class TestStatusOnEntityInEventSourcedAggregate:
+    @pytest.fixture(autouse=True)
+    def register_elements(self, test_domain):
+        @test_domain.event(part_of="ESOrder")
+        class ItemReopened:
+            order_id = Identifier(required=True)
+
+        @test_domain.event(part_of="ESOrder")
+        class ItemApproved:
+            order_id = Identifier(required=True)
+
+        @test_domain.entity(part_of="ESOrder")
+        class ESLineItem:
+            item_status = Status(
+                ItemStatus, default="PENDING", transitions=ITEM_TRANSITIONS
+            )
+
+        @test_domain.aggregate(event_sourced=True)
+        class ESOrder:
+            order_id = Identifier(identifier=True)
+            items = HasMany(ESLineItem)
+
+            def approve_item(self):
+                self.raise_(ItemApproved(order_id=self.order_id))
+
+            def reopen_item(self):
+                self.raise_(ItemReopened(order_id=self.order_id))
+
+            @apply
+            def on_approved(self, event: ItemApproved) -> None:
+                self.items[0].item_status = "APPROVED"
+
+            @apply
+            def on_reopened(self, event: ItemReopened) -> None:
+                self.items[0].item_status = "PENDING"
+
+        self.ESOrder = ESOrder
+        self.ESLineItem = ESLineItem
+        test_domain.init(traverse=False)
+
+    def test_valid_child_transition_in_apply_handler(self):
+        order = self.ESOrder(order_id="order-1", items=[self.ESLineItem()])
+        order.approve_item()
+
+        assert order.items[0].item_status == "APPROVED"
+        assert len(order._events) == 1
+
+    def test_invalid_child_transition_in_apply_handler_raises(self):
+        order = self.ESOrder(order_id="order-1", items=[self.ESLineItem()])
+        order.approve_item()
+        events_before = list(order._events)
+
+        with pytest.raises(ValidationError) as exc:
+            order.reopen_item()
+
+        assert "item_status" in exc.value.messages
+        assert order.items[0].item_status == "APPROVED"
+        assert order._events == events_before
