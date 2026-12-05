@@ -18,6 +18,72 @@ reference, which lists the options the decorator accepts.
 
 ---
 
+## Class statements
+
+Each element kind also has a base class in the `protean` module. A class
+statement on that base declares the same element as the decorator. The
+decorator's options become class keywords, and `domain=` names the domain:
+
+```python
+--8<-- "reference/domain-elements/element-decorators/004.py:class_statement"
+```
+
+| Base class | Decorator |
+|------------|-----------|
+| `Aggregate` | `Domain.aggregate` |
+| `Entity` | `Domain.entity` |
+| `ValueObject` | `Domain.value_object` |
+| `DomainService` | `Domain.domain_service` |
+| `Command` | `Domain.command` |
+| `Event` | `Domain.event` |
+| `Query` | `Domain.query` |
+| `CommandHandler` | `Domain.command_handler` |
+| `EventHandler` | `Domain.event_handler` |
+| `QueryHandler` | `Domain.query_handler` |
+| `ApplicationService` | `Domain.application_service` |
+| `Projection` | `Domain.projection` |
+| `Projector` | `Domain.projector` |
+| `ProcessManager` | `Domain.process_manager` |
+| `Subscriber` | `Domain.subscriber` |
+| `Repository` | `Domain.repository` |
+| `DatabaseModel` | `Domain.database_model` |
+| `Upcaster` | `Domain.upcaster` |
+| `EventSourcedRepository` | none, use `Domain.register` |
+
+Each kind takes the class keywords listed in the Meta Options table that its
+section below links to. The aggregate takes `event_sourced`. It does not take
+the deprecated `is_event_sourced`.
+
+A class statement registers the class when Python runs it. The domain comes
+from `domain=`, from a base class, or from the `part_of` class. A base class or
+a `part_of` class passes its domain on only when its own class statement got
+one. When two of these name different domains, the class statement raises
+`IncorrectUsageError`. A class with no domain registers when you call
+`domain.register(cls)`, with the class keywords it was declared with.
+
+`abstract=True` marks a base for other classes. Protean registers no abstract
+class, and an abstract class statement adds no `id` field.
+
+A class statement raises `ConfigurationError` for these keywords:
+
+- a keyword its kind does not take. The message names the closest keyword when
+  one is close.
+- an option the framework sets, such as `aggregate_cluster`.
+- a Pydantic setting, such as `frozen` or `extra`. For an immutable element,
+  declare a `ValueObject`.
+
+An inner `class Meta:` raises `ConfigurationError`, on a class statement and on
+a decorated class.
+
+mypy and pyright check the class keywords of handlers, services, repositories,
+database models, subscribers and upcasters. They do not check the class
+keywords of aggregates, entities, value objects, commands, events, queries,
+projections and process managers. Pydantic's metaclass on those bases accepts
+any keyword, so a checker cannot read their signature. Protean still checks
+every keyword when the class statement runs.
+
+---
+
 ## Options every element accepts
 
 ### `suppress_checks`

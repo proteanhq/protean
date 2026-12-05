@@ -115,6 +115,7 @@ from protean.utils import (
 from protean.utils import (
     Processing as Processing,
 )
+from protean.utils.class_form import CLASS_DOMAIN, CLASS_KEYWORDS, FRAMEWORK_BUILT
 from protean.utils.container import Element
 from protean.utils.idempotency import IdempotencyStore
 from protean.utils.logging import (
@@ -1073,12 +1074,38 @@ class Domain:
         """Register an element with the domain.
 
         Returns the element class built from ``element_cls`` for its element type.
+        With no options, a class from a class statement registers with the
+        class keywords it was declared with.
+
+        Raises:
+            NotSupportedError: When ``element_cls`` is no element class.
+            IncorrectUsageError: When, with no options, ``element_cls`` is
+                abstract or its class statement already gave it a domain.
         """
         if getattr(element_cls, "element_type", None) not in list(DomainObjects):
             raise NotSupportedError(
                 f"Element `{element_cls.__name__}` is not a valid element class",
                 code=DiagnosticCode.UNSUPPORTED_ELEMENT_CLASS,
                 location="Domain.register",
+            )
+
+        if not kwargs and not internal and not auto_generated:
+            keywords = element_cls.__dict__.get(CLASS_KEYWORDS, {})
+            if keywords.get("abstract"):
+                raise IncorrectUsageError(
+                    f"`{element_cls.__name__}` is abstract. Register a concrete "
+                    f"subclass of it.",
+                    location="Domain.register",
+                )
+            class_domain = element_cls.__dict__.get(CLASS_DOMAIN)
+            if class_domain is not None:
+                raise IncorrectUsageError(
+                    f"`{element_cls.__name__}` already belongs to domain "
+                    f"`{class_domain.name}` through its class statement.",
+                    location="Domain.register",
+                )
+            return self._register_element(
+                element_cls.element_type, element_cls, **keywords
             )
 
         return self._register_element(
@@ -2228,7 +2255,9 @@ class Domain:
             return cast(BaseEventSourcedRepository, registered[-1](self))
 
         repository_cls: type[BaseEventSourcedRepository] = type(
-            aggregate_cls.__name__ + "Repository", (BaseEventSourcedRepository,), {}
+            aggregate_cls.__name__ + "Repository",
+            (BaseEventSourcedRepository,),
+            {FRAMEWORK_BUILT: True},
         )
         repository_cls = event_sourced_repository_factory(
             repository_cls, self, part_of=aggregate_cls

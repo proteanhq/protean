@@ -46,6 +46,7 @@ from protean.utils import (
     ensure_utc_aware,
     occ_trace,
 )
+from protean.utils.class_form import FRAMEWORK_BUILT
 from protean.utils.container import Options
 from protean.utils.globals import current_uow
 from protean.utils.query import F, Q, split_lookup_key
@@ -100,6 +101,9 @@ class _ReverseCompare:
 
 class MemoryModel(BaseDatabaseModel, DatabaseModelPort):
     """The database model for records in the in-memory store."""
+
+    # The framework registers this class itself, so a class statement never does.
+    __protean_framework_built__ = True
 
     @classmethod
     @override
@@ -649,7 +653,9 @@ class MemoryDatabase(BaseDatabase, RawQueryDatabasePort):
 
             # ``type()`` takes ``__module__`` from the calling frame, which is
             # ``abc`` because ``MemoryModel``'s metaclass is the Protocol one.
-            custom_attrs.update({"meta_": meta_, "__module__": __name__})
+            custom_attrs.update(
+                {"meta_": meta_, "__module__": __name__, FRAMEWORK_BUILT: True}
+            )
             # The user class stays in the bases, so its methods and properties
             # resolve through the MRO.
             metaclass = _model_metaclass(database_model_cls)
@@ -678,6 +684,7 @@ class MemoryDatabase(BaseDatabase, RawQueryDatabasePort):
             attrs = {
                 "meta_": meta_,
                 "__module__": __name__,
+                FRAMEWORK_BUILT: True,
             }
             database_model_cls = type(
                 entity_cls.__name__ + "Model", (MemoryModel,), attrs

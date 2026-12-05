@@ -18,6 +18,7 @@ from pydantic import BaseModel, ConfigDict, PrivateAttr, ValidationError
 from pydantic_core import PydanticUndefined, to_jsonable_python
 from typing_extensions import override
 
+from protean.core.entity import maybe_inject_auto_id
 from protean.core.event import BaseEvent
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import (
@@ -38,6 +39,7 @@ from protean.utils import (
     fqn,
     inflection,
 )
+from protean.utils.class_form import ElementModelMetaclass
 from protean.utils.container import DerivedDefault, Element, OptionsMixin
 from protean.utils.eventing import (
     DomainMeta,
@@ -53,6 +55,11 @@ from protean.utils.reflection import _FIELDS, _ID_FIELD_NAME
 if TYPE_CHECKING:
     from protean.core.command import BaseCommand
     from protean.core.query import BaseQuery
+    from protean.domain import Domain
+    from protean.server.subscription.profiles import (
+        SubscriptionProfile,
+        SubscriptionType,
+    )
 
 logger = logging.getLogger(__name__)
 
@@ -108,7 +115,9 @@ def _generate_pm_transition_event(pm_cls: type[Any]) -> type[BaseEvent]:
     return event_cls
 
 
-class BaseProcessManager(Element, BaseModel, HandlerMixin, OptionsMixin):
+class BaseProcessManager(
+    Element, BaseModel, HandlerMixin, OptionsMixin, metaclass=ElementModelMetaclass
+):
     """Base class for process managers, which coordinate a business process across aggregates.
 
     A process manager handles events from several aggregate streams and keeps
@@ -160,6 +169,44 @@ class BaseProcessManager(Element, BaseModel, HandlerMixin, OptionsMixin):
 
     element_type: ClassVar[DomainObjects] = DomainObjects.PROCESS_MANAGER
 
+    if TYPE_CHECKING:
+
+        @override
+        def __init_subclass__(
+            cls,
+            *,
+            domain: "Domain | None" = None,
+            abstract: bool = False,
+            auto_add_id_field: bool = True,
+            stream_category: str | None = None,
+            stream_categories: list[str] | None = None,
+            aggregates: list[type] | None = None,
+            sequential_by: bool | None = None,
+            subscription_type: "SubscriptionType | str | None" = None,
+            subscription_profile: "SubscriptionProfile | str | None" = None,
+            subscription_config: dict[str, Any] | None = None,
+            suppress_checks: tuple[str, ...] = (),
+            deprecated: "str | dict[str, str] | None" = None,
+        ) -> None: ...
+    else:
+
+        @override
+        def __init_subclass__(cls, **kwargs: Any) -> None:
+            super().__init_subclass__(**kwargs)
+            cls._init_process_manager_subclass()
+
+    @classmethod
+    def _init_process_manager_subclass(cls) -> None:
+        setattr(cls, _FIELDS, {})
+
+        # Resolve FieldSpec declarations before Pydantic processes annotations
+        cls._resolve_fieldspecs()
+
+        # A process manager gets an ``id`` when it declares no identifier, as
+        # the decorator form gives one.
+        if cls.__name__ != "BaseProcessManager":
+            maybe_inject_auto_id(cls)
+
     model_config = ConfigDict(
         validate_assignment=True,
         validate_default=True,
@@ -208,14 +255,6 @@ class BaseProcessManager(Element, BaseModel, HandlerMixin, OptionsMixin):
         ("subscription_config", {}),
         ("suppress_checks", ()),
     ]
-
-    @override
-    def __init_subclass__(cls, **kwargs: Any) -> None:
-        super().__init_subclass__(**kwargs)
-        setattr(cls, _FIELDS, {})
-
-        # Resolve FieldSpec declarations before Pydantic processes annotations
-        cls._resolve_fieldspecs()
 
     @classmethod
     def _resolve_fieldspecs(cls) -> None:

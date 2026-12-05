@@ -39,6 +39,7 @@ from elasticsearch.dsl import (
 from elasticsearch.dsl import (
     Nested as ESNested,
 )
+from elasticsearch.dsl._sync.document import IndexMeta
 from elasticsearch.exceptions import ConflictError, NotFoundError
 from typing_extensions import override
 
@@ -65,6 +66,11 @@ from protean.port.database import (
     SessionProtocol,
 )
 from protean.utils import _fully_qualified_name
+from protean.utils.class_form import (
+    FRAMEWORK_BUILT,
+    PASSED_KEYWORDS,
+    register_class_statement,
+)
 from protean.utils.container import Options
 from protean.utils.globals import current_domain, current_uow
 from protean.utils.query import F, Q, split_lookup_key
@@ -168,13 +174,45 @@ operators = {
 }
 
 
-class ElasticsearchModel(Document, BaseDatabaseModel):
+class _ElasticsearchModelMeta(IndexMeta):
+    """Refuse an inner ``Meta`` and hand class keywords to ``__init_subclass__``.
+
+    ``Document``'s metaclass removes ``Meta`` from the namespace and passes no
+    keywords on, so ``OptionsMixin`` would see neither.
+    """
+
+    _registers_after_creation = True
+
+    def __new__(
+        mcs, name: str, bases: tuple[type, ...], attrs: dict[str, _Any], **kwargs: _Any
+    ) -> "_ElasticsearchModelMeta":
+        if "Meta" in attrs:
+            raise ConfigurationError(
+                f"`{name}` declares an inner `class Meta:`, which Protean does "
+                f"not read. Pass its options as class keywords on the class "
+                f"statement, or as decorator arguments."
+            )
+        if kwargs:
+            attrs[PASSED_KEYWORDS] = kwargs
+        cls = typing.cast(
+            "_ElasticsearchModelMeta", super().__new__(mcs, name, bases, attrs)
+        )
+        register_class_statement(cls)
+        return cls
+
+
+class ElasticsearchModel(
+    Document, BaseDatabaseModel, metaclass=_ElasticsearchModelMeta
+):
     """The database model for an Elasticsearch index.
 
     The class satisfies ``DatabaseModelPort`` structurally. Subclassing the
     port raises a metaclass conflict ``TypeError``, because the metaclasses of
     ``Document`` and ``Protocol`` are unrelated.
     """
+
+    # The framework registers this class itself, so a class statement never does.
+    __protean_framework_built__ = True
 
     # The fields that need a ``.keyword`` subfield for an exact match.
     # ``ESDatabase.model_for`` sets it on each model class it builds.
@@ -973,7 +1011,7 @@ class ESDatabase(BaseDatabase, DatabasePort):
 
             index_cls = type("Index", (object,), options)
 
-            custom_attrs.update({"Index": index_cls})
+            custom_attrs.update({"Index": index_cls, FRAMEWORK_BUILT: True})
 
             # The ``Document`` metaclass removes the field entries from the dict
             # that ``type()`` receives.
@@ -1023,7 +1061,7 @@ class ESDatabase(BaseDatabase, DatabasePort):
 
             index_cls = type("Index", (object,), options)
 
-            attrs = {"meta_": meta_, "Index": index_cls}
+            attrs = {"meta_": meta_, "Index": index_cls, FRAMEWORK_BUILT: True}
 
             # The type checker sees the result of ``type()`` as a bare ``type``.
             database_model_cls = typing.cast(

@@ -18,7 +18,3 @@ class ExampleSummary:
     description: Annotated[str, Field(max_length=500)] | None = None
     status: str
     created_at: datetime
-
-    class Meta:
-        # Customize projection behavior
-        stream_name = "example"

@@ -15,6 +15,9 @@ from protean.exceptions import IncorrectUsageError, NotSupportedError, Validatio
 from protean.utils import DomainObjects, _derive_element_class
 from protean.utils.container import Element, OptionsMixin
 
+if TYPE_CHECKING:
+    from protean.domain import Domain
+
 logger = logging.getLogger(__name__)
 
 
@@ -31,6 +34,7 @@ class BaseDomainService(Element, OptionsMixin):
 
     | Option | Type | Default | Description |
     |--------|------|---------|-------------|
+    | ``abstract`` | ``bool`` | ``False`` | When ``True``, the class is a base for other domain services. A class statement does not register it in a domain. |
     | ``part_of`` | ``list`` | Required | The two or more aggregate classes this service operates on. |
     | ``suppress_checks`` | ``tuple`` of ``str`` | ``()`` | Diagnostic codes that ``protean check`` does not report for this service. |
 
@@ -56,6 +60,30 @@ class BaseDomainService(Element, OptionsMixin):
     element_type = DomainObjects.DOMAIN_SERVICE
 
     if TYPE_CHECKING:
+
+        @override
+        def __init_subclass__(
+            cls,
+            *,
+            domain: "Domain | None" = None,
+            abstract: bool = False,
+            part_of: "list[type | str] | None" = None,
+            suppress_checks: tuple[str, ...] = (),
+            deprecated: "str | dict[str, str] | None" = None,
+        ) -> None: ...
+    else:
+
+        @override
+        def __init_subclass__(cls, **kwargs: Any) -> None:
+            cls._init_domain_service_subclass()
+            super().__init_subclass__(**kwargs)
+
+    @classmethod
+    def _init_domain_service_subclass(cls) -> None:
+        # Set before ``super()``, where a class statement registers the class.
+        cls._invariants = defaultdict(dict)
+
+    if TYPE_CHECKING:
         # Declared for static checkers only. ``__init_subclass__`` assigns each
         # subclass its own dict via
         # ``setattr(cls, "_invariants", defaultdict(dict))``. The dict maps an
@@ -69,15 +97,10 @@ class BaseDomainService(Element, OptionsMixin):
         return super().__new__(cls)
 
     _default_options: ClassVar[list[tuple[str, Any]]] = [
+        ("abstract", False),
         ("part_of", None),
         ("suppress_checks", ()),
     ]
-
-    @override
-    def __init_subclass__(cls, **kwargs: Any) -> None:
-        super().__init_subclass__(**kwargs)
-
-        cls._invariants = defaultdict(dict)
 
     def __init__(self, *aggregates: BaseAggregate | list[BaseAggregate]):
         self._aggregates = aggregates

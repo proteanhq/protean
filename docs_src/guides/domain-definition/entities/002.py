@@ -11,11 +11,11 @@ class Order:
 
 
 # --8<-- [start:base_class]
-from protean.core.entity import BaseEntity
+from protean import Entity
 from protean.utils.reflection import declared_fields
 
 
-class BaseLineItem(BaseEntity):
+class BaseLineItem(Entity, abstract=True):
     quantity: Integer(required=True, min_value=1)
     unit_price: Decimal(precision=19, scale=4, required=True)
 
@@ -30,5 +30,5 @@ class ProductLineItem(BaseLineItem):
 
 
 print(list(declared_fields(ProductLineItem)))
-# ['quantity', 'unit_price', 'id', 'sku', 'order']
+# ['quantity', 'unit_price', 'sku', 'id', 'order']
 # --8<-- [end:base_class]

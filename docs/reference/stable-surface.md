@@ -176,17 +176,36 @@ or `protean.integrations.*`; see their own reference pages for those.
 
 | Export | Module | Tier |
 |--------|--------|------|
+| `Aggregate` | `protean` | Stable |
+| `ApplicationService` | `protean` | Stable |
+| `Command` | `protean` | Stable |
+| `CommandHandler` | `protean` | Stable |
+| `DatabaseModel` | `protean` | Stable |
 | `Domain` | `protean` | Stable |
+| `DomainService` | `protean` | Stable |
 | `Engine` | `protean` | Stable |
+| `Entity` | `protean` | Stable |
+| `Event` | `protean` | Stable |
+| `EventHandler` | `protean` | Stable |
+| `EventSourcedRepository` | `protean` | Stable |
 | `F` | `protean` | Stable |
 | `Index` | `protean` | Stable |
 | `Priority` | `protean` | Stable |
+| `ProcessManager` | `protean` | Stable |
+| `Projection` | `protean` | Stable |
+| `Projector` | `protean` | Stable |
 | `Q` | `protean` | Stable |
+| `Query` | `protean` | Stable |
+| `QueryHandler` | `protean` | Stable |
 | `QuerySet` | `protean` | Stable |
 | `ReadOnlyQuerySet` | `protean` | Stable |
 | `ReadView` | `protean` | Stable |
 | `Record` | `protean` | Stable |
+| `Repository` | `protean` | Stable |
+| `Subscriber` | `protean` | Stable |
 | `UnitOfWork` | `protean` | Stable |
+| `Upcaster` | `protean` | Stable |
+| `ValueObject` | `protean` | Stable |
 | `apply` | `protean` | Stable |
 | `atomic_change` | `protean` | Stable |
 | `current_domain` | `protean` | Stable |
@@ -197,6 +216,7 @@ or `protean.integrations.*`; see their own reference pages for those.
 | `handle` | `protean` | Stable |
 | `has_domain_context` | `protean` | Stable |
 | `invariant` | `protean` | Stable |
+| `on` | `protean` | Stable |
 | `processing_priority` | `protean` | Stable |
 | `read` | `protean` | Stable |
 | `use_case` | `protean` | Stable |

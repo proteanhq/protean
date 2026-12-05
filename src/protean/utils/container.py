@@ -98,13 +98,19 @@ class OptionsMixin:
     meta_: ClassVar["Options"]
 
     @override
-    def __init_subclass__(cls) -> None:
-        if not hasattr(cls, "meta_"):
-            cls.meta_ = Options()
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        # ``class_form`` imports this module.
+        from protean.utils import class_form  # noqa: PLC0415
 
+        class_form.prepare_element_class(cls, kwargs)
         cls._set_defaults()
 
         super().__init_subclass__()
+
+        # A Pydantic kind registers after Pydantic builds its fields, in its
+        # metaclass. A plain kind is complete here.
+        if not class_form.registers_after_creation(cls):
+            class_form.register_class_statement(cls)
 
     # Each element root, such as ``Aggregate``, sets its own defaults here. A default
     # computed per class, such as a schema name, is a :class:`DerivedDefault`. The

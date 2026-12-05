@@ -1,6 +1,6 @@
 """The projector base class, the factory that registers a projector, and ``on``."""
 
-from typing import Any, ClassVar, Self, TypeVar
+from typing import TYPE_CHECKING, Any, ClassVar, Self, TypeVar
 
 from typing_extensions import override
 
@@ -8,6 +8,15 @@ from protean.exceptions import IncorrectUsageError, NotSupportedError
 from protean.utils import DomainObjects, _derive_element_class
 from protean.utils.container import DerivedDefault, Element, OptionsMixin
 from protean.utils.mixins import HandlerMixin, handle
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+
+    from protean.domain import Domain
+    from protean.server.subscription.profiles import (
+        SubscriptionProfile,
+        SubscriptionType,
+    )
 
 
 class BaseProjector(Element, HandlerMixin, OptionsMixin):
@@ -23,6 +32,7 @@ class BaseProjector(Element, HandlerMixin, OptionsMixin):
 
     | Option | Type | Default | Description |
     |--------|------|---------|-------------|
+    | ``abstract`` | ``bool`` | ``False`` | When ``True``, the class is a base for other projectors. A class statement does not register it in a domain. |
     | ``projector_for`` | ``type`` or ``str`` | Required | The projection this projector maintains, as the class or its name. |
     | ``aggregates`` | ``list`` | ``[]`` | Aggregate classes whose events the projector handles. Protean derives ``stream_categories`` from them. |
     | ``stream_categories`` | ``list`` | From ``aggregates`` | Stream categories to subscribe to. A value given here replaces the ones derived from ``aggregates``. A value without ``::`` gets the domain prefix, and ``$all`` stays as written. The projector needs ``aggregates`` or ``stream_categories``. |
@@ -59,7 +69,31 @@ class BaseProjector(Element, HandlerMixin, OptionsMixin):
 
     element_type = DomainObjects.PROJECTOR
 
+    if TYPE_CHECKING:
+
+        @override
+        def __init_subclass__(
+            cls,
+            *,
+            domain: "Domain | None" = None,
+            abstract: bool = False,
+            projector_for: type | str | None = None,
+            aggregates: list[type] | None = None,
+            stream_categories: list[str] | None = None,
+            retries: int | None = None,
+            backoff: str | None = None,
+            retry_exceptions: "type | str | Iterable[type | str] | None" = None,
+            sequential_by: str | None = None,
+            subscription_type: "SubscriptionType | str | None" = None,
+            subscription_profile: "SubscriptionProfile | str | None" = None,
+            subscription_config: dict[str, Any] | None = None,
+            idempotent: bool = False,
+            suppress_checks: tuple[str, ...] = (),
+            deprecated: "str | dict[str, str] | None" = None,
+        ) -> None: ...
+
     _default_options: ClassVar[list[tuple[str, Any]]] = [
+        ("abstract", False),
         ("projector_for", None),
         ("aggregates", []),
         (

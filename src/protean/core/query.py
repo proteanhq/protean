@@ -25,9 +25,13 @@ from protean.utils import (
     _ensure_template_dict,
     _reject_invariants,
 )
+from protean.utils.class_form import ElementModelMetaclass
 from protean.utils.container import Element, OptionsMixin
 from protean.utils.eventing import _annotate_value_object_fields
 from protean.utils.reflection import _FIELDS
+
+if TYPE_CHECKING:
+    from protean.domain import Domain
 
 # A phantom type parameter for the type a query's handler returns. It appears
 # in no field and has no runtime effect. ``BaseQuery[OrderSummary]`` lets
@@ -38,7 +42,9 @@ from protean.utils.reflection import _FIELDS
 TResult = TypeVar("TResult", default=Any)
 
 
-class BaseQuery(Element, BaseModel, OptionsMixin, Generic[TResult]):
+class BaseQuery(
+    Element, BaseModel, OptionsMixin, Generic[TResult], metaclass=ElementModelMetaclass
+):
     """Base class for queries, immutable objects that carry a request to read a projection.
 
     Name a query with a descriptive verb, such as ``GetOrdersByCustomer``. A
@@ -75,6 +81,40 @@ class BaseQuery(Element, BaseModel, OptionsMixin, Generic[TResult]):
     """
 
     element_type: ClassVar[str] = DomainObjects.QUERY
+
+    if TYPE_CHECKING:
+
+        @override
+        def __init_subclass__(
+            cls,
+            *,
+            domain: "Domain | None" = None,
+            abstract: bool = False,
+            part_of: type | str | None = None,
+            suppress_checks: tuple[str, ...] = (),
+            deprecated: "str | dict[str, str] | None" = None,
+        ) -> None: ...
+    else:
+
+        @override
+        def __init_subclass__(cls, **kwargs: Any) -> None:
+            super().__init_subclass__(**kwargs)
+            cls._init_query_subclass()
+
+    @classmethod
+    def _init_query_subclass(cls) -> None:
+        _reject_invariants(cls, cls.element_type)
+        # ``__pydantic_init_subclass__`` fills this in once Pydantic has built
+        # ``model_fields``.
+        setattr(cls, _FIELDS, {})
+
+        cls._convert_vo_descriptors()
+
+        # Pydantic reads the annotations after this hook returns. The
+        # ``FieldSpec`` declarations must resolve before that.
+        cls._resolve_fieldspecs()
+
+        cls.__validate_for_basic_field_types()
 
     if TYPE_CHECKING:
         # Declared for static checkers only. ``set_query_type`` in
@@ -114,23 +154,6 @@ class BaseQuery(Element, BaseModel, OptionsMixin, Generic[TResult]):
         if cls is BaseQuery or cls.__pydantic_generic_metadata__["origin"] is BaseQuery:
             raise NotSupportedError("BaseQuery cannot be instantiated")
         return super().__new__(cls)
-
-    @override
-    def __init_subclass__(cls, **kwargs: Any) -> None:
-        super().__init_subclass__(**kwargs)
-
-        _reject_invariants(cls, cls.element_type)
-        # ``__pydantic_init_subclass__`` fills this in once Pydantic has built
-        # ``model_fields``.
-        setattr(cls, _FIELDS, {})
-
-        cls._convert_vo_descriptors()
-
-        # Pydantic reads the annotations after this hook returns. The
-        # ``FieldSpec`` declarations must resolve before that.
-        cls._resolve_fieldspecs()
-
-        cls.__validate_for_basic_field_types()
 
     @classmethod
     def _convert_vo_descriptors(cls) -> None:

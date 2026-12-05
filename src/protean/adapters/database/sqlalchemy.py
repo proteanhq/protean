@@ -108,6 +108,7 @@ from protean.utils import (
     ensure_utc_aware,
     occ_trace,
 )
+from protean.utils.class_form import FRAMEWORK_BUILT
 from protean.utils.container import Options
 from protean.utils.globals import _domain_context_stack, current_domain, current_uow
 from protean.utils.logging import get_logging_config_value
@@ -2487,6 +2488,9 @@ class SqlalchemyModel(orm.DeclarativeBase, BaseDatabaseModel):
     metaclass and the Protocol metaclass are unrelated.
     """
 
+    # The framework registers this class itself, so a class statement never does.
+    __protean_framework_built__ = True
+
     @override
     def __init_subclass__(cls, **kwargs: typing.Any) -> None:
         if "meta_" in cls.__dict__:
@@ -3917,6 +3921,7 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
                     "engine": self._engine,
                     "metadata": self._metadata,
                     "_type_options": self._model_type_options(),
+                    FRAMEWORK_BUILT: True,
                 }
             )
             decorated_database_database_model_cls = type(
@@ -3954,6 +3959,7 @@ class SADatabase(BaseDatabase, RawQueryDatabasePort):
                 "engine": self._engine,
                 "metadata": self._metadata,
                 "_type_options": self._model_type_options(),
+                FRAMEWORK_BUILT: True,
             }
             database_model_cls = type(
                 entity_cls.__name__ + "Model", (SqlalchemyModel,), attrs

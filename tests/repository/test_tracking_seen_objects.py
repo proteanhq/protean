@@ -26,9 +26,6 @@ class Contact(BaseEntity):
 class ClientContactAdded(BaseEvent):
     contact_email: String()
 
-    class Meta:
-        part_of = Client
-
 
 @pytest.fixture(autouse=True)
 def register(test_domain):

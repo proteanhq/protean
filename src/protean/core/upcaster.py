@@ -2,7 +2,7 @@
 
 import logging
 from abc import abstractmethod
-from typing import Any, ClassVar, Self, TypeVar
+from typing import TYPE_CHECKING, Any, ClassVar, Self, TypeVar
 
 from typing_extensions import override
 
@@ -10,6 +10,9 @@ from protean.core.event import BaseEvent
 from protean.exceptions import IncorrectUsageError, NotSupportedError
 from protean.utils import DomainObjects, _derive_element_class
 from protean.utils.container import Element, OptionsMixin
+
+if TYPE_CHECKING:
+    from protean.domain import Domain
 
 logger = logging.getLogger(__name__)
 
@@ -26,6 +29,7 @@ class BaseUpcaster(Element, OptionsMixin):
 
     | Option | Type | Default | Description |
     |--------|------|---------|-------------|
+    | ``abstract`` | ``bool`` | ``False`` | When ``True``, the class is a base for other upcasters. A class statement does not register it in a domain. |
     | ``event_type`` | ``type`` or ``str`` | Required | The current event class this upcaster converts payloads for, as the class or its name. Protean resolves a name when it builds the upcaster chain. A name that matches no event raises ``ConfigurationError``. |
     | ``from_version`` | ``int`` | Required | The version of the payload ``upcast()`` reads, a positive integer. |
     | ``to_version`` | ``int`` | Required | The version of the payload ``upcast()`` returns, a positive integer other than ``from_version``. |
@@ -41,6 +45,20 @@ class BaseUpcaster(Element, OptionsMixin):
 
     element_type: ClassVar[str] = DomainObjects.UPCASTER
 
+    if TYPE_CHECKING:
+
+        @override
+        def __init_subclass__(
+            cls,
+            *,
+            domain: "Domain | None" = None,
+            abstract: bool = False,
+            event_type: type | str | None = None,
+            from_version: int | None = None,
+            to_version: int | None = None,
+            deprecated: "str | dict[str, str] | None" = None,
+        ) -> None: ...
+
     @override
     def __new__(cls, *args: Any, **kwargs: Any) -> Self:
         if cls is BaseUpcaster:
@@ -48,6 +66,7 @@ class BaseUpcaster(Element, OptionsMixin):
         return super().__new__(cls)
 
     _default_options: ClassVar[list[tuple[str, Any]]] = [
+        ("abstract", False),
         ("event_type", None),
         ("from_version", None),
         ("to_version", None),

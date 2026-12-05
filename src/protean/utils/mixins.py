@@ -701,13 +701,14 @@ class HandlerMixin:
 
     @override
     def __init_subclass__(cls, **kwargs: Any) -> None:
-        super().__init_subclass__(**kwargs)
-
         # `_handlers` maps each event or command to its handler methods. If
         # __init__ set it, the same collection object would be shared across all
         # subclasses. It is a plain dict, so a read for an unhandled type adds no
-        # key that routing and validation would treat as registered.
+        # key that routing and validation would treat as registered. It is set
+        # before ``super()``, where a class statement registers the class.
         cls._handlers = {}
+
+        super().__init_subclass__(**kwargs)
 
     @classmethod
     def _handle(cls, item: Message | BaseCommand | BaseEvent | BaseQuery[Any]) -> Any:

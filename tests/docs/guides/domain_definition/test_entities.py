@@ -9,7 +9,12 @@ from decimal import Decimal
 import pytest
 
 from protean import Domain
-from protean.exceptions import ConfigurationError, IncorrectUsageError, ValidationError
+from protean.exceptions import (
+    ConfigurationError,
+    IncorrectUsageError,
+    NotSupportedError,
+    ValidationError,
+)
 from protean.fields import HasMany, HasOne, String
 from protean.utils.reflection import attributes, declared_fields
 from tests.docs.support import load_example
@@ -47,14 +52,28 @@ def test_an_entity_without_part_of_raises_incorrect_usage_error():
             content = String(max_length=500)
 
 
-def test_the_abstract_option_raises_configuration_error():
+def test_an_abstract_entity_needs_no_aggregate_and_cannot_be_created():
     domain = Domain()
 
-    with pytest.raises(ConfigurationError, match="Unknown option.*abstract"):
+    @domain.entity(abstract=True)
+    class BaseLineItem:
+        sku = String(max_length=64)
 
-        @domain.entity(part_of="Order", abstract=True)
+    with activated(domain), pytest.raises(NotSupportedError, match="marked abstract"):
+        BaseLineItem(sku="SKU-1")
+
+
+def test_an_inner_meta_on_an_entity_raises_configuration_error():
+    domain = Domain()
+
+    with pytest.raises(ConfigurationError, match="class keywords"):
+
+        @domain.entity(part_of="Order")
         class LineItem:
             sku = String(max_length=64)
+
+            class Meta:
+                schema_name = "line_items"
 
 
 def test_entity_indexes_are_declared_on_the_entity():
@@ -75,7 +94,7 @@ def test_a_base_class_shares_its_fields_with_the_concrete_entity(capsys):
     example = load_example("guides/domain-definition/entities/002.py")
 
     assert (
-        capsys.readouterr().out == "['quantity', 'unit_price', 'id', 'sku', 'order']\n"
+        capsys.readouterr().out == "['quantity', 'unit_price', 'sku', 'id', 'order']\n"
     )
 
     with activated(example.domain):

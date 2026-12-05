@@ -133,9 +133,6 @@ class OrderSummary:
 
     order_id: Identifier(identifier=True)
     name: Annotated[str, Field(max_length=100)]
-
-    class Meta:
-        stream_name = "order"
 ===== src/myproj/order/projectors.py =====
 """Projector that keeps OrderSummary up to date."""
 
