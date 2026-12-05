@@ -37,57 +37,7 @@ def plain(output: str) -> str:
     return _PANEL_RE.sub(" ", _ANSI_RE.sub("", output))
 
 
-PRODUCT_WITH_LONGER_NAME = """
-@domain.aggregate
-class Product:
-    name = String(max_length=100)
-"""
-
-SHOP_PRODUCT = """
-@domain.aggregate(database="shop")
-class Product:
-    name = String(max_length=50)
-"""
-
-# Each index kind a SQLite table copy would lose, on a ``name`` of ``max_length``.
-COPIED_INDEXES_MODEL = """
-@domain.aggregate(indexes=[
-    Index("price", desc=["price"], name="ix_product_price_desc"),
-    Index.from_sql(
-        "sqlite",
-        "CREATE INDEX ix_product_raw ON product (lower(name))",
-        name="ix_product_raw",
-    ),
-    Index.from_sql(
-        "sqlite",
-        "CREATE INDEX ix_product_raw_price ON product (price)",
-        name="ix_product_raw_price",
-    ),
-])
-class Product:
-    name = String(max_length={max_length})
-    price = Integer()
-"""
-
-# A ``name`` of ``max_length``, with or without a named DESC index.
-DESC_INDEX_MODEL = """
-@domain.aggregate(indexes=[{index}])
-class Product:
-    name = String(max_length={max_length})
-    price = Integer()
-"""
-DESC_INDEX = 'Index("price", desc=["price"], name="ix_product_price_desc")'
-
-WITH_EVENT_SOURCED_LEDGER = """
-@domain.aggregate
-class Product:
-    name = String(max_length=50)
-
-
-@domain.aggregate(event_sourced=True)
-class Ledger:
-    title = String(max_length=50)
-"""
+MODELS = Path(__file__).parent / "migration_models"
 
 
 def sqlite_url(path: Path) -> str:
@@ -136,8 +86,12 @@ def index_sql(database: Path) -> dict[str, str]:
     return dict(rows)
 
 
-def start_at_head(project: MigrationsProject, model: str) -> None:
-    project.write(model)
+def start_at_head(project: MigrationsProject, model: Path | str) -> None:
+    """Bring the database to head for a model file or a model fragment."""
+    if isinstance(model, Path):
+        project.copy_model(model)
+    else:
+        project.write(model)
     project.run_ok("init")
     project.run_ok("migrate", "-m", "initial")
     project.run_ok("upgrade")
@@ -167,7 +121,7 @@ class TestMigrateAndUpgrade:
     def test_a_longer_field_alters_the_column_in_batch_mode(self, project, database):
         start_at_head(project, PRODUCT)
         project.add_products("Lamp", "Desk")
-        project.write(PRODUCT_WITH_LONGER_NAME)
+        project.copy_model(MODELS / "product_with_longer_name.py")
 
         project.run_ok("migrate", "-m", "longer name")
         project.run_ok("upgrade")
@@ -188,7 +142,7 @@ class TestMigrateAndUpgrade:
         assert "Upgraded the database to head." in result.output
 
     def test_an_event_sourced_aggregate_gets_no_table(self, project, database):
-        project.write(WITH_EVENT_SOURCED_LEDGER)
+        project.copy_model(MODELS / "with_event_sourced_ledger.py")
         project.run_ok("init")
         project.run_ok("migrate", "-m", "initial")
         project.run_ok("upgrade")
@@ -228,7 +182,7 @@ class TestMigrateAndUpgrade:
             "default": {"provider": "memory"},
             "shop": {"provider": "sqlite", "database_uri": sqlite_url(shop)},
         }
-        project.write(SHOP_PRODUCT)
+        project.copy_model(MODELS / "shop_product.py")
         project.run_ok("init", "--provider", "shop", "--directory", "migrations/shop")
 
         project.run_ok("migrate", "-m", "initial", "--directory", "migrations/shop")
@@ -299,16 +253,7 @@ class TestRawIndexes:
         assert "ix_product_other" not in source
 
     def test_an_unchanged_unnamed_raw_index_is_not_dropped(self, project, database):
-        start_at_head(
-            project,
-            """
-@domain.aggregate(indexes=[
-    Index.from_sql("sqlite", "CREATE UNIQUE INDEX ix_product_raw ON product (name)"),
-])
-class Product:
-    name = String(max_length=50)
-""",
-        )
+        start_at_head(project, MODELS / "unnamed_raw_index.py")
         assert "ix_product_raw" in index_sql(database)
 
         result = project.run_ok("migrate", "-m", "nothing")
@@ -324,12 +269,12 @@ class TestATableCopyKeepsItsIndexes:
     """
 
     def test_upgrade_and_downgrade_keep_every_index(self, project, database):
-        start_at_head(project, COPIED_INDEXES_MODEL.format(max_length=50))
+        start_at_head(project, MODELS / "copied_indexes.py")
         before = index_sql(database)
         assert {"ix_product_price_desc", "ix_product_raw", "ix_product_raw_price"} <= (
             before.keys()
         )
-        project.write(COPIED_INDEXES_MODEL.format(max_length=100))
+        project.copy_model(MODELS / "copied_indexes_longer_name.py")
 
         project.run_ok("migrate", "-m", "longer name")
         project.run_ok("upgrade")
@@ -348,10 +293,10 @@ class TestATableCopyKeepsItsIndexes:
         self, project, database
     ):
         """The downgrade rebuilds the index from the database, not the model."""
-        start_at_head(project, DESC_INDEX_MODEL.format(index=DESC_INDEX, max_length=50))
+        start_at_head(project, MODELS / "desc_index.py")
         before = index_sql(database)
         assert "DESC" in before["ix_product_price_desc"]
-        project.write(DESC_INDEX_MODEL.format(index="", max_length=100))
+        project.copy_model(MODELS / "desc_index_dropped.py")
 
         project.run_ok("migrate", "-m", "drop index")
         project.run_ok("upgrade")
@@ -364,21 +309,10 @@ class TestATableCopyKeepsItsIndexes:
 
     def test_index_sql_with_a_colon_literal_runs_verbatim(self, project, database):
         """A ``:word`` inside a quoted literal is not read as a bind parameter."""
-        model = """
-@domain.aggregate(indexes=[
-    Index.from_sql(
-        "sqlite",
-        "CREATE INDEX ix_product_tagged ON product (name) WHERE name != ':draft'",
-        name="ix_product_tagged",
-    ),
-])
-class Product:
-    name = String(max_length={max_length})
-"""
-        start_at_head(project, model.format(max_length=50))
+        start_at_head(project, MODELS / "colon_literal.py")
         before = index_sql(database)
         assert "':draft'" in before["ix_product_tagged"]
-        project.write(model.format(max_length=100))
+        project.copy_model(MODELS / "colon_literal_longer_name.py")
 
         project.run_ok("migrate", "-m", "longer name")
         project.run_ok("upgrade")

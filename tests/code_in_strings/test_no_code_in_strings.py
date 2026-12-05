@@ -40,7 +40,12 @@ REPO_ROOT = TESTS.parent
 SNAPSHOT = HERE / "snapshot.txt"
 
 # Strings that stay strings on purpose, keyed like the snapshot, with the reason.
-EXEMPT: dict[str, str] = {}
+EXEMPT: dict[str, str] = {
+    "tests/cli/test_domain_loading.py::TestLocateDomain"
+    ".test_import_error_inside_module_raises_no_domain_exception#1": (
+        "imports a module that does not exist, to raise ImportError on load"
+    ),
+}
 
 # Files whose code strings stay strings, keyed by path, with the reason.
 EXEMPT_FILES: dict[str, str] = {

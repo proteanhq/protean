@@ -1,4 +1,5 @@
 import os
+import shutil
 import sys
 from pathlib import Path
 
@@ -13,6 +14,8 @@ from protean.utils.domain_discovery import (
     prepare_import,
 )
 from tests.shared import change_working_directory_to
+
+DOMAINS = Path(__file__).parent / "domains"
 
 
 def test_find_domain_in_module():
@@ -180,9 +183,7 @@ class TestDeriveDomainWithoutPath:
             sys.modules.pop(module_name, None)
 
     def test_returns_domain_defined_in_domain_py(self, project_dir):
-        (project_dir / "domain.py").write_text(
-            "from protean import Domain\ndomain = Domain(name='Fallback')\n"
-        )
+        shutil.copyfile(DOMAINS / "fallback.py", project_dir / "domain.py")
 
         domain = derive_domain(None)
 
@@ -190,9 +191,7 @@ class TestDeriveDomainWithoutPath:
         assert domain.name == "Fallback"
 
     def test_returns_domain_defined_in_subdomain_py(self, project_dir):
-        (project_dir / "subdomain.py").write_text(
-            "from protean import Domain\nsubdomain = Domain(name='Sub')\n"
-        )
+        shutil.copyfile(DOMAINS / "subdomain_only.py", project_dir / "subdomain.py")
 
         domain = derive_domain(None)
 

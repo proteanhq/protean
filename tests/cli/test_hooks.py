@@ -1,6 +1,7 @@
 import argparse
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -1447,19 +1448,7 @@ class TestConfigDomainsParsing:
             load_config(tmp_path)
 
 
-_NOISY_HOOK_DOMAIN = """\
-print("LOADING")
-
-from protean import Domain
-from protean.fields import String
-
-domain = Domain(name="NoisyHook")
-
-
-@domain.aggregate
-class Account:
-    name = String(max_length=50)
-"""
+NOISY_HOOK_DOMAIN = Path(__file__).parent / "domains" / "noisy_hook.py"
 
 
 @pytest.mark.no_test_domain
@@ -1475,7 +1464,7 @@ class TestHooksKeepTheModuleOutputOffStdout:
 
         def write(module_name):
             path = tmp_path / f"{module_name}.py"
-            path.write_text(_NOISY_HOOK_DOMAIN, encoding="utf-8")
+            shutil.copyfile(NOISY_HOOK_DOMAIN, path)
             created.append(module_name)
             return str(path)
 

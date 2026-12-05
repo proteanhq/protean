@@ -1,5 +1,7 @@
 import json
+import shutil
 import sys
+from pathlib import Path
 
 import pytest
 import structlog
@@ -271,15 +273,7 @@ class TestUpgradeCheckExitCodes:
         # structlog's logger cache off, which would hide a stale chain.
         monkeypatch.setattr(structlog, "configure", structlog.configure.__wrapped__)
         module = tmp_path / "redacting_upgrade_domain.py"
-        module.write_text(
-            "from protean import Domain\n"
-            "from protean.utils.logging import get_logger\n"
-            "log = get_logger('redacting_upgrade_domain')\n"
-            "log.info('domain.importing')\n"
-            "domain = Domain(name='Redacting',"
-            " config={'logging': {'redact': ['password']}})\n",
-            encoding="utf-8",
-        )
+        shutil.copyfile(Path(__file__).parent / "domains" / "redacting.py", module)
 
         def log_secret(domain):
             sys.modules["redacting_upgrade_domain"].log.warning(

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -50,19 +51,26 @@ _IMPORT_RAISES_DOMAIN = "tests/support/domains/test40/domain40.py"
 _NESTED_IMPORT_ERROR_DOMAIN = "tests/support/domains/test41/domain41.py"
 
 
+CHILD_CHECKS = Path(__file__).parent / "child_checks"
+DOMAINS = Path(__file__).parent / "domains"
+
+
 def _write_test(directory: Path, body: str) -> Path:
     directory.mkdir(parents=True, exist_ok=True)
     (directory / "test_sample.py").write_text(body)
     return directory
 
 
-_PASSING_TEST = "def test_ok():\n    assert True\n"
-_FAILING_TEST = "def test_bad():\n    assert False\n"
+def _copy_test(directory: Path, name: str) -> Path:
+    """Copy ``child_checks/<name>.py`` to ``directory/test_sample.py``."""
+    directory.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(CHILD_CHECKS / f"{name}.py", directory / "test_sample.py")
+    return directory
 
 
 class TestVerifyGreen:
     def test_green_project_exits_0(self, tmp_path):
-        tests_dir = _write_test(tmp_path / "tests", _PASSING_TEST)
+        tests_dir = _copy_test(tmp_path / "tests", "passing")
         result = runner.invoke(
             app,
             ["verify", "-d", _CLEAN_DOMAIN, "--path", str(tests_dir), "--json"],
@@ -77,7 +85,7 @@ class TestVerifyGreen:
         )
 
     def test_json_envelope_has_settled_keys(self, tmp_path):
-        tests_dir = _write_test(tmp_path / "tests", _PASSING_TEST)
+        tests_dir = _copy_test(tmp_path / "tests", "passing")
         result = runner.invoke(
             app,
             ["verify", "-d", _CLEAN_DOMAIN, "--path", str(tests_dir), "--json"],
@@ -98,7 +106,7 @@ class TestVerifyGreen:
         assert data["data"]["stages"]["tests"]["returncode"] == 0
 
     def test_human_table_names_each_stage(self, tmp_path):
-        tests_dir = _write_test(tmp_path / "tests", _PASSING_TEST)
+        tests_dir = _copy_test(tmp_path / "tests", "passing")
         result = runner.invoke(
             app,
             ["verify", "-d", _CLEAN_DOMAIN, "--path", str(tests_dir)],
@@ -138,7 +146,7 @@ class TestVerifyCheckFailure:
         assert "UNHANDLED_EVENT" in result.stdout
 
     def test_info_only_domain_does_not_gate(self, tmp_path):
-        tests_dir = _write_test(tmp_path / "tests", _PASSING_TEST)
+        tests_dir = _copy_test(tmp_path / "tests", "passing")
         result = runner.invoke(
             app,
             ["verify", "-d", _INFO_DOMAIN, "--path", str(tests_dir), "--json"],
@@ -153,7 +161,7 @@ class TestVerifyCheckFailure:
 
 class TestVerifyTestFailure:
     def test_failing_test_exits_5(self, tmp_path):
-        tests_dir = _write_test(tmp_path / "tests", _FAILING_TEST)
+        tests_dir = _copy_test(tmp_path / "tests", "failing")
         result = runner.invoke(
             app,
             ["verify", "-d", _CLEAN_DOMAIN, "--path", str(tests_dir), "--json"],
@@ -167,7 +175,7 @@ class TestVerifyTestFailure:
         assert data["data"]["stages"]["check"]["status"] == "pass"
 
     def test_check_failure_takes_precedence_over_test_failure(self, tmp_path):
-        tests_dir = _write_test(tmp_path / "tests", _FAILING_TEST)
+        tests_dir = _copy_test(tmp_path / "tests", "failing")
         result = runner.invoke(
             app,
             ["verify", "-d", _WARN_DOMAIN, "--path", str(tests_dir), "--json"],
@@ -179,7 +187,7 @@ class TestVerifyTestFailure:
         assert data["data"]["stages"]["tests"]["status"] == "fail"
 
     def test_human_table_shows_pytest_output_on_failure(self, tmp_path):
-        tests_dir = _write_test(tmp_path / "tests", _FAILING_TEST)
+        tests_dir = _copy_test(tmp_path / "tests", "failing")
         result = runner.invoke(
             app,
             ["verify", "-d", _CLEAN_DOMAIN, "--path", str(tests_dir)],
@@ -407,7 +415,7 @@ class TestVerifyLintLevel:
 
     def test_level_error_opts_out_of_warning_gating(self, tmp_path):
         # A hardcoded warn floor would make this run exit 4.
-        tests_dir = _write_test(tmp_path / "tests", _PASSING_TEST)
+        tests_dir = _copy_test(tmp_path / "tests", "passing")
         result = runner.invoke(
             app,
             ["verify", "-d", _LEVEL_ERROR_DOMAIN, "--path", str(tests_dir), "--json"],
@@ -455,12 +463,7 @@ class TestVerifyTestCounts:
         return result.exit_code, json.loads(result.stdout)["data"]["stages"]["tests"]
 
     def test_number_in_failure_message_is_not_the_failed_count(self, tmp_path):
-        body = (
-            "def test_db():\n"
-            "    raise AssertionError("
-            "'connection to server on port 15432 failed')\n"
-        )
-        tests_dir = _write_test(tmp_path / "tests", body)
+        tests_dir = _copy_test(tmp_path / "tests", "number_in_failure_message")
 
         exit_code, stage = self._tests_stage(tests_dir)
 
@@ -473,15 +476,7 @@ class TestVerifyTestCounts:
     def test_skip_reason_is_not_the_passed_count(self, tmp_path):
         from protean.cli.verify import _run_tests
 
-        body = (
-            "import pytest\n\n"
-            "def test_ok():\n"
-            "    assert True\n\n"
-            "@pytest.mark.skip(reason='0 passed on this platform')\n"
-            "def test_skipped():\n"
-            "    pass\n"
-        )
-        tests_dir = _write_test(tmp_path / "tests", body)
+        tests_dir = _copy_test(tmp_path / "tests", "number_in_skip_reason")
         (tests_dir / "pytest.ini").write_text("[pytest]\naddopts = -ra\n")
 
         # The skip reason must reach the output, or this test proves nothing.
@@ -497,11 +492,7 @@ class TestVerifyTestCounts:
         assert stage["returncode"] == 0
 
     def test_the_child_run_keeps_the_default_order(self, tmp_path):
-        body = (
-            "def test_randomly_is_off(pytestconfig):\n"
-            "    assert not pytestconfig.pluginmanager.hasplugin('randomly')\n"
-        )
-        tests_dir = _write_test(tmp_path / "tests", body)
+        tests_dir = _copy_test(tmp_path / "tests", "randomly_is_off")
         (tests_dir / "pytest.ini").write_text("[pytest]\naddopts = -ra\n")
 
         exit_code, stage = self._tests_stage(tests_dir)
@@ -510,7 +501,7 @@ class TestVerifyTestCounts:
         assert stage["passed"] == 1
 
     def test_one_pass_and_one_fail(self, tmp_path):
-        tests_dir = _write_test(tmp_path / "tests", _PASSING_TEST + _FAILING_TEST)
+        tests_dir = _copy_test(tmp_path / "tests", "passing_and_failing")
 
         exit_code, stage = self._tests_stage(tests_dir)
 
@@ -521,7 +512,7 @@ class TestVerifyTestCounts:
         assert stage["returncode"] == 1
 
     def test_project_quiet_addopts_still_prints_the_summary(self, tmp_path):
-        tests_dir = _write_test(tmp_path / "tests", _PASSING_TEST + _FAILING_TEST)
+        tests_dir = _copy_test(tmp_path / "tests", "passing_and_failing")
         (tests_dir / "pytest.ini").write_text("[pytest]\naddopts = -q\n")
 
         exit_code, stage = self._tests_stage(tests_dir)
@@ -532,11 +523,9 @@ class TestVerifyTestCounts:
         assert stage["returncode"] == 1
 
     def test_summary_shaped_stderr_line_is_ignored(self, tmp_path):
-        tests_dir = _write_test(tmp_path / "tests", _PASSING_TEST)
-        (tests_dir / "conftest.py").write_text(
-            "import sys\n\n"
-            "def pytest_unconfigure(config):\n"
-            "    sys.stderr.write('9 passed in 1s\\n')\n"
+        tests_dir = _copy_test(tmp_path / "tests", "passing")
+        shutil.copyfile(
+            CHILD_CHECKS / "summary_on_stderr_conftest.py", tests_dir / "conftest.py"
         )
 
         exit_code, stage = self._tests_stage(tests_dir)
@@ -546,9 +535,9 @@ class TestVerifyTestCounts:
         assert stage["failed"] == 0
 
     def test_later_stdout_line_ending_in_seconds_is_not_the_summary(self, tmp_path):
-        tests_dir = _write_test(tmp_path / "tests", _PASSING_TEST)
-        (tests_dir / "conftest.py").write_text(
-            "def pytest_unconfigure(config):\n    print('Finished in 3s')\n"
+        tests_dir = _copy_test(tmp_path / "tests", "passing")
+        shutil.copyfile(
+            CHILD_CHECKS / "seconds_on_stdout_conftest.py", tests_dir / "conftest.py"
         )
 
         exit_code, stage = self._tests_stage(tests_dir)
@@ -683,14 +672,7 @@ class TestVerifySubprocessEnv:
         monkeypatch.setenv("PROTEAN_ENV", "leaked")
         monkeypatch.setenv("PROTEAN_DEBUG", "1")
         # The child gets ``--env`` in place of the parent's PROTEAN_ENV.
-        body = (
-            "import os\n"
-            "def test_env_scrubbed():\n"
-            "    assert 'VIRTUAL_ENV' not in os.environ\n"
-            "    assert 'PROTEAN_DEBUG' not in os.environ\n"
-            "    assert os.environ.get('PROTEAN_ENV') == 'memory'\n"
-        )
-        tests_dir = _write_test(tmp_path / "tests", body)
+        tests_dir = _copy_test(tmp_path / "tests", "env_scrubbed")
         result = runner.invoke(
             app,
             [
@@ -719,12 +701,7 @@ class TestVerifySubprocessEnv:
         pkg.mkdir(parents=True)
         (pkg / "__init__.py").write_text("")
         (pkg / "thing.py").write_text("VALUE = 42\n")
-        body = (
-            "from verify_srclayout_pkg.thing import VALUE\n"
-            "def test_import_from_src():\n"
-            "    assert VALUE == 42\n"
-        )
-        _write_test(project / "tests", body)
+        _copy_test(project / "tests", "import_from_src")
         result = runner.invoke(
             app,
             ["verify", "-d", _CLEAN_DOMAIN, "--path", str(project), "--json"],
@@ -734,18 +711,6 @@ class TestVerifySubprocessEnv:
         data = json.loads(result.stdout)
         assert data["data"]["stages"]["tests"]["status"] == "pass"
         assert data["data"]["stages"]["tests"]["passed"] == 1
-
-
-_ENV_RECORDING_DOMAIN = """\
-import os
-from pathlib import Path
-
-from protean import Domain
-
-Path(__file__).with_suffix(".env").write_text(os.environ.get("PROTEAN_ENV", "<unset>"))
-
-domain = Domain(name="EnvRecording")
-"""
 
 
 def _write_env_recording_domain(tmp_path: Path) -> tuple[str, Path]:
@@ -759,7 +724,7 @@ def _write_env_recording_domain(tmp_path: Path) -> tuple[str, Path]:
     """
     module_name = f"verify_env_domain_{tmp_path.name.replace('-', '_')}"
     module = tmp_path / f"{module_name}.py"
-    module.write_text(_ENV_RECORDING_DOMAIN)
+    shutil.copyfile(DOMAINS / "env_recording.py", module)
     return f"{module}:domain", module.with_suffix(".env")
 
 
@@ -865,7 +830,7 @@ class TestVerifyEnv:
 
     def test_env_is_restored_when_a_stage_raises(self, tmp_path, monkeypatch):
         monkeypatch.setenv("PROTEAN_ENV", "prior")
-        tests_dir = _write_test(tmp_path / "tests", _PASSING_TEST)
+        tests_dir = _copy_test(tmp_path / "tests", "passing")
         verify_module = sys.modules["protean.cli.verify"]
 
         def exploding_run_tests(path: str, env: str) -> Any:
@@ -901,7 +866,7 @@ class TestVerifyEnv:
     def test_blank_env_is_a_usage_error(self, tmp_path, monkeypatch, blank):
         monkeypatch.setenv("PROTEAN_ENV", "prior")
         domain, record = _write_env_recording_domain(tmp_path)
-        tests_dir = _write_test(tmp_path / "tests", _PASSING_TEST)
+        tests_dir = _copy_test(tmp_path / "tests", "passing")
         result = runner.invoke(
             app,
             [
@@ -1023,7 +988,7 @@ class TestRunVerifyCore:
     # ``typer.Exit``. The command tests above check the exit codes of the wrapper.
 
     def test_green_project_returns_pass_no_error_line(self, tmp_path):
-        tests_dir = _write_test(tmp_path / "tests", _PASSING_TEST)
+        tests_dir = _copy_test(tmp_path / "tests", "passing")
         result = run_verify(_CLEAN_DOMAIN, str(tests_dir))
         assert isinstance(result, VerifyResult)
         assert result.exit_code == 0
@@ -1056,7 +1021,7 @@ class TestRunVerifyCore:
         assert result.error_line == ""
 
     def test_tests_failure_returns_code_5(self, tmp_path):
-        tests_dir = _write_test(tmp_path / "tests", _FAILING_TEST)
+        tests_dir = _copy_test(tmp_path / "tests", "failing")
         result = run_verify(_CLEAN_DOMAIN, str(tests_dir))
         assert result.exit_code == 5
         assert result.status == "fail"

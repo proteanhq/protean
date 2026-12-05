@@ -1,6 +1,6 @@
 """Run the ``protean db`` migration commands on a domain written to a folder.
 
-A test writes ``domain.py`` into a folder, runs a command through Typer's
+A test writes or copies ``domain.py`` into a folder, runs a command through Typer's
 ``CliRunner``, rewrites the model, and runs the next command. Each command loads
 the domain from the file again, so it sees the rewritten model. Each loaded
 domain is closed after the command, so no connection stays open to the test's
@@ -13,6 +13,7 @@ shared server and drop it afterwards.
 from __future__ import annotations
 
 import contextlib
+import json
 import shutil
 import sys
 import textwrap
@@ -238,6 +239,25 @@ class MigrationsProject:
         (self.root / "domain.py").write_text(
             textwrap.dedent(header) + textwrap.dedent(model), encoding="utf-8"
         )
+        self._forget_bytecode()
+
+    def copy_model(self, model: Path) -> None:
+        """Copy the domain module ``model`` to ``domain.py``.
+
+        ``model`` binds ``domain`` itself. A ``domain.toml`` beside the copy
+        sets the project's identity type, databases and event store.
+        """
+        config: dict[str, Any] = {
+            "identity_type": self.identity_type,
+            "databases": self.databases,
+        }
+        if self.event_store is not None:
+            config["event_store"] = self.event_store
+        write_domain_toml(self.root, config)
+        shutil.copyfile(model, self.root / "domain.py")
+        self._forget_bytecode()
+
+    def _forget_bytecode(self) -> None:
         # A rewrite of the same size within the same second matches the cached
         # bytecode's size and timestamp, so the import would load the old model.
         shutil.rmtree(self.root / "__pycache__", ignore_errors=True)
@@ -317,6 +337,30 @@ class MigrationsProject:
         loaded = getattr(module, "domain", None)
         if loaded is not None:
             loaded.close()
+
+
+def write_domain_toml(directory: Path, config: dict[str, Any]) -> None:
+    """Write ``config`` to ``directory/domain.toml``, each dict as an inline table.
+
+    Each value is a string, a bool or a dict of those.
+    """
+    (directory / "domain.toml").write_text(
+        "".join(f"{key} = {_toml_value(value)}\n" for key, value in config.items()),
+        encoding="utf-8",
+    )
+
+
+def _toml_value(value: Any) -> str:
+    """Return ``value`` as a TOML value, a dict as an inline table."""
+    if isinstance(value, dict):
+        items = (f"{json.dumps(k)} = {_toml_value(v)}" for k, v in value.items())
+        return "{" + ", ".join(items) + "}"
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, str):
+        # A JSON string is a valid TOML basic string.
+        return json.dumps(value)
+    raise TypeError(f"No TOML form for {value!r}")
 
 
 def make_project(

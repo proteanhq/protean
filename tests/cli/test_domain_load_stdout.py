@@ -55,14 +55,7 @@ class AccountOpened:
 )
 
 
-_LINT_RULE = """\
-print("LINTIMPORT")
-
-
-def check_names(ir):
-    print("LINTRUN")
-    return []
-"""
+DOMAINS = Path(__file__).parent / "domains"
 
 
 def _run_protean(
@@ -278,7 +271,10 @@ class TestALintRuleKeepsStdoutParseable:
         # The rule sits outside the domain directory, so only the IR build
         # imports it, never the domain's traversal.
         rules = tmp_path / "rules"
-        _write_module(rules, "noisy_lint_rule_2103", _LINT_RULE)
+        rules.mkdir()
+        shutil.copyfile(
+            DOMAINS / "noisy_lint_rule.py", rules / "noisy_lint_rule_2103.py"
+        )
         extra = ("--right", str(ir_file)) if args[:2] == ("ir", "diff") else ()
 
         result = _run_protean(

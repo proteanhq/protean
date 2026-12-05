@@ -1,6 +1,7 @@
 import json
 import logging
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -874,44 +875,7 @@ class AdjustStock:
 
 _BAD_COMMAND_VERBS = ["adjust", [1], [""], ["void-it"]]
 
-_TOML_COMMAND_VERBS_DOMAIN = """
-from protean import Domain
-from protean.fields import Identifier, String
-
-domain = Domain()
-
-
-@domain.aggregate
-class Stock:
-    title = String()
-
-
-@domain.command(part_of=Stock)
-class AdjustStock:
-    stock_id = Identifier(identifier=True)
-"""
-
-_STRING_PART_OF = """
-from protean import Domain
-from protean.fields import String
-
-domain = Domain(__name__)
-
-
-@domain.aggregate
-class Order:
-    title = String()
-
-
-@domain.aggregate
-class Inventory:
-    sku = String()
-
-
-@domain.domain_service(part_of=["Order", "Inventory"])
-class Placement:
-    pass
-"""
+DOMAINS = Path(__file__).parent / "domains"
 
 # The script loads ``argv[1]`` under the module name that ``protean check`` gives
 # it, and prints ``Domain.check(traverse=False)`` as JSON. It runs in a fresh
@@ -974,7 +938,7 @@ class TestCheckCommandVerbs:
     def test_project_verb_in_domain_toml_clears_command_not_imperative(self, tmp_path):
         (tmp_path / "domain.toml").write_text('[lint]\ncommand_verbs = ["adjust"]\n')
         path = tmp_path / "command_verbs_toml_1872.py"
-        path.write_text(_TOML_COMMAND_VERBS_DOMAIN)
+        shutil.copyfile(DOMAINS / "command_verbs_from_toml.py", path)
 
         result = runner.invoke(app, ["check", "-d", str(path), "-f", "json"])
 
@@ -1017,10 +981,7 @@ class TestCheckSingleFileDomain:
     def test_file_root_path_still_traverses_siblings(self, tmp_path):
         path = tmp_path / "file_root_1685.py"
         path.write_text(_ONE_AGGREGATE.format(args="", name="Ledger1685b"))
-        (tmp_path / "sibling_1685.py").write_text(
-            "import pathlib\n"
-            f"pathlib.Path({str(tmp_path / 'traversed')!r}).write_text('yes')\n"
-        )
+        shutil.copyfile(DOMAINS / "traversal_marker.py", tmp_path / "sibling_1685.py")
 
         result = runner.invoke(app, ["check", "-d", str(path), "-f", "json"])
 
@@ -1030,7 +991,7 @@ class TestCheckSingleFileDomain:
 
     def test_failing_ir_build_fails_the_check(self, tmp_path):
         path = tmp_path / "string_part_of_1685.py"
-        path.write_text(_STRING_PART_OF)
+        shutil.copyfile(DOMAINS / "string_part_of.py", path)
 
         result = runner.invoke(app, ["check", "-d", str(path), "-f", "json"])
 
@@ -1050,7 +1011,7 @@ class TestCheckSingleFileDomain:
 
     def test_failing_ir_build_does_not_print_all_checks_passed(self, tmp_path):
         path = tmp_path / "string_part_of_rich_1685.py"
-        path.write_text(_STRING_PART_OF)
+        shutil.copyfile(DOMAINS / "string_part_of.py", path)
 
         result = runner.invoke(app, ["check", "-d", str(path)])
 

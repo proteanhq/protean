@@ -1,3 +1,4 @@
+import shutil
 from pathlib import Path
 
 import pytest
@@ -12,46 +13,7 @@ from protean.fields import Integer, String
 runner = CliRunner()
 
 
-# A domain module written to disk for the live ``--domain`` invocation path.
-_DOMAIN_MODULE = """
-from protean import Domain, Index, Q
-
-domain = Domain(name="ShopCLI")
-domain.config["databases"]["default"] = {
-    "provider": "sqlite",
-    "database_uri": "sqlite:///:memory:",
-}
-
-
-@domain.aggregate(indexes=[
-    Index("status", "priority", desc=("priority",),
-          where=Q(status__in=["active"]), name="ix_prod_active"),
-    Index("sku", unique=True),
-])
-class Product:
-    status: str
-    priority: int = 0
-    sku: str
-"""
-
-
-# A domain whose only index covers the identity: rendering it for MySQL reads
-# ``identity_type`` off ``current_domain``, which needs a pushed context.
-_IDENTITY_DOMAIN_MODULE = """
-from protean import Domain, Index
-from protean.fields import String
-
-domain = Domain(name="KeyedCLI")
-domain.config["databases"]["default"] = {
-    "provider": "sqlite",
-    "database_uri": "sqlite:///:memory:",
-}
-
-
-@domain.aggregate(indexes=[Index("id", "slug", name="ix_keyed")])
-class Article:
-    slug: String(max_length=64)
-"""
+DOMAINS = Path(__file__).parent / "domains"
 
 
 class TestApplyErrors:
@@ -261,7 +223,7 @@ class TestWriteIndexDDL:
 class TestApplyCommandLive:
     def test_apply_writes_sql_files(self, tmp_path, monkeypatch):
         module = tmp_path / "shop_cli_domain.py"
-        module.write_text(_DOMAIN_MODULE, encoding="utf-8")
+        shutil.copyfile(DOMAINS / "shop_cli.py", module)
         monkeypatch.chdir(tmp_path)
         monkeypatch.syspath_prepend(str(tmp_path))
 
@@ -286,7 +248,7 @@ class TestApplyCommandLive:
     ):
         """The writer pushes a context for the MySQL guard, because ``load_domain`` pushes none."""
         module = tmp_path / "keyed_cli_domain.py"
-        module.write_text(_IDENTITY_DOMAIN_MODULE, encoding="utf-8")
+        shutil.copyfile(DOMAINS / "keyed_cli.py", module)
         monkeypatch.chdir(tmp_path)
         monkeypatch.syspath_prepend(str(tmp_path))
 
@@ -307,7 +269,7 @@ class TestApplyCommandLive:
 
     def test_an_unknown_dialect_reads_as_a_usage_error(self, tmp_path, monkeypatch):
         module = tmp_path / "shop_cli_domain.py"
-        module.write_text(_DOMAIN_MODULE, encoding="utf-8")
+        shutil.copyfile(DOMAINS / "shop_cli.py", module)
         monkeypatch.chdir(tmp_path)
         monkeypatch.syspath_prepend(str(tmp_path))
 
@@ -330,16 +292,7 @@ class TestApplyCommandLive:
 
     def test_apply_reports_when_no_indexes(self, tmp_path, monkeypatch):
         module = tmp_path / "plain_cli_domain.py"
-        module.write_text(
-            "from protean import Domain\n\n"
-            'domain = Domain(name="PlainCLI")\n'
-            'domain.config["databases"]["default"] = {\n'
-            '    "provider": "sqlite", "database_uri": "sqlite:///:memory:"}\n\n\n'
-            "@domain.aggregate\n"
-            "class Thing:\n"
-            "    name: str\n",
-            encoding="utf-8",
-        )
+        shutil.copyfile(DOMAINS / "plain_cli.py", module)
         monkeypatch.chdir(tmp_path)
         monkeypatch.syspath_prepend(str(tmp_path))
 

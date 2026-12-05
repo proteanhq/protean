@@ -1,6 +1,7 @@
 import json
 import logging
 import os
+import shutil
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -25,6 +26,8 @@ from protean.exceptions import NoDomainException
 from protean.fields import Identifier, String
 from tests.cli._envelope import assert_envelope
 from tests.shared import change_working_directory_to
+
+DOMAINS = Path(__file__).parent / "domains"
 
 runner = CliRunner()
 
@@ -1570,23 +1573,7 @@ class TestEventsCatalog:
     def test_catalog_from_live_domain(self, tmp_path: Path):
         # The `--domain` path loads the IR through `load_domain_ir`.
         domain_file = tmp_path / "shopdomain.py"
-        domain_file.write_text(
-            "from protean import Domain\n"
-            "from protean.core.aggregate import BaseAggregate\n"
-            "from protean.core.event import BaseEvent\n"
-            "from protean.fields import Identifier\n"
-            "\n"
-            'domain = Domain(name="Shop")\n'
-            "\n"
-            "@domain.aggregate\n"
-            "class Order(BaseAggregate):\n"
-            "    order_id = Identifier(identifier=True)\n"
-            "\n"
-            "@domain.event(part_of=Order)\n"
-            "class OrderPlaced(BaseEvent):\n"
-            "    order_id = Identifier(identifier=True)\n",
-            encoding="utf-8",
-        )
+        shutil.copyfile(DOMAINS / "shop_with_event.py", domain_file)
         result = runner.invoke(
             app, ["events", "catalog", f"--domain={domain_file}", "--json"]
         )
@@ -1709,13 +1696,7 @@ class TestEventsCatalog:
         # sys.modules, so a name shared with another test's throwaway domain
         # (check's is "logging_domain") would shadow it and skip its import.
         dom = tmp_path / "catalog_leak_domain.py"
-        dom.write_text(
-            "import structlog\n"
-            "from protean import Domain\n"
-            f'structlog.get_logger("test.leak").warning("{marker}")\n'
-            'domain = Domain(name="LoggingDomain")\n',
-            encoding="utf-8",
-        )
+        shutil.copyfile(DOMAINS / "catalog_logs_on_import.py", dom)
 
         # Pin the call itself, not just its effect. Logging is process-global, so
         # once an earlier test configures it, the marker reaches stderr through

@@ -1,9 +1,9 @@
 import configparser
 import os
+import shutil
 import sqlite3
 import subprocess
 import sys
-import textwrap
 from pathlib import Path
 
 import pytest
@@ -12,31 +12,19 @@ from typer.testing import CliRunner
 from protean.adapters.database.sqlalchemy import SqliteDatabase
 from protean.cli import app
 from protean.port.database import BaseDatabase
-from tests.support.migrations import block_alembic
+from tests.support.migrations import block_alembic, write_domain_toml
 
 pytestmark = [pytest.mark.sqlite, pytest.mark.no_test_domain]
 
 runner = CliRunner()
 
 
+MODELS = Path(__file__).parent / "migration_models"
+
+
 def write_domain(directory: Path, databases: dict) -> None:
-    (directory / "domain.py").write_text(
-        textwrap.dedent(
-            f"""
-            from protean import Domain
-            from protean.fields import String
-
-            domain = Domain(name="Shop")
-            domain.config["databases"].update({databases!r})
-
-
-            @domain.aggregate
-            class Product:
-                name = String(max_length=50)
-            """
-        ),
-        encoding="utf-8",
-    )
+    shutil.copyfile(MODELS / "product.py", directory / "domain.py")
+    write_domain_toml(directory, {"databases": databases})
 
 
 def sqlite(path: Path, **extra) -> dict:
@@ -73,26 +61,10 @@ def run_alembic(
     )
 
 
-def add_revision(migrations: Path, revision: str = "0001") -> None:
-    """Write a migration script that changes nothing."""
-    (migrations / "versions" / f"{revision}_start.py").write_text(
-        textwrap.dedent(
-            f"""
-            revision = "{revision}"
-            down_revision = None
-            branch_labels = None
-            depends_on = None
-
-
-            def upgrade():
-                pass
-
-
-            def downgrade():
-                pass
-            """
-        ),
-        encoding="utf-8",
+def add_revision(migrations: Path) -> None:
+    """Add the migration script ``0001``, which changes nothing."""
+    shutil.copyfile(
+        MODELS / "start_revision.py", migrations / "versions" / "0001_start.py"
     )
 
 
