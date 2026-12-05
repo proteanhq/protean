@@ -4,6 +4,7 @@ import shutil
 import sqlite3
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -347,3 +348,14 @@ class TestInitOutput:
 
         assert result.exit_code == 0, result.output
         assert "in db/[x]." in result.output
+
+
+class TestWriteDomainToml:
+    @pytest.mark.parametrize("text", ["plain", "é", "😀", 'q"b\\', "tab\tdel\x7f"])
+    def test_keys_and_values_load_back_unchanged(self, tmp_path, text):
+        config = {text: {text: text, "flag": True}}
+
+        write_domain_toml(tmp_path, config)
+
+        loaded = tomllib.loads((tmp_path / "domain.toml").read_text(encoding="utf-8"))
+        assert loaded == config

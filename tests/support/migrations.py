@@ -346,7 +346,7 @@ def write_domain_toml(directory: Path, config: dict[str, Any]) -> None:
     """
     (directory / "domain.toml").write_text(
         "".join(
-            f"{json.dumps(key)} = {_toml_value(value)}\n"
+            f"{_toml_string(key)} = {_toml_value(value)}\n"
             for key, value in config.items()
         ),
         encoding="utf-8",
@@ -356,16 +356,21 @@ def write_domain_toml(directory: Path, config: dict[str, Any]) -> None:
 def _toml_value(value: Any) -> str:
     """Return ``value`` as a TOML value, a dict as an inline table."""
     if isinstance(value, dict):
-        items = (f"{json.dumps(k)} = {_toml_value(v)}" for k, v in value.items())
+        items = (f"{_toml_string(k)} = {_toml_value(v)}" for k, v in value.items())
         return "{" + ", ".join(items) + "}"
     if isinstance(value, bool):
         return "true" if value else "false"
     if isinstance(value, str):
-        # JSON escapes the quote, the backslash and U+0000 to U+001F the way a
-        # TOML basic string does. ensure_ascii would write a surrogate pair past
-        # U+FFFF, which TOML rejects, and JSON leaves DEL bare, which TOML forbids.
-        return json.dumps(value, ensure_ascii=False).replace("\x7f", "\\u007f")
+        return _toml_string(value)
     raise TypeError(f"No TOML form for {value!r}")
+
+
+def _toml_string(value: str) -> str:
+    """Return ``value`` as a TOML basic string, for a key or a value."""
+    # JSON escapes the quote, the backslash and U+0000 to U+001F the way a
+    # TOML basic string does. ensure_ascii would write a surrogate pair past
+    # U+FFFF, which TOML rejects, and JSON leaves DEL bare, which TOML forbids.
+    return json.dumps(value, ensure_ascii=False).replace("\x7f", "\\u007f")
 
 
 def make_project(
