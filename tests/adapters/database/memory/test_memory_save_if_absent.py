@@ -99,6 +99,30 @@ def test_commit_checks_the_key_the_staged_row_holds_after_a_later_save(test_doma
     assert _notes_with_key(test_domain, KeyedRow, "b") == ["committed first"]
 
 
+def test_commit_drops_a_row_whose_key_a_dropped_row_keeps(test_domain):
+    outside = _outside_dao(test_domain, KeyedRow)
+    first = outside.save(KeyedRow(key="a", note="first"))
+    second = outside.save(KeyedRow(key="c", note="second"))
+    dao = test_domain.repository_for(KeyedRow)._dao
+
+    with UnitOfWork() as uow:
+        first = dao.get(first.id)
+        first.key = "b"
+        assert dao.save_if_absent(first) is first
+        second = dao.get(second.id)
+        second.key = "a"
+        assert dao.save_if_absent(second) is second
+        outside.save(KeyedRow(key="b", note="committed first"))
+
+    assert uow._dropped_rows == {
+        (dao.schema_name, first.id),
+        (dao.schema_name, second.id),
+    }
+    assert _notes_with_key(test_domain, KeyedRow, "a") == ["first"]
+    assert _notes_with_key(test_domain, KeyedRow, "b") == ["committed first"]
+    assert _notes_with_key(test_domain, KeyedRow, "c") == ["second"]
+
+
 def test_default_compares_the_key_the_database_model_stores(test_domain):
     dao = test_domain.repository_for(UpperKeyedRow)._dao
     dao.save(UpperKeyedRow(key="bolt"))
@@ -589,10 +613,11 @@ def test_a_refused_flush_drops_no_row_and_releases_the_lock(test_domain, members
         worker = threading.Thread(target=write_from_another_thread, daemon=True)
         worker.start()
         worker.join(timeout=5)
+        # Checked before the rollback, which releases the lock either way.
+        assert not worker.is_alive()
     finally:
         uow.rollback()
 
-    assert not worker.is_alive()
     assert errors == []
     assert _emails(test_domain, Member, "b@example.com") == ["other thread"]
 

@@ -343,18 +343,43 @@ class MemorySession:
         Another session committed that record after this session checked the key.
         """
         ops = self._db["ops"]
-        taken = []
-        for (schema, identifier), (key_taken, *_) in self._db["if_absent"].items():
-            if ops.get((schema, identifier)) != "write":
-                continue
-            others = {
-                record_id: record
-                for record_id, record in live.get(schema, {}).items()
-                if (schema, record_id) not in ops
-            }
-            if key_taken(self._db["data"][schema][identifier], others):
-                taken.append((schema, identifier))
-        return taken
+        taken: list[tuple[str, typing.Any]] = []
+        # A row this method returns keeps its live record, whose key can then
+        # take the key of another row. Repeat until no new row is taken.
+        while True:
+            newly_taken = [
+                row
+                for row in self._db["if_absent"]
+                if ops.get(row) == "write"
+                and row not in taken
+                and self._key_is_taken(row, live, taken)
+            ]
+            if not newly_taken:
+                return taken
+            taken.extend(newly_taken)
+
+    def _key_is_taken(
+        self,
+        row: tuple[str, typing.Any],
+        live: dict[str, typing.Any],
+        taken: list[tuple[str, typing.Any]],
+    ) -> bool:
+        """Whether a live record holds the unique key of ``row``.
+
+        The check skips each live record this session writes or deletes,
+        except a record of ``taken``, which the commit leaves as it is.
+        """
+        schema, identifier = row
+        key_taken: typing.Callable[
+            [dict[str, typing.Any], dict[typing.Any, typing.Any]], bool
+        ] = self._db["if_absent"][row][0]
+        ops = self._db["ops"]
+        others = {
+            record_id: record
+            for record_id, record in live.get(schema, {}).items()
+            if (schema, record_id) not in ops or (schema, record_id) in taken
+        }
+        return key_taken(self._db["data"][schema][identifier], others)
 
     def _refuse_rows_with_events(self, rows: list[tuple[str, typing.Any]]) -> None:
         """Refuse the commit when an aggregate of ``rows`` holds events.
