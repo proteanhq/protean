@@ -436,13 +436,16 @@ sort it this way. Elasticsearch puts empty fields last in both directions.
 SQLite, MySQL, MariaDB and SQL Server sort an empty field first by default.
 Protean adds a key to each sort on an optional field to place empty fields
 last. A plain index does not hold that key. So for each declared `Index` that
-covers an optional field, Protean builds a second index, named after the first
-with an `_nl` suffix, that holds the key. A sort on the index's fields reads
-that index. On MySQL and MariaDB, Protean skips the second index when the extra
-key parts would exceed the InnoDB limits of 16 key parts or 3072 bytes. PostgreSQL places empty fields this way
-already and gets no second index. Set `null_sort_indexes = false` on the
-database's `[databases.<name>]` block to build only the declared index. Sorts
-then return the same order without an index to read.
+covers an optional field, Protean builds a second index that holds the key.
+The second index takes the first index's name with an `_nl` suffix. The
+database can then serve a sort on the index's fields from the second index.
+Protean skips the second index when its extra key parts would pass the
+database's key limits. MySQL and MariaDB allow 16 key parts and 3072 bytes.
+SQL Server allows 32 key columns and 1700 bytes. PostgreSQL places empty fields
+this way already and gets no second index. Set `null_sort_indexes = false` on
+the database's `[databases.<name>]` block to build only the declared index.
+Sorts then return the same order, and the database sorts the matching rows
+itself.
 
 ## Pagination
 

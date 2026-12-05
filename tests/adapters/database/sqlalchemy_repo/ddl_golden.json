@@ -190,8 +190,8 @@
       "indexes": [
         "CREATE INDEX ix_sized_keys_address_city ON sized_keys (address_city)",
         "CREATE INDEX ix_sized_keys_address_city_nl ON sized_keys (_nl_address_city, address_city)",
+        "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amou_f80ca3d4 ON sized_keys (_nl_flag, flag, _nl_count, count, _nl_ratio, ratio, _nl_day, day, _nl_at, at, _nl_amount, amount, _nl_loose_amount, loose_amount, _nl_code, code)",
         "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amount_code ON sized_keys (flag, count, ratio, day, at, amount, loose_amount, code)",
-        "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amount_code_nl ON sized_keys (_nl_flag, flag, _nl_count, count, _nl_ratio, ratio, _nl_day, day, _nl_at, at, _nl_amount, amount, _nl_loose_amount, loose_amount, _nl_code, code)",
         "CREATE INDEX ix_sized_keys_id_code ON sized_keys (id, code)",
         "CREATE INDEX ix_sized_keys_id_code_nl ON sized_keys (id, _nl_code, code)"
       ],
@@ -448,8 +448,8 @@
       "indexes": [
         "CREATE INDEX ix_sized_keys_address_city ON sized_keys (address_city)",
         "CREATE INDEX ix_sized_keys_address_city_nl ON sized_keys (_nl_address_city, address_city)",
+        "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amou_f80ca3d4 ON sized_keys (_nl_flag, flag, _nl_count, count, _nl_ratio, ratio, _nl_day, day, _nl_at, at, _nl_amount, amount, _nl_loose_amount, loose_amount, _nl_code, code)",
         "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amount_code ON sized_keys (flag, count, ratio, day, at, amount, loose_amount, code)",
-        "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amount_code_nl ON sized_keys (_nl_flag, flag, _nl_count, count, _nl_ratio, ratio, _nl_day, day, _nl_at, at, _nl_amount, amount, _nl_loose_amount, loose_amount, _nl_code, code)",
         "CREATE INDEX ix_sized_keys_id_code ON sized_keys (id, code)",
         "CREATE INDEX ix_sized_keys_id_code_nl ON sized_keys (id, _nl_code, code)"
       ],
@@ -1136,8 +1136,8 @@
       "indexes": [
         "CREATE INDEX ix_sized_keys_address_city ON sized_keys (address_city)",
         "CREATE INDEX ix_sized_keys_address_city_nl ON sized_keys ((CASE WHEN (address_city IS NULL) THEN 1 ELSE 0 END), address_city)",
+        "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amou_f80ca3d4 ON sized_keys ((CASE WHEN (flag IS NULL) THEN 1 ELSE 0 END), flag, (CASE WHEN (count IS NULL) THEN 1 ELSE 0 END), count, (CASE WHEN (ratio IS NULL) THEN 1 ELSE 0 END), ratio, (CASE WHEN (day IS NULL) THEN 1 ELSE 0 END), day, (CASE WHEN (at IS NULL) THEN 1 ELSE 0 END), at, (CASE WHEN (amount IS NULL) THEN 1 ELSE 0 END), amount, (CASE WHEN (loose_amount IS NULL) THEN 1 ELSE 0 END), loose_amount, (CASE WHEN (code IS NULL) THEN 1 ELSE 0 END), code)",
         "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amount_code ON sized_keys (flag, count, ratio, day, at, amount, loose_amount, code)",
-        "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amount_code_nl ON sized_keys ((CASE WHEN (flag IS NULL) THEN 1 ELSE 0 END), flag, (CASE WHEN (count IS NULL) THEN 1 ELSE 0 END), count, (CASE WHEN (ratio IS NULL) THEN 1 ELSE 0 END), ratio, (CASE WHEN (day IS NULL) THEN 1 ELSE 0 END), day, (CASE WHEN (at IS NULL) THEN 1 ELSE 0 END), at, (CASE WHEN (amount IS NULL) THEN 1 ELSE 0 END), amount, (CASE WHEN (loose_amount IS NULL) THEN 1 ELSE 0 END), loose_amount, (CASE WHEN (code IS NULL) THEN 1 ELSE 0 END), code)",
         "CREATE INDEX ix_sized_keys_id_code ON sized_keys (id, code)",
         "CREATE INDEX ix_sized_keys_id_code_nl ON sized_keys (id, (CASE WHEN (code IS NULL) THEN 1 ELSE 0 END), code)"
       ],
@@ -1396,8 +1396,8 @@
       "indexes": [
         "CREATE INDEX ix_sized_keys_address_city ON sized_keys (address_city)",
         "CREATE INDEX ix_sized_keys_address_city_nl ON sized_keys ((CASE WHEN (address_city IS NULL) THEN 1 ELSE 0 END), address_city)",
+        "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amou_f80ca3d4 ON sized_keys ((CASE WHEN (flag IS NULL) THEN 1 ELSE 0 END), flag, (CASE WHEN (count IS NULL) THEN 1 ELSE 0 END), count, (CASE WHEN (ratio IS NULL) THEN 1 ELSE 0 END), ratio, (CASE WHEN (day IS NULL) THEN 1 ELSE 0 END), day, (CASE WHEN (at IS NULL) THEN 1 ELSE 0 END), at, (CASE WHEN (amount IS NULL) THEN 1 ELSE 0 END), amount, (CASE WHEN (loose_amount IS NULL) THEN 1 ELSE 0 END), loose_amount, (CASE WHEN (code IS NULL) THEN 1 ELSE 0 END), code)",
         "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amount_code ON sized_keys (flag, count, ratio, day, at, amount, loose_amount, code)",
-        "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amount_code_nl ON sized_keys ((CASE WHEN (flag IS NULL) THEN 1 ELSE 0 END), flag, (CASE WHEN (count IS NULL) THEN 1 ELSE 0 END), count, (CASE WHEN (ratio IS NULL) THEN 1 ELSE 0 END), ratio, (CASE WHEN (day IS NULL) THEN 1 ELSE 0 END), day, (CASE WHEN (at IS NULL) THEN 1 ELSE 0 END), at, (CASE WHEN (amount IS NULL) THEN 1 ELSE 0 END), amount, (CASE WHEN (loose_amount IS NULL) THEN 1 ELSE 0 END), loose_amount, (CASE WHEN (code IS NULL) THEN 1 ELSE 0 END), code)",
         "CREATE INDEX ix_sized_keys_id_code ON sized_keys (id, code)",
         "CREATE INDEX ix_sized_keys_id_code_nl ON sized_keys (id, (CASE WHEN (code IS NULL) THEN 1 ELSE 0 END), code)"
       ],

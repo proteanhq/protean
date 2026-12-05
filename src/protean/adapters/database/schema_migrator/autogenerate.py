@@ -213,6 +213,7 @@ class _Comparison:
             self.owned, script.upgrade_ops.ops, self.sqlite
         )
         _add_missing_indexes(context, self.owned, script, created)
+        _drop_stale_sort_indexes(context, self.owned, script)
         # An empty migration adds a step to the history that does nothing.
         if script.upgrade_ops.is_empty():
             directives[:] = []
@@ -228,8 +229,9 @@ def differences(context: Any, metadata: MetaData) -> list[str]:
     ``add_column order.discount``. A table in a schema other than the provider's is named
     ``<schema>.<table>``. The lines are sorted. The comparison leaves out the
     differences that a generated migration leaves out. It reports a named raw index, or a
-    SQLite sort index, that an existing table lacks as ``add_index``. Nothing is written to
-    the database.
+    SQLite sort index, that an existing table lacks as ``add_index``, and a SQLite sort
+    index the model no longer declares as ``remove_index``. Nothing is written to the
+    database.
 
     Raises:
         ConfigurationError: The database is not at the latest revision of the
@@ -280,6 +282,10 @@ def _compare(migration_context: MigrationContext, metadata: MetaData) -> list[st
     lines += [
         f"add_index {owned.label(table.schema, table.name)}.{name}"
         for table, name, _ in _missing_indexes(connection, owned, set())
+    ]
+    lines += [
+        f"remove_index {owned.label(table.schema, table.name)}.{name}"
+        for table, name, _ in _stale_sort_indexes(connection, owned)
     ]
     return sorted(lines)
 
@@ -586,21 +592,11 @@ def _missing_indexes(
     lacks and autogenerate does not detect.
 
     Autogenerate detects neither a named raw index nor, on SQLite, a sort
-    index, which holds an expression. A table exists when the database has it
-    in the table's schema and its schema and name are not in ``created``. A
-    schema the database lacks has no tables. An index is lacking when the
-    table has no index of its name.
+    index, which holds an expression. A table exists when
+    :func:`_existing_tables` returns it and its schema and name are not in
+    ``created``. An index is lacking when the table has no index of its name.
     """
-    inspector = inspect(connection)
-    # Reflecting tables in a schema the database lacks raises on SQLite and
-    # MySQL, and a declared schema may not exist yet.
-    schemas = {owned.normalized(schema) for schema in inspector.get_schema_names()}
-    existing = {
-        (schema, name)
-        for schema in owned.schemas
-        if schema is None or schema in schemas
-        for name in inspector.get_table_names(schema=schema)
-    } - created
+    existing = _existing_tables(connection, owned) - created
     sqlite = connection.dialect.name == "sqlite"
     missing: list[tuple[Table, str, Any]] = []
     for (schema, table_name), table in owned.tables.items():
@@ -619,6 +615,76 @@ def _missing_indexes(
                 if index.name not in present
             ]
     return missing
+
+
+def _existing_tables(
+    connection: Connection, owned: _OwnedTables
+) -> set[tuple[str | None, str]]:
+    """Return the schema and name of each table the database has in a schema
+    the model uses. A schema the database lacks has no tables."""
+    inspector = inspect(connection)
+    # Reflecting tables in a schema the database lacks raises on SQLite and
+    # MySQL, and a declared schema may not exist yet.
+    schemas = {owned.normalized(schema) for schema in inspector.get_schema_names()}
+    return {
+        (schema, name)
+        for schema in owned.schemas
+        if schema is None or schema in schemas
+        for name in inspector.get_table_names(schema=schema)
+    }
+
+
+# The NULL-placement key a sort index holds, as SQLite stores it.
+_NULL_SORT_KEY_SQL = re.compile(r"\bTHEN\s+1\s+ELSE\s+0\s+END\b", re.IGNORECASE)
+
+
+def _drop_stale_sort_indexes(
+    context: MigrationContext, owned: _OwnedTables, script: Any
+) -> None:
+    """Drop each index :func:`_stale_sort_indexes` returns in ``script``.
+
+    The upgrade drops the index, and the downgrade creates it again from the
+    statement SQLite stored for it.
+    """
+    connection = context.connection
+    assert connection is not None
+    for table, name, sql in _stale_sort_indexes(connection, owned):
+        script.upgrade_ops.ops.append(
+            _drop_if_exists(connection, owned, name, table.schema)
+        )
+        script.downgrade_ops.ops.insert(
+            0, _execute_sql(_in_schema(connection, sql, table.schema))
+        )
+
+
+def _stale_sort_indexes(
+    connection: Connection, owned: _OwnedTables
+) -> list[tuple[Table, str, str]]:
+    """Return the table, name and stored statement of each SQLite sort index
+    that an existing table holds and the model no longer declares.
+
+    A sort index is named ``<index>_nl`` and holds a NULL-placement key.
+    SQLAlchemy does not reflect a SQLite expression index, so autogenerate
+    never proposes to drop one. Other databases need no such step.
+    """
+    if connection.dialect.name != "sqlite":
+        return []
+    existing = _existing_tables(connection, owned)
+    stale: list[tuple[Table, str, str]] = []
+    for (schema, table_name), table in owned.tables.items():
+        if (schema, table_name) not in existing:
+            continue
+        declared = {index.name for index in table.indexes} | {
+            raw.name for raw in _raw_indexes(table)
+        }
+        stale += [
+            (table, name, sql)
+            for name, sql in _stored_index_sql(connection, table_name, schema)
+            if name.endswith("_nl")
+            and name not in declared
+            and _NULL_SORT_KEY_SQL.search(sql)
+        ]
+    return stale
 
 
 def _index_names(

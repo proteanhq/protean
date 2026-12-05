@@ -166,7 +166,8 @@ it silently.
 ## Generating DDL artifacts
 
 `protean schema render --indexes` renders declared indexes to per-dialect
-`.sql` files without touching a database. See
+`.sql` files without touching a database. It leaves out the sort indexes and
+generated columns that `null_sort_indexes` adds. See
 [`protean schema render`](../cli/schema.md#protean-schema-render).
 
 ---

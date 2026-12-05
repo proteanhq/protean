@@ -40,6 +40,7 @@ the DBAPI module to use in place of the URL's driver.
 | `schema` | `dbo` | Schema that tables are created in |
 | `pool_size` | SQLAlchemy default | Connections held open in the pool |
 | `max_overflow` | SQLAlchemy default | Connections opened beyond `pool_size` under load |
+| `null_sort_indexes` | `true` | Build a sort index for each declared `Index` on an optional field |
 
 The `driver` query parameter is required: pyodbc has no default driver, and
 omitting it fails at connection time rather than at `domain.init()`.

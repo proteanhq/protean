@@ -8,6 +8,8 @@ index in order instead of sorting every row. Each test reads the query plan the
 server reports for the SQL the repository sends.
 """
 
+from types import SimpleNamespace
+
 import pytest
 from alembic.autogenerate import produce_migrations
 from alembic.operations import Operations
@@ -22,6 +24,7 @@ from protean.adapters.database.schema_migrator.autogenerate import (
     _compare,
     configure_options,
 )
+from protean.adapters.database.sqlalchemy import _null_sort_dialect
 from protean.core.aggregate import BaseAggregate
 from protean.exceptions import ConfigurationError, IncorrectUsageError
 from protean.fields import Integer, String
@@ -380,11 +383,12 @@ class TestSortIndexes:
         assert any("ix_item_seq_nl" in line for line in plan)
 
     @pytest.mark.parametrize("server", SORT_INDEX_SERVERS)
-    def test_a_two_column_sort_reads_the_sort_index(self, domain_for, server):
+    @pytest.mark.parametrize("order", [("a", "b"), ("-a", "-b")])
+    def test_a_two_column_sort_reads_the_sort_index(self, domain_for, server, order):
         domain = domain_for(server)
         _seed_pairs(domain)
 
-        _, plan = _plan_of_ordered_read(domain, Pair, "a", "b")
+        _, plan = _plan_of_ordered_read(domain, Pair, *order)
 
         assert plan
         assert _sort_steps(plan) == []
@@ -584,6 +588,83 @@ class TestSortIndexesWithinInnoDBLimits:
         assert names == {"ix_spread"}
 
 
+class TestLongNamesOnInnoDB:
+    """MySQL and MariaDB allow 64 characters in a name."""
+
+    @pytest.mark.parametrize("uri", INNODB_SERVERS)
+    def test_a_long_index_name_is_shortened(self, uri):
+        name = "ix_" + "i" * 59
+        names = _innodb_index_names(uri, Item, Index("seq", name=name))
+
+        (sort_name,) = names - {name}
+        assert len(sort_name) <= 64
+        assert sort_name.startswith(name[:50])
+
+    @pytest.mark.parametrize("uri", INNODB_SERVERS)
+    def test_a_long_column_name_is_shortened(self, uri):
+        field = "f" * 62
+        element = type("Lengthy", (BaseAggregate,), {field: Integer()})
+
+        names = _innodb_index_names(uri, element, Index(field, name="ix_long"))
+
+        assert names == {"ix_long", "ix_long_nl"}
+
+
+def _mssql_index_names(element, index):
+    """Create ``element``'s table on SQL Server and return its index names."""
+    domain = Domain(
+        name="SQL Server sort key limits",
+        config={
+            "databases": {"default": {"provider": "mssql", "database_uri": MSSQL_URI}}
+        },
+    )
+    domain.register(element, indexes=[index])
+    domain.init(traverse=False)
+    provider = provider_adapter(domain)
+    try:
+        with domain.domain_context():
+            domain.repository_for(element)._dao
+            provider._metadata.drop_all(provider._engine)
+            provider._metadata.create_all(provider._engine)
+            return _live_index_names(domain, element)
+    finally:
+        provider._metadata.drop_all(provider._engine)
+        provider.close()
+
+
+@pytest.mark.mssql
+class TestSortIndexesWithinSqlServerLimits:
+    """Each sort key adds a 4-byte key column, and SQL Server caps a
+    nonclustered index key at 1700 bytes and 32 columns."""
+
+    def test_a_sort_index_that_fills_the_byte_cap_is_built(self):
+        # 1696 one-byte characters and the 4-byte sort key take 1700 bytes.
+        names = _mssql_index_names(_wide_element(1696), Index("slug", name="ix_edge"))
+
+        assert names == {"ix_edge", "ix_edge_nl"}
+
+    def test_a_sort_index_past_the_byte_cap_is_left_out(self):
+        names = _mssql_index_names(_wide_element(1697), Index("slug", name="ix_edge"))
+
+        assert names == {"ix_edge"}
+
+    def test_a_sort_index_with_thirty_two_key_columns_is_built(self):
+        fields = [f"c{i}" for i in range(16)]
+        names = _mssql_index_names(
+            _many_column_element(16), Index(*fields, name="ix_spread")
+        )
+
+        assert names == {"ix_spread", "ix_spread_nl"}
+
+    def test_a_sort_index_past_thirty_two_key_columns_is_left_out(self):
+        fields = [f"c{i}" for i in range(17)]
+        names = _mssql_index_names(
+            _many_column_element(17), Index(*fields, name="ix_spread")
+        )
+
+        assert names == {"ix_spread"}
+
+
 class TestSortIndexesSwitchedOff:
     @pytest.mark.parametrize("server", SORT_INDEX_SERVERS)
     def test_only_the_plain_index_is_built(self, domain_for, server):
@@ -657,6 +738,49 @@ class TestGeneratedColumnNameClash:
             provider_adapter(domain).close()
 
 
+@pytest.mark.sqlite
+class TestSortIndexNameClash:
+    def test_an_index_with_the_sort_index_name_is_refused(self):
+        domain = Domain(
+            name="Index clash",
+            config={
+                "databases": {
+                    "default": {"provider": "sqlite", "database_uri": "sqlite://"}
+                }
+            },
+        )
+        domain.register(
+            Item, indexes=[Index("seq"), Index("label", name="ix_item_seq_nl")]
+        )
+        domain.init(traverse=False)
+        with domain.domain_context():
+            with pytest.raises(IncorrectUsageError, match="ix_item_seq_nl"):
+                domain.repository_for(Item)._dao
+            provider_adapter(domain).close()
+
+
+class TestSortIndexDialect:
+    def test_a_mysql_dialect_on_a_mariadb_server_builds_the_mariadb_form(self):
+        dialect = SimpleNamespace(name="mysql", is_mariadb=True)
+
+        assert _null_sort_dialect(dialect, {}) == "mariadb"
+
+    def test_a_mysql_dialect_on_a_mysql_server_builds_the_mysql_form(self):
+        dialect = SimpleNamespace(name="mysql", is_mariadb=False)
+
+        assert _null_sort_dialect(dialect, {}) == "mysql"
+
+    def test_postgresql_builds_none(self):
+        dialect = SimpleNamespace(name="postgresql")
+
+        assert _null_sort_dialect(dialect, {}) is None
+
+    def test_the_switch_builds_none(self):
+        dialect = SimpleNamespace(name="sqlite")
+
+        assert _null_sort_dialect(dialect, {"null_sort_indexes": False}) is None
+
+
 def _differences(domain):
     provider = provider_adapter(domain)
     with provider._engine.connect() as conn:
@@ -727,3 +851,16 @@ class TestSchemaMigrations:
 
         assert _live_index_names(domain, Item) == {"ix_item_seq", "ix_item_seq_nl"}
         assert _differences(domain) == []
+
+    @pytest.mark.parametrize("server", SORT_INDEX_SERVERS)
+    def test_switching_off_drops_the_sort_index(self, domain_for, server, tmp_path):
+        if server[0] == "sqlite":
+            server = ("sqlite", f"sqlite:///{tmp_path / 'switch.db'}")
+        domain_for(server)
+        domain = domain_for(server, create_tables=False, null_sort_indexes=False)
+        assert "remove_index item.ix_item_seq_nl" in _differences(domain)
+
+        _upgrade(domain)
+
+        assert _differences(domain) == []
+        assert _live_index_names(domain, Item) == {"ix_item_seq"}

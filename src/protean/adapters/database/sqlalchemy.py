@@ -8,6 +8,7 @@ import importlib
 import json
 import logging
 import pathlib
+import re
 import threading
 import time
 import types
@@ -1072,7 +1073,12 @@ def _add_null_sort_indexes(model_cls: typing.Any) -> None:
     entity_cls = model_cls.__dict__["meta_"].part_of
     table = model_cls.__table__
     attr_for = _attribute_map(entity_cls)
-    max_length = engine_dialect.max_identifier_length
+    # SQLAlchemy reports 255 for MySQL and MariaDB, and both servers allow 64.
+    max_length = (
+        _MYSQL_MAX_IDENTIFIER_LENGTH
+        if dialect_name in ("mysql", "mariadb")
+        else engine_dialect.max_identifier_length
+    )
 
     def column_for(field_name: str) -> typing.Any:
         return table.c[attr_for.get(field_name, field_name)]
@@ -1083,8 +1089,8 @@ def _add_null_sort_indexes(model_cls: typing.Any) -> None:
         columns = [column_for(f) for f in index.fields]
         if not any(column.nullable for column in columns):
             continue
-        if dialect_name in ("mysql", "mariadb") and not _fits_innodb_sort_key(
-            index, columns, column_for
+        if not _sort_index_fits(
+            dialect_name, engine_dialect, index, columns, column_for
         ):
             continue
 
@@ -1101,6 +1107,13 @@ def _add_null_sort_indexes(model_cls: typing.Any) -> None:
                 )
             )
         name = _fit_identifier(f"{index.resolved_name(table.name)}_nl", max_length)
+        if any(existing.name == name for existing in table.indexes):
+            raise IncorrectUsageError(
+                f"'{entity_cls.__name__}' declares an index named '{name}', the "
+                f"name of the sort index for '{index.resolved_name(table.name)}'. "
+                f"Rename the index, or set null_sort_indexes = false on the "
+                f"database."
+            )
         kwargs = _index_dialect_kwargs(
             index,
             name,
@@ -1118,6 +1131,29 @@ def _add_null_sort_indexes(model_cls: typing.Any) -> None:
 
 # InnoDB caps an index at 16 key parts.
 _MYSQL_MAX_INDEX_KEY_PARTS = 16
+_MYSQL_MAX_IDENTIFIER_LENGTH = 64
+# Each NULL-placement key is an integer key part of 4 bytes on every database.
+_NULL_SORT_KEY_BYTES = 4
+
+
+def _sort_index_fits(
+    dialect_name: str,
+    dialect: typing.Any,
+    index: ProteanIndex,
+    columns: list[typing.Any],
+    column_for: Callable[[str], typing.Any],
+) -> bool:
+    """Return True when the database can hold the sort index for ``index``.
+
+    The sort index adds a 4-byte key part for each nullable column. A declared
+    index within that margin of the database's key limits gets no sort index,
+    and a sort on its fields sorts the matching rows.
+    """
+    if dialect_name in ("mysql", "mariadb"):
+        return _fits_innodb_sort_key(index, columns, column_for)
+    if dialect_name == "mssql":
+        return _fits_mssql_sort_key(columns, dialect)
+    return True
 
 
 def _fits_innodb_sort_key(
@@ -1125,19 +1161,86 @@ def _fits_innodb_sort_key(
     columns: list[typing.Any],
     column_for: Callable[[str], typing.Any],
 ) -> bool:
-    """Return True when InnoDB can hold the sort index for ``index``.
-
-    The sort index adds a 4-byte key part for each nullable column. A declared
-    index that fits InnoDB's caps exactly has no room for them, and the plain
-    index still serves it.
-    """
+    """Return True when the sort index stays within InnoDB's 16 key parts and
+    3072 key bytes."""
     keys = sum(1 for column in columns if column.nullable)
     width, _, _ = _mysql_index_key_width_from_columns(index, column_for)
     return (
         len(columns) + keys <= _MYSQL_MAX_INDEX_KEY_PARTS
-        and width + keys * _mysql_fixed_column_key_width(sa_types.Integer())
-        <= _MYSQL_MAX_INDEX_KEY_BYTES
+        and width + keys * _NULL_SORT_KEY_BYTES <= _MYSQL_MAX_INDEX_KEY_BYTES
     )
+
+
+# SQL Server caps a nonclustered index key at 1700 bytes and 32 key columns.
+_MSSQL_MAX_INDEX_KEY_BYTES = 1700
+_MSSQL_MAX_INDEX_KEY_COLUMNS = 32
+_MSSQL_FIXED_KEY_WIDTHS = {
+    "BIT": 1,
+    "TINYINT": 1,
+    "SMALLINT": 2,
+    "INT": 4,
+    "INTEGER": 4,
+    "BIGINT": 8,
+    "REAL": 4,
+    "SMALLMONEY": 4,
+    "MONEY": 8,
+    "DATE": 3,
+    "TIME": 5,
+    "SMALLDATETIME": 4,
+    "DATETIME": 8,
+    "DATETIME2": 8,
+    "DATETIMEOFFSET": 10,
+    "UNIQUEIDENTIFIER": 16,
+}
+# The bytes of a DECIMAL by the most digits each width holds.
+_MSSQL_DECIMAL_KEY_WIDTHS = ((9, 5), (19, 9), (28, 13), (38, 17))
+_MSSQL_BYTES_PER_CHAR = {
+    "CHAR": 1,
+    "VARCHAR": 1,
+    "BINARY": 1,
+    "VARBINARY": 1,
+    "NCHAR": 2,
+    "NVARCHAR": 2,
+}
+
+
+def _fits_mssql_sort_key(columns: list[typing.Any], dialect: typing.Any) -> bool:
+    """Return True when the sort index stays within SQL Server's 32 key columns
+    and 1700 key bytes."""
+    keys = sum(1 for column in columns if column.nullable)
+    width = sum(_mssql_column_key_width(column.type, dialect) for column in columns)
+    return (
+        len(columns) + keys <= _MSSQL_MAX_INDEX_KEY_COLUMNS
+        and width + keys * _NULL_SORT_KEY_BYTES <= _MSSQL_MAX_INDEX_KEY_BYTES
+    )
+
+
+def _mssql_column_key_width(column_type: typing.Any, dialect: typing.Any) -> int:
+    """Return the most bytes a SQL Server column of ``column_type`` adds to an
+    index key.
+
+    A type not listed adds nothing, as in the InnoDB check, so an exotic column
+    never loses its sort index on a guess.
+    """
+    try:
+        ddl = str(column_type.compile(dialect=dialect)).upper()
+    except CompileError:
+        return 0
+    match = re.match(r"\s*(\w+)\s*(?:\(\s*(\d+)(?:\s*,\s*\d+)?\s*\))?", ddl)
+    if match is None:
+        return 0
+    base_type, size = match.group(1), match.group(2)
+    if base_type in _MSSQL_BYTES_PER_CHAR:
+        return _MSSQL_BYTES_PER_CHAR[base_type] * int(size or 1)
+    if base_type in ("NUMERIC", "DECIMAL"):
+        precision = int(size or 18)
+        return next(
+            (width for limit, width in _MSSQL_DECIMAL_KEY_WIDTHS if precision <= limit),
+            17,
+        )
+    if base_type == "FLOAT":
+        return 4 if size is not None and int(size) <= 24 else 8
+    return _MSSQL_FIXED_KEY_WIDTHS.get(base_type, 0)
 
 
 def _null_sort_indexes_setting(name: str, config: Mapping[str, typing.Any]) -> bool:
@@ -1151,7 +1254,7 @@ def _null_sort_indexes_setting(name: str, config: Mapping[str, typing.Any]) -> b
     if not isinstance(value, bool):
         raise ConfigurationError(
             f"Database '{name}' sets null_sort_indexes={value!r}. It must be "
-            f"true or false."
+            f"a boolean, written true or false with no quotes."
         )
     return value
 
@@ -2279,8 +2382,8 @@ def _build_column(
 
     col_args: dict[str, typing.Any] = {
         "primary_key": field_obj.identifier,
-        # A primary key is NOT NULL on every database. SQLite stores a NULL
-        # key unless the column says so.
+        # PostgreSQL, MySQL and SQL Server store a primary key as NOT NULL.
+        # SQLite accepts a NULL key unless the column says NOT NULL.
         "nullable": not required and not field_obj.identifier,
         "unique": field_obj.unique,
     }
@@ -2880,11 +2983,11 @@ class SADAO(
     def _order_clauses(self, col: typing.Any, descending: bool) -> list[typing.Any]:
         """Return ``ORDER BY`` clauses that put NULL last ascending, first descending.
 
-        SQLite, MySQL and SQL Server sort NULL as the smallest value. MySQL and
-        SQL Server have no ``NULLS LAST``. On those dialects a nullable column
-        gets a NULL-placement key as its first sort clause. The key is the
-        column's generated key column when the table has one, and a ``CASE`` on
-        ``IS NULL`` otherwise.
+        SQLite, MySQL, MariaDB and SQL Server sort NULL as the smallest value.
+        MySQL, MariaDB and SQL Server have no ``NULLS LAST``. On those dialects
+        a nullable column gets a NULL-placement key as its first sort clause.
+        The key is the column's generated key column when the table has one, as
+        on MariaDB and SQL Server, and a ``CASE`` on ``IS NULL`` otherwise.
         """
         clauses = []
         if (

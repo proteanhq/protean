@@ -81,8 +81,12 @@ provider reads the dialect name to decide how to emit table DDL. Pointing a
 `mysql+pymysql://` URI at a MariaDB server works, but the DDL is written for
 MySQL.
 A sort index is one case. On MySQL it is a functional index, which MariaDB
-refuses, so `create_all()` fails on a table with an `Index` over an optional
-field. Use the `mariadb+pymysql://` scheme, or set `null_sort_indexes = false`.
+refuses, and on MariaDB it reads a generated column. Protean picks the MariaDB
+form when the dialect has connected to a MariaDB server, as it has after
+`Domain.init()`. `protean db upgrade --sql` and `protean db downgrade --sql`
+write SQL without connecting, so with a `mysql+pymysql://` URI they write the
+functional index, and MariaDB refuses that SQL. Use the `mariadb+pymysql://`
+scheme, or set `null_sort_indexes = false`.
 
 ## Capabilities
 
