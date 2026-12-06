@@ -173,3 +173,13 @@ class TestStreamWrittenWithAnIdField:
         assert pm is not None
         assert pm.to_dict() == {"order_id": None, "state": "placed"}
         assert pm == decorator_only._load_or_create("o-7", is_start=False)
+
+    def test_an_explicit_id_field_reads_the_stored_value(self, test_domain, pm_classes):
+        test_domain.register(OldShape, aggregates=[Order])
+        test_domain.init(traverse=False)
+
+        OldShape._handle(Placed(order_id="o-6"))
+        pm = OldShape._load_or_create("o-6", is_start=False)
+
+        assert pm is not None
+        assert pm.id == "o-6"
