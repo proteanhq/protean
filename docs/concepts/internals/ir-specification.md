@@ -591,9 +591,10 @@ Domain services have `part_of` as a sorted list of 2+ aggregate FQNs and carry
 
 Process managers are stateful, event-driven coordinators. They include:
 
-- `identity_field` and `fields` (persistent state)
+- `fields` (persistent state). A process manager has no `identity_field`.
 - `stream_categories` (what they subscribe to)
-- `handlers` with lifecycle metadata (`start`, `end`, `correlate`)
+- `handlers` with lifecycle metadata (`start`, `end`, `correlate`). Each
+  handler's `correlate` entry records how Protean finds an instance.
 - `transition_event` (auto-generated event: `fqn` and `__type__` only)
 - `sequential_by` (optional boolean). `true` means the process manager opted
   in to partitioning: each handled event's stream category is partitioned by
