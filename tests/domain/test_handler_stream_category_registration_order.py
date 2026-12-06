@@ -90,7 +90,10 @@ def _register_messages(domain: Domain, e: Elements) -> None:
 
 
 def _register_handlers(domain: Domain, e: Elements, **category: str) -> None:
-    """Register the four handlers. ``category`` sets an explicit category on each."""
+    """Register the four handlers.
+
+    ``category`` sets an explicit category on every handler but the command handler.
+    """
     event_opts = {"stream_category": category["value"]} if category else {}
     list_opts = {"stream_categories": [category["value"]]} if category else {}
     domain.register(e.commands, part_of=e.order)
