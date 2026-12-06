@@ -106,8 +106,8 @@ aggregate. Each Protean field type is mapped to an appropriate
 
 | Protean Field | ES Mapping Type | Notes |
 |---|---|---|
-| `String` with `max_length` up to 8191 | `keyword` | Exact match, sortable, aggregatable |
-| `String` with no `max_length` or one over 8191, `Text`, annotated `str` | `text` with a `wildcard` sub-field named `keyword` | Holds a value of any length. A field with `choices` maps to `keyword` |
+| `String`, `Text` or annotated `str` with `max_length` up to 8191 | `keyword` | Exact match, sortable, aggregatable |
+| `String`, `Text` or annotated `str` with no `max_length` or one over 8191 | `text` with a `wildcard` sub-field named `keyword` | Holds a value of any length. A field with `choices` maps to `keyword` |
 | `Identifier` / `Auto` | `keyword` | Identity fields |
 | `Integer` | `integer` | |
 | `Float` | `float` | |
@@ -124,18 +124,23 @@ supports exact matching, sorting and aggregations. Elasticsearch refuses a
 that always fits in UTF-8.
 
 A string field with no `max_length`, or a `max_length` over 8191, maps to
-`text` with a `wildcard` sub-field named `keyword`. This covers `Text`,
-`String(max_length=None)` and an annotated `str`. The `wildcard` sub-field
-holds a value of any length. Every lookup on the field reads the sub-field,
-except `isnull`. An `order_by` on the field sorts by the sub-field. The
-sub-field compares whole values by code point, as `keyword` does.
-Identifier fields always map to `keyword`. A string field with `choices`,
+`text` with a `wildcard` sub-field named `keyword`. This covers `Text()`,
+`String(max_length=None)` and an annotated `str` with no `max_length`. The
+`wildcard` sub-field holds a value of any length. Every lookup on the field
+reads the sub-field, except `isnull`. An `order_by` on the field sorts by the
+sub-field, in code point order, as `keyword` does. Identifier fields always map to `keyword`. A string field with `choices`,
 such as `Status` or `Text(choices=...)`, also maps to `keyword`.
 
 !!! warning "Existing indexes"
     An index that already maps such a field as `keyword` keeps that mapping.
     Elasticsearch cannot change a field's type in place. Drop and recreate the
     index, then reindex the data, to get the `text` mapping.
+
+    Until then, every lookup on such a field except `isnull` reads
+    `<field>.keyword`, which the old index lacks. These lookups return no
+    rows and raise no error. A `filter` that sorts on the field drops the
+    sort. `delete_top` with the field as its sort key raises
+    `DatabaseError`.
 
 If you need full-text search with analyzers, define a custom Elasticsearch
 Model (see below).
@@ -163,11 +168,13 @@ The index is named `articles`, from the aggregate's `schema_name` option.
     `ElasticsearchModel` keeps its own `Index` class.
 
 !!! note
-    When a custom model defines a `Text` field, every lookup on it except
-    `isnull` reads its `.keyword` sub-field, and so does an `order_by` on it.
-    Give each such field a `keyword` sub-field, as `fields={"keyword":
-    Keyword()}` does. On a `Text` field without one, these lookups match
-    nothing and the sort is dropped.
+    When a custom model written as a plain class defines a `Text` field,
+    every lookup on it except `isnull` reads its `.keyword` sub-field, and so
+    does an `order_by` on it. Give each such field a `keyword` sub-field, as
+    `fields={"keyword": Keyword()}` does. On a `Text` field without one, these
+    lookups match nothing. A `filter` drops the sort, and `delete_top` raises
+    `DatabaseError`. A custom model that subclasses `ElasticsearchModel`
+    reads each field itself.
 
 ## Limitations
 

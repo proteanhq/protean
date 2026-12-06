@@ -1,12 +1,15 @@
 import contextlib
+from typing import Annotated
 
 import pytest
 from elasticsearch.dsl import Keyword, Text
 from elasticsearch.exceptions import NotFoundError
+from pydantic import Field
 
 from protean.core.aggregate import BaseAggregate
 from protean.core.database_model import BaseDatabaseModel
-from protean.fields import Identifier, String
+from protean.core.value_object import BaseValueObject
+from protean.fields import Auto, Identifier, String, ValueObject
 from protean.fields import Text as TextField
 from protean.utils.query import Q
 from tests.shared import provider_adapter
@@ -27,6 +30,9 @@ class Article(BaseAggregate):
     note = String(max_length=10000)
     ref = Identifier()
     remark: str | None = None
+    subtitle: Annotated[str, Field(max_length=50000)] | None = None
+    rank: Annotated[int, Field(ge=0)] | None = None
+    caption: Annotated[str, Field(max_length=100)] | None = None
 
 
 class Post(BaseAggregate):
@@ -37,6 +43,26 @@ class Post(BaseAggregate):
 
 class PostModel(BaseDatabaseModel):
     headline = Text(fields={"keyword": Keyword()})
+
+
+class Memo(BaseAggregate):
+    body = TextField()
+
+
+class MemoModel(BaseDatabaseModel):
+    body = Keyword()
+
+
+class Address(BaseValueObject):
+    street = TextField()
+
+
+class Shop(BaseAggregate):
+    address = ValueObject(Address)
+
+
+class Ticket(BaseAggregate):
+    serial = Auto()
 
 
 def _drop_index(provider, model_cls):
@@ -78,12 +104,14 @@ class TestLongStringMapping:
         _assert_text_with_wildcard(props, "body")
         _assert_text_with_wildcard(props, "summary")
         _assert_text_with_wildcard(props, "remark")
+        _assert_text_with_wildcard(props, "subtitle")
 
     def test_strings_up_to_8191_characters_keep_keyword(self, article_repo):
         props = _stored_properties(article_repo)
 
         assert props["title"] == {"type": "keyword"}
         assert props["code"] == {"type": "keyword"}
+        assert props["caption"] == {"type": "keyword"}
 
     def test_strings_over_8191_characters_map_to_text(self, article_repo):
         props = _stored_properties(article_repo)
@@ -106,7 +134,24 @@ class TestLongStringMapping:
             "over_limit",
             "note",
             "remark",
+            "subtitle",
         }
+
+    def test_an_optional_annotated_field_maps_to_its_wrapped_type(self, article_repo):
+        assert _stored_properties(article_repo)["rank"] == {"type": "integer"}
+
+    def test_a_non_identity_auto_field_keeps_keyword(self, test_domain):
+        test_domain.register(Ticket)
+        test_domain.init(traverse=False)
+        provider = provider_adapter(test_domain, "default")
+        provider.create_schema()
+        repository = test_domain.repository_for(Ticket)
+        try:
+            props = _stored_properties(repository)
+
+            assert props["serial"] == {"type": "keyword"}
+        finally:
+            _drop_index(provider, repository._dao.database_model_cls)
 
 
 @pytest.mark.elasticsearch
@@ -123,6 +168,12 @@ class TestLongStringPersistence:
         article_repo.add(article)
 
         assert article_repo.get(article.id).summary == "y" * 40000
+
+    def test_optional_annotated_string_saves_and_loads_a_long_value(self, article_repo):
+        article = Article(subtitle="z" * 40000)
+        article_repo.add(article)
+
+        assert article_repo.get(article.id).subtitle == "z" * 40000
 
 
 @pytest.mark.elasticsearch
@@ -312,3 +363,131 @@ class TestLookupsReadTheWildcardSubfield:
         ids = self._ids(article_repo, body__lte="beta")
 
         assert ids == self._expected(articles, 0, 1, 2)
+
+    def test_contains_matches_across_words(self, article_repo, articles):
+        ids = self._ids(article_repo, body__contains="a gam")
+
+        assert ids == self._expected(articles, 1)
+
+    def test_startswith_matches_across_words(self, article_repo, articles):
+        ids = self._ids(article_repo, body__startswith="Zeta g")
+
+        assert ids == self._expected(articles, 1)
+
+    def test_endswith_matches_across_words(self, article_repo, articles):
+        ids = self._ids(article_repo, body__endswith="a gamma")
+
+        assert ids == self._expected(articles, 1)
+
+
+@pytest.mark.elasticsearch
+class TestEveryLongStringFieldReadsTheSubfield:
+    """Each long-string kind matches a whole value that spans two words."""
+
+    @pytest.mark.parametrize("field", ["summary", "over_limit", "note", "remark"])
+    def test_startswith_matches_across_words(self, article_repo, field):
+        matching = Article(**{field: "Zeta gamma"})
+        other = Article(**{field: "gamma"})
+        article_repo.add(matching)
+        article_repo.add(other)
+
+        items = article_repo.query.filter(**{f"{field}__startswith": "Zeta g"})
+
+        assert [a.id for a in items.all().items] == [matching.id]
+
+
+@pytest.mark.elasticsearch
+class TestEmptyString:
+    @pytest.fixture
+    def articles(self, article_repo):
+        saved = [Article(body=""), Article(body="x"), Article(title="no body")]
+        for article in saved:
+            article_repo.add(article)
+        return saved
+
+    def _ids(self, query):
+        return sorted(a.id for a in query.all().items)
+
+    def test_exact_matches_an_empty_string(self, article_repo, articles):
+        ids = self._ids(article_repo.query.filter(body=""))
+
+        assert ids == [articles[0].id]
+
+    def test_iexact_matches_an_empty_string(self, article_repo, articles):
+        ids = self._ids(article_repo.query.filter(body__iexact=""))
+
+        assert ids == [articles[0].id]
+
+    def test_in_matches_an_empty_string_and_other_values(self, article_repo, articles):
+        ids = self._ids(article_repo.query.filter(body__in=["", "x"]))
+
+        assert ids == sorted([articles[0].id, articles[1].id])
+
+    def test_in_with_only_an_empty_string(self, article_repo, articles):
+        ids = self._ids(article_repo.query.filter(body__in=[""]))
+
+        assert ids == [articles[0].id]
+
+    def test_exclude_drops_an_empty_string(self, article_repo, articles):
+        ids = self._ids(article_repo.query.exclude(body=""))
+
+        assert ids == sorted([articles[1].id, articles[2].id])
+
+
+@pytest.mark.elasticsearch
+class TestValueObjectLongString:
+    @pytest.fixture
+    def shop_repo(self, test_domain):
+        test_domain.register(Address)
+        test_domain.register(Shop)
+        test_domain.init(traverse=False)
+        provider = provider_adapter(test_domain, "default")
+        provider.create_schema()
+
+        repository = test_domain.repository_for(Shop)
+        yield repository
+
+        _drop_index(provider, repository._dao.database_model_cls)
+
+    def test_a_long_value_object_string_maps_to_text(self, shop_repo):
+        _assert_text_with_wildcard(_stored_properties(shop_repo), "address_street")
+
+    def test_a_long_value_object_string_matches_exactly(self, shop_repo):
+        shops = [
+            Shop(address=Address(street=LONG_A)),
+            Shop(address=Address(street=LONG_AB)),
+        ]
+        for shop in shops:
+            shop_repo.add(shop)
+
+        items = shop_repo.query.filter(address_street=LONG_A).all().items
+
+        assert [s.id for s in items] == [shops[0].id]
+
+
+@pytest.mark.elasticsearch
+class TestCustomModelRedefinesALongString:
+    @pytest.fixture
+    def memo_repo(self, test_domain):
+        test_domain.register(Memo)
+        test_domain.register_database_model(
+            MemoModel, part_of=Memo, schema_name="long_string_memos"
+        )
+        test_domain.init(traverse=False)
+        provider = provider_adapter(test_domain, "default")
+        provider.create_schema()
+
+        repository = test_domain.repository_for(Memo)
+        yield repository
+
+        _drop_index(provider, repository._dao.database_model_cls)
+
+    def test_a_keyword_field_reads_the_field_itself(self, memo_repo):
+        memos = [Memo(body="Zeta gamma"), Memo(body="gamma")]
+        for memo in memos:
+            memo_repo.add(memo)
+
+        items = memo_repo.query.filter(body="Zeta gamma").all().items
+
+        assert [m.id for m in items] == [memos[0].id]
+        assert "body" not in memo_repo._dao.database_model_cls._keyword_fields

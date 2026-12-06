@@ -102,15 +102,22 @@ _PYTHON_TYPE_TO_ES: dict[type, type[elasticsearch_dsl.Field]] = {
 _KEYWORD_MAX_CHARS = 8191
 
 
+def _strip_annotated(python_type: _Any) -> _Any:
+    """Return the type an ``Annotated[...]`` wraps, or ``python_type`` itself."""
+    if typing.get_origin(python_type) is typing.Annotated:
+        return typing.get_args(python_type)[0]
+    return python_type
+
+
 def _resolve_python_type(field_obj: ResolvedField) -> _Any:
     """Return the base Python type of a field, without its union or generic arguments."""
     # Mypy widens the type of ``typing.get_origin(...)`` beyond ``type | None``.
-    python_type: _Any = field_obj._python_type
+    python_type: _Any = _strip_annotated(field_obj._python_type)
     origin = typing.get_origin(python_type)
     if origin is types.UnionType or origin is typing.Union:
         args = [a for a in typing.get_args(python_type) if a is not type(None)]
         if args:
-            python_type = args[0]
+            python_type = _strip_annotated(args[0])
             origin = typing.get_origin(python_type)
 
     if origin is not None:
@@ -129,16 +136,33 @@ def _needs_wildcard_subfield(field_obj: _Any) -> bool:
         return _needs_wildcard_subfield(field_obj.field_obj)
     if not isinstance(field_obj, ResolvedField):
         return False
-    if getattr(field_obj, "identifier", False) or getattr(
-        field_obj, "increment", False
-    ):
+    if getattr(field_obj, "identifier", False):
         return False
     if getattr(field_obj, "field_kind", "standard") in ("identifier", "auto"):
         return False
     if _resolve_python_type(field_obj) is not str:
         return False
-    max_length = getattr(field_obj, "max_length", None)
+    max_length = _max_length(field_obj)
     return max_length is None or max_length > _KEYWORD_MAX_CHARS
+
+
+def _max_length(field_obj: ResolvedField) -> int | None:
+    """Return the field's ``max_length``, or ``None`` when it declares none."""
+    max_length = getattr(field_obj, "max_length", None)
+    if isinstance(max_length, int):
+        return max_length
+
+    # ``ResolvedField`` reads no ``max_length`` from an ``Annotated`` arm of a
+    # union, such as ``Annotated[str, Field(max_length=100)] | None``.
+    for arm in typing.get_args(field_obj._python_type):
+        if typing.get_origin(arm) is not typing.Annotated:
+            continue
+        for marker in typing.get_args(arm)[1:]:
+            for item in [marker, *getattr(marker, "metadata", ())]:
+                arm_max_length = getattr(item, "max_length", None)
+                if isinstance(arm_max_length, int):
+                    return arm_max_length
+    return None
 
 
 def _es_field_mapping_for(field_obj: _Any) -> "elasticsearch_dsl.Field | None":
@@ -970,8 +994,8 @@ class ESDatabase(BaseDatabase, DatabasePort):
     ) -> set[str]:
         """Return the fields whose lookups and sorts read the ``.keyword`` sub-field.
 
-        These are each ``Text`` field of a custom model, and each entity
-        attribute the model builds as ``text`` with a ``wildcard`` sub-field.
+        These are the ``Text`` fields of a custom model and the entity
+        attributes the model builds as ``text`` with a ``wildcard`` sub-field.
         A custom model builds the entity attributes it does not define.
         """
         custom_attrs = custom_attrs or {}
@@ -982,9 +1006,7 @@ class ESDatabase(BaseDatabase, DatabasePort):
         }
 
         for attr_name, field_obj in attributes(entity_cls).items():
-            if attr_name == "_version" or attr_name in custom_attrs:
-                continue
-            if _needs_wildcard_subfield(field_obj):
+            if attr_name not in custom_attrs and _needs_wildcard_subfield(field_obj):
                 keyword_fields.add(attr_name)
 
         return keyword_fields
@@ -1223,7 +1245,7 @@ class DefaultLookup(LookupPort):
         source: The field name the query compares.
         target: The value the field is compared with.
         database_model_cls: The model class, whose ``_keyword_fields`` names
-            the fields that need a ``.keyword`` subfield.
+            the fields whose queries read the ``.keyword`` sub-field.
     """
 
     def __init__(
@@ -1271,7 +1293,8 @@ class DefaultLookup(LookupPort):
         if keyword_fields is not None:
             return field_name in keyword_fields
 
-        # A lookup built without a model class reads the field itself.
+        # A lookup with no model class, or a model class with no
+        # ``_keyword_fields``, reads the field itself.
         return False
 
     def _query_field(self) -> str:
@@ -1284,6 +1307,16 @@ class DefaultLookup(LookupPort):
         return field_name
 
 
+def _empty_string_query(field_name: str) -> _Any:
+    """Return a query that matches documents whose ``field_name`` holds ``""``."""
+    # A ``term`` query for ``""`` matches nothing on a ``wildcard`` field.
+    return query.Q(
+        "bool",
+        filter=[query.Q("exists", field=field_name)],
+        must_not=[query.Q("regexp", **{field_name: ".+"})],
+    )
+
+
 @ESDatabase.register_lookup
 class Exact(DefaultLookup):
     """A ``term`` query for an exact match."""
@@ -1294,8 +1327,11 @@ class Exact(DefaultLookup):
     def as_expression(self) -> _Any:
         # Only the ``.keyword`` subfield of a text field matches exactly.
         field_name = self._query_field()
+        target_value = self.process_target()
+        if target_value == "" and field_name.endswith(".keyword"):
+            return _empty_string_query(field_name)
 
-        return query.Q("term", **{field_name: self.process_target()})
+        return query.Q("term", **{field_name: target_value})
 
 
 @ESDatabase.register_lookup
@@ -1308,6 +1344,8 @@ class IExact(DefaultLookup):
     def as_expression(self) -> _Any:
         field_name = self._query_field()
         target_value = self.process_target()
+        if target_value == "" and field_name.endswith(".keyword"):
+            return _empty_string_query(field_name)
 
         # ``case_insensitive`` works on ``keyword`` and ``wildcard`` fields.
         return query.Q(
@@ -1331,8 +1369,19 @@ class In(DefaultLookup):
     def as_expression(self) -> _Any:
         # Only the ``.keyword`` subfield of a text field matches exactly.
         field_name = self._query_field()
+        values = list(self.process_target())
+        if "" in values and field_name.endswith(".keyword"):
+            others = [value for value in values if value != ""]
+            return query.Q(
+                "bool",
+                should=[
+                    query.Q("terms", **{field_name: others}),
+                    _empty_string_query(field_name),
+                ],
+                minimum_should_match=1,
+            )
 
-        return query.Q("terms", **{field_name: self.process_target()})
+        return query.Q("terms", **{field_name: values})
 
 
 @ESDatabase.register_lookup
