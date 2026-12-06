@@ -72,6 +72,7 @@ from protean.utils import (
     _generate_identity,
     inflection,
 )
+from protean.utils.class_form import CLASS_KEYWORDS, ElementModelMetaclass
 from protean.utils.container import DerivedDefault, Element, OptionsMixin
 from protean.utils.globals import g
 from protean.utils.reflection import (
@@ -84,7 +85,9 @@ from protean.utils.reflection import (
 )
 
 if TYPE_CHECKING:
+    from protean.core.index import Index
     from protean.core.value_object import BaseValueObject
+    from protean.domain import Domain
 
 logger = logging.getLogger(__name__)
 
@@ -302,7 +305,7 @@ class _EntityState:
     kw_only_default=True,
     field_specifiers=(FieldSpec, HasMany, HasOne, Reference, ValueObject),
 )
-class BaseEntity(Element, BaseModel, OptionsMixin):
+class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetaclass):
     """Base class for entities, domain objects with a unique identity inside an aggregate.
 
     Entities are mutable. Two entities are equal when they have the same
@@ -321,6 +324,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin):
 
     | Option | Type | Default | Description |
     |--------|------|---------|-------------|
+    | ``abstract`` | ``bool`` | ``False`` | When ``True``, the class is a base for other entities. It needs no ``part_of``, and creating an instance raises ``NotSupportedError``. A class statement adds no ``id`` field to it. |
     | ``part_of`` | ``type`` or ``str`` | Required | The aggregate this entity belongs to, or the parent entity for a nested entity, as the class or its name. |
     | ``auto_add_id_field`` | ``bool`` | ``True`` | Whether Protean adds an ``id`` identity field when no field sets ``identifier=True``. |
     | ``indexes`` | ``tuple`` of ``Index`` | ``()`` | Indexes the persistence layer creates for the entity's table. |
@@ -335,6 +339,43 @@ class BaseEntity(Element, BaseModel, OptionsMixin):
     """
 
     element_type: ClassVar[str] = DomainObjects.ENTITY
+
+    if TYPE_CHECKING:
+
+        @override
+        def __init_subclass__(
+            cls,
+            *,
+            domain: "Domain | None" = None,
+            abstract: bool = False,
+            auto_add_id_field: bool = True,
+            indexes: "tuple[Index, ...]" = (),
+            part_of: type | str | None = None,
+            database: str = "default",
+            schema_name: str | None = None,
+            limit: int | None = 100,
+            suppress_checks: tuple[str, ...] = (),
+            deprecated: "str | dict[str, str] | None" = None,
+        ) -> None: ...
+    else:
+
+        @override
+        def __init_subclass__(cls, **kwargs: Any) -> None:
+            super().__init_subclass__(**kwargs)
+            cls._init_entity_subclass()
+
+    @classmethod
+    def _init_entity_subclass(cls) -> None:
+        cls._invariants = defaultdict(dict)
+        setattr(cls, _FIELDS, {})
+
+        # ``_maybe_inject_auto_id()`` has to see FieldSpec identifiers such as
+        # ``id = Identifier()``, so they resolve first.
+        cls._resolve_fieldspecs()
+
+        # Pydantic's ``complete_model_class()`` runs after this hook and builds
+        # a model field from the injected ``id`` annotation.
+        cls._maybe_inject_auto_id()
 
     if TYPE_CHECKING:
         # Declared for static checkers only. ``__init_subclass__`` assigns each
@@ -394,6 +435,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin):
         return super().__new__(cls)
 
     _default_options: ClassVar[list[tuple[str, Any]]] = [
+        ("abstract", False),
         ("aggregate_cluster", None),
         ("auto_add_id_field", True),
         ("indexes", ()),
@@ -408,21 +450,6 @@ class BaseEntity(Element, BaseModel, OptionsMixin):
     ]
 
     _renamed_options: ClassVar[Mapping[str, str]] = {"provider": "database"}
-
-    @override
-    def __init_subclass__(cls, **kwargs: Any) -> None:
-        super().__init_subclass__(**kwargs)
-
-        cls._invariants = defaultdict(dict)
-        setattr(cls, _FIELDS, {})
-
-        # ``_maybe_inject_auto_id()`` has to see FieldSpec identifiers such as
-        # ``id = Identifier()``, so they resolve first.
-        cls._resolve_fieldspecs()
-
-        # Pydantic's ``complete_model_class()`` runs after this hook and builds
-        # a model field from the injected ``id`` annotation.
-        cls._maybe_inject_auto_id()
 
     @classmethod
     def _resolve_fieldspecs(cls) -> None:
@@ -463,25 +490,14 @@ class BaseEntity(Element, BaseModel, OptionsMixin):
         """Inject an ``id`` field when the class declares no identifier field.
 
         The method runs for classes that subclass ``BaseEntity`` or
-        ``BaseAggregate`` directly. It skips the two base classes, and classes
+        ``BaseAggregate`` directly. It skips the two base classes, classes
         that ``_prepare_pydantic_namespace`` marks with
-        ``__auto_id_handled__``. Those classes inject ``id`` themselves and
-        follow the ``auto_add_id_field`` option.
+        ``__auto_id_handled__``, and classes whose own class keywords set
+        ``abstract=True`` or ``auto_add_id_field=False``.
         """
-        if _is_auto_id_exempt(cls):
+        if (cls.__module__, cls.__qualname__) in _ELEMENT_BASES:
             return
-
-        own_annots: dict[str, Any] = inspect.get_annotations(cls)
-
-        if (
-            _class_attrs_declare_identifier(cls)
-            or any(_annotation_declares_identifier(a) for a in own_annots.values())
-            or _ancestors_declare_identifier(cls)
-        ):
-            return
-
-        if "id" not in own_annots:
-            _inject_auto_id(cls, own_annots)
+        maybe_inject_auto_id(cls)
 
     @classmethod
     @override
@@ -1142,19 +1158,44 @@ class BaseEntity(Element, BaseModel, OptionsMixin):
         return f"{self.__class__.__name__} object"
 
 
+# A user class may take one of these names, so the module names them too.
+_ELEMENT_BASES = frozenset(
+    {
+        ("protean.core.entity", "BaseEntity"),
+        ("protean.core.aggregate", "BaseAggregate"),
+    }
+)
+
+
 # A user subclass cannot replace these module-level functions with a method of
 # the same name.
 
 
-def _is_auto_id_exempt(cls: type[BaseEntity]) -> bool:
-    """Return ``True`` when ``_maybe_inject_auto_id`` must leave ``cls`` alone.
+def maybe_inject_auto_id(cls: type[BaseModel]) -> None:
+    """Add an ``id`` field to *cls* when it declares no identifier field.
 
-    That is the framework base classes themselves, and classes built by
-    ``_prepare_pydantic_namespace`` (marked with ``__auto_id_handled__``).
+    A class built by ``_prepare_pydantic_namespace``, which carries
+    ``__auto_id_handled__``, is left alone. So is a class whose own class
+    keywords set ``abstract`` or turn ``auto_add_id_field`` off.
     """
-    if cls.__name__ in ("BaseEntity", "BaseAggregate"):
-        return True
-    return bool(vars(cls).get("__auto_id_handled__"))
+    if vars(cls).get("__auto_id_handled__"):
+        return
+
+    keywords = cls.__dict__.get(CLASS_KEYWORDS, {})
+    if keywords.get("abstract") or keywords.get("auto_add_id_field") is False:
+        return
+
+    own_annots: dict[str, Any] = inspect.get_annotations(cls)
+
+    if (
+        _class_attrs_declare_identifier(cls)
+        or any(_annotation_declares_identifier(a) for a in own_annots.values())
+        or _ancestors_declare_identifier(cls)
+    ):
+        return
+
+    if "id" not in own_annots:
+        _inject_auto_id(cls, own_annots)
 
 
 def _field_info_is_identifier(value: Any) -> bool:
@@ -1164,7 +1205,7 @@ def _field_info_is_identifier(value: Any) -> bool:
     return isinstance(extra, dict) and bool(extra.get("identifier"))
 
 
-def _class_attrs_declare_identifier(cls: type[BaseEntity]) -> bool:
+def _class_attrs_declare_identifier(cls: type[BaseModel]) -> bool:
     return any(_field_info_is_identifier(value) for value in vars(cls).values())
 
 
@@ -1184,7 +1225,7 @@ def _annotation_declares_identifier(annot_value: Any) -> bool:
     return False
 
 
-def _ancestors_declare_identifier(cls: type[BaseEntity]) -> bool:
+def _ancestors_declare_identifier(cls: type[BaseModel]) -> bool:
     return any(
         getattr(fobj, "identifier", False)
         for parent in cls.__mro__[1:]
@@ -1192,7 +1233,7 @@ def _ancestors_declare_identifier(cls: type[BaseEntity]) -> bool:
     )
 
 
-def _inject_auto_id(cls: type[BaseEntity], own_annots: dict[str, Any]) -> None:
+def _inject_auto_id(cls: type[BaseModel], own_annots: dict[str, Any]) -> None:
     annots = dict(own_annots)
     annots["id"] = Annotated[str | int | UUID, BeforeValidator(_coerce_uuid_to_str)]
     cls.__annotations__ = annots
@@ -1782,14 +1823,14 @@ def entity_factory(element_cls: type[_T], domain: Any, **opts: Any) -> type[_T]:
     # ``declared_fields``) visible to static checkers.
     entity_cls = cast(type[BaseEntity], element_cls)
 
-    if not entity_cls.meta_.part_of:
-        raise IncorrectUsageError(
-            f"Entity `{entity_cls.__name__}` needs to be associated with an Aggregate"
-        )
-
-    _check_part_of_kind(entity_cls)
-
+    # An abstract entity is a base for other entities, which name the aggregate.
     if not entity_cls.meta_.abstract:
+        if not entity_cls.meta_.part_of:
+            raise IncorrectUsageError(
+                f"Entity `{entity_cls.__name__}` needs to be associated with an Aggregate"
+            )
+
+        _check_part_of_kind(entity_cls)
         _ensure_part_of_reference(entity_cls)
         _bind_reference_shadows(entity_cls)
 

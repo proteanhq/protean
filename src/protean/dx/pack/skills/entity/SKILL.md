@@ -136,12 +136,12 @@ Entities automatically get a reference field to their parent aggregate. A `LineI
 
 ### Sharing fields through a base class
 
-`@domain.entity` has no `abstract` option. To share fields between entities, put them on a plain subclass of `BaseEntity` and leave it undecorated. Decorate only the concrete subclasses. Keep association fields (`HasMany`, `HasOne`) on the concrete entities, because two entities that inherit the same association fail `domain.init()`:
+To share fields between entities, declare a base class with `abstract=True` and decorate only the concrete subclasses. Keep association fields (`HasMany`, `HasOne`) on the concrete entities, because two entities that inherit the same association fail `domain.init()`:
 
 ```python
-from protean.core.entity import BaseEntity
+from protean import Entity
 
-class BaseLineItem(BaseEntity):
+class BaseLineItem(Entity, abstract=True):
     quantity: Integer(required=True)
 
 @domain.entity(part_of="Order")
@@ -150,7 +150,7 @@ class ProductLineItem(BaseLineItem):
     # Inherits quantity from BaseLineItem
 ```
 
-The base class is not registered with the domain, so it gets no table and no association. Do not decorate it: a decorated base becomes a real entity of its own.
+The abstract base is not registered with the domain, so it gets no table, no association and no `id` field. A decorated base without `abstract=True` becomes a real entity of its own.
 
 ### `auto_add_id_field`
 

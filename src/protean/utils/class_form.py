@@ -1,0 +1,374 @@
+"""Read the class keywords of an element class statement and register the class.
+
+``class Order(Aggregate, domain=shop, stream_category="orders")`` declares an
+aggregate. :class:`~protean.utils.container.OptionsMixin` calls
+:func:`prepare_element_class` when Python creates the class. The function checks
+the keywords, builds ``meta_`` and resolves the domain. The class then registers
+in that domain through the same factory as the decorator form.
+"""
+
+import difflib
+from typing import TYPE_CHECKING, Any
+
+from pydantic import ConfigDict
+from pydantic._internal._model_construction import (
+    ModelMetaclass,
+    build_lenient_weakvaluedict,
+)
+from pydantic._internal._typing_extra import parent_frame_namespace
+
+from protean.exceptions import ConfigurationError, IncorrectUsageError
+from protean.utils import _normalize_deprecated
+from protean.utils.container import Options
+
+if TYPE_CHECKING:
+    from protean.domain import Domain
+    from protean.utils.container import OptionsMixin
+
+# A class the framework builds on an element base for its own use, such as a
+# database model an adapter derives, holds this name in its own ``__dict__``. It
+# registers in no domain at class creation. A subclass does not inherit it,
+# because only the class's own ``__dict__`` is read.
+FRAMEWORK_BUILT = "__protean_framework_built__"
+
+# The class keywords of a class statement, in the names the decorator takes,
+# without ``domain``. ``domain.register(cls)`` passes them to the factory.
+CLASS_KEYWORDS = "__protean_class_keywords__"
+
+# The domain a class statement gave the class through ``domain=``, a base class
+# or its ``part_of`` class. A decorator or ``domain.register()`` never sets it.
+CLASS_DOMAIN = "__protean_class_domain__"
+
+# Set while a class waits to register at the end of its creation.
+_PENDING_REGISTRATION = "__protean_pending_registration__"
+
+# The Elasticsearch ``Document`` metaclass passes no keywords to
+# ``__init_subclass__``, so the model metaclass hands them over in the namespace.
+PASSED_KEYWORDS = "__protean_passed_keywords__"
+
+# ``domain/resolver.py`` writes ``aggregate_cluster`` at ``init()``.
+_FRAMEWORK_SET_OPTIONS = frozenset({"aggregate_cluster"})
+
+# ``is_event_sourced`` is the key ``meta_`` holds. The class keyword is
+# ``event_sourced``.
+_STORAGE_ONLY_OPTIONS = frozenset({"is_event_sourced"})
+
+_UNIVERSAL_KEYWORDS = ("abstract", "deprecated", "domain")
+
+_PYDANTIC_SETTINGS = frozenset(ConfigDict.__annotations__)
+
+
+def public_options(cls: "type[OptionsMixin]") -> list[str]:
+    """Return the class keywords that the element kind of *cls* takes."""
+    defaults = [name for name, _ in cls._default_options]
+    names = [
+        name
+        for name in defaults
+        if name not in cls._internal_options
+        and name not in _FRAMEWORK_SET_OPTIONS
+        and name not in _STORAGE_ONLY_OPTIONS
+        and name not in _derived_options(cls)
+    ]
+    if "is_event_sourced" in defaults:
+        names.append("event_sourced")
+    names.extend(name for name in _UNIVERSAL_KEYWORDS if name not in names)
+    return names
+
+
+def _check_class_keywords(cls: "type[OptionsMixin]", keywords: dict[str, Any]) -> None:
+    """Raise ``ConfigurationError`` for a renamed, framework-set or unknown keyword."""
+    renamed = sorted(set(keywords) & cls._renamed_options.keys())
+    if renamed:
+        renames = ", ".join(
+            f"`{old}` is now `{cls._renamed_options[old]}`" for old in renamed
+        )
+        raise ConfigurationError(f"Renamed option(s) on `{cls.__name__}`: {renames}")
+
+    defaults = {name for name, _ in cls._default_options}
+    framework_set = sorted(
+        set(keywords)
+        & (
+            (cls._internal_options | _FRAMEWORK_SET_OPTIONS | _derived_options(cls))
+            & defaults
+        )
+    )
+    if framework_set:
+        names = ", ".join(f"`{name}`" for name in framework_set)
+        raise ConfigurationError(
+            f"Option(s) {names} on `{cls.__name__}` are set by the framework "
+            f"and cannot be provided directly."
+        )
+
+    if "abstract" in keywords and not isinstance(keywords["abstract"], bool):
+        raise ConfigurationError(
+            f"`abstract` on `{cls.__name__}` takes `True` or `False`, "
+            f"got {keywords['abstract']!r}."
+        )
+
+    known = public_options(cls)
+    unknown = [name for name in keywords if name not in known]
+    if unknown:
+        parts = []
+        for name in unknown:
+            matches = difflib.get_close_matches(name, known)
+            hint = f" (did you mean '{matches[0]}'?)" if matches else ""
+            parts.append(f"`{name}`{hint}")
+        raise ConfigurationError(
+            f"Unknown class keyword(s) on `{cls.__name__}`: {', '.join(parts)}. "
+            f"Its class keywords are {', '.join(f'`{n}`' for n in known)}."
+        )
+
+
+def _check_domain(cls: type, domain: object) -> "Domain":
+    # ``protean.domain`` imports every element module, so this import breaks
+    # the cycle.
+    from protean.domain import Domain  # noqa: PLC0415
+
+    if not isinstance(domain, Domain):
+        raise ConfigurationError(
+            f"`domain=` on `{cls.__name__}` takes a `Domain` object, got {domain!r}."
+        )
+    return domain
+
+
+# The class keywords that name another element. A class statement gets its
+# domain from each class they name. A name given as a string names no domain.
+_LINK_KEYWORDS = ("part_of", "projector_for", "event_type")
+
+# Options a kind derives itself, keyed by element type name. A class statement
+# refuses them. The decorator still takes them and overwrites the value.
+_DERIVED_OPTIONS: dict[str, frozenset[str]] = {
+    "COMMAND_HANDLER": frozenset({"stream_category"}),
+}
+
+
+def _derived_options(cls: "type[OptionsMixin]") -> frozenset[str]:
+    element_type = getattr(cls, "element_type", None)
+    return _DERIVED_OPTIONS.get(getattr(element_type, "name", ""), frozenset())
+
+
+def _class_domain_of(cls: type, holder: type) -> "Domain | None":
+    holder_domain = getattr(holder, CLASS_DOMAIN, None)
+    if holder_domain is None:
+        return None
+
+    # ``protean.domain`` imports every element module, so this import breaks
+    # the cycle.
+    from protean.domain import Domain  # noqa: PLC0415
+
+    if isinstance(holder_domain, Domain):
+        return holder_domain
+    raise ConfigurationError(
+        f"`{cls.__name__}` reads its domain from `{holder.__name__}`, which "
+        f"holds {holder_domain!r} in place of a `Domain`."
+    )
+
+
+def _linked_classes(keywords: dict[str, Any]) -> list[tuple[str, type]]:
+    linked: list[tuple[str, type]] = []
+    for keyword in _LINK_KEYWORDS:
+        value = keywords.get(keyword)
+        values = value if isinstance(value, (list, tuple)) else [value]
+        linked.extend((keyword, item) for item in values if isinstance(item, type))
+    return linked
+
+
+def _resolve_domain(
+    cls: type, domain: "Domain | None", keywords: dict[str, Any]
+) -> "Domain | None":
+    """Return the one domain that ``domain=``, the bases and the linked classes give.
+
+    Raises:
+        IncorrectUsageError: When two of them name different domains.
+    """
+    sources: list[tuple[str, Domain]] = []
+    if domain is not None:
+        sources.append(("`domain=`", domain))
+    for base in cls.__bases__:
+        base_domain = _class_domain_of(cls, base)
+        if base_domain is not None:
+            sources.append((f"its base class `{base.__name__}`", base_domain))
+    for keyword, linked in _linked_classes(keywords):
+        linked_domain = _class_domain_of(cls, linked)
+        if linked_domain is not None:
+            sources.append(
+                (f"its `{keyword}` class `{linked.__name__}`", linked_domain)
+            )
+
+    if not sources:
+        return None
+    first_source, first = sources[0]
+    for source, other in sources[1:]:
+        if other is not first:
+            raise IncorrectUsageError(
+                f"`{cls.__name__}` gets domain `{first.name}` from {first_source} "
+                f"and domain `{other.name}` from {source}. "
+                f"An element belongs to one domain."
+            )
+    return first
+
+
+def prepare_element_class(cls: "type[OptionsMixin]", kwargs: dict[str, Any]) -> None:
+    """Check the class keywords of *cls*, build its ``meta_`` and resolve its domain.
+
+    A ``meta_`` in the class's own namespace, which the framework passes when it
+    builds a class, is kept. Any other class gets a ``meta_`` from its own class
+    keywords and the kind's defaults.
+
+    Raises:
+        ConfigurationError: For an inner ``class Meta:``, a ``domain=`` that is
+            no ``Domain``, an unknown, renamed or framework-set keyword, a
+            non-bool ``abstract``, or a namespace ``meta_`` that is no
+            ``Options`` or comes with class keywords.
+        IncorrectUsageError: When the class gets two different domains.
+    """
+    own = cls.__dict__
+    if "Meta" in own:
+        raise ConfigurationError(
+            f"`{cls.__name__}` declares an inner `class Meta:`. Protean takes "
+            f"options as class keywords on the class statement, or as decorator "
+            f"arguments."
+        )
+
+    keywords = {**own.get(PASSED_KEYWORDS, {}), **kwargs}
+    domain = keywords.pop("domain", None)
+    if domain is not None:
+        domain = _check_domain(cls, domain)
+    if keywords:
+        _check_class_keywords(cls, keywords)
+
+    if "meta_" in own:
+        if keywords or domain is not None or not isinstance(own["meta_"], Options):
+            raise ConfigurationError(
+                f"`{cls.__name__}` sets `meta_` in its class body. The framework "
+                f"sets `meta_`. Pass options as class keywords."
+            )
+        # The framework built this class and set its options.
+        setattr(cls, CLASS_KEYWORDS, {})
+        setattr(cls, CLASS_DOMAIN, None)
+        return
+
+    resolved = _resolve_domain(cls, domain, keywords)
+
+    options = dict(keywords)
+    deprecated = options.pop("deprecated", None)
+    if "event_sourced" in options:
+        options["is_event_sourced"] = bool(options.pop("event_sourced"))
+
+    cls.meta_ = Options(options)
+    if deprecated is not None:
+        cls.meta_.deprecated = _normalize_deprecated(deprecated)
+
+    setattr(cls, CLASS_KEYWORDS, keywords)
+    setattr(cls, CLASS_DOMAIN, resolved)
+    if (
+        resolved is not None
+        and not keywords.get("abstract")
+        and not own.get(FRAMEWORK_BUILT)
+    ):
+        if not keywords:
+            _refuse_unstated_links(cls)
+        setattr(cls, _PENDING_REGISTRATION, True)
+
+
+def _refuse_unstated_links(cls: type) -> None:
+    """Raise when a base's class statement names a linked class that *cls* does not.
+
+    A subclass takes no class keywords from its bases, so a subclass of an
+    event declared with ``part_of=Order`` has no ``part_of``.
+    """
+    for base in cls.__bases__:
+        base_keywords = base.__dict__.get(CLASS_KEYWORDS, {})
+        for keyword in _LINK_KEYWORDS:
+            if keyword in base_keywords:
+                raise IncorrectUsageError(
+                    f"`{cls.__name__}` takes no class keywords from its base "
+                    f"class `{base.__name__}`. Restate `{keyword}` on its class "
+                    f"statement."
+                )
+
+
+def register_class_statement(cls: type) -> None:
+    """Register *cls* in the domain its class statement gave, if one is pending."""
+    if not cls.__dict__.get(_PENDING_REGISTRATION):
+        return
+    setattr(cls, _PENDING_REGISTRATION, False)
+    domain = cls.__dict__[CLASS_DOMAIN]
+    domain._register_element(cls.element_type, cls, **cls.__dict__[CLASS_KEYWORDS])  # type: ignore[attr-defined]
+
+
+def registers_after_creation(cls: type) -> bool:
+    """Return whether the metaclass of *cls* registers it once the class is built."""
+    return bool(getattr(type(cls), "_registers_after_creation", False))
+
+
+def _refuse_pydantic_settings(cls_name: str, kwargs: dict[str, Any]) -> None:
+    settings = sorted(set(kwargs) & _PYDANTIC_SETTINGS)
+    if not settings:
+        return
+    name = settings[0]
+    message = (
+        f"`{name}` on `{cls_name}` is a Pydantic setting. "
+        f"Protean elements take no Pydantic settings."
+    )
+    if name == "frozen":
+        message += " Declare a ValueObject for an immutable element."
+    raise ConfigurationError(message)
+
+
+class _ElementModelMetaclass(ModelMetaclass):
+    """The metaclass of the Pydantic element kinds.
+
+    It refuses a Pydantic setting given as a class keyword before Pydantic reads
+    it, and registers a class statement once Pydantic has built its fields. A
+    class that Pydantic builds for a parametrized generic, such as
+    ``Query[OrderSummary]``, registers in no domain.
+    """
+
+    _registers_after_creation = True
+
+    def __new__(
+        mcs,
+        cls_name: str,
+        bases: tuple[type[Any], ...],
+        namespace: dict[str, Any],
+        __pydantic_generic_metadata__: Any = None,
+        __pydantic_reset_parent_namespace__: bool = True,
+        _create_model_module: str | None = None,
+        **kwargs: Any,
+    ) -> type:
+        if __pydantic_generic_metadata__ is not None:
+            namespace[FRAMEWORK_BUILT] = True
+        else:
+            _refuse_pydantic_settings(cls_name, kwargs)
+
+        if __pydantic_reset_parent_namespace__:
+            # Pydantic reads the namespace of the frame two levels up, which is
+            # this method once a metaclass sits between. The frame that
+            # declares the class is read here instead, so a forward reference
+            # to a class local to a function resolves.
+            namespace["__pydantic_parent_namespace__"] = build_lenient_weakvaluedict(
+                parent_frame_namespace()
+            )
+
+        cls = super().__new__(
+            mcs,
+            cls_name,
+            bases,
+            namespace,
+            __pydantic_generic_metadata__,
+            False,
+            _create_model_module,
+            **kwargs,
+        )
+        register_class_statement(cls)
+        return cls
+
+
+# A type checker sees Pydantic's own metaclass. pyright reads a subclass of it
+# named in ``metaclass=`` as a different transform, and then reports every
+# unannotated field of a decorated element as an error.
+if TYPE_CHECKING:
+    ElementModelMetaclass = ModelMetaclass
+else:
+    ElementModelMetaclass = _ElementModelMetaclass

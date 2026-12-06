@@ -1,58 +1,57 @@
-"""Entities take no ``abstract`` option; shared fields go on a ``BaseEntity`` base.
+"""Entities take the ``abstract`` option, as aggregates do.
 
-``abstract=True`` is an aggregate option. On an entity it raises
-``ConfigurationError``. The entity skill teaches inheritance through an
-undecorated ``BaseEntity`` subclass that holds the shared fields, with only the
-concrete subclasses registered.
+An abstract entity is a base that holds shared fields. It names no aggregate,
+gets no ``id`` from a class statement, and its concrete subclasses register.
 """
 
 import pytest
 
+from protean import Entity
 from protean.core.entity import BaseEntity
-from protean.exceptions import ConfigurationError
+from protean.exceptions import IncorrectUsageError, NotSupportedError
 from protean.fields import HasMany, String
 from protean.utils.reflection import declared_fields
 
 
-def test_registering_an_entity_with_abstract_raises(test_domain):
-    @test_domain.aggregate
-    class Post:
-        title = String()
-
+def test_registering_an_entity_with_abstract_marks_it_abstract(test_domain):
     class Comment(BaseEntity):
         body = String()
 
-    with pytest.raises(ConfigurationError) as exc:
-        test_domain.register(Comment, part_of=Post, abstract=True)
+    test_domain.register(Comment, abstract=True)
 
-    assert "Unknown option" in str(exc.value)
-    assert "abstract" in str(exc.value)
+    assert Comment.meta_.abstract is True
+    with pytest.raises(NotSupportedError, match="marked abstract"):
+        Comment(body="Hi")
 
 
-def test_decorating_an_entity_with_abstract_raises(test_domain):
-    @test_domain.aggregate
-    class Post:
-        title = String()
+def test_decorating_an_entity_with_abstract_marks_it_abstract(test_domain):
+    @test_domain.entity(abstract=True)
+    class Comment:
+        body = String()
 
-    with pytest.raises(ConfigurationError) as exc:
+    assert Comment.meta_.abstract is True
+    test_domain.init(traverse=False)
 
-        @test_domain.entity(part_of=Post, abstract=True)
+
+def test_an_entity_without_abstract_still_needs_an_aggregate(test_domain):
+    with pytest.raises(IncorrectUsageError, match="needs to be associated"):
+
+        @test_domain.entity
         class Comment:
             body = String()
 
-    assert "Unknown option" in str(exc.value)
-    assert "abstract" in str(exc.value)
 
-
-def test_concrete_entities_inherit_fields_from_an_undecorated_base(test_domain):
+def test_concrete_entities_inherit_fields_from_an_abstract_base(test_domain):
     @test_domain.aggregate
     class Post:
         title = String()
         comments = HasMany("Comment")
         reactions = HasMany("Reaction")
 
-    class Authored(BaseEntity):
+    class Authored(Entity, abstract=True):
         author = String(max_length=50, required=True)
+
+    assert "id" not in declared_fields(Authored)
 
     @test_domain.entity(part_of=Post)
     class Comment(Authored):

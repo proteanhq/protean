@@ -48,9 +48,10 @@ relationships, as described in the [Associations](#associations) section below.
 
 ## Configuration
 
-The [`BaseEntity`][protean.core.entity.BaseEntity] reference lists each option
-the decorator accepts. Protean does not read an inner `class Meta:` on an
-entity, so options placed there are ignored.
+The [`BaseEntity`][protean.core.entity.BaseEntity] reference lists each option.
+The decorator takes an option as a keyword argument. A class statement such as
+`class LineItem(Entity, part_of=Order):` takes it as a class keyword. An inner
+`class Meta:` raises `ConfigurationError`.
 
 ### `indexes`
 
@@ -73,17 +74,17 @@ mapping yourself, register your own model with
 
 ## Sharing Fields Through a Base Class
 
-`@domain.entity` has no `abstract` option. Passing it raises
-`ConfigurationError`. To share fields and behavior between entities, put them
-on a subclass of `BaseEntity` and leave that class undecorated. Decorate only
-the concrete subclasses:
+To share fields and behavior between entities, declare a base class with
+`abstract=True` and decorate only the concrete subclasses:
 
 ```python
 --8<-- "guides/domain-definition/entities/002.py:base_class"
 ```
 
-The base class is not registered with the domain and gets no table of its own.
-It must subclass `BaseEntity`: a plain mixin class contributes no fields.
+An abstract entity needs no `part_of` and gets no table of its own. Creating an
+instance of it raises `NotSupportedError`. The class statement adds no `id`
+field to the base, so each concrete subclass gets its own `id` after its own
+fields.
 
 ## Entity Lifecycle
 
@@ -222,7 +223,7 @@ For comprehensive relationship documentation, see [Expressing Relationships](./r
 | `IncorrectUsageError` | Entity's `part_of` names a class that is neither an aggregate nor an entity. |
 | `ValidationError` | Field validation fails during construction (e.g. missing `required` field). Contains a `messages` dict. |
 | `ValidationError` | An `@invariant.post` check on the entity raises a validation error. |
-| `ConfigurationError` | An unknown option is passed to `@domain.entity`, such as `abstract`. |
+| `ConfigurationError` | An unknown option is passed to `@domain.entity`, or the entity declares an inner `class Meta:`. |
 | `ConfigurationError` | Entity raises an event not associated with its aggregate root (`part_of` mismatch). |
 
 ---

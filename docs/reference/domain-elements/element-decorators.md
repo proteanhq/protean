@@ -2,9 +2,11 @@
 
 !!! abstract "Applies to: DDD · CQRS · Event Sourcing"
 
-Every domain element in Protean is registered with a decorator on the
-`Domain` instance. The decorator configures the element, wires it into the
-domain registry, and accepts **options** that control its runtime behavior.
+A decorator on the `Domain` instance registers a domain element. The
+decorator configures the element, wires it into the domain registry, and
+accepts **options** that control its runtime behavior. A class statement on
+the element's base class does the same, as
+[Class statements](#class-statements) shows.
 
 Options are passed as keyword arguments:
 
@@ -15,6 +17,95 @@ Options are passed as keyword arguments:
 All options are accessible at runtime via `element.meta_`. Each section below
 links to the Meta Options table of the element's base class in the API
 reference, which lists the options the decorator accepts.
+
+---
+
+## Class statements
+
+Each element kind also has a base class in the `protean` module. A class
+statement on that base declares the same element as the decorator. The
+decorator's options become class keywords, and `domain=` names the domain:
+
+```python
+--8<-- "reference/domain-elements/element-decorators/004.py:class_statement"
+```
+
+| Base class | Decorator |
+|------------|-----------|
+| `Aggregate` | `Domain.aggregate` |
+| `Entity` | `Domain.entity` |
+| `ValueObject` | `Domain.value_object` |
+| `DomainService` | `Domain.domain_service` |
+| `Command` | `Domain.command` |
+| `Event` | `Domain.event` |
+| `Query` | `Domain.query` |
+| `CommandHandler` | `Domain.command_handler` |
+| `EventHandler` | `Domain.event_handler` |
+| `QueryHandler` | `Domain.query_handler` |
+| `ApplicationService` | `Domain.application_service` |
+| `Projection` | `Domain.projection` |
+| `Projector` | `Domain.projector` |
+| `ProcessManager` | `Domain.process_manager` |
+| `Subscriber` | `Domain.subscriber` |
+| `Repository` | `Domain.repository` |
+| `DatabaseModel` | `Domain.database_model` |
+| `Upcaster` | `Domain.upcaster` |
+| `EventSourcedRepository` | none, use `Domain.register` |
+
+Every kind takes `domain`, `abstract` and `deprecated` as class keywords. Each
+kind also takes the options in the Meta Options table that its section below
+links to, with three exceptions:
+
+- An aggregate takes `event_sourced` in place of the deprecated
+  `is_event_sourced`.
+- A command handler refuses `stream_category`. Protean derives it from the
+  aggregate.
+- `EventSourcedRepository` has no section. It takes `part_of` and
+  `suppress_checks`.
+
+A class statement registers the class when Python runs it. The domain comes
+from `domain=`, from a base class, or from each class that `part_of`,
+`projector_for` or `event_type` names. A class named as a string passes no
+domain. A base class or a named class passes its domain on only when its own
+class statement got one. When two of these name different domains, the class
+statement raises `IncorrectUsageError`. A class with no domain registers when
+you call `domain.register(cls)`, with the class keywords it was declared with.
+
+A subclass takes no class keywords from its base classes. A subclass of an
+event declared with `part_of=Order` restates `part_of`. A subclass with no class
+keywords raises `IncorrectUsageError` when its base class names `part_of`,
+`projector_for` or `event_type` and the subclass gets a domain.
+
+A decorator, or `domain.register(cls)` with options, keeps the class keywords
+of a class statement and adds its own options. An option that gives a class
+keyword another value raises `ConfigurationError`. A domain other than the one
+the class statement gave raises `IncorrectUsageError`.
+
+`abstract=True` marks a base for other classes. `abstract` takes `True` or
+`False`. A class statement with `abstract=True` registers nothing and adds no
+`id` field. `domain.register(cls)` with no options raises `IncorrectUsageError`
+for an abstract class.
+
+A class statement raises `ConfigurationError` for these keywords and attributes:
+
+- a keyword its kind does not take. The message names the closest keyword when
+  one is close.
+- an option the framework sets, such as `aggregate_cluster`.
+- a Pydantic setting, such as `frozen` or `extra`. For an immutable element,
+  declare a `ValueObject`.
+- a `meta_` attribute in the class body that holds no `Options` object, or
+  that comes with class keywords. Protean sets `meta_`.
+
+An inner `class Meta:` raises `ConfigurationError`, on a class statement and on
+a decorated class.
+
+mypy and pyright report an unknown class keyword, and a keyword value of the
+wrong type, on handlers, services, repositories, database models, subscribers
+and upcasters. They report neither on aggregates, entities, value objects,
+commands, events, queries, projections and process managers. These bases
+declare a typed `__init_subclass__` for type checkers. Pydantic's metaclass on
+these bases takes any keyword in its `__new__`, and the checkers read that
+signature first. Protean checks every keyword when the class statement runs.
 
 ---
 

@@ -13,8 +13,7 @@ Associates the entity with an aggregate. This is the only required configuration
 ```python
 from decimal import Decimal as D  # stdlib Decimal, aliased so it does not clash with the field
 
-from protean import Domain
-from protean.core.entity import BaseEntity
+from protean import Domain, Entity
 from protean.fields import Decimal, HasMany, Identifier, Integer, String, Text
 
 domain = Domain()
@@ -31,10 +30,10 @@ class LineItem:
 
 ### Sharing fields through a base class
 
-`@domain.entity` has no `abstract` option: passing it raises `ConfigurationError`. To share fields and behavior, put them on a plain subclass of `BaseEntity` and leave it undecorated. Decorate only the concrete subclasses. Keep association fields (`HasMany`, `HasOne`) on the concrete entities: the same association inherited by two entities fails `domain.init()` with `ConfigurationError`.
+To share fields and behavior, declare a base class with `abstract=True` and decorate only the concrete subclasses. An abstract entity needs no `part_of`, gets no table and adds no `id` field. Keep association fields (`HasMany`, `HasOne`) on the concrete entities: the same association inherited by two entities fails `domain.init()` with `ConfigurationError`.
 
 ```python
-class BaseLineItem(BaseEntity):
+class BaseLineItem(Entity, abstract=True):
     """Shared fields and behavior for line items. Not registered."""
     quantity: Integer(required=True, min_value=1)
     unit_price: Decimal(precision=19, scale=4, required=True, min_value=0)
@@ -61,8 +60,8 @@ class ServiceLineItem(BaseLineItem):
 `ProductLineItem` and `ServiceLineItem` each get `quantity`, `unit_price`, and `subtotal` from the base class, plus their own `id` field.
 
 **Important notes:**
-- Do not decorate the base class. A decorated base becomes a real entity with its own table.
-- The base class must subclass `BaseEntity`. A plain mixin class does not contribute fields.
+- Declare the base with a class statement and `abstract=True`. A decorated base without `abstract=True` becomes a real entity with its own table.
+- The base class must subclass `Entity`. A plain mixin class does not contribute fields.
 
 ### `auto_add_id_field`
 
@@ -140,7 +139,7 @@ class LineItemModel(BaseDatabaseModel):
 
 ## Configure through the decorator
 
-Pass every option to `@domain.entity`. Protean does not read an inner `class Meta:`, so options placed there are silently ignored:
+Pass every option to `@domain.entity`. An inner `class Meta:` on an entity raises `ConfigurationError`:
 
 ```python
 # fragment
@@ -148,7 +147,7 @@ Pass every option to `@domain.entity`. Protean does not read an inner `class Met
 class LineItem:
     product_id: Identifier(required=True)
 
-    class Meta:  # Ignored: schema_name stays "line_item"
+    class Meta:  # Raises ConfigurationError
         schema_name = "order_items"
 ```
 

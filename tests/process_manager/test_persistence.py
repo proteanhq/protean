@@ -153,3 +153,24 @@ class TestReconstitution:
         assert pm._correlation_value == "new-id"
         assert pm._version == -1
         assert pm._is_complete is False
+
+    def test_transitions_stored_without_an_id_take_the_correlation_value(
+        self, test_domain
+    ):
+        order_ids = [str(uuid4()), str(uuid4())]
+        instances = []
+        for order_id in order_ids:
+            OrderFulfillmentPM._handle(
+                OrderPlaced(order_id=order_id, customer_id="CUST-1", total=100.0)
+            )
+            stream_name = f"{OrderFulfillmentPM.meta_.stream_category}-{order_id}"
+            message = test_domain.event_store.read(stream_name)[0]
+            # A transition written before the process manager had an ``id``.
+            transition = message.to_domain_object()
+            del transition.state["id"]
+            legacy = type(message).from_domain_object(transition)
+            instances.append(OrderFulfillmentPM._from_transitions([legacy], order_id))
+
+        assert [pm.id for pm in instances] == order_ids
+        assert instances[0] != instances[1]
+        assert len(set(instances)) == 2

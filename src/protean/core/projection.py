@@ -4,7 +4,7 @@ import inspect
 import logging
 import threading
 from collections.abc import Mapping
-from typing import Any, ClassVar, Self, TypeVar, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Self, TypeVar, cast
 
 from pydantic import BaseModel, ConfigDict, PrivateAttr
 from pydantic import ValidationError as PydanticValidationError
@@ -42,8 +42,13 @@ from protean.utils import (
     _reject_invariants,
     inflection,
 )
+from protean.utils.class_form import ElementModelMetaclass
 from protean.utils.container import DerivedDefault, Element, OptionsMixin
 from protean.utils.reflection import _FIELDS, _ID_FIELD_NAME, id_field
+
+if TYPE_CHECKING:
+    from protean.core.index import Index
+    from protean.domain import Domain
 
 logger = logging.getLogger(__name__)
 
@@ -67,7 +72,7 @@ def _vo_shadow_field_names(projection_cls: type[Any]) -> set[str]:
     return names
 
 
-class BaseProjection(Element, BaseModel, OptionsMixin):
+class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetaclass):
     """Base class for projections, read-optimized views that projectors update from events.
 
     Projections are mutable. Two projections are equal when their
@@ -112,6 +117,40 @@ class BaseProjection(Element, BaseModel, OptionsMixin):
     """
 
     element_type: ClassVar[str] = DomainObjects.PROJECTION
+
+    if TYPE_CHECKING:
+
+        @override
+        def __init_subclass__(
+            cls,
+            *,
+            domain: "Domain | None" = None,
+            abstract: bool = False,
+            cache: str | None = None,
+            externally_populated: bool = False,
+            indexes: "tuple[Index, ...]" = (),
+            order_by: tuple[str, ...] = (),
+            database: str = "default",
+            schema_name: str | None = None,
+            limit: int | None = 100,
+            suppress_checks: tuple[str, ...] = (),
+            deprecated: "str | dict[str, str] | None" = None,
+        ) -> None: ...
+    else:
+
+        @override
+        def __init_subclass__(cls, **kwargs: Any) -> None:
+            super().__init_subclass__(**kwargs)
+            cls._init_projection_subclass()
+
+    @classmethod
+    def _init_projection_subclass(cls) -> None:
+        _reject_invariants(cls, cls.element_type)
+        setattr(cls, _FIELDS, {})
+
+        # Resolve FieldSpec declarations before Pydantic processes annotations
+        cls._resolve_fieldspecs()
+        cls.__validate_for_basic_field_types()
 
     model_config = ConfigDict(
         validate_assignment=True,
@@ -160,16 +199,6 @@ class BaseProjection(Element, BaseModel, OptionsMixin):
     ]
 
     _renamed_options: ClassVar[Mapping[str, str]] = {"provider": "database"}
-
-    @override
-    def __init_subclass__(cls, **kwargs: Any) -> None:
-        super().__init_subclass__(**kwargs)
-        _reject_invariants(cls, cls.element_type)
-        setattr(cls, _FIELDS, {})
-
-        # Resolve FieldSpec declarations before Pydantic processes annotations
-        cls._resolve_fieldspecs()
-        cls.__validate_for_basic_field_types()
 
     @classmethod
     def _resolve_fieldspecs(cls) -> None:

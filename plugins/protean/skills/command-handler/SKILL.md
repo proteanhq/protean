@@ -63,7 +63,7 @@ class OrderCommandHandler:
 | Option | Default | Description |
 |--------|---------|-------------|
 | `part_of` | `None` | The aggregate this handler belongs to, as a class or a string name. Required: registration fails without it |
-| `stream_category` | derived from part_of | The command stream the handler reads, `<aggregate stream category>:command`. Always derived from the aggregate; a value you pass is replaced |
+| `stream_category` | derived from part_of | The command stream the handler reads, `<aggregate stream category>:command`. Always derived from the aggregate. A decorator replaces a value you pass, and a class statement raises `ConfigurationError` for it |
 | `timeout` | `None` | Default validity window, in seconds or a `timedelta`, for commands this handler processes. Overrides the domain's `command_default_timeout`; a deadline or timeout passed to `domain.process()` overrides both |
 | `retries` | `None` | Maximum retries when the handler fails with a transient exception. Overrides the domain's `server.transient_retry` setting; `None` uses that setting |
 | `backoff` | `None` | Delay strategy between transient retries: `"exponential"`, `"linear"` or `"fixed"`. `None` uses the domain setting |
@@ -72,6 +72,7 @@ class OrderCommandHandler:
 | `subscription_type` | `None` | `SubscriptionType` for the server's subscription. `None` uses the default |
 | `subscription_profile` | `None` | `SubscriptionProfile` preset for the subscription. `None` uses the default |
 | `subscription_config` | `{}` | Custom subscription settings that override the type and profile defaults |
+| `abstract` | `False` | Marks a base class that other handlers subclass. A class statement with `abstract=True` registers nothing |
 | `suppress_checks` | `()` | Diagnostic codes `protean check` should not report for this handler |
 
 ## Quick example: Multiple commands

@@ -1,27 +1,25 @@
-"""An inner ``class Meta`` on an aggregate or entity configures nothing.
+"""An inner ``class Meta`` on an aggregate or entity raises ``ConfigurationError``.
 
-Configuration goes through decorator (or ``register``) options. The skills and
-the entities guide teach only that form, so these tests pin the behavior they
-describe: the option changes ``meta_``, and an inner ``Meta`` with the same
-setting leaves the default in place.
+Configuration goes through class keywords or decorator (or ``register``)
+options. A decorated class with an inner ``Meta`` raises, so a setting in it
+never goes unread.
 """
 
+import pytest
+
+from protean.exceptions import ConfigurationError
 from protean.fields import HasMany, String
 
 
-def test_inner_meta_on_an_aggregate_is_ignored(test_domain):
-    @test_domain.aggregate
-    class Ledger:
-        name = String()
+def test_inner_meta_on_a_decorated_aggregate_raises(test_domain):
+    with pytest.raises(ConfigurationError, match="class keywords"):
 
-        class Meta:
-            schema_name = "custom_ledgers"
-            provider = "secondary"
+        @test_domain.aggregate
+        class Ledger:
+            name = String()
 
-    test_domain.init(traverse=False)
-
-    assert Ledger.meta_.schema_name == "ledger"
-    assert Ledger.meta_.database == "default"
+            class Meta:
+                schema_name = "custom_ledgers"
 
 
 def test_decorator_options_configure_an_aggregate(test_domain):
@@ -33,21 +31,19 @@ def test_decorator_options_configure_an_aggregate(test_domain):
     assert Ledger.meta_.database == "secondary"
 
 
-def test_inner_meta_on_an_entity_is_ignored(test_domain):
+def test_inner_meta_on_a_decorated_entity_raises(test_domain):
     @test_domain.aggregate
     class Ledger:
         entries = HasMany("Entry")
 
-    @test_domain.entity(part_of=Ledger)
-    class Entry:
-        memo = String()
+    with pytest.raises(ConfigurationError, match="class keywords"):
 
-        class Meta:
-            schema_name = "custom_entries"
+        @test_domain.entity(part_of=Ledger)
+        class Entry:
+            memo = String()
 
-    test_domain.init(traverse=False)
-
-    assert Entry.meta_.schema_name == "entry"
+            class Meta:
+                schema_name = "custom_entries"
 
 
 def test_decorator_options_configure_an_entity(test_domain):

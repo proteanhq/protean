@@ -454,6 +454,8 @@ class ElementResolver:
         """Give each entity its cluster's ``database`` when it sets none of its own."""
         registry = self._domain._domain_registry
         for element in registry._elements[DomainObjects.ENTITY.value].values():
+            if element.cls.meta_.abstract:
+                continue
             if not hasattr(element.cls.meta_, "database"):
                 element.cls.meta_.database = (
                     element.cls.meta_.aggregate_cluster.meta_.database

@@ -65,6 +65,10 @@ from protean.utils.reflection import (
 )
 from protean.utils.telemetry import inject_traceparent_from_context
 
+if TYPE_CHECKING:
+    from protean.core.index import Index
+    from protean.domain import Domain
+
 logger = logging.getLogger(__name__)
 
 
@@ -185,6 +189,40 @@ class BaseAggregate(BaseEntity):
 
     element_type: ClassVar[str] = DomainObjects.AGGREGATE
 
+    if TYPE_CHECKING:
+
+        @override
+        def __init_subclass__(
+            cls,
+            *,
+            domain: "Domain | None" = None,
+            abstract: bool = False,
+            auto_add_id_field: bool = True,
+            fact_events: bool = False,
+            indexes: "tuple[Index, ...]" = (),
+            database: str = "default",
+            schema_name: str | None = None,
+            stream_category: str | None = None,
+            limit: int | None = 100,
+            suppress_checks: tuple[str, ...] = (),
+            reserved: tuple[str, ...] = (),
+            event_sourced: bool = False,
+            deprecated: "str | dict[str, str] | None" = None,
+        ) -> None: ...
+    else:
+
+        @override
+        def __init_subclass__(cls, **kwargs: Any) -> None:
+            super().__init_subclass__(**kwargs)
+            cls._init_aggregate_subclass()
+
+    @classmethod
+    def _init_aggregate_subclass(cls) -> None:
+        # Each subclass gets its own event-sourcing maps. It would otherwise
+        # share the base class's dicts.
+        cls._projections = defaultdict(set)
+        cls._events_cls_map = {}
+
     _version: int = PrivateAttr(default=-1)
     _next_version: int = PrivateAttr(default=0)
     _event_position: int = PrivateAttr(default=-1)
@@ -236,15 +274,6 @@ class BaseAggregate(BaseEntity):
     ]
 
     _renamed_options: ClassVar[Mapping[str, str]] = {"provider": "database"}
-
-    @override
-    def __init_subclass__(cls, **kwargs: Any) -> None:
-        super().__init_subclass__(**kwargs)
-
-        # Each subclass gets its own event-sourcing maps. It would otherwise
-        # share the base class's dicts.
-        cls._projections = defaultdict(set)
-        cls._events_cls_map = {}
 
     @classmethod
     @override

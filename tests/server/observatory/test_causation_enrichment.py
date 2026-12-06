@@ -57,9 +57,6 @@ class User(BaseAggregate):
     user_id = Identifier(identifier=True)
     name = String(required=True)
 
-    class Meta:
-        event_sourced = True
-
 
 # ---------------------------------------------------------------------------
 # Fixtures

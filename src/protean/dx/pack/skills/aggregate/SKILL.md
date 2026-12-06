@@ -331,7 +331,7 @@ class ArchivedOrder:
     order_number: String(identifier=True, max_length=20)
 ```
 
-`abstract=True` marks a base aggregate that cannot be instantiated (see [Inheritance](#inheritance)). An inner `class Meta:` on the aggregate is ignored; pass every option to the decorator.
+`abstract=True` marks a base aggregate that cannot be instantiated (see [Inheritance](#inheritance)). An inner `class Meta:` on the aggregate raises `ConfigurationError`. Pass every option to the decorator.
 
 See [Configuration Reference](references/configuration.md) for detailed documentation.
 

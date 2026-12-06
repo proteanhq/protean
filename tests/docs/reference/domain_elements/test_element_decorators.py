@@ -74,3 +74,20 @@ def test_declaring_the_version_both_ways_is_rejected():
             order_id = String()
 
     assert "declares its version twice" in str(exc.value)
+
+
+def test_class_keywords_show_up_in_meta():
+    example = load_example("reference/domain-elements/element-decorators/004.py")
+    example.domain.init(traverse=False)
+
+    assert example.User.meta_.schema_name == "users"
+    assert example.User.meta_.fact_events is True
+
+
+def test_an_entity_takes_its_domain_from_its_part_of_class():
+    example = load_example("reference/domain-elements/element-decorators/004.py")
+    example.domain.init(traverse=False)
+
+    entities = [record.cls for record in example.domain.registry.entities.values()]
+    assert entities == [example.Address]
+    assert example.Address.meta_.part_of is example.User

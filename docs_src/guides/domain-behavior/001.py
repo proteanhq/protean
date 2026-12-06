@@ -61,9 +61,6 @@ class OrderItem:
     price: Float()
     subtotal: Float()
 
-    class Meta:
-        part_of = Order
-
     @invariant.post
     def the_quantity_must_be_a_positive_integer_and_the_subtotal_must_be_correctly_calculated(
         self,

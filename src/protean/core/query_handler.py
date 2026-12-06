@@ -1,6 +1,6 @@
 """The query handler base class and the factory that registers a query handler."""
 
-from typing import Any, ClassVar, Self, TypeVar
+from typing import TYPE_CHECKING, Any, ClassVar, Self, TypeVar
 
 from typing_extensions import override
 
@@ -8,6 +8,9 @@ from protean.exceptions import IncorrectUsageError, NotSupportedError
 from protean.utils import DomainObjects, _check_part_of_kind, _derive_element_class
 from protean.utils.container import Element, OptionsMixin
 from protean.utils.mixins import HandlerMixin
+
+if TYPE_CHECKING:
+    from protean.domain import Domain
 
 
 class BaseQueryHandler(Element, HandlerMixin, OptionsMixin):
@@ -21,6 +24,7 @@ class BaseQueryHandler(Element, HandlerMixin, OptionsMixin):
 
     | Option | Type | Default | Description |
     |--------|------|---------|-------------|
+    | ``abstract`` | ``bool`` | ``False`` | When ``True``, the class is a base for other query handlers. A class statement does not register it in a domain. |
     | ``part_of`` | ``type`` or ``str`` | Required | The projection whose queries this handler answers, as the class or its name. |
     | ``suppress_checks`` | ``tuple`` of ``str`` | ``()`` | Diagnostic codes that ``protean check`` does not report for this handler. |
 
@@ -40,7 +44,21 @@ class BaseQueryHandler(Element, HandlerMixin, OptionsMixin):
 
     element_type = DomainObjects.QUERY_HANDLER
 
+    if TYPE_CHECKING:
+
+        @override
+        def __init_subclass__(
+            cls,
+            *,
+            domain: "Domain | None" = None,
+            abstract: bool = False,
+            part_of: type | str | None = None,
+            suppress_checks: tuple[str, ...] = (),
+            deprecated: "str | dict[str, str] | None" = None,
+        ) -> None: ...
+
     _default_options: ClassVar[list[tuple[str, Any]]] = [
+        ("abstract", False),
         ("part_of", None),
         ("suppress_checks", ()),
     ]
