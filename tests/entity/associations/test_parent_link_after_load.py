@@ -48,6 +48,22 @@ class Pin(BaseEntity):
     parent = Reference("Board")
 
 
+class Product(BaseAggregate):
+    sku = String(identifier=True, max_length=20)
+    reviews = HasMany("Review", via="reviewed_sku")
+    manual = HasOne("Manual", via="manual_sku")
+
+
+class Review(BaseEntity):
+    content = String(required=True)
+    reviewed_sku = String()
+
+
+class Manual(BaseEntity):
+    content = String(required=True)
+    manual_sku = String()
+
+
 class Order(BaseAggregate):
     number = String(required=True)
     lines = HasMany("Line")
@@ -76,6 +92,9 @@ def register_elements(test_domain):
     test_domain.register(Part, part_of=Line)
     test_domain.register(Board)
     test_domain.register(Pin, part_of=Board)
+    test_domain.register(Product)
+    test_domain.register(Review, part_of=Product)
+    test_domain.register(Manual, part_of=Product)
     test_domain.init(traverse=False)
 
 
@@ -208,6 +227,31 @@ def test_a_loaded_child_links_through_a_reference_named_apart_from_the_parent(
 
     assert [pin.label for pin in loaded.pins] == ["p"]
     assert loaded.pins[0].parent is loaded
+
+
+def test_a_loaded_child_with_a_via_attribute_links_to_the_loaded_parent(
+    test_domain,
+):
+    product = Product(
+        sku="sku-1", reviews=[Review(content="r")], manual=Manual(content="m")
+    )
+    test_domain.repository_for(Product).add(product)
+
+    loaded = test_domain.repository_for(Product).get("sku-1")
+
+    assert loaded.reviews[0].product is loaded
+    assert loaded.manual.product is loaded
+
+
+def test_a_new_identifier_on_a_loaded_child_drops_the_link(test_domain, loaded):
+    other = Post(title="other")
+    test_domain.repository_for(Post).add(other)
+    comment = loaded.comments[0]
+
+    comment.post_id = other.id
+
+    assert comment.post is not loaded
+    assert comment.post.id == other.id
 
 
 class TestLoadingOwnerMatch:

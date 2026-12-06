@@ -54,6 +54,7 @@ class _ReferenceField(Field):
         value = self._load(value)
 
         if value:
+            self.reference.drop_stale_link(instance, value)
             instance.__dict__[self.field_name] = value
         else:
             self._reset_values(instance)
@@ -227,6 +228,17 @@ class Reference(FieldCacheMixin, Field):
                 )
         else:
             self._reset_values(instance)
+
+    def drop_stale_link(self, instance: Any, id_value: Any) -> None:
+        """Drop the linked object of ``instance`` when ``id_value`` names another one.
+
+        The next read resolves the link from ``id_value``.
+        """
+        current = instance.__dict__.get(self.get_attribute_name())
+        # A SQL adapter can hold a ``UUID`` where the caller passes a ``str``.
+        if current is not None and str(current) != str(id_value):
+            instance.__dict__.pop(self.field_name, None)
+            self.delete_cached_value(instance)
 
     def _set_own_value(self, instance: Any, value: Any) -> None:
         if value is None:
@@ -475,7 +487,7 @@ class HasOne(Association):
                 obj = repo._dao.find_by(**{key: value})
 
             setattr(obj, key, value)  # Replaces any existing link on purpose.
-            _link_loaded_child(instance, obj, key)
+            _link_loaded_child(self, instance, obj, key)
 
             return obj
         except exceptions.ObjectNotFoundError:
@@ -667,7 +679,7 @@ class HasMany(Association):
         # ``mark_changed()`` and make a child just loaded with this value look changed.
         for item in data:
             item.__dict__[key] = value
-            _link_loaded_child(instance, item, key)
+            _link_loaded_child(self, instance, item, key)
 
         cache = instance._temp_cache.get(self.field_name)
         if cache is None:
@@ -852,19 +864,25 @@ def _link_has_many_child(
     setattr(item, field._linked_reference(type(instance)), instance)
 
 
-def _link_loaded_child(instance: Any, child: Any, key: str) -> None:
+def _link_loaded_child(field: Association, instance: Any, child: Any, key: str) -> None:
     """Link a child just loaded under ``instance`` to that object, leaving it unchanged.
 
     ``key`` is the child's attribute that holds the identifier of ``instance``.
     """
-    for link in fields(child).values():
-        if (
-            isinstance(link, Reference)
-            and link.to_cls is type(instance)
-            and link.get_attribute_name() == key
-        ):
-            _cache_link(link, child, instance)
-            return
+    references = [
+        link
+        for link in fields(child).values()
+        if isinstance(link, Reference) and link.to_cls is type(instance)
+    ]
+    # A ``via`` attribute that is no Reference's shadow attribute falls back to the
+    # Reference that adding the child links.
+    conventional = field._linked_reference(type(instance))
+    reference = next(
+        (link for link in references if link.get_attribute_name() == key),
+        next((link for link in references if link.field_name == conventional), None),
+    )
+    if reference is not None:
+        _cache_link(reference, child, instance)
 
 
 def _cache_link(reference: Reference, child: Any, parent: Any) -> None:
