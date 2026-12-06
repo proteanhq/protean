@@ -102,23 +102,19 @@ _PYTHON_TYPE_TO_ES: dict[type, type[elasticsearch_dsl.Field]] = {
 _KEYWORD_MAX_CHARS = 8191
 
 
-def _strip_annotated(python_type: _Any) -> _Any:
-    """Return the type an ``Annotated[...]`` wraps, or ``python_type`` itself."""
-    if typing.get_origin(python_type) is typing.Annotated:
-        return typing.get_args(python_type)[0]
-    return python_type
-
-
 def _resolve_python_type(field_obj: ResolvedField) -> _Any:
-    """Return the base Python type of a field, without its union or generic arguments."""
+    """Return the base Python type of a field, without its union, annotation or generic arguments."""
     # Mypy widens the type of ``typing.get_origin(...)`` beyond ``type | None``.
-    python_type: _Any = _strip_annotated(field_obj._python_type)
+    python_type: _Any = field_obj._python_type
     origin = typing.get_origin(python_type)
-    if origin is types.UnionType or origin is typing.Union:
+    # Annotations and optional unions can nest at any depth, such as
+    # ``Annotated[str | None, ...] | None``.
+    while origin in (typing.Annotated, types.UnionType, typing.Union):
         args = [a for a in typing.get_args(python_type) if a is not type(None)]
-        if args:
-            python_type = _strip_annotated(args[0])
-            origin = typing.get_origin(python_type)
+        if not args:
+            break
+        python_type = args[0]
+        origin = typing.get_origin(python_type)
 
     if origin is not None:
         python_type = origin
@@ -272,6 +268,9 @@ class ElasticsearchModel(
     # ``.keyword`` sub-field.
     # ``ESDatabase.model_for`` sets it on each model class it builds.
     _keyword_fields: typing.ClassVar[set[str]]
+    # The fields Protean builds as ``text`` with a ``wildcard`` sub-field.
+    # ``ESDatabase.model_for`` sets it on each model class it builds.
+    _wildcard_fields: typing.ClassVar[set[str]]
 
     @classmethod
     @override
@@ -1004,12 +1003,19 @@ class ESDatabase(BaseDatabase, DatabasePort):
             for attr_name, attr_value in custom_attrs.items()
             if isinstance(attr_value, elasticsearch_dsl.Text)
         }
+        return keyword_fields | self._compute_wildcard_fields(entity_cls, custom_attrs)
 
-        for attr_name, field_obj in attributes(entity_cls).items():
-            if attr_name not in custom_attrs and _needs_wildcard_subfield(field_obj):
-                keyword_fields.add(attr_name)
-
-        return keyword_fields
+    @staticmethod
+    def _compute_wildcard_fields(
+        entity_cls: _Any, custom_attrs: dict[str, _Any] | None = None
+    ) -> set[str]:
+        """Return the entity attributes the model builds as ``text`` with a ``wildcard`` sub-field."""
+        custom_attrs = custom_attrs or {}
+        return {
+            attr_name
+            for attr_name, field_obj in attributes(entity_cls).items()
+            if attr_name not in custom_attrs and _needs_wildcard_subfield(field_obj)
+        }
 
     @override
     def get_session(self) -> "ESSession":
@@ -1104,6 +1110,11 @@ class ESDatabase(BaseDatabase, DatabasePort):
                 entity_cls, custom_attrs=custom_attrs_snapshot
             )
             decorated_database_database_model_cls._keyword_fields = keyword_fields
+            decorated_database_database_model_cls._wildcard_fields = (
+                self._compute_wildcard_fields(
+                    entity_cls, custom_attrs=custom_attrs_snapshot
+                )
+            )
 
             self._database_model_classes[cache_key] = (
                 decorated_database_database_model_cls
@@ -1155,6 +1166,9 @@ class ESDatabase(BaseDatabase, DatabasePort):
 
             keyword_fields = self._compute_keyword_fields(entity_cls)
             database_model_cls._keyword_fields = keyword_fields
+            database_model_cls._wildcard_fields = self._compute_wildcard_fields(
+                entity_cls
+            )
 
             self._database_model_classes[cache_key] = database_model_cls
 
@@ -1306,6 +1320,13 @@ class DefaultLookup(LookupPort):
             return f"{field_name}.keyword"
         return field_name
 
+    def _reads_wildcard_subfield(self, field_name: str) -> bool:
+        """Return whether ``field_name`` is the ``wildcard`` sub-field of a field Protean built."""
+        base_name = field_name.removesuffix(".keyword")
+        return base_name != field_name and base_name in getattr(
+            self.database_model_cls, "_wildcard_fields", ()
+        )
+
 
 def _empty_string_query(field_name: str) -> _Any:
     """Return a query that matches documents whose ``field_name`` holds ``""``."""
@@ -1328,7 +1349,7 @@ class Exact(DefaultLookup):
         # Only the ``.keyword`` subfield of a text field matches exactly.
         field_name = self._query_field()
         target_value = self.process_target()
-        if target_value == "" and field_name.endswith(".keyword"):
+        if target_value == "" and self._reads_wildcard_subfield(field_name):
             return _empty_string_query(field_name)
 
         return query.Q("term", **{field_name: target_value})
@@ -1344,7 +1365,7 @@ class IExact(DefaultLookup):
     def as_expression(self) -> _Any:
         field_name = self._query_field()
         target_value = self.process_target()
-        if target_value == "" and field_name.endswith(".keyword"):
+        if target_value == "" and self._reads_wildcard_subfield(field_name):
             return _empty_string_query(field_name)
 
         # ``case_insensitive`` works on ``keyword`` and ``wildcard`` fields.
@@ -1370,7 +1391,7 @@ class In(DefaultLookup):
         # Only the ``.keyword`` subfield of a text field matches exactly.
         field_name = self._query_field()
         values = list(self.process_target())
-        if "" in values and field_name.endswith(".keyword"):
+        if "" in values and self._reads_wildcard_subfield(field_name):
             others = [value for value in values if value != ""]
             return query.Q(
                 "bool",

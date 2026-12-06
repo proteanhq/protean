@@ -9,7 +9,7 @@ from pydantic import Field
 from protean.core.aggregate import BaseAggregate
 from protean.core.database_model import BaseDatabaseModel
 from protean.core.value_object import BaseValueObject
-from protean.fields import Auto, Identifier, String, ValueObject
+from protean.fields import Auto, Identifier, List, String, ValueObject
 from protean.fields import Text as TextField
 from protean.utils.query import Q
 from tests.shared import provider_adapter
@@ -33,6 +33,7 @@ class Article(BaseAggregate):
     subtitle: Annotated[str, Field(max_length=50000)] | None = None
     rank: Annotated[int, Field(ge=0)] | None = None
     caption: Annotated[str, Field(max_length=100)] | None = None
+    aside: Annotated[str | None, "metadata"] | None = None
 
 
 class Post(BaseAggregate):
@@ -43,6 +44,14 @@ class Post(BaseAggregate):
 
 class PostModel(BaseDatabaseModel):
     headline = Text(fields={"keyword": Keyword()})
+
+
+class Tagged(BaseAggregate):
+    tags = List(content_type=String())
+
+
+class TaggedModel(BaseDatabaseModel):
+    tags = Text(fields={"keyword": Keyword()})
 
 
 class Memo(BaseAggregate):
@@ -105,6 +114,7 @@ class TestLongStringMapping:
         _assert_text_with_wildcard(props, "summary")
         _assert_text_with_wildcard(props, "remark")
         _assert_text_with_wildcard(props, "subtitle")
+        _assert_text_with_wildcard(props, "aside")
 
     def test_strings_up_to_8191_characters_keep_keyword(self, article_repo):
         props = _stored_properties(article_repo)
@@ -135,6 +145,7 @@ class TestLongStringMapping:
             "note",
             "remark",
             "subtitle",
+            "aside",
         }
 
     def test_an_optional_annotated_field_maps_to_its_wrapped_type(self, article_repo):
@@ -432,6 +443,41 @@ class TestEmptyString:
         ids = self._ids(article_repo.query.exclude(body=""))
 
         assert ids == sorted([articles[1].id, articles[2].id])
+
+
+@pytest.mark.elasticsearch
+class TestCustomKeywordSubfieldEmptyString:
+    """A ``keyword`` sub-field matches ``""`` natively, also in a mixed array."""
+
+    @pytest.fixture
+    def tagged_repo(self, test_domain):
+        test_domain.register(Tagged)
+        test_domain.register_database_model(
+            TaggedModel, part_of=Tagged, schema_name="long_string_tagged"
+        )
+        test_domain.init(traverse=False)
+        provider = provider_adapter(test_domain, "default")
+        provider.create_schema()
+
+        repository = test_domain.repository_for(Tagged)
+        yield repository
+
+        _drop_index(provider, repository._dao.database_model_cls)
+
+    @pytest.fixture
+    def tagged(self, tagged_repo):
+        saved = [Tagged(tags=["", "x"]), Tagged(tags=["y"])]
+        for item in saved:
+            tagged_repo.add(item)
+        return saved
+
+    @pytest.mark.parametrize("lookup", ["any", "overlap", "in"])
+    def test_an_empty_element_matches_in_a_mixed_array(
+        self, tagged_repo, tagged, lookup
+    ):
+        items = tagged_repo.query.filter(**{f"tags__{lookup}": [""]}).all().items
+
+        assert [t.id for t in items] == [tagged[0].id]
 
 
 @pytest.mark.elasticsearch
