@@ -1769,7 +1769,6 @@ class IRBuilder:
             pm_handlers[type_key] = method_entry
         entry["handlers"] = pm_handlers
 
-        entry["identity_field"] = getattr(cls, _ID_FIELD_NAME, "id")
         entry["module"] = cls.__module__
         entry["name"] = cls.__name__
 

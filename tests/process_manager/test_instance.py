@@ -1,6 +1,7 @@
 """Tests for process manager instances: construction, starting state, equality,
 hashing and text forms."""
 
+import operator
 from uuid import uuid4
 
 import pytest
@@ -142,47 +143,73 @@ class TestToDict:
 
 
 class TestEquality:
-    def test_pms_with_the_same_identifier_are_equal(self):
-        """Two PMs of one class with the same identifier value are equal."""
-        assert TicketPM(ticket_id="T-1") == TicketPM(ticket_id="T-1", status="open")
+    def test_a_started_pm_equals_itself(self):
+        pm = TicketPM._load_or_create("T-1", is_start=True)
 
-    def test_pms_with_different_identifiers_are_not_equal(self):
-        """Two PMs of one class with different identifier values are not equal."""
-        assert TicketPM(ticket_id="T-1") != TicketPM(ticket_id="T-2")
+        assert operator.eq(pm, pm)
 
-    def test_pms_without_an_identifier_field_are_never_equal(self):
-        """Without an identifier field, two PMs with the same data are not equal."""
+    def test_pms_started_with_the_same_correlation_value_are_equal(self):
+        assert TicketPM._load_or_create(
+            "T-1", is_start=True
+        ) == TicketPM._load_or_create("T-1", is_start=True)
+
+    def test_pms_started_with_different_correlation_values_are_not_equal(self):
+        assert TicketPM._load_or_create(
+            "T-1", is_start=True
+        ) != TicketPM._load_or_create("T-2", is_start=True)
+
+    def test_pms_without_an_identifier_field_compare_by_correlation_value(self):
         order_id = str(uuid4())
 
-        assert OrderFulfillmentPM(order_id=order_id) != OrderFulfillmentPM(
-            order_id=order_id
-        )
+        assert OrderFulfillmentPM._load_or_create(
+            order_id, is_start=True
+        ) == OrderFulfillmentPM._load_or_create(order_id, is_start=True)
+
+    def test_pms_of_different_classes_are_not_equal(self):
+        """Two classes started with one correlation value are not equal."""
+        assert TicketPM._load_or_create(
+            "X-1", is_start=True
+        ) != OrderFulfillmentPM._load_or_create("X-1", is_start=True)
+
+    def test_a_pm_without_a_correlation_value_equals_only_itself(self):
+        """A directly constructed PM has no correlation value."""
+        pm = TicketPM(ticket_id="T-1")
+
+        assert operator.eq(pm, pm)
+        assert pm != TicketPM(ticket_id="T-1")
 
     def test_pm_is_not_equal_to_an_object_of_another_type(self):
         """A PM is not equal to a value of a different type."""
-        assert TicketPM(ticket_id="T-1") != "T-1"
+        assert TicketPM._load_or_create("T-1", is_start=True) != "T-1"
 
 
 class TestHash:
-    def test_a_pm_hashes_as_its_identifier_value(self):
-        """A PM with an identifier field has the hash of its identifier value."""
-        assert hash(TicketPM(ticket_id="T-1", status="open")) == hash("T-1")
+    def test_a_pm_hashes_as_its_correlation_value(self):
+        pm = OrderFulfillmentPM._load_or_create("ORD-1", is_start=True)
 
-    def test_pms_with_the_same_identifier_collapse_in_a_set(self):
-        """PMs hash by identifier, so a set keeps one PM per identifier value."""
+        assert hash(pm) == hash("ORD-1")
+
+    def test_pms_with_the_same_correlation_value_collapse_in_a_set(self):
         pms = {
-            TicketPM(ticket_id="T-1"),
-            TicketPM(ticket_id="T-2"),
-            TicketPM(ticket_id="T-1"),
+            TicketPM._load_or_create("T-1", is_start=True),
+            TicketPM._load_or_create("T-2", is_start=True),
+            TicketPM._load_or_create("T-1", is_start=True),
         }
 
-        assert pms == {TicketPM(ticket_id="T-1"), TicketPM(ticket_id="T-2")}
+        assert len(pms) == 2
+        assert TicketPM._load_or_create("T-1", is_start=True) in pms
+        assert TicketPM._load_or_create("T-2", is_start=True) in pms
 
-    def test_pms_without_an_identifier_field_stay_distinct_in_a_set(self):
-        """Without an identifier field, each PM instance is a separate set member."""
+    def test_a_pm_without_a_correlation_value_hashes_as_its_object_id(self):
+        pm = TicketPM(ticket_id="T-1")
+
+        assert hash(pm) == id(pm)
+
+    def test_pms_without_a_correlation_value_stay_distinct_in_a_set(self):
+        """Each PM without a correlation value is a separate set member."""
         pms = {
-            OrderFulfillmentPM(order_id="ORD-1"),
-            OrderFulfillmentPM(order_id="ORD-1"),
+            TicketPM(ticket_id="T-1"),
+            TicketPM(ticket_id="T-1"),
         }
 
         assert len(pms) == 2

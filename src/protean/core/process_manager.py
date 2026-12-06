@@ -133,7 +133,6 @@ class BaseProcessManager(
     | Option | Type | Default | Description |
     |--------|------|---------|-------------|
     | ``abstract`` | ``bool`` | ``False`` | The class is a base for other process managers and cannot be instantiated. |
-    | ``auto_add_id_field`` | ``bool`` | ``True`` | Adds an ``id`` identifier field when the class declares none. |
     | ``stream_category`` | ``str`` | Class name in snake case | The stream category that holds the process manager's transition events. Protean adds the domain prefix. |
     | ``stream_categories`` | ``list`` | From ``aggregates`` | Stream categories to subscribe to. A value without ``::`` gets the domain prefix. Without it or ``aggregates``, Protean uses the categories of the aggregates whose events the handlers take. |
     | ``aggregates`` | ``list`` | ``[]`` | Aggregate classes whose events the process manager handles. Protean derives ``stream_categories`` from them. |
@@ -228,7 +227,6 @@ class BaseProcessManager(
 
     _default_options: ClassVar[list[tuple[str, Any]]] = [
         ("abstract", False),
-        ("auto_add_id_field", True),
         (
             "stream_category",
             DerivedDefault(lambda cls: inflection.underscore(cls.__name__)),
@@ -321,19 +319,20 @@ class BaseProcessManager(
 
     @override
     def __eq__(self, other: object) -> bool:
+        """Two instances are equal when they have the same class and the same
+        correlation value. An instance with no correlation value equals only
+        itself."""
         if type(other) is not type(self):
             return False
-        id_field_name = getattr(self.__class__, _ID_FIELD_NAME, None)
-        if id_field_name is None:
-            return False
-        return bool(getattr(self, id_field_name) == getattr(other, id_field_name))
+        if self._correlation_value is None:
+            return self is other
+        return self._correlation_value == cast(Self, other)._correlation_value
 
     @override
     def __hash__(self) -> int:
-        id_field_name = getattr(self.__class__, _ID_FIELD_NAME, None)
-        if id_field_name is None:
+        if self._correlation_value is None:
             return id(self)
-        return hash(getattr(self, id_field_name))
+        return hash(self._correlation_value)
 
     @override
     def __repr__(self) -> str:

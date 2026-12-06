@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.proteanhq.com/assets/ir/v0.4.0/schema.json",
-  "checksum": "sha256:5372a9b078d2a372f9e455df3fdf7d3529b785d47b8d7fca986a5b16300bdaab",
+  "checksum": "sha256:9e18703a2ee98d1a088a695dd11df3d0d733f7426fc867b79b1ba15bf444c1c0",
   "clusters": {
     "ecommerce.ordering.Order": {
       "aggregate": {
@@ -638,13 +638,6 @@
       "ecommerce.fulfillment.OrderFulfillmentPM": {
         "element_type": "PROCESS_MANAGER",
         "fields": {
-          "id": {
-            "auto_generated": true,
-            "identifier": true,
-            "kind": "auto",
-            "type": "Auto",
-            "unique": true
-          },
           "order_id": {
             "kind": "identifier",
             "type": "Identifier"
@@ -686,7 +679,6 @@
             "start": false
           }
         },
-        "identity_field": "id",
         "module": "ecommerce.fulfillment",
         "name": "OrderFulfillmentPM",
         "stream_categories": [

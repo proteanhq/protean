@@ -74,8 +74,7 @@ registry maps it.
       database models, subscribers and upcasters included.
     - Every public option of a kind is a class keyword with the same name and
       meaning.
-    - Each kind gets the same added fields as in the decorator form, a process
-      manager's `id` included.
+    - Each kind gets the same added fields as in the decorator form.
     - A parametrized generic class, such as `Query[OrderSummary]`, registers in
       no domain. Pydantic builds it in the caller's module, and only the class
       that subclasses it is an element.
