@@ -284,6 +284,7 @@ paths = [
     "tests/adapters/database_model/elasticsearch_model/",
     "tests/adapters/database/elasticsearch_repo/",
     "tests/adapters/database/generic/",
+    "tests/adapters/database/test_free_form_list_lookups.py",
     "tests/dao/test_lookup_initialization.py",
     "tests/repository/test_repository_registration.py",
     "docs_src/adapters/database/elasticsearch/",

@@ -23,7 +23,13 @@ def register_elements(test_domain):
     [[1, 2], [True], ["a", 1, 2.5, True], [{"k": 1}]],
     ids=["integers", "boolean", "mixed", "dict"],
 )
-def test_free_form_list_round_trips_item_types(test_domain, history):
+def test_free_form_list_round_trips_item_types(test_domain, history, request):
+    # Elasticsearch maps every item of an array to one field type, so it
+    # rejects a document whose list mixes strings and numbers.
+    on_elasticsearch = request.config.getoption("--db", "MEMORY") == "ELASTICSEARCH"
+    if on_elasticsearch and len({type(item) for item in history}) > 1:
+        pytest.skip("Elasticsearch rejects a list that mixes item types")
+
     repo = test_domain.repository_for(Journal)
     journal = Journal(name="j", history=history)
     repo.add(journal)
