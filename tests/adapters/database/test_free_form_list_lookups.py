@@ -198,6 +198,10 @@ class TestEveryEntryPointRefuses:
         with pytest.raises(NotImplementedError, match="Lookup `any` on `history`"):
             repo._dao.find_by(history__any="a")
 
+    def test_q_leaf_given_as_a_list_pair(self, repo):
+        with pytest.raises(NotImplementedError, match="Lookup `any` on `history`"):
+            repo.query.filter(Q(["history__any", "a"]))
+
     def test_positional_q_by_attribute_name(self, domain):
         repo = domain.repository_for(Archive)
         repo.add(Archive(name="first", entries=["a"]))

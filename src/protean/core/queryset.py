@@ -299,9 +299,8 @@ class QuerySet:
             for child in node.children:
                 self._check_q_leaves(child)
             return
-        if not isinstance(node, tuple):
-            return
 
+        # Every adapter reads a leaf that is not a ``Q`` as a ``(key, value)`` pair.
         key, _ = node
         field_name, lookup_name = split_lookup_key(key)
         try:

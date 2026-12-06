@@ -181,9 +181,8 @@ def _without_optional(python_type: Any) -> Any:
     """Return the first non-``None`` member of a union, or ``python_type`` itself."""
     origin = typing.get_origin(python_type)
     if origin is _types.UnionType or origin is typing.Union:
-        args = [a for a in typing.get_args(python_type) if a is not type(None)]
-        if args:
-            return args[0]
+        # A union always has a non-``None`` member: ``None | None`` is ``None``.
+        return next(a for a in typing.get_args(python_type) if a is not type(None))
     return python_type
 
 
