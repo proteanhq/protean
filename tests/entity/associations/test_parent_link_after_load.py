@@ -287,3 +287,9 @@ class TestLoadingOwnerMatch:
                 stored_post.comments[0].id
             )
             assert comment.post is inner
+
+    def test_an_unresolved_target_class_matches_no_owner(self, stored_post):
+        unresolved = Reference("Post")
+
+        with _loading_children_of(stored_post):
+            assert unresolved._loading_owner(stored_post.id) is None
