@@ -10,6 +10,7 @@ so the expensive cold-start cost is paid at most twice.
 """
 
 import re
+import shutil
 import subprocess
 import sys
 from functools import lru_cache
@@ -668,21 +669,7 @@ class TestDaemonRecheck:
 
     def test_second_run_after_an_edit_does_not_crash(self, tmp_path: Path) -> None:
         module = tmp_path / "shop.py"
-        module.write_text(
-            "from protean import Aggregate, Entity\n"
-            "from protean.fields import String\n"
-            "\n"
-            "\n"
-            "class Order(Aggregate):\n"
-            "    name = String()\n"
-            "\n"
-            "\n"
-            "class LineItem(Entity, part_of=Order):\n"
-            "    sku = String()\n"
-            "\n"
-            "\n"
-            'order = Order(name="a")\n'
-        )
+        shutil.copyfile(FIXTURES_DIR / "daemon_recheck_before.py", module)
         status_file = tmp_path / "dmypy.json"
         dmypy = [sys.executable, "-m", "mypy.dmypy", "--status-file", str(status_file)]
 
@@ -698,8 +685,7 @@ class TestDaemonRecheck:
 
         try:
             first = run()
-            with module.open("a") as handle:
-                handle.write('other = Order(nme="b")\n')
+            shutil.copyfile(FIXTURES_DIR / "daemon_recheck_after.py", module)
             second = run()
         finally:
             subprocess.run(
@@ -709,6 +695,6 @@ class TestDaemonRecheck:
         assert first.returncode == 0, first.stdout + first.stderr
         assert "Traceback" not in second.stdout + second.stderr
         assert second.stdout.splitlines()[0] == (
-            'shop.py:14: error: Unexpected keyword argument "nme" for "Order"; '
+            'shop.py:16: error: Unexpected keyword argument "nme" for "Order"; '
             'did you mean "name"?  [call-arg]'
         )
