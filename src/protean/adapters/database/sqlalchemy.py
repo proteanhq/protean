@@ -2445,6 +2445,11 @@ def _build_column(
     type_kwargs = _column_type_kwargs(
         field_obj, sa_type_cls, resolved_type, dialect_name
     )
+    if not col_args["nullable"]:
+        # A required ``list[Any] | None`` takes a NOT NULL column and still
+        # accepts ``None``. SQL ``NULL`` would fail the constraint, so the
+        # column stores the JSON value ``null``.
+        type_kwargs.pop("none_as_null", None)
 
     is_key_column = bool(col_args.get("primary_key") or col_args.get("unique"))
 
