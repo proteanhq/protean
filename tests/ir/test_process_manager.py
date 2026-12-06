@@ -5,6 +5,9 @@ import copy
 import jsonschema
 import pytest
 
+from protean import Domain, handle
+from protean.core.process_manager import BaseProcessManager
+from protean.fields import Identifier, String
 from protean.ir import load_schema
 from protean.ir.builder import IRBuilder
 
@@ -102,6 +105,12 @@ class TestProcessManagerExtraction:
             entry["identity_field"] = "id"
         jsonschema.validate(ir, load_schema())
 
+    def test_schema_keeps_the_identity_field_property(self):
+        pm_def = load_schema()["$defs"]["process_manager"]["allOf"][1]
+
+        assert "identity_field" in pm_def["properties"]
+        assert "identity_field" not in pm_def["required"]
+
     def test_subscription_structure(self, pm):
         sub = pm["subscription"]
         assert "config" in sub
@@ -111,3 +120,54 @@ class TestProcessManagerExtraction:
     def test_keys_sorted(self, pm):
         keys = list(pm.keys())
         assert keys == sorted(keys)
+
+
+def _build_identifier_pm_domain() -> Domain:
+    """A domain with two process managers that mark ``key`` as ``identifier=True``,
+    one in each declaration form."""
+    domain = Domain(name="IdentifierPMTest", root_path=".")
+
+    @domain.aggregate
+    class Cart:
+        total = String()
+
+    @domain.event(part_of=Cart)
+    class CartOpened:
+        cart_id = Identifier(required=True)
+
+    @domain.process_manager(aggregates=[Cart])
+    class DecoratorPM:
+        key = Identifier(identifier=True)
+        state = String(default="new")
+
+        @handle(CartOpened, start=True, correlate={"key": "cart_id"})
+        def on_opened(self, event: CartOpened) -> None: ...
+
+    class SubclassPM(BaseProcessManager):
+        key = Identifier(identifier=True)
+        state = String(default="new")
+
+        @handle(CartOpened, start=True, correlate={"key": "cart_id"})
+        def on_opened(self, event: CartOpened) -> None: ...
+
+    domain.register(SubclassPM, aggregates=[Cart])
+    domain.init(traverse=False)
+    return domain
+
+
+@pytest.mark.no_test_domain
+class TestProcessManagerWithIdentifierField:
+    @pytest.fixture
+    def ir(self):
+        return IRBuilder(_build_identifier_pm_domain()).build()
+
+    def test_no_identity_field_in_either_form(self, ir):
+        pms = {pm["name"]: pm for pm in ir["flows"]["process_managers"].values()}
+        assert sorted(pms) == ["DecoratorPM", "SubclassPM"]
+
+        for pm in pms.values():
+            assert "identity_field" not in pm
+            assert sorted(pm["fields"]) == ["key", "state"]
+
+    def test_ir_validates_against_schema(self, ir):
+        jsonschema.validate(ir, load_schema())

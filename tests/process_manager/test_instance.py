@@ -194,7 +194,9 @@ class TestHash:
             TicketPM._load_or_create("T-1", is_start=True),
         }
 
-        assert sorted(pm._correlation_value for pm in pms) == ["T-1", "T-2"]
+        assert len(pms) == 2
+        assert TicketPM._load_or_create("T-1", is_start=True) in pms
+        assert TicketPM._load_or_create("T-2", is_start=True) in pms
 
     def test_a_pm_without_a_correlation_value_hashes_as_its_object_id(self):
         pm = TicketPM(ticket_id="T-1")

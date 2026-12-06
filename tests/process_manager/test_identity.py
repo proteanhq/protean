@@ -38,6 +38,22 @@ class DecoratorOnly:
     def on_placed(self, event: Placed) -> None: ...
 
 
+class ChildOfWithBase(WithBase):
+    pass
+
+
+class OldShape(BaseProcessManager):
+    """The shape a decorator-form process manager had before: an ``id`` field
+    that receives the correlation value."""
+
+    id = Identifier(identifier=True)
+    order_id = Identifier()
+    state = String(default="placed")
+
+    @handle(Placed, start=True, correlate="order_id")
+    def on_placed(self, event: Placed) -> None: ...
+
+
 @pytest.fixture
 def pm_classes(test_domain):
     test_domain.register(Order)
@@ -57,14 +73,27 @@ class TestDeclaredFields:
     def test_decorator_form_instance_has_no_id_attribute(self, pm_classes):
         pm = pm_classes[1]._load_or_create("o-1", is_start=True)
 
-        assert getattr(pm, "id", None) is None
+        with pytest.raises(AttributeError):
+            pm.id
 
-    def test_auto_add_id_field_is_not_an_option(self, test_domain):
+    @pytest.mark.parametrize("value", [True, False])
+    def test_auto_add_id_field_is_not_an_option(self, test_domain, value):
         with pytest.raises(ConfigurationError) as exc:
 
-            @test_domain.process_manager(aggregates=[Order], auto_add_id_field=True)
+            @test_domain.process_manager(aggregates=[Order], auto_add_id_field=value)
             class WithOption:
                 order_id = Identifier()
+
+        assert "auto_add_id_field" in str(exc.value)
+
+    def test_register_rejects_auto_add_id_field(self, test_domain):
+        class Registered(BaseProcessManager):
+            order_id = Identifier()
+
+        with pytest.raises(ConfigurationError) as exc:
+            test_domain.register(
+                Registered, aggregates=[Order], auto_add_id_field=False
+            )
 
         assert "auto_add_id_field" in str(exc.value)
 
@@ -81,3 +110,66 @@ class TestStartedInstanceEquality:
             assert a == b
             assert hash(a) == hash(b)
             assert a != c
+
+    def test_a_child_class_is_not_equal_to_its_parent(self, test_domain, pm_classes):
+        test_domain.register(ChildOfWithBase, aggregates=[Order])
+        test_domain.init(traverse=False)
+
+        parent = pm_classes[0]._load_or_create("o-1", is_start=True)
+        child = ChildOfWithBase._load_or_create("o-1", is_start=True)
+
+        assert parent != child
+        assert child != parent
+
+
+class TestReloadedInstanceEquality:
+    def test_instances_reloaded_from_one_stream_are_equal(self, pm_classes):
+        assert len(pm_classes) == 2
+        for cls in pm_classes:
+            cls._handle(Placed(order_id="o-9"))
+
+            a = cls._load_or_create("o-9", is_start=False)
+            b = cls._load_or_create("o-9", is_start=False)
+
+            assert a is not None and b is not None
+            assert a == b
+            assert hash(a) == hash(b)
+            assert a != cls._load_or_create("o-10", is_start=True)
+
+    def test_replaying_a_start_event_continues_one_instance(
+        self, test_domain, pm_classes
+    ):
+        cls = pm_classes[1]
+        cls._handle(Placed(order_id="o-8"))
+        cls._handle(Placed(order_id="o-8"))
+
+        stream_name = f"{cls.meta_.stream_category}-o-8"
+        assert len(test_domain.event_store.read(stream_name)) == 2
+
+        pm = cls._load_or_create("o-8", is_start=False)
+        assert pm is not None
+        assert pm._version == 1
+
+
+class TestStreamWrittenWithAnIdField:
+    def test_the_stream_still_loads(self, test_domain, pm_classes):
+        decorator_only = pm_classes[1]
+        test_domain.register(
+            OldShape,
+            aggregates=[Order],
+            stream_category="decorator_only",
+        )
+        test_domain.init(traverse=False)
+        assert OldShape.meta_.stream_category == decorator_only.meta_.stream_category
+
+        OldShape._handle(Placed(order_id="o-7"))
+        stream_name = f"{OldShape.meta_.stream_category}-o-7"
+        messages = test_domain.event_store.read(stream_name)
+        assert len(messages) == 1
+        assert messages[0].to_domain_object().state["id"] == "o-7"
+
+        pm = decorator_only._load_or_create("o-7", is_start=False)
+
+        assert pm is not None
+        assert pm.to_dict() == {"order_id": None, "state": "placed"}
+        assert pm == decorator_only._load_or_create("o-7", is_start=False)
