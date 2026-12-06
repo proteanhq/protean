@@ -1,5 +1,7 @@
 """Fixture: a class-form element gets an ``__init__`` and, unless abstract, an ``id``."""
 
+from collections.abc import Callable
+
 from protean import Aggregate
 from protean.fields import Integer, String
 
@@ -23,3 +25,24 @@ class Account(Base):
 
 account = Account(id=1, name="a")
 reveal_type(account.id)  # E: Revealed type is "builtins.int"
+
+
+class Invoice(Aggregate):
+    count: int
+
+
+Invoice(count="bad")  # E: Argument "count" to "Invoice" has incompatible type "str"
+
+
+def logged(func: Callable[..., None]) -> Callable[..., None]:
+    return func
+
+
+class Cart(Aggregate):
+    name = String()
+
+    @logged
+    def __init__(self, size: int) -> None: ...
+
+
+Cart(size=1)  # No [call-arg]: the decorated __init__ is the constructor

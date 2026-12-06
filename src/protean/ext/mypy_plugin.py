@@ -25,12 +25,14 @@ from mypy.nodes import (
     AssignmentStmt,
     Block,
     CallExpr,
+    Decorator,
     EllipsisExpr,
     Expression,
     ExpressionStmt,
     FuncDef,
     MemberExpr,
     NameExpr,
+    OverloadedFuncDef,
     PassStmt,
     RefExpr,
     Statement,
@@ -782,7 +784,8 @@ def _declares_own_init(ctx: ClassDefContext, info: TypeInfo) -> bool:
     # The class body is not analyzed yet when this hook runs, so an ``__init__``
     # written in it shows up only as a statement, not in ``info.names``.
     if any(
-        isinstance(stmt, FuncDef) and stmt.name == "__init__"
+        isinstance(stmt, (FuncDef, Decorator, OverloadedFuncDef))
+        and stmt.name == "__init__"
         for stmt in ctx.cls.defs.body
     ):
         return True
@@ -884,9 +887,10 @@ def _add_plain_annotation_fields(
 ) -> None:
     """Append plain-annotation fields such as ``note: str`` to *fields*."""
     # Plain annotations are pydantic fields at runtime. Mypy has not analyzed
-    # their types when this hook runs. The plugin types them Any. ``unanalyzed_type``
-    # is the annotation as written: semantic analysis can fill ``type`` in for an
-    # unannotated literal.
+    # their types when this hook runs. The plugin passes the annotation as
+    # written (``unanalyzed_type``), and mypy analyzes it with the rest of the
+    # ``__init__`` signature, which sits in the class body. Semantic analysis
+    # can fill ``type`` in for an unannotated literal.
     for stmt in ctx.cls.defs.body:
         if (
             not isinstance(stmt, AssignmentStmt)
@@ -901,7 +905,7 @@ def _add_plain_annotation_fields(
             continue
         if _is_class_var(ctx, stmt.unanalyzed_type):
             continue
-        fields.append((field_name, AnyType(TypeOfAny.special_form)))
+        fields.append((field_name, stmt.unanalyzed_type))
 
 
 def _install_synthesized_init(

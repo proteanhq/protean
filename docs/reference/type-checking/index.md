@@ -151,8 +151,9 @@ type-check. In a decorated domain service, `super().__init__(...)` reaches
 events, projections and queries also get a keyword `__init__` built from their
 Protean field declarations and their plain annotations. A plain annotation such
 as `note: str` or `note: str = ""` is a pydantic field at runtime, and it is
-accepted as a keyword typed `Any`. A class that defines its own `__init__`
-keeps it, because that `__init__` is the one that runs. A decorated class that
+accepted as a keyword of its annotated type. A class that defines its own
+`__init__`, with or without a decorator, keeps it, because that `__init__` is
+the one that runs. A decorated class that
 extends such a class keeps that `__init__` for the same reason.
 
 Supported decorators: `aggregate`, `entity`, `value_object`, `command`,

@@ -651,7 +651,17 @@ class TestClassFormInit:
             "str",  # order.id (auto-injected)
             "int",  # account.id (declared on the subclass)
         ]
-        assert errors == []
+        assert errors == _errors_on("class_keywords_init.py", 'Invoice(count="bad")')
+
+    def test_plain_annotation_keeps_its_type(self) -> None:
+        errors = _errors_on("class_keywords_init.py", 'Invoice(count="bad")')
+        assert len(errors) == 1
+        assert 'Argument "count" to "Invoice" has incompatible type "str"' in errors[0]
+        assert errors[0].endswith("[arg-type]")
+
+    def test_decorated_init_is_kept(self) -> None:
+        assert _errors_on("class_keywords_init.py", "def __init__(self") == []
+        assert _errors_on("class_keywords_init.py", "Cart(size=1)") == []
 
     def test_fixture_calls_the_constructor_without_ignores(self) -> None:
         text = (FIXTURES_DIR / "class_keywords_init.py").read_text()
