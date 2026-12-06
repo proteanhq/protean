@@ -48,8 +48,8 @@ class TestFieldTypeDetectionIntegration:
     def test_comprehensive_field_type_detection(self, test_domain):
         provider = provider_adapter(test_domain, "default")
 
-        # Strings map to Keyword, so the String fields need no ``.keyword``
-        # subfield.
+        # A String of 8191 characters or fewer maps to Keyword, so the String
+        # fields need no ``.keyword`` sub-field.
         test_keyword_fields = provider._compute_keyword_fields(DummyEntity)
         assert test_keyword_fields == set()
 

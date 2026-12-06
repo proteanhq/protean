@@ -1,0 +1,314 @@
+import contextlib
+
+import pytest
+from elasticsearch.dsl import Keyword, Text
+from elasticsearch.exceptions import NotFoundError
+
+from protean.core.aggregate import BaseAggregate
+from protean.core.database_model import BaseDatabaseModel
+from protean.fields import Identifier, String
+from protean.fields import Text as TextField
+from protean.utils.query import Q
+from tests.shared import provider_adapter
+
+LONG_A = "a" * 40000
+LONG_AB = "a" * 39999 + "b"
+SHORT = "short"
+# 20000 two-byte characters make 40000 bytes in UTF-8.
+LONG_E = "é" * 20000
+
+
+class Article(BaseAggregate):
+    body = TextField()
+    summary = String(max_length=None)
+    title = String()
+    code = String(max_length=8191)
+    over_limit = String(max_length=8192)
+    note = String(max_length=10000)
+    ref = Identifier()
+    remark: str | None = None
+
+
+class Post(BaseAggregate):
+    headline = String(max_length=50)
+    body = TextField()
+    story = TextField()
+
+
+class PostModel(BaseDatabaseModel):
+    headline = Text(fields={"keyword": Keyword()})
+
+
+def _drop_index(provider, model_cls):
+    with contextlib.suppress(NotFoundError):
+        model_cls._index.delete(using=provider.get_connection())
+
+
+@pytest.fixture
+def article_repo(test_domain):
+    test_domain.register(Article)
+    test_domain.init(traverse=False)
+    provider = provider_adapter(test_domain, "default")
+    provider.create_schema()
+
+    repository = test_domain.repository_for(Article)
+    yield repository
+
+    _drop_index(provider, repository._dao.database_model_cls)
+
+
+def _stored_properties(repository) -> dict:
+    model_cls = repository._dao.database_model_cls
+    index_name = model_cls._index._name
+    conn = repository._dao.provider.get_connection()
+    mapping = conn.indices.get_mapping(index=index_name)
+    return mapping[index_name]["mappings"]["properties"]
+
+
+def _assert_text_with_wildcard(props: dict, name: str) -> None:
+    assert props[name]["type"] == "text"
+    assert props[name]["fields"]["keyword"]["type"] == "wildcard"
+
+
+@pytest.mark.elasticsearch
+class TestLongStringMapping:
+    def test_unbounded_strings_map_to_text_with_a_wildcard_subfield(self, article_repo):
+        props = _stored_properties(article_repo)
+
+        _assert_text_with_wildcard(props, "body")
+        _assert_text_with_wildcard(props, "summary")
+        _assert_text_with_wildcard(props, "remark")
+
+    def test_strings_up_to_8191_characters_keep_keyword(self, article_repo):
+        props = _stored_properties(article_repo)
+
+        assert props["title"] == {"type": "keyword"}
+        assert props["code"] == {"type": "keyword"}
+
+    def test_strings_over_8191_characters_map_to_text(self, article_repo):
+        props = _stored_properties(article_repo)
+
+        _assert_text_with_wildcard(props, "over_limit")
+        _assert_text_with_wildcard(props, "note")
+
+    def test_identifiers_keep_keyword(self, article_repo):
+        props = _stored_properties(article_repo)
+
+        assert props["id"] == {"type": "keyword"}
+        assert props["ref"] == {"type": "keyword"}
+
+    def test_keyword_fields_list_only_the_long_strings(self, article_repo):
+        keyword_fields = article_repo._dao.database_model_cls._keyword_fields
+
+        assert keyword_fields == {
+            "body",
+            "summary",
+            "over_limit",
+            "note",
+            "remark",
+        }
+
+
+@pytest.mark.elasticsearch
+class TestLongStringPersistence:
+    @pytest.mark.parametrize("size", [32766, 40000])
+    def test_text_field_saves_and_loads_a_long_value(self, article_repo, size):
+        article = Article(body="x" * size)
+        article_repo.add(article)
+
+        assert len(article_repo.get(article.id).body) == size
+
+    def test_unbounded_string_saves_and_loads_a_long_value(self, article_repo):
+        article = Article(summary="y" * 40000)
+        article_repo.add(article)
+
+        assert article_repo.get(article.id).summary == "y" * 40000
+
+
+@pytest.mark.elasticsearch
+class TestLongStringQueries:
+    @pytest.fixture
+    def articles(self, article_repo):
+        saved = [Article(body=body) for body in (LONG_A, LONG_AB, SHORT, LONG_E)]
+        for article in saved:
+            article_repo.add(article)
+        return saved
+
+    def _ids(self, article_repo, **filters):
+        return [a.id for a in article_repo.query.filter(**filters).all().items]
+
+    def test_exact_matches_a_long_value(self, article_repo, articles):
+        assert self._ids(article_repo, body=LONG_A) == [articles[0].id]
+
+    def test_exact_matches_a_long_multibyte_value(self, article_repo, articles):
+        assert self._ids(article_repo, body=LONG_E) == [articles[3].id]
+
+    def test_in_matches_long_and_short_values(self, article_repo, articles):
+        ids = self._ids(article_repo, body__in=[SHORT, LONG_AB])
+
+        assert sorted(ids) == sorted([articles[1].id, articles[2].id])
+
+    def test_startswith_matches_the_prefix(self, article_repo, articles):
+        assert self._ids(article_repo, body__startswith="sho") == [articles[2].id]
+
+    def test_order_by_sorts_by_the_string_value(self, article_repo, articles):
+        expected = [a.id for a in sorted(articles, key=lambda a: a.body)]
+
+        ascending = article_repo.query.order_by("body").all().items
+        descending = article_repo.query.order_by("-body").all().items
+
+        assert [a.id for a in ascending] == expected
+        assert [a.id for a in descending] == list(reversed(expected))
+
+    def test_delete_top_follows_a_descending_sort(self, article_repo, articles):
+        dao = article_repo._dao
+        deleted = dao.delete_top(Q(), limit=1, order_by="-body")
+
+        remaining = {a.id for a in article_repo.query.all().items}
+        highest = max(articles, key=lambda a: a.body)
+        assert deleted == 1
+        assert remaining == {a.id for a in articles} - {highest.id}
+
+
+@pytest.mark.elasticsearch
+class TestLongStringRangeAndCaseInsensitiveLookups:
+    @pytest.fixture
+    def articles(self, article_repo):
+        saved = [Article(body="Alpha"), Article(body="beta")]
+        for article in saved:
+            article_repo.add(article)
+        return saved
+
+    def _ids(self, article_repo, **filters):
+        return [a.id for a in article_repo.query.filter(**filters).all().items]
+
+    def test_iexact(self, article_repo, articles):
+        assert self._ids(article_repo, body__iexact="alpha") == [articles[0].id]
+
+    def test_icontains(self, article_repo, articles):
+        assert self._ids(article_repo, body__icontains="ALP") == [articles[0].id]
+
+    def test_gt(self, article_repo, articles):
+        assert self._ids(article_repo, body__gt="Alpha") == [articles[1].id]
+
+    def test_gte(self, article_repo, articles):
+        ids = self._ids(article_repo, body__gte="Alpha")
+
+        assert sorted(ids) == sorted(a.id for a in articles)
+
+    def test_lt(self, article_repo, articles):
+        assert self._ids(article_repo, body__lt="beta") == [articles[0].id]
+
+    def test_lte(self, article_repo, articles):
+        ids = self._ids(article_repo, body__lte="beta")
+
+        assert sorted(ids) == sorted(a.id for a in articles)
+
+
+@pytest.mark.elasticsearch
+class TestCustomModelKeywordSubfield:
+    @pytest.fixture
+    def post_repo(self, test_domain):
+        test_domain.register(Post)
+        test_domain.register_database_model(
+            PostModel, part_of=Post, schema_name="long_string_posts"
+        )
+        test_domain.init(traverse=False)
+        provider = provider_adapter(test_domain, "default")
+        provider.create_schema()
+
+        repository = test_domain.repository_for(Post)
+        yield repository
+
+        _drop_index(provider, repository._dao.database_model_cls)
+
+    @pytest.fixture
+    def posts(self, post_repo):
+        saved = [
+            Post(headline="Beta release", body="beta " + LONG_A, story="Beta"),
+            Post(headline="alpha", body="alpha", story="Alpha"),
+        ]
+        for post in saved:
+            post_repo.add(post)
+        return saved
+
+    def _ids(self, post_repo, **filters):
+        return [p.id for p in post_repo.query.filter(**filters).all().items]
+
+    def test_keyword_fields_hold_custom_text_and_built_long_strings(self, post_repo):
+        keyword_fields = post_repo._dao.database_model_cls._keyword_fields
+
+        assert keyword_fields == {"headline", "body", "story"}
+
+    def test_iexact_on_a_custom_text_field_reads_the_subfield(self, post_repo, posts):
+        assert self._ids(post_repo, headline__iexact="BETA release") == [posts[0].id]
+
+    def test_order_by_a_custom_text_field_reads_the_subfield(self, post_repo, posts):
+        items = post_repo.query.order_by("headline").all().items
+
+        # The ``keyword`` sub-field sorts by code point: "Beta release" before "alpha".
+        assert [p.id for p in items] == [posts[0].id, posts[1].id]
+
+    def test_built_long_string_on_a_custom_model_matches_exactly(
+        self, post_repo, posts
+    ):
+        assert self._ids(post_repo, body="beta " + LONG_A) == [posts[0].id]
+        assert self._ids(post_repo, story__gt="Alpha") == [posts[0].id]
+
+
+@pytest.mark.elasticsearch
+class TestLookupsReadTheWildcardSubfield:
+    """Values whose results differ between the analyzed field and its sub-field.
+
+    The analyzed field holds the lowercase tokens ``alpha``, ``zeta``,
+    ``gamma`` and ``beta``. The sub-field holds each whole value and compares
+    by code point, so ``"Zeta gamma"`` sorts before ``"beta"``.
+    """
+
+    @pytest.fixture
+    def articles(self, article_repo):
+        saved = [
+            Article(body="Alpha"),
+            Article(body="Zeta gamma"),
+            Article(body="beta"),
+        ]
+        for article in saved:
+            article_repo.add(article)
+        return saved
+
+    def _ids(self, article_repo, **filters):
+        items = article_repo.query.filter(**filters).all().items
+        return sorted(a.id for a in items)
+
+    def _expected(self, articles, *positions):
+        return sorted(articles[i].id for i in positions)
+
+    def test_iexact_matches_the_whole_value(self, article_repo, articles):
+        ids = self._ids(article_repo, body__iexact="zeta GAMMA")
+
+        assert ids == self._expected(articles, 1)
+
+    def test_icontains_matches_across_words(self, article_repo, articles):
+        ids = self._ids(article_repo, body__icontains="A GAM")
+
+        assert ids == self._expected(articles, 1)
+
+    def test_gt(self, article_repo, articles):
+        ids = self._ids(article_repo, body__gt="Alpha")
+
+        assert ids == self._expected(articles, 1, 2)
+
+    def test_gte(self, article_repo, articles):
+        ids = self._ids(article_repo, body__gte="Zeta gamma")
+
+        assert ids == self._expected(articles, 1, 2)
+
+    def test_lt(self, article_repo, articles):
+        ids = self._ids(article_repo, body__lt="beta")
+
+        assert ids == self._expected(articles, 0, 1)
+
+    def test_lte(self, article_repo, articles):
+        ids = self._ids(article_repo, body__lte="beta")
+
+        assert ids == self._expected(articles, 0, 1, 2)
