@@ -204,13 +204,24 @@ to `None` or replaced. The save deletes each row after the rows enclosed in it.
 ## Loading Behavior
 
 Entity associations within an aggregate are loaded **eagerly**. When you
-retrieve an aggregate from a repository, all its enclosed entities are loaded
-in the same operation. There is no lazy loading. The entire aggregate graph is
-materialized at once.
+retrieve an aggregate with `get`, `get_or_none` or `find_by`, the repository
+loads its enclosed entities in the same operation. An aggregate that `find()`
+or `query` returns loads its entities the first time code reads them.
 
 This is by design: an aggregate is a consistency boundary, and partial
 loading would make it impossible to enforce invariants that span the root
 and its children.
+
+Each loaded entity's `Reference` to its parent holds the loaded parent
+object. After `post = repository.get(post_id)`, `post.comments[0].post is
+post` is true, and the link shows the post's unsaved changes. A child
+invariant that reads a field of its parent sees that object during the load.
+A child invariant that reads the parent's collection holding that child,
+such as `self.post.comments`, fails on load. The collection loads after the
+child, so the read loads the collection again, and the load repeats until
+Python's recursion limit stops it. A child you load
+through its own repository has no loaded parent, so its link fetches the
+parent on first read.
 
 ## Event Sourcing Considerations
 
