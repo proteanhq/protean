@@ -1,0 +1,180 @@
+"""A child loaded through its parent links to the loaded parent object."""
+
+import pytest
+
+from protean import invariant
+from protean.core.aggregate import BaseAggregate
+from protean.core.entity import BaseEntity
+from protean.exceptions import ValidationError
+from protean.fields import HasMany, HasOne, Integer, String
+from protean.fields.association import _loading_owners
+from protean.utils.query import Q
+
+seen_parents: list = []
+
+
+class Post(BaseAggregate):
+    title = String(required=True)
+    max_comment_length = Integer(default=10)
+    comments = HasMany("Comment")
+    summary = HasOne("Summary")
+
+
+class Comment(BaseEntity):
+    text = String(required=True)
+
+    @invariant.post
+    def text_fits_the_post_limit(self):
+        if self.post is not None and len(self.text) > self.post.max_comment_length:
+            raise ValidationError({"text": ["too long for this post"]})
+
+
+class Summary(BaseEntity):
+    text = String(required=True)
+
+
+class Order(BaseAggregate):
+    number = String(required=True)
+    lines = HasMany("Line")
+
+
+class Line(BaseEntity):
+    sku = String(required=True)
+    parts = HasMany("Part")
+
+
+class Part(BaseEntity):
+    name = String(required=True)
+
+    @invariant.post
+    def record_the_parent_line(self):
+        seen_parents.append(self.line)
+
+
+@pytest.fixture(autouse=True)
+def register_elements(test_domain):
+    test_domain.register(Post)
+    test_domain.register(Comment, part_of=Post)
+    test_domain.register(Summary, part_of=Post)
+    test_domain.register(Order)
+    test_domain.register(Line, part_of=Order)
+    test_domain.register(Part, part_of=Line)
+    test_domain.init(traverse=False)
+
+
+@pytest.fixture(autouse=True)
+def clear_seen_parents():
+    seen_parents.clear()
+
+
+@pytest.fixture
+def stored_post(test_domain):
+    post = Post(
+        title="t",
+        comments=[Comment(text="ok")],
+        summary=Summary(text="short"),
+    )
+    test_domain.repository_for(Post).add(post)
+    return post
+
+
+@pytest.fixture
+def loaded(test_domain, stored_post):
+    return test_domain.repository_for(Post).get(stored_post.id)
+
+
+def test_load_runs_a_child_invariant_that_reads_the_parent(test_domain, stored_post):
+    loaded = test_domain.repository_for(Post).get(stored_post.id)
+
+    assert loaded.id == stored_post.id
+    assert [comment.text for comment in loaded.comments] == ["ok"]
+
+
+def test_a_loaded_has_many_child_links_to_the_loaded_parent(loaded):
+    assert loaded.comments[0].post is loaded
+
+
+def test_a_loaded_has_one_child_links_to_the_loaded_parent(loaded):
+    assert loaded.summary.post is loaded
+
+
+def test_the_link_shows_unsaved_changes_of_the_parent(loaded):
+    loaded.title = "changed, not saved"
+
+    assert loaded.comments[0].post.title == "changed, not saved"
+
+
+def test_reading_the_link_leaves_the_loaded_child_unchanged(loaded):
+    comment = loaded.comments[0]
+    assert comment.state_.is_changed is False
+
+    assert comment.post is loaded
+    assert comment.state_.is_changed is False
+
+
+def test_a_loaded_grandchild_links_to_the_loaded_child(test_domain):
+    order = Order(number="o-1", lines=[Line(sku="s-1", parts=[Part(name="p-1")])])
+    test_domain.repository_for(Order).add(order)
+
+    loaded = test_domain.repository_for(Order).get(order.id)
+
+    line = loaded.lines[0]
+    assert line.order is loaded
+    assert line.parts[0].line is line
+
+
+def test_a_child_invariant_sees_the_parent_object_under_construction(test_domain):
+    order = Order(number="o-1", lines=[Line(sku="s-1", parts=[Part(name="p-1")])])
+    test_domain.repository_for(Order).add(order)
+    seen_parents.clear()
+
+    loaded = test_domain.repository_for(Order).get(order.id)
+
+    assert seen_parents
+    assert all(parent is loaded.lines[0] for parent in seen_parents)
+
+
+def test_each_loaded_child_links_to_its_own_parent(test_domain):
+    first = Post(title="first", comments=[Comment(text="a")])
+    second = Post(title="second", comments=[Comment(text="b")])
+    test_domain.repository_for(Post).add(first)
+    test_domain.repository_for(Post).add(second)
+
+    loaded_first = test_domain.repository_for(Post).get(first.id)
+    loaded_second = test_domain.repository_for(Post).get(second.id)
+
+    assert loaded_first.comments[0].post is loaded_first
+    assert loaded_second.comments[0].post is loaded_second
+
+
+def _set_stored_limit(test_domain, post_id, limit):
+    # A write to the store skips the invariants a loaded post would run.
+    dao = test_domain.repository_for(Post)._dao
+    assert dao.update_all(Q(id=post_id), {"max_comment_length": limit}) == 1
+
+
+def test_a_failing_child_invariant_raises_on_load(test_domain, stored_post):
+    _set_stored_limit(test_domain, stored_post.id, 1)
+
+    with pytest.raises(ValidationError) as exc:
+        test_domain.repository_for(Post).get(stored_post.id)
+
+    assert exc.value.messages == {"text": ["too long for this post"]}
+
+
+def test_a_child_read_outside_a_parent_load_fetches_its_parent(
+    test_domain, stored_post
+):
+    _set_stored_limit(test_domain, stored_post.id, 1)
+    with pytest.raises(ValidationError):
+        test_domain.repository_for(Post).get(stored_post.id)
+    assert _loading_owners.get() == ()
+    _set_stored_limit(test_domain, stored_post.id, 10)
+
+    comment_id = stored_post.comments[0].id
+    comment = test_domain.repository_for(Comment)._dao.get(comment_id)
+
+    assert comment.post is not None
+    assert comment.post is not stored_post
+    assert comment.post.id == stored_post.id
+    assert comment.post.title == "t"

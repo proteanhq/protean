@@ -207,6 +207,13 @@ This is by design: an aggregate is a consistency boundary, and partial
 loading would make it impossible to enforce invariants that span the root
 and its children.
 
+Each loaded entity's `Reference` to its parent holds the parent object that
+loaded it. After `post = repository.get(post_id)`, `post.comments[0].post is
+post` is true, and the link shows the post's unsaved changes. A child
+invariant that reads its parent sees that object during the load, and the load
+fetches nothing more from the repository. A child you load through its own
+repository has no loaded parent, so its link fetches the parent on first read.
+
 ## Event Sourcing Considerations
 
 For **event-sourced aggregates** (`event_sourced=True`), associations
