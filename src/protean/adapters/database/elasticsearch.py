@@ -29,7 +29,6 @@ from elasticsearch.dsl import (
     Mapping,
     Search,
     Text,
-    Wildcard,
     query,
 )
 from elasticsearch.dsl import (
@@ -100,6 +99,18 @@ _PYTHON_TYPE_TO_ES: dict[type, type[elasticsearch_dsl.Field]] = {
 # Lucene indexes a term of at most 32766 bytes, and a UTF-8 character takes up
 # to 4 bytes, so a longer string can overflow a ``keyword`` field.
 _KEYWORD_MAX_CHARS = 8191
+
+
+@functools.cache
+def _wildcard_field_class() -> type[elasticsearch_dsl.Field]:
+    """Return the DSL field class that maps to the ``wildcard`` type."""
+    wildcard: type[elasticsearch_dsl.Field] | None = getattr(
+        elasticsearch_dsl, "Wildcard", None
+    )
+    if wildcard is not None:
+        return wildcard
+    # elasticsearch-py added ``Wildcard`` in 8.19.2, above the 8.18 floor.
+    return type("Wildcard", (elasticsearch_dsl.Field,), {"name": "wildcard"})
 
 
 def _resolve_python_type(field_obj: ResolvedField) -> _Any:
@@ -176,7 +187,7 @@ def _es_field_mapping_for(field_obj: _Any) -> "elasticsearch_dsl.Field | None":
         if field_obj.increment:
             return ESInteger()
         if _needs_wildcard_subfield(field_obj):
-            return Text(fields={"keyword": Wildcard()})
+            return Text(fields={"keyword": _wildcard_field_class()()})
 
         python_type = _resolve_python_type(field_obj)
 
