@@ -35,7 +35,8 @@ class TestReferenceFetchUsesRepository:
         )
         test_domain.repository_for(Account).add(account)
 
-        author = test_domain.repository_for(Account).get(account.email).author
+        # A child read on its own has no loaded parent, so its link fetches one.
+        author = test_domain.repository_for(Author)._dao.get(account.author.id)
         assert "account" not in author.__dict__
 
         loaded = author.account
@@ -51,7 +52,7 @@ class TestReferenceFetchUsesRepository:
         )
         test_domain.repository_for(Account).add(account)
 
-        author = test_domain.repository_for(Account).get(account.email).author
+        author = test_domain.repository_for(Author)._dao.get(account.author.id)
         assert "account" not in author.__dict__
 
         first_load = author.account

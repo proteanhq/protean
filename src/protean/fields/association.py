@@ -1,6 +1,9 @@
 """Fields that link an entity to other entities."""
 
 from abc import abstractmethod
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import TYPE_CHECKING, Any
 
 from typing_extensions import override
@@ -11,6 +14,7 @@ from protean.utils.globals import current_domain
 from protean.utils.inflection import underscore
 from protean.utils.reflection import (
     association_fields,
+    fields,
     has_association_fields,
     id_field,
 )
@@ -22,6 +26,20 @@ from .tempdata import HasManyChanges, HasOneChanges
 if TYPE_CHECKING:
     from protean.core.entity import BaseEntity
     from protean.domain import Domain
+
+
+# The entities whose children are loading, innermost last. A child built during the
+# load reads its parent link from here, because the owner is not yet in its cache.
+_loading_owners: ContextVar[tuple[Any, ...]] = ContextVar("_loading_owners", default=())
+
+
+@contextmanager
+def _loading_children_of(owner: Any) -> Iterator[None]:
+    token = _loading_owners.set((*_loading_owners.get(), owner))
+    try:
+        yield
+    finally:
+        _loading_owners.reset(token)
 
 
 class _ReferenceField(Field):
@@ -36,6 +54,7 @@ class _ReferenceField(Field):
         value = self._load(value)
 
         if value:
+            self.reference.drop_stale_link(instance, value)
             instance.__dict__[self.field_name] = value
         else:
             self._reset_values(instance)
@@ -150,25 +169,41 @@ class Reference(FieldCacheMixin, Field):
 
     @override
     def __get__(self, instance: Any, owner: Any) -> Any:
-        reference_obj = None
-        if hasattr(instance, "state_"):
-            try:
-                reference_obj = self.get_cached_value(instance)
-            except KeyError:
-                id_field = self.get_attribute_name()
+        if not hasattr(instance, "state_"):
+            return None
+        try:
+            return self.get_cached_value(instance)
+        except KeyError:
+            id_value = getattr(instance, self.get_attribute_name(), None)
+            return self._resolve_link(instance, id_value) if id_value else None
 
-                id_value = None
-                if hasattr(instance, id_field):
-                    id_value = getattr(instance, id_field)
+    def _resolve_link(self, instance: Any, id_value: Any) -> Any:
+        reference_obj = self._loading_owner(id_value)
+        if reference_obj is not None:
+            _cache_link(self, instance, reference_obj)
+            return reference_obj
 
-                if id_value:
-                    reference_obj = self._fetch_objects(self.linked_attribute, id_value)
-                    if reference_obj:
-                        self._set_own_value(instance, reference_obj)
-                    else:
-                        pass
-
+        reference_obj = self._fetch_objects(self.linked_attribute, id_value)
+        if reference_obj:
+            self._set_own_value(instance, reference_obj)
         return reference_obj
+
+    def _loading_owner(self, id_value: Any) -> Any:
+        """Return the innermost loading owner of class ``to_cls`` with identity
+        ``id_value``, or ``None`` when no loading owner matches."""
+        if isinstance(self.to_cls, str):
+            return None
+        # A SQL adapter can hand the child a ``UUID`` while the owner holds a ``str``.
+        wanted = str(id_value)
+        return next(
+            (
+                owner
+                for owner in reversed(_loading_owners.get())
+                if isinstance(owner, self.to_cls)
+                and str(getattr(owner, self.linked_attribute, None)) == wanted
+            ),
+            None,
+        )
 
     def _fetch_objects(self, key: str, value: Any) -> Any:
         return current_domain.repository_for(self.to_cls).find_by(**{key: value})
@@ -193,6 +228,17 @@ class Reference(FieldCacheMixin, Field):
                 )
         else:
             self._reset_values(instance)
+
+    def drop_stale_link(self, instance: Any, id_value: Any) -> None:
+        """Drop the linked object of ``instance`` when ``id_value`` names another one.
+
+        The next read resolves the link from ``id_value``.
+        """
+        current = instance.__dict__.get(self.get_attribute_name())
+        # A SQL adapter can hold a ``UUID`` where the caller passes a ``str``.
+        if current is not None and str(current) != str(id_value):
+            instance.__dict__.pop(self.field_name, None)
+            self.delete_cached_value(instance)
 
     def _set_own_value(self, instance: Any, value: Any) -> None:
         if value is None:
@@ -437,9 +483,11 @@ class HasOne(Association):
     def _fetch_objects(self, instance: Any, key: str, value: Any) -> Any:
         try:
             repo = current_domain.repository_for(self.to_cls)
-            obj = repo._dao.find_by(**{key: value})
+            with _loading_children_of(instance):
+                obj = repo._dao.find_by(**{key: value})
 
             setattr(obj, key, value)  # Replaces any existing link on purpose.
+            _link_loaded_child(self, instance, obj, key)
 
             return obj
         except exceptions.ObjectNotFoundError:
@@ -624,12 +672,14 @@ class HasMany(Association):
         assert entity_id_fld.field_name is not None
 
         children_repo = current_domain.repository_for(self._target_cls)
-        data = children_repo._dao.query.filter(**{key: value}).all().items
+        with _loading_children_of(instance):
+            data = children_repo._dao.query.filter(**{key: value}).all().items
 
         # Writing to ``__dict__`` skips ``__setattr__``, which would call
         # ``mark_changed()`` and make a child just loaded with this value look changed.
         for item in data:
             item.__dict__[key] = value
+            _link_loaded_child(self, instance, item, key)
 
         cache = instance._temp_cache.get(self.field_name)
         if cache is None:
@@ -812,6 +862,35 @@ def _link_has_many_child(
 
     # The link from the child to the parent object is temporary.
     setattr(item, field._linked_reference(type(instance)), instance)
+
+
+def _link_loaded_child(field: Association, instance: Any, child: Any, key: str) -> None:
+    """Link a child just loaded under ``instance`` to that object, leaving it unchanged.
+
+    ``key`` is the child's attribute that holds the identifier of ``instance``.
+    """
+    references = [
+        link
+        for link in fields(child).values()
+        if isinstance(link, Reference) and link.to_cls is type(instance)
+    ]
+    # A ``via`` attribute that is no Reference's shadow attribute falls back to the
+    # Reference that adding the child links.
+    conventional = field._linked_reference(type(instance))
+    reference = next(
+        (link for link in references if link.get_attribute_name() == key),
+        next((link for link in references if link.field_name == conventional), None),
+    )
+    if reference is not None:
+        _cache_link(reference, child, instance)
+
+
+def _cache_link(reference: Reference, child: Any, parent: Any) -> None:
+    # Unlike ``Reference._set_own_value``, this skips ``mark_changed()``. The child
+    # already holds the parent's identifier, so the link changes nothing a save writes.
+    assert reference.field_name is not None
+    child.__dict__[reference.field_name] = parent
+    reference.set_cached_value(child, parent)
 
 
 def _replace_by_identity(
