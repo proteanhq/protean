@@ -2,7 +2,17 @@
 
 from typing import Any
 
-from protean import Aggregate, Event, Repository, ValueObject
+from protean import (
+    Aggregate,
+    Command,
+    Entity,
+    Event,
+    ProcessManager,
+    Projection,
+    Query,
+    Repository,
+    ValueObject,
+)
 from protean.fields import String
 
 
@@ -48,6 +58,26 @@ class Tagged(Mixin, Aggregate, stream_categroy="tagged"):  # E: [call-arg] once
 
 class Price(ValueObject, part_off=Order):  # E: [call-arg]
     amount = String()
+
+
+class LineItem(Entity, part_off=Order):  # E: [call-arg]
+    sku = String()
+
+
+class PlaceOrder(Command, part_off=Order):  # E: [call-arg]
+    order_id = String()
+
+
+class FindOrder(Query, part_off=Order):  # E: [call-arg]
+    order_id = String()
+
+
+class OrderSummary(Projection, limt=10):  # E: [call-arg]
+    order_id = String(identifier=True)
+
+
+class Fulfilment(ProcessManager, stream_categroy="order"):  # E: [call-arg]
+    order_id = String()
 
 
 class OrderRepository(Repository, part_off=Order):  # E: mypy's own [call-arg]

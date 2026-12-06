@@ -15,6 +15,7 @@ Covers:
 
 from unittest.mock import MagicMock
 
+import pytest
 from mypy.nodes import SymbolTable
 
 from protean.ext.mypy_plugin import (
@@ -1098,13 +1099,29 @@ class TestCheckClassKeywords:
 
         assert self._added_calls(ctx) == []
 
-    def test_class_with_a_type_metaclass_is_left_to_mypy(self):
+    @pytest.mark.parametrize("metaclass", ["builtins.type", "abc.ABCMeta"])
+    def test_class_with_a_type_metaclass_is_left_to_mypy(self, metaclass):
         from protean.ext.mypy_plugin import _check_class_keywords
 
         ctx = self._ctx(
             "class Order(Aggregate, stream_categroy='x'):\n    pass\n",
-            metaclass="abc.ABCMeta",
+            metaclass=metaclass,
         )
+        _check_class_keywords(ctx)
+
+        assert self._added_calls(ctx) == []
+
+    def test_class_with_a_metaclass_conflict_gets_no_call(self):
+        from mypy.types import Instance
+
+        from protean.ext.mypy_plugin import _check_class_keywords
+
+        ctx = self._ctx("class Order(Aggregate, stream_categroy='x'):\n    pass\n")
+        type_info = self._info("builtins", "type", [])
+        other_meta = self._info("fixture", "OtherMeta", [type_info])
+        ctx.cls.info.declared_metaclass = Instance(other_meta, [])
+        assert ctx.cls.info.calculate_metaclass_type() is None
+
         _check_class_keywords(ctx)
 
         assert self._added_calls(ctx) == []

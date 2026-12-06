@@ -343,13 +343,13 @@ class ProteanPlugin(Plugin):
     def get_customize_class_mro_hook(
         self, fullname: str
     ) -> Callable[[ClassDefContext], None] | None:
-        """Inject the base class of each class that carries a Protean decorator.
+        """Inject the base class of a decorated class, or complete a Protean subclass.
 
         Mypy calls this hook for every class during MRO calculation. Mypy skips
         ``get_class_decorator_hook`` for the ``Domain`` methods, because they carry
         ``@dataclass_transform()``. This hook reads the decorators instead. The
-        callback returns early for a class with no Protean decorator, so the hook
-        filters no class out.
+        callback returns early for a class with no Protean decorator and no
+        Protean base, so the hook filters no class out.
         """
         return _customize_class_mro_callback
 
@@ -429,8 +429,8 @@ def _check_class_keywords(ctx: ClassDefContext) -> None:
     # mypy's ``check_init_subclass`` skips a class with any other metaclass,
     # such as Pydantic's ``ModelMetaclass`` (``mypy/checker.py``, mypy 2.4.1).
     # The added call is then the only check, so a keyword is reported once.
-    # Call this only on a Protean subclass: on typeshed's enum classes it
-    # crashes mypy.
+    # The checks above keep this call to Protean subclasses, as a precaution:
+    # an early design of this check saw it crash mypy on enum classes.
     metaclass = info.calculate_metaclass_type()
     if metaclass is None or metaclass.type.fullname in (
         _INIT_SUBCLASS_CHECKED_METACLASSES
@@ -939,8 +939,13 @@ def _install_synthesized_init(
     func._fullname = f"{info.fullname}.__init__"
     func.is_class = False
     func.is_static = False
+    func.set_line(ctx.cls)
 
     info.names["__init__"] = SymbolTableNode(MDEF, func)
+    # dmypy merges a rechecked module into the old tree and repoints only the
+    # nodes it finds in the tree. Outside the class body, ``func.info`` would
+    # keep the discarded ``TypeInfo`` and crash the recheck.
+    ctx.cls.defs.body.append(func)
     # Saved in mypy's cache with the class, so a subclass checked in a later
     # run can still tell this __init__ from a hand-written one.
     info.metadata.setdefault(_METADATA_KEY, {})[_SYNTHESIZED_INIT] = True

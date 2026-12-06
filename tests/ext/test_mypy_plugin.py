@@ -10,9 +10,12 @@ so the expensive cold-start cost is paid at most twice.
 """
 
 import re
+import subprocess
+import sys
 from functools import lru_cache
 from pathlib import Path
 
+import pytest
 from mypy import api as mypy_api
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
@@ -532,6 +535,24 @@ class TestClassKeywordsWrongName:
             for e in errors
         )
 
+    @pytest.mark.parametrize(
+        ("header", "keyword"),
+        [
+            ("class LineItem(", "part_off"),
+            ("class PlaceOrder(", "part_off"),
+            ("class FindOrder(", "part_off"),
+            ("class OrderSummary(", "limt"),
+            ("class Fulfilment(", "stream_categroy"),
+        ],
+    )
+    def test_misspelt_keyword_on_the_other_pydantic_kinds(
+        self, header: str, keyword: str
+    ) -> None:
+        errors = _keyword_errors_on("class_keywords_wrong.py", header)
+        assert len(errors) == 1
+        assert f'Unexpected keyword argument "{keyword}"' in errors[0]
+        assert errors[0].endswith("[call-arg]")
+
 
 class TestClassKeywordsWrongType:
     """A wrong keyword type on a Pydantic kind gives one ``[arg-type]`` error."""
@@ -559,6 +580,9 @@ class TestClassKeywordsThroughOtherBases:
         assert 'Unexpected keyword argument "stream_categroy"' in errors[0]
 
     def test_mixin_before_the_base_reports_once(self) -> None:
+        # mypy merges identical messages on one line, so this test cannot see
+        # a duplicate call. ``test_second_run_adds_no_second_call`` in
+        # ``test_mypy_plugin_unit.py`` covers that.
         errors = _keyword_errors_on("class_keywords_wrong.py", "class Tagged(")
         assert len(errors) == 1
         assert 'Unexpected keyword argument "stream_categroy"' in errors[0]
@@ -602,6 +626,11 @@ class TestClassKeywordsValid:
         assert errors == []
 
     def test_enum_and_baseless_classes_are_checked_without_a_crash(self) -> None:
+        """mypy checks an enum module and a class with no bases with no error.
+
+        The plugin's hook sees every class. This test guards the order of the
+        checks before ``calculate_metaclass_type()``.
+        """
         fixture = FIXTURES_DIR / "class_keywords_valid.py"
         text = fixture.read_text()
         assert "class Flag(enum.IntFlag, boundary=enum.STRICT):" in text
@@ -631,4 +660,55 @@ class TestClassFormInit:
     def test_subclass_of_abstract_base_declares_its_own_id(self) -> None:
         assert (
             _errors_on("class_keywords_init.py", "id = Integer(identifier=True)") == []
+        )
+
+
+class TestDaemonRecheck:
+    """dmypy rechecks an edited module that holds a synthesized ``__init__``."""
+
+    def test_second_run_after_an_edit_does_not_crash(self, tmp_path: Path) -> None:
+        module = tmp_path / "shop.py"
+        module.write_text(
+            "from protean import Aggregate, Entity\n"
+            "from protean.fields import String\n"
+            "\n"
+            "\n"
+            "class Order(Aggregate):\n"
+            "    name = String()\n"
+            "\n"
+            "\n"
+            "class LineItem(Entity, part_of=Order):\n"
+            "    sku = String()\n"
+            "\n"
+            "\n"
+            'order = Order(name="a")\n'
+        )
+        status_file = tmp_path / "dmypy.json"
+        dmypy = [sys.executable, "-m", "mypy.dmypy", "--status-file", str(status_file)]
+
+        def run() -> subprocess.CompletedProcess[str]:
+            return subprocess.run(
+                [*dmypy, "run", "--", *_MYPY_FLAGS[:2], str(module)],
+                capture_output=True,
+                text=True,
+                cwd=tmp_path,
+                timeout=300,
+                check=False,
+            )
+
+        try:
+            first = run()
+            with module.open("a") as handle:
+                handle.write('other = Order(nme="b")\n')
+            second = run()
+        finally:
+            subprocess.run(
+                [*dmypy, "kill"], capture_output=True, timeout=60, check=False
+            )
+
+        assert first.returncode == 0, first.stdout + first.stderr
+        assert "Traceback" not in second.stdout + second.stderr
+        assert second.stdout.splitlines()[0] == (
+            'shop.py:14: error: Unexpected keyword argument "nme" for "Order"; '
+            'did you mean "name"?  [call-arg]'
         )

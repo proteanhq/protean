@@ -105,7 +105,8 @@ and upcasters. On aggregates, entities, value objects, commands, events,
 queries, projections and process managers, only mypy with the Protean plugin
 reports them. These bases declare a typed `__init_subclass__` for type
 checkers. Pydantic's metaclass on these bases takes any keyword in its
-`__new__`, and pyright and plain mypy read that signature first. The
+`__new__`, and pyright reads that signature first. mypy checks class keywords
+only on a class whose metaclass is `type` or `ABCMeta`. The
 [type-checking reference](../type-checking/index.md#class-keywords) lists what
 each checker reports. Protean checks every keyword when the class statement
 runs.

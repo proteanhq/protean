@@ -5,7 +5,7 @@ framework changes at runtime. The plugin resolves field factories to native
 Python types and adds the base classes that decorators inject. Without the
 plugin, mypy reports false errors on perfectly correct Protean code.
 
-The plugin handles two patterns:
+The plugin handles three patterns:
 
 1. **Field factories**: `String()`, `Integer()`, and peers return
    `FieldSpec` at the class level but resolve to `str`, `int`, etc. at
@@ -16,6 +16,9 @@ The plugin handles two patterns:
    during type analysis, so mypy sees methods like `raise_()` and `to_dict()`,
    the injected `id`, and a keyword `__init__`. mypy also accepts the decorated
    class wherever a signature names its base class.
+3. **Class keywords**: the plugin makes mypy check the keywords in the class
+   statement of an aggregate, entity, value object, command, event, query,
+   projection or process manager. See [Class keywords](#class-keywords).
 
 For the background on why this is needed, see
 [Field System Internals](../../concepts/internals/field-system.md).
@@ -171,9 +174,9 @@ for how the base is added.
 
 Each element base declares its class keywords in a typed `__init_subclass__`.
 A checker can then check the keywords in a class statement such as
-`class Order(Aggregate, stream_category="order")`.
+`class OrderRepository(Repository, part_of=Order)`.
 
-The eleven plain-class kinds are application services, command handlers,
+The plain-class kinds are application services, command handlers,
 database models, domain services, event handlers, event-sourced repositories,
 projectors, query handlers, repositories, subscribers and upcasters. The eight
 Pydantic kinds are aggregates, entities, value objects, commands, events,
@@ -187,7 +190,7 @@ for a class with that metaclass.
 | mypy without the plugin | Reports a wrong name (`call-arg`) and a wrong type (`arg-type`) | Reports nothing |
 | mypy with the plugin | Reports a wrong name (`call-arg`) and a wrong type (`arg-type`) | Reports a wrong name (`call-arg`) and a wrong type (`arg-type`) |
 
-mypy reports a wrong name with the closest valid keyword:
+When a valid keyword is close to the wrong name, mypy names it:
 
 ```text
 Unexpected keyword argument "stream_categroy" for "__init_subclass__" of "BaseAggregate"; did you mean "stream_category"?  [call-arg]
@@ -196,15 +199,24 @@ Unexpected keyword argument "stream_categroy" for "__init_subclass__" of "BaseAg
 The plugin checks a class through an intermediate base too, such as
 `class Account(Auditable, stream_category="account")` where `Auditable` is an
 abstract aggregate. It also checks a class that lists a mixin before its
-Protean base.
+Protean base. mypy checks the keywords against the first class in the MRO
+that defines `__init_subclass__`. When that class is a mixin or a base that
+defines its own `__init_subclass__(**kwargs)`, mypy accepts every keyword, as
+it does without the plugin.
 
-Keywords passed as `**opts` in the class statement go unchecked, because
-mypy's parser drops them.
+The plugin leaves these class keywords unchecked:
+
+- Keywords passed as `**opts`, because mypy's parser drops them.
+- Keywords on a class that also carries an element decorator, such as
+  `@domain.aggregate` on `class Order(Aggregate, ...)`.
 
 A class-form aggregate, entity, value object, command, event, projection or
-query gets the same keyword `__init__` as a decorated one. An aggregate or
-entity with `abstract=True` in its class statement gets no `id`, so a subclass
-can declare its own identifier, such as `id = Integer(identifier=True)`.
+query gets the same keyword `__init__` as a decorated one. A class-form
+process manager gets no keyword `__init__`, so mypy reports its field keywords
+in a constructor call as unexpected. An aggregate or entity with the literal
+`abstract=True` in its class statement gets no `id` attribute, so a subclass
+can declare its own identifier, such as `id = Integer(identifier=True)`. A
+name or an expression that holds `True` still adds the `id`.
 
 ## Typed framework entry points
 
