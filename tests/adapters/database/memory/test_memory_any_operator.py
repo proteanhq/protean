@@ -1,9 +1,9 @@
 from protean.core.aggregate import BaseAggregate
-from protean.fields import List
+from protean.fields import List, String
 
 
 class User(BaseAggregate):
-    emails: List()
+    emails: List(content_type=String())
 
 
 class Record(BaseAggregate):

@@ -76,7 +76,7 @@ from protean.exceptions import (
 from protean.fields.association import Reference, _ReferenceField
 from protean.fields.basic import ValueObjectList
 from protean.fields.embedded import ValueObject, _ShadowField
-from protean.fields.resolved import ResolvedField
+from protean.fields.resolved import ResolvedField, is_free_form_list
 from protean.fields.spec import _UNSET, FieldSpec
 from protean.infra.dao_write import _unique_key_criteria
 from protean.infra.registry import databases
@@ -2222,13 +2222,18 @@ def _postgresql_column_type(
 ) -> tuple[typing.Any, list[typing.Any]]:
     """Map a dict field to ``JSON`` and a list field to ``ARRAY`` on PostgreSQL.
 
+    A free-form list, such as ``List()`` or ``list[Any]``, maps to ``JSON``. Its
+    items keep their own types, so a number or a boolean reads back as one.
+
     Returns the type class and its positional arguments.
     """
     type_args: list[typing.Any] = []
     if resolved_type is dict and not pickled:
         sa_type_cls = psql.JSON
 
-    if resolved_type is list and not pickled:
+    if resolved_type is list and not pickled and is_free_form_list(field_obj):
+        sa_type_cls = psql.JSON
+    elif resolved_type is list and not pickled:
         sa_type_cls = psql.ARRAY
 
         content_type = getattr(field_obj, "content_type", None)

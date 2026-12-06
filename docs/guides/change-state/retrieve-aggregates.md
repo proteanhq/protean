@@ -218,6 +218,11 @@ is assumed.
 - **`any`**: A list field contains any of the given values
 - **`overlap`**: A list field shares any element with the given list
 
+`any`, `overlap` and `contains` compare the items of a list field only when the
+field declares its item type, such as `list[str]`. On a list with no item type,
+such as `List()` or `list[Any]`, these lookups raise `NotImplementedError` on
+every adapter.
+
 ```shell
 In [1]: repository.query.filter(name__contains="Doe").all().total
 Out[1]: 5

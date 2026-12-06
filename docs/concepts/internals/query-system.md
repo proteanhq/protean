@@ -373,7 +373,9 @@ to native array operators (`= ANY(...)` and `&&`), so they need a backend with
 array columns such as PostgreSQL. Elasticsearch renders both as a `terms`
 query, because its fields are natively multivalued. The in-memory store
 compares elements by equality without hashing them, so it supports unhashable
-items such as dicts. `F()` column references work on the memory and SQLAlchemy
+items such as dicts. On a list field that declares no item type, such as
+`List()` or `list[Any]`, the query layer raises `NotImplementedError` for `any`,
+`overlap` and `contains` before any adapter runs. `F()` column references work on the memory and SQLAlchemy
 adapters but not on Elasticsearch. Full-text (`search`), geospatial, and
 vector-similarity lookups are backend-specific and are not part of the
 portable contract.

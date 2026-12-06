@@ -102,6 +102,13 @@ datetime on either side is read as UTC. `contains`, `startswith` and
 `endswith` compare the string form, and so does a datetime filtered with a
 string.
 
+## List lookups
+
+`any`, `overlap` and `contains` compare the items of a list field that declares
+its item type, such as `list[str]`. On a list with no item type, such as
+`List()` or `list[Any]`, they raise `NotImplementedError`, as they do on every
+adapter.
+
 ## Limitations
 
 - **No Persistence**: Data is lost on process restart. The Memory provider

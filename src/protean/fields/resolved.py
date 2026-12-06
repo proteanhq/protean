@@ -120,14 +120,8 @@ class ResolvedField:
         ``ARRAY(Integer)`` for ``list[int]``. The IR and schema output read the value
         type of a dict of value objects from it.
         """
-        python_type = self._python_type
+        python_type = _without_optional(self._python_type)
         origin = typing.get_origin(python_type)
-        if origin is _types.UnionType or origin is typing.Union:
-            args = [a for a in typing.get_args(python_type) if a is not type(None)]
-            if args:
-                python_type = args[0]
-                origin = typing.get_origin(python_type)
-
         type_args = typing.get_args(python_type)
         if origin is list:
             return type_args[0] if type_args else None
@@ -181,6 +175,33 @@ class ResolvedField:
         msg = _ERROR_MESSAGES.get(key, f"Validation failed: {key}")
         msg = msg.format(**kwargs)
         raise ValidationError({self.field_name: [msg]})
+
+
+def _without_optional(python_type: Any) -> Any:
+    """Return the first non-``None`` member of a union, or ``python_type`` itself."""
+    origin = typing.get_origin(python_type)
+    if origin is _types.UnionType or origin is typing.Union:
+        args = [a for a in typing.get_args(python_type) if a is not type(None)]
+        if args:
+            return args[0]
+    return python_type
+
+
+def is_free_form_list(field: Any) -> bool:
+    """Return ``True`` when ``field`` is a list that declares no item type.
+
+    A free-form list is ``list``, ``list[Any]`` or ``list[dict[str, Any]]``, with
+    or without ``| None``. ``List()`` declares ``list[Any]``. A field that is not a
+    ``ResolvedField``, such as a value object or an association, returns ``False``.
+    """
+    if not isinstance(field, ResolvedField):
+        return False
+    python_type = _without_optional(field._python_type)
+    if python_type is list:
+        return True
+    if typing.get_origin(python_type) is not list:
+        return False
+    return field.content_type in (Any, dict[str, Any])
 
 
 def _schema_extra(field_info: Any) -> dict[str, Any]:

@@ -6,7 +6,7 @@ from protean.fields import List, String
 
 
 class GenericPostgres(BaseAggregate):
-    ids: List()
+    ids: List(content_type=String())
     role: String()
 
 
