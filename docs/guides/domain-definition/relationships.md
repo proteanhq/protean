@@ -200,19 +200,20 @@ nothing for it.
 
 Entity associations within an aggregate are loaded **eagerly**. When you
 retrieve an aggregate from a repository, all its enclosed entities are loaded
-in the same operation. There is no lazy loading. The entire aggregate graph is
-materialized at once.
+in the same operation. A repository never loads part of an aggregate. The
+entire aggregate graph is materialized at once.
 
 This is by design: an aggregate is a consistency boundary, and partial
 loading would make it impossible to enforce invariants that span the root
 and its children.
 
-Each loaded entity's `Reference` to its parent holds the parent object that
-loaded it. After `post = repository.get(post_id)`, `post.comments[0].post is
+Each loaded entity's `Reference` to its parent holds the loaded parent
+object. After `post = repository.get(post_id)`, `post.comments[0].post is
 post` is true, and the link shows the post's unsaved changes. A child
-invariant that reads its parent sees that object during the load, and the load
-fetches nothing more from the repository. A child you load through its own
-repository has no loaded parent, so its link fetches the parent on first read.
+invariant that reads a field of its parent sees that object during the load.
+A child invariant that reads one of its parent's collections raises
+`RecursionError` on load, because the collection loads after the child. A child you load through its own repository has no loaded
+parent, so its link fetches the parent on first read.
 
 ## Event Sourcing Considerations
 

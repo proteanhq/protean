@@ -188,19 +188,18 @@ class Reference(FieldCacheMixin, Field):
         return reference_obj
 
     def _loading_owner(self, id_value: Any) -> Any:
-        """Return the entity with identity ``id_value`` whose children are loading.
-
-        A child built while its owner's children load links to that owner object.
-        The link then shows the owner's unsaved changes, and reading it fetches nothing.
-        """
+        """Return the innermost loading owner of class ``to_cls`` with identity
+        ``id_value``, or ``None`` when no loading owner matches."""
         if isinstance(self.to_cls, str):
             return None
+        # A SQL adapter can hand the child a ``UUID`` while the owner holds a ``str``.
+        wanted = str(id_value)
         return next(
             (
                 owner
                 for owner in reversed(_loading_owners.get())
                 if isinstance(owner, self.to_cls)
-                and getattr(owner, self.linked_attribute, None) == id_value
+                and str(getattr(owner, self.linked_attribute, None)) == wanted
             ),
             None,
         )
@@ -476,7 +475,7 @@ class HasOne(Association):
                 obj = repo._dao.find_by(**{key: value})
 
             setattr(obj, key, value)  # Replaces any existing link on purpose.
-            _link_loaded_child(self, instance, obj)
+            _link_loaded_child(instance, obj, key)
 
             return obj
         except exceptions.ObjectNotFoundError:
@@ -668,7 +667,7 @@ class HasMany(Association):
         # ``mark_changed()`` and make a child just loaded with this value look changed.
         for item in data:
             item.__dict__[key] = value
-            _link_loaded_child(self, instance, item)
+            _link_loaded_child(instance, item, key)
 
         cache = instance._temp_cache.get(self.field_name)
         if cache is None:
@@ -853,11 +852,19 @@ def _link_has_many_child(
     setattr(item, field._linked_reference(type(instance)), instance)
 
 
-def _link_loaded_child(field: Association, instance: Any, child: Any) -> None:
-    """Link a child just loaded under ``instance`` to that object, leaving it unchanged."""
-    link = fields(child).get(field._linked_reference(type(instance)))
-    if isinstance(link, Reference):
-        _cache_link(link, child, instance)
+def _link_loaded_child(instance: Any, child: Any, key: str) -> None:
+    """Link a child just loaded under ``instance`` to that object, leaving it unchanged.
+
+    ``key`` is the child's attribute that holds the identifier of ``instance``.
+    """
+    for link in fields(child).values():
+        if (
+            isinstance(link, Reference)
+            and link.to_cls is type(instance)
+            and link.get_attribute_name() == key
+        ):
+            _cache_link(link, child, instance)
+            return
 
 
 def _cache_link(reference: Reference, child: Any, parent: Any) -> None:

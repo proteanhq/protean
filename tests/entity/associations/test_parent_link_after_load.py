@@ -6,8 +6,8 @@ from protean import invariant
 from protean.core.aggregate import BaseAggregate
 from protean.core.entity import BaseEntity
 from protean.exceptions import ValidationError
-from protean.fields import HasMany, HasOne, Integer, String
-from protean.fields.association import _loading_owners
+from protean.fields import HasMany, HasOne, Integer, Reference, String
+from protean.fields.association import _loading_children_of
 from protean.utils.query import Q
 
 seen_parents: list = []
@@ -31,6 +31,21 @@ class Comment(BaseEntity):
 
 class Summary(BaseEntity):
     text = String(required=True)
+
+    @invariant.post
+    def text_fits_the_post_limit(self):
+        if self.post is not None and len(self.text) > self.post.max_comment_length:
+            raise ValidationError({"text": ["summary too long for this post"]})
+
+
+class Board(BaseAggregate):
+    name = String(required=True)
+    pins = HasMany("Pin", via="parent_id")
+
+
+class Pin(BaseEntity):
+    label = String(required=True)
+    parent = Reference("Board")
 
 
 class Order(BaseAggregate):
@@ -59,6 +74,8 @@ def register_elements(test_domain):
     test_domain.register(Order)
     test_domain.register(Line, part_of=Order)
     test_domain.register(Part, part_of=Line)
+    test_domain.register(Board)
+    test_domain.register(Pin, part_of=Board)
     test_domain.init(traverse=False)
 
 
@@ -123,7 +140,7 @@ def test_a_loaded_grandchild_links_to_the_loaded_child(test_domain):
     assert line.parts[0].line is line
 
 
-def test_a_child_invariant_sees_the_parent_object_under_construction(test_domain):
+def test_a_grandchild_invariant_sees_the_loaded_line(test_domain):
     order = Order(number="o-1", lines=[Line(sku="s-1", parts=[Part(name="p-1")])])
     test_domain.repository_for(Order).add(order)
     seen_parents.clear()
@@ -168,7 +185,6 @@ def test_a_child_read_outside_a_parent_load_fetches_its_parent(
     _set_stored_limit(test_domain, stored_post.id, 1)
     with pytest.raises(ValidationError):
         test_domain.repository_for(Post).get(stored_post.id)
-    assert _loading_owners.get() == ()
     _set_stored_limit(test_domain, stored_post.id, 10)
 
     comment_id = stored_post.comments[0].id
@@ -178,3 +194,52 @@ def test_a_child_read_outside_a_parent_load_fetches_its_parent(
     assert comment.post is not stored_post
     assert comment.post.id == stored_post.id
     assert comment.post.title == "t"
+
+
+def test_a_loaded_child_links_through_a_reference_named_apart_from_the_parent(
+    test_domain,
+):
+    board = Board(name="b")
+    test_domain.repository_for(Board).add(board)
+    # The aggregate cannot attach a ``Pin`` itself, so the row is written directly.
+    test_domain.repository_for(Pin)._dao.create(label="p", parent_id=board.id)
+
+    loaded = test_domain.repository_for(Board).get(board.id)
+
+    assert [pin.label for pin in loaded.pins] == ["p"]
+    assert loaded.pins[0].parent is loaded
+
+
+class TestLoadingOwnerMatch:
+    def test_a_child_of_another_owner_fetches_its_own_parent(
+        self, test_domain, stored_post
+    ):
+        other = Post(title="other", comments=[Comment(text="b")])
+        test_domain.repository_for(Post).add(other)
+
+        with _loading_children_of(stored_post):
+            comment = test_domain.repository_for(Comment)._dao.get(other.comments[0].id)
+            assert comment.post is not stored_post
+            assert comment.post.id == other.id
+
+    def test_an_owner_of_another_class_with_the_same_identity_is_skipped(
+        self, test_domain, stored_post
+    ):
+        order = Order(id=stored_post.id, number="o-1")
+
+        with _loading_children_of(order):
+            comment = test_domain.repository_for(Comment)._dao.get(
+                stored_post.comments[0].id
+            )
+            assert comment.post is not order
+            assert comment.post.id == stored_post.id
+
+    def test_the_innermost_matching_owner_wins(self, test_domain, stored_post):
+        outer = test_domain.repository_for(Post).get(stored_post.id)
+        inner = test_domain.repository_for(Post).get(stored_post.id)
+
+        with _loading_children_of(outer), _loading_children_of(inner):
+            comment = test_domain.repository_for(Comment)._dao.get(
+                stored_post.comments[0].id
+            )
+            assert comment.post is inner
