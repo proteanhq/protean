@@ -1,8 +1,10 @@
-"""A handler takes its stream category from its aggregate as the domain holds it at ``init()``.
+"""At ``init()``, a handler reads its stream category again from an aggregate the domain registered.
 
 A command handler, an event handler, a projector or a process manager registered
-before its aggregate, or registered again in a second domain, subscribes to the
-aggregate's category in the domain being initialized (#2447).
+before its aggregate subscribes to the aggregate's category. A handler registered
+again in a second domain, after the first domain ran ``init()`` and ``close()``,
+takes the category the second domain gave the aggregate (#2447). A handler whose
+aggregate the domain never registered keeps the category its factory set.
 """
 
 from dataclasses import dataclass
@@ -123,6 +125,13 @@ def test_handlers_registered_before_their_aggregate_take_its_category(
     domain.init(traverse=False)
 
     assert _categories(elements) == SHOP_ORDER
+    with domain.domain_context():
+        event = elements.order_placed(order_id="1")
+    assert domain._router.handlers_for(event) == {
+        elements.events,
+        elements.projector,
+        elements.fulfillment,
+    }
 
 
 def test_handlers_registered_after_their_aggregate_take_its_category(
@@ -180,9 +189,9 @@ def test_handlers_registered_again_take_the_second_domains_category(
 
 def test_a_second_init_keeps_the_categories(elements: Elements) -> None:
     domain = Domain(name="Shop")
-    _register_handlers(domain, elements)
     domain.register(elements.order)
     _register_messages(domain, elements)
+    _register_handlers(domain, elements)
 
     domain.init(traverse=False)
     domain.init(traverse=False)
@@ -215,3 +224,62 @@ def test_a_class_statement_handler_takes_its_aggregate_category_unless_set() -> 
 
     assert AuditEvents.meta_.stream_category == "shop::audit"
     assert OrderEvents.meta_.stream_category == "shop::sales"
+
+
+def test_a_process_manager_without_aggregates_infers_its_categories_on_each_init(
+    elements: Elements,
+) -> None:
+    domain = Domain(name="Shop")
+    domain.register(elements.order)
+    _register_messages(domain, elements)
+    domain.register(elements.fulfillment)
+
+    domain.init(traverse=False)
+    assert elements.fulfillment.meta_.stream_categories == ["shop::order"]
+
+    domain.register(elements.order, stream_category="sales")
+    domain.init(traverse=False)
+    assert elements.fulfillment.meta_.stream_categories == ["shop::sales"]
+
+
+def test_handlers_keep_their_category_when_the_domain_never_registers_the_aggregate(
+    elements: Elements,
+) -> None:
+    domain = Domain(name="Shop")
+    domain.register(elements.order_placed, part_of=elements.order)
+    domain.register(elements.summary)
+    domain.register(elements.events, part_of=elements.order)
+    domain.register(
+        elements.projector, projector_for=elements.summary, aggregates=[elements.order]
+    )
+    domain.register(elements.fulfillment, aggregates=[elements.order])
+
+    domain.init(traverse=False)
+
+    assert _categories(elements)[1:] == (
+        "shop::order",
+        ["shop::order"],
+        ["shop::order"],
+    )
+
+
+def test_handlers_keep_their_category_when_another_domain_registers_the_aggregate(
+    elements: Elements,
+) -> None:
+    beta = Domain(name="Beta")
+    _register_handlers(beta, elements)
+    beta.register(elements.order_placed, part_of=elements.order)
+    beta.register(elements.place_order, part_of=elements.order)
+    beta.register(elements.summary)
+
+    alpha = Domain(name="Alpha")
+    alpha.register(elements.order)
+
+    beta.init(traverse=False)
+
+    assert _categories(elements) == (
+        "order:command",
+        "beta::order",
+        ["beta::order"],
+        ["beta::order"],
+    )

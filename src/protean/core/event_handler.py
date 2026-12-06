@@ -113,13 +113,15 @@ class BaseEventHandler(Element, HandlerMixin, OptionsMixin):
         ("abstract", False),
         ("part_of", None),
         ("source_stream", None),
-        # The aggregate's category at registration can be out of date: the
-        # aggregate may register later, or in another domain.
-        # ``Domain.init()`` reads it again once every reference resolves.
-        # Protean reads this default only when ``stream_category`` is unset.
-        # By then ``part_of`` is resolved onto ``meta_``. The default
+        # A string ``part_of`` is not resolved at class creation.
+        # ``ElementResolver`` fills in ``stream_category`` once it resolves the
+        # reference. Protean reads this default only when ``stream_category``
+        # is unset. By then ``part_of`` is resolved onto ``meta_``. The default
         # skips a class that is not an aggregate. The factory then raises an
         # ``IncorrectUsageError`` that names the kinds ``part_of`` accepts.
+        # ``Domain.init()`` reads the category again from an aggregate the
+        # domain registered, because the aggregate may register after the
+        # handler.
         (
             "stream_category",
             DerivedDefault(
