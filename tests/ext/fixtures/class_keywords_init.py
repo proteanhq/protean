@@ -1,0 +1,25 @@
+"""Fixture: a class-form element gets an ``__init__`` and, unless abstract, an ``id``."""
+
+from protean import Aggregate
+from protean.fields import Integer, String
+
+
+class Order(Aggregate):
+    name: String()
+    qty = Integer()
+
+
+order = Order(id="x", name="a", qty=1)
+reveal_type(order.id)  # E: Revealed type is "builtins.str"
+
+
+class Base(Aggregate, abstract=True):
+    name = String()
+
+
+class Account(Base):
+    id = Integer(identifier=True)  # No [assignment]: the abstract base has no id
+
+
+account = Account(id=1, name="a")
+reveal_type(account.id)  # E: Revealed type is "builtins.int"

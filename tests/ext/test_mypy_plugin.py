@@ -450,3 +450,185 @@ class TestMypyDebugPrints:
             "[protean-mypy-debug]   name: callee=NameExpr, "
             "fullname=protean.fields.simple.String"
         ) in result.stderr
+
+
+# =====================================================================
+# Class keywords and the class-form __init__
+# =====================================================================
+
+_CLASS_KEYWORD_FIXTURE_FILES = [
+    "class_keywords_valid.py",
+    "class_keywords_wrong.py",
+    "class_keywords_init.py",
+]
+
+_NO_PLUGIN_CONFIG = Path(__file__).parent / "typed_dispatch_mypy_no_plugin_config.ini"
+
+
+@lru_cache(maxsize=1)
+def _run_mypy_class_keywords() -> dict[str, tuple[list[str], list[str]]]:
+    """Run mypy once on all class keyword fixture files."""
+    return _run_mypy_on(_CLASS_KEYWORD_FIXTURE_FILES)
+
+
+def _line_of(fixture: str, text: str) -> int:
+    """Return the number of the single fixture line that contains *text*."""
+    lines = (FIXTURES_DIR / fixture).read_text().splitlines()
+    found = [number for number, line in enumerate(lines, 1) if text in line]
+    assert len(found) == 1, found
+    return found[0]
+
+
+def _errors_on(fixture: str, text: str) -> list[str]:
+    """Return mypy's errors on the fixture line that contains *text*."""
+    _notes, errors = _run_mypy_class_keywords()[fixture]
+    return [e for e in errors if f"{fixture}:{_line_of(fixture, text)}:" in e]
+
+
+def _keyword_errors_on(fixture: str, text: str) -> list[str]:
+    """Return the ``[call-arg]`` and ``[arg-type]`` errors on a fixture line."""
+    return [
+        e for e in _errors_on(fixture, text) if e.endswith(("[call-arg]", "[arg-type]"))
+    ]
+
+
+class TestClassKeywordsWrongName:
+    """A wrong keyword name on a Pydantic kind gives one ``[call-arg]`` error."""
+
+    def test_misspelt_stream_category_on_aggregate(self) -> None:
+        errors = _keyword_errors_on("class_keywords_wrong.py", "class Order(")
+        assert len(errors) == 1
+        assert 'Unexpected keyword argument "stream_categroy"' in errors[0]
+        assert 'did you mean "stream_category"?' in errors[0]
+        assert errors[0].endswith("[call-arg]")
+
+    def test_misspelt_part_of_on_event(self) -> None:
+        errors = _keyword_errors_on("class_keywords_wrong.py", "class OrderPlaced(")
+        assert len(errors) == 1
+        assert 'Unexpected keyword argument "part_off"' in errors[0]
+        assert 'did you mean "part_of"?' in errors[0]
+
+    def test_misspelt_part_of_on_value_object(self) -> None:
+        errors = _keyword_errors_on("class_keywords_wrong.py", "class Price(")
+        assert len(errors) == 1
+        assert 'Unexpected keyword argument "part_off"' in errors[0]
+
+    def test_extra_is_not_an_aggregate_keyword(self) -> None:
+        errors = _keyword_errors_on("class_keywords_wrong.py", "class Extra(")
+        assert len(errors) == 1
+        assert 'Unexpected keyword argument "extra"' in errors[0]
+        assert errors[0].endswith("[call-arg]")
+
+    def test_frozen_gives_the_plugin_error_and_the_dataclass_error(self) -> None:
+        errors = _errors_on("class_keywords_wrong.py", "class Frozen(")
+        assert len(errors) == 2
+        assert any(
+            'Unexpected keyword argument "frozen"' in e and e.endswith("[call-arg]")
+            for e in errors
+        )
+        assert any(
+            "Frozen dataclass cannot inherit from a non-frozen dataclass" in e
+            and e.endswith("[misc]")
+            for e in errors
+        )
+
+
+class TestClassKeywordsWrongType:
+    """A wrong keyword type on a Pydantic kind gives one ``[arg-type]`` error."""
+
+    def test_abstract_takes_a_bool(self) -> None:
+        errors = _keyword_errors_on("class_keywords_wrong.py", "class BadAbstract(")
+        assert len(errors) == 1
+        assert 'Argument "abstract"' in errors[0]
+        assert 'incompatible type "str"; expected "bool"' in errors[0]
+        assert errors[0].endswith("[arg-type]")
+
+    def test_domain_takes_a_domain(self) -> None:
+        errors = _keyword_errors_on("class_keywords_wrong.py", "class BadDomain(")
+        assert len(errors) == 1
+        assert 'Argument "domain"' in errors[0]
+        assert errors[0].endswith("[arg-type]")
+
+
+class TestClassKeywordsThroughOtherBases:
+    """The check finds the base that defines ``__init_subclass__`` in the MRO."""
+
+    def test_subclass_of_abstract_aggregate_is_checked(self) -> None:
+        errors = _keyword_errors_on("class_keywords_wrong.py", "class Account(")
+        assert len(errors) == 1
+        assert 'Unexpected keyword argument "stream_categroy"' in errors[0]
+
+    def test_mixin_before_the_base_reports_once(self) -> None:
+        errors = _keyword_errors_on("class_keywords_wrong.py", "class Tagged(")
+        assert len(errors) == 1
+        assert 'Unexpected keyword argument "stream_categroy"' in errors[0]
+        assert '"__init_subclass__" of "BaseAggregate"' in errors[0]
+
+    def test_plain_class_kind_keeps_mypys_own_single_error(self) -> None:
+        fixture = "class_keywords_wrong.py"
+        errors = _errors_on(fixture, "class OrderRepository(")
+
+        line = _line_of(fixture, "class OrderRepository(")
+        stdout, _stderr, _status = mypy_api.run(
+            [
+                "--config-file",
+                str(_NO_PLUGIN_CONFIG),
+                "--no-incremental",
+                "--show-error-codes",
+                "--no-error-summary",
+                "--hide-error-context",
+                str(FIXTURES_DIR / fixture),
+            ]
+        )
+        no_plugin_errors = [
+            e
+            for e in stdout.splitlines()
+            if f"{fixture}:{line}:" in e and ": error:" in e
+        ]
+
+        assert len(errors) == 1
+        assert 'Unexpected keyword argument "part_off"' in errors[0]
+        assert errors == no_plugin_errors
+
+    def test_keywords_passed_as_double_star_go_unchecked(self) -> None:
+        assert _errors_on("class_keywords_wrong.py", "class Hidden(") == []
+
+
+class TestClassKeywordsValid:
+    """Correct keywords on each Pydantic kind give no error."""
+
+    def test_no_errors_for_correct_keywords(self) -> None:
+        _notes, errors = _run_mypy_class_keywords()["class_keywords_valid.py"]
+        assert errors == []
+
+    def test_enum_and_baseless_classes_are_checked_without_a_crash(self) -> None:
+        fixture = FIXTURES_DIR / "class_keywords_valid.py"
+        text = fixture.read_text()
+        assert "class Flag(enum.IntFlag, boundary=enum.STRICT):" in text
+        assert "class NoBases:" in text
+
+        # A mypy crash prints a traceback to stderr and exits with status 2.
+        stdout, stderr, status = mypy_api.run([*_MYPY_FLAGS, str(fixture)])
+        assert (stdout, stderr, status) == ("", "", 0)
+
+
+class TestClassFormInit:
+    """A class-form element gets an ``__init__`` from its fields."""
+
+    def test_constructor_accepts_its_fields_and_types_the_id(self) -> None:
+        notes, errors = _run_mypy_class_keywords()["class_keywords_init.py"]
+        assert _extract_revealed_types(notes) == [
+            "str",  # order.id (auto-injected)
+            "int",  # account.id (declared on the subclass)
+        ]
+        assert errors == []
+
+    def test_fixture_calls_the_constructor_without_ignores(self) -> None:
+        text = (FIXTURES_DIR / "class_keywords_init.py").read_text()
+        assert 'Order(id="x", name="a", qty=1)' in text
+        assert "type: ignore" not in text
+
+    def test_subclass_of_abstract_base_declares_its_own_id(self) -> None:
+        assert (
+            _errors_on("class_keywords_init.py", "id = Integer(identifier=True)") == []
+        )

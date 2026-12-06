@@ -986,3 +986,175 @@ class TestSimpleFieldInitTypeUnavailable:
 
     def test_plain_type_unavailable(self):
         assert self._resolve("builtins.str", AssertionError) is None
+
+
+class TestCheckClassKeywords:
+    """When the keyword check adds its ``__init_subclass__`` call to a class body."""
+
+    def _info(self, module: str, name: str, mro: list[object]) -> object:
+        from mypy.nodes import Block, ClassDef, SymbolTable, TypeInfo
+
+        defn = ClassDef(name, Block([]))
+        defn.fullname = f"{module}.{name}"
+        info = TypeInfo(SymbolTable(), defn, module)
+        info.mro = [info, *mro]
+        return info
+
+    def _ctx(
+        self,
+        source: str,
+        base: str = "protean.core.aggregate.BaseAggregate",
+        metaclass: str = "pydantic._internal._model_construction.ModelMetaclass",
+    ) -> MagicMock:
+        from mypy.errors import Errors
+        from mypy.nodes import MDEF, ClassDef, SymbolTableNode
+        from mypy.options import Options
+        from mypy.parse import parse
+        from mypy.types import Instance
+
+        options = Options()
+        tree = parse(
+            source, "fixture.py", "fixture", Errors(options), options, eager=True
+        )
+        class_def = tree.defs[0]
+        assert isinstance(class_def, ClassDef)
+
+        meta_module, meta_name = metaclass.rsplit(".", 1)
+        meta_info = self._info(meta_module, meta_name, [])
+        base_module, base_name = base.rsplit(".", 1)
+        base_info = self._info(base_module, base_name, [])
+        base_info.names["__init_subclass__"] = SymbolTableNode(MDEF, None)
+        base_info.declared_metaclass = Instance(meta_info, [])
+        class_def.info = self._info("fixture", class_def.name, [base_info])
+
+        ctx = MagicMock()
+        ctx.cls = class_def
+        return ctx
+
+    def _added_calls(self, ctx: MagicMock) -> list[object]:
+        from protean.ext.mypy_plugin import _is_init_subclass_call
+
+        return [stmt for stmt in ctx.cls.defs.body if _is_init_subclass_call(stmt)]
+
+    def test_call_holds_the_keywords_at_the_class_line(self):
+        from mypy.nodes import ARG_NAMED
+
+        from protean.ext.mypy_plugin import _check_class_keywords
+
+        ctx = self._ctx(
+            "\n\nclass Order(Aggregate, metaclass=M, stream_categroy='x'):\n    pass\n"
+        )
+        _check_class_keywords(ctx)
+
+        calls = self._added_calls(ctx)
+        assert len(calls) == 1
+        call = calls[0].expr
+        assert call.arg_names == ["stream_categroy"]
+        assert call.arg_kinds == [ARG_NAMED]
+        assert (calls[0].line, call.line, call.callee.line) == (3, 3, 3)
+
+    def test_second_run_adds_no_second_call(self):
+        from protean.ext.mypy_plugin import _check_class_keywords
+
+        ctx = self._ctx("class Order(Aggregate, stream_categroy='x'):\n    pass\n")
+        _check_class_keywords(ctx)
+        _check_class_keywords(ctx)
+
+        assert len(self._added_calls(ctx)) == 1
+
+    def test_class_without_keywords_gets_no_call(self):
+        from protean.ext.mypy_plugin import _check_class_keywords
+
+        ctx = self._ctx("class Order(Aggregate):\n    pass\n")
+        _check_class_keywords(ctx)
+
+        assert self._added_calls(ctx) == []
+
+    def test_metaclass_keyword_alone_gets_no_call(self):
+        from protean.ext.mypy_plugin import _check_class_keywords
+
+        ctx = self._ctx("class Order(Aggregate, metaclass=M):\n    pass\n")
+        _check_class_keywords(ctx)
+
+        assert self._added_calls(ctx) == []
+
+    def test_class_without_bases_gets_no_call(self):
+        from protean.ext.mypy_plugin import _check_class_keywords
+
+        ctx = self._ctx("class Order(metaclass=M, stream_categroy='x'):\n    pass\n")
+        _check_class_keywords(ctx)
+
+        assert self._added_calls(ctx) == []
+
+    def test_class_outside_the_pydantic_kinds_gets_no_call(self):
+        from protean.ext.mypy_plugin import _check_class_keywords
+
+        ctx = self._ctx(
+            "class Flag(IntFlag, boundary=STRICT):\n    pass\n",
+            base="enum.IntFlag",
+            metaclass="enum.EnumType",
+        )
+        _check_class_keywords(ctx)
+
+        assert self._added_calls(ctx) == []
+
+    def test_class_with_a_type_metaclass_is_left_to_mypy(self):
+        from protean.ext.mypy_plugin import _check_class_keywords
+
+        ctx = self._ctx(
+            "class Order(Aggregate, stream_categroy='x'):\n    pass\n",
+            metaclass="abc.ABCMeta",
+        )
+        _check_class_keywords(ctx)
+
+        assert self._added_calls(ctx) == []
+
+    def test_class_with_no_init_subclass_in_its_mro_gets_no_call(self):
+        from protean.ext.mypy_plugin import _check_class_keywords
+
+        ctx = self._ctx("class Order(Aggregate, stream_categroy='x'):\n    pass\n")
+        ctx.cls.info.mro[1].names.clear()
+        _check_class_keywords(ctx)
+
+        assert self._added_calls(ctx) == []
+
+    def test_other_statements_are_not_added_calls(self):
+        from protean.ext.mypy_plugin import _is_init_subclass_call
+
+        body = _class_body_statements("class Order:\n    name = String()\n")
+        assert _is_init_subclass_call(body["name"]) is False
+
+
+class TestIsAbstractClassForm:
+    """Which class headers declare an abstract class."""
+
+    def _ctx(self, header: str) -> MagicMock:
+        from mypy.errors import Errors
+        from mypy.options import Options
+        from mypy.parse import parse
+
+        options = Options()
+        tree = parse(
+            f"{header}\n    pass\n",
+            "fixture.py",
+            "fixture",
+            Errors(options),
+            options,
+            eager=True,
+        )
+        ctx = MagicMock()
+        ctx.cls = tree.defs[0]
+        return ctx
+
+    def test_abstract_true(self):
+        from protean.ext.mypy_plugin import _is_abstract_class_form
+
+        assert _is_abstract_class_form(self._ctx("class B(Aggregate, abstract=True):"))
+
+    def test_abstract_false_or_absent(self):
+        from protean.ext.mypy_plugin import _is_abstract_class_form
+
+        assert not _is_abstract_class_form(
+            self._ctx("class B(Aggregate, abstract=False):")
+        )
+        assert not _is_abstract_class_form(self._ctx("class B(Aggregate):"))

@@ -167,6 +167,44 @@ parent's fields. See
 [ADR-0047](../../adr/0047-mypy-plugin-subclasses-decorated-elements.md)
 for how the base is added.
 
+## Class keywords
+
+Each element base declares its class keywords in a typed `__init_subclass__`.
+A checker can then check the keywords in a class statement such as
+`class Order(Aggregate, stream_category="order")`.
+
+The ten plain-class kinds are application services, command handlers, database
+models, domain services, event handlers, projectors, query handlers,
+repositories, subscribers and upcasters. The eight Pydantic kinds are
+aggregates, entities, value objects, commands, events, queries, projections
+and process managers. Their metaclass is Pydantic's `ModelMetaclass`, and
+pyright and mypy skip the keyword check for a class with a custom metaclass.
+
+| Checker | Plain-class kinds | Pydantic kinds |
+| --- | --- | --- |
+| pyright | Reports a wrong name and a wrong type | Reports nothing |
+| mypy without the plugin | Reports a wrong name (`call-arg`) and a wrong type (`arg-type`) | Reports nothing |
+| mypy with the plugin | Reports a wrong name (`call-arg`) and a wrong type (`arg-type`) | Reports a wrong name (`call-arg`) and a wrong type (`arg-type`) |
+
+mypy reports a wrong name with the closest valid keyword:
+
+```text
+Unexpected keyword argument "stream_categroy" for "__init_subclass__" of "BaseAggregate"; did you mean "stream_category"?  [call-arg]
+```
+
+The plugin checks a class through an intermediate base too, such as
+`class Account(Auditable, stream_category="account")` where `Auditable` is an
+abstract aggregate. It also checks a class that lists a mixin before its
+Protean base.
+
+Keywords passed as `**opts` in the class statement go unchecked, because
+mypy's parser drops them.
+
+A class-form aggregate, entity, value object, command, event, projection or
+query gets the same keyword `__init__` as a decorated one. An aggregate or
+entity with `abstract=True` in its class statement gets no `id`, so a subclass
+can declare its own identifier, such as `id = Integer(identifier=True)`.
+
 ## Typed framework entry points
 
 - `domain.view_for(Projection)` returns `ReadView[Projection]`, so `.get()`

@@ -16,6 +16,7 @@ from collections.abc import Callable
 
 from mypy.mro import calculate_mro
 from mypy.nodes import (
+    ARG_NAMED,
     ARG_NAMED_OPT,
     ARG_POS,
     MDEF,
@@ -26,6 +27,7 @@ from mypy.nodes import (
     CallExpr,
     EllipsisExpr,
     Expression,
+    ExpressionStmt,
     FuncDef,
     MemberExpr,
     NameExpr,
@@ -370,9 +372,113 @@ def _customize_class_mro_callback(ctx: ClassDefContext) -> None:
     info = ctx.cls.info
     decorator_name = _detect_protean_base_class(info)
     if decorator_name is not None:
-        _maybe_inject_auto_id(ctx, info, decorator_name)
+        if not _is_abstract_class_form(ctx):
+            _maybe_inject_auto_id(ctx, info, decorator_name)
+        _synthesize_init(ctx, decorator_name)
         _synthesize_has_many_methods(ctx)
+        _check_class_keywords(ctx)
+        # Last, because the steps above read the rejected annotations' notes.
         _strip_rejected_field_annotations(ctx)
+
+
+# The bases whose metaclass is Pydantic's ``ModelMetaclass``. mypy checks the
+# class keywords of the other Protean bases itself.
+_PYDANTIC_BASE_FQNS: frozenset[str] = frozenset(
+    {
+        "protean.core.aggregate.BaseAggregate",
+        "protean.core.entity.BaseEntity",
+        "protean.core.value_object.BaseValueObject",
+        "protean.core.command.BaseCommand",
+        "protean.core.event.BaseEvent",
+        "protean.core.query.BaseQuery",
+        "protean.core.projection.BaseProjection",
+        "protean.core.process_manager.BaseProcessManager",
+    }
+)
+
+# The metaclasses whose classes mypy's own ``check_init_subclass`` checks.
+_INIT_SUBCLASS_CHECKED_METACLASSES = ("builtins.type", "abc.ABCMeta")
+
+
+def _is_abstract_class_form(ctx: ClassDefContext) -> bool:
+    """Tell whether the class header passes ``abstract=True``."""
+    value = ctx.cls.keywords.get("abstract")
+    return isinstance(value, NameExpr) and value.name == "True"
+
+
+def _check_class_keywords(ctx: ClassDefContext) -> None:
+    """Make mypy check the class keywords of a subclass of a Pydantic Protean base.
+
+    Appends ``<Base>.__init_subclass__(**keywords)`` to the class body, so mypy
+    checks the header keywords against the base's typed signature. ``<Base>``
+    is the class mypy's ``check_init_subclass`` would pick.
+    """
+    info: TypeInfo = ctx.cls.info
+    if not ctx.cls.base_type_exprs:
+        return
+    # mypy can run this hook more than once on a class.
+    if any(_is_init_subclass_call(stmt) for stmt in ctx.cls.defs.body):
+        return
+    if not any(entry.fullname in _PYDANTIC_BASE_FQNS for entry in info.mro[1:]):
+        return
+    keywords = {
+        name: value for name, value in ctx.cls.keywords.items() if name != "metaclass"
+    }
+    if not keywords:
+        return
+    # mypy's ``check_init_subclass`` skips a class with any other metaclass,
+    # such as Pydantic's ``ModelMetaclass`` (``mypy/checker.py``, mypy 2.4.1).
+    # The added call is then the only check, so a keyword is reported once.
+    # Call this only on a Protean subclass: on typeshed's enum classes it
+    # crashes mypy.
+    metaclass = info.calculate_metaclass_type()
+    if metaclass is None or metaclass.type.fullname in (
+        _INIT_SUBCLASS_CHECKED_METACLASSES
+    ):
+        return
+    base = next(
+        (entry for entry in info.mro[1:] if "__init_subclass__" in entry.names), None
+    )
+    if base is None:
+        return
+    ctx.cls.defs.body.append(_init_subclass_call(ctx, base, keywords))
+
+
+def _is_init_subclass_call(stmt: Statement) -> bool:
+    """Tell whether *stmt* is a call that ``_init_subclass_call`` built."""
+    if not isinstance(stmt, ExpressionStmt) or not isinstance(stmt.expr, CallExpr):
+        return False
+    callee = stmt.expr.callee
+    return (
+        isinstance(callee, MemberExpr)
+        and callee.name == "__init_subclass__"
+        and isinstance(callee.expr, TempNode)
+    )
+
+
+def _init_subclass_call(
+    ctx: ClassDefContext, base: TypeInfo, keywords: dict[str, Expression]
+) -> ExpressionStmt:
+    """Build ``<base>.__init_subclass__(**keywords)`` at the class statement's line."""
+    # A ``TempNode`` holding ``type[<base>]`` stands in for the base's name:
+    # semantic analysis leaves it alone, and a name could be out of scope in
+    # the user's module. mypy binds ``__init_subclass__`` on it at check time.
+    any_type = AnyType(TypeOfAny.special_form)
+    receiver = TempNode(
+        TypeType(Instance(base, [any_type] * len(base.defn.type_vars))),
+        context=ctx.cls,
+    )
+    callee = MemberExpr(receiver, "__init_subclass__")
+    call = CallExpr(
+        callee,
+        list(keywords.values()),
+        [ARG_NAMED] * len(keywords),
+        list(keywords),
+    )
+    stmt = ExpressionStmt(call)
+    for node in (callee, call, stmt):
+        node.set_line(ctx.cls)
+    return stmt
 
 
 def _inject_base_class(
