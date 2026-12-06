@@ -220,6 +220,11 @@ class BaseProcessManager(
     # ``_setup_process_managers`` sets this to the generated transition event class.
     _transition_event_cls: ClassVar[type[BaseEvent] | None] = None
 
+    # The factory sets this when ``stream_categories`` comes from
+    # ``aggregates``, and ``Domain.init()`` then reads the categories again from
+    # the aggregates.
+    _stream_categories_from_aggregates: ClassVar[bool] = False
+
     @override
     def __new__(cls, *args: Any, **kwargs: Any) -> Self:
         if cls is BaseProcessManager:
@@ -639,6 +644,9 @@ def process_manager_factory(
 ) -> type[_T]:
     """Build a process manager class from ``element_cls`` and the decorator options."""
     element_cls = _derive_element_class(element_cls, BaseProcessManager, **opts)
+    cast("type[BaseProcessManager]", element_cls)._stream_categories_from_aggregates = (
+        "stream_categories" not in opts
+    )
 
     element_cls.meta_.stream_category = (
         f"{domain.normalized_name}::{element_cls.meta_.stream_category}"

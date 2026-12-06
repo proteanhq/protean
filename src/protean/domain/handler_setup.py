@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from protean._deprecation import external_stacklevel, warn_from_registry
 from protean.core.command import BaseCommand
+from protean.core.command_handler import derive_command_stream_category
 from protean.core.event import BaseEvent
 from protean.core.process_manager import _generate_pm_transition_event
 from protean.core.query import BaseQuery
@@ -16,7 +17,9 @@ from protean.exceptions import IncorrectUsageError, NotSupportedError
 from protean.utils import DomainObjects
 
 if TYPE_CHECKING:
+    from protean.core.event_handler import BaseEventHandler
     from protean.core.process_manager import BaseProcessManager
+    from protean.core.projector import BaseProjector
     from protean.domain import Domain
     from protean.utils.container import OptionsMixin
 
@@ -54,6 +57,30 @@ def _discover_handler_methods(cls: type) -> list[tuple[str, HandlerMethod]]:
         for name, method in inspect.getmembers(cls, predicate=inspect.isroutine)
         if _is_handler_method(name, method)
     ]
+
+
+# A handler copies its aggregate's stream category at registration, when the
+# aggregate may not be registered yet or may carry another domain's prefix. These
+# helpers read the category again at ``init()``, once every reference resolves.
+
+
+def _refresh_event_handler_category(handler_cls: type[BaseEventHandler]) -> None:
+    part_of = handler_cls.meta_.part_of
+    if (
+        handler_cls._stream_category_from_aggregate
+        and getattr(part_of, "element_type", None) == DomainObjects.AGGREGATE
+    ):
+        handler_cls.meta_.stream_category = part_of.meta_.stream_category
+
+
+def _refresh_aggregate_categories(
+    handler_cls: type[BaseProjector | BaseProcessManager],
+) -> None:
+    if handler_cls._stream_categories_from_aggregates:
+        handler_cls.meta_.stream_categories = [
+            aggregate.meta_.stream_category
+            for aggregate in handler_cls.meta_.aggregates
+        ]
 
 
 class _PartitionKeyMap:
@@ -96,12 +123,16 @@ class HandlerConfigurator:
     def setup_command_handlers(self) -> None:
         """Rebuild each command handler's map from its ``@handle`` methods.
 
-        Rejects a target that is not a ``BaseCommand`` subclass, a command with
+        First sets each handler's ``stream_category`` from its aggregate's
+        current category. Rejects a target that is not a ``BaseCommand`` subclass, a command with
         no aggregate or with a different aggregate from the handler's, and a
         second handler for one command.
         """
         registry = self._domain._domain_registry
         for element in registry._elements[DomainObjects.COMMAND_HANDLER.value].values():
+            element.cls.meta_.stream_category = derive_command_stream_category(
+                element.cls.meta_.part_of
+            )
             element.cls._handlers.clear()
 
             for method_name, method in _discover_handler_methods(element.cls):
@@ -150,11 +181,13 @@ class HandlerConfigurator:
     def setup_event_handlers(self) -> None:
         """Rebuild each event handler's map from its ``@handle`` methods.
 
-        A method can target an event class or the ``$any`` wildcard. Several
+        First sets ``stream_category`` from the aggregate's current category,
+        unless the handler sets its own. A method can target an event class or the ``$any`` wildcard. Several
         methods can handle one event type.
         """
         registry = self._domain._domain_registry
         for element in registry._elements[DomainObjects.EVENT_HANDLER.value].values():
+            _refresh_event_handler_category(element.cls)
             element.cls._handlers.clear()
 
             for _method_name, method in _discover_handler_methods(element.cls):
@@ -173,10 +206,12 @@ class HandlerConfigurator:
     def setup_projectors(self) -> None:
         """Rebuild each projector's map from its ``@handle`` methods.
 
-        Rejects a method whose target is not an event class.
+        First sets ``stream_categories`` from the current categories of
+        ``aggregates``, unless the projector sets its own. Rejects a method whose target is not an event class.
         """
         registry = self._domain._domain_registry
         for element in registry._elements[DomainObjects.PROJECTOR.value].values():
+            _refresh_aggregate_categories(element.cls)
             element.cls._handlers.clear()
 
             for method_name, method in _discover_handler_methods(element.cls):
@@ -199,12 +234,15 @@ class HandlerConfigurator:
     def setup_process_managers(self) -> None:
         """Rebuild each process manager's handler map.
 
-        Also registers each process manager's transition event. A process manager
-        that sets no stream categories gets those of its handled events.
+        First sets ``stream_categories`` from the current categories of
+        ``aggregates``, unless the process manager sets its own. Also registers
+        each process manager's transition event. A process manager left with no
+        stream categories gets those of its handled events.
         """
         registry = self._domain._domain_registry
         for element in registry._elements[DomainObjects.PROCESS_MANAGER.value].values():
             pm_cls = element.cls
+            _refresh_aggregate_categories(pm_cls)
             pm_cls._handlers.clear()
             self._wire_process_manager_handlers(pm_cls)
 

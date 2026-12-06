@@ -120,7 +120,8 @@ def derive_command_stream_category(aggregate_cls: Any) -> str:
 
     ``command_handler_factory`` applies it to a class ``part_of`` at
     registration, and ``ElementResolver`` applies it once it resolves a string
-    ``part_of``.
+    ``part_of``. ``Domain.init()`` applies it again, because the aggregate's
+    category can change after the handler registers.
     """
     return f"{aggregate_cls.meta_.stream_category}:command"
 
