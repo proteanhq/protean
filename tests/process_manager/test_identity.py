@@ -183,3 +183,20 @@ class TestStreamWrittenWithAnIdField:
 
         assert pm is not None
         assert pm.id == "o-6"
+
+    def test_an_explicit_id_field_takes_the_correlation_value_when_none_is_stored(
+        self, test_domain, pm_classes
+    ):
+        test_domain.register(OldShape, aggregates=[Order])
+        test_domain.init(traverse=False)
+
+        OldShape._handle(Placed(order_id="o-9"))
+        stream_name = f"{OldShape.meta_.stream_category}-o-9"
+        message = test_domain.event_store.read(stream_name)[0]
+        transition = message.to_domain_object()
+        del transition.state["id"]
+        stored_without_id = type(message).from_domain_object(transition)
+
+        pm = OldShape._from_transitions([stored_without_id], "o-9")
+
+        assert pm.id == "o-9"
