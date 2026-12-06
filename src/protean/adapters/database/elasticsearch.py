@@ -244,7 +244,8 @@ class ElasticsearchModel(
     # The class statement registers this class in no domain.
     __protean_framework_built__ = True
 
-    # The fields that need a ``.keyword`` subfield for an exact match.
+    # The fields whose lookups (all but ``isnull``) and sorts read the
+    # ``.keyword`` sub-field.
     # ``ESDatabase.model_for`` sets it on each model class it builds.
     _keyword_fields: typing.ClassVar[set[str]]
 
