@@ -1,7 +1,11 @@
 """Tests for IRBuilder process manager extraction."""
 
+import copy
+
+import jsonschema
 import pytest
 
+from protean.ir import load_schema
 from protean.ir.builder import IRBuilder
 
 from .elements import build_process_manager_domain
@@ -81,8 +85,22 @@ class TestProcessManagerExtraction:
             assert isinstance(handler["methods"], list)
             assert len(handler["methods"]) >= 1
 
-    def test_identity_field(self, pm):
-        assert "identity_field" in pm
+    def test_no_identity_field(self, pm):
+        assert "identity_field" not in pm
+
+    def test_no_added_id_field(self, pm):
+        assert "id" not in pm["fields"]
+
+    def test_ir_validates_against_schema(self, pm_ir):
+        jsonschema.validate(pm_ir, load_schema())
+
+    def test_ir_with_identity_field_still_validates(self, pm_ir):
+        ir = copy.deepcopy(pm_ir)
+        pms = ir["flows"]["process_managers"]
+        assert pms
+        for entry in pms.values():
+            entry["identity_field"] = "id"
+        jsonschema.validate(ir, load_schema())
 
     def test_subscription_structure(self, pm):
         sub = pm["subscription"]

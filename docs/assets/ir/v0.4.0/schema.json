@@ -833,7 +833,7 @@
             "method_edges": { "$ref": "#/$defs/method_edges" }
           },
           "required": [
-            "identity_field", "fields", "stream_category",
+            "fields", "stream_category",
             "stream_categories", "subscription", "handlers",
             "transition_event"
           ]
