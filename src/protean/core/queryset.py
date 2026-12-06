@@ -10,6 +10,7 @@ from typing_extensions import override
 
 from protean._deprecation import warn_from_registry
 from protean.exceptions import NotSupportedError
+from protean.fields.embedded import _ShadowField
 from protean.fields.resolved import is_free_form_list, serialize_custom_value
 from protean.utils.globals import _find_uow
 from protean.utils.query import Q, split_lookup_key
@@ -32,6 +33,9 @@ _ELEMENT_LOOKUPS = frozenset({"any", "overlap", "contains"})
 
 def _refuse_element_lookup(field_obj: Any, name: str, lookup_name: str) -> None:
     """Raise ``NotImplementedError`` for an element lookup on a free-form list."""
+    if isinstance(field_obj, _ShadowField):
+        # A value object's field reaches the query as the column that holds it.
+        field_obj = field_obj.field_obj
     if lookup_name in _ELEMENT_LOOKUPS and is_free_form_list(field_obj):
         raise NotImplementedError(
             f"Lookup `{lookup_name}` on `{name}` is not supported: `{name}` is a "

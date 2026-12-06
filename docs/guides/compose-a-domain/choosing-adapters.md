@@ -42,7 +42,7 @@ reporting stores).
 |---|---|---|
 | `memory` | Development, unit tests, prototyping | Simulated transactions (no true rollback). Data evaporates on process exit. |
 | `sqlite` | Local development with real SQL semantics; single-process CLIs | No JSON/array native columns; single-writer only. Good for reproducing schema behavior without running a server. |
-| `postgresql` | Production | Full relational feature set including `JSONB` and `ARRAY`. The default recommendation for most applications. |
+| `postgresql` | Production | Full relational feature set including `JSON` and `ARRAY`. The default recommendation for most applications. |
 | `elasticsearch` | Search, read-heavy analytics, document-store workloads | No transactions. Use it for read models, not aggregates whose invariants depend on atomic writes. |
 
 **Typical production pick: PostgreSQL** for the write side, optionally

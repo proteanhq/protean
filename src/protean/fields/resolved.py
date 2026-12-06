@@ -187,21 +187,48 @@ def _without_optional(python_type: Any) -> Any:
     return python_type
 
 
+def _sole_member(python_type: Any) -> Any:
+    """Return the one non-``None`` member of ``X | None``, or ``python_type`` itself."""
+    origin = typing.get_origin(python_type)
+    if origin is _types.UnionType or origin is typing.Union:
+        args = [a for a in typing.get_args(python_type) if a is not type(None)]
+        if len(args) == 1:
+            return args[0]
+    return python_type
+
+
+def _is_free_form_item(item_type: Any) -> bool:
+    item_type = _sole_member(item_type)
+    if item_type is Any or item_type is object:
+        return True
+    return typing.get_origin(item_type) is dict and typing.get_args(item_type) == (
+        str,
+        Any,
+    )
+
+
 def is_free_form_list(field: Any) -> bool:
     """Return ``True`` when ``field`` is a list that declares no item type.
 
-    A free-form list is ``list``, ``list[Any]`` or ``list[dict[str, Any]]``, with
-    or without ``| None``. ``List()`` declares ``list[Any]``. A field that is not a
+    A free-form list is ``list``, ``list[Any]``, ``list[object]`` or
+    ``list[dict[str, Any]]``, with or without ``| None`` on the list or on its
+    item. ``List()`` declares ``list[Any]``. A union of a list with another type,
+    such as ``list[Any] | dict[str, Any]``, is not a list. A field that is not a
     ``ResolvedField``, such as a value object or an association, returns ``False``.
     """
     if not isinstance(field, ResolvedField):
         return False
-    python_type = _without_optional(field._python_type)
+    return is_free_form_list_type(_sole_member(field._python_type))
+
+
+def is_free_form_list_type(python_type: Any) -> bool:
+    """Return ``True`` when ``python_type`` is a list type that declares no item type."""
     if python_type is list:
         return True
     if typing.get_origin(python_type) is not list:
         return False
-    return field.content_type in (Any, dict[str, Any])
+    args = typing.get_args(python_type)
+    return not args or _is_free_form_item(args[0])
 
 
 def _schema_extra(field_info: Any) -> dict[str, Any]:

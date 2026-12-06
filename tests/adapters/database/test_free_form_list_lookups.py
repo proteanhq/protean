@@ -5,13 +5,15 @@ A free-form list holds items of any type, so ``any``, ``overlap`` and
 declares its item type keeps these lookups.
 """
 
+import typing
 from typing import Any
 
 import pytest
 
 from protean.core.aggregate import BaseAggregate
+from protean.core.value_object import BaseValueObject
 from protean.domain import Domain
-from protean.fields import List, String
+from protean.fields import List, String, ValueObject
 from protean.utils.query import Q
 from tests.shared import ELASTICSEARCH_URI, POSTGRES_URI
 
@@ -28,6 +30,22 @@ class Ledger(BaseAggregate):
 class Archive(BaseAggregate):
     name: String(max_length=50)
     entries: List(referenced_as="entry_list")
+
+
+class Variants(BaseAggregate):
+    typing_list: typing.List | None = None  # noqa: UP006 (the spelling under test)
+    optional_items: list[Any | None] | None = None
+    object_list: list[object] | None = None
+    list_or_dict: list[Any] | dict[str, Any] | None = None
+
+
+class Labels(BaseValueObject):
+    tags: List()
+
+
+class Shelf(BaseAggregate):
+    name: String(max_length=50)
+    labels = ValueObject(Labels)
 
 
 def _database_config(provider: str, tmp_path: Any) -> dict[str, Any]:
@@ -52,6 +70,10 @@ def domain(request, tmp_path):
     )
     domain.register(Ledger)
     domain.register(Archive)
+    domain.register(Labels)
+    domain.register(Shelf)
+    if request.param == "memory":
+        domain.register(Variants)
     domain.init(traverse=False)
 
     with domain.domain_context():
@@ -185,6 +207,60 @@ class TestEveryEntryPointRefuses:
 
 
 @pytest.mark.parametrize("domain", ["memory"], indirect=True)
+@pytest.mark.parametrize("field", ["typing_list", "optional_items", "object_list"])
+def test_each_spelling_of_a_free_form_list_refuses(domain, field):
+    query = domain.repository_for(Variants).query
+
+    with pytest.raises(NotImplementedError, match=f"Lookup `any` on `{field}`"):
+        query.filter(**{f"{field}__any": "a"})
+
+
+@pytest.mark.parametrize("domain", ["memory"], indirect=True)
+def test_a_union_of_a_list_and_a_dict_is_not_refused(domain):
+    query = domain.repository_for(Variants).query
+
+    query.filter(list_or_dict__contains="a")
+
+
+@pytest.mark.parametrize(
+    "domain",
+    ["memory", "sqlite", pytest.param("postgresql", marks=pytest.mark.postgresql)],
+    indirect=True,
+)
+@pytest.mark.parametrize("lookup", ["any", "contains"])
+def test_element_lookup_on_value_object_free_form_list_raises(domain, lookup):
+    query = domain.repository_for(Shelf).query
+
+    with pytest.raises(
+        NotImplementedError, match=f"Lookup `{lookup}` on `labels_tags` is not"
+    ):
+        query.filter(**{f"labels_tags__{lookup}": "a"})
+
+
+@pytest.mark.parametrize("domain", ["memory"], indirect=True)
+def test_value_object_free_form_list_refuses_in_a_q(domain):
+    query = domain.repository_for(Shelf).query
+
+    with pytest.raises(NotImplementedError, match="Lookup `any` on `labels_tags`"):
+        query.filter(~Q(labels_tags__any="a"))
+
+
+@pytest.mark.parametrize(
+    "domain",
+    ["memory", "sqlite", pytest.param("postgresql", marks=pytest.mark.postgresql)],
+    indirect=True,
+)
+def test_isnull_finds_a_free_form_list_set_to_none(domain):
+    repo = domain.repository_for(Ledger)
+    repo.add(Ledger(name="first", history=["x"], rows=None))
+    repo.add(Ledger(name="second", history=["x"], rows=[{"k": 1}]))
+
+    items = repo.query.filter(rows__isnull=True).all().items
+
+    assert _names(items) == ["first"]
+
+
+@pytest.mark.parametrize("domain", ["memory"], indirect=True)
 class TestOtherLookupsOnFreeFormListPass:
     @pytest.fixture
     def repo(self, domain):
@@ -202,7 +278,7 @@ class TestOtherLookupsOnFreeFormListPass:
         assert _names(items) == ["first", "second"]
 
     def test_positional_q_with_unknown_name_keeps_its_error(self, repo):
-        with pytest.raises(Exception) as exc_info:
-            repo.query.filter(Q(unknown__any="a")).all()
+        query = repo.query.filter(Q(unknown__any="a"))
 
-        assert not isinstance(exc_info.value, NotImplementedError)
+        with pytest.raises(KeyError, match="unknown"):
+            query.all()
