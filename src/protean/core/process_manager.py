@@ -18,7 +18,6 @@ from pydantic import BaseModel, ConfigDict, PrivateAttr, ValidationError
 from pydantic_core import PydanticUndefined, to_jsonable_python
 from typing_extensions import override
 
-from protean.core.entity import maybe_inject_auto_id
 from protean.core.event import BaseEvent
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import (
@@ -176,7 +175,6 @@ class BaseProcessManager(
             *,
             domain: "Domain | None" = None,
             abstract: bool = False,
-            auto_add_id_field: bool = True,
             stream_category: str | None = None,
             stream_categories: list[str] | None = None,
             aggregates: list[type] | None = None,
@@ -200,10 +198,6 @@ class BaseProcessManager(
 
         # Resolve FieldSpec declarations before Pydantic processes annotations
         cls._resolve_fieldspecs()
-
-        # A process manager gets an ``id`` when it declares no identifier, as
-        # the decorator form gives one.
-        maybe_inject_auto_id(cls)
 
     model_config = ConfigDict(
         validate_assignment=True,
@@ -547,8 +541,8 @@ class BaseProcessManager(
             if getattr(domain_obj, "is_complete"):
                 pm._is_complete = True
 
-        # A transition stored before the process manager had an ``id`` holds
-        # none, so the identity takes the correlation value, as a new instance does.
+        # A transition stored before the class declared its identifier field
+        # holds none, so the field takes the correlation value, as a new instance does.
         id_field_name = getattr(cls, _ID_FIELD_NAME, None)
         if id_field_name and pm_dict.get(id_field_name) is None:
             pm_dict[id_field_name] = correlation_value
