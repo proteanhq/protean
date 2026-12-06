@@ -213,6 +213,30 @@ class TestRemoveHasManyChild:
         assert _stored_ids(Part) == {part.id}
         assert _stored(Mark) == []
 
+    def test_part_moved_to_a_kept_line_can_be_edited_and_removed(self):
+        part = Part()
+        dropped = Line(parts=[part])
+        kept = Line()
+        order = Order(lines=[dropped, kept])
+        _save(order)
+        order = _reload(order)
+
+        dropped = next(ln for ln in order.lines if ln.id == dropped.id)
+        kept = next(ln for ln in order.lines if ln.id == kept.id)
+        moved = dropped.parts[0]
+        dropped.remove_parts(moved)
+        kept.add_parts(moved)
+        order.remove_lines(dropped)
+        _save(order)
+
+        moved.name = "edited"
+        _save(order)
+        assert [p.name for p in _stored(Part)] == ["edited"]
+
+        kept.remove_parts(moved)
+        _save(order)
+        assert _stored(Part) == []
+
     def test_two_loaded_copies_of_one_row_are_deleted_once(self):
         part = Part()
         first = Line(parts=[part])

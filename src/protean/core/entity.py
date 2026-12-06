@@ -272,7 +272,10 @@ class _EntityState:
         return self._destroyed
 
     def mark_new(self) -> None:
+        # A child deleted and then reinserted in one save, such as one moved
+        # to another parent, must accept later edits and deletes.
         self._new = True
+        self._destroyed = False
 
     def mark_saved(self) -> None:
         self._new = False
