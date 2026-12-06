@@ -107,7 +107,7 @@ aggregate. Each Protean field type is mapped to an appropriate
 | Protean Field | ES Mapping Type | Notes |
 |---|---|---|
 | `String` with `max_length` up to 8191 | `keyword` | Exact match, sortable, aggregatable |
-| `String` with no `max_length` or one over 8191, `Text`, annotated `str` | `text` with a `wildcard` sub-field named `keyword` | Holds a value of any length |
+| `String` with no `max_length` or one over 8191, `Text`, annotated `str` | `text` with a `wildcard` sub-field named `keyword` | Holds a value of any length. A field with `choices` maps to `keyword` |
 | `Identifier` / `Auto` | `keyword` | Identity fields |
 | `Integer` | `integer` | |
 | `Float` | `float` | |
@@ -129,7 +129,8 @@ A string field with no `max_length`, or a `max_length` over 8191, maps to
 holds a value of any length. Every lookup on the field reads the sub-field,
 except `isnull`. An `order_by` on the field sorts by the sub-field. The
 sub-field compares whole values by code point, as `keyword` does.
-Identifier fields always map to `keyword`.
+Identifier fields always map to `keyword`. A string field with `choices`,
+such as `Status` or `Text(choices=...)`, also maps to `keyword`.
 
 !!! warning "Existing indexes"
     An index that already maps such a field as `keyword` keeps that mapping.
