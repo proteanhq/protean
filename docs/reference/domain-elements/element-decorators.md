@@ -101,11 +101,14 @@ a decorated class.
 
 mypy and pyright report an unknown class keyword, and a keyword value of the
 wrong type, on handlers, services, repositories, database models, subscribers
-and upcasters. They report neither on aggregates, entities, value objects,
-commands, events, queries, projections and process managers. These bases
-declare a typed `__init_subclass__` for type checkers. Pydantic's metaclass on
-these bases takes any keyword in its `__new__`, and the checkers read that
-signature first. Protean checks every keyword when the class statement runs.
+and upcasters. On aggregates, entities, value objects, commands, events,
+queries, projections and process managers, only mypy with the Protean plugin
+reports them. These bases declare a typed `__init_subclass__` for type
+checkers. Pydantic's metaclass on these bases takes any keyword in its
+`__new__`, and pyright and plain mypy read that signature first. The
+[type-checking reference](../type-checking/index.md#class-keywords) lists what
+each checker reports. Protean checks every keyword when the class statement
+runs.
 
 ---
 
