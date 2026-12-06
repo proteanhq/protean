@@ -127,7 +127,6 @@ class Fulfilment(
     ProcessManager,
     domain=domain,
     abstract=False,
-    auto_add_id_field=True,
     stream_category="fulfilment",
     stream_categories=["order"],
     aggregates=[Order],

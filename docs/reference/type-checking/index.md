@@ -173,12 +173,13 @@ Each element base declares its class keywords in a typed `__init_subclass__`.
 A checker can then check the keywords in a class statement such as
 `class Order(Aggregate, stream_category="order")`.
 
-The ten plain-class kinds are application services, command handlers, database
-models, domain services, event handlers, projectors, query handlers,
-repositories, subscribers and upcasters. The eight Pydantic kinds are
-aggregates, entities, value objects, commands, events, queries, projections
-and process managers. Their metaclass is Pydantic's `ModelMetaclass`, and
-pyright and mypy skip the keyword check for a class with a custom metaclass.
+The eleven plain-class kinds are application services, command handlers,
+database models, domain services, event handlers, event-sourced repositories,
+projectors, query handlers, repositories, subscribers and upcasters. The eight
+Pydantic kinds are aggregates, entities, value objects, commands, events,
+queries, projections and process managers. A checker sees Pydantic's
+`ModelMetaclass` as their metaclass. pyright and mypy skip the keyword check
+for a class with that metaclass.
 
 | Checker | Plain-class kinds | Pydantic kinds |
 | --- | --- | --- |
