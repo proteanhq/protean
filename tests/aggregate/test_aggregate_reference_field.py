@@ -67,7 +67,7 @@ class TestReferenceFieldAssociation:
         assert all(key in author.__dict__ for key in ["account", "account_email"])
         assert author.account_email == account.email
 
-    def test_fetch_after_save_and_ensure_reference_is_not_auto_loaded(
+    def test_fetch_after_save_links_the_reference_to_the_loaded_parent(
         self, test_domain
     ):
         account = Account(
@@ -77,14 +77,12 @@ class TestReferenceFieldAssociation:
         )
         test_domain.repository_for(Account).add(account)
 
-        author = test_domain.repository_for(Account).get(account.email).author
-        # Reference attribute is not loaded automatically
-        assert "account" not in author.__dict__
-        assert author.account_email == account.email
+        loaded = test_domain.repository_for(Account).get(account.email)
+        author = loaded.author
 
-        # Accessing attribute shows it up in __dict__
-        author.account
-        assert "account" in author.__dict__
+        assert author.__dict__["account"] is loaded
+        assert author.account is loaded
+        assert author.account_email == account.email
 
     def test_value_assignment_via_shadow_attribute_during_initialization(
         self, test_domain

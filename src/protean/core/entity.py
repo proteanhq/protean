@@ -1796,6 +1796,9 @@ def _set_shadow_field(entity: BaseEntity, name: str, value: Any) -> None:
 
     Writing to ``__dict__`` bypasses Pydantic's ``validate_assignment``.
     """
+    for reference in reference_fields(entity).values():
+        if reference.get_attribute_name() == name:
+            cast(Reference, reference).drop_stale_link(entity, value)
     entity.__dict__[name] = value  # pyright: ignore[reportIndexIssue]
     if hasattr(entity, "_state"):
         entity._state.mark_changed()
