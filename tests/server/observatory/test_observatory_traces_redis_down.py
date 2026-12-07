@@ -19,6 +19,7 @@ from protean.server.observatory.sse import _format_sse
 
 _UNREACHABLE_REDIS = {"provider": "redis", "URI": "redis://127.0.0.1:1/0"}
 _API_LOGGER = "protean.server.observatory.api"
+_SSE_LOGGER = "protean.server.observatory.sse"
 _ERROR_EVENT = _format_sse({"error": "Redis not available"}, event_type="error")
 
 # (method, path, the 503 body a domain with no Redis broker gets)
@@ -41,15 +42,15 @@ _ROUTES = [
 ]
 _ROUTE_IDS = [f"{method} {path}" for method, path, _ in _ROUTES]
 
-# (method, path, the DEBUG message its read logs when Redis is unreachable)
+# (method, path, the Redis call it makes, the start of the DEBUG message it logs)
 _DEBUG_MESSAGES = [
-    ("GET", "/api/traces", "Could not read trace stream: Redis unreachable"),
-    ("GET", "/api/traces/overview", "Could not read trace overview: Redis unreachable"),
-    ("GET", "/api/traces/stats", "Could not read trace overview: Redis unreachable"),
-    ("GET", "/api/traces/timeline", "Could not read trace overview: Redis unreachable"),
-    ("GET", "/api/traces/failed", "Could not read failed traces: Redis unreachable"),
-    ("GET", "/api/traces/1-0", "Could not read trace 1-0: Redis unreachable"),
-    ("DELETE", "/api/traces", "Could not delete trace stream: Redis unreachable"),
+    ("GET", "/api/traces", "xrevrange", "Could not read trace stream"),
+    ("GET", "/api/traces/overview", "xrange", "Could not read trace overview"),
+    ("GET", "/api/traces/stats", "xrange", "Could not read trace overview"),
+    ("GET", "/api/traces/timeline", "xrange", "Could not read trace overview"),
+    ("GET", "/api/traces/failed", "xrange", "Could not read failed traces"),
+    ("GET", "/api/traces/1-0", "xrange", "Could not read trace 1-0"),
+    ("DELETE", "/api/traces", "delete", "Could not delete trace stream"),
 ]
 
 # (method, path, the Redis call it makes, the 500 body it returns today)
@@ -113,21 +114,6 @@ class TestTraceRoutesWithUnreachableRedis:
         assert no_redis.status_code == 503
         assert response.json() == no_redis.json()
 
-    @pytest.mark.parametrize("method, path, message", _DEBUG_MESSAGES, ids=_ROUTE_IDS)
-    def test_route_logs_one_debug_record_and_no_error(
-        self, caplog, method, path, message
-    ):
-        caplog.set_level(logging.DEBUG, logger=_API_LOGGER)
-
-        _client(_unreachable_domain()).request(method, path)
-
-        api_records = [r for r in caplog.records if r.name == _API_LOGGER]
-        assert [(r.levelno, r.getMessage()) for r in api_records] == [
-            (logging.DEBUG, message)
-        ]
-        assert api_records[0].exc_info is None
-        assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
-
     def test_overview_caches_no_503(self):
         cache: dict = {}
 
@@ -135,6 +121,40 @@ class TestTraceRoutesWithUnreachableRedis:
 
         assert response.status_code == 503
         assert cache == {}
+
+
+@pytest.mark.no_test_domain
+class TestTraceRoutesWithAConnectionError:
+    """A ``ConnectionError`` subclass, such as a rejected password, gets the 503 too."""
+
+    @pytest.mark.parametrize(
+        "error",
+        [
+            redis.exceptions.ConnectionError("Connection refused"),
+            redis.exceptions.AuthenticationError("invalid password"),
+        ],
+        ids=["connection", "authentication"],
+    )
+    @pytest.mark.parametrize(
+        "method, path, call, prefix", _DEBUG_MESSAGES, ids=_ROUTE_IDS
+    )
+    def test_route_returns_503_and_logs_the_error_at_debug(
+        self, caplog, error, method, path, call, prefix
+    ):
+        caplog.set_level(logging.DEBUG, logger=_API_LOGGER)
+        domain, fake_redis = _domain_with_fake_redis()
+        getattr(fake_redis, call).side_effect = error
+
+        response = _client(domain).request(method, path)
+
+        assert response.status_code == 503
+        assert response.json()["error"] == "Redis not available"
+        api_records = [r for r in caplog.records if r.name == _API_LOGGER]
+        assert [(r.levelno, r.getMessage()) for r in api_records] == [
+            (logging.DEBUG, f"{prefix}: {error}")
+        ]
+        assert api_records[0].exc_info is None
+        assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
 
 
 @pytest.mark.no_test_domain
@@ -176,24 +196,43 @@ class TestTraceStreamWithUnreachableRedis:
         assert response.status_code == 200
         assert response.text == _ERROR_EVENT
 
-    def test_stream_that_loses_redis_sends_the_error_event_and_ends(self):
+    def test_stream_that_loses_redis_sends_the_error_event_and_ends(self, caplog):
         domain, fake_redis = _domain_with_fake_redis()
         pubsub = _fake_pubsub(
             fake_redis, redis.exceptions.ConnectionError("Connection lost")
         )
 
-        response = _client(domain).get("/stream")
+        with caplog.at_level(logging.DEBUG, logger=_SSE_LOGGER):
+            response = _client(domain).get("/stream")
 
         assert response.status_code == 200
         assert response.text == _ERROR_EVENT
         pubsub.subscribe.assert_called_once()
         pubsub.close.assert_called_once()
+        sse_records = [r for r in caplog.records if r.name == _SSE_LOGGER]
+        assert [(r.levelno, r.getMessage()) for r in sse_records] == [
+            (logging.DEBUG, "Could not read trace channel: Connection lost"),
+            (logging.DEBUG, "Could not unsubscribe from trace channel: dropped"),
+        ]
+        assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
 
     def test_stream_raises_an_error_that_is_not_a_connection_error(self):
         domain, fake_redis = _domain_with_fake_redis()
         pubsub = _fake_pubsub(fake_redis, RuntimeError("boom"))
 
         with pytest.raises(RuntimeError, match="boom"):
+            _client(domain).get("/stream")
+
+        pubsub.close.assert_called_once()
+
+    def test_unsubscribe_error_that_is_not_a_connection_error_still_closes(self):
+        domain, fake_redis = _domain_with_fake_redis()
+        pubsub = _fake_pubsub(
+            fake_redis, redis.exceptions.ConnectionError("Connection lost")
+        )
+        pubsub.unsubscribe.side_effect = RuntimeError("unsubscribe failed")
+
+        with pytest.raises(RuntimeError, match="unsubscribe failed"):
             _client(domain).get("/stream")
 
         pubsub.close.assert_called_once()

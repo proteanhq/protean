@@ -213,7 +213,11 @@ def _redis_unavailable(content: dict[str, Any]) -> JSONResponse:
 
 
 def _is_redis_down(exc: BaseException) -> bool:
-    """Return whether ``exc`` is the error redis-py raises when it cannot reach the server."""
+    """Return whether ``exc`` is a ``redis.exceptions.ConnectionError``.
+
+    redis-py raises it when it cannot reach the server, and also when the
+    server rejects the client's credentials.
+    """
     # redis is an optional extra. A Redis call raised ``exc``, so the package is installed.
     import redis  # noqa: PLC0415
 
@@ -671,7 +675,7 @@ def _traces(
         )
     except Exception as exc:
         if _is_redis_down(exc):
-            logger.debug("Could not read trace stream: Redis unreachable")
+            logger.debug("Could not read trace stream: %s", exc)
             return _redis_unavailable(
                 {"traces": [], "count": 0, "error": "Redis not available"}
             )
@@ -802,7 +806,7 @@ def _traces_overview(
         raw_entries = redis_conn.xrange(TRACE_STREAM, min=min_id)
     except Exception as exc:
         if _is_redis_down(exc):
-            logger.debug("Could not read trace overview: Redis unreachable")
+            logger.debug("Could not read trace overview: %s", exc)
             return _redis_unavailable({"error": "Redis not available"})
         logger.exception("Error reading trace stream")
         return JSONResponse(content={"error": "Failed to read traces"}, status_code=500)
@@ -922,7 +926,7 @@ def _traces_failed(
         raw_entries = redis_conn.xrange(TRACE_STREAM, min=min_id, max=max_id)
     except Exception as exc:
         if _is_redis_down(exc):
-            logger.debug("Could not read failed traces: Redis unreachable")
+            logger.debug("Could not read failed traces: %s", exc)
             return _redis_unavailable(
                 {"traces": [], "total_count": 0, "error": "Redis not available"}
             )
@@ -956,7 +960,7 @@ def _trace_detail(domains: list[Domain], stream_id: str) -> JSONResponse:
         entries = redis_conn.xrange(TRACE_STREAM, min=stream_id, max=stream_id)
     except Exception as exc:
         if _is_redis_down(exc):
-            logger.debug("Could not read trace %s: Redis unreachable", stream_id)
+            logger.debug("Could not read trace %s: %s", stream_id, exc)
             return _redis_unavailable({"error": "Redis not available"})
         logger.exception(f"Error reading trace {stream_id}")
         return JSONResponse(content={"error": "Failed to read trace"}, status_code=500)
@@ -984,7 +988,7 @@ def _delete_traces(domains: list[Domain]) -> JSONResponse:
         return JSONResponse(content={"status": "ok", "deleted": bool(deleted)})
     except Exception as exc:
         if _is_redis_down(exc):
-            logger.debug("Could not delete trace stream: Redis unreachable")
+            logger.debug("Could not delete trace stream: %s", exc)
             return _redis_unavailable({"error": "Redis not available"})
         logger.exception("Error deleting trace stream")
         return JSONResponse(

@@ -71,8 +71,9 @@ async def _trace_event_stream(
     """Yield SSE chunks for the traces on the trace channel that pass the filters.
 
     Yields one error event and stops when no domain has a Redis broker, or
-    when Redis cannot be reached. Between messages it yields keepalive
-    comments, and it stops when the client disconnects.
+    when a Redis call raises ``redis.exceptions.ConnectionError``, which
+    covers an unreachable server and rejected credentials. Between messages
+    it yields keepalive comments, and it stops when the client disconnects.
     """
     redis_conn = _first_redis_connection(domains)
 
@@ -108,8 +109,8 @@ async def _trace_event_stream(
             # Let other tasks on the event loop run between chunks.
             await asyncio.sleep(0.01)
 
-    except redis.exceptions.ConnectionError:
-        logger.debug("Could not read trace channel: Redis unreachable")
+    except redis.exceptions.ConnectionError as exc:
+        logger.debug("Could not read trace channel: %s", exc)
         yield _format_sse({"error": "Redis not available"}, event_type="error")
 
     finally:
@@ -123,8 +124,8 @@ def _close_pubsub(pubsub: Any) -> None:
     try:
         # On a dropped connection redis-py connects again to unsubscribe, and fails.
         pubsub.unsubscribe(TRACE_CHANNEL)
-    except redis.exceptions.ConnectionError:
-        logger.debug("Could not unsubscribe from trace channel: Redis unreachable")
+    except redis.exceptions.ConnectionError as exc:
+        logger.debug("Could not unsubscribe from trace channel: %s", exc)
     finally:
         pubsub.close()
 
