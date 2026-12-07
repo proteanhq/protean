@@ -166,6 +166,7 @@ class TestTraceRoutesWithOtherRedisErrors:
     )
     @pytest.mark.parametrize("method, path, call, body", _FAILING_READS, ids=_ROUTE_IDS)
     def test_route_returns_500(self, caplog, error, method, path, call, body):
+        caplog.set_level(logging.DEBUG, logger=_API_LOGGER)
         domain, fake_redis = _domain_with_fake_redis()
         getattr(fake_redis, call).side_effect = error
 
