@@ -1,7 +1,7 @@
 """The event handler base class and the factory that registers an event handler."""
 
 import logging
-from typing import TYPE_CHECKING, Any, ClassVar, Self, TypeVar
+from typing import TYPE_CHECKING, Any, ClassVar, Self, TypeVar, cast
 
 from typing_extensions import override
 
@@ -105,6 +105,10 @@ class BaseEventHandler(Element, HandlerMixin, OptionsMixin):
             raise NotSupportedError("BaseEventHandler cannot be instantiated")
         return super().__new__(cls)
 
+    # The factory sets this when ``stream_category`` comes from ``part_of``,
+    # and ``Domain.init()`` then reads the category again from the aggregate.
+    _stream_category_from_aggregate: ClassVar[bool] = False
+
     _default_options: ClassVar[list[tuple[str, Any]]] = [
         ("abstract", False),
         ("part_of", None),
@@ -115,6 +119,9 @@ class BaseEventHandler(Element, HandlerMixin, OptionsMixin):
         # is unset. By then ``part_of`` is resolved onto ``meta_``. The default
         # skips a class that is not an aggregate. The factory then raises an
         # ``IncorrectUsageError`` that names the kinds ``part_of`` accepts.
+        # ``Domain.init()`` reads the category again from an aggregate the
+        # domain registered, because the aggregate may register after the
+        # handler.
         (
             "stream_category",
             DerivedDefault(
@@ -162,9 +169,12 @@ def event_handler_factory(element_cls: type[_T], domain: Any, **opts: Any) -> ty
         )
 
     _check_part_of_kind(element_cls)
+    cast("type[BaseEventHandler]", element_cls)._stream_category_from_aggregate = (
+        "stream_category" not in opts
+    )
 
     # A category without ``::`` names a stream inside this domain. A category
-    # derived from a registered aggregate already carries the prefix.
+    # read from a registered aggregate already carries the prefix.
     meta = element_cls.meta_
     meta.stream_category = _in_domain(meta.stream_category, domain)
     meta.source_stream = _in_domain(meta.source_stream, domain)
