@@ -410,6 +410,7 @@ class ElementResolver:
         - A command handler derives its ``stream_category`` from the aggregate.
         - An event handler with no ``stream_category`` of its own takes the
           aggregate's.
+        - Handler setup in ``Domain.init()`` sets both categories again later.
         - An event-sourced repository checks that the aggregate is event
           sourced.
         - A database model's fields are checked against its target, an

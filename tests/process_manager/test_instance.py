@@ -83,12 +83,11 @@ class TestConstruction:
     def test_template_dict_and_keyword_arguments_are_merged(self):
         """A dict passed positionally supplies values; keyword arguments add to it."""
         pm = OrderFulfillmentPM(
-            {"id": "PM-1", "order_id": "ORD-1", "status": "test"},
+            {"order_id": "ORD-1", "status": "test"},
             payment_id="PAY-1",
         )
 
         assert pm.to_dict() == {
-            "id": "PM-1",
             "order_id": "ORD-1",
             "payment_id": "PAY-1",
             "status": "test",
@@ -132,10 +131,9 @@ class TestStartingState:
 class TestToDict:
     def test_to_dict_returns_every_field_value(self):
         """to_dict() returns each declared field, including unset ones as None."""
-        pm = OrderFulfillmentPM(id="PM-1", order_id="ORD-1", status="awaiting_payment")
+        pm = OrderFulfillmentPM(order_id="ORD-1", status="awaiting_payment")
 
         assert pm.to_dict() == {
-            "id": "PM-1",
             "order_id": "ORD-1",
             "payment_id": None,
             "status": "awaiting_payment",
@@ -218,18 +216,18 @@ class TestHash:
 class TestTextForms:
     def test_str_names_the_class_and_lists_the_field_values(self):
         """str() shows the class name and the to_dict() values."""
-        pm = OrderFulfillmentPM(id="PM-1", order_id="ORD-1")
+        pm = OrderFulfillmentPM(order_id="ORD-1")
 
         assert str(pm) == (
             "OrderFulfillmentPM object "
-            "({'order_id': 'ORD-1', 'payment_id': None, 'status': 'new', 'id': 'PM-1'})"
+            "({'order_id': 'ORD-1', 'payment_id': None, 'status': 'new'})"
         )
 
     def test_repr_wraps_str_in_angle_brackets(self):
         """repr() is the class name and str() inside angle brackets."""
-        pm = OrderFulfillmentPM(id="PM-1", order_id="ORD-1")
+        pm = OrderFulfillmentPM(order_id="ORD-1")
 
         assert repr(pm) == (
             "<OrderFulfillmentPM: OrderFulfillmentPM object "
-            "({'order_id': 'ORD-1', 'payment_id': None, 'status': 'new', 'id': 'PM-1'})>"
+            "({'order_id': 'ORD-1', 'payment_id': None, 'status': 'new'})>"
         )
