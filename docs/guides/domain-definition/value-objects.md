@@ -410,13 +410,16 @@ keys or in sets:
 --8<-- "guides/domain-definition/value-objects/008.py:hash"
 ```
 
-`hash()` hashes the value of each scalar field, such as a `String`, an
-`Integer`, a `Date` or a nested value object. When one of these fields holds an
-unhashable value, `hash()` raises a `TypeError` that names the value object and
-the field. An instance of a `date` subclass that sets `__hash__ = None` is one
-such value. The error chains the original `TypeError` as its cause. A field of
-another type, such as a `List` or a `Dict`, adds a constant to the hash and
-raises nothing, even when it holds an unhashable value.
+`hash()` hashes the value of a field whose type hashes by value, such as an
+`Integer`, a `Date`, a `String` without `choices` or a nested value object.
+When one of these fields holds an unhashable value, `hash()` raises a
+`TypeError` that names the value object and the field. An instance of a `date`
+subclass that sets `__hash__ = None` is one such value. The cause of the error
+is the original `TypeError`. For a nested value object, the cause is the error
+of the inner value object, and the original `TypeError` is the cause of that
+error. A field of another type, such as a `List`, a `Dict` or a `String` with
+`choices`, adds a constant to the hash and raises nothing, even when it holds
+an unhashable value.
 
 ## Projecting Entities into Value Objects
 

@@ -6,7 +6,7 @@ from uuid import UUID
 import pytest
 
 from protean.core.value_object import BaseValueObject
-from protean.fields import Custom, Date, DateTime, ValueObject
+from protean.fields import Custom, Date, DateTime, List, String, ValueObject
 
 
 class UnhashableDate(date):
@@ -35,6 +35,11 @@ class UnhashableUUID(UUID):
 
 class HashableDate(date):
     pass
+
+
+class ValueErrorDate(date):
+    def __hash__(self):
+        raise ValueError("hash failed")
 
 
 class Delivery(BaseValueObject):
@@ -69,6 +74,20 @@ class Booking(BaseValueObject):
     period: ValueObject(Period)
 
 
+class Window(BaseValueObject):
+    opens: Date()
+    closes: Date()
+
+
+class Agenda(BaseValueObject):
+    on: Date()
+    topics: List(content_type=String)
+
+
+class Badge(BaseValueObject):
+    color: String(choices=["red", "blue"])
+
+
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     for element in (
@@ -80,6 +99,9 @@ def register_elements(test_domain):
         Reference,
         Period,
         Booking,
+        Window,
+        Agenda,
+        Badge,
     ):
         test_domain.register(element)
     test_domain.init(traverse=False)
@@ -155,3 +177,37 @@ class TestHashableValues:
         first = Booking(period=Period(starts=date(2026, 1, 2)))
         second = Booking(period=Period(starts=date(2026, 1, 2)))
         assert hash(first) == hash(second)
+
+
+class TestFieldNaming:
+    def test_hash_names_the_field_that_holds_the_unhashable_value(self):
+        window = Window(opens=date(2026, 1, 2), closes=UnhashableDate(2026, 1, 3))
+        with pytest.raises(TypeError) as exc_info:
+            hash(window)
+        assert str(exc_info.value) == (
+            "Window.closes holds an unhashable value of type UnhashableDate"
+        )
+
+
+class TestOtherHashErrors:
+    def test_value_error_from_a_value_passes_through(self):
+        delivery = Delivery(on=ValueErrorDate(2026, 1, 2))
+        with pytest.raises(ValueError, match="hash failed") as exc_info:
+            hash(delivery)
+        assert exc_info.value.__cause__ is None
+
+
+class TestHashValue:
+    def test_hash_combines_the_field_hashes_in_order(self):
+        opens = date(2026, 1, 2)
+        closes = date(2026, 1, 3)
+        window = Window(opens=opens, closes=closes)
+        assert hash(window) == hash((hash(opens), hash(closes)))
+
+    def test_field_not_hashed_by_value_adds_zero(self):
+        on = date(2026, 1, 2)
+        agenda = Agenda(on=on, topics=["budget"])
+        assert hash(agenda) == hash((hash(on), 0))
+
+    def test_string_with_choices_adds_zero(self):
+        assert hash(Badge(color="red")) == hash((0,))

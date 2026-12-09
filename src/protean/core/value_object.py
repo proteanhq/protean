@@ -300,9 +300,10 @@ class BaseValueObject(
         __value_object_names__: ClassVar[dict[str, tuple[str, bool]]]
 
     # ``validate_default`` passes defaults through the field schema like
-    # assigned values. The schema then bounds the type of every stored value,
-    # and ``__hash__`` relies on that. A kept subclass instance can still be
-    # unhashable, and ``__hash__`` reports it.
+    # assigned values. The schema then bounds the type of each value that
+    # passes validation, and ``__hash__`` relies on that. A value that a
+    # ``defaults()`` hook assigns skips the schema. A kept subclass instance
+    # can still be unhashable, and ``__hash__`` raises a ``TypeError`` for it.
     model_config = ConfigDict(
         extra="forbid",
         validate_default=True,
