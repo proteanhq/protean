@@ -410,6 +410,11 @@ keys or in sets:
 --8<-- "guides/domain-definition/value-objects/008.py:hash"
 ```
 
+When a field holds an unhashable value, `hash()` raises a `TypeError` that
+names the value object and the field. An instance of a `date` subclass that
+sets `__hash__ = None` is one such value. The error chains the original
+`TypeError` as its cause.
+
 ## Projecting Entities into Value Objects
 
 When building commands and events, you often need a value object that
