@@ -1,6 +1,6 @@
 """The projector base class, the factory that registers a projector, and ``on``."""
 
-from typing import TYPE_CHECKING, Any, ClassVar, Self, TypeVar
+from typing import TYPE_CHECKING, Any, ClassVar, Self, TypeVar, cast
 
 from typing_extensions import override
 
@@ -92,6 +92,11 @@ class BaseProjector(Element, HandlerMixin, OptionsMixin):
             deprecated: "str | dict[str, str] | None" = None,
         ) -> None: ...
 
+    # The factory sets this when ``stream_categories`` comes from
+    # ``aggregates``, and ``Domain.init()`` then reads the categories again from
+    # the aggregates.
+    _stream_categories_from_aggregates: ClassVar[bool] = False
+
     _default_options: ClassVar[list[tuple[str, Any]]] = [
         ("abstract", False),
         ("projector_for", None),
@@ -143,8 +148,12 @@ def projector_factory(element_cls: type[_T], domain: Any, **opts: Any) -> type[_
             f"Projector `{element_cls.__name__}` needs to be associated with at least one Aggregate or Stream Category"
         )
 
+    cast("type[BaseProjector]", element_cls)._stream_categories_from_aggregates = (
+        "stream_categories" not in opts
+    )
+
     # A category without ``::`` names a stream inside this domain, as on an
-    # event handler. A category taken from a registered aggregate already
+    # event handler. A category read from a registered aggregate already
     # carries the prefix.
     element_cls.meta_.stream_categories = [
         category

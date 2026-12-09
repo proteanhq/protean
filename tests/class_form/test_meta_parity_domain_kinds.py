@@ -71,16 +71,8 @@ def test_a_class_statement_gives_the_ir_the_decorator_gives(forms):
     ) == _without_module(ir_of(decorated_domain), shop_decorators)
 
 
-def test_both_forms_add_an_id_to_a_process_manager(forms):
+def test_neither_form_adds_an_id_to_a_process_manager(forms):
     (_, decorated), (_, declared) = forms
 
-    assert sorted(declared_fields(decorated["Fulfilment"])) == [
-        "id",
-        "order_id",
-        "state",
-    ]
-    assert sorted(declared_fields(declared["Fulfilment"])) == [
-        "id",
-        "order_id",
-        "state",
-    ]
+    assert sorted(declared_fields(decorated["Fulfilment"])) == ["order_id", "state"]
+    assert sorted(declared_fields(declared["Fulfilment"])) == ["order_id", "state"]

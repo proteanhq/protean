@@ -121,7 +121,6 @@ def build_with_class_statements():
     class Fulfilment(
         ProcessManager,
         domain=domain,
-        auto_add_id_field=True,
         stream_category="fulfilment",
         stream_categories=["orders"],
         aggregates=[Order],

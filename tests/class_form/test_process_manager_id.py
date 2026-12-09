@@ -1,4 +1,4 @@
-"""A process manager gets an ``id`` field however it is declared."""
+"""A process manager gets no added ``id`` field however it is declared."""
 
 import pytest
 
@@ -10,7 +10,7 @@ from protean.utils.reflection import declared_fields
 pytestmark = pytest.mark.no_test_domain
 
 
-def test_a_registered_subclass_of_base_process_manager_gets_an_id():
+def test_a_registered_subclass_of_base_process_manager_gets_no_id():
     shop = Domain(name="Shop")
 
     class Order(Aggregate, domain=shop):
@@ -29,7 +29,7 @@ def test_a_registered_subclass_of_base_process_manager_gets_an_id():
     shop.register(Fulfilment, aggregates=[Order])
     shop.init(traverse=False)
 
-    assert sorted(declared_fields(Fulfilment)) == ["id", "order_id", "state"]
+    assert sorted(declared_fields(Fulfilment)) == ["order_id", "state"]
 
 
 def test_an_abstract_process_manager_gets_no_id():

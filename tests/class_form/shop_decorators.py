@@ -98,7 +98,6 @@ def build_with_decorators():
         order_id = Identifier()
 
     @domain.process_manager(
-        auto_add_id_field=True,
         stream_category="fulfilment",
         stream_categories=["orders"],
         aggregates=[Order],
