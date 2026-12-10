@@ -650,7 +650,7 @@ class MemoryDatabase(BaseDatabase, RawQueryDatabasePort):
 
             meta_ = Options()
             meta_.part_of = entity_cls
-            meta_.schema_name = database_model_cls.meta_.schema_name
+            meta_.schema_name = getattr(database_model_cls.meta_, "schema_name", None)
 
             # ``type()`` takes ``__module__`` from the calling frame, which is
             # ``abc`` because ``MemoryModel``'s metaclass is the Protocol one.

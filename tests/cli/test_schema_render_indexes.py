@@ -218,6 +218,29 @@ class TestWriteIndexDDL:
         written = write_index_ddl(test_domain, str(tmp_path), ["sqlite"])
         assert len(written) == 1
 
+    def test_a_model_table_keeps_an_element_with_the_same_schema_name(
+        self, test_domain, tmp_path
+    ):
+        @test_domain.aggregate(indexes=[Index("email")])
+        class Customer(BaseAggregate):
+            email = String(max_length=100)
+
+        @test_domain.aggregate(schema_name="customer", indexes=[Index("name")])
+        class Client(BaseAggregate):
+            name = String(max_length=100)
+
+        @test_domain.database_model(part_of=Customer, schema_name="crm_customers")
+        class CustomerModel:
+            pass
+
+        test_domain.init(traverse=False)
+        written = write_index_ddl(test_domain, str(tmp_path), ["sqlite"])
+
+        assert sorted(path.read_text().splitlines()[-1] for path in written) == [
+            "CREATE INDEX ix_crm_customers_email ON crm_customers (email);",
+            "CREATE INDEX ix_customer_name ON customer (name);",
+        ]
+
 
 @pytest.mark.no_test_domain
 class TestApplyCommandLive:

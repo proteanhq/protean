@@ -219,14 +219,14 @@ MariaDB is not in the default set. It is accepted when you ask for it, and its
 A database model's `schema_name` names the table in the rendered statements
 and in the default index names. The renderer reads the model registered for
 the dialect's database type, or a model registered with no database type.
-MariaDB reads the model registered for `mysql`. The output file keeps the
+For the `mariadb` dialect, the renderer reads the model registered for `mysql`. The output file keeps the
 element's own schema name.
 
 **Output structure**
 
 One `.sql` file per schema name per dialect is written under
-`<output>/schemas/<cluster>/`. Elements that share a schema name get one file,
-and a dialect that renders no index statement gets none:
+`<output>/schemas/<cluster>/`. Elements whose statements name the same table
+get one file, and a dialect that renders no index statement gets none:
 
 ```
 .protean/

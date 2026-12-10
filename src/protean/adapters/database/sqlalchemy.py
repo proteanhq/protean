@@ -1981,6 +1981,16 @@ def _database_type_for_dialect(dialect_name: str) -> str:
     }[dialect_name]
 
 
+def _index_ddl_table_name(entity_cls: typing.Any, dialect_name: str) -> str:
+    """Return the table that ``render_index_ddl`` names for ``dialect_name``."""
+    model_cls = _registered_database_model(
+        entity_cls, _database_type_for_dialect(dialect_name)
+    )
+    if model_cls is not None:
+        return str(model_cls.derive_schema_name())
+    return str(entity_cls.meta_.schema_name or entity_cls.derive_schema_name())
+
+
 def render_index_ddl(entity_cls: typing.Any, dialect_name: str) -> list[str]:
     """Render an entity's index declarations to ``CREATE INDEX`` DDL strings.
 
@@ -1990,9 +2000,10 @@ def render_index_ddl(entity_cls: typing.Any, dialect_name: str) -> list[str]:
     ``identity_type``. ``write_index_ddl`` pushes one.
 
     In an active domain context, the table name comes from the database model
-    registered for the dialect's database type, so a model's ``schema_name``
-    names the table and its indexes. With no context, or no such model, the
-    table name is the entity's schema name.
+    registered for the dialect's database type, or a model registered with no
+    database type. The model's ``schema_name`` names the table and the default
+    index names. With no context, or no such model, the table name is the
+    entity's schema name.
 
     Returns:
         One statement per declared index for ``dialect_name``, including the
@@ -2025,13 +2036,7 @@ def render_index_ddl(entity_cls: typing.Any, dialect_name: str) -> list[str]:
         _check_mssql_index_key_columns(declared, entity_cls)
 
     attr_for = _attribute_map(entity_cls)
-    model_cls = _registered_database_model(
-        entity_cls, _database_type_for_dialect(dialect_name)
-    )
-    if model_cls is not None:
-        table_name = model_cls.derive_schema_name()
-    else:
-        table_name = entity_cls.meta_.schema_name or entity_cls.derive_schema_name()
+    table_name = _index_ddl_table_name(entity_cls, dialect_name)
 
     referenced: set[str] = set()
     for index in declared:

@@ -1083,6 +1083,16 @@ class ESDatabase(BaseDatabase, DatabasePort):
             return self._database_model_classes[cache_key]
 
         if issubclass(database_model_cls, ElasticsearchModel):
+            if database_model_cls._index._name is None:
+                # A subclass with no inner ``Index`` shares its base's unnamed
+                # index, and a search on an unnamed index reads every index.
+                options = _custom_index_options(
+                    database_model_cls, schema_name, self.config
+                )
+                index = Index(name=options["name"])
+                index.settings(**options.get("settings", {}))
+                index.document(database_model_cls)
+                database_model_cls._index = index
             return database_model_cls
         else:
             custom_attrs = {

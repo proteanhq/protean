@@ -1,4 +1,6 @@
-"""A database model's ``schema_name`` names the table every DAO operation uses."""
+"""A DAO reads its ``schema_name`` from the database model and finds, stores
+and deletes rows through it.
+"""
 
 import pytest
 

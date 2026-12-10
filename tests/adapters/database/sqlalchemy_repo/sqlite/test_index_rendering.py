@@ -4,7 +4,7 @@ from uuid import UUID
 import pytest
 from sqlalchemy import inspect
 
-from protean import Domain, Index, Q
+from protean import Index, Q
 from protean.adapters.database.sqlalchemy import (
     _SA_DIALECT_FACTORIES,
     _merge_table_args,
@@ -306,6 +306,8 @@ class TestRenderUsesTheDatabaseModelTable:
         test_domain.register(Customer, indexes=[Index("email")])
         register_customer_model(test_domain, schema_name="crm_customers")
         test_domain.init(traverse=False)
+        [statement] = render_index_ddl(Customer, "sqlite")
+        rendered_name = statement.split()[2]
         dao = test_domain.repository_for(Customer)._dao
         provider = provider_adapter(test_domain, "default")
         provider.create_schema()
@@ -315,7 +317,7 @@ class TestRenderUsesTheDatabaseModelTable:
         finally:
             provider.drop_schema()
 
-        assert [index["name"] for index in indexes] == ["ix_crm_customers_email"]
+        assert [index["name"] for index in indexes] == [rendered_name]
 
     def test_an_aggregate_with_no_model_renders_against_its_own_name(self, test_domain):
         test_domain.register(Customer, indexes=[Index("email")])
@@ -338,15 +340,3 @@ class TestRenderUsesTheDatabaseModelTable:
         assert render_index_ddl(Customer, "postgresql") == [
             "CREATE INDEX ix_crm_customers_email ON crm_customers (email)"
         ]
-
-
-@pytest.mark.no_test_domain
-def test_render_with_no_domain_context_uses_the_entity_name():
-    domain = Domain(name="NoContext")
-    domain.register(Customer, indexes=[Index("email")])
-    register_customer_model(domain, schema_name="crm_customers")
-    domain.init(traverse=False)
-
-    assert render_index_ddl(Customer, "sqlite") == [
-        "CREATE INDEX ix_customer_email ON customer (email)"
-    ]

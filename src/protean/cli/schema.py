@@ -117,8 +117,8 @@ def write_index_ddl(
     """Write index DDL files for every aggregate, entity and projection that declares indexes.
 
     Writes one ``<schema_name>.indexes.<dialect>.sql`` file per schema name
-    and dialect under ``<output_dir>/schemas/<cluster>/``. Elements that share
-    a schema name get one file. A dialect that renders no statement for an
+    and dialect under ``<output_dir>/schemas/<cluster>/``. Elements whose
+    statements name the same table get one file. A dialect that renders no statement for an
     element gets no file. The function never executes the DDL.
 
     Returns:
@@ -167,10 +167,13 @@ def _write_element_index_ddl(
 ) -> list[Path]:
     """Write one index DDL file per dialect for ``element_cls`` and return the resolved paths.
 
-    A ``(schema_name, dialect)`` pair already in ``seen`` is skipped, and each
-    new pair is added to it. A dialect that renders no statement gets no file.
+    A ``(table_name, dialect)`` pair already in ``seen`` is skipped, and each
+    new pair is added to it. A database model's ``schema_name`` can give the
+    statements a table other than the element's schema name. A dialect that
+    renders no statement gets no file.
     """
     from protean.adapters.database.sqlalchemy import (  # noqa: PLC0415
+        _index_ddl_table_name,
         render_index_ddl,
     )
 
@@ -180,8 +183,8 @@ def _write_element_index_ddl(
 
     for dialect in dialects:
         # Some elements, such as the outbox, are registered once per provider.
-        # The copies share a schema name and produce identical DDL.
-        key = (schema_name, dialect)
+        # The copies share a table and produce identical DDL.
+        key = (_index_ddl_table_name(element_cls, dialect), dialect)
         if key in seen:
             continue
         seen.add(key)
