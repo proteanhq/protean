@@ -2,7 +2,7 @@
 
 **Status:** Proposed
 
-> Amended November 2026, see the amendment to decision 1 and
+> Amended November and December 2026, see the amendments to decision 1 and
 > [ADR-0048](0048-sql-event-store.md).
 
 **Date:** June 2026
@@ -72,6 +72,21 @@ sequence, and make the relational commit and outbox follow it.
    decision applies unchanged to every event store that commits each append on
    its own connection, including a SQL event store configured with
    `database_uri`.*
+
+   *Amended (December 2026, #2107): when an event-sourced aggregate's events
+   reach a store that appends on its own connection, the stored append is the
+   command's success. A failure after the append, in the before-commit hooks,
+   the outbox save or the relational commit, no longer fails the commit.
+   Protean logs the failure as `uow.commit_failed`, rolls back the sessions,
+   and finishes the commit as a success. Reconciliation rebuilds the lost
+   outbox rows. A retry would otherwise apply the command a second time,
+   because the events already sit in the stream. Such a Unit of Work also
+   refuses any other database write, such as a state-based aggregate, a
+   projection or the processed-message marker of an `idempotent=True`
+   handler. The commit raises `IncorrectUsageError` before it appends,
+   because a failed relational commit would keep the events and lose those
+   writes. A SQL event store that shares `default` keeps the earlier
+   behaviour: a failed commit rolls back the append and raises.*
 
 2. **Idempotent on retry**: Because a commit can be retried after a partial
    failure (the append succeeds, the relational commit fails), the append must be

@@ -61,10 +61,6 @@ class User(BaseAggregate):
         self.password_hash = event.password_hash
 
 
-class Profile(BaseAggregate):
-    email = String()
-
-
 class UserCommandHandler(BaseCommandHandler):
     @handle(Register)
     def register_user(self, command: Register) -> None:
@@ -77,7 +73,6 @@ def register_elements(test_domain):
     test_domain.register(Registered, part_of=User)
     test_domain.register(Register, part_of=User)
     test_domain.register(UserCommandHandler, part_of=User)
-    test_domain.register(Profile)
     test_domain.init(traverse=False)
 
 
@@ -123,6 +118,8 @@ def test_event_store_append_precedes_relational_commit(test_domain, monkeypatch)
 
     monkeypatch.setattr(EventStore, "append", traced_append)
     monkeypatch.setattr(MemorySession, "commit", traced_commit)
+    # The outbox rows give the commit a relational session.
+    test_domain.config["server"]["default_subscription_type"] = "stream"
 
     with UnitOfWork():
         User.register(
@@ -133,8 +130,6 @@ def test_event_store_append_precedes_relational_commit(test_domain, monkeypatch)
                 password_hash="hash",
             )
         )
-        # A state-based aggregate gives the commit a relational session.
-        test_domain.repository_for(Profile).add(Profile(email="john.doe@example.com"))
 
     assert "append" in order, order
     assert "commit" in order, order

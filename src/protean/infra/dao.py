@@ -401,6 +401,18 @@ class DAO:
         finally:
             session.close()
 
+    @contextmanager
+    def _write_scope(self) -> Iterator[SessionProtocol]:
+        """Yield the session a write runs in, as :meth:`session_scope` does.
+
+        Inside a Unit of Work, unless this DAO came from :meth:`outside_uow`,
+        the Unit of Work records the write's provider and entity class.
+        """
+        if not self.is_standalone:
+            current_uow._record_write(self.provider.name, self.entity_cls)
+        with self.session_scope() as session:
+            yield session
+
     def flush(self) -> None:
         """Run the session's pending writes inside its transaction, without committing.
 
@@ -520,7 +532,7 @@ class DAO:
 
         The caller already holds the adapter's ``claim_lock()``.
         """
-        with self.session_scope() as session:
+        with self._write_scope() as session:
             return self._adapter.update_all(session, criteria, values)
 
     def delete_all(self, criteria: Q | None = None) -> int:

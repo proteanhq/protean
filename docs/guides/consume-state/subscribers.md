@@ -143,6 +143,27 @@ It also does not cover side effects outside the database, such as an HTTP call.
 Write the handlers of such commands, and any such side effects, so that they are
 safe to repeat.
 
+An idempotent subscriber cannot process a command synchronously when that
+command saves an event-sourced aggregate on such an event store. The marker
+is a database write, and the event store commits the command's events on its
+own connection. The commit raises `IncorrectUsageError` before it stores
+anything. Drop `idempotent=True` and pass the message id as the command's
+`idempotency_key`. Protean then skips a command it has already processed:
+
+```python
+# fragment
+@domain.subscriber(stream="payments")
+class PaymentSubscriber:
+    def __call__(self, payload: dict) -> None:
+        current_domain.process(
+            Deposit(account_id=payload["account_id"], amount=payload["amount"]),
+            idempotency_key=payload["metadata"]["headers"]["id"],
+        )
+```
+
+The `idempotency_key` needs the Redis idempotency store. See
+[Commands](../change-state/commands.md).
+
 An idempotent subscriber runs inside a unit of work, so `broker.publish` does
 not send the message at once. Protean keeps the message in memory, not in the
 outbox, and sends it after the marker commits. If the send fails, or the process stops before it, the marker is already stored. The next

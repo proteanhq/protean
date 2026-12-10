@@ -336,6 +336,15 @@ class EventStore:
             )
         return self._adapter
 
+    def _appends_outside_uow(self) -> bool:
+        """Return whether an append commits on its own connection, outside the active Unit of Work.
+
+        Only an adapter that can join a Unit of Work's transaction defines
+        ``_appends_outside_uow``. Every other adapter appends outside it.
+        """
+        appends_outside = getattr(self._require_adapter(), "_appends_outside_uow", None)
+        return True if appends_outside is None else bool(appends_outside())
+
     @property
     def capabilities(self) -> EventStoreCapabilities:
         """The guarantees the adapter makes."""

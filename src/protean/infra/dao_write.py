@@ -401,7 +401,7 @@ def _write_insert(dao: DAO, entity_obj: Any, if_absent: bool) -> None:
     _validate_unique(dao, entity_obj)
 
     model_obj = dao.database_model_cls.from_entity(entity_obj)
-    with dao.session_scope() as session:
+    with dao._write_scope() as session:
         if if_absent:
             adapter = cast(InsertIfAbsentPort, dao._adapter)
             if not adapter.insert_if_absent(session, model_obj):
@@ -432,7 +432,7 @@ def _write_update(
             key of the entity.
     """
     model_obj = dao.database_model_cls.from_entity(entity_obj)
-    with dao.session_scope() as session:
+    with dao._write_scope() as session:
         if not if_absent:
             dao._adapter.update(session, model_obj, expected_version=expected_version)
             return
@@ -569,7 +569,7 @@ def delete(dao: DAO, entity_obj: Any) -> Any:
     try:
         if not entity_obj.state_.is_destroyed:
             model_obj = dao.database_model_cls.from_entity(entity_obj)
-            with dao.session_scope() as session:
+            with dao._write_scope() as session:
                 dao._adapter.delete(session, model_obj)
 
             entity_obj.state_.mark_destroyed()
@@ -586,7 +586,7 @@ def delete_all(dao: DAO, criteria: Q | None = None) -> int:
     Returns the number of rows deleted.
     """
     try:
-        with dao.session_scope() as session:
+        with dao._write_scope() as session:
             return dao._adapter.delete_all(session, criteria)
     except Exception as exc:
         logger.error(f"Failed deletion of all records because of {exc}")

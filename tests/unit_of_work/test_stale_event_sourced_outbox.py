@@ -8,8 +8,8 @@ store before it saves the outbox rows, so the append reports the conflict
 first.
 
 Aggregate enrichers never run on outbox rows, so a raising enricher does not
-fail the commit. An outbox save that fails after the append is reported as
-``TransactionError``, never as a version conflict.
+fail the commit. An outbox save that fails after the append does not fail the
+commit: the stored event is the command's success.
 """
 
 import threading
@@ -23,7 +23,6 @@ from protean.core.unit_of_work import UnitOfWork
 from protean.domain import Domain
 from protean.exceptions import (
     ExpectedVersionError,
-    TransactionError,
     ValidationError,
 )
 from protean.fields import Identifier, Integer, String
@@ -292,12 +291,11 @@ class TestStaleWriteWithOutbox:
         assert len(_stream(domain, account.account_id)) == len(stream_before) + 1
         assert len(_outbox_ids(domain)) == len(outbox_before) + 1
 
-    def test_outbox_save_value_error_is_not_a_version_conflict(
+    def test_outbox_save_value_error_after_the_append_does_not_fail_the_commit(
         self, make_domain, monkeypatch
     ):
-        """A ValueError from an outbox save after the append is reported as
-        TransactionError, so the handler's version retry does not run the
-        command again."""
+        """A ValueError from an outbox save after the append is logged, so no
+        retry runs the command again. Reconciliation rebuilds the lost row."""
         domain = make_domain()
         account, _ = _open_and_load_twice(domain)
         stream_before = _stream(domain, account.account_id)
@@ -313,10 +311,8 @@ class TestStaleWriteWithOutbox:
 
         monkeypatch.setattr(dao_write, "_write_insert", failing_insert)
 
-        with pytest.raises(TransactionError) as exc_info:
-            _commit_deposits(domain, account, 10)
+        _commit_deposits(domain, account, 10)
 
-        assert exc_info.value.extra_info["original_exception"] == "ValueError"
         assert _outbox_ids(domain) == outbox_before
         # Both stores write the append directly: the event is durable without
         # its outbox row, as after a crash before the relational commit.
