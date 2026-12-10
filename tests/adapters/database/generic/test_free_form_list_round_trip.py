@@ -1,0 +1,40 @@
+"""A free-form list keeps the type of each item through a save and a load."""
+
+import pytest
+
+from protean.core.aggregate import BaseAggregate
+from protean.fields import List, String
+
+
+class Journal(BaseAggregate):
+    name: String(max_length=50)
+    history: List()
+
+
+@pytest.fixture(autouse=True)
+def register_elements(test_domain):
+    test_domain.register(Journal)
+    test_domain.init(traverse=False)
+
+
+@pytest.mark.basic_storage
+@pytest.mark.parametrize(
+    "history",
+    [[1, 2], [True], ["a", 1, 2.5, True], [{"k": 1}]],
+    ids=["integers", "boolean", "mixed", "dict"],
+)
+def test_free_form_list_round_trips_item_types(test_domain, history, request):
+    # Elasticsearch maps every item of an array to one field type, so it
+    # rejects a document whose list mixes strings and numbers.
+    on_elasticsearch = request.config.getoption("--db", "MEMORY") == "ELASTICSEARCH"
+    if on_elasticsearch and len({type(item) for item in history}) > 1:
+        pytest.skip("Elasticsearch rejects a list that mixes item types")
+
+    repo = test_domain.repository_for(Journal)
+    journal = Journal(name="j", history=history)
+    repo.add(journal)
+
+    loaded = repo.get(journal.id).history
+    assert loaded == history
+    # ``True == 1``, so the item types need their own check.
+    assert [type(item) for item in loaded] == [type(item) for item in history]

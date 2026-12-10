@@ -21,8 +21,13 @@ from protean.utils.globals import current_domain
 
 class ArrayUser(BaseAggregate):
     email = String(max_length=255, required=True, unique=True)
-    roles = List()  # The content type defaults to Text.
+    roles = List(content_type=String())
     integers = List(content_type=Integer)
+
+
+class FreeFormArrayUser(BaseAggregate):
+    email = String(max_length=255, required=True, unique=True)
+    roles = List()
 
 
 class IntegerArrayUser(BaseAggregate):
@@ -102,7 +107,7 @@ def test_array_overlap_query(test_domain):
 
 @pytest.mark.postgresql
 def test_array_content_type_validation(test_domain):
-    test_domain.register(ArrayUser)
+    test_domain.register(FreeFormArrayUser)
     test_domain.register(IntegerArrayUser)
 
     for kwargs in [
@@ -112,7 +117,7 @@ def test_array_content_type_validation(test_domain):
         {"email": "john.doe@gmail.com", "roles": [datetime.now(UTC)]},
     ]:
         try:
-            ArrayUser(**kwargs)
+            FreeFormArrayUser(**kwargs)
         except ValidationError:
             pytest.fail("Failed to convert integers into strings in List field type")
 

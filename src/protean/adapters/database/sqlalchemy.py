@@ -76,7 +76,11 @@ from protean.exceptions import (
 from protean.fields.association import Reference, _ReferenceField
 from protean.fields.basic import ValueObjectList
 from protean.fields.embedded import ValueObject, _ShadowField
-from protean.fields.resolved import ResolvedField
+from protean.fields.resolved import (
+    ResolvedField,
+    is_free_form_list,
+    is_free_form_list_type,
+)
 from protean.fields.spec import _UNSET, FieldSpec
 from protean.infra.dao_write import _unique_key_criteria
 from protean.infra.registry import databases
@@ -2214,6 +2218,18 @@ def _postgresql_array_item_type(content_type: typing.Any, pickled: bool) -> typi
         return sa_types.String
 
 
+def _is_json_list(field_obj: typing.Any) -> bool:
+    """Return whether a list field takes a ``JSON`` column on PostgreSQL.
+
+    A union whose column arm is a free-form list, such as
+    ``list[Any] | dict[str, Any]``, takes one too.
+    """
+    return is_free_form_list(field_obj) or (
+        isinstance(field_obj, ResolvedField)
+        and is_free_form_list_type(_union_column_arm(field_obj._python_type))
+    )
+
+
 def _postgresql_column_type(
     sa_type_cls: typing.Any,
     field_obj: typing.Any,
@@ -2222,13 +2238,20 @@ def _postgresql_column_type(
 ) -> tuple[typing.Any, list[typing.Any]]:
     """Map a dict field to ``JSON`` and a list field to ``ARRAY`` on PostgreSQL.
 
+    A free-form list, such as ``List()`` or ``list[Any]``, maps to ``JSON``. A
+    union maps to ``JSON`` when its first non-``None`` arm is a free-form list,
+    such as ``list[Any] | dict[str, Any]``. A JSON item, such as a string, a
+    number, a boolean, ``None``, a list or a dict, reads back as the same type.
+
     Returns the type class and its positional arguments.
     """
     type_args: list[typing.Any] = []
     if resolved_type is dict and not pickled:
         sa_type_cls = psql.JSON
 
-    if resolved_type is list and not pickled:
+    if resolved_type is list and not pickled and _is_json_list(field_obj):
+        sa_type_cls = psql.JSON
+    elif resolved_type is list and not pickled:
         sa_type_cls = psql.ARRAY
 
         content_type = getattr(field_obj, "content_type", None)
@@ -2292,10 +2315,22 @@ def _column_type_kwargs(
     resolved_type: type[typing.Any] | None,
     dialect_name: str,
 ) -> dict[str, typing.Any]:
-    """Return the length, or the precision and scale, of a field's column type."""
+    """Return the keyword arguments of a field's column type.
+
+    These are a length, a precision and scale, or ``none_as_null`` for a list
+    stored as ``JSON``.
+    """
     type_kwargs: dict[str, typing.Any] = {}
 
-    if field_obj.identifier and sa_type_cls == sa_types.String:
+    if (
+        isinstance(sa_type_cls, type)
+        and issubclass(sa_type_cls, sa_types.JSON)
+        and resolved_type is list
+    ):
+        # ``isnull`` looks for SQL ``NULL``. Without this, ``None`` is stored as
+        # the JSON value ``null`` and ``isnull=True`` matches no row.
+        type_kwargs["none_as_null"] = True
+    elif field_obj.identifier and sa_type_cls == sa_types.String:
         type_kwargs["length"] = _IDENTITY_STRING_LENGTH
     elif (
         dialect_name in _MYSQL_DIALECTS
@@ -2410,6 +2445,11 @@ def _build_column(
     type_kwargs = _column_type_kwargs(
         field_obj, sa_type_cls, resolved_type, dialect_name
     )
+    if not col_args["nullable"]:
+        # A required ``list[Any] | None`` takes a NOT NULL column and still
+        # accepts ``None``. SQL ``NULL`` would fail the constraint, so the
+        # column stores the JSON value ``null``.
+        type_kwargs.pop("none_as_null", None)
 
     is_key_column = bool(col_args.get("primary_key") or col_args.get("unique"))
 

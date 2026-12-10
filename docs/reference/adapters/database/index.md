@@ -158,7 +158,7 @@ flags:
 
 | Flag | Description |
 |------|-------------|
-| `NATIVE_JSON` | Native JSON column support (e.g. PostgreSQL `JSONB`) |
+| `NATIVE_JSON` | Native JSON column support (e.g. PostgreSQL `JSON`) |
 | `NATIVE_ARRAY` | Native array column support (e.g. PostgreSQL `ARRAY`) |
 
 **Claim, delete and insert-if-absent**

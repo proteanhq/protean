@@ -1446,7 +1446,7 @@
   "postgresql/column_mapping_elements/Article": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.article (\n\ttitle VARCHAR(50), \n\tbody VARCHAR, \n\tunbounded VARCHAR, \n\tpublished_at TIMESTAMP WITHOUT TIME ZONE, \n\ttags VARCHAR[], \n\textra JSON, \n\tviews INTEGER, \n\tid UUID NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.article (\n\ttitle VARCHAR(50), \n\tbody VARCHAR, \n\tunbounded VARCHAR, \n\tpublished_at TIMESTAMP WITHOUT TIME ZONE, \n\ttags JSON, \n\textra JSON, \n\tviews INTEGER, \n\tid UUID NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
@@ -1460,7 +1460,7 @@
   "postgresql/column_mapping_elements/JsonHolder": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.json_holder (\n\tpayload JSON, \n\tlabels VARCHAR[], \n\tname VARCHAR(50), \n\tid UUID NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.json_holder (\n\tpayload JSON, \n\tlabels JSON, \n\tname VARCHAR(50), \n\tid UUID NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
@@ -1480,7 +1480,7 @@
   "postgresql/fields/Catalogue": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.catalogue (\n\ttitle VARCHAR(100) NOT NULL, \n\tslug VARCHAR(60), \n\tsummary VARCHAR, \n\tunbounded VARCHAR, \n\tpages INTEGER, \n\trating FLOAT, \n\tactive BOOLEAN, \n\tpublished_on DATE, \n\tpublished_at TIMESTAMP WITHOUT TIME ZONE, \n\tprice NUMERIC(10, 2), \n\tloose_price NUMERIC, \n\tattributes JSON, \n\ttags VARCHAR[], \n\tlabels VARCHAR[], \n\tcounts INTEGER[], \n\tplain_counts INTEGER[], \n\tblobs JSON[], \n\tmeasures JSON[], \n\tpickled_list_measures JSON[], \n\tratings FLOAT[], \n\tsequence INTEGER, \n\texternal_id VARCHAR, \n\tstatus VARCHAR(10), \n\tlevel INTEGER, \n\tbare_list TEXT[], \n\tmixed_choice VARCHAR, \n\tmeasure_obj BYTEA, \n\tid UUID NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\tlegacy_measures JSON[], \n\tpickled_measures BYTEA, \n\tlegacy_names VARCHAR[], \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (slug), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.catalogue (\n\ttitle VARCHAR(100) NOT NULL, \n\tslug VARCHAR(60), \n\tsummary VARCHAR, \n\tunbounded VARCHAR, \n\tpages INTEGER, \n\trating FLOAT, \n\tactive BOOLEAN, \n\tpublished_on DATE, \n\tpublished_at TIMESTAMP WITHOUT TIME ZONE, \n\tprice NUMERIC(10, 2), \n\tloose_price NUMERIC, \n\tattributes JSON, \n\ttags JSON, \n\tlabels VARCHAR[], \n\tcounts INTEGER[], \n\tplain_counts INTEGER[], \n\tblobs JSON[], \n\tmeasures JSON[], \n\tpickled_list_measures JSON[], \n\tratings FLOAT[], \n\tsequence INTEGER, \n\texternal_id VARCHAR, \n\tstatus VARCHAR(10), \n\tlevel INTEGER, \n\tbare_list JSON, \n\tmixed_choice VARCHAR, \n\tmeasure_obj BYTEA, \n\tid UUID NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\tlegacy_measures JSON[], \n\tpickled_measures BYTEA, \n\tlegacy_names VARCHAR[], \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (slug), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
@@ -1587,7 +1587,7 @@
       "indexes": [
         "CREATE INDEX ix_json_key_tags ON public.json_key (tags)"
       ],
-      "table": "CREATE TABLE public.json_key (\n\ttags VARCHAR[], \n\tid UUID NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.json_key (\n\ttags JSON, \n\tid UUID NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     },
     "rendered": [

@@ -365,8 +365,8 @@ unsupported lookup fails loudly and never silently returns wrong results.
 | `overlap` (array) | ✅     | ✅ (native array) | ✅            |
 | `F()` column ref  | ✅     | ✅                | ❌            |
 
-The twelve lookups above `any` are universal and exercised by the cross-adapter
-conformance suites under `tests/adapters/database/generic/` and
+On a scalar field, the twelve lookups above `any` work on every adapter. The
+cross-adapter conformance suites exercise them under `tests/adapters/database/generic/` and
 `tests/repository/`. The array lookups `any` and `overlap` match documents
 whose array field shares an element with the given values. SQLAlchemy maps them
 to native array operators (`= ANY(...)` and `&&`), so they need a backend with
@@ -377,6 +377,13 @@ items such as dicts. `F()` column references work on the memory and SQLAlchemy
 adapters but not on Elasticsearch. Full-text (`search`), geospatial, and
 vector-similarity lookups are backend-specific and are not part of the
 portable contract.
+
+A free-form list is a list field that declares no item type, such as `List()`
+or `list[Any]`. On a free-form list, the query layer raises
+`NotImplementedError` for `any`, `overlap` and `contains` before any adapter
+runs. PostgreSQL stores a free-form list in a `JSON` column. A `JSON` column
+has no equality or ordering operator, so PostgreSQL raises an error for
+`exact`, `in`, the comparison lookups and `order_by` on such a field.
 
 **Key source files:**
 

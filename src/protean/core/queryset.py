@@ -10,7 +10,8 @@ from typing_extensions import override
 
 from protean._deprecation import warn_from_registry
 from protean.exceptions import NotSupportedError
-from protean.fields.resolved import serialize_custom_value
+from protean.fields.embedded import _ShadowField
+from protean.fields.resolved import is_free_form_list, serialize_custom_value
 from protean.utils.globals import _find_uow
 from protean.utils.query import Q, split_lookup_key
 from protean.utils.reflection import attributes, fields, id_field
@@ -23,6 +24,24 @@ if TYPE_CHECKING:
     from protean.infra.dao import DAO
 
 logger = logging.getLogger(__name__)
+
+
+# A free-form list holds items of any type. Each adapter would compare its items
+# in its own way, so the query layer refuses these lookups on every adapter.
+_ELEMENT_LOOKUPS = frozenset({"any", "overlap", "contains"})
+
+
+def _refuse_element_lookup(field_obj: Any, name: str, lookup_name: str) -> None:
+    """Raise ``NotImplementedError`` for an element lookup on a free-form list."""
+    if isinstance(field_obj, _ShadowField):
+        # A value object's field reaches the query as the column that holds it.
+        field_obj = field_obj.field_obj
+    if lookup_name in _ELEMENT_LOOKUPS and is_free_form_list(field_obj):
+        raise NotImplementedError(
+            f"Lookup `{lookup_name}` on `{name}` is not supported: `{name}` is a "
+            f"free-form list. Declare its item type, such as `list[str]`, to "
+            f"filter by element."
+        )
 
 
 class QuerySet:
@@ -132,6 +151,7 @@ class QuerySet:
             self._owner_dao.provider.get_lookup(lookup_name)
 
             field_obj = self._resolve_field(extracted_key_name)
+            _refuse_element_lookup(field_obj, extracted_key_name, lookup_name)
             attr_name = field_obj.attribute_name
             # A field returned from a registered entity always has its
             # ``attribute_name`` populated (set during ``__set_name__``).
@@ -151,6 +171,8 @@ class QuerySet:
         # negates them as a whole. A negated empty ``Q`` would match no record,
         # so the code leaves an empty ``Q`` out.
         conditions = [arg for arg in args if not (isinstance(arg, Q) and not arg)]
+        for condition in conditions:
+            self._check_q_leaves(condition)
         clone._add_q(Q(*conditions, _negated=negate, **new_kwargs))
         return clone
 
@@ -264,6 +286,28 @@ class QuerySet:
 
         clone._only_fields = resolved
         return clone
+
+    def _check_q_leaves(self, node: Any) -> None:
+        """Refuse an element lookup on a free-form list anywhere inside a ``Q``.
+
+        A leaf whose name matches no field passes unchecked.
+
+        Raises:
+            NotImplementedError: A leaf filters a free-form list by element.
+        """
+        if isinstance(node, Q):
+            for child in node.children:
+                self._check_q_leaves(child)
+            return
+
+        # Every adapter reads a leaf that is not a ``Q`` as a ``(key, value)`` pair.
+        key, _ = node
+        field_name, lookup_name = split_lookup_key(key)
+        try:
+            field_obj = self._resolve_field(field_name)
+        except KeyError:
+            return
+        _refuse_element_lookup(field_obj, field_name, lookup_name)
 
     def _resolve_field(self, name: str) -> Any:
         """Return the field object for a field name or an attribute name.

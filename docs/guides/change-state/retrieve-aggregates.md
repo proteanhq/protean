@@ -218,6 +218,12 @@ is assumed.
 - **`any`**: A list field contains any of the given values
 - **`overlap`**: A list field shares any element with the given list
 
+On a list with no item type, such as `List()` or `list[Any]`, `any`, `overlap`
+and `contains` raise `NotImplementedError` on every adapter. On a list that
+declares its item type, such as `list[str]`, the memory, PostgreSQL and
+Elasticsearch adapters compare the items. SQLite stores every list as JSON
+text and does not compare items.
+
 ```shell
 In [1]: repository.query.filter(name__contains="Doe").all().total
 Out[1]: 5

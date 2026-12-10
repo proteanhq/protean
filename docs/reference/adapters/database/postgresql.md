@@ -101,8 +101,8 @@ The PostgreSQL provider supports the following capabilities:
 - :white_check_mark: **SCHEMA_MANAGEMENT**: Create/drop tables and indices
 - :white_check_mark: **CONNECTION_POOLING**: SQLAlchemy connection pool management
 - :white_check_mark: **SCHEMA_MIGRATIONS**: Versioned migrations through Alembic
-- :white_check_mark: **NATIVE_JSON**: PostgreSQL `JSONB` column type
-- :white_check_mark: **NATIVE_ARRAY**: PostgreSQL `ARRAY` column type
+- :white_check_mark: **NATIVE_JSON**: PostgreSQL `JSON` column type, for a dict field and a list that declares no item type, such as `List()`
+- :white_check_mark: **NATIVE_ARRAY**: PostgreSQL `ARRAY` column type, for a list that declares its item type, such as `list[str]`
 - :white_check_mark: **NATIVE_CLAIM**: Claims rows in one statement
 - :white_check_mark: **BOUNDED_DELETE**: Deletes up to `limit` rows in one operation, without a separate read of their ids
 - :white_check_mark: **FILTERED_CLAIM_CANDIDATES**: Leaves held rows out of a claim's candidates
