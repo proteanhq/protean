@@ -837,6 +837,9 @@ def aggregate_factory(element_cls: type[_T], domain: Any, **opts: Any) -> type[_
 
     _normalize_reserved_names(aggregate_cls)
 
+    if aggregate_cls.meta_.is_event_sourced:
+        refuse_unique_fields_under_event_sourcing(aggregate_cls, aggregate_cls)
+
     _register_invariants(aggregate_cls)
 
     aggregate_cls.meta_.stream_category = (
@@ -849,6 +852,41 @@ def aggregate_factory(element_cls: type[_T], domain: Any, **opts: Any) -> type[_
         _bind_reference_shadows(aggregate_cls)
 
     return element_cls
+
+
+def refuse_unique_fields_under_event_sourcing(
+    element_cls: type, aggregate_cls: type
+) -> None:
+    """Reject a ``unique=True`` field, other than the identifier, on ``element_cls``.
+
+    ``aggregate_cls`` is the event-sourced aggregate whose cluster holds
+    ``element_cls``. Pass the aggregate as both arguments to check the
+    aggregate's own fields.
+
+    Raises:
+        IncorrectUsageError: When a field that is not the identifier declares
+            ``unique=True``.
+    """
+    for field_name, field_obj in declared_fields(element_cls).items():
+        # ``Field`` sets ``unique`` on every identifier, so the identifier
+        # is exempt.
+        if not getattr(field_obj, "unique", False) or getattr(
+            field_obj, "identifier", False
+        ):
+            continue
+
+        if element_cls is aggregate_cls:
+            owner = f"`{aggregate_cls.__name__}` is event-sourced"
+        else:
+            owner = (
+                f"`{element_cls.__name__}` belongs to the event-sourced "
+                f"aggregate `{aggregate_cls.__name__}`"
+            )
+        raise IncorrectUsageError(
+            f"`{element_cls.__name__}.{field_name}` declares `unique=True`, but "
+            f"{owner}. The event store keeps one stream per aggregate and cannot "
+            f"check a value across aggregates, so remove `unique=True`."
+        )
 
 
 def _normalize_aggregate_opts(opts: dict[str, Any]) -> bool:

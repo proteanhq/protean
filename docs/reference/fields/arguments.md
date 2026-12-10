@@ -168,6 +168,13 @@ ERROR: Failed saving entity because {'email': ["Person with email 'john.doe@exam
 ValidationError: {'email': ["Person with email 'john.doe@example.com' is already present."]}
 ```
 
+An event-sourced aggregate and its entities cannot declare `unique=True` on a
+field other than the identifier. The event store keeps one stream per
+aggregate. It has no lookup across streams, so it cannot check that a value
+appears in only one aggregate. Protean raises `IncorrectUsageError` when you
+register an event-sourced aggregate with such a field. For a field on one of its
+entities, `domain.init()` raises the error.
+
 We will explore more about persistence in Application Layer guide.
 <!-- FIXME Add link to database persistence and aggregate lifecycle -->
 
