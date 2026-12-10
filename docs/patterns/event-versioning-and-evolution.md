@@ -325,11 +325,14 @@ When creating new event versions, use clear naming:
 |----------|---------|-------------|
 | Suffix version | `OrderPlacedV2` | Clear versioning, easy to search |
 | Descriptive name | `OrderPlacedWithCurrency` | When the change has business meaning |
-| Namespace | `v2.OrderPlaced` | When many events change together |
 
 The suffix approach (`V2`, `V3`) is the most common because it's simple and
 unambiguous. Avoid descriptive names for minor changes. They become unwieldy
 (`OrderPlacedWithCurrencyAndDiscount`).
+
+A new event type needs a new class name. The type string holds the class name
+and leaves out the module, so `Domain.init()` raises `ConfigurationError` when
+two events or commands share a class name, at any versions.
 
 ---
 

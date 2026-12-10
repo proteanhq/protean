@@ -147,6 +147,7 @@ baseline against the current schema to clear it.
 | `elements` | Flat index by element type for O(1) lookup | Derived from all sections |
 | `diagnostics` | Builder warnings and errors | Informational, IR is valid regardless |
 | `enrichers` | Registered aggregate, command and event enrichers | `Domain.register_*_enricher()` |
+| `upcasters` | Registered upcaster edges, by event class name | `@domain.upcaster` |
 | `value_objects` | Value objects that no cluster places | Registered value objects outside every cluster, except abstract and internal ones |
 
 ### Top-Level Metadata
@@ -159,6 +160,7 @@ baseline against the current schema to clear it.
 | `checksum` | string | yes | `sha256:` prefixed hex digest |
 | `contracts` | object | no | Omitted when no published events |
 | `enrichers` | object | no | Omitted when the domain registers no enrichers |
+| `upcasters` | object | no | Omitted when the domain registers no upcasters |
 | `value_objects` | object | no | Omitted when every value object that is neither abstract nor internal has a cluster |
 | `diagnostics` | list | yes | May be empty `[]` |
 
@@ -666,6 +668,33 @@ other callable object without its own `__qualname__` is named by its class.
   subdirectory in name order, with the files in each directory sorted by name.
   As a result, traversed modules register their enrichers in the same order on
   every machine
+
+---
+
+## Upcasters
+
+The `upcasters` section lists the upcaster edges registered on the domain. An
+upcaster converts a stored event payload from one version to the next. Each key
+is an event's class name, the `Name` part of its `Domain.Name.vN` type string.
+`Domain.init()` refuses two events or commands with one class name, so each key
+names one event. Each value lists the edges as `from_version` and `to_version`
+pairs.
+
+```json
+{
+  "upcasters": {
+    "OrderPlaced": [
+      { "from_version": 1, "to_version": 2 },
+      { "from_version": 2, "to_version": 3 }
+    ]
+  }
+}
+```
+
+- The edges of each event are sorted by `from_version`, then `to_version`
+- The section is omitted when the domain registers no upcasters
+- The `UPCASTER_GAP` diagnostic and the compatibility checker read the edges
+  from this section
 
 ---
 

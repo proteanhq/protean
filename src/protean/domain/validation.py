@@ -199,6 +199,7 @@ class DomainValidator:
             self._validate_outbox_subscription_consistency,
             self._validate_priority_lanes_config,
             self._validate_indexes,
+            self._validate_unique_type_names,
             self._validate_upcaster_chains,
         ]
 
@@ -457,6 +458,14 @@ class DomainValidator:
         ):
             for record in registry._elements[element_type].values():
                 validate_indexes(record.cls)
+
+    def _validate_unique_type_names(self) -> None:
+        """Require unique event and command class names.
+
+        ``init()`` runs the same check in ``_prepare()``, before the upcaster
+        chain build.
+        """
+        self._domain._type_manager.validate_unique_type_names()
 
     def _validate_upcaster_chains(self) -> None:
         """Validate the upcaster chains on a new chain that is then discarded.

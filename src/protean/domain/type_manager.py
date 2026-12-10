@@ -9,8 +9,8 @@ from protean.core.aggregate import element_to_fact_event
 from protean.core.command import BaseCommand
 from protean.core.event import BaseEvent
 from protean.core.upcaster import BaseUpcaster
-from protean.exceptions import IncorrectUsageError
-from protean.utils import DomainObjects
+from protean.exceptions import ConfigurationError, IncorrectUsageError
+from protean.utils import DomainObjects, fqn
 from protean.utils.upcasting import UpcasterChain, upcaster_event_name
 
 if TYPE_CHECKING:
@@ -65,6 +65,44 @@ class TypeManager:
 
                 element.cls.__type__ = type_string
                 self.events_and_commands[type_string] = element.cls
+
+    def validate_unique_type_names(self) -> None:
+        """Require each event and command class name to be unique in the domain.
+
+        A type string holds the domain name, the class name and the version, so
+        two classes with one name share a base type at any version. Their
+        upcasters would then join one chain, and a stored message of one class
+        could load as the other.
+
+        Raises:
+            ConfigurationError: Two or more registered events or commands share
+                a class name. The message names each class by qualified name.
+        """
+        registry = self._domain._domain_registry
+        classes_by_name: dict[str, set[str]] = {}
+        for element_type in [DomainObjects.EVENT, DomainObjects.COMMAND]:
+            for element in registry._elements[element_type.value].values():
+                classes_by_name.setdefault(element.cls.__name__, set()).add(
+                    fqn(element.cls)
+                )
+
+        collisions = [
+            f"`{name}` ({', '.join(sorted(qualified_names))})"
+            for name, qualified_names in sorted(classes_by_name.items())
+            if len(qualified_names) > 1
+        ]
+        if collisions:
+            raise ConfigurationError(
+                {
+                    "element": (
+                        f"Events and commands in domain `{self._domain.name}` "
+                        "must have unique class names: "
+                        + "; ".join(collisions)
+                        + ". Rename one class, or keep the newest version and "
+                        "add an upcaster from each older one."
+                    )
+                }
+            )
 
     def _populate_chain(self, chain: UpcasterChain) -> None:
         """Register every upcaster as an edge on ``chain`` and build it.

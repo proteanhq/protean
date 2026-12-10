@@ -54,6 +54,9 @@
     "enrichers": {
       "$ref": "#/$defs/enrichers"
     },
+    "upcasters": {
+      "$ref": "#/$defs/upcasters"
+    },
     "value_objects": {
       "type": "object",
       "description": "Value objects that no cluster places, keyed by value object FQN (omitted when every value object has a cluster)",
@@ -1059,6 +1062,26 @@
       "type": "array",
       "items": { "type": "string", "minLength": 1 },
       "minItems": 1
+    },
+
+    "upcasters": {
+      "type": "object",
+      "description": "Registered upcaster edges keyed by event class name, each list sorted by from_version and to_version. Present only when the domain registers at least one upcaster.",
+      "additionalProperties": {
+        "type": "array",
+        "items": { "$ref": "#/$defs/upcaster_edge" },
+        "minItems": 1
+      }
+    },
+
+    "upcaster_edge": {
+      "type": "object",
+      "properties": {
+        "from_version": { "type": "integer", "minimum": 1 },
+        "to_version": { "type": "integer", "minimum": 1 }
+      },
+      "required": ["from_version", "to_version"],
+      "additionalProperties": false
     },
 
     "domain_metadata": {

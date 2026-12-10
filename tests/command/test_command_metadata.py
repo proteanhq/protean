@@ -70,25 +70,25 @@ class TestMetadataVersion:
         assert command._metadata.domain.version == 1
 
     def test_overridden_version(self, test_domain):
-        class Login(BaseCommand):
+        class Logout(BaseCommand):
             __version__ = 2
             user_id: Identifier(identifier=True)
 
-        test_domain.register(Login, part_of=User)
+        test_domain.register(Logout, part_of=User)
         test_domain.init(traverse=False)
 
-        command = Login(user_id=str(uuid4()))
+        command = Logout(user_id=str(uuid4()))
         assert command._metadata.domain.version == 2
 
     def test_version_option(self, test_domain):
         @test_domain.command(part_of=User, version=3)
-        class Login(BaseCommand):
+        class Logout(BaseCommand):
             user_id: Identifier(identifier=True)
 
         test_domain.init(traverse=False)
 
-        assert Login.__version__ == 3
-        assert Login.__type__ == "Test.Login.v3"
+        assert Logout.__version__ == 3
+        assert Logout.__type__ == "Test.Logout.v3"
 
     def test_version_option_and_class_attribute_conflict(self, test_domain):
         with pytest.raises(IncorrectUsageError, match="declares its version twice"):

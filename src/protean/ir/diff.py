@@ -1367,10 +1367,8 @@ def _upcaster_citation(
     if right_v <= left_v:
         return None
     # The IR keys upcasters by the event's class name, the `Name` in the
-    # `Domain.Name` type string, as `_diagnose_upcaster_gap` does. Two events that
-    # share a class name across aggregates have their edges merged under one key.
-    # A TODO in `IRBuilder._diagnose_upcaster_gap` tracks keying by the
-    # qualified name.
+    # `Domain.Name` type string. `Domain.init()` makes that name unique among
+    # the domain's events and commands.
     edges = [
         (e["from_version"], e["to_version"])
         for e in upcasters.get(right_entry.get("name", ""), [])

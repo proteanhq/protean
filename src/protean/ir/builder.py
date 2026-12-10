@@ -2681,10 +2681,7 @@ class IRBuilder:
         event the handler takes. It reads ``event_handlers`` only. Projectors and
         process managers are designed to consume events across clusters, so the
         rule never reads ``ir["projections"]`` or ``ir["flows"]``. The rule skips
-        a handled ``__type__`` that no cluster owns, or that more than one
-        cluster owns, because there is no single owner to compare against.
-        ``__type__`` encodes only the domain and class name, so same-named events
-        in different clusters collide.
+        a handled ``__type__`` that no cluster owns.
         """
         type_to_owner = self._event_type_owners(ir["clusters"])
 
@@ -2698,27 +2695,19 @@ class IRBuilder:
     @staticmethod
     def _event_type_owners(
         clusters: dict[str, Any],
-    ) -> dict[str, tuple[str, str, str] | None]:
-        """Return event ``__type__`` -> (cluster FQN, cluster name, event name).
-
-        A ``__type__`` that more than one cluster owns maps to ``None``.
-        """
-        type_to_owner: dict[str, tuple[str, str, str] | None] = {}
+    ) -> dict[str, tuple[str, str, str]]:
+        """Return event ``__type__`` -> (cluster FQN, cluster name, event name)."""
+        type_to_owner: dict[str, tuple[str, str, str]] = {}
         for cluster_fqn, cluster in clusters.items():
             for event in cluster["events"].values():
                 event_type = event.get("__type__")
                 if not event_type:
                     continue
-                if event_type in type_to_owner:
-                    # A type with more than one owner maps to ``None``, the same
-                    # as a type with no owner.
-                    type_to_owner[event_type] = None
-                else:
-                    type_to_owner[event_type] = (
-                        cluster_fqn,
-                        cluster["aggregate"]["name"],
-                        event["name"],
-                    )
+                type_to_owner[event_type] = (
+                    cluster_fqn,
+                    cluster["aggregate"]["name"],
+                    event["name"],
+                )
         return type_to_owner
 
     def _diagnose_foreign_events_of(
@@ -2726,7 +2715,7 @@ class IRBuilder:
         eh: dict[str, Any],
         handler_cluster_fqn: str,
         handler_cluster_name: str,
-        type_to_owner: dict[str, tuple[str, str, str] | None],
+        type_to_owner: dict[str, tuple[str, str, str]],
     ) -> None:
         """Report EVENT_HANDLER_FOREIGN_EVENT for each foreign event ``eh`` handles."""
         for handled_type in eh.get("handlers", {}):
@@ -3472,25 +3461,19 @@ class IRBuilder:
 
         The rule flags an event at version N > 1 whose stored predecessors have
         no upcaster path to N. It flags the gap at build time, before a read
-        fails. It reads the registry, because the IR does not hold an event's
-        ``abstract`` flag. A malformed chain (duplicate, cyclic, non-convergent)
+        fails. It reads the events from the registry, because the IR does not
+        hold an event's ``abstract`` flag, and the upcaster edges from
+        ``ir["upcasters"]``. A malformed chain (duplicate, cyclic, non-convergent)
         is already an error that stops the IR build. The rule therefore reaches
         only two silent cases: no upcasters at all, or partial coverage of
         ``1..N-1``.
         """
         registry = self._domain._domain_registry
 
-        # Edges are keyed by bare name, so a string ``event_type`` resolves the
-        # same way ``build_chains`` does. The name-based type string has a limit:
-        # two events with one class name in different aggregates pool their
-        # edges.
-        # TODO(#1985): key by the event's qualified name.
-        edges_by_event: dict[str, list[tuple[int, int]]] = {}
-        for upcaster_cls in self._domain._upcasters:
-            name = upcaster_event_name(upcaster_cls.meta_.event_type)
-            edges_by_event.setdefault(name, []).append(
-                (upcaster_cls.meta_.from_version, upcaster_cls.meta_.to_version)
-            )
+        edges_by_event: dict[str, list[tuple[int, int]]] = {
+            name: [(edge["from_version"], edge["to_version"]) for edge in edges]
+            for name, edges in ir.get("upcasters", {}).items()
+        }
 
         for record in registry._elements.get("EVENT", {}).values():
             if record.internal or record.auto_generated:

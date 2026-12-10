@@ -535,8 +535,11 @@ class Domain:
         self._set_and_record_event_and_command_type()
 
         # ``check()`` builds a throwaway chain in ``validate_all()`` instead, so
-        # it reports a malformed chain as an error and does not crash.
+        # it reports a malformed chain as an error and does not crash. The name
+        # check runs first, because two same-named events pool their upcasters
+        # into one chain and the build would report a misleading duplicate.
         if validate:
+            self._type_manager.validate_unique_type_names()
             self._build_upcaster_chains()
 
         self._setup_command_handlers()
