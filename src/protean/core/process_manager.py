@@ -83,6 +83,11 @@ def _resolve_correlation_value(
         raise ConfigurationError(f"Invalid correlate spec: {correlate_spec}")
 
 
+def transition_event_name(pm_cls: type[Any]) -> str:
+    """Return the class name of the transition event of ``pm_cls``."""
+    return f"_{pm_cls.__name__}Transition"
+
+
 def _generate_pm_transition_event(pm_cls: type[Any]) -> type[BaseEvent]:
     """Create the transition event class of ``pm_cls``.
 
@@ -105,7 +110,7 @@ def _generate_pm_transition_event(pm_cls: type[Any]) -> type[BaseEvent]:
     event_cls = cast(
         "type[BaseEvent]",
         type(
-            f"_{pm_cls.__name__}Transition",
+            transition_event_name(pm_cls),
             (BaseEvent,),
             ns,
         ),

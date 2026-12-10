@@ -102,48 +102,40 @@ class TestMetadataVersion:
         assert event._metadata.domain.version == 1
 
     def test_overridden_version(self, test_domain):
-        class UserLoggedIn(BaseEvent):
+        class UserLoggedOut(BaseEvent):
             __version__ = 2
             user_id: Identifier(identifier=True)
 
-        test_domain.register(UserLoggedIn, part_of=User)
+        test_domain.register(UserLoggedOut, part_of=User)
         test_domain.init(traverse=False)
 
-        event = UserLoggedIn(user_id=str(uuid4()))
+        event = UserLoggedOut(user_id=str(uuid4()))
         assert event._metadata.domain.version == 2
 
-    def test_version_value_in_multiple_event_definitions(self, test_domain):
-        def version1():
-            class DummyEvent(BaseEvent):
-                user_id: Identifier(identifier=True)
+    def test_default_version_in_type_string(self, test_domain):
+        class DummyEvent(BaseEvent):
+            user_id: Identifier(identifier=True)
 
-            return DummyEvent
-
-        def version2():
-            class DummyEvent(BaseEvent):
-                __version__ = 2
-                user_id: Identifier(identifier=True)
-
-            return DummyEvent
-
-        event_cls1 = version1()
-        event_cls2 = version2()
-
-        test_domain.register(event_cls1, part_of=User)
-        test_domain.register(event_cls2, part_of=User)
+        test_domain.register(DummyEvent, part_of=User)
         test_domain.init(traverse=False)
 
-        assert event_cls1.__version__ == 1
-        assert event_cls2.__version__ == 2
-
-        assert len(test_domain.registry.events) == 3  # Includes UserLoggedIn
-
+        assert DummyEvent.__version__ == 1
         assert (
-            test_domain.registry.events[fqn(event_cls1)].cls.__type__
+            test_domain.registry.events[fqn(DummyEvent)].cls.__type__
             == "Test.DummyEvent.v1"
         )
+
+    def test_overridden_version_in_type_string(self, test_domain):
+        class DummyEvent(BaseEvent):
+            __version__ = 2
+            user_id: Identifier(identifier=True)
+
+        test_domain.register(DummyEvent, part_of=User)
+        test_domain.init(traverse=False)
+
+        assert DummyEvent.__version__ == 2
         assert (
-            test_domain.registry.events[fqn(event_cls2)].cls.__type__
+            test_domain.registry.events[fqn(DummyEvent)].cls.__type__
             == "Test.DummyEvent.v2"
         )
 

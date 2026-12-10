@@ -30,6 +30,7 @@ class Money:
 ### Wrong
 
 ```python
+# fragment
 @domain.command(part_of="Order")
 class OrderPlaced:  # Past-tense - this is an EVENT, not a command!
     order_id: Identifier(required=True)

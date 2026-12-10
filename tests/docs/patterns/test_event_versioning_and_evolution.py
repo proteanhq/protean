@@ -1,3 +1,4 @@
+import pathlib
 import warnings
 
 import pytest
@@ -318,3 +319,24 @@ def test_replay_without_upcasting_handles_both_versions():
         10.0,
         "EUR",
     )
+
+
+def test_the_naming_table_offers_no_namespaced_class_name():
+    """A namespaced class such as ``v2.OrderPlaced`` shares its class name with
+    ``OrderPlaced``, which ``domain.init()`` rejects."""
+    page = (
+        pathlib.Path(__file__).parents[3]
+        / "docs"
+        / "patterns"
+        / "event-versioning-and-evolution.md"
+    ).read_text()
+    start = page.index("## Naming Conventions for Versioned Events")
+    section = page[start : page.index("\n---\n", start)]
+
+    rows = [line for line in section.splitlines() if line.startswith("| ")]
+    assert [row.split("|")[1].strip() for row in rows] == [
+        "Approach",
+        "Suffix version",
+        "Descriptive name",
+    ]
+    assert "v2.OrderPlaced" not in page

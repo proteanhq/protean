@@ -224,59 +224,6 @@ class TestEventHandlerForeignEvent:
         codes = [d["code"] for d in ir["diagnostics"]]
         assert "EVENT_HANDLER_FOREIGN_EVENT" not in codes
 
-    def test_colliding_type_names_do_not_flag_compliant_code(self):
-        """``__type__`` encodes only the domain and class name
-        (``DomainName.ClassName.vN``), not the owning aggregate — so two
-        distinct event classes named identically in different clusters of
-        the same domain collide onto one ``__type__`` key. A handler that
-        compliantly handles its own cluster's event must not be falsely
-        flagged as foreign just because another cluster happens to have a
-        same-named event; an ambiguous owner is treated like an orphan
-        (never flagged), not resolved to whichever cluster iterated last."""
-        domain = Domain(name="FECollision", root_path=".")
-
-        @domain.aggregate
-        class Order:
-            total = Float()
-
-        @domain.aggregate
-        class Fulfillment:
-            status = String(max_length=20)
-
-        @domain.event(part_of=Order)
-        class OrderCreated:
-            order_id = Identifier(required=True)
-
-        @domain.event(part_of=Fulfillment)
-        class FulfillmentCreated:
-            fulfillment_id = Identifier(required=True)
-
-        # Force a __type__ collision without wiping either registry entry:
-        # fqn() (used as the registry/cluster key) reads __qualname__, but
-        # __type__ is built from __name__ alone, so the two stay distinct
-        # in the registry while colliding onto one __type__ key.
-        FulfillmentCreated.__name__ = "OrderCreated"
-
-        @domain.event_handler(part_of=Fulfillment)
-        class FulfillmentHandler:
-            @handle(FulfillmentCreated)
-            def on_created(self, event):
-                pass
-
-        domain.init(traverse=False)
-        ir = IRBuilder(domain).build()
-
-        order_events = ir["clusters"][fqn(Order)]["events"]
-        fulfillment_events = ir["clusters"][fqn(Fulfillment)]["events"]
-        assert len(order_events) == 1
-        assert len(fulfillment_events) == 1
-        order_type = next(iter(order_events.values()))["__type__"]
-        fulfillment_type = next(iter(fulfillment_events.values()))["__type__"]
-        assert order_type == fulfillment_type, "test setup must collide __type__"
-
-        codes = [d["code"] for d in ir["diagnostics"]]
-        assert "EVENT_HANDLER_FOREIGN_EVENT" not in codes
-
     def test_command_handler_never_flagged(self):
         """Disjointness with command handlers: this rule reads only
         ``event_handlers``, so a command handler must never appear under

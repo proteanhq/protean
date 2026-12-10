@@ -159,6 +159,16 @@ class TestUpcasterValidation:
                 to_version=2,
             )
 
+    def test_error_boolean_from_version(self, test_domain):
+        """``True`` is an ``int`` subclass, and the IR schema rejects it."""
+        with pytest.raises(IncorrectUsageError, match="must be a positive integer"):
+            test_domain.upcaster(
+                UpcastOrderPlacedV1ToV2,
+                event_type=OrderPlaced,
+                from_version=True,
+                to_version=2,
+            )
+
     def test_error_negative_to_version(self, test_domain):
         """The positive-integer check applies to `to_version` as well."""
         with pytest.raises(IncorrectUsageError, match="must be a positive integer"):

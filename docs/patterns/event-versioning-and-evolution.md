@@ -325,11 +325,18 @@ When creating new event versions, use clear naming:
 |----------|---------|-------------|
 | Suffix version | `OrderPlacedV2` | Clear versioning, easy to search |
 | Descriptive name | `OrderPlacedWithCurrency` | When the change has business meaning |
-| Namespace | `v2.OrderPlaced` | When many events change together |
 
 The suffix approach (`V2`, `V3`) is the most common because it's simple and
 unambiguous. Avoid descriptive names for minor changes. They become unwieldy
 (`OrderPlacedWithCurrencyAndDiscount`).
+
+A suffixed name such as `OrderPlacedV2` makes a new event type, a class that
+sits beside `OrderPlaced`. A new version of one event keeps its class name,
+raises `__version__`, and adds an upcaster from each older version. Two classes
+with one name would share one base type, `Domain.ClassName`, because the type
+string holds the class name and the version and leaves out the module. `domain.init()` raises
+`ConfigurationError` when two events or commands in a domain share a class
+name, at any versions.
 
 ---
 

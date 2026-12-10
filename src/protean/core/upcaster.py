@@ -118,7 +118,8 @@ def upcaster_factory(element_cls: type[_T], domain: Any, **opts: Any) -> type[_T
 
     for attr in ("from_version", "to_version"):
         val = getattr(element_cls.meta_, attr)
-        if not isinstance(val, int) or val < 1:
+        # ``bool`` is a subclass of ``int``, so ``True`` would pass as 1.
+        if isinstance(val, bool) or not isinstance(val, int) or val < 1:
             raise IncorrectUsageError(
                 f"Upcaster `{element_cls.__name__}` `{attr}` must be a positive "
                 f"integer, got `{val!r}`"

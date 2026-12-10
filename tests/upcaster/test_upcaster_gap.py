@@ -11,6 +11,7 @@ import pytest
 from protean.core.upcaster import BaseUpcaster
 from protean.domain import Domain
 from protean.fields import String
+from protean.ir.builder import IRBuilder
 from protean.utils.upcasting import missing_upcaster_source_versions
 
 
@@ -152,3 +153,50 @@ class TestUpcasterGapDiagnostic:
                 return data
 
         assert self._gaps(domain) == []
+
+    def test_rule_reads_the_upcaster_edges_from_the_ir(self, monkeypatch):
+        """The rule takes its edges from ``ir["upcasters"]``, so an edge missing
+        from the IR is a gap even while the registry still holds its upcaster."""
+        domain = Domain(name="IrEdges")
+
+        @domain.aggregate(event_sourced=True)
+        class Order:
+            name = String()
+
+        @domain.event(part_of=Order)
+        class OrderPlaced:
+            __version__ = 3
+            name = String()
+
+        @domain.upcaster(event_type=OrderPlaced, from_version=1, to_version=2)
+        class UpcastV1ToV2(BaseUpcaster):
+            def upcast(self, data):
+                return data
+
+        @domain.upcaster(event_type=OrderPlaced, from_version=2, to_version=3)
+        class UpcastV2ToV3(BaseUpcaster):
+            def upcast(self, data):
+                return data
+
+        domain.init(traverse=False)
+        ir = IRBuilder(domain).build()
+        assert ir["upcasters"]["OrderPlaced"] == [
+            {"from_version": 1, "to_version": 2},
+            {"from_version": 2, "to_version": 3},
+        ]
+        assert all(d["code"] != "UPCASTER_GAP" for d in ir["diagnostics"])
+
+        # The IR section loses the 2 -> 3 edge, and the registry keeps it.
+        original = IRBuilder._build_upcasters
+
+        def without_last_edge(builder):
+            section = original(builder)
+            section["OrderPlaced"] = section["OrderPlaced"][:1]
+            return section
+
+        monkeypatch.setattr(IRBuilder, "_build_upcasters", without_last_edge)
+        ir = IRBuilder(domain).build()
+
+        gaps = [d for d in ir["diagnostics"] if d["code"] == "UPCASTER_GAP"]
+        assert len(gaps) == 1
+        assert "v1, v2" in gaps[0]["message"]

@@ -433,7 +433,7 @@ def _run_check(domain: Any) -> tuple[bool, dict[str, Any]]:
         with stdout_to_stderr():
             result = domain.check()
     except Exception as exc:  # noqa: BLE001 - CLI boundary: a crash must exit 4, not dump a traceback
-        # ``check()`` re-runs ``_prepare(traverse=True, validate=False)`` and
+        # ``check()`` re-runs the steps of ``_prepare()`` without validation and
         # builds the IR, and neither is wrapped here. No trigger is known, because
         # init already succeeded. A crash must still exit 4, as the exit codes in
         # the module docstring state.
