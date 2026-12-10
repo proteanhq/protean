@@ -96,14 +96,16 @@ def increment(tmp_path: Path, identifier: str, reports: Any, start: Any) -> None
         domain = build_domain(tmp_path)
         with domain.domain_context():
             repo = domain.repository_for(Tally)
-            # The domain is built in each process first, so both start to
-            # write together.
-            start.wait(timeout=60)
             successes = conflicts = 0
-            for _ in range(UNITS_PER_PROCESS):
+            for unit in range(UNITS_PER_PROCESS):
                 try:
                     with UnitOfWork():
                         tally = repo.get(identifier)
+                        if unit == 0:
+                            # Both writers load before either saves, so two
+                            # writers on one aggregate conflict at least once
+                            # and the writes overlap from the first unit.
+                            start.wait(timeout=60)
                         tally.count += 1
                         repo.add(tally)
                 except ExpectedVersionError:
