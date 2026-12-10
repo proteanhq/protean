@@ -310,6 +310,29 @@ class TestAStoredAppendIsTheCommandsSuccess:
         assert uow.in_progress is False
         assert uow._sessions == {}
 
+    def test_a_failed_session_close_does_not_reach_the_caller(
+        self, test_domain, opened_account, monkeypatch
+    ):
+        fail_once(monkeypatch, RuntimeError("relational commit failed"))
+
+        def failing_close(session: Any) -> None:
+            raise RuntimeError("session close failed")
+
+        monkeypatch.setattr(unit_of_work, "_close_session", failing_close)
+        callbacks: list[str] = []
+        repo = test_domain.repository_for(Account)
+
+        with UnitOfWork() as uow:
+            account = repo.get(opened_account)
+            account.deposit(10)
+            repo.add(account)
+            run_after_commit(lambda: callbacks.append("ran"))
+
+        assert callbacks == ["ran"]
+        assert uow.in_progress is False
+        assert uow._sessions == {}
+        assert stream_types(test_domain) == ["Opened", "Deposited"]
+
 
 class TestTheWorkAfterASwallowedFailure:
     def test_an_after_commit_callback_runs(
@@ -604,6 +627,25 @@ class TestTheRefusal:
 
         assert stream_types(test_domain) == ["Opened", "Deposited"]
         assert test_domain.repository_for(Customer).get(customer.id).name == "Jane"
+
+    def test_events_of_a_write_outside_the_unit_of_work_are_refused(
+        self, test_domain, opened_account
+    ):
+        customer = Customer(name="Jane")
+
+        with pytest.raises(IncorrectUsageError) as exc_info:
+            with UnitOfWork():
+                customer.rename("Janet")
+                test_domain.repository_for(Customer)._dao.outside_uow().save(customer)
+                repo = test_domain.repository_for(Account)
+                account = repo.get(opened_account)
+                account.deposit(10)
+                repo.add(account)
+
+        message = exc_info.value.args[0]
+        assert "Event-sourced aggregate `Account`" in message
+        assert "aggregate `Customer`" in message
+        assert stream_types(test_domain) == ["Opened"]
 
     def test_a_write_without_appended_events_commits(self, test_domain, opened_account):
         customer = Customer(name="Jane")

@@ -257,7 +257,9 @@ other database writes: aggregate `Customer`. ...
 ```
 
 Commit each change in its own UoW, and connect the two with a domain event.
-Reads and writes made through `outside_uow()` do not count. A SQL event store
+Reads and writes made through `outside_uow()` do not count, unless the
+aggregate written that way raised events. The UoW would append those events
+beside the event-sourced ones, so the commit refuses it too. A SQL event store
 that shares `default` commits the events together with the other writes on
 `default`, so it accepts both in one UoW. Writes on another provider commit in
 their own transaction after `default`.

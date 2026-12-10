@@ -300,11 +300,20 @@ class UnitOfWork:
         )
 
     def _reject_writes_beside_appended_events(self) -> None:
-        """Raise ``IncorrectUsageError`` when a DAO wrote in this transaction."""
+        """Raise ``IncorrectUsageError`` when a DAO wrote, or a state-based aggregate to commit has events."""
         # The event store commits the append on its own connection. A failed
         # database commit would then keep the events and lose these writes, and
         # the commit could not tell the caller whether the command happened.
-        if not self._written:
+        # A state-based aggregate saved through ``outside_uow()`` records no
+        # write, but its outbox rows would be lost the same way, and
+        # reconciliation rebuilds only an event-sourced aggregate's rows.
+        written = {cls for classes in self._written.values() for cls in classes}
+        written |= {
+            type(item)
+            for _, item in self._items_to_commit()
+            if not item.meta_.is_event_sourced and item._events
+        }
+        if not written:
             return
 
         aggregates = sorted(
@@ -313,7 +322,6 @@ class UnitOfWork:
         # A module-level import is circular: the repository module imports this one.
         from protean.utils.consume_idempotency import ProcessedMessage  # noqa: PLC0415
 
-        written = {cls for classes in self._written.values() for cls in classes}
         writes = sorted(
             "the processed-message marker of an `idempotent=True` handler"
             if issubclass(cls, ProcessedMessage)
@@ -459,8 +467,9 @@ class UnitOfWork:
                 inside an open ``atomic_change`` block, or an event-sourced
                 aggregate's events would be appended to a store that commits on
                 its own connection while another database write ran in this
-                transaction. No session is committed, no event of the saved
-                aggregates is appended, and the UnitOfWork stays in progress.
+                transaction, or beside a state-based aggregate's events. No
+                session is committed, no event of the saved aggregates is
+                appended, and the UnitOfWork stays in progress.
         """
         logger.debug("uow.committing", extra={"uow_id": id(self)})
         if not self._in_progress:
@@ -632,13 +641,18 @@ class UnitOfWork:
         logger.error("uow.commit_failed", exc_info=exc)
         if _uow_stack.top is self:
             _uow_stack.pop()
+        # The events are stored, so a failed cleanup must not fail the commit.
+        # The work after the commit opens new sessions, so close these first.
         for provider_name, session in self._sessions.items():
             try:
                 self.domain.databases[provider_name].rollback(session)
             except Exception:
                 logger.exception("uow.rollback_failed")
-        # The work after the commit opens new sessions, so close these first.
-        self._close_sessions()
+            try:
+                _close_session(session)
+            except Exception:
+                logger.exception("uow.session_close_failed")
+        self._sessions = {}
 
     def _run_post_commit_work(
         self, span: Any, all_events: defaultdict[str, list[Any]]
@@ -785,13 +799,7 @@ class UnitOfWork:
         # The close returns its connection to the pool. The drop keeps a later
         # call from reusing the session.
         for session in self._sessions.values():
-            # Only a scoped session, such as SQLAlchemy's, has ``remove()``. A
-            # plain session has only ``close()``.
-            remove = getattr(session, "remove", None)
-            if remove is not None:
-                remove()
-            else:
-                session.close()
+            _close_session(session)
 
         self._sessions = {}
 
@@ -981,6 +989,16 @@ def _set_message_ids_on_span(span: Any) -> None:
     causation_id = getattr(domain_meta, "causation_id", None)
     if causation_id:
         span.set_attribute("protean.causation_id", causation_id)
+
+
+def _close_session(session: Any) -> None:
+    # Only a scoped session, such as SQLAlchemy's, has ``remove()``. A plain
+    # session has only ``close()``.
+    remove = getattr(session, "remove", None)
+    if remove is not None:
+        remove()
+    else:
+        session.close()
 
 
 def _describe_write(entity_cls: type) -> str:
