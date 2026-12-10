@@ -231,9 +231,11 @@ the stream and apply the command a second time.
 
 So a failure in steps 3 or 4 does not fail the commit. The UoW logs the
 failure as `uow.commit_failed`, rolls back the database sessions, and runs
-steps 5 to 7 as for any other commit. The server's startup sweep or
+steps 5 to 7 as for any other commit.
 [`protean outbox reconcile`](../../reference/cli/data/outbox.md#protean-outbox-reconcile)
-rebuilds the outbox rows that the failed commit lost.
+rebuilds the outbox rows that the failed commit lost. The server's startup
+sweep rebuilds them for the `default` provider only. For another provider, run
+the command with `--provider`.
 
 A SQL event store that shares the `default` provider appends inside the UoW's
 transaction. A failed commit there rolls back the append as well, and the UoW
