@@ -22,14 +22,14 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-def _source_file(cls: object) -> str | None:
+def _source_file(cls: type) -> str | None:
     """Return the resolved path of the file that defines ``cls``, if it has one."""
-    module = sys.modules.get(getattr(cls, "__module__", ""))
+    module = sys.modules.get(cls.__module__)
     path = getattr(module, "__file__", None)
     return os.path.realpath(path) if path else None
 
 
-def _double_imports(keys: list[object]) -> list[str]:
+def _double_imports(keys: list[type]) -> list[str]:
     """Return each pair of classes that share a file and a qualified name.
 
     Such a pair is one class definition that Python imported twice, under two
@@ -38,8 +38,6 @@ def _double_imports(keys: list[object]) -> list[str]:
     seen: dict[tuple[str, str], type] = {}
     pairs: list[str] = []
     for key in keys:
-        if not isinstance(key, type):
-            continue
         path = _source_file(key)
         if path is None:
             continue
@@ -138,7 +136,7 @@ class TypeManager:
             )
         raise ConfigurationError({"element": message})
 
-    def _classes_by_type_name(self) -> dict[str, dict[object, str]]:
+    def _classes_by_type_name(self) -> dict[str, dict[type, str]]:
         """Map each type name to its classes, each with a label for messages.
 
         A registered class is keyed by itself. A fact event or transition event
@@ -147,9 +145,9 @@ class TypeManager:
         with one name share.
         """
         registry = self._domain._domain_registry
-        classes_by_name: dict[str, dict[object, str]] = {}
+        classes_by_name: dict[str, dict[type, str]] = {}
 
-        def add(name: str, key: object, label: str) -> None:
+        def add(name: str, key: type, label: str) -> None:
             classes_by_name.setdefault(name, {})[key] = label
 
         for element_type in [DomainObjects.EVENT, DomainObjects.COMMAND]:

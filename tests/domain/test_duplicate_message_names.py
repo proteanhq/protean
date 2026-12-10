@@ -6,6 +6,7 @@ aggregate, so two such classes share one base type at any versions.
 
 import importlib.util
 import sys
+import types
 
 import pytest
 
@@ -223,6 +224,23 @@ class TestInitRefusesDuplicateNames:
             _expected(f"`Created` (event {B}.Created, event {alias_name}.Created)")
             + f" `{B}.Created` and `{alias_name}.Created` are one class imported "
             "under two module paths. Import each module under one path."
+        )
+
+    def test_a_class_from_a_module_with_no_file(self, domain, monkeypatch):
+        module_name = "tests.domain.duplicate_names_no_file"
+        module = types.ModuleType(module_name)
+        monkeypatch.setitem(sys.modules, module_name, module)
+        created = type(
+            "Created",
+            (BaseEvent,),
+            {"__module__": module_name, "__annotations__": {"name": String()}},
+        )
+
+        domain.register(billing.Created, part_of=Account)
+        domain.register(created, part_of=Shipment)
+
+        assert _init_error(domain) == _expected(
+            f"`Created` (event {B}.Created, event {module_name}.Created)"
         )
 
     def test_upcaster_for_another_class_with_a_registered_name(self, domain):
