@@ -210,7 +210,8 @@ class DomainValidator:
         """Run the event and command name check, and collect its error.
 
         ``Domain.check()`` calls it before it wires handlers, because handler
-        wiring raises on two same-named commands or queries.
+        wiring raises when one handler handles two same-named commands or
+        queries.
         """
         self.reset()
         self._collect([self._validate_unique_type_names])

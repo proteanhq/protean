@@ -240,7 +240,7 @@ class TestInitRefusesDuplicateNames:
         assert exc.value.args[0] == (
             f"Upcaster `{__name__}.UpcastShippingShipped` targets "
             f"`{S}.Shipped`, which is not registered with domain `Test`. The "
-            "registered event named `Shipped` is another class."
+            "registered event or command named `Shipped` is another class."
         )
 
 

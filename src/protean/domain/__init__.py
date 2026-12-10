@@ -736,8 +736,8 @@ class Domain:
 
         self._prepare_elements(traverse)
 
-        # Handler wiring raises on two same-named commands or queries, so a
-        # name collision stops the check before it.
+        # Handler wiring raises when one handler handles two same-named
+        # commands or queries, so a name collision stops the check before it.
         self._validator.validate_type_names()
         if not self._validator.errors:
             self._prepare_handlers()

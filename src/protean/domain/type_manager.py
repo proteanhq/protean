@@ -199,8 +199,8 @@ class TypeManager:
                 raise ConfigurationError(
                     f"Upcaster `{fqn(upcaster_cls)}` targets "
                     f"`{fqn(event_type)}`, which is not registered with "
-                    f"domain `{self._domain.name}`. The registered event "
-                    f"named `{event_name}` is another class."
+                    f"domain `{self._domain.name}`. The registered event or "
+                    f"command named `{event_name}` is another class."
                 )
 
             chain.register_upcaster(
