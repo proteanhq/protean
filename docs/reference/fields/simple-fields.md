@@ -375,6 +375,9 @@ Use `can_transition_to()` to check whether a transition is valid without raising
 --8<-- "guides/domain-definition/fields/simple-fields/012.py:can_transition_to"
 ```
 
+The method raises `IncorrectUsageError` when the first argument is not a field
+of the class.
+
 **Optional Arguments**
 
 - **`transitions`**: A dict mapping each status to a list of allowed target

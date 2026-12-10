@@ -150,6 +150,9 @@ This is useful for:
 - API responses showing available actions to the client
 - Conditional logic in command handlers
 
+The method raises `IncorrectUsageError` when the first argument is not a field
+of the class, such as a misspelled `"statsu"`.
+
 ## Multiple status fields
 
 An aggregate can have multiple independent `Status` fields. Each validates

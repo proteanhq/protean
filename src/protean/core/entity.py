@@ -854,14 +854,21 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         The method returns ``True`` for a field that is not a status field or
         has no transitions map.
 
+        Raises:
+            IncorrectUsageError: If ``field_name`` is not a field of the class.
+
         Example::
 
             if order.can_transition_to("status", OrderStatus.SHIPPED):
                 order.ship(tracking_number="ABC123")
         """
         fields_dict = getattr(self.__class__, _FIELDS, {})
-        field_obj = fields_dict.get(field_name)
-        if field_obj is None or not isinstance(field_obj, ResolvedField):
+        if field_name not in fields_dict:
+            raise IncorrectUsageError(
+                f"{self.__class__.__name__} has no field `{field_name}`"
+            )
+        field_obj = fields_dict[field_name]
+        if not isinstance(field_obj, ResolvedField):
             return True
         transitions = field_obj.transitions
         if not transitions:
