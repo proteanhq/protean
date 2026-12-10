@@ -28,6 +28,7 @@ from elasticsearch.dsl import (
     Keyword,
     Mapping,
     Search,
+    Text,
     query,
 )
 from elasticsearch.dsl import (
@@ -95,22 +96,80 @@ _PYTHON_TYPE_TO_ES: dict[type, type[elasticsearch_dsl.Field]] = {
     bool: ESBoolean,
 }
 
+# Lucene indexes a term of at most 32766 bytes, and a UTF-8 character takes up
+# to 4 bytes, so a longer string can overflow a ``keyword`` field.
+_KEYWORD_MAX_CHARS = 8191
+
+
+@functools.cache
+def _wildcard_field_class() -> type[elasticsearch_dsl.Field]:
+    """Return the DSL field class that maps to the ``wildcard`` type."""
+    wildcard: type[elasticsearch_dsl.Field] | None = getattr(
+        elasticsearch_dsl, "Wildcard", None
+    )
+    if wildcard is not None:
+        return wildcard
+    # elasticsearch-py added ``Wildcard`` in 8.19.2, above the 8.18 floor.
+    return type("Wildcard", (elasticsearch_dsl.Field,), {"name": "wildcard"})
+
 
 def _resolve_python_type(field_obj: ResolvedField) -> _Any:
-    """Return the base Python type of a field, without its union or generic arguments."""
+    """Return the base Python type of a field, without its union, annotation or generic arguments."""
     # Mypy widens the type of ``typing.get_origin(...)`` beyond ``type | None``.
     python_type: _Any = field_obj._python_type
     origin = typing.get_origin(python_type)
-    if origin is types.UnionType or origin is typing.Union:
+    # Annotations and optional unions can nest at any depth, such as
+    # ``Annotated[str | None, ...] | None``.
+    while origin in (typing.Annotated, types.UnionType, typing.Union):
         args = [a for a in typing.get_args(python_type) if a is not type(None)]
-        if args:
-            python_type = args[0]
-            origin = typing.get_origin(python_type)
+        if not args:
+            break
+        python_type = args[0]
+        origin = typing.get_origin(python_type)
 
     if origin is not None:
         python_type = origin
 
     return python_type
+
+
+def _needs_wildcard_subfield(field_obj: _Any) -> bool:
+    """Return whether a field maps to ``text`` with a ``wildcard`` sub-field named ``keyword``.
+
+    A string field that is not an identifier and has no ``max_length``, or a
+    ``max_length`` over 8191, takes this mapping.
+    """
+    if isinstance(field_obj, _ShadowField):
+        return _needs_wildcard_subfield(field_obj.field_obj)
+    if not isinstance(field_obj, ResolvedField):
+        return False
+    if getattr(field_obj, "identifier", False):
+        return False
+    if getattr(field_obj, "field_kind", "standard") in ("identifier", "auto"):
+        return False
+    if _resolve_python_type(field_obj) is not str:
+        return False
+    max_length = _max_length(field_obj)
+    return max_length is None or max_length > _KEYWORD_MAX_CHARS
+
+
+def _max_length(field_obj: ResolvedField) -> int | None:
+    """Return the field's ``max_length``, or ``None`` when it declares none."""
+    max_length = getattr(field_obj, "max_length", None)
+    if isinstance(max_length, int):
+        return max_length
+
+    # ``ResolvedField`` reads no ``max_length`` from an ``Annotated`` arm of a
+    # union, such as ``Annotated[str, Field(max_length=100)] | None``.
+    for arm in typing.get_args(field_obj._python_type):
+        if typing.get_origin(arm) is not typing.Annotated:
+            continue
+        for marker in typing.get_args(arm)[1:]:
+            for item in [marker, *getattr(marker, "metadata", ())]:
+                arm_max_length = getattr(item, "max_length", None)
+                if isinstance(arm_max_length, int):
+                    return arm_max_length
+    return None
 
 
 def _es_field_mapping_for(field_obj: _Any) -> "elasticsearch_dsl.Field | None":
@@ -127,6 +186,8 @@ def _es_field_mapping_for(field_obj: _Any) -> "elasticsearch_dsl.Field | None":
             return Keyword()
         if field_obj.increment:
             return ESInteger()
+        if _needs_wildcard_subfield(field_obj):
+            return Text(fields={"keyword": _wildcard_field_class()()})
 
         python_type = _resolve_python_type(field_obj)
 
@@ -214,9 +275,13 @@ class ElasticsearchModel(
     # The class statement registers this class in no domain.
     __protean_framework_built__ = True
 
-    # The fields that need a ``.keyword`` subfield for an exact match.
+    # The fields whose lookups (all but ``isnull``) and sorts read the
+    # ``.keyword`` sub-field.
     # ``ESDatabase.model_for`` sets it on each model class it builds.
     _keyword_fields: typing.ClassVar[set[str]]
+    # The fields Protean builds as ``text`` with a ``wildcard`` sub-field.
+    # ``ESDatabase.model_for`` sets it on each model class it builds.
+    _wildcard_fields: typing.ClassVar[set[str]]
 
     @classmethod
     @override
@@ -359,7 +424,7 @@ def _search(
         s = s.source(list(fields))
 
     if order_by:
-        s = s.sort(*order_by)
+        s = s.sort(*(_sort_key(model_cls, key) for key in order_by))
 
     if limit is not None:
         s = s[offset : offset + limit]
@@ -367,6 +432,15 @@ def _search(
         s = s[offset : offset + 10000]
 
     return s
+
+
+def _sort_key(model_cls: _Any, key: str) -> str:
+    """Return the ``order_by`` key that sorts on the ``.keyword`` sub-field of a text field."""
+    prefix = "-" if key.startswith("-") else ""
+    field_name = key[len(prefix) :]
+    if field_name in getattr(model_cls, "_keyword_fields", ()):
+        return f"{prefix}{field_name}.keyword"
+    return key
 
 
 def _result_set(
@@ -758,7 +832,7 @@ class ElasticsearchDAO(DAOPort, BoundedDeletePort):
 
         s = Search(using=conn, index=self.database_model_cls._index._name).query(q)
         if order_by:
-            s = s.sort(order_by)
+            s = s.sort(_sort_key(self.database_model_cls, order_by))
         # ``max_docs`` caps how many documents the delete-by-query removes.
         s = s.params(max_docs=limit)
 
@@ -928,19 +1002,31 @@ class ESDatabase(BaseDatabase, DatabasePort):
         database_model_cls: _Any = None,
         custom_attrs: dict[str, _Any] | None = None,
     ) -> set[str]:
-        """Return the fields that need a ``.keyword`` subfield for an exact match.
+        """Return the fields whose lookups and sorts read the ``.keyword`` sub-field.
 
-        Only a ``Text`` field of a custom model needs one. A built model maps
-        each string to ``Keyword``, which matches exactly.
+        These are the ``Text`` fields of a custom model and the entity
+        attributes the model builds as ``text`` with a ``wildcard`` sub-field.
+        A custom model builds the entity attributes it does not define.
         """
-        keyword_fields: set[str] = set()
+        custom_attrs = custom_attrs or {}
+        keyword_fields: set[str] = {
+            attr_name
+            for attr_name, attr_value in custom_attrs.items()
+            if isinstance(attr_value, elasticsearch_dsl.Text)
+        }
+        return keyword_fields | self._compute_wildcard_fields(entity_cls, custom_attrs)
 
-        if custom_attrs:
-            for attr_name, attr_value in custom_attrs.items():
-                if isinstance(attr_value, elasticsearch_dsl.Text):
-                    keyword_fields.add(attr_name)
-
-        return keyword_fields
+    @staticmethod
+    def _compute_wildcard_fields(
+        entity_cls: _Any, custom_attrs: dict[str, _Any] | None = None
+    ) -> set[str]:
+        """Return the entity attributes the model builds as ``text`` with a ``wildcard`` sub-field."""
+        custom_attrs = custom_attrs or {}
+        return {
+            attr_name
+            for attr_name, field_obj in attributes(entity_cls).items()
+            if attr_name not in custom_attrs and _needs_wildcard_subfield(field_obj)
+        }
 
     @override
     def get_session(self) -> "ESSession":
@@ -1035,6 +1121,11 @@ class ESDatabase(BaseDatabase, DatabasePort):
                 entity_cls, custom_attrs=custom_attrs_snapshot
             )
             decorated_database_database_model_cls._keyword_fields = keyword_fields
+            decorated_database_database_model_cls._wildcard_fields = (
+                self._compute_wildcard_fields(
+                    entity_cls, custom_attrs=custom_attrs_snapshot
+                )
+            )
 
             self._database_model_classes[cache_key] = (
                 decorated_database_database_model_cls
@@ -1086,6 +1177,9 @@ class ESDatabase(BaseDatabase, DatabasePort):
 
             keyword_fields = self._compute_keyword_fields(entity_cls)
             database_model_cls._keyword_fields = keyword_fields
+            database_model_cls._wildcard_fields = self._compute_wildcard_fields(
+                entity_cls
+            )
 
             self._database_model_classes[cache_key] = database_model_cls
 
@@ -1176,7 +1270,7 @@ class DefaultLookup(LookupPort):
         source: The field name the query compares.
         target: The value the field is compared with.
         database_model_cls: The model class, whose ``_keyword_fields`` names
-            the fields that need a ``.keyword`` subfield.
+            the fields whose queries read the ``.keyword`` sub-field.
     """
 
     def __init__(
@@ -1219,13 +1313,40 @@ class DefaultLookup(LookupPort):
         return self.target
 
     def should_use_keyword_field(self, field_name: str) -> bool:
-        """Return whether ``field_name`` needs the ``.keyword`` subfield for an exact match."""
+        """Return whether queries on ``field_name`` read its ``.keyword`` sub-field."""
         keyword_fields = getattr(self.database_model_cls, "_keyword_fields", None)
         if keyword_fields is not None:
             return field_name in keyword_fields
 
-        # A model without ``_keyword_fields`` maps strings to ``Keyword``.
+        # A lookup with no model class, or a model class with no
+        # ``_keyword_fields``, reads the field itself.
         return False
+
+    def _query_field(self) -> str:
+        """Return the field the query reads: the ``.keyword`` sub-field of a text field, or the field."""
+        field_name: str = self.process_source()
+        if not field_name.endswith(".keyword") and self.should_use_keyword_field(
+            field_name
+        ):
+            return f"{field_name}.keyword"
+        return field_name
+
+    def _reads_wildcard_subfield(self, field_name: str) -> bool:
+        """Return whether ``field_name`` is the ``wildcard`` sub-field of a field Protean built."""
+        base_name = field_name.removesuffix(".keyword")
+        return base_name != field_name and base_name in getattr(
+            self.database_model_cls, "_wildcard_fields", ()
+        )
+
+
+def _empty_string_query(field_name: str) -> _Any:
+    """Return a query that matches documents whose ``field_name`` holds ``""``."""
+    # A ``term`` query for ``""`` matches nothing on a ``wildcard`` field.
+    return query.Q(
+        "bool",
+        filter=[query.Q("exists", field=field_name)],
+        must_not=[query.Q("regexp", **{field_name: ".+"})],
+    )
 
 
 @ESDatabase.register_lookup
@@ -1237,14 +1358,12 @@ class Exact(DefaultLookup):
     @override
     def as_expression(self) -> _Any:
         # Only the ``.keyword`` subfield of a text field matches exactly.
-        field_name = self.process_source()
+        field_name = self._query_field()
+        target_value = self.process_target()
+        if target_value == "" and self._reads_wildcard_subfield(field_name):
+            return _empty_string_query(field_name)
 
-        if not field_name.endswith(".keyword") and self.should_use_keyword_field(
-            field_name
-        ):
-            field_name = f"{field_name}.keyword"
-
-        return query.Q("term", **{field_name: self.process_target()})
+        return query.Q("term", **{field_name: target_value})
 
 
 @ESDatabase.register_lookup
@@ -1255,10 +1374,12 @@ class IExact(DefaultLookup):
 
     @override
     def as_expression(self) -> _Any:
-        field_name = self.process_source()
+        field_name = self._query_field()
         target_value = self.process_target()
+        if target_value == "" and self._reads_wildcard_subfield(field_name):
+            return _empty_string_query(field_name)
 
-        # ``case_insensitive`` works on ``Keyword`` fields.
+        # ``case_insensitive`` works on ``keyword`` and ``wildcard`` fields.
         return query.Q(
             "term",
             **{field_name: {"value": target_value, "case_insensitive": True}},
@@ -1279,14 +1400,20 @@ class In(DefaultLookup):
     @override
     def as_expression(self) -> _Any:
         # Only the ``.keyword`` subfield of a text field matches exactly.
-        field_name = self.process_source()
+        field_name = self._query_field()
+        values = list(self.process_target())
+        if "" in values and self._reads_wildcard_subfield(field_name):
+            others = [value for value in values if value != ""]
+            return query.Q(
+                "bool",
+                should=[
+                    query.Q("terms", **{field_name: others}),
+                    _empty_string_query(field_name),
+                ],
+                minimum_should_match=1,
+            )
 
-        if not field_name.endswith(".keyword") and self.should_use_keyword_field(
-            field_name
-        ):
-            field_name = f"{field_name}.keyword"
-
-        return query.Q("terms", **{field_name: self.process_target()})
+        return query.Q("terms", **{field_name: values})
 
 
 @ESDatabase.register_lookup
@@ -1327,9 +1454,7 @@ class GreaterThan(DefaultLookup):
 
     @override
     def as_expression(self) -> _Any:
-        return query.Q(
-            "range", **{self.process_source(): {"gt": self.process_target()}}
-        )
+        return query.Q("range", **{self._query_field(): {"gt": self.process_target()}})
 
 
 @ESDatabase.register_lookup
@@ -1340,9 +1465,7 @@ class GreaterThanOrEqual(DefaultLookup):
 
     @override
     def as_expression(self) -> _Any:
-        return query.Q(
-            "range", **{self.process_source(): {"gte": self.process_target()}}
-        )
+        return query.Q("range", **{self._query_field(): {"gte": self.process_target()}})
 
 
 @ESDatabase.register_lookup
@@ -1353,9 +1476,7 @@ class LessThan(DefaultLookup):
 
     @override
     def as_expression(self) -> _Any:
-        return query.Q(
-            "range", **{self.process_source(): {"lt": self.process_target()}}
-        )
+        return query.Q("range", **{self._query_field(): {"lt": self.process_target()}})
 
 
 @ESDatabase.register_lookup
@@ -1366,9 +1487,7 @@ class LessThanOrEqual(DefaultLookup):
 
     @override
     def as_expression(self) -> _Any:
-        return query.Q(
-            "range", **{self.process_source(): {"lte": self.process_target()}}
-        )
+        return query.Q("range", **{self._query_field(): {"lte": self.process_target()}})
 
 
 @ESDatabase.register_lookup
@@ -1380,12 +1499,7 @@ class Contains(DefaultLookup):
     @override
     def as_expression(self) -> _Any:
         # A ``wildcard`` query matches case-sensitively on a keyword field.
-        field_name = self.process_source()
-
-        if not field_name.endswith(".keyword") and self.should_use_keyword_field(
-            field_name
-        ):
-            field_name = f"{field_name}.keyword"
+        field_name = self._query_field()
 
         return query.Q(
             "wildcard",
@@ -1404,7 +1518,7 @@ class IContains(DefaultLookup):
         return query.Q(
             "wildcard",
             **{
-                self.process_source(): {
+                self._query_field(): {
                     "value": f"*{self.process_target()}*",
                     "case_insensitive": True,
                 }
@@ -1421,12 +1535,7 @@ class Startswith(DefaultLookup):
     @override
     def as_expression(self) -> _Any:
         # ``wildcard`` queries work on keyword fields.
-        field_name = self.process_source()
-
-        if not field_name.endswith(".keyword") and self.should_use_keyword_field(
-            field_name
-        ):
-            field_name = f"{field_name}.keyword"
+        field_name = self._query_field()
 
         return query.Q(
             "wildcard",
@@ -1443,12 +1552,7 @@ class Endswith(DefaultLookup):
     @override
     def as_expression(self) -> _Any:
         # ``wildcard`` queries work on keyword fields.
-        field_name = self.process_source()
-
-        if not field_name.endswith(".keyword") and self.should_use_keyword_field(
-            field_name
-        ):
-            field_name = f"{field_name}.keyword"
+        field_name = self._query_field()
 
         return query.Q(
             "wildcard",
