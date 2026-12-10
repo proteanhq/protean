@@ -5,7 +5,7 @@ framework changes at runtime. The plugin resolves field factories to native
 Python types and adds the base classes that decorators inject. Without the
 plugin, mypy reports false errors on perfectly correct Protean code.
 
-The plugin handles two patterns:
+The plugin handles three patterns:
 
 1. **Field factories**: `String()`, `Integer()`, and peers return
    `FieldSpec` at the class level but resolve to `str`, `int`, etc. at
@@ -16,6 +16,9 @@ The plugin handles two patterns:
    during type analysis, so mypy sees methods like `raise_()` and `to_dict()`,
    the injected `id`, and a keyword `__init__`. mypy also accepts the decorated
    class wherever a signature names its base class.
+3. **Class keywords**: the plugin makes mypy check the keywords in the class
+   statement of an aggregate, entity, value object, command, event, query,
+   projection or process manager. See [Class keywords](#class-keywords).
 
 For the background on why this is needed, see
 [Field System Internals](../../concepts/internals/field-system.md).
@@ -148,8 +151,9 @@ type-check. In a decorated domain service, `super().__init__(...)` reaches
 events, projections and queries also get a keyword `__init__` built from their
 Protean field declarations and their plain annotations. A plain annotation such
 as `note: str` or `note: str = ""` is a pydantic field at runtime, and it is
-accepted as a keyword typed `Any`. A class that defines its own `__init__`
-keeps it, because that `__init__` is the one that runs. A decorated class that
+accepted as a keyword of its annotated type. A class that defines its own
+`__init__`, with or without a decorator, keeps it, because that `__init__` is
+the one that runs. A decorated class that
 extends such a class keeps that `__init__` for the same reason.
 
 Supported decorators: `aggregate`, `entity`, `value_object`, `command`,
@@ -166,6 +170,59 @@ decorated abstract aggregate, keeps its parent, and its `__init__` takes the
 parent's fields. See
 [ADR-0047](../../adr/0047-mypy-plugin-subclasses-decorated-elements.md)
 for how the base is added.
+
+## Class keywords
+
+Each element base declares its class keywords in a typed `__init_subclass__`.
+A checker can then check the keywords in a class statement such as
+`class OrderRepository(Repository, part_of=Order)`.
+
+The plain-class kinds are application services, command handlers,
+database models, domain services, event handlers, event-sourced repositories,
+projectors, query handlers, repositories, subscribers and upcasters. The eight
+Pydantic kinds are aggregates, entities, value objects, commands, events,
+queries, projections and process managers. A checker sees Pydantic's
+`ModelMetaclass` as their metaclass. pyright and mypy skip the keyword check
+for a class with that metaclass.
+
+| Checker | Plain-class kinds | Pydantic kinds |
+| --- | --- | --- |
+| pyright | Reports a wrong name and a wrong type | Reports nothing |
+| mypy without the plugin | Reports a wrong name (`call-arg`) and a wrong type (`arg-type`) | Reports nothing |
+| mypy with the plugin | Reports a wrong name (`call-arg`) and a wrong type (`arg-type`) | Reports a wrong name (`call-arg`) and a wrong type (`arg-type`) |
+
+When a valid keyword is close to the wrong name, mypy names it:
+
+```text
+Unexpected keyword argument "stream_categroy" for "__init_subclass__" of "BaseAggregate"; did you mean "stream_category"?  [call-arg]
+```
+
+The plugin checks a class through an intermediate base too, such as
+`class Account(Auditable, stream_category="account")` where `Auditable` is an
+abstract aggregate. It also checks a class that lists a mixin before its
+Protean base. mypy checks the keywords against the first class in the MRO
+that defines `__init_subclass__`. When that class is a mixin or a base that
+defines its own `__init_subclass__(**kwargs)`, mypy accepts every keyword, as
+it does without the plugin.
+
+The plugin leaves these class keywords unchecked:
+
+- Keywords passed as `**opts`, because mypy's parser drops them.
+- Keywords on a class that also carries an element decorator, such as
+  `@domain.aggregate` on `class Order(Aggregate, ...)`.
+
+A class-form aggregate, entity, value object, command, event, projection or
+query gets the same keyword `__init__` as a decorated one. A class-form
+process manager gets no keyword `__init__`, so mypy reports its field keywords
+in a constructor call as unexpected.
+
+An aggregate or entity gets no `id` attribute and no `id` keyword in its
+`__init__` when its class statement holds the literal `abstract=True` or the
+literal `auto_add_id_field=False`, as at runtime. A subclass of an abstract
+class can then declare its own identifier, such as
+`id = Integer(identifier=True)`. On `class Note(Aggregate,
+auto_add_id_field=False)`, mypy reports `Note(id="x")` as an unexpected
+keyword. A name or an expression in place of the literal still adds the `id`.
 
 ## Typed framework entry points
 

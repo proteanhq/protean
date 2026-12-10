@@ -16,6 +16,7 @@ from collections.abc import Callable
 
 from mypy.mro import calculate_mro
 from mypy.nodes import (
+    ARG_NAMED,
     ARG_NAMED_OPT,
     ARG_POS,
     MDEF,
@@ -24,11 +25,14 @@ from mypy.nodes import (
     AssignmentStmt,
     Block,
     CallExpr,
+    Decorator,
     EllipsisExpr,
     Expression,
+    ExpressionStmt,
     FuncDef,
     MemberExpr,
     NameExpr,
+    OverloadedFuncDef,
     PassStmt,
     RefExpr,
     Statement,
@@ -341,13 +345,13 @@ class ProteanPlugin(Plugin):
     def get_customize_class_mro_hook(
         self, fullname: str
     ) -> Callable[[ClassDefContext], None] | None:
-        """Inject the base class of each class that carries a Protean decorator.
+        """Inject the base class of a decorated class, or complete a Protean subclass.
 
         Mypy calls this hook for every class during MRO calculation. Mypy skips
         ``get_class_decorator_hook`` for the ``Domain`` methods, because they carry
         ``@dataclass_transform()``. This hook reads the decorators instead. The
-        callback returns early for a class with no Protean decorator, so the hook
-        filters no class out.
+        callback returns early for a class with no Protean decorator and no
+        Protean base, so the hook filters no class out.
         """
         return _customize_class_mro_callback
 
@@ -370,9 +374,121 @@ def _customize_class_mro_callback(ctx: ClassDefContext) -> None:
     info = ctx.cls.info
     decorator_name = _detect_protean_base_class(info)
     if decorator_name is not None:
-        _maybe_inject_auto_id(ctx, info, decorator_name)
+        add_id = not _class_form_skips_auto_id(ctx)
+        if add_id:
+            _maybe_inject_auto_id(ctx, info, decorator_name)
+        _synthesize_init(ctx, decorator_name, add_id=add_id)
         _synthesize_has_many_methods(ctx)
+        _check_class_keywords(ctx)
+        # Last, because the steps above read the rejected annotations' notes.
         _strip_rejected_field_annotations(ctx)
+
+
+# The bases whose metaclass is Pydantic's ``ModelMetaclass``. mypy checks the
+# class keywords of the other Protean bases itself.
+_PYDANTIC_BASE_FQNS: frozenset[str] = frozenset(
+    {
+        "protean.core.aggregate.BaseAggregate",
+        "protean.core.entity.BaseEntity",
+        "protean.core.value_object.BaseValueObject",
+        "protean.core.command.BaseCommand",
+        "protean.core.event.BaseEvent",
+        "protean.core.query.BaseQuery",
+        "protean.core.projection.BaseProjection",
+        "protean.core.process_manager.BaseProcessManager",
+    }
+)
+
+# The metaclasses whose classes mypy's own ``check_init_subclass`` checks.
+_INIT_SUBCLASS_CHECKED_METACLASSES = ("builtins.type", "abc.ABCMeta")
+
+
+def _class_form_skips_auto_id(ctx: ClassDefContext) -> bool:
+    """Tell whether the class header turns off the automatic ``id``.
+
+    ``maybe_inject_auto_id()`` adds no ``id`` at runtime for ``abstract=True``
+    or ``auto_add_id_field=False``.
+    """
+    abstract = ctx.cls.keywords.get("abstract")
+    auto_id = ctx.cls.keywords.get("auto_add_id_field")
+    return (isinstance(abstract, NameExpr) and abstract.name == "True") or (
+        isinstance(auto_id, NameExpr) and auto_id.name == "False"
+    )
+
+
+def _check_class_keywords(ctx: ClassDefContext) -> None:
+    """Make mypy check the class keywords of a subclass of a Pydantic Protean base.
+
+    Appends ``<Base>.__init_subclass__(**keywords)`` to the class body, so mypy
+    checks the header keywords against the base's typed signature. ``<Base>``
+    is the class mypy's ``check_init_subclass`` would pick.
+    """
+    info: TypeInfo = ctx.cls.info
+    if not ctx.cls.base_type_exprs:
+        return
+    # mypy can run this hook more than once on a class.
+    if any(_is_init_subclass_call(stmt) for stmt in ctx.cls.defs.body):
+        return
+    if not any(entry.fullname in _PYDANTIC_BASE_FQNS for entry in info.mro[1:]):
+        return
+    keywords = {
+        name: value for name, value in ctx.cls.keywords.items() if name != "metaclass"
+    }
+    if not keywords:
+        return
+    # mypy's ``check_init_subclass`` skips a class with any other metaclass,
+    # such as Pydantic's ``ModelMetaclass`` (``mypy/checker.py``, mypy 2.4.1).
+    # The added call is then the only check, so a keyword is reported once.
+    # The checks above keep this call to Protean subclasses, as a precaution:
+    # an early design of this check saw it crash mypy on enum classes.
+    metaclass = info.calculate_metaclass_type()
+    if metaclass is None or metaclass.type.fullname in (
+        _INIT_SUBCLASS_CHECKED_METACLASSES
+    ):
+        return
+    base = next(
+        (entry for entry in info.mro[1:] if "__init_subclass__" in entry.names), None
+    )
+    if base is None:
+        return
+    ctx.cls.defs.body.append(_init_subclass_call(ctx, base, keywords))
+
+
+def _is_init_subclass_call(stmt: Statement) -> bool:
+    """Tell whether *stmt* is a call that ``_init_subclass_call`` built."""
+    if not isinstance(stmt, ExpressionStmt) or not isinstance(stmt.expr, CallExpr):
+        return False
+    callee = stmt.expr.callee
+    return (
+        isinstance(callee, MemberExpr)
+        and callee.name == "__init_subclass__"
+        and isinstance(callee.expr, TempNode)
+    )
+
+
+def _init_subclass_call(
+    ctx: ClassDefContext, base: TypeInfo, keywords: dict[str, Expression]
+) -> ExpressionStmt:
+    """Build ``<base>.__init_subclass__(**keywords)`` at the class statement's line."""
+    # A ``TempNode`` holding ``type[<base>]`` stands in for the base's name:
+    # semantic analysis leaves it alone, and a name could be out of scope in
+    # the user's module. mypy binds ``__init_subclass__`` on it at check time.
+    any_type = AnyType(TypeOfAny.special_form)
+    receiver = TempNode(
+        TypeType(Instance(base, [any_type] * len(base.defn.type_vars))),
+        context=ctx.cls,
+    )
+    callee = MemberExpr(receiver, "__init_subclass__")
+    call = CallExpr(
+        callee,
+        list(keywords.values()),
+        [ARG_NAMED] * len(keywords),
+        list(keywords),
+    )
+    stmt = ExpressionStmt(call)
+    for node in (callee, call, stmt):
+        node.set_line(ctx.cls)
+    return stmt
 
 
 def _inject_base_class(
@@ -625,8 +741,13 @@ def _extract_field_factory_from_annotation(stmt: object) -> str | None:
     return _SHORT_NAME_TO_CANONICAL.get(short_name)
 
 
-def _synthesize_init(ctx: ClassDefContext, decorator_name: str) -> None:
+def _synthesize_init(
+    ctx: ClassDefContext, decorator_name: str, *, add_id: bool = True
+) -> None:
     """Add an ``__init__`` built from the field declarations of the class.
+
+    With ``add_id`` false, an aggregate or entity gets no ``id`` keyword unless
+    it declares one.
 
     Mypy does not support ``@dataclass_transform()`` on instance methods, so a class
     registered with a decorator such as ``@domain.aggregate`` gets no ``__init__``
@@ -661,7 +782,7 @@ def _synthesize_init(ctx: ClassDefContext, decorator_name: str) -> None:
         (name, field_type) for name, field_type in inherited if name not in own_names
     ] + fields
 
-    if decorator_name in _AUTO_ID_DECORATORS:
+    if add_id and decorator_name in _AUTO_ID_DECORATORS:
         has_id = any(f[0] == "id" for f in fields)
         if not has_id:
             with contextlib.suppress(KeyError, AssertionError):
@@ -676,7 +797,8 @@ def _declares_own_init(ctx: ClassDefContext, info: TypeInfo) -> bool:
     # The class body is not analyzed yet when this hook runs, so an ``__init__``
     # written in it shows up only as a statement, not in ``info.names``.
     if any(
-        isinstance(stmt, FuncDef) and stmt.name == "__init__"
+        isinstance(stmt, (FuncDef, Decorator, OverloadedFuncDef))
+        and stmt.name == "__init__"
         for stmt in ctx.cls.defs.body
     ):
         return True
@@ -778,9 +900,10 @@ def _add_plain_annotation_fields(
 ) -> None:
     """Append plain-annotation fields such as ``note: str`` to *fields*."""
     # Plain annotations are pydantic fields at runtime. Mypy has not analyzed
-    # their types when this hook runs. The plugin types them Any. ``unanalyzed_type``
-    # is the annotation as written: semantic analysis can fill ``type`` in for an
-    # unannotated literal.
+    # their types when this hook runs. The plugin passes the annotation as
+    # written (``unanalyzed_type``), and mypy analyzes it with the rest of the
+    # ``__init__`` signature, which sits in the class body. Semantic analysis
+    # can fill ``type`` in for an unannotated literal.
     for stmt in ctx.cls.defs.body:
         if (
             not isinstance(stmt, AssignmentStmt)
@@ -795,7 +918,7 @@ def _add_plain_annotation_fields(
             continue
         if _is_class_var(ctx, stmt.unanalyzed_type):
             continue
-        fields.append((field_name, AnyType(TypeOfAny.special_form)))
+        fields.append((field_name, stmt.unanalyzed_type))
 
 
 def _install_synthesized_init(
@@ -833,8 +956,13 @@ def _install_synthesized_init(
     func._fullname = f"{info.fullname}.__init__"
     func.is_class = False
     func.is_static = False
+    func.set_line(ctx.cls)
 
     info.names["__init__"] = SymbolTableNode(MDEF, func)
+    # dmypy merges a rechecked module into the old tree and repoints only the
+    # nodes it finds in the tree. Outside the class body, ``func.info`` would
+    # keep the discarded ``TypeInfo`` and crash the recheck.
+    ctx.cls.defs.body.append(func)
     # Saved in mypy's cache with the class, so a subclass checked in a later
     # run can still tell this __init__ from a hand-written one.
     info.metadata.setdefault(_METADATA_KEY, {})[_SYNTHESIZED_INIT] = True
