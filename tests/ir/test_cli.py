@@ -245,8 +245,6 @@ class TestIRShowBadLintConfig:
 
         assert result.exit_code == 1, result.output
         assert result.stdout == ""
-        # Rich wraps the error to the terminal width; join the words back up.
-        printed = " ".join(result.stderr.split())
-        assert printed.startswith(
+        assert result.stderr.startswith(
             "Error: Error generating IR from Protean domain: [lint].rules must be a list"
-        ), printed
+        ), result.stderr
