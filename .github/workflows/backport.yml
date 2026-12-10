@@ -48,7 +48,7 @@ jobs:
     outputs:
       backports: ${{ steps.find.outputs.backports }}
     steps:
-      - uses: actions/create-github-app-token@v3
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         id: app-token
         with:
           client-id: Iv23lixqCt4mOcwKdMrE
@@ -187,7 +187,7 @@ jobs:
     concurrency:
       group: backport-${{ matrix.backport.pr }}-${{ matrix.backport.target }}
     steps:
-      - uses: actions/create-github-app-token@v3
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         id: app-token
         with:
           client-id: Iv23lixqCt4mOcwKdMrE
@@ -195,14 +195,14 @@ jobs:
 
       # The base branch, never the PR's head. The App token pushes the backport
       # branch, so later pushes to the backport PR also start CI.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           token: ${{ steps.app-token.outputs.token }}
 
       - name: Create backport PR
         id: backport
-        uses: korthout/backport-action@v5
+        uses: korthout/backport-action@ad272ff24e4a8593bf18a951a154ae6af93b26b8 # v5.0.0
         with:
           github_token: ${{ steps.app-token.outputs.token }}
           source_pr_number: ${{ matrix.backport.pr }}
