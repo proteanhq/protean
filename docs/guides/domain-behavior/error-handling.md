@@ -99,18 +99,19 @@ Use `repo.find()` or `repo.exists()` when absence is expected, and
 
 ## Unit of Work errors
 
-`UnitOfWork.commit()` raises two errors:
+Transaction failures during `UnitOfWork.commit()` raise these errors:
 
 - **`ExpectedVersionError`**: Optimistic concurrency conflict in
   event-sourced aggregates. The client should retry with fresh state.
-- **`TransactionError`**: Wraps the underlying database error. The
-  original exception is available as `exc.__cause__`.
+- **`TransactionError`**: Wraps the underlying database error, with one
+  exception below. The original exception is available as `exc.__cause__`.
 
-A failed database commit raises no error after an event-store append on a
-store with its own connection: memory, Message DB, or SQL with its own
-`database_uri`. The UoW logs that failure as `uow.commit_failed` and finishes
-the commit. A failed synchronous event handler or deferred command after the
-append still raises `TransactionError`. The
+An event-sourced aggregate's events can go to a store with its own connection:
+memory, Message DB, or SQL with its own `database_uri`. A failed database
+commit after that append raises no error. The UoW logs the failure as
+`uow.commit_failed` and finishes the commit. A failed synchronous event
+handler or deferred command after the append still raises `TransactionError`.
+The
 [Unit of Work guide](../change-state/unit-of-work.md#a-stored-append-is-the-commands-success)
 explains why.
 

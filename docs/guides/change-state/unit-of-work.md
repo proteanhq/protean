@@ -408,8 +408,8 @@ for the three conflict categories and how to respond to each.
 
 If the database commit fails for reasons other than version conflicts on the
 commit's own writes, the UoW raises a `TransactionError` with diagnostic
-information. A failed database commit after an event-store append on a store
-with its own connection is the exception. The UoW logs that failure and
+information. An event-sourced aggregate on a store with its own connection is
+the exception. The UoW logs a failed database commit after its append and
 finishes the commit, as
 [A stored append is the command's success](#a-stored-append-is-the-commands-success)
 describes. A version conflict raised by a synchronous event handler also
