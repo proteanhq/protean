@@ -2,7 +2,7 @@
 
 **Status:** Proposed
 
-> Amended November 2026, see the amendment to decision 1 and
+> Amended November and December 2026, see the amendments to decision 1 and
 > [ADR-0048](0048-sql-event-store.md).
 
 **Date:** June 2026
@@ -73,6 +73,22 @@ sequence, and make the relational commit and outbox follow it.
    its own connection, including a SQL event store configured with
    `database_uri`.*
 
+   *Amended (December 2026, #2107): when an event-sourced aggregate's events
+   reach a store that appends on its own connection, the stored append is the
+   command's success. A failure after the append, in the before-commit hooks,
+   the outbox save or the relational commit, no longer fails the commit.
+   Protean logs the failure as `uow.commit_failed`, rolls back the sessions,
+   and finishes the commit as a success. Reconciliation rebuilds the lost
+   outbox rows of events inside its read limit and the outbox retention
+   period. A retry would otherwise apply the command a second time,
+   because the events already sit in the stream. Such a Unit of Work also
+   refuses any other database write, such as a state-based aggregate, a
+   projection or the processed-message marker of an `idempotent=True`
+   handler. The commit raises `IncorrectUsageError` before it appends the
+   aggregate's events, because a failed relational commit would keep the events and lose those
+   writes. A SQL event store that shares `default` keeps the earlier
+   behaviour: a failed commit rolls back the append and raises.*
+
 2. **Idempotent on retry**: Because a commit can be retried after a partial
    failure (the append succeeds, the relational commit fails), the append must be
    safe to repeat. We rely on the event store's optimistic-concurrency contract,
@@ -82,6 +98,12 @@ sequence, and make the relational commit and outbox follow it.
    surfaces as a real conflict and aborts the commit. EventStoreDB satisfies this
    natively through `EventId` idempotency; Message DB satisfies it through
    `expected_version` plus an already-applied check.
+
+   *Amended (December 2026, #2107): on a store that appends on its own
+   connection, a failed relational commit after an event-sourced aggregate's
+   append no longer fails the commit, so no retry follows it. A retry after a
+   partial failure still follows a failed append, and a failed commit of a
+   Unit of Work that appends only state-based aggregates' events.*
 
 3. **Event-store-agnostic**: The decision is expressed as a principle about
    ordering and idempotency, not about a particular backend. It holds unchanged

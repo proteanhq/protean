@@ -589,6 +589,10 @@ class SqlEventStore(EventStorePort):
         # databases, so this store writes at once on its own connection.
         return uow if uow._started_in is self.domain else None
 
+    def _appends_outside_uow(self) -> bool:
+        """Return whether an append now commits outside the active Unit of Work."""
+        return self._active_uow() is None
+
     def _uow_connection(self, uow: UnitOfWork) -> Connection:
         """Return the connection of ``uow``'s session for ``default``.
 

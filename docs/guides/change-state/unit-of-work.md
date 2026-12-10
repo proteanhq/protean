@@ -178,9 +178,9 @@ sequenceDiagram
     participant EH as Event Handlers (sync)
 
     UoW->>IM: Gather events from aggregates saved by add()
+    UoW->>ES: Append events to event store
     UoW->>OB: Write outbox messages (one per event)
     UoW->>DB: Commit database session(s)
-    UoW->>ES: Append events to event store
     UoW->>BR: Publish messages to broker
     UoW->>EH: Dispatch to sync event handlers (if configured)
     UoW->>IM: Clear events from aggregates saved by add()
@@ -191,25 +191,29 @@ sequenceDiagram
    saved in this transaction. Events raised on an aggregate that was only
    read are not saved.
 
-2. **Write outbox messages**: Each event is serialized and written to the
+2. **Append to event store**: The UoW appends the events to the event store
+   before the database commit. The event store is the source of truth for an
+   event-sourced aggregate, so its append is the first durable write. See
+   [ADR-0015](../../adr/0015-event-store-append-as-durable-anchor.md).
+
+3. **Write outbox messages**: Each event is serialized and written to the
    outbox table as part of the same database transaction. The outbox ensures
    reliable delivery even if the broker is temporarily unavailable. Events
    inherit the current processing priority (normal or backfill).
 
-3. **Commit database sessions**: The UoW commits every open database session.
+4. **Commit database sessions**: The UoW commits every open database session.
    Each provider's session is committed independently. If a commit fails, a
    `TransactionError` is raised with diagnostic `extra_info` (original
-   exception, session names, event/message counts).
-
-4. **Append to event store**: After the database commit succeeds, events are
-   appended to the event store for the permanent event log.
+   exception, session names, event/message counts). The next section names
+   the one case that does not raise.
 
 5. **Publish to broker**: Any messages registered during the transaction
    (via `uow.register_message()`) are published to their designated broker.
 
 6. **Dispatch sync handlers**: If `event_processing` is set to `"sync"`,
    the UoW dispatches each event to its registered event handlers immediately.
-   The commit's writes are already saved by then, so a handler's failure,
+   The commit's writes, or after the failure the next section describes only
+   its events, are already saved by then, so a handler's failure,
    `ExpectedVersionError` included, is raised as a `TransactionError` with the
    handler's exception as its `__cause__`. See
    [the 0.18 migration note](../../reference/migration/v0-18.md#a-synchronous-event-handlers-version-conflict-no-longer-reruns-the-command).
@@ -217,6 +221,49 @@ sequenceDiagram
 7. **Clear events**: The UoW clears the events gathered in step 1 from their
    aggregates, so those events are not re-processed. An aggregate that was only
    read keeps its events on the instance.
+
+### A stored append is the command's success
+
+The memory and Message DB event stores commit each append on their own
+connection. A SQL event store with its own `database_uri` does the same. For
+an event-sourced aggregate on such a store, the append in step 2 is the
+command's success. A retry after that point would find the events already in
+the stream and apply the command a second time.
+
+So a failure in steps 3 or 4 does not fail the commit. The UoW logs the
+failure as `uow.commit_failed`, rolls back the database sessions, and runs
+steps 5 to 7 as for any other commit.
+[`protean outbox reconcile`](../../reference/cli/data/outbox.md#protean-outbox-reconcile)
+rebuilds the outbox rows that the failed commit lost, for events inside its
+read limit and the outbox retention period. The server's startup
+sweep rebuilds them for the `default` provider only. For another provider, run
+the command with `--provider`.
+
+A SQL event store that shares the `default` provider appends inside the UoW's
+transaction. A failed commit there rolls back the append as well, and the UoW
+raises `TransactionError`.
+
+### No other database writes beside an event-sourced append
+
+A UoW that appends an event-sourced aggregate's events to a store with its own
+connection refuses every other database write. A state-based aggregate, a
+projection and the processed-message marker of an `idempotent=True` handler
+are all such writes. A failed database commit would keep the events and lose
+those writes. The commit raises `IncorrectUsageError` before it appends
+the aggregate's events, and the message names each write:
+
+```text
+Event-sourced aggregate `Account` cannot commit in the same Unit of Work as
+other database writes: aggregate `Customer`. ...
+```
+
+Commit each change in its own UoW, and connect the two with a domain event.
+Reads and writes made through `outside_uow()` do not count, unless the
+aggregate written that way raised events. The UoW would append those events
+beside the event-sourced ones, so the commit refuses it too. A SQL event store
+that shares `default` commits the events together with the other writes on
+`default`, so it accepts both in one UoW. Writes on another provider commit in
+their own transaction after `default`.
 
 ## Rollback semantics
 
@@ -227,7 +274,9 @@ When an exception is raised inside a UoW block:
   exception. No partial state is committed.
 
 - **If commit itself fails**: The UoW rolls back all sessions and raises a
-  `TransactionError` wrapping the original exception.
+  `TransactionError` wrapping the original exception. An event-sourced
+  aggregate's events already stored on their own connection are the exception,
+  as the section on a stored append describes.
 
 - **Rollback scope**: Rollback reverses the database session changes. Events
   that were gathered but not yet committed are discarded. The identity map
@@ -366,7 +415,11 @@ for the three conflict categories and how to respond to each.
 
 If the database commit fails for reasons other than version conflicts on the
 commit's own writes, the UoW raises a `TransactionError` with diagnostic
-information. A version conflict raised by a synchronous event handler also
+information. An event-sourced aggregate on a store with its own connection is
+the exception. The UoW logs a failed database commit after its append and
+finishes the commit, as
+[A stored append is the command's success](#a-stored-append-is-the-commands-success)
+describes. A version conflict raised by a synchronous event handler also
 arrives as a `TransactionError`, with the `ExpectedVersionError` as its
 `__cause__`:
 

@@ -5,6 +5,7 @@ import pytest
 from protean.core.aggregate import BaseAggregate, apply
 from protean.core.event import BaseEvent
 from protean.core.unit_of_work import UnitOfWork
+from protean.exceptions import IncorrectUsageError
 from protean.fields import Float, Identifier, Integer, String
 from protean.utils.inflection import camelize
 from protean.utils.outbox import OutboxStatus
@@ -473,11 +474,10 @@ class TestEventSourcedAggregateOutbox:
 @pytest.mark.database
 @pytest.mark.eventstore
 class TestMixedAggregateOutbox:
-    """Verify that ES and non-ES aggregates in the same UoW both write to outbox.
+    """ES and non-ES aggregate events reach the outbox with their own stream names.
 
-    This is the critical scenario that exercises the fix: the old code iterated
-    self._sessions which only included non-ES aggregates. The new code iterates
-    all_events and lazily creates sessions, so both aggregate types are covered.
+    The memory event store commits its append outside the Unit of Work, so the
+    two aggregates commit in separate Units of Work.
     """
 
     @pytest.fixture(autouse=True)
@@ -489,8 +489,8 @@ class TestMixedAggregateOutbox:
         test_domain.register(ESOrderConfirmed, part_of=ESOrder)
         test_domain.init(traverse=False)
 
-    def test_mixed_es_and_regular_aggregates_in_same_uow(self, test_domain):
-        """Both ES and non-ES aggregate events must reach the outbox in one UoW."""
+    def test_mixed_es_and_regular_aggregates_in_same_uow_are_refused(self, test_domain):
+        """The commit refuses an ES aggregate beside a non-ES write and stores neither."""
         outbox_repo = test_domain._get_outbox_repo("default")
 
         dummy = DummyAggregate(name="Mixed Test", count=0)
@@ -498,28 +498,13 @@ class TestMixedAggregateOutbox:
 
         order = ESOrder.place(customer_id="CUST-MIX", total=150.0)
 
-        with UnitOfWork():
-            test_domain.repository_for(DummyAggregate).add(dummy)
-            test_domain.repository_for(ESOrder).add(order)
+        with pytest.raises(IncorrectUsageError):
+            with UnitOfWork():
+                test_domain.repository_for(DummyAggregate).add(dummy)
+                test_domain.repository_for(ESOrder).add(order)
 
-        outbox_records = outbox_repo.find_unprocessed()
-
-        # Non-ES aggregate event should be in outbox
-        dummy_records = [
-            r
-            for r in outbox_records
-            if r.type == DummyEvent.__type__ and r.data.get("aggregate_id") == dummy.id
-        ]
-        assert len(dummy_records) == 1
-
-        # ES aggregate event should also be in outbox
-        es_records = [
-            r
-            for r in outbox_records
-            if r.type == ESOrderPlaced.__type__
-            and r.data.get("order_id") == str(order.id)
-        ]
-        assert len(es_records) == 1
+        assert outbox_repo.find_unprocessed() == []
+        assert test_domain.event_store.read(f"test::es_order-{order.id}") == []
 
     def test_mixed_aggregates_stream_names_correct(self, test_domain):
         """Each aggregate type should produce outbox records with correct stream names."""
@@ -532,6 +517,7 @@ class TestMixedAggregateOutbox:
 
         with UnitOfWork():
             test_domain.repository_for(DummyAggregate).add(dummy)
+        with UnitOfWork():
             test_domain.repository_for(ESOrder).add(order)
 
         outbox_records = outbox_repo.find_unprocessed()

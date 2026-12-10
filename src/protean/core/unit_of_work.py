@@ -10,6 +10,7 @@ from protean.core.aggregate import _reject_save_inside_atomic_change
 from protean.exceptions import (
     ConfigurationError,
     ExpectedVersionError,
+    IncorrectUsageError,
     InvalidOperationError,
     TransactionError,
     ValidationError,
@@ -57,13 +58,15 @@ _uow_stack = cast(_UoWStack, _uow_context_stack)
 
 
 def run_after_commit(callback: Callable[[], None]) -> None:
-    """Run ``callback`` once the active transaction's writes are durable.
+    """Run ``callback`` once the active transaction commits.
 
     With no UnitOfWork active, the callback runs at once, and its exception
     propagates to the caller. Otherwise it waits for the outermost UnitOfWork
     (a nested one is never on the stack) to commit, and is dropped if that
-    transaction rolls back. A waiting callback that raises an ``Exception`` is
-    logged and does not fail the commit.
+    transaction rolls back. A commit that stored an event-sourced aggregate's
+    events on their own connection counts as committed even when its database
+    commit then failed, so the callback runs. A waiting callback that raises
+    an ``Exception`` is logged and does not fail the commit.
     """
     outermost = _uow_stack.top
     if outermost is None:
@@ -137,6 +140,10 @@ class UnitOfWork:
         )
         # The identity-map entries that were saved, by provider, class and id.
         self._saved: set[tuple[str, type, Any]] = set()
+        # The entity classes written through a DAO in this transaction, by
+        # provider. A read opens the same session as a write, so the sessions
+        # alone do not show whether the transaction changed a database.
+        self._written: defaultdict[str, set[type]] = defaultdict(set)
         # Identifies the transaction in progress. A UnitOfWork can be started
         # again after it ends, so the object alone does not.
         self._transaction: object | None = None
@@ -155,8 +162,8 @@ class UnitOfWork:
         self._rollback_only = False
         self._rollback_cause: BaseException | None = None
 
-        # Work that must happen only once this transaction's writes are durable
-        # (see ``run_after_commit``). A rollback discards it.
+        # Work that must happen only once this transaction commits (see
+        # ``run_after_commit``). A rollback discards it.
         self._after_commit: list[Callable[[], None]] = []
 
         # Writes that must join this transaction at commit, after the
@@ -246,6 +253,10 @@ class UnitOfWork:
         if saved:
             self._saved.add((provider_name, *key))
 
+    def _record_write(self, provider_name: str, entity_cls: type) -> None:
+        """Record that a DAO wrote an ``entity_cls`` row on this transaction's ``provider_name`` session."""
+        self._written[provider_name].add(entity_cls)
+
     def _items_to_commit(self) -> list[tuple[str, Any]]:
         """Return the instances whose events this transaction commits, with their providers.
 
@@ -269,6 +280,70 @@ class UnitOfWork:
         # the block's exit check runs.
         for _, item in self._items_to_commit():
             _reject_save_inside_atomic_change(item)
+
+    def _event_sourced_items_with_events(self) -> list[Any]:
+        return [
+            item
+            for _, item in self._items_to_commit()
+            if item.meta_.is_event_sourced and item._events
+        ]
+
+    def _appends_events_outside(self) -> bool:
+        """Return whether this commit appends events to a store outside its transaction.
+
+        Call it while this UnitOfWork is the top of the stack. A ``sql`` event
+        store that shares ``default`` joins only the UnitOfWork it finds there.
+        """
+        return (
+            bool(self._event_sourced_items_with_events())
+            and current_domain.event_store._appends_outside_uow()
+        )
+
+    def _reject_writes_beside_appended_events(self) -> None:
+        """Raise ``IncorrectUsageError`` when a DAO wrote, or a state-based aggregate to commit has events."""
+        # The event store commits the append on its own connection. A failed
+        # database commit would then keep the events and lose these writes, and
+        # the commit could not tell the caller whether the command happened.
+        # A state-based aggregate saved through ``outside_uow()`` records no
+        # write, but its outbox rows would be lost the same way, and
+        # reconciliation rebuilds only an event-sourced aggregate's rows.
+        written = {cls for classes in self._written.values() for cls in classes}
+        written |= {
+            type(item)
+            for _, item in self._items_to_commit()
+            if not item.meta_.is_event_sourced and item._events
+        }
+        if not written:
+            return
+
+        aggregates = sorted(
+            {type(item).__name__ for item in self._event_sourced_items_with_events()}
+        )
+        # A module-level import is circular: the repository module imports this one.
+        from protean.utils.consume_idempotency import ProcessedMessage  # noqa: PLC0415
+
+        writes = sorted(
+            "the processed-message marker of an `idempotent=True` handler"
+            if issubclass(cls, ProcessedMessage)
+            else _describe_write(cls)
+            for cls in written
+        )
+        message = (
+            f"Event-sourced aggregate {', '.join(f'`{name}`' for name in aggregates)} "
+            "cannot commit in the same Unit of Work as other database writes: "
+            f"{', '.join(writes)}. The event store commits its append on its own "
+            "connection, so a failed database commit would keep the events and "
+            "lose these writes. Commit each change in its own Unit of Work, and "
+            "connect them with domain events."
+        )
+        if any(issubclass(cls, ProcessedMessage) for cls in written):
+            message += (
+                " The processed-message marker comes from a handler with "
+                "`idempotent=True` that processes the command synchronously. "
+                "Drop `idempotent=True` and pass the handler's name and the "
+                "broker message's id as the command's `idempotency_key` instead."
+            )
+        raise IncorrectUsageError(message)
 
     def _gather_events(self) -> defaultdict[str, list[Any]]:
         all_events: defaultdict[str, list[Any]] = defaultdict(list)
@@ -373,18 +448,28 @@ class UnitOfWork:
     def commit(self) -> None:
         """Commit all changes, persist outbox messages, and dispatch events.
 
+        When an event-sourced aggregate's events are appended to a store that
+        commits on its own connection, the stored append is the commit's
+        success. A later failure of the before-commit hooks, the outbox save or
+        the database commit is logged as ``uow.commit_failed``, the sessions
+        are rolled back, and the commit continues without raising.
+
         Raises:
             ExpectedVersionError: On optimistic concurrency conflict.
             TransactionError: If the underlying database commit fails, or if a
                 nested UnitOfWork called ``rollback()`` without an exception.
-                The transaction is rolled back first. Also raised, after the
-                writes are durable, when a synchronously dispatched event
-                handler or a deferred command fails.
+                The transaction is rolled back first. Also raised after the
+                commit, when a synchronously dispatched event handler or a
+                deferred command fails.
             BaseException: The exception that failed a nested UnitOfWork, when
                 one did. The transaction is rolled back first.
             IncorrectUsageError: An aggregate saved in this transaction is
-                inside an open ``atomic_change`` block. Nothing is committed,
-                and the UnitOfWork stays in progress.
+                inside an open ``atomic_change`` block, or an event-sourced
+                aggregate's events would be appended to a store that commits on
+                its own connection while another database write ran in this
+                transaction, or beside a state-based aggregate's events. No
+                session is committed, no event of the saved aggregates is
+                appended, and the UnitOfWork stays in progress.
         """
         logger.debug("uow.committing", extra={"uow_id": id(self)})
         if not self._in_progress:
@@ -410,6 +495,10 @@ class UnitOfWork:
 
         self._reject_items_inside_atomic_change()
 
+        events_outside = self._appends_events_outside()
+        if events_outside:
+            self._reject_writes_beside_appended_events()
+
         tracer = self.domain.tracer
 
         with tracer.start_as_current_span(
@@ -417,26 +506,15 @@ class UnitOfWork:
             record_exception=False,
             set_status_on_exception=False,
         ) as span:
-            msg = g.get("message_in_context")
-            if msg is not None and hasattr(msg, "metadata") and msg.metadata:
-                domain_meta = getattr(msg.metadata, "domain", None)
-                if domain_meta is not None:
-                    correlation_id = getattr(domain_meta, "correlation_id", None)
-                    if correlation_id:
-                        span.set_attribute("protean.correlation_id", correlation_id)
-
-                    causation_id = getattr(domain_meta, "causation_id", None)
-                    if causation_id:
-                        span.set_attribute("protean.causation_id", causation_id)
-
-            self._do_commit(span)
+            _set_message_ids_on_span(span)
+            self._do_commit(span, events_outside)
 
     def _run_before_commit(self) -> None:
         """Run every pre-commit callback in the order registered.
 
-        An exception propagates, so the commit fails and every session rolls
-        back. An event that a store outside the sessions already wrote stays
-        written.
+        An exception propagates, so every session rolls back. The commit fails
+        unless a store outside the sessions already wrote an event-sourced
+        aggregate's events, and those events stay written.
         """
         # Index the list instead of iterating it, so a callback registered by
         # an earlier one still runs.
@@ -448,15 +526,16 @@ class UnitOfWork:
     def _run_after_commit(self) -> None:
         """Run every after-commit callback, logging each ``Exception`` it raises."""
         for callback in self._after_commit:
-            # The writes are durable by now, so a raising callback cannot undo
-            # them. Failing the commit would only skip publishing and event
-            # dispatch for those writes.
+            # The commit has stored its writes by now, or only its events when
+            # the database commit failed after the append. A raising callback
+            # cannot undo them. Failing the commit would only skip publishing
+            # and event dispatch for those writes.
             try:
                 callback()
             except Exception:
                 logger.exception("uow.after_commit_callback_failed")
 
-    def _do_commit(self, span: Any) -> None:
+    def _do_commit(self, span: Any, events_outside: bool) -> None:
         all_events = self._gather_events()
 
         _record_events_raised(all_events)
@@ -504,9 +583,17 @@ class UnitOfWork:
             # autoflush after the append.
             _flush_sessions(self)
             _append_events(all_events)
-            self._run_before_commit()
-            _save_outbox_rows(outbox_rows)
-            _commit_sessions(self)
+            try:
+                self._run_before_commit()
+                _save_outbox_rows(outbox_rows)
+                _commit_sessions(self)
+            except Exception as exc:
+                # Events stored outside this transaction are the command's
+                # success (ADR-0015). Raising would let a retry apply the
+                # command a second time.
+                if not events_outside:
+                    raise
+                self._drop_failed_commit(exc)
 
             self._run_post_commit_work(span, all_events)
 
@@ -542,6 +629,30 @@ class UnitOfWork:
             raise self._transaction_error(exc, all_events) from exc
 
         self._reset()
+
+    def _drop_failed_commit(self, exc: Exception) -> None:
+        """Log ``exc``, then roll back and close the sessions of the failed commit.
+
+        Takes this UnitOfWork off the context stack, as a commit does.
+        """
+        # ``commit()`` refused every DAO write beside the appended events, so
+        # the sessions hold only outbox rows. Reconciliation rebuilds them from
+        # the events.
+        logger.error("uow.commit_failed", exc_info=exc)
+        if _uow_stack.top is self:
+            _uow_stack.pop()
+        # The events are stored, so a failed cleanup must not fail the commit.
+        # The work after the commit opens new sessions, so close these first.
+        for provider_name, session in self._sessions.items():
+            try:
+                self.domain.databases[provider_name].rollback(session)
+            except Exception:
+                logger.exception("uow.rollback_failed")
+            try:
+                _close_session(session)
+            except Exception:
+                logger.exception("uow.session_close_failed")
+        self._sessions = {}
 
     def _run_post_commit_work(
         self, span: Any, all_events: defaultdict[str, list[Any]]
@@ -637,8 +748,9 @@ class UnitOfWork:
 
         Its cause is the one failure, or an ``ExceptionGroup`` of several.
         """
-        # Every write of this commit is durable by now, so a failure is reported
-        # as a TransactionError, whatever its type. An ExpectedVersionError
+        # The commit has stored its writes by now, or only its events when the
+        # database commit failed after the append. A failure is therefore
+        # reported as a TransactionError, whatever its type. An ExpectedVersionError
         # passed through unchanged would make the enclosing handler's version
         # retry run it again: the command would save its write a second time,
         # and a call to an outside system before a deferred command would be
@@ -682,23 +794,21 @@ class UnitOfWork:
             },
         )
 
-    def _reset(self) -> None:
+    def _close_sessions(self) -> None:
         # ``remove()`` closes a scoped session and drops it from the registry.
         # The close returns its connection to the pool. The drop keeps a later
         # call from reusing the session.
         for session in self._sessions.values():
-            # Only a scoped session, such as SQLAlchemy's, has ``remove()``. A
-            # plain session has only ``close()``.
-            remove = getattr(session, "remove", None)
-            if remove is not None:
-                remove()
-            else:
-                session.close()
+            _close_session(session)
 
         self._sessions = {}
+
+    def _reset(self) -> None:
+        self._close_sessions()
         self._messages_to_dispatch = []
         self._identity_map = defaultdict(dict)
         self._saved = set()
+        self._written = defaultdict(set)
         self._after_commit = []
         self._before_commit = []
         self._deferred_commands = []
@@ -862,6 +972,39 @@ def _warn_multiple_aggregate_types(uow: UnitOfWork) -> None:
             "domain events for cross-aggregate coordination.",
             ", ".join(class_names),
         )
+
+
+def _set_message_ids_on_span(span: Any) -> None:
+    """Set the correlation and causation ids of the message in context on ``span``."""
+    msg = g.get("message_in_context")
+    if msg is None or not hasattr(msg, "metadata") or not msg.metadata:
+        return
+    domain_meta = getattr(msg.metadata, "domain", None)
+    if domain_meta is None:
+        return
+    correlation_id = getattr(domain_meta, "correlation_id", None)
+    if correlation_id:
+        span.set_attribute("protean.correlation_id", correlation_id)
+
+    causation_id = getattr(domain_meta, "causation_id", None)
+    if causation_id:
+        span.set_attribute("protean.causation_id", causation_id)
+
+
+def _close_session(session: Any) -> None:
+    # Only a scoped session, such as SQLAlchemy's, has ``remove()``. A plain
+    # session has only ``close()``.
+    remove = getattr(session, "remove", None)
+    if remove is not None:
+        remove()
+    else:
+        session.close()
+
+
+def _describe_write(entity_cls: type) -> str:
+    """Name a written entity class by its kind of element, for an error message."""
+    kind = str(getattr(entity_cls, "element_type", "entity")).lower()
+    return f"{kind.replace('_', ' ')} `{entity_cls.__name__}`"
 
 
 class _OutboxSettings(NamedTuple):
