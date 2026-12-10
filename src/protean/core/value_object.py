@@ -57,9 +57,11 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 # Core schema leaf types whose ``hash`` agrees with ``==`` for every value,
-# across types too (``hash(1) == hash(Decimal("1.0"))``). The validated value
-# of each is always the matching built-in type. Pydantic casts a subclass such
-# as an ``IntEnum`` member to a plain ``int``.
+# across types too (``hash(1) == hash(Decimal("1.0"))``). Pydantic casts a
+# subclass of ``int``, ``float``, ``Decimal`` or ``str``, such as an ``IntEnum``
+# member, to the base type. It keeps a subclass instance of the other types,
+# and that subclass can be unhashable. ``__hash__`` then raises a
+# ``TypeError`` that names the field.
 _VALUE_HASHED_SCHEMA_TYPES: frozenset[str] = frozenset(
     {
         "none",
@@ -298,8 +300,10 @@ class BaseValueObject(
         __value_object_names__: ClassVar[dict[str, tuple[str, bool]]]
 
     # ``validate_default`` passes defaults through the field schema like
-    # assigned values. The schema then bounds every stored value, and
-    # ``__hash__`` relies on that.
+    # assigned values. The schema then bounds the type of each value that
+    # passes validation, and ``__hash__`` relies on that. A value that a
+    # ``defaults()`` hook assigns skips the schema. A kept subclass instance
+    # can still be unhashable, and ``__hash__`` raises a ``TypeError`` for it.
     model_config = ConfigDict(
         extra="forbid",
         validate_default=True,
@@ -554,12 +558,20 @@ class BaseValueObject(
         # type) adds a constant. Its equal values can be unhashable or hash
         # differently. The fields hashed by value still spread the hashes.
         hashed = type(self)._value_hashed_fields()
-        return hash(
-            tuple(
-                hash(getattr(self, fname, None)) if fname in hashed else 0
-                for fname in getattr(self, _FIELDS, {})
-            )
-        )
+        parts: list[int] = []
+        for fname in getattr(self, _FIELDS, {}):
+            if fname not in hashed:
+                parts.append(0)
+                continue
+            value = getattr(self, fname, None)
+            try:
+                parts.append(hash(value))
+            except TypeError as exc:
+                raise TypeError(
+                    f"{type(self).__name__}.{fname} holds an unhashable value"
+                    f" of type {type(value).__name__}"
+                ) from exc
+        return hash(tuple(parts))
 
     @classmethod
     def _value_hashed_fields(cls) -> frozenset[str]:
