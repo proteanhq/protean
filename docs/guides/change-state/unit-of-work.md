@@ -212,7 +212,8 @@ sequenceDiagram
 
 6. **Dispatch sync handlers**: If `event_processing` is set to `"sync"`,
    the UoW dispatches each event to its registered event handlers immediately.
-   The commit's writes are already saved by then, so a handler's failure,
+   The commit's writes, or after the failure the next section describes only
+   its events, are already saved by then, so a handler's failure,
    `ExpectedVersionError` included, is raised as a `TransactionError` with the
    handler's exception as its `__cause__`. See
    [the 0.18 migration note](../../reference/migration/v0-18.md#a-synchronous-event-handlers-version-conflict-no-longer-reruns-the-command).

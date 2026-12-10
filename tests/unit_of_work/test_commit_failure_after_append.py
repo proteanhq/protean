@@ -323,6 +323,33 @@ class TestAStoredAppendIsTheCommandsSuccess:
         repo = test_domain.repository_for(Account)
 
         with UnitOfWork() as uow:
+            uow.get_session("default")
+            account = repo.get(opened_account)
+            account.deposit(10)
+            repo.add(account)
+            run_after_commit(lambda: callbacks.append("ran"))
+
+        assert callbacks == ["ran"]
+        assert uow.in_progress is False
+        assert uow._sessions == {}
+        assert stream_types(test_domain) == ["Opened", "Deposited"]
+
+    def test_a_failed_session_rollback_does_not_reach_the_caller(
+        self, test_domain, opened_account, monkeypatch
+    ):
+        fail_once(monkeypatch, RuntimeError("relational commit failed"))
+
+        def failing_rollback(session: Any) -> None:
+            raise RuntimeError("session rollback failed")
+
+        monkeypatch.setattr(
+            test_domain.databases["default"], "rollback", failing_rollback
+        )
+        callbacks: list[str] = []
+        repo = test_domain.repository_for(Account)
+
+        with UnitOfWork() as uow:
+            uow.get_session("default")
             account = repo.get(opened_account)
             account.deposit(10)
             repo.add(account)
