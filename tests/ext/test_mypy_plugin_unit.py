@@ -1142,8 +1142,8 @@ class TestCheckClassKeywords:
         assert _is_init_subclass_call(body["name"]) is False
 
 
-class TestIsAbstractClassForm:
-    """Which class headers declare an abstract class."""
+class TestClassFormSkipsAutoId:
+    """Which class headers turn off the automatic ``id``."""
 
     def _ctx(self, header: str) -> MagicMock:
         from mypy.errors import Errors
@@ -1164,14 +1164,26 @@ class TestIsAbstractClassForm:
         return ctx
 
     def test_abstract_true(self):
-        from protean.ext.mypy_plugin import _is_abstract_class_form
+        from protean.ext.mypy_plugin import _class_form_skips_auto_id
 
-        assert _is_abstract_class_form(self._ctx("class B(Aggregate, abstract=True):"))
+        assert _class_form_skips_auto_id(
+            self._ctx("class B(Aggregate, abstract=True):")
+        )
 
-    def test_abstract_false_or_absent(self):
-        from protean.ext.mypy_plugin import _is_abstract_class_form
+    def test_auto_add_id_field_false(self):
+        from protean.ext.mypy_plugin import _class_form_skips_auto_id
 
-        assert not _is_abstract_class_form(
+        assert _class_form_skips_auto_id(
+            self._ctx("class B(Aggregate, auto_add_id_field=False):")
+        )
+
+    def test_keywords_that_keep_the_id(self):
+        from protean.ext.mypy_plugin import _class_form_skips_auto_id
+
+        assert not _class_form_skips_auto_id(
             self._ctx("class B(Aggregate, abstract=False):")
         )
-        assert not _is_abstract_class_form(self._ctx("class B(Aggregate):"))
+        assert not _class_form_skips_auto_id(
+            self._ctx("class B(Aggregate, auto_add_id_field=True):")
+        )
+        assert not _class_form_skips_auto_id(self._ctx("class B(Aggregate):"))

@@ -374,9 +374,10 @@ def _customize_class_mro_callback(ctx: ClassDefContext) -> None:
     info = ctx.cls.info
     decorator_name = _detect_protean_base_class(info)
     if decorator_name is not None:
-        if not _is_abstract_class_form(ctx):
+        add_id = not _class_form_skips_auto_id(ctx)
+        if add_id:
             _maybe_inject_auto_id(ctx, info, decorator_name)
-        _synthesize_init(ctx, decorator_name)
+        _synthesize_init(ctx, decorator_name, add_id=add_id)
         _synthesize_has_many_methods(ctx)
         _check_class_keywords(ctx)
         # Last, because the steps above read the rejected annotations' notes.
@@ -402,10 +403,17 @@ _PYDANTIC_BASE_FQNS: frozenset[str] = frozenset(
 _INIT_SUBCLASS_CHECKED_METACLASSES = ("builtins.type", "abc.ABCMeta")
 
 
-def _is_abstract_class_form(ctx: ClassDefContext) -> bool:
-    """Tell whether the class header passes ``abstract=True``."""
-    value = ctx.cls.keywords.get("abstract")
-    return isinstance(value, NameExpr) and value.name == "True"
+def _class_form_skips_auto_id(ctx: ClassDefContext) -> bool:
+    """Tell whether the class header turns off the automatic ``id``.
+
+    ``maybe_inject_auto_id()`` adds no ``id`` at runtime for ``abstract=True``
+    or ``auto_add_id_field=False``.
+    """
+    abstract = ctx.cls.keywords.get("abstract")
+    auto_id = ctx.cls.keywords.get("auto_add_id_field")
+    return (isinstance(abstract, NameExpr) and abstract.name == "True") or (
+        isinstance(auto_id, NameExpr) and auto_id.name == "False"
+    )
 
 
 def _check_class_keywords(ctx: ClassDefContext) -> None:
@@ -733,8 +741,13 @@ def _extract_field_factory_from_annotation(stmt: object) -> str | None:
     return _SHORT_NAME_TO_CANONICAL.get(short_name)
 
 
-def _synthesize_init(ctx: ClassDefContext, decorator_name: str) -> None:
+def _synthesize_init(
+    ctx: ClassDefContext, decorator_name: str, *, add_id: bool = True
+) -> None:
     """Add an ``__init__`` built from the field declarations of the class.
+
+    With ``add_id`` false, an aggregate or entity gets no ``id`` keyword unless
+    it declares one.
 
     Mypy does not support ``@dataclass_transform()`` on instance methods, so a class
     registered with a decorator such as ``@domain.aggregate`` gets no ``__init__``
@@ -769,7 +782,7 @@ def _synthesize_init(ctx: ClassDefContext, decorator_name: str) -> None:
         (name, field_type) for name, field_type in inherited if name not in own_names
     ] + fields
 
-    if decorator_name in _AUTO_ID_DECORATORS:
+    if add_id and decorator_name in _AUTO_ID_DECORATORS:
         has_id = any(f[0] == "id" for f in fields)
         if not has_id:
             with contextlib.suppress(KeyError, AssertionError):

@@ -1,4 +1,5 @@
-"""Fixture: a class-form element gets an ``__init__`` and, unless abstract, an ``id``."""
+"""Fixture: a class-form element gets an ``__init__`` and, unless abstract or
+``auto_add_id_field=False``, an ``id``."""
 
 from collections.abc import Callable
 
@@ -46,3 +47,10 @@ class Cart(Aggregate):
 
 
 Cart(size=1)  # No [call-arg]: the decorated __init__ is the constructor
+
+
+class Note(Aggregate, auto_add_id_field=False):
+    code = String(identifier=True)
+
+
+Note(id="x", code="a")  # E: Unexpected keyword argument "id" for "Note"

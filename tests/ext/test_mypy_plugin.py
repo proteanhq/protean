@@ -651,7 +651,15 @@ class TestClassFormInit:
             "str",  # order.id (auto-injected)
             "int",  # account.id (declared on the subclass)
         ]
-        assert errors == _errors_on("class_keywords_init.py", 'Invoice(count="bad")')
+        assert errors == _errors_on(
+            "class_keywords_init.py", 'Invoice(count="bad")'
+        ) + _errors_on("class_keywords_init.py", 'Note(id="x"')
+
+    def test_auto_add_id_field_false_gives_no_id_keyword(self) -> None:
+        errors = _errors_on("class_keywords_init.py", 'Note(id="x"')
+        assert len(errors) == 1
+        assert 'Unexpected keyword argument "id" for "Note"' in errors[0]
+        assert errors[0].endswith("[call-arg]")
 
     def test_plain_annotation_keeps_its_type(self) -> None:
         errors = _errors_on("class_keywords_init.py", 'Invoice(count="bad")')
