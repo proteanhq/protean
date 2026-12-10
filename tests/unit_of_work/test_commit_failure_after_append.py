@@ -18,9 +18,10 @@ from protean.core.aggregate import BaseAggregate, apply
 from protean.core.command import BaseCommand
 from protean.core.command_handler import BaseCommandHandler
 from protean.core.event import BaseEvent
+from protean.core.event_handler import BaseEventHandler
 from protean.core.projection import BaseProjection
 from protean.core.subscriber import BaseSubscriber
-from protean.core.unit_of_work import UnitOfWork
+from protean.core.unit_of_work import UnitOfWork, run_after_commit
 from protean.exceptions import (
     ExpectedVersionError,
     IncorrectUsageError,
@@ -31,6 +32,7 @@ from protean.server import Engine
 from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
 from protean.utils.outbox import reconcile_outbox
+from protean.utils.query import Q
 from tests.unit_of_work.test_run_after_commit import DictRedis
 
 
@@ -115,10 +117,35 @@ class DepositFromPayment(BaseSubscriber):
         cls.errors.append(exc)
 
 
+class DepositAndRecordPayer(BaseSubscriber):
+    errors: list[Exception] = []
+
+    def __call__(self, payload: dict) -> None:
+        current_domain.repository_for(Customer).add(Customer(name="Payer"))
+        current_domain.process(
+            Deposit(account_id=payload["account_id"], amount=payload["amount"])
+        )
+
+    @classmethod
+    def handle_error(cls, exc: Exception, message: dict) -> None:
+        cls.errors.append(exc)
+
+
+deposits_seen: list[int] = []
+
+
+class DepositRecorder(BaseEventHandler):
+    @handle(Deposited)
+    def record(self, event: Deposited) -> None:
+        deposits_seen.append(event.amount)
+
+
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     handler_runs.clear()
+    deposits_seen.clear()
     DepositFromPayment.errors = []
+    DepositAndRecordPayer.errors = []
     test_domain.register(Account, event_sourced=True)
     test_domain.register(Opened, part_of=Account)
     test_domain.register(Deposited, part_of=Account)
@@ -150,6 +177,11 @@ def fail_once(monkeypatch, exc: Exception) -> list[Exception]:
 
     monkeypatch.setattr(unit_of_work, "_commit_sessions", commit_sessions)
     return raised
+
+
+def _renamed(customer: Customer) -> Customer:
+    customer.name = "Janet"
+    return customer
 
 
 def stream_types(test_domain, account_id: str = "acc-1") -> list[str]:
@@ -195,6 +227,27 @@ class TestAStoredAppendIsTheCommandsSuccess:
         first = test_domain.process(
             Deposit(account_id=opened_account, amount=10), idempotency_key="dep-1"
         )
+        second = test_domain.process(
+            Deposit(account_id=opened_account, amount=10), idempotency_key="dep-1"
+        )
+
+        assert first == 10
+        assert second == first
+        assert handler_runs == [opened_account]
+        assert stream_types(test_domain) == ["Opened", "Deposited"]
+
+    def test_the_idempotency_key_records_the_success_inside_an_outer_unit_of_work(
+        self, test_domain, opened_account, monkeypatch
+    ):
+        # Inside an outer Unit of Work, the success record waits for that
+        # Unit of Work's after-commit work, so it runs on the swallowed path.
+        test_domain.idempotency_store._redis = DictRedis()
+        fail_once(monkeypatch, RuntimeError("relational commit failed"))
+
+        with UnitOfWork():
+            first = test_domain.process(
+                Deposit(account_id=opened_account, amount=10), idempotency_key="dep-1"
+            )
         second = test_domain.process(
             Deposit(account_id=opened_account, amount=10), idempotency_key="dep-1"
         )
@@ -256,6 +309,51 @@ class TestAStoredAppendIsTheCommandsSuccess:
         assert unit_of_work._uow_stack.top is None
         assert uow.in_progress is False
         assert uow._sessions == {}
+
+
+class TestTheWorkAfterASwallowedFailure:
+    def test_an_after_commit_callback_runs(
+        self, test_domain, opened_account, monkeypatch
+    ):
+        fail_once(monkeypatch, RuntimeError("relational commit failed"))
+        calls: list[str] = []
+
+        with UnitOfWork():
+            repo = test_domain.repository_for(Account)
+            account = repo.get(opened_account)
+            account.deposit(10)
+            repo.add(account)
+            run_after_commit(lambda: calls.append("ran"))
+
+        assert calls == ["ran"]
+
+    def test_a_sync_event_handler_runs(self, test_domain, monkeypatch):
+        test_domain.register(DepositRecorder, part_of=Account)
+        test_domain.init(traverse=False)
+        with UnitOfWork():
+            test_domain.repository_for(Account).add(Account.open("acc-1"))
+        fail_once(monkeypatch, RuntimeError("relational commit failed"))
+
+        test_domain.process(Deposit(account_id="acc-1", amount=10))
+
+        assert deposits_seen == [10]
+
+    def test_a_deferred_command_runs(self, test_domain, opened_account, monkeypatch):
+        with UnitOfWork():
+            test_domain.repository_for(Account).add(Account.open("acc-2"))
+        fail_once(monkeypatch, RuntimeError("relational commit failed"))
+
+        with UnitOfWork():
+            repo = test_domain.repository_for(Account)
+            account = repo.get(opened_account)
+            account.deposit(10)
+            repo.add(account)
+            test_domain.process(
+                Deposit(account_id="acc-2", amount=5), asynchronous=True
+            )
+
+        assert balance(test_domain, opened_account) == 10
+        assert balance(test_domain, "acc-2") == 5
 
 
 class TestFailuresTheSuccessRuleDoesNotCover:
@@ -368,6 +466,116 @@ class TestTheRefusal:
         assert "Drop `idempotent=True`" in message
         assert "`idempotency_key`" in message
         assert stream_types(test_domain) == ["Opened"]
+
+    @pytest.mark.parametrize(
+        "write",
+        [
+            pytest.param(
+                lambda repo, customer: repo.add(_renamed(repo.get(customer.id))),
+                id="update",
+            ),
+            pytest.param(
+                lambda repo, customer: repo._dao.delete(customer), id="delete"
+            ),
+            pytest.param(
+                lambda repo, customer: repo._dao.delete_all(), id="delete_all"
+            ),
+            pytest.param(
+                lambda repo, customer: repo._dao.update_all(
+                    Q(id=customer.id), {"name": "Janet"}
+                ),
+                id="update_all",
+            ),
+            pytest.param(
+                lambda repo, customer: repo._dao.delete_top(Q(id=customer.id), 1),
+                id="delete_top",
+            ),
+            pytest.param(
+                lambda repo, customer: repo._dao.claim(
+                    Q(name="Jane"), {"name": "Janet"}, 1
+                ),
+                id="claim",
+            ),
+        ],
+    )
+    def test_each_kind_of_write_beside_appended_events_is_refused(
+        self, test_domain, opened_account, write
+    ):
+        customer_repo = test_domain.repository_for(Customer)
+        customer = Customer(name="Jane")
+        customer_repo.add(customer)
+
+        with pytest.raises(IncorrectUsageError) as exc_info:
+            with UnitOfWork():
+                write(customer_repo, customer)
+                repo = test_domain.repository_for(Account)
+                account = repo.get(opened_account)
+                account.deposit(10)
+                repo.add(account)
+
+        assert "aggregate `Customer`" in exc_info.value.args[0]
+        assert stream_types(test_domain) == ["Opened"]
+
+    def test_an_event_sourced_aggregate_with_no_event_to_append_beside_a_write_commits(
+        self, test_domain, opened_account
+    ):
+        customer = Customer(name="Jane")
+
+        with UnitOfWork():
+            repo = test_domain.repository_for(Account)
+            account = repo.get(opened_account)
+            account.deposit(10)
+            repo.add(account)
+            # ``add()`` saves only an aggregate with events. Clearing them
+            # leaves a saved aggregate with nothing to append.
+            account._events.clear()
+            test_domain.repository_for(Customer).add(customer)
+
+        assert test_domain.repository_for(Customer).get(customer.id).name == "Jane"
+        assert stream_types(test_domain) == ["Opened"]
+
+    def test_a_marker_beside_another_write_names_both_and_gives_the_advice(
+        self, test_domain
+    ):
+        test_domain.register(DepositAndRecordPayer, stream="payments", idempotent=True)
+        test_domain.init(traverse=False)
+        with UnitOfWork():
+            test_domain.repository_for(Account).add(Account.open("acc-1"))
+        payload = {
+            "account_id": "acc-1",
+            "amount": 10,
+            "metadata": {"headers": {"id": "billing::payment-1-0"}},
+        }
+
+        engine = Engine(domain=test_domain, test_mode=True)
+        asyncio.run(
+            engine.handle_broker_message(
+                DepositAndRecordPayer, payload, message_id="b-1", stream="payments"
+            )
+        )
+
+        assert len(DepositAndRecordPayer.errors) == 1
+        message = DepositAndRecordPayer.errors[0].args[0]
+        assert "aggregate `Customer`" in message
+        assert "processed-message marker of an `idempotent=True` handler" in message
+        assert "Drop `idempotent=True`" in message
+
+    def test_a_unit_of_work_started_again_forgets_the_earlier_writes(
+        self, test_domain, opened_account
+    ):
+        uow = UnitOfWork()
+        uow.start()
+        test_domain.repository_for(Customer).add(Customer(name="Jane"))
+        uow.commit()
+
+        uow.start()
+        repo = test_domain.repository_for(Account)
+        account = repo.get(opened_account)
+        account.deposit(10)
+        repo.add(account)
+        uow.commit()
+
+        assert stream_types(test_domain) == ["Opened", "Deposited"]
 
     def test_a_read_beside_appended_events_commits(self, test_domain, opened_account):
         customer = Customer(name="Jane")

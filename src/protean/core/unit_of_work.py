@@ -330,8 +330,8 @@ class UnitOfWork:
             message += (
                 " The processed-message marker comes from a handler with "
                 "`idempotent=True` that processes the command synchronously. "
-                "Drop `idempotent=True` and pass the broker message's id as the "
-                "command's `idempotency_key` instead."
+                "Drop `idempotent=True` and pass the handler's name and the "
+                "broker message's id as the command's `idempotency_key` instead."
             )
         raise IncorrectUsageError(message)
 
@@ -448,17 +448,17 @@ class UnitOfWork:
             ExpectedVersionError: On optimistic concurrency conflict.
             TransactionError: If the underlying database commit fails, or if a
                 nested UnitOfWork called ``rollback()`` without an exception.
-                The transaction is rolled back first. Also raised, after the
-                writes are durable, when a synchronously dispatched event
-                handler or a deferred command fails.
+                The transaction is rolled back first. Also raised after the
+                commit, when a synchronously dispatched event handler or a
+                deferred command fails.
             BaseException: The exception that failed a nested UnitOfWork, when
                 one did. The transaction is rolled back first.
             IncorrectUsageError: An aggregate saved in this transaction is
                 inside an open ``atomic_change`` block, or an event-sourced
                 aggregate's events would be appended to a store that commits on
                 its own connection while another database write ran in this
-                transaction. Nothing is committed, and the UnitOfWork stays in
-                progress.
+                transaction. No session is committed, no event of the saved
+                aggregates is appended, and the UnitOfWork stays in progress.
         """
         logger.debug("uow.committing", extra={"uow_id": id(self)})
         if not self._in_progress:
@@ -731,8 +731,9 @@ class UnitOfWork:
 
         Its cause is the one failure, or an ``ExceptionGroup`` of several.
         """
-        # Every write of this commit is durable by now, so a failure is reported
-        # as a TransactionError, whatever its type. An ExpectedVersionError
+        # The commit has stored its writes by now, or only its events when the
+        # database commit failed after the append. A failure is therefore
+        # reported as a TransactionError, whatever its type. An ExpectedVersionError
         # passed through unchanged would make the enclosing handler's version
         # retry run it again: the command would save its write a second time,
         # and a call to an outside system before a deferred command would be
