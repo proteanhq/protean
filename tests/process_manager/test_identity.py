@@ -200,3 +200,11 @@ class TestStreamWrittenWithAnIdField:
         pm = OldShape._from_transitions([stored_without_id], "o-9")
 
         assert pm.id == "o-9"
+
+    def test_class_keyword_rejects_auto_add_id_field(self):
+        with pytest.raises(ConfigurationError) as exc:
+
+            class Keyworded(BaseProcessManager, auto_add_id_field=False):
+                order_id = Identifier()
+
+        assert "auto_add_id_field" in str(exc.value)

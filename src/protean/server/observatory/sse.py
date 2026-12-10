@@ -70,15 +70,19 @@ async def _trace_event_stream(
 ) -> AsyncIterator[str]:
     """Yield SSE chunks for the traces on the trace channel that pass the filters.
 
-    Yields one error event and stops when no domain has a Redis broker.
-    Between messages it yields keepalive comments, and it stops when the
-    client disconnects.
+    Yields one error event and stops when no domain has a Redis broker, or
+    when a Redis call raises ``redis.exceptions.ConnectionError``, which
+    covers an unreachable server and rejected credentials. Between messages
+    it yields keepalive comments, and it stops when the client disconnects.
     """
     redis_conn = _first_redis_connection(domains)
 
     if not redis_conn:
         yield _format_sse({"error": "Redis not available"}, event_type="error")
         return
+
+    # redis is an optional extra. A client exists, so the package is installed.
+    import redis  # noqa: PLC0415
 
     pubsub = redis_conn.pubsub()
     try:
@@ -105,8 +109,24 @@ async def _trace_event_stream(
             # Let other tasks on the event loop run between chunks.
             await asyncio.sleep(0.01)
 
+    except redis.exceptions.ConnectionError as exc:
+        logger.debug("Could not read trace channel: %s", exc)
+        yield _format_sse({"error": "Redis not available"}, event_type="error")
+
     finally:
+        _close_pubsub(pubsub)
+
+
+def _close_pubsub(pubsub: Any) -> None:
+    """Unsubscribe from the trace channel and close ``pubsub``, even when Redis is down."""
+    import redis  # noqa: PLC0415
+
+    try:
+        # On a dropped connection redis-py connects again to unsubscribe, and fails.
         pubsub.unsubscribe(TRACE_CHANNEL)
+    except redis.exceptions.ConnectionError as exc:
+        logger.debug("Could not unsubscribe from trace channel: %s", exc)
+    finally:
         pubsub.close()
 
 

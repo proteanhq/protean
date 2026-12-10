@@ -127,6 +127,25 @@ class TestStartingState:
 
         assert state["ticket_id"] == str(ticket.id)
 
+    def test_transition_without_the_identifier_takes_the_correlation_value(
+        self, test_domain
+    ):
+        """A PM loaded from a transition with no identifier value takes the
+        correlation value as its identifier."""
+        ticket = Ticket.open(title="Printer jam")
+        with UnitOfWork():
+            current_domain.repository_for(Ticket).add(ticket)
+        stream_name = f"{TicketPM.meta_.stream_category}-{ticket.id}"
+        message = test_domain.event_store.read(stream_name)[0]
+        transition = message.to_domain_object()
+        del transition.state["ticket_id"]
+        stored = type(message).from_domain_object(transition)
+
+        pm = TicketPM._from_transitions([stored], str(ticket.id))
+
+        assert pm.ticket_id == str(ticket.id)
+        assert pm.status == "open"
+
 
 class TestToDict:
     def test_to_dict_returns_every_field_value(self):
