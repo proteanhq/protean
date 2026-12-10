@@ -122,7 +122,9 @@ the threshold via ``[logging].slow_query_threshold_ms`` in ``domain.toml``.
 ## Limitations
 
 - **Single-Writer Concurrency**: SQLite supports only one writer at a time.
-  Concurrent writes from multiple processes will block or fail.
+  A second writer waits for the first writer's commit. The driver waits up to
+  its busy timeout, 5 seconds unless `connect_args` sets `timeout`. After the
+  timeout, the write fails with `database is locked`.
 - **No Native JSON/Array**: Complex fields (JSON, arrays) are stored as
   serialized text. Queries cannot filter on nested JSON properties.
 - **Not Suitable for Multi-Process Production**: SQLite is designed for
