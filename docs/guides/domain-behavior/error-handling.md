@@ -106,6 +106,13 @@ Transaction failures during `UnitOfWork.commit()` raise:
 - **`TransactionError`**: Wraps the underlying database error. The
   original exception is available as `exc.__cause__`.
 
+A commit raises no `TransactionError` when its event-store append already
+succeeded on a store with its own connection: memory, Message DB, or SQL with
+its own `database_uri`. The UoW logs the database failure as
+`uow.commit_failed` and finishes the commit. The
+[Unit of Work guide](../change-state/unit-of-work.md#a-stored-append-is-the-commands-success)
+explains why.
+
 ---
 
 ## Mapping to HTTP responses

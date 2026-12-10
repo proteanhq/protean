@@ -408,7 +408,11 @@ for the three conflict categories and how to respond to each.
 
 If the database commit fails for reasons other than version conflicts on the
 commit's own writes, the UoW raises a `TransactionError` with diagnostic
-information. A version conflict raised by a synchronous event handler also
+information. The exception is a commit whose event-store append already
+succeeded on a store with its own connection. That commit logs the failure and
+finishes, as
+[A stored append is the command's success](#a-stored-append-is-the-commands-success)
+describes. A version conflict raised by a synchronous event handler also
 arrives as a `TransactionError`, with the `ExpectedVersionError` as its
 `__cause__`:
 
