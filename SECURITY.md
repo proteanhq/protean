@@ -10,12 +10,12 @@ report a vulnerability and which release lines receive patches.
 Protean is pre-1.0. To keep the maintenance surface small while the API is still
 evolving, **only the latest minor release line receives security and bug-fix
 patches.** Patches are shipped from the corresponding `release/0.X.x` branch
-(for example, `release/0.16.x` for the 0.16 line).
+(for example, `release/0.18.x` for the 0.18 line).
 
 | Version | Supported          |
 | ------- | ------------------ |
-| 0.16.x  | :white_check_mark: |
-| < 0.16  | :x:                |
+| 0.18.x  | :white_check_mark: |
+| < 0.18  | :x:                |
 
 When a new minor ships, the previous line stops receiving patches. Upgrading to
 the latest minor is the supported path for picking up fixes. Each minor follows
@@ -23,6 +23,20 @@ the tiered breaking-change policy in
 [ADR-0004](docs/adr/0004-release-workflow-and-breaking-change-policy.md), so
 upgrades within the supported window come with deprecation warnings and upgrade
 notes rather than silent breaks.
+
+## Verifying a release
+
+Each GitHub release attaches a Sigstore bundle (`<file>.sigstore.json`) for its
+wheel and source archive. The release workflow signs them with its GitHub
+identity. Releases up to v0.18.2 carry no bundle.
+
+To verify a downloaded file, keep its bundle in the same directory and run:
+
+```shell
+pip install sigstore
+sigstore verify github protean-<version>-py3-none-any.whl \
+  --cert-identity https://github.com/proteanhq/protean/.github/workflows/publish.yml@refs/tags/v<version>
+```
 
 ## Reporting a vulnerability
 
