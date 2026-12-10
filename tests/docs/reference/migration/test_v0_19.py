@@ -15,7 +15,7 @@ from protean.exceptions import (
     IncorrectUsageError,
     ValidationError,
 )
-from protean.fields import Float, Identifier, Integer, String
+from protean.fields import Float, Identifier, Integer, String, Text
 from protean.port.event_store import EventStorePort
 from protean.utils.eventing import DomainMeta, Message, MessageHeaders, Metadata
 from protean.utils.outbox import _CLAIM_ORDER, OUTBOX_INDEXES, Outbox, OutboxStatus
@@ -281,6 +281,33 @@ class TestInvariantsRejected:
 
         comment = re.search(
             r"^# (IncorrectUsageError: Command `PlaceOrder`.*?)\n```",
+            PAGE.read_text(),
+            flags=re.MULTILINE | re.DOTALL,
+        )
+        assert comment is not None
+        printed = " ".join(
+            line.removeprefix("# ") for line in comment.group(1).splitlines()
+        )
+        assert printed == f"IncorrectUsageError: {exc.value}"
+
+
+class TestCacheProjectionRejectsDatabaseModel:
+    def test_the_page_prints_the_message_registration_raises(self):
+        domain = Domain(name="MigrationDocs")
+
+        @domain.projection(cache="default")
+        class OrderCard:
+            order_id = Identifier(identifier=True)
+            status = String()
+
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            @domain.database_model(part_of=OrderCard)
+            class OrderCardModel:
+                status = Text()
+
+        comment = re.search(
+            r"^# (IncorrectUsageError: Projection `OrderCard`.*?)\n```",
             PAGE.read_text(),
             flags=re.MULTILINE | re.DOTALL,
         )

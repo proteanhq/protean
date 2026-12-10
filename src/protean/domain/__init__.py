@@ -38,7 +38,11 @@ from protean.core.aggregate import aggregate_factory
 from protean.core.application_service import application_service_factory
 from protean.core.command import BaseCommand, command_factory
 from protean.core.command_handler import BaseCommandHandler, command_handler_factory
-from protean.core.database_model import BaseDatabaseModel, database_model_factory
+from protean.core.database_model import (
+    BaseDatabaseModel,
+    check_target_takes_database_model,
+    database_model_factory,
+)
 from protean.core.domain_service import domain_service_factory
 from protean.core.entity import entity_factory
 from protean.core.event import BaseEvent, domain_event_factory
@@ -543,6 +547,10 @@ class Domain:
         # sourced passed the check at registration, and a string ``part_of``
         # was unchecked until it resolved above.
         self._check_repositories_are_state_based()
+
+        # A model filed before its projection registered with a cache passed
+        # the check at registration.
+        self._check_database_models_target_databases()
 
         self._assign_aggregate_clusters()
 
@@ -1083,6 +1091,12 @@ class Domain:
 
     def _resolve_references(self) -> None:
         self._resolver.resolve_references()
+
+    def _check_database_models_target_databases(self) -> None:
+        """Raise ``IncorrectUsageError`` for a model of a cache-backed projection."""
+        for models in self._database_models.values():
+            for model_cls in models.values():
+                check_target_takes_database_model(model_cls, location="Domain.init")
 
     def _check_repositories_are_state_based(self) -> None:
         """Raise ``IncorrectUsageError`` for a repository on an event-sourced aggregate."""

@@ -88,6 +88,10 @@ and `CustomerWriteModel` on PostgreSQL. The aggregate is not written to both.
   a field that doesn't exist on the aggregate raises `IncorrectUsageError`.
 - A model can have fewer fields than the aggregate (partial mapping).
 - A model cannot add fields not present on the aggregate.
+- A projection stored in a cache takes no database model. A model for
+  one raises `IncorrectUsageError`. Registration raises when the model
+  names the projection as a class and the projection already has its
+  cache. `domain.init()` raises in every other case.
 
 ---
 
