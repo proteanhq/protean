@@ -343,7 +343,7 @@ class TestDomainCheckInfoStatus:
 class TestPrepareRefactoring:
     @pytest.mark.no_test_domain
     def test_init_still_works(self):
-        # init() runs its init steps through _prepare(), which check() shares.
+        # init() and check() share the element and handler preparation steps.
         domain = Domain(name="InitTest", root_path=__file__)
         domain.register(Order)
         domain.register(OrderPlaced, part_of=Order)
