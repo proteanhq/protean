@@ -992,10 +992,19 @@ class Domain:
         ``meta_.part_of`` must already be a class.
 
         Raises:
-            IncorrectUsageError: When another model for the same target and
-                database type is already recorded.
+            IncorrectUsageError: When the target is a projection stored in a
+                cache, or when another model for the same target and database
+                type is already recorded.
         """
-        entity_key = fqn(model_cls.meta_.part_of)
+        part_of = model_cls.meta_.part_of
+        if part_of.element_type == DomainObjects.PROJECTION and part_of.meta_.cache:
+            raise IncorrectUsageError(
+                f"Projection `{part_of.__name__}` is stored in cache "
+                f"`{part_of.meta_.cache}`, so it has no database model. "
+                f"Remove `{model_cls.__name__}` or store the projection in a database.",
+                location="Domain._register_element",
+            )
+        entity_key = fqn(part_of)
         db_key = model_cls.meta_.database_type  # e.g., "postgresql", "sqlite", or None
         # A decorator on a class whose class statement already registered it
         # files the same class again.

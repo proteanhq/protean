@@ -1,0 +1,96 @@
+"""A projection stored in a cache takes no database model.
+
+A class target raises at registration. A string target raises at
+``domain.init()``, when the name resolves.
+"""
+
+import pytest
+
+from protean.core.aggregate import BaseAggregate
+from protean.core.database_model import BaseDatabaseModel
+from protean.core.projection import BaseProjection
+from protean.exceptions import IncorrectUsageError
+from protean.fields import Identifier, String, Text
+from protean.utils import fqn
+
+
+class Order(BaseAggregate):
+    name = String()
+
+
+class OrderCard(BaseProjection):
+    order_id = Identifier(identifier=True)
+    status = String()
+
+
+class OrderCardModel(BaseDatabaseModel):
+    status = Text()
+
+
+class OrderModel(BaseDatabaseModel):
+    name = Text()
+
+
+EXPECTED_MESSAGE = (
+    "Projection `OrderCard` is stored in cache `default`, so it has no "
+    "database model. Remove `OrderCardModel` or store the projection in a "
+    "database."
+)
+
+
+@pytest.fixture
+def cached_projection(test_domain):
+    test_domain.config["caches"] = {"default": {"provider": "memory"}}
+    test_domain.register(OrderCard, cache="default")
+
+
+@pytest.mark.usefixtures("cached_projection")
+class TestCacheBackedProjectionRefusesModel:
+    def test_decorator_with_class_target_raises(self, test_domain):
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            @test_domain.database_model(part_of=OrderCard, schema_name="cards")
+            class OrderCardModel:
+                status = Text()
+
+        assert str(exc.value) == EXPECTED_MESSAGE
+        assert test_domain._database_models[fqn(OrderCard)] == {}
+
+    def test_register_with_class_target_raises(self, test_domain):
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.register(OrderCardModel, part_of=OrderCard)
+
+        assert str(exc.value) == EXPECTED_MESSAGE
+        assert test_domain._database_models[fqn(OrderCard)] == {}
+
+    def test_string_target_raises_at_init(self, test_domain):
+        test_domain.register(OrderCardModel, part_of="OrderCard")
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert str(exc.value) == EXPECTED_MESSAGE
+        assert test_domain._database_models[fqn(OrderCard)] == {}
+
+
+class TestDatabaseBackedTargetsKeepTheirModel:
+    def test_projection_without_cache_files_class_target_model(self, test_domain):
+        test_domain.register(OrderCard)
+        test_domain.register(OrderCardModel, part_of=OrderCard)
+        test_domain.init(traverse=False)
+
+        assert test_domain._database_models[fqn(OrderCard)][None] is OrderCardModel
+
+    def test_projection_without_cache_files_string_target_model(self, test_domain):
+        test_domain.register(OrderCard)
+        test_domain.register(OrderCardModel, part_of="OrderCard")
+        test_domain.init(traverse=False)
+
+        assert test_domain._database_models[fqn(OrderCard)][None] is OrderCardModel
+
+    def test_aggregate_model_is_filed(self, test_domain):
+        test_domain.register(Order)
+        test_domain.register(OrderModel, part_of=Order)
+        test_domain.init(traverse=False)
+
+        assert test_domain._database_models[fqn(Order)][None] is OrderModel
