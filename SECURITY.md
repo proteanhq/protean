@@ -28,7 +28,7 @@ notes rather than silent breaks.
 
 Each GitHub release attaches a Sigstore bundle (`<file>.sigstore.json`) for its
 wheel and source archive. The release workflow signs them with its GitHub
-identity. Releases up to v0.18.2 carry no bundle.
+identity. Releases before v0.19.0 carry no bundle.
 
 To verify a downloaded file, keep its bundle in the same directory and run:
 
