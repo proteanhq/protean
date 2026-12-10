@@ -38,7 +38,11 @@ from protean.core.aggregate import aggregate_factory
 from protean.core.application_service import application_service_factory
 from protean.core.command import BaseCommand, command_factory
 from protean.core.command_handler import BaseCommandHandler, command_handler_factory
-from protean.core.database_model import BaseDatabaseModel, database_model_factory
+from protean.core.database_model import (
+    BaseDatabaseModel,
+    check_target_takes_database_model,
+    database_model_factory,
+)
 from protean.core.domain_service import domain_service_factory
 from protean.core.entity import entity_factory
 from protean.core.event import BaseEvent, domain_event_factory
@@ -544,6 +548,10 @@ class Domain:
         # was unchecked until it resolved above.
         self._check_repositories_are_state_based()
 
+        # A model filed before its projection registered with a cache passed
+        # the check at registration.
+        self._check_database_models_target_databases()
+
         self._assign_aggregate_clusters()
 
         self._set_aggregate_cluster_options()
@@ -992,19 +1000,10 @@ class Domain:
         ``meta_.part_of`` must already be a class.
 
         Raises:
-            IncorrectUsageError: When the target is a projection stored in a
-                cache, or when another model for the same target and database
-                type is already recorded.
+            IncorrectUsageError: When another model for the same target and
+                database type is already recorded.
         """
-        part_of = model_cls.meta_.part_of
-        if part_of.element_type == DomainObjects.PROJECTION and part_of.meta_.cache:
-            raise IncorrectUsageError(
-                f"Projection `{part_of.__name__}` is stored in cache "
-                f"`{part_of.meta_.cache}`, so it has no database model. "
-                f"Remove `{model_cls.__name__}` or store the projection in a database.",
-                location="Domain._register_element",
-            )
-        entity_key = fqn(part_of)
+        entity_key = fqn(model_cls.meta_.part_of)
         db_key = model_cls.meta_.database_type  # e.g., "postgresql", "sqlite", or None
         # A decorator on a class whose class statement already registered it
         # files the same class again.
@@ -1092,6 +1091,12 @@ class Domain:
 
     def _resolve_references(self) -> None:
         self._resolver.resolve_references()
+
+    def _check_database_models_target_databases(self) -> None:
+        """Raise ``IncorrectUsageError`` for a model of a cache-backed projection."""
+        for models in self._database_models.values():
+            for model_cls in models.values():
+                check_target_takes_database_model(model_cls, location="Domain.init")
 
     def _check_repositories_are_state_based(self) -> None:
         """Raise ``IncorrectUsageError`` for a repository on an event-sourced aggregate."""

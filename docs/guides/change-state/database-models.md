@@ -89,9 +89,9 @@ and `CustomerWriteModel` on PostgreSQL. The aggregate is not written to both.
 - A model can have fewer fields than the aggregate (partial mapping).
 - A model cannot add fields not present on the aggregate.
 - A projection stored in a cache takes no database model. A model for
-  one raises `IncorrectUsageError`. A model with a class `part_of` raises
-  when it registers. A model with a string `part_of` raises at
-  `domain.init()`.
+  one raises `IncorrectUsageError`. Registration raises when the model
+  names the projection as a class and the projection already has its
+  cache. `domain.init()` raises in every other case.
 
 ---
 

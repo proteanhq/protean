@@ -228,6 +228,26 @@ def _entity_to_dict(
     return item_dict
 
 
+def check_target_takes_database_model(
+    model_cls: type[BaseDatabaseModel], location: str
+) -> None:
+    """Refuse a database model whose target is a projection stored in a cache.
+
+    ``meta_.part_of`` must already be a class.
+
+    Raises:
+        IncorrectUsageError: When ``part_of`` is a projection with a cache.
+    """
+    part_of = model_cls.meta_.part_of
+    if part_of.element_type == DomainObjects.PROJECTION and part_of.meta_.cache:
+        raise IncorrectUsageError(
+            f"Projection `{part_of.__name__}` is stored in cache "
+            f"`{part_of.meta_.cache}`, so it has no database model. "
+            f"Remove `{model_cls.__name__}` or store the projection in a database.",
+            location=location,
+        )
+
+
 def check_database_model_fields(model_cls: type[BaseDatabaseModel]) -> None:
     """Check that every field a database model declares exists on its target.
 
@@ -281,6 +301,7 @@ def database_model_factory(element_cls: type[_T], domain: Any, **opts: Any) -> t
     # A string target is resolved at ``domain.init()``, which runs this
     # check once the target class is known.
     if not isinstance(model_cls.meta_.part_of, str):
+        check_target_takes_database_model(model_cls, location="Domain.database_model")
         check_database_model_fields(model_cls)
 
     return element_cls

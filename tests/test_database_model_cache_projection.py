@@ -1,7 +1,8 @@
 """A projection stored in a cache takes no database model.
 
-A class target raises at registration. A string target raises at
-``domain.init()``, when the name resolves.
+A class target raises at registration when the projection is already
+registered with a cache, and otherwise at ``domain.init()``. A string target
+raises at ``domain.init()``, when the name resolves.
 """
 
 import pytest
@@ -61,7 +62,17 @@ class TestCacheBackedProjectionRefusesModel:
             test_domain.register(OrderCardModel, part_of=OrderCard)
 
         assert str(exc.value) == EXPECTED_MESSAGE
+        assert exc.value.location == "Domain.database_model"
         assert test_domain._database_models[fqn(OrderCard)] == {}
+
+    def test_cache_refusal_comes_before_the_field_check(self, test_domain):
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            @test_domain.database_model(part_of=OrderCard)
+            class OrderCardModel:
+                nonexistent = Text()
+
+        assert str(exc.value) == EXPECTED_MESSAGE
 
     def test_string_target_raises_at_init(self, test_domain):
         test_domain.register(OrderCardModel, part_of="OrderCard")
@@ -70,7 +81,56 @@ class TestCacheBackedProjectionRefusesModel:
             test_domain.init(traverse=False)
 
         assert str(exc.value) == EXPECTED_MESSAGE
+        assert exc.value.location == "Domain.init"
         assert test_domain._database_models[fqn(OrderCard)] == {}
+
+
+class TestModelFiledBeforeTheProjectionTakesACache:
+    @pytest.fixture(autouse=True)
+    def cache_config(self, test_domain):
+        test_domain.config["caches"] = {"default": {"provider": "memory"}}
+
+    def test_projection_registered_with_cache_after_model_raises_at_init(
+        self, test_domain
+    ):
+        class Card(BaseProjection):
+            card_id = Identifier(identifier=True)
+            status = String()
+
+        class CardModel(BaseDatabaseModel):
+            status = Text()
+
+        test_domain.register(CardModel, part_of=Card)
+        test_domain.register(Card, cache="default")
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert str(exc.value) == (
+            "Projection `Card` is stored in cache `default`, so it has no "
+            "database model. Remove `CardModel` or store the projection in a "
+            "database."
+        )
+        assert exc.value.location == "Domain.init"
+
+    def test_projection_reregistered_with_cache_after_model_raises_at_init(
+        self, test_domain
+    ):
+        class Card(BaseProjection):
+            card_id = Identifier(identifier=True)
+            status = String()
+
+        class CardModel(BaseDatabaseModel):
+            status = Text()
+
+        test_domain.register(Card)
+        test_domain.register(CardModel, part_of=Card)
+        test_domain.register(Card, cache="default")
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert "Remove `CardModel`" in str(exc.value)
 
 
 class TestDatabaseBackedTargetsKeepTheirModel:
