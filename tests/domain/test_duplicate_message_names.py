@@ -243,6 +243,25 @@ class TestInitRefusesDuplicateNames:
             "registered event or command named `Shipped` is another class."
         )
 
+    def test_upcaster_for_an_external_event_with_a_registered_name(self, domain):
+        domain.register(billing.Shipped, part_of=Account)
+        domain.register_external_event(shipping.Shipped, "Shipping.Shipped.v2")
+        domain.register(
+            UpcastShippingShipped,
+            event_type=shipping.Shipped,
+            from_version=1,
+            to_version=2,
+        )
+
+        with pytest.raises(ConfigurationError) as exc:
+            domain.init(traverse=False)
+
+        assert exc.value.args[0] == (
+            f"Upcaster `{__name__}.UpcastShippingShipped` targets "
+            f"`{S}.Shipped`, which is not registered with domain `Test`. The "
+            "registered event or command named `Shipped` is another class."
+        )
+
 
 class TestCheckReportsDuplicateNames:
     def test_check_returns_fail_with_the_collision(self, domain):

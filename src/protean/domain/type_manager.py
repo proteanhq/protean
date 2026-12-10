@@ -182,7 +182,14 @@ class TypeManager:
         event type strings. ``build_chains`` raises ``ConfigurationError`` on a
         duplicate, cyclic or non-convergent chain.
         """
-        registered = set(self.events_and_commands.values())
+        # External events map other domains' type strings. An upcaster chain is
+        # keyed under this domain, so an external namesake must not count.
+        prefix = f"{self._domain.camel_case_name}."
+        registered = {
+            cls
+            for type_string, cls in self.events_and_commands.items()
+            if type_string.startswith(prefix)
+        }
         for upcaster_cls in self.upcasters:
             # event_type may be an Event class or a forward-reference string.
             # Resolving by name is safe for both: build_chains raises
