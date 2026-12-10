@@ -68,6 +68,9 @@ complete structure reference.
 Logs are written to stderr, so the JSON on stdout is safe to pipe (`protean ir
 show ... | jq`) or redirect to a file without log lines corrupting it.
 
+When the domain fails to load, the command writes the error to stderr, leaves
+stdout empty and exits 1.
+
 **Summary output**
 
 A compact overview showing:

@@ -214,6 +214,24 @@ class TestIRShowErrors:
 
 
 @pytest.mark.no_test_domain
+class TestIRShowLoadErrorOnStderr:
+    def test_import_error_leaves_stdout_empty(self, tmp_path, monkeypatch):
+        (tmp_path / "ir_show_import_raises.py").write_text(
+            'raise RuntimeError("boom")\n'
+        )
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.syspath_prepend(str(tmp_path))
+
+        result = runner.invoke(app, ["ir", "show", "-d", "ir_show_import_raises.py"])
+
+        assert result.exit_code == 1, result.output
+        assert result.stdout == ""
+        assert "Error loading Protean domain: RuntimeError: boom" in " ".join(
+            result.stderr.split()
+        )
+
+
+@pytest.mark.no_test_domain
 class TestIRShowBadLintConfig:
     def test_error_message_keeps_the_lint_table_name(self, tmp_path, monkeypatch):
         (tmp_path / "domain.toml").write_text("[lint]\nrules = 5\n")
@@ -226,9 +244,9 @@ class TestIRShowBadLintConfig:
         result = runner.invoke(app, ["ir", "show", "-d", "bad_lint_ir.py:domain"])
 
         assert result.exit_code == 1, result.output
-        # The log line repeats the message, so read only the printed error.
-        # Rich wraps it to the terminal width; join the words back up.
-        printed = " ".join(result.output.split("\nError: ", 1)[1].split())
+        assert result.stdout == ""
+        # Rich wraps the error to the terminal width; join the words back up.
+        printed = " ".join(result.stderr.split())
         assert printed.startswith(
-            "Error generating IR from Protean domain: [lint].rules must be a list"
+            "Error: Error generating IR from Protean domain: [lint].rules must be a list"
         ), printed

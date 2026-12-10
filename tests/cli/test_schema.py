@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+import pytest
 from typer.testing import CliRunner
 
 from protean.cli.schema import app
@@ -287,3 +288,56 @@ class TestSchemaShowLookup:
         assert result.exit_code == 0
         data = json.loads(result.output)
         assert isinstance(data, dict)
+
+
+@pytest.mark.no_test_domain
+class TestLoadErrorOnStderr:
+    """A domain or IR load error goes to stderr and leaves stdout empty."""
+
+    def _write_broken_domain(self, tmp_path: Path, monkeypatch, name: str) -> str:
+        (tmp_path / f"{name}.py").write_text(
+            'raise RuntimeError("boom")\n', encoding="utf-8"
+        )
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.syspath_prepend(str(tmp_path))
+        return f"{name}.py"
+
+    def test_show_raw_with_broken_domain(self, tmp_path: Path, monkeypatch):
+        domain = self._write_broken_domain(tmp_path, monkeypatch, "schema_show_raises")
+
+        result = runner.invoke(
+            app, ["show", "OrderPlaced", f"--domain={domain}", "--raw"]
+        )
+
+        assert result.exit_code == 1, result.output
+        assert result.stdout == ""
+        assert "Error loading Protean domain: RuntimeError: boom" in " ".join(
+            result.stderr.split()
+        )
+
+    def test_show_raw_with_invalid_ir_file(self, tmp_path: Path, monkeypatch):
+        (tmp_path / "bad_ir.json").write_text("{not json", encoding="utf-8")
+        monkeypatch.chdir(tmp_path)
+
+        result = runner.invoke(
+            app, ["show", "OrderPlaced", "--ir=bad_ir.json", "--raw"]
+        )
+
+        assert result.exit_code == 1, result.output
+        assert result.stdout == ""
+        assert "invalid JSON in bad_ir.json" in " ".join(result.stderr.split())
+
+    def test_generate_with_broken_domain(self, tmp_path: Path, monkeypatch):
+        domain = self._write_broken_domain(
+            tmp_path, monkeypatch, "schema_generate_raises"
+        )
+
+        result = runner.invoke(
+            app, ["generate", f"--domain={domain}", f"--output={tmp_path / 'out'}"]
+        )
+
+        assert result.exit_code == 1, result.output
+        assert result.stdout == ""
+        assert "Error loading Protean domain: RuntimeError: boom" in " ".join(
+            result.stderr.split()
+        )

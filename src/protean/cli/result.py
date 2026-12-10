@@ -55,6 +55,12 @@ def describe_exception(exc: BaseException) -> str:
     return f"{type(exc).__name__}: {text}" if text else type(exc).__name__
 
 
+def print_error(message: str) -> None:
+    """Write ``Error:`` in red, then ``message`` as plain text, to stderr."""
+    # ``escape`` keeps a bracketed token such as ``[lint]`` in the message.
+    _ERR_CONSOLE.print(f"[red]Error:[/red] {escape(message)}", soft_wrap=True)
+
+
 def emit_usage_error(*, as_json: bool, message: str) -> NoReturn:
     """Report a usage or environment error and exit with :data:`EXIT_USAGE`.
 

@@ -149,6 +149,9 @@ protean schema show OrderPlaced --ir=domain-ir.json --raw
 With `--raw`, the JSON is written to stdout while logs go to stderr, so the
 output is safe to pipe (`protean schema show ... --raw | jq`).
 
+When the domain or the IR file fails to load, the command writes the error to
+stderr, leaves stdout empty and exits 1.
+
 **Options**
 
 | Option | Description | Default |
