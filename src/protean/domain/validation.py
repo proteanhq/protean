@@ -9,6 +9,7 @@ from protean.core.index import validate_indexes
 from protean.domain.helpers import get_env
 from protean.exceptions import ConfigurationError, IncorrectUsageError
 from protean.fields import HasMany, HasOne
+from protean.fields.spec import _UNSET
 from protean.ir.diagnostics import DiagnosticCode
 from protean.utils import DomainObjects, fqn
 from protean.utils.reflection import declared_fields, has_fields
@@ -22,9 +23,10 @@ logger = logging.getLogger(__name__)
 
 
 def _auto_field_uses_domain_identity_function(domain: Domain) -> bool:
-    """Whether an ``Auto`` field sets the ``function`` strategy with no function of its own.
+    """Whether an identifier ``Auto`` field generates its value with the domain's function.
 
-    Such a field calls the domain's ``identity_function``.
+    Such a field sets the ``function`` strategy and has no function, default or
+    ``increment`` of its own.
     """
     function_strategy = domain.IdentityStrategy.FUNCTION.value
     for elements in domain.registry._elements.values():
@@ -33,6 +35,9 @@ def _auto_field_uses_domain_identity_function(domain: Domain) -> bool:
             for spec in specs.values():
                 if (
                     spec.field_kind == "auto"
+                    and spec.identifier
+                    and spec.default is _UNSET
+                    and not getattr(spec, "_increment", False)
                     and getattr(spec, "_identity_strategy", None) == function_strategy
                     and not getattr(spec, "_identity_function", None)
                 ):

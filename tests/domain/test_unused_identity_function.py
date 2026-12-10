@@ -63,6 +63,40 @@ class TestUnusedIdentityFunctionRaises:
         with pytest.raises(ConfigurationError, match="`identity_function`"):
             domain.init(traverse=False)
 
+    def test_non_identifier_auto_field_does_not_use_the_domain_function(self):
+        domain = Domain(name="Shop", identity_function=_counter_function())
+
+        @domain.aggregate
+        class Ticket:
+            reference = Auto(identity_strategy="function")
+
+        with pytest.raises(ConfigurationError, match="`identity_function`"):
+            domain.init(traverse=False)
+
+    def test_increment_auto_field_does_not_use_the_domain_function(self):
+        domain = Domain(name="Shop", identity_function=_counter_function())
+
+        @domain.aggregate
+        class Ticket:
+            ticket_id = Auto(
+                identifier=True, identity_strategy="function", increment=True
+            )
+
+        with pytest.raises(ConfigurationError, match="`identity_function`"):
+            domain.init(traverse=False)
+
+    def test_auto_field_with_a_default_does_not_use_the_domain_function(self):
+        domain = Domain(name="Shop", identity_function=_counter_function())
+
+        @domain.aggregate
+        class Ticket:
+            ticket_id = Auto(
+                identifier=True, identity_strategy="function", default="fixed"
+            )
+
+        with pytest.raises(ConfigurationError, match="`identity_function`"):
+            domain.init(traverse=False)
+
     def test_validate_all_reports_the_unused_function(self):
         domain = Domain(name="Shop", identity_function=_counter_function())
 
@@ -107,15 +141,6 @@ class TestUsedIdentityFunctionPasses:
         with domain.domain_context():
             # `Auto` holds a string, so the integer arrives as "1000".
             assert Ticket().ticket_id == "1000"
-
-    def test_non_identifier_auto_field_relying_on_the_domain_function_passes(self):
-        domain = Domain(name="Shop", identity_function=_counter_function())
-
-        @domain.aggregate
-        class Ticket:
-            reference = Auto(identity_strategy="function")
-
-        domain.init(traverse=False)
 
     def test_auto_field_on_an_entity_counts(self):
         domain = Domain(name="Shop", identity_function=_counter_function())
