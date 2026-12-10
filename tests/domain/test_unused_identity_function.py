@@ -63,12 +63,18 @@ class TestUnusedIdentityFunctionRaises:
         with pytest.raises(ConfigurationError, match="`identity_function`"):
             domain.init(traverse=False)
 
-    def test_non_identifier_auto_field_does_not_use_the_domain_function(self):
+    def test_auto_field_on_an_abstract_element_does_not_use_the_domain_function(
+        self,
+    ):
         domain = Domain(name="Shop", identity_function=_counter_function())
 
+        @domain.aggregate(abstract=True)
+        class BaseTicket:
+            ticket_id = Auto(identifier=True, identity_strategy="function")
+
         @domain.aggregate
-        class Ticket:
-            reference = Auto(identity_strategy="function")
+        class Thing:
+            name = String()
 
         with pytest.raises(ConfigurationError, match="`identity_function`"):
             domain.init(traverse=False)
@@ -141,6 +147,30 @@ class TestUsedIdentityFunctionPasses:
         with domain.domain_context():
             # `Auto` holds a string, so the integer arrives as "1000".
             assert Ticket().ticket_id == "1000"
+
+    def test_non_identifier_auto_field_counts(self):
+        domain = Domain(name="Shop", identity_function=_counter_function())
+
+        @domain.aggregate
+        class Ticket:
+            reference = Auto(identity_strategy="function")
+
+        domain.init(traverse=False)
+
+    def test_concrete_subclass_of_an_abstract_element_counts(self):
+        domain = Domain(name="Shop", identity_function=_counter_function())
+
+        @domain.aggregate(abstract=True)
+        class BaseTicket:
+            ticket_id = Auto(identifier=True, identity_strategy="function")
+
+        @domain.aggregate
+        class Ticket(BaseTicket):
+            name = String()
+
+        domain.init(traverse=False)
+        with domain.domain_context():
+            assert Ticket(name="x").ticket_id == "1000"
 
     def test_auto_field_on_an_entity_counts(self):
         domain = Domain(name="Shop", identity_function=_counter_function())

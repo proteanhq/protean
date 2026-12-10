@@ -23,19 +23,26 @@ logger = logging.getLogger(__name__)
 
 
 def _auto_field_uses_domain_identity_function(domain: Domain) -> bool:
-    """Whether an identifier ``Auto`` field generates its value with the domain's function.
+    """Whether a concrete element has an ``Auto`` field that exempts the domain's function.
 
-    Such a field sets the ``function`` strategy and has no function, default or
-    ``increment`` of its own.
+    Such a field, identifier or not, sets the ``function`` strategy and has no
+    function, default or ``increment`` of its own.
     """
     function_strategy = domain.IdentityStrategy.FUNCTION.value
     for elements in domain.registry._elements.values():
         for record in elements.values():
+            meta = getattr(record.cls, "meta_", None)
+            # Nothing instantiates an abstract element. A concrete subclass
+            # inherits the field spec and is checked in its own right.
+            if meta is not None and meta.abstract:
+                continue
             specs = getattr(record.cls, "__protean_field_meta__", {})
             for spec in specs.values():
+                # A non-identifier field generates a UUID today. It counts so
+                # the check will not raise once it falls back to the domain's
+                # function.
                 if (
                     spec.field_kind == "auto"
-                    and spec.identifier
                     and spec.default is _UNSET
                     and not getattr(spec, "_increment", False)
                     and getattr(spec, "_identity_strategy", None) == function_strategy

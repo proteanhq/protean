@@ -248,7 +248,7 @@ the aggregate during that save.
 | `ValidationError` | An identity field that generates nothing (for example `String(identifier=True, required=True)`) is left empty. The caller must supply a value. |
 | `InvalidOperationError` | An aggregate with `increment=True` on its identifier raises an event before its first save. An event-sourced aggregate with `increment=True` raises it whenever no id was passed to the constructor. |
 | `ConfigurationError` | `identity_strategy="function"` is configured but no `identity_function` was passed to `Domain(...)` or `Auto(...)`. |
-| `ConfigurationError` | `Domain(...)` gets an `identity_function`, but the domain's `identity_strategy` is not `"function"` and no identifier `Auto` field relies on the function. Raised by `Domain.init()`. |
+| `ConfigurationError` | `Domain(...)` gets an `identity_function`, but the domain's `identity_strategy` is not `"function"` and no `Auto` field sets `identity_strategy="function"` without a function, default or `increment=True` of its own. Raised by `Domain.init()`. |
 | `ConfigurationError` | An unknown `identity_strategy` or `identity_type` value is set in configuration. |
 | `ConfigurationError` | On a SQL provider, a generated identifier gets an `integer` identity under the `uuid` strategy. Raised by `Domain.init()`. |
 

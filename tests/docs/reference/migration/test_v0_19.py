@@ -403,3 +403,31 @@ class TestEventsAndCommandsWithOneClassName:
         if rename_both:
             text = str(exc.value).replace(message_id, "<message id>")
             assert f"```text\n{text}\n```" in self._section()
+
+
+class TestUnusedIdentityFunction:
+    def test_the_page_prints_the_message_init_raises(self):
+        text = PAGE.read_text()
+        heading = "## An unused `identity_function` raises at `domain.init()`"
+        start = text.index(f"\n{heading}\n")
+        section = text[start : text.index("\n---\n", start)]
+
+        domain = Domain(name="Shop", identity_function=lambda: 1000)
+
+        @domain.aggregate
+        class Thing:
+            name = String()
+
+        with pytest.raises(ConfigurationError) as exc:
+            domain.init(traverse=False)
+
+        comment = re.search(
+            r"^# (ConfigurationError: .*?)\ndomain\.init\(\)",
+            section,
+            flags=re.MULTILINE | re.DOTALL,
+        )
+        assert comment is not None
+        printed = " ".join(
+            line.removeprefix("# ") for line in comment.group(1).splitlines()
+        )
+        assert printed == f"ConfigurationError: {exc.value.args[0]['element']}"

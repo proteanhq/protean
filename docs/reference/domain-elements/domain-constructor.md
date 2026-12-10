@@ -72,10 +72,10 @@ configuration parameters.
 A custom function to generate identities for domain objects. Required when
 `identity_strategy` is set to `"function"` in configuration.
 
-Protean calls the function only under `identity_strategy = "function"`. An
-identifier `Auto` field that sets `identity_strategy="function"` also calls
-it when the field has no function, default or `increment=True` of its own.
-When neither holds, `Domain.init()` raises `ConfigurationError`.
+`Domain.init()` raises `ConfigurationError` when the domain's
+`identity_strategy` is not `"function"` and no `Auto` field sets
+`identity_strategy="function"` without a function, default or
+`increment=True` of its own.
 
 ```python
 --8<-- "reference/domain-elements/domain-constructor/007.py:identity_function"
