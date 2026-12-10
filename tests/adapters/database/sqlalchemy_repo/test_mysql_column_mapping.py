@@ -1264,3 +1264,34 @@ class TestPortableStatementPaths:
 class TestRepositoryBinding:
     def test_mysql_declares_its_database_type(self):
         assert MysqlDatabase.database_type == "mysql"
+
+
+class Subscriber(BaseAggregate):
+    email: String(max_length=100)
+
+
+class TestRenderedTableName:
+    @pytest.mark.parametrize(
+        "dialect_name",
+        ["mysql", "mariadb"],
+        ids=["mysql-dialect", "mariadb-dialect"],
+    )
+    def test_both_dialects_read_the_model_registered_for_mysql(self, dialect_name):
+        domain = host_domain([])
+        domain.register(Subscriber, indexes=[Index("email")])
+
+        class SubscriberModel(BaseDatabaseModel):
+            pass
+
+        domain.register(
+            SubscriberModel,
+            part_of=Subscriber,
+            schema_name="crm_subscribers",
+            database_type="mysql",
+        )
+        domain.init(traverse=False)
+
+        with domain.domain_context():
+            assert render_index_ddl(Subscriber, dialect_name) == [
+                "CREATE INDEX ix_crm_subscribers_email ON crm_subscribers (email)"
+            ]

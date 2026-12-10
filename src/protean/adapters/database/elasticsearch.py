@@ -555,7 +555,7 @@ class ElasticsearchDAO(DAOPort, BoundedDeletePort):
         self.provider = provider
         self.entity_cls = entity_cls
         self.database_model_cls = database_model_cls
-        self.schema_name = entity_cls.meta_.schema_name
+        self.schema_name = database_model_cls.derive_schema_name()
 
     @override
     def __repr__(self) -> str:
@@ -841,7 +841,7 @@ class ElasticsearchDAO(DAOPort, BoundedDeletePort):
 
             # ``Search.delete`` leaves the index unrefreshed. The refresh lets
             # the next batch see the deletion.
-            index = Index(name=self.entity_cls.meta_.schema_name, using=conn)
+            index = Index(name=self.database_model_cls._index._name, using=conn)
             index.refresh()
         except Exception as exc:
             logger.exception("repository.elasticsearch.delete_top_failed")
@@ -867,7 +867,7 @@ class ElasticsearchDAO(DAOPort, BoundedDeletePort):
 
             # ``Search.delete`` leaves the index unrefreshed. The refresh hides
             # the deleted documents from a later read.
-            index = Index(name=self.entity_cls.meta_.schema_name, using=conn)
+            index = Index(name=self.database_model_cls._index._name, using=conn)
             index.refresh()
         except Exception as exc:
             logger.exception("repository.elasticsearch.delete_all_failed")
