@@ -241,14 +241,14 @@ A SQL event store that shares the `default` provider appends inside the UoW's
 transaction. A failed commit there rolls back the append as well, and the UoW
 raises `TransactionError`.
 
-### One event-sourced aggregate per database transaction
+### No other database writes beside an event-sourced append
 
 A UoW that appends an event-sourced aggregate's events to a store with its own
 connection refuses every other database write. A state-based aggregate, a
 projection and the processed-message marker of an `idempotent=True` handler
 are all such writes. A failed database commit would keep the events and lose
 those writes. The commit raises `IncorrectUsageError` before it appends
-anything, and the message names each write:
+the aggregate's events, and the message names each write:
 
 ```text
 Event-sourced aggregate `Account` cannot commit in the same Unit of Work as

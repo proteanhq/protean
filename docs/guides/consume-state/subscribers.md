@@ -147,7 +147,8 @@ An idempotent subscriber cannot process a command synchronously when that
 command saves an event-sourced aggregate on such an event store. The marker
 is a database write, and the event store commits the command's events on its
 own connection. The commit raises `IncorrectUsageError` before it stores
-anything. Drop `idempotent=True` and pass the message id as the command's
+the aggregate's events. The event store already holds the command by then.
+Drop `idempotent=True` and pass the message id as the command's
 `idempotency_key`. Protean then skips a command it has already processed:
 
 ```python
