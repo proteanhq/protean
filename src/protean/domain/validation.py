@@ -21,6 +21,25 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+def _auto_field_uses_domain_identity_function(domain: Domain) -> bool:
+    """Whether an ``Auto`` field sets the ``function`` strategy with no function of its own.
+
+    Such a field calls the domain's ``identity_function``.
+    """
+    function_strategy = domain.IdentityStrategy.FUNCTION.value
+    for elements in domain.registry._elements.values():
+        for record in elements.values():
+            specs = getattr(record.cls, "__protean_field_meta__", {})
+            for spec in specs.values():
+                if (
+                    spec.field_kind == "auto"
+                    and getattr(spec, "_identity_strategy", None) == function_strategy
+                    and not getattr(spec, "_identity_function", None)
+                ):
+                    return True
+    return False
+
+
 def _inherited_association_hint(owner_cls: type, field_name: str) -> str:
     """Explain an association a class inherits from a concrete aggregate or entity.
 
@@ -248,6 +267,22 @@ class DomainValidator:
             raise ConfigurationError(
                 {
                     "element": "Identity Strategy is set to `function`, but no Identity Function is provided"
+                }
+            )
+        if (
+            domain._identity_function
+            and domain.config["identity_strategy"]
+            != domain.IdentityStrategy.FUNCTION.value
+            and not _auto_field_uses_domain_identity_function(domain)
+        ):
+            raise ConfigurationError(
+                {
+                    "element": (
+                        "The domain has an `identity_function`, but its "
+                        f"`identity_strategy` is `{domain.config['identity_strategy']}`, "
+                        "so Protean never calls the function. Set "
+                        '`identity_strategy = "function"` or remove `identity_function`.'
+                    )
                 }
             )
 

@@ -51,7 +51,10 @@ def sqlite_domain(identity_type: str) -> Domain:
     if identity_type == "integer":
         # The default ``uuid`` strategy makes integers no SQL column holds.
         config["identity_strategy"] = "function"
-    return Domain(name="DeclaredIdentifiers", config=config, identity_function=next_int)
+        return Domain(
+            name="DeclaredIdentifiers", config=config, identity_function=next_int
+        )
+    return Domain(name="DeclaredIdentifiers", config=config)
 
 
 def create_tables(domain: Domain) -> dict[str, dict[str, str]]:

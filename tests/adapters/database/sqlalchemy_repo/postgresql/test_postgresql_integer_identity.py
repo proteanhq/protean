@@ -49,6 +49,9 @@ class CallerFilled(BaseAggregate):
 
 
 def postgres_domain(aggregate_cls, **config) -> Domain:
+    identity_function = (
+        next_int if config.get("identity_strategy") == "function" else None
+    )
     domain = Domain(
         name="PostgresIntegerIdentity",
         config={
@@ -58,7 +61,7 @@ def postgres_domain(aggregate_cls, **config) -> Domain:
             },
             **config,
         },
-        identity_function=next_int,
+        identity_function=identity_function,
     )
     domain.register(aggregate_cls)
     domain.init(traverse=False)
