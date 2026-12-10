@@ -72,6 +72,12 @@ configuration parameters.
 A custom function to generate identities for domain objects. Required when
 `identity_strategy` is set to `"function"` in configuration.
 
+`Domain.init()` raises `ConfigurationError` when an `identity_function` is
+passed, the domain's `identity_strategy` is not `"function"`, and no `Auto`
+field sets
+`identity_strategy="function"` without a function, default or
+`increment=True` of its own.
+
 ```python
 --8<-- "reference/domain-elements/domain-constructor/007.py:identity_function"
 ```

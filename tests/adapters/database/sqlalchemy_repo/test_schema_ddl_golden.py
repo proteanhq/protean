@@ -478,10 +478,13 @@ CASES = [
 
 
 def build_domain(name, config, registrations, models):
+    identity_function = (
+        next_int if config.get("identity_strategy") == "function" else None
+    )
     domain = Domain(
         name=f"DDL golden {name}",
         config={**config, "databases": {"default": {"provider": "memory"}}},
-        identity_function=next_int,
+        identity_function=identity_function,
     )
     for element, kwargs in registrations:
         domain.register(element, **kwargs)

@@ -9,6 +9,7 @@ from protean.core.index import validate_indexes
 from protean.domain.helpers import get_env
 from protean.exceptions import ConfigurationError, IncorrectUsageError
 from protean.fields import HasMany, HasOne
+from protean.fields.spec import _UNSET
 from protean.ir.diagnostics import DiagnosticCode
 from protean.utils import DomainObjects, fqn
 from protean.utils.reflection import declared_fields, has_fields
@@ -19,6 +20,36 @@ if TYPE_CHECKING:
     from protean.domain import Domain
 
 logger = logging.getLogger(__name__)
+
+
+def _auto_field_uses_domain_identity_function(domain: Domain) -> bool:
+    """Whether a concrete element has an ``Auto`` field that exempts the domain's function.
+
+    Such a field, identifier or not, sets the ``function`` strategy and has no
+    function, default or ``increment`` of its own.
+    """
+    function_strategy = domain.IdentityStrategy.FUNCTION.value
+    for elements in domain.registry._elements.values():
+        for record in elements.values():
+            meta = getattr(record.cls, "meta_", None)
+            # Nothing instantiates an abstract element. A concrete subclass
+            # inherits the field spec and is checked in its own right.
+            if meta is not None and meta.abstract:
+                continue
+            specs = getattr(record.cls, "__protean_field_meta__", {})
+            for spec in specs.values():
+                # A non-identifier field generates a UUID today. It counts so
+                # the check will not raise once it falls back to the domain's
+                # function.
+                if (
+                    spec.field_kind == "auto"
+                    and spec.default is _UNSET
+                    and not getattr(spec, "_increment", False)
+                    and getattr(spec, "_identity_strategy", None) == function_strategy
+                    and not getattr(spec, "_identity_function", None)
+                ):
+                    return True
+    return False
 
 
 def _inherited_association_hint(owner_cls: type, field_name: str) -> str:
@@ -248,6 +279,22 @@ class DomainValidator:
             raise ConfigurationError(
                 {
                     "element": "Identity Strategy is set to `function`, but no Identity Function is provided"
+                }
+            )
+        if (
+            domain._identity_function
+            and domain.config["identity_strategy"]
+            != domain.IdentityStrategy.FUNCTION.value
+            and not _auto_field_uses_domain_identity_function(domain)
+        ):
+            raise ConfigurationError(
+                {
+                    "element": (
+                        "The domain has an `identity_function`, but its "
+                        f"`identity_strategy` is `{domain.config['identity_strategy']}`, "
+                        "so Protean never calls the function. Set "
+                        '`identity_strategy = "function"` or remove `identity_function`.'
+                    )
                 }
             )
 
