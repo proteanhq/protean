@@ -214,10 +214,15 @@ The plugin leaves these class keywords unchecked:
 A class-form aggregate, entity, value object, command, event, projection or
 query gets the same keyword `__init__` as a decorated one. A class-form
 process manager gets no keyword `__init__`, so mypy reports its field keywords
-in a constructor call as unexpected. An aggregate or entity with the literal
-`abstract=True` in its class statement gets no `id` attribute, so a subclass
-can declare its own identifier, such as `id = Integer(identifier=True)`. A
-name or an expression that holds `True` still adds the `id`.
+in a constructor call as unexpected.
+
+An aggregate or entity gets no `id` attribute and no `id` keyword in its
+`__init__` when its class statement holds the literal `abstract=True` or the
+literal `auto_add_id_field=False`, as at runtime. A subclass of an abstract
+class can then declare its own identifier, such as
+`id = Integer(identifier=True)`. On `class Note(Aggregate,
+auto_add_id_field=False)`, mypy reports `Note(id="x")` as an unexpected
+keyword. A name or an expression in place of the literal still adds the `id`.
 
 ## Typed framework entry points
 
