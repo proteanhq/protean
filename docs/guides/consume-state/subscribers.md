@@ -148,17 +148,20 @@ command saves an event-sourced aggregate on such an event store. The marker
 is a database write, and the event store commits the command's events on its
 own connection. The commit raises `IncorrectUsageError` before it stores
 the aggregate's events. The event store already holds the command by then.
-Drop `idempotent=True` and pass the message id as the command's
-`idempotency_key`. Protean then skips a command it has already processed:
+Drop `idempotent=True` and pass the subscriber's name and the message id as
+the command's `idempotency_key`. Protean then skips a command it has already
+processed. The key is global, so the name keeps two subscribers of one stream
+from sharing it:
 
 ```python
 # fragment
 @domain.subscriber(stream="payments")
 class PaymentSubscriber:
     def __call__(self, payload: dict) -> None:
+        message_id = payload["metadata"]["headers"]["id"]
         current_domain.process(
             Deposit(account_id=payload["account_id"], amount=payload["amount"]),
-            idempotency_key=payload["metadata"]["headers"]["id"],
+            idempotency_key=f"PaymentSubscriber:{message_id}",
         )
 ```
 

@@ -131,7 +131,7 @@ The UoW keeps an **identity map**: one instance of each aggregate it loads or sa
 |----------|----------|
 | Handler succeeds | All changes committed together (atomic on providers with transactions) |
 | Handler raises exception | All changes rolled back (on Elasticsearch, writes already sent stay) |
-| Multiple `repo.add()` calls | All committed together |
+| Multiple `repo.add()` calls | All committed together, except an event-sourced aggregate with new events beside another database write on a memory, Message DB or separate SQL event store: the commit raises `IncorrectUsageError` |
 | Events raised during handler | Dispatched after successful commit, for aggregates passed to `repo.add()` |
 | Optimistic concurrency conflict | `ExpectedVersionError` raised, changes rolled back, and `@handle` re-runs the handler body (next section) |
 

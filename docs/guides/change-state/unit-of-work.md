@@ -233,7 +233,8 @@ So a failure in steps 3 or 4 does not fail the commit. The UoW logs the
 failure as `uow.commit_failed`, rolls back the database sessions, and runs
 steps 5 to 7 as for any other commit.
 [`protean outbox reconcile`](../../reference/cli/data/outbox.md#protean-outbox-reconcile)
-rebuilds the outbox rows that the failed commit lost. The server's startup
+rebuilds the outbox rows that the failed commit lost, for events inside its
+read limit and the outbox retention period. The server's startup
 sweep rebuilds them for the `default` provider only. For another provider, run
 the command with `--provider`.
 
@@ -257,8 +258,9 @@ other database writes: aggregate `Customer`. ...
 
 Commit each change in its own UoW, and connect the two with a domain event.
 Reads and writes made through `outside_uow()` do not count. A SQL event store
-that shares `default` commits the events and the other writes together, so it
-accepts both in one UoW.
+that shares `default` commits the events together with the other writes on
+`default`, so it accepts both in one UoW. Writes on another provider commit in
+their own transaction after `default`.
 
 ## Rollback semantics
 

@@ -105,6 +105,9 @@ Transaction failures during `UnitOfWork.commit()` raise these errors:
   event-sourced aggregates. The client should retry with fresh state.
 - **`TransactionError`**: Wraps the underlying database error, with one
   exception below. The original exception is available as `exc.__cause__`.
+- **`IncorrectUsageError`**: An event-sourced aggregate's events would go to a
+  store with its own connection while another database write ran in the same
+  UoW. The commit raises it before it appends the aggregate's events.
 
 An event-sourced aggregate's events can go to a store with its own connection:
 memory, Message DB, or SQL with its own `database_uri`. A failed database
