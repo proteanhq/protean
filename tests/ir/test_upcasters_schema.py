@@ -52,6 +52,18 @@ class TestUpcastersSchema:
         with pytest.raises(ValidationError):
             validate(instance=ir, schema=load_schema())
 
+    def test_version_zero_fails_validation(self, ir):
+        ir["upcasters"]["OrderPlaced"][0]["from_version"] = 0
+
+        with pytest.raises(ValidationError):
+            validate(instance=ir, schema=load_schema())
+
+    def test_empty_edge_list_fails_validation(self, ir):
+        ir["upcasters"]["OrderPlaced"] = []
+
+        with pytest.raises(ValidationError):
+            validate(instance=ir, schema=load_schema())
+
     def test_edge_with_an_extra_key_fails_validation(self, ir):
         ir["upcasters"]["OrderPlaced"][0]["upcaster"] = "UpcastOrderPlacedV1ToV2"
 

@@ -7,11 +7,17 @@ import pytest
 
 from protean.adapters.database.sqlalchemy import render_index_ddl
 from protean.core.entity import invariant
+from protean.core.event import BaseEvent
 from protean.domain import Domain
-from protean.exceptions import IncorrectUsageError, ValidationError
+from protean.exceptions import (
+    ConfigurationError,
+    DeserializationError,
+    IncorrectUsageError,
+    ValidationError,
+)
 from protean.fields import Float, Identifier, Integer, String
 from protean.port.event_store import EventStorePort
-from protean.utils.eventing import DomainMeta, MessageHeaders, Metadata
+from protean.utils.eventing import DomainMeta, Message, MessageHeaders, Metadata
 from protean.utils.outbox import _CLAIM_ORDER, OUTBOX_INDEXES, Outbox, OutboxStatus
 from protean.utils.reflection import fields
 from tests.docs.support import load_example
@@ -297,3 +303,103 @@ class TestNumericBoundsMustBeFinite:
         )
         assert printed is not None
         assert printed.group(1) == f"ValidationError: {exc.value.messages}"
+
+
+def _cancelled(module: str, field: str, name: str = "Cancelled") -> type:
+    return type(
+        name,
+        (BaseEvent,),
+        {"__module__": module, field: Identifier(required=True)},
+    )
+
+
+class TestEventsAndCommandsWithOneClassName:
+    @staticmethod
+    def _section() -> str:
+        # The section's code holds ``#`` comment lines, so ``_section()`` would
+        # stop at the first one.
+        text = PAGE.read_text()
+        heading = (
+            "## Two events or commands with one class name raise at `domain.init()`"
+        )
+        start = text.index(f"\n{heading}\n")
+        return text[start : text.index("\n---\n", start)]
+
+    def test_the_page_prints_the_message_init_raises(self):
+        domain = Domain(name="Shop", root_path=".")
+
+        @domain.aggregate
+        class Order:
+            name: String()
+
+        @domain.aggregate
+        class Shipment:
+            name: String()
+
+        domain.register(_cancelled("orders.events", "order_id"), part_of=Order)
+        domain.register(_cancelled("shipments.events", "shipment_id"), part_of=Shipment)
+
+        with pytest.raises(ConfigurationError) as exc:
+            domain.init(traverse=False)
+
+        comment = re.search(
+            r"^# (ConfigurationError: .*?)\n```",
+            self._section(),
+            flags=re.MULTILINE | re.DOTALL,
+        )
+        assert comment is not None
+        printed = " ".join(
+            line.removeprefix("# ") for line in comment.group(1).splitlines()
+        )
+        assert printed == f"ConfigurationError: {exc.value}"
+
+    @pytest.mark.parametrize(
+        ("rename_both", "expected"),
+        [
+            (True, "Message type Shop.Cancelled.v1 is not registered with the domain."),
+            (False, "'shipment_id': ['is required']"),
+        ],
+    )
+    def test_a_stored_message_of_a_renamed_class(self, rename_both, expected):
+        orders_cancelled = _cancelled("orders.events", "order_id")
+        before = Domain(name="Shop", root_path=".")
+
+        @before.aggregate
+        class Order:
+            name: String()
+
+        before.register(orders_cancelled, part_of=Order)
+        before.init(traverse=False)
+        with before.domain_context():
+            order = Order(name="Desk")
+            order.raise_(orders_cancelled(order_id=order.id))
+            stored = Message.from_domain_object(order._events[-1]).to_dict()
+
+        after = Domain(name="Shop", root_path=".")
+        after.register(Order)
+        after.register(
+            _cancelled("orders.events", "order_id", "OrderCancelled"), part_of=Order
+        )
+        if not rename_both:
+
+            @after.aggregate
+            class Shipment:
+                name: String()
+
+            after.register(
+                _cancelled("shipments.events", "shipment_id"), part_of=Shipment
+            )
+        after.init(traverse=False)
+
+        with after.domain_context(), pytest.raises(DeserializationError) as exc:
+            Message.deserialize(stored).to_domain_object()
+
+        message_id = stored["metadata"]["headers"]["id"]
+        assert str(exc.value).startswith(
+            f"Failed to deserialize message {message_id}: "
+        )
+        assert expected in str(exc.value)
+        assert stored["metadata"]["domain"]["fqn"] == "orders.events.Cancelled"
+        if rename_both:
+            text = str(exc.value).replace(message_id, "<message id>")
+            assert f"```text\n{text}\n```" in self._section()

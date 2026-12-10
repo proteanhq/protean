@@ -3464,7 +3464,7 @@ class IRBuilder:
         fails. It reads the events from the registry, because the IR does not
         hold an event's ``abstract`` flag, and the upcaster edges from
         ``ir["upcasters"]``. A malformed chain (duplicate, cyclic, non-convergent)
-        is already an error that stops the IR build. The rule therefore reaches
+        is already an error that stops ``init()``. The rule therefore reaches
         only two silent cases: no upcasters at all, or partial coverage of
         ``1..N-1``.
         """

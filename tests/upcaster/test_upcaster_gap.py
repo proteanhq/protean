@@ -154,7 +154,7 @@ class TestUpcasterGapDiagnostic:
 
         assert self._gaps(domain) == []
 
-    def test_rule_reads_the_upcaster_edges_from_the_ir(self):
+    def test_rule_reads_the_upcaster_edges_from_the_ir(self, monkeypatch):
         """The rule takes its edges from ``ir["upcasters"]``, so an edge missing
         from the IR is a gap even while the registry still holds its upcaster."""
         domain = Domain(name="IrEdges")
@@ -179,18 +179,24 @@ class TestUpcasterGapDiagnostic:
                 return data
 
         domain.init(traverse=False)
-        builder = IRBuilder(domain)
-        ir = builder.build()
+        ir = IRBuilder(domain).build()
         assert ir["upcasters"]["OrderPlaced"] == [
             {"from_version": 1, "to_version": 2},
             {"from_version": 2, "to_version": 3},
         ]
         assert all(d["code"] != "UPCASTER_GAP" for d in ir["diagnostics"])
 
-        ir["upcasters"]["OrderPlaced"] = [{"from_version": 1, "to_version": 2}]
-        builder._diagnostics = []
-        builder._diagnose_upcaster_gap(ir)
+        # The IR section loses the 2 -> 3 edge, and the registry keeps it.
+        original = IRBuilder._build_upcasters
 
-        gaps = [d for d in builder._diagnostics if d["code"] == "UPCASTER_GAP"]
+        def without_last_edge(builder):
+            section = original(builder)
+            section["OrderPlaced"] = section["OrderPlaced"][:1]
+            return section
+
+        monkeypatch.setattr(IRBuilder, "_build_upcasters", without_last_edge)
+        ir = IRBuilder(domain).build()
+
+        gaps = [d for d in ir["diagnostics"] if d["code"] == "UPCASTER_GAP"]
         assert len(gaps) == 1
         assert "v1, v2" in gaps[0]["message"]

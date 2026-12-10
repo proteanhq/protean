@@ -676,8 +676,8 @@ other callable object without its own `__qualname__` is named by its class.
 The `upcasters` section lists the upcaster edges registered on the domain. An
 upcaster converts a stored event payload from one version to the next. Each key
 is an event's class name, the `Name` part of its `Domain.Name.vN` type string.
-`Domain.init()` refuses two events or commands with one class name, so each key
-names one event. Each value lists the edges as `from_version` and `to_version`
+`domain.init()` raises `ConfigurationError` for two events or commands with one
+class name, so each key names one event. Each value lists the edges as `from_version` and `to_version`
 pairs.
 
 ```json

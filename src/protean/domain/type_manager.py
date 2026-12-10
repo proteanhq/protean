@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import logging
+import os
+import sys
 from typing import TYPE_CHECKING, cast
 
 from protean.core.aggregate import element_to_fact_event
 from protean.core.command import BaseCommand
 from protean.core.event import BaseEvent
+from protean.core.process_manager import transition_event_name
 from protean.core.upcaster import BaseUpcaster
 from protean.exceptions import ConfigurationError, IncorrectUsageError
 from protean.utils import DomainObjects, fqn
@@ -17,6 +20,34 @@ if TYPE_CHECKING:
     from protean.domain import Domain
 
 logger = logging.getLogger(__name__)
+
+
+def _source_file(cls: object) -> str | None:
+    """Return the resolved path of the file that defines ``cls``, if it has one."""
+    module = sys.modules.get(getattr(cls, "__module__", ""))
+    path = getattr(module, "__file__", None)
+    return os.path.realpath(path) if path else None
+
+
+def _double_imports(keys: list[object]) -> list[str]:
+    """Return each pair of classes that share a file and a qualified name.
+
+    Such a pair is one class definition that Python imported twice, under two
+    module paths.
+    """
+    seen: dict[tuple[str, str], type] = {}
+    pairs: list[str] = []
+    for key in keys:
+        if not isinstance(key, type):
+            continue
+        path = _source_file(key)
+        if path is None:
+            continue
+        origin = seen.setdefault((path, key.__qualname__), key)
+        # One module path means the file defines the name twice.
+        if origin.__module__ != key.__module__:
+            pairs.append(f"`{fqn(origin)}` and `{fqn(key)}`")
+    return pairs
 
 
 class TypeManager:
@@ -72,37 +103,77 @@ class TypeManager:
         A type string holds the domain name, the class name and the version, so
         two classes with one name share a base type at any version. Their
         upcasters would then join one chain, and a stored message of one class
-        could load as the other.
+        could load as the other. The check counts the fact event of each
+        aggregate with ``fact_events`` on and the transition event of each
+        process manager, by the names Protean gives them.
 
         Raises:
-            ConfigurationError: Two or more registered events or commands share
-                a class name. The message names each class by qualified name.
+            ConfigurationError: Two or more events or commands share a class
+                name. The message names each class by kind and qualified name.
+        """
+        classes_by_name = self._classes_by_type_name()
+
+        collisions: list[str] = []
+        double_imports: list[str] = []
+        for name, labels in sorted(classes_by_name.items()):
+            if len(labels) < 2:
+                continue
+            collisions.append(f"`{name}` ({', '.join(sorted(labels.values()))})")
+            double_imports.extend(_double_imports(list(labels)))
+
+        if not collisions:
+            return
+
+        message = (
+            f"Events and commands in domain `{self._domain.name}` must have "
+            f"unique class names: {'; '.join(collisions)}. Rename one class, or "
+            "keep the newest version and add an upcaster from each older one."
+        )
+        if double_imports:
+            # One file imported under two module paths gives two class objects
+            # with one name, and renaming a class would not help.
+            message += (
+                f" {'; '.join(sorted(double_imports))} are one class imported "
+                "under two module paths. Import each module under one path."
+            )
+        raise ConfigurationError({"element": message})
+
+    def _classes_by_type_name(self) -> dict[str, dict[object, str]]:
+        """Map each type name to its classes, each with a label for messages.
+
+        A registered class is keyed by itself. A fact event or transition event
+        is keyed by the aggregate or process manager it belongs to, because the
+        registry keys generated classes by a qualified name that two owners
+        with one name share.
         """
         registry = self._domain._domain_registry
-        classes_by_name: dict[str, set[str]] = {}
+        classes_by_name: dict[str, dict[object, str]] = {}
+
+        def add(name: str, key: object, label: str) -> None:
+            classes_by_name.setdefault(name, {})[key] = label
+
         for element_type in [DomainObjects.EVENT, DomainObjects.COMMAND]:
-            for element in registry._elements[element_type.value].values():
-                classes_by_name.setdefault(element.cls.__name__, set()).add(
-                    fqn(element.cls)
+            kind = element_type.value.lower()
+            for record in registry._elements[element_type.value].values():
+                if not record.auto_generated:
+                    add(record.cls.__name__, record.cls, f"{kind} {fqn(record.cls)}")
+
+        for record in registry._elements[DomainObjects.AGGREGATE.value].values():
+            if record.cls.meta_.fact_events:
+                add(
+                    f"{record.cls.__name__}FactEvent",
+                    record.cls,
+                    f"fact event of aggregate {fqn(record.cls)}",
                 )
 
-        collisions = [
-            f"`{name}` ({', '.join(sorted(qualified_names))})"
-            for name, qualified_names in sorted(classes_by_name.items())
-            if len(qualified_names) > 1
-        ]
-        if collisions:
-            raise ConfigurationError(
-                {
-                    "element": (
-                        f"Events and commands in domain `{self._domain.name}` "
-                        "must have unique class names: "
-                        + "; ".join(collisions)
-                        + ". Rename one class, or keep the newest version and "
-                        "add an upcaster from each older one."
-                    )
-                }
+        for record in registry._elements[DomainObjects.PROCESS_MANAGER.value].values():
+            add(
+                transition_event_name(record.cls),
+                record.cls,
+                f"transition event of process manager {fqn(record.cls)}",
             )
+
+        return classes_by_name
 
     def _populate_chain(self, chain: UpcasterChain) -> None:
         """Register every upcaster as an edge on ``chain`` and build it.
@@ -111,12 +182,26 @@ class TypeManager:
         event type strings. ``build_chains`` raises ``ConfigurationError`` on a
         duplicate, cyclic or non-convergent chain.
         """
+        registered = set(self.events_and_commands.values())
         for upcaster_cls in self.upcasters:
             # event_type may be an Event class or a forward-reference string.
             # Resolving by name is safe for both: build_chains raises
             # ConfigurationError when the named event is not registered.
-            event_name = upcaster_event_name(upcaster_cls.meta_.event_type)
+            event_type = upcaster_cls.meta_.event_type
+            event_name = upcaster_event_name(event_type)
             event_base_type = f"{self._domain.camel_case_name}.{event_name}"
+            # The name resolves, but to another class with the same name.
+            if (
+                isinstance(event_type, type)
+                and event_type not in registered
+                and any(cls.__name__ == event_name for cls in registered)
+            ):
+                raise ConfigurationError(
+                    f"Upcaster `{fqn(upcaster_cls)}` targets "
+                    f"`{fqn(event_type)}`, which is not registered with "
+                    f"domain `{self._domain.name}`. The registered event "
+                    f"named `{event_name}` is another class."
+                )
 
             chain.register_upcaster(
                 event_base_type=event_base_type,

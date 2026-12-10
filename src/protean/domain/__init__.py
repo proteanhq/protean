@@ -501,13 +501,31 @@ class Domain:
     def _prepare(self, traverse: bool = True, validate: bool = True) -> None:
         """Resolve references, wire handlers, and optionally validate.
 
-        [`init`][protean.domain.Domain.init] and `check` share these steps.
-        `check` passes ``validate=False`` and runs ``validate_all()`` itself.
+        [`init`][protean.domain.Domain.init] calls it. `check` runs the same
+        steps and validates with ``validate_all()`` instead.
 
         Args:
             traverse: Whether to import domain elements from the domain's files.
-            validate: Whether to run fail-fast validation at the end.
+            validate: Whether to run fail-fast validation.
         """
+        self._prepare_elements(traverse)
+
+        # The name check runs before the chain build, because two same-named
+        # events pool their upcasters into one chain and the build would report
+        # a misleading duplicate. ``check()`` builds a throwaway chain in
+        # ``validate_all()`` instead, so it reports a malformed chain as an
+        # error and does not crash.
+        if validate:
+            self._type_manager.validate_unique_type_names()
+            self._build_upcaster_chains()
+
+        self._prepare_handlers()
+
+        if validate:
+            self._validate_domain()
+
+    def _prepare_elements(self, traverse: bool) -> None:
+        """Load and resolve the elements, and set event and command types."""
         if traverse is True:
             self._traverse()
 
@@ -534,14 +552,8 @@ class Domain:
 
         self._set_and_record_event_and_command_type()
 
-        # ``check()`` builds a throwaway chain in ``validate_all()`` instead, so
-        # it reports a malformed chain as an error and does not crash. The name
-        # check runs first, because two same-named events pool their upcasters
-        # into one chain and the build would report a misleading duplicate.
-        if validate:
-            self._type_manager.validate_unique_type_names()
-            self._build_upcaster_chains()
-
+    def _prepare_handlers(self) -> None:
+        """Wire the handlers of commands, events, process managers and queries."""
         self._setup_command_handlers()
 
         self._setup_event_handlers()
@@ -557,9 +569,6 @@ class Domain:
         # The broker capability check waits for ``init()``, where brokers are
         # live.
         self._handler_configurator.validate_sequential_by()
-
-        if validate:
-            self._validate_domain()
 
     def init(self, traverse: bool = True) -> None:
         """Load the domain's elements, validate them, and initialize its adapters.
@@ -725,9 +734,14 @@ class Domain:
             )
             traverse = False
 
-        self._prepare(traverse=traverse, validate=False)
+        self._prepare_elements(traverse)
 
-        self._validator.validate_all()
+        # Handler wiring raises on two same-named commands or queries, so a
+        # name collision stops the check before it.
+        self._validator.validate_type_names()
+        if not self._validator.errors:
+            self._prepare_handlers()
+            self._validator.validate_all()
 
         errors = self._validator.errors
         diagnostics: list[dict[str, str]] = []

@@ -79,6 +79,7 @@ class TestMetadataVersion:
 
         command = Logout(user_id=str(uuid4()))
         assert command._metadata.domain.version == 2
+        assert Logout.__type__ == "Test.Logout.v2"
 
     def test_version_option(self, test_domain):
         @test_domain.command(part_of=User, version=3)

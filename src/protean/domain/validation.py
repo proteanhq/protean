@@ -14,6 +14,8 @@ from protean.utils import DomainObjects, fqn
 from protean.utils.reflection import declared_fields, has_fields
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from protean.domain import Domain
 
 logger = logging.getLogger(__name__)
@@ -179,7 +181,8 @@ class DomainValidator:
         """Run every check and collect each error in :attr:`errors`.
 
         Unlike :meth:`validate`, it does not stop at the first error. It also
-        checks the upcaster chains. It runs no warning checks, because the IR
+        checks the upcaster chains. :meth:`validate_type_names` runs the event
+        and command name check, which ``Domain.check()`` calls first. It runs no warning checks, because the IR
         diagnostics in ``IRBuilder._collect_diagnostics()`` report those with
         severity levels. ``Domain.check()`` and ``protean check`` call it.
         """
@@ -199,10 +202,21 @@ class DomainValidator:
             self._validate_outbox_subscription_consistency,
             self._validate_priority_lanes_config,
             self._validate_indexes,
-            self._validate_unique_type_names,
             self._validate_upcaster_chains,
         ]
+        self._collect(validators)
 
+    def validate_type_names(self) -> None:
+        """Run the event and command name check, and collect its error.
+
+        ``Domain.check()`` calls it before it wires handlers, because handler
+        wiring raises on two same-named commands or queries.
+        """
+        self.reset()
+        self._collect([self._validate_unique_type_names])
+
+    def _collect(self, validators: list[Callable[[], None]]) -> None:
+        """Run each validator and append its error to :attr:`errors`."""
         for validator_fn in validators:
             try:
                 validator_fn()
@@ -460,11 +474,6 @@ class DomainValidator:
                 validate_indexes(record.cls)
 
     def _validate_unique_type_names(self) -> None:
-        """Require unique event and command class names.
-
-        ``init()`` runs the same check in ``_prepare()``, before the upcaster
-        chain build.
-        """
         self._domain._type_manager.validate_unique_type_names()
 
     def _validate_upcaster_chains(self) -> None:

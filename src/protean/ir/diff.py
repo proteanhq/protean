@@ -1368,7 +1368,8 @@ def _upcaster_citation(
         return None
     # The IR keys upcasters by the event's class name, the `Name` in the
     # `Domain.Name` type string. `Domain.init()` makes that name unique among
-    # the domain's events and commands.
+    # the domain's events and commands from 0.19. A stored IR built by an
+    # earlier version can hold the edges of two same-named events under one key.
     edges = [
         (e["from_version"], e["to_version"])
         for e in upcasters.get(right_entry.get("name", ""), [])
