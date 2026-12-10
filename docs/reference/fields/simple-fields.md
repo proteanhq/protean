@@ -369,14 +369,15 @@ ValidationError: {'status': ["Invalid status transition from 'PLACED' to 'SHIPPE
 
 ### Programmatic checking
 
-Use `can_transition_to()` to check whether a transition is valid without raising:
+Use `can_transition_to()` to check whether a transition is valid without raising
+`ValidationError`:
 
 ```python
 --8<-- "guides/domain-definition/fields/simple-fields/012.py:can_transition_to"
 ```
 
-The method raises `IncorrectUsageError` when the first argument is not a field
-of the class.
+The method raises `IncorrectUsageError` when the field name is not a field of
+the class.
 
 **Optional Arguments**
 

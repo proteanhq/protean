@@ -35,7 +35,8 @@ Most aggregates are state machines. The `Status` field lets you declare the
 allowed state-to-state moves right in the field declaration. Protean raises
 `ValidationError` on any move you did not allow. A state with no outgoing
 transitions is terminal, and `can_transition_to()` lets you check a
-move without raising.
+move without raising `ValidationError`. It raises `IncorrectUsageError` for a
+name that is not a field of the class.
 
 [Learn more about status transitions →](status-transitions.md)
 

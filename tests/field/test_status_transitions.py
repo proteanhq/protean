@@ -508,6 +508,23 @@ class TestCanTransitionTo:
 
         assert Memo().can_transition_to("note", "x") is True
 
+    def test_value_object_field_returns_true(self, test_domain):
+        @test_domain.value_object
+        class Address:
+            city = String()
+
+        @test_domain.aggregate
+        class Customer:
+            address = ValueObject(Address)
+
+        test_domain.init(traverse=False)
+
+        customer = Customer()
+        assert customer.can_transition_to("address", None) is True
+        with pytest.raises(IncorrectUsageError) as exc:
+            customer.can_transition_to("address_city", None)
+        assert str(exc.value) == "Customer has no field `address_city`"
+
 
 class TestCanTransitionToOnChildEntity:
     @pytest.fixture(autouse=True)
@@ -543,18 +560,11 @@ class TestCanTransitionToOnChildEntity:
         item = self.LineItem()
         assert item.can_transition_to("order", None) is True
 
-    def test_value_object_field_returns_true(self, test_domain):
-        @test_domain.value_object
-        class Address:
-            city = String()
-
-        @test_domain.aggregate
-        class Customer:
-            address = ValueObject(Address)
-
-        test_domain.init(traverse=False)
-
-        assert Customer().can_transition_to("address", None) is True
+    def test_reference_shadow_attribute_raises(self):
+        item = self.LineItem()
+        with pytest.raises(IncorrectUsageError) as exc:
+            item.can_transition_to("order_id", None)
+        assert str(exc.value) == "LineItem has no field `order_id`"
 
 
 class TestStatusOnEntity:

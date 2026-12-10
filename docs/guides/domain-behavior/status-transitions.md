@@ -144,14 +144,14 @@ without actually performing it. For an order in `DRAFT`:
 --8<-- "guides/domain-behavior/status-transitions/002.py:can_transition"
 ```
 
+The method raises `IncorrectUsageError` when the field name is not a field of
+the class, such as a misspelled `"statsu"`.
+
 This is useful for:
 
 - Aggregate methods that want to check before raising an event
 - API responses showing available actions to the client
 - Conditional logic in command handlers
-
-The method raises `IncorrectUsageError` when the first argument is not a field
-of the class, such as a misspelled `"statsu"`.
 
 ## Multiple status fields
 
