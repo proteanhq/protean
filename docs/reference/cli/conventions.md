@@ -10,7 +10,7 @@ catalog`, `subscriptions status`, `projection status`, and `outbox halted`
 follow them for their
 `--json` machine output: a successful run and any usage or load error are the
 envelope, with the exit codes below. Their human (non-`--json`) output keeps its
-historical shape, so a load failure there still exits `1`. `eventstore verify`
+historical shape. A load failure there prints the error on stderr and exits `1`. `eventstore verify`
 follows the same `--json` contracts, and in both modes it exits `2` when it
 cannot connect to the event store. `ir diff` follows the exit-code convention:
 `2` for a usage, load or config error, printed on stderr, and `3` for its own

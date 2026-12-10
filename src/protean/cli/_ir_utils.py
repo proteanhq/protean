@@ -1,4 +1,4 @@
-"""IR loaders for the ``ir`` and ``docs`` commands, from a domain or a JSON file."""
+"""IR loaders for the ``ir``, ``schema``, ``events`` and ``docs`` commands, from a domain or a JSON file."""
 
 from __future__ import annotations
 
@@ -42,8 +42,8 @@ def _abort_load(
     if as_json:
         logger.error(message)
         emit_usage_error(as_json=True, message=message)
-    # No log call on the paths below: unconfigured logging writes to stdout,
-    # and these paths promise a clean stdout with the error on stderr alone.
+    # No log call on the paths below: these paths must leave stdout empty, and
+    # a log call here writes to stdout when logging is not yet configured.
     if usage_exit:
         emit_usage_error(as_json=False, message=f"Error: {message}")
     print_error(message)
