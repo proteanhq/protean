@@ -72,7 +72,7 @@ than one registered element. Examples are `HasMany("Line")`, `ValueObject("Geo")
 qualified names of its matches.
 
 **Fix.** Use the fully qualified name in the lookup or the string reference, such as
-`HasMany("billing.Line")`, or rename one of the colliding elements.
+`HasMany("shop.billing.Line")`, or rename one of the colliding elements.
 
 ### CONFIG_ELEMENT_NOT_REGISTERED { #config-element-not-registered }
 

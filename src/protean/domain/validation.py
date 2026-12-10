@@ -150,7 +150,7 @@ class DomainValidator:
         self._errors.clear()
 
     def check_unresolved_references(self) -> None:
-        """Raise if any string reference is still unresolved.
+        """Raise if any string reference is still unresolved or is ambiguous.
 
         Call it right after reference resolution. Later init steps, such as
         assigning aggregate clusters, assume every reference is resolved.
@@ -162,15 +162,8 @@ class DomainValidator:
                 code ``CONFIG_AMBIGUOUS_ELEMENT_NAME`` and lists only those
                 references, each with the matching qualified names.
         """
-        pending = self._domain._pending_class_resolutions
-        if not pending:
-            return
-
-        ambiguous = [
-            (target_name, entry, matches)
-            for target_name, entry, matches in self._domain._ambiguous_class_resolutions
-            if entry in pending.get(target_name, ())
-        ]
+        # Each resolution pass records its ambiguities afresh, so none is stale.
+        ambiguous = self._domain._ambiguous_class_resolutions
         if ambiguous:
             raise ConfigurationError(
                 {
@@ -189,6 +182,10 @@ class DomainValidator:
                 code=DiagnosticCode.CONFIG_AMBIGUOUS_ELEMENT_NAME,
                 location="DomainValidator.check_unresolved_references",
             )
+
+        pending = self._domain._pending_class_resolutions
+        if not pending:
+            return
 
         details = [
             _reference_text(target_name, resolution_type, params)

@@ -4,6 +4,9 @@ Each test builds classes that share a name in two modules, the way two modules
 of one package would.
 """
 
+import sys
+import types
+
 import pytest
 
 from protean.core.aggregate import BaseAggregate
@@ -121,12 +124,57 @@ def test_check_then_init_lists_an_ambiguous_value_object_name_once(test_domain):
     )
     _two_geos(test_domain)
 
-    with pytest.raises(ConfigurationError):
+    with pytest.raises(ConfigurationError) as checked:
         test_domain.check(traverse=False)
     with pytest.raises(ConfigurationError) as exc:
         test_domain.init(traverse=False)
 
+    assert checked.value.code == AMBIGUOUS
     assert str(exc.value).count("`Address.geo` references") == 1
+
+
+def test_value_object_name_found_in_the_defining_module_is_still_ambiguous(
+    test_domain, monkeypatch
+):
+    north_geo = _cls("Geo", "geo.north", BaseValueObject, lat=String())
+    module = types.ModuleType("geo.north")
+    module.Geo = north_geo
+    monkeypatch.setitem(sys.modules, "geo.north", module)
+    test_domain.register(
+        _cls("Address", "geo.north", BaseValueObject, geo=ValueObject("Geo"))
+    )
+    test_domain.register(north_geo)
+    test_domain.register(_cls("Geo", "geo.south", BaseValueObject, lng=String()))
+
+    with pytest.raises(ConfigurationError) as exc:
+        test_domain.init(traverse=False)
+
+    assert exc.value.code == AMBIGUOUS
+    message = str(exc.value)
+    assert "`Address.geo` references `Geo` via ValueObject" in message
+    assert "`geo.north.Geo`, `geo.south.Geo`" in message
+
+
+def test_one_error_lists_each_ambiguous_name(test_domain):
+    _shop(test_domain)
+    test_domain.register(
+        _cls("Store", "geo.places", BaseAggregate, geo=ValueObject("Geo"))
+    )
+    test_domain.register(
+        _cls("Address", "geo.places", BaseValueObject, geo=ValueObject("Geo"))
+    )
+    _two_geos(test_domain)
+
+    with pytest.raises(ConfigurationError) as exc:
+        test_domain.init(traverse=False)
+
+    assert exc.value.code == AMBIGUOUS
+    message = str(exc.value)
+    assert "`Invoice.lines` references `Line` via HasMany" in message
+    assert "`shop.billing.Line`, `shop.shipping.Line`" in message
+    assert "`Store.geo` references `Geo` via ValueObject" in message
+    assert "`Address.geo` references `Geo` via ValueObject" in message
+    assert "`geo.north.Geo`, `geo.south.Geo`" in message
 
 
 def test_value_object_field_on_an_aggregate_raises_the_ambiguous_code(test_domain):

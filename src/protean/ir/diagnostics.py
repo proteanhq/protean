@@ -334,7 +334,7 @@ REGISTRY: dict[DiagnosticCode, CodeMeta] = {
         ),
         fix=(
             "Use the fully qualified name in the lookup or the string reference, "
-            'such as `HasMany("billing.Line")`, or rename one of the '
+            'such as `HasMany("shop.billing.Line")`, or rename one of the '
             "colliding elements."
         ),
     ),

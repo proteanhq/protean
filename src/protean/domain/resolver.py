@@ -112,9 +112,9 @@ class ElementResolver:
         object rebuilds after it.
 
         A ``ValueObject("<name>")`` field takes the value object the registry
-        holds under that name or fully qualified name. When the registry does
-        not hold exactly one, the field keeps the class that Pydantic found
-        while it built the class, and that class must be a value object.
+        holds under that name or fully qualified name. When the registry holds
+        none, the field keeps the class that Pydantic found while it built the
+        class, and that class must be a value object.
 
         Pydantic resolves a string annotation. A name that the defining
         function or module already holds resolves while Python defines the
@@ -125,8 +125,9 @@ class ElementResolver:
         A name that stays unresolved is recorded in
         ``_pending_class_resolutions`` for each field that holds it, and
         ``DomainValidator`` reports it. A ``ValueObject("<name>")`` field whose
-        name more than one registered value object has is also recorded in
-        ``_ambiguous_class_resolutions``.
+        name more than one registered value object has is recorded in
+        ``_ambiguous_class_resolutions``, even when Pydantic found one of
+        those classes.
 
         Raises:
             ConfigurationError: A value object stays incomplete for a reason
@@ -174,16 +175,18 @@ class ElementResolver:
     ) -> None:
         """Record each field in ``unbound`` that holds no value object as pending.
 
-        A field in ``ambiguous`` is also recorded with its matching qualified
-        names.
+        Each field in ``ambiguous`` is recorded with its matching qualified
+        names, whether or not it holds a value object.
         """
         for fname in unbound:
+            name = cls.__value_object_names__[fname][0]
+            entry = ("ValueObjectName", (fname, cls))
+            if fname in ambiguous:
+                # The class Pydantic found in the defining module can be one of
+                # the matches, and that still picks one match silently.
+                self._record_ambiguity(name, entry, ambiguous[fname])
             if not _value_object_name_resolved(cls, fname):
-                name = cls.__value_object_names__[fname][0]
-                entry = ("ValueObjectName", (fname, cls))
                 self._add_pending(name, entry)
-                if fname in ambiguous:
-                    self._record_ambiguity(name, entry, ambiguous[fname])
 
     def _rebuild_value_object(
         self,

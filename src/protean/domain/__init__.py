@@ -732,7 +732,9 @@ class Domain:
         Raises:
             ConfigurationError: If the ``[lint]`` table holds a value the IR
                 builder rejects, such as ``rules = 5``. This holds even when
-                validation errors skip the IR build.
+                validation errors skip the IR build. Also when a string
+                reference is unresolved or matches more than one registered
+                element, as in [`init`][protean.domain.Domain.init].
         """
         if traverse and not self._root_dir().is_dir():
             # ``Domain(__name__)`` passes a module name as ``root_path``, which
