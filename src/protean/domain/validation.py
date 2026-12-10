@@ -7,7 +7,11 @@ from typing import TYPE_CHECKING, Any
 
 from protean.core.index import validate_indexes
 from protean.domain.helpers import get_env
-from protean.exceptions import ConfigurationError, IncorrectUsageError
+from protean.exceptions import (
+    ConfigurationError,
+    IncorrectUsageError,
+    NotSupportedError,
+)
 from protean.fields import HasMany, HasOne
 from protean.fields.spec import _UNSET
 from protean.ir.diagnostics import DiagnosticCode
@@ -76,6 +80,48 @@ def _inherited_association_hint(owner_cls: type, field_name: str) -> str:
     return ""
 
 
+def _reference_text(target_name: str, resolution_type: str, params: Any) -> str:
+    """Name the field or option that refers to ``target_name`` by string."""
+    match resolution_type:
+        case "Association":
+            field_obj, owner_cls = params
+            return (
+                f"`{owner_cls.__name__}.{field_obj.field_name}` "
+                f"references `{target_name}` via "
+                f"{type(field_obj).__name__}"
+                + _inherited_association_hint(owner_cls, field_obj.field_name)
+            )
+        case "ValueObject":
+            field_obj, owner_cls = params
+            return (
+                f"`{owner_cls.__name__}.{field_obj.field_name}` "
+                f"references `{target_name}` via ValueObject"
+            )
+        case "ContainerValueObject":
+            _, owner_cls, field_name = params
+            return (
+                f"`{owner_cls.__name__}.{field_name}` "
+                f"references `{target_name}` via ValueObject"
+            )
+        case "ValueObjectName":
+            field_name, vo_cls = params
+            return (
+                f"`{vo_cls.__name__}.{field_name}` "
+                f"references `{target_name}` via ValueObject"
+            )
+        case "ValueObjectAnnotation":
+            field_name, vo_cls = params
+            return (
+                f"`{vo_cls.__name__}.{field_name}` has a type "
+                f"annotation that names undefined `{target_name}`"
+            )
+        case "AggregateCls" | "QueryProjectionCls" | "QueryHandlerProjectionCls":
+            return f"`{params.__name__}` references `{target_name}` via part_of"
+        case "ProjectionCls":
+            return f"`{params.__name__}` references `{target_name}` via projector_for"
+    raise NotSupportedError(f"Resolution Type {resolution_type} not supported")
+
+
 class DomainValidator:
     """Check a domain's elements and configuration for errors.
 
@@ -111,66 +157,44 @@ class DomainValidator:
 
         Raises:
             ConfigurationError: A reference is unresolved. The message lists
-                each one with the field or option that holds it.
+                each one with the field or option that holds it. When a name
+                matches more than one registered element, the error carries
+                code ``CONFIG_AMBIGUOUS_ELEMENT_NAME`` and lists only those
+                references, each with the matching qualified names.
         """
         pending = self._domain._pending_class_resolutions
         if not pending:
             return
 
-        details: list[str] = []
-        for target_name, pending_list in pending.items():
-            for resolution_type, params in pending_list:
-                match resolution_type:
-                    case "Association":
-                        field_obj, owner_cls = params
-                        details.append(
-                            f"`{owner_cls.__name__}.{field_obj.field_name}` "
-                            f"references `{target_name}` via "
-                            f"{type(field_obj).__name__}"
-                            + _inherited_association_hint(
-                                owner_cls, field_obj.field_name
-                            )
+        ambiguous = [
+            (target_name, entry, matches)
+            for target_name, entry, matches in self._domain._ambiguous_class_resolutions
+            if entry in pending.get(target_name, ())
+        ]
+        if ambiguous:
+            raise ConfigurationError(
+                {
+                    "element": (
+                        f"Ambiguous references in domain `{self._domain.name}`: "
+                        + " ".join(
+                            f"{_reference_text(target_name, *entry)}. "
+                            f"`{target_name}` matches more than one registered "
+                            "element: "
+                            + ", ".join(f"`{match}`" for match in matches)
+                            + ". Use the fully qualified name in the reference."
+                            for target_name, entry, matches in ambiguous
                         )
-                    case "ValueObject":
-                        field_obj, owner_cls = params
-                        details.append(
-                            f"`{owner_cls.__name__}.{field_obj.field_name}` "
-                            f"references `{target_name}` via ValueObject"
-                        )
-                    case "ContainerValueObject":
-                        _, owner_cls, field_name = params
-                        details.append(
-                            f"`{owner_cls.__name__}.{field_name}` "
-                            f"references `{target_name}` via ValueObject"
-                        )
-                    case "ValueObjectName":
-                        field_name, vo_cls = params
-                        details.append(
-                            f"`{vo_cls.__name__}.{field_name}` "
-                            f"references `{target_name}` via ValueObject"
-                        )
-                    case "ValueObjectAnnotation":
-                        field_name, vo_cls = params
-                        details.append(
-                            f"`{vo_cls.__name__}.{field_name}` has a type "
-                            f"annotation that names undefined `{target_name}`"
-                        )
-                    case "AggregateCls":
-                        cls = params
-                        details.append(
-                            f"`{cls.__name__}` references `{target_name}` via part_of"
-                        )
-                    case "ProjectionCls":
-                        cls = params
-                        details.append(
-                            f"`{cls.__name__}` references `{target_name}` "
-                            f"via projector_for"
-                        )
-                    case "QueryProjectionCls" | "QueryHandlerProjectionCls":
-                        cls = params
-                        details.append(
-                            f"`{cls.__name__}` references `{target_name}` via part_of"
-                        )
+                    ),
+                },
+                code=DiagnosticCode.CONFIG_AMBIGUOUS_ELEMENT_NAME,
+                location="DomainValidator.check_unresolved_references",
+            )
+
+        details = [
+            _reference_text(target_name, resolution_type, params)
+            for target_name, pending_list in pending.items()
+            for resolution_type, params in pending_list
+        ]
         raise ConfigurationError(
             {
                 "element": (
