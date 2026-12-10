@@ -33,6 +33,7 @@ from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
 from protean.utils.outbox import reconcile_outbox
 from protean.utils.query import Q
+from tests.shared import provider_adapter
 from tests.unit_of_work.test_run_after_commit import DictRedis
 
 
@@ -342,9 +343,7 @@ class TestAStoredAppendIsTheCommandsSuccess:
         def failing_rollback(session: Any) -> None:
             raise RuntimeError("session rollback failed")
 
-        monkeypatch.setattr(
-            test_domain.databases["default"], "rollback", failing_rollback
-        )
+        monkeypatch.setattr(provider_adapter(test_domain), "rollback", failing_rollback)
         callbacks: list[str] = []
         repo = test_domain.repository_for(Account)
 
