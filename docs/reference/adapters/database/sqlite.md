@@ -122,9 +122,16 @@ the threshold via ``[logging].slow_query_threshold_ms`` in ``domain.toml``.
 ## Limitations
 
 - **Single-Writer Concurrency**: SQLite supports only one writer at a time.
-  A second writer waits for the first writer's commit. The driver waits up to
-  its busy timeout, 5 seconds unless `connect_args` sets `timeout`. After the
-  timeout, the write fails with `database is locked`.
+  A second writer waits for the first writer's commit. Outside write-ahead log
+  (WAL) mode, a commit also waits for open reads on the file to finish. The
+  driver waits up to its busy timeout,
+  5 seconds unless `connect_args` sets `timeout`. After the timeout, the write
+  fails with `database is locked`. When the
+  [SQL event store shares the `default` database](../eventstore/sql.md#sharing-the-default-database),
+  the store sets the busy timeout to 5 seconds and ignores `timeout`. With
+  `connect_args = { autocommit = false }` on Python 3.12 or later, the driver
+  starts a transaction before the first read. A second writer then fails at
+  once with `database is locked`.
 - **No Native JSON/Array**: Complex fields (JSON, arrays) are stored as
   serialized text. Queries cannot filter on nested JSON properties.
 - **Not Suitable for Multi-Process Production**: SQLite is designed for
