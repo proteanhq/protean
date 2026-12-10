@@ -408,7 +408,8 @@ class DAO:
         Inside a Unit of Work, unless this DAO came from :meth:`outside_uow`,
         the Unit of Work records the write's provider and entity class. It
         records the write before the write runs, so a write that changes no
-        row, such as a ``save_if_absent`` that finds the row, still counts.
+        row still counts, such as an insert-if-absent that finds the row
+        already stored.
         """
         if not self.is_standalone:
             current_uow._record_write(self.provider.name, self.entity_cls)

@@ -58,13 +58,15 @@ _uow_stack = cast(_UoWStack, _uow_context_stack)
 
 
 def run_after_commit(callback: Callable[[], None]) -> None:
-    """Run ``callback`` once the active transaction's writes are durable.
+    """Run ``callback`` once the active transaction commits.
 
     With no UnitOfWork active, the callback runs at once, and its exception
     propagates to the caller. Otherwise it waits for the outermost UnitOfWork
     (a nested one is never on the stack) to commit, and is dropped if that
-    transaction rolls back. A waiting callback that raises an ``Exception`` is
-    logged and does not fail the commit.
+    transaction rolls back. A commit that stored an event-sourced aggregate's
+    events on their own connection counts as committed even when its database
+    commit then failed, so the callback runs. A waiting callback that raises
+    an ``Exception`` is logged and does not fail the commit.
     """
     outermost = _uow_stack.top
     if outermost is None:
@@ -160,8 +162,8 @@ class UnitOfWork:
         self._rollback_only = False
         self._rollback_cause: BaseException | None = None
 
-        # Work that must happen only once this transaction's writes are durable
-        # (see ``run_after_commit``). A rollback discards it.
+        # Work that must happen only once this transaction commits (see
+        # ``run_after_commit``). A rollback discards it.
         self._after_commit: list[Callable[[], None]] = []
 
         # Writes that must join this transaction at commit, after the
@@ -515,9 +517,10 @@ class UnitOfWork:
     def _run_after_commit(self) -> None:
         """Run every after-commit callback, logging each ``Exception`` it raises."""
         for callback in self._after_commit:
-            # The writes are durable by now, so a raising callback cannot undo
-            # them. Failing the commit would only skip publishing and event
-            # dispatch for those writes.
+            # The commit has stored its writes by now, or only its events when
+            # the database commit failed after the append. A raising callback
+            # cannot undo them. Failing the commit would only skip publishing
+            # and event dispatch for those writes.
             try:
                 callback()
             except Exception:
