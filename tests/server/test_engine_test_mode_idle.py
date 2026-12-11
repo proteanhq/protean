@@ -1,5 +1,3 @@
-"""Test mode stops the engine once every subscription has run out of work."""
-
 import asyncio
 import importlib
 import inspect
@@ -32,7 +30,8 @@ from protean.utils.mixins import handle
 
 DOCS = Path(__file__).parents[2] / "docs"
 
-# The old test mode always ran this many 0.1s cycles before it could stop.
+# Without an idle signal from every loop, test mode runs this many 0.1s cycles
+# before it stops.
 OLD_FIXED_CYCLES = 11
 
 shipped: list[str] = []
@@ -166,7 +165,6 @@ def _loop(
     work_finished: float | None = None,
     reports_idle: bool = True,
 ) -> "_Recording":
-    """A real subscription whose idle-tracking attributes are set by hand."""
     loop = _Recording(engine)
     loop.last_idle_tick_started = idle_started
     loop.last_work_tick_finished = work_finished
@@ -387,8 +385,6 @@ class TestPauseBetweenTicks:
 
 
 class TestStreamReadOutcome:
-    """A stream read that swallowed a broker error is not an empty read."""
-
     @pytest.fixture
     def sub(self) -> StreamSubscription:
         return object.__new__(StreamSubscription)
@@ -421,8 +417,6 @@ class TestStreamReadOutcome:
 
 
 class TestBrokerRedelivery:
-    """Test mode does not wait for a broker to redeliver a nacked message."""
-
     @pytest.fixture
     def calls(self, test_domain) -> list[dict]:
         received: list[dict] = []

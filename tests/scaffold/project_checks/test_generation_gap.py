@@ -1,8 +1,7 @@
-"""The generated ``OrderBase`` and the hand-owned ``Order`` subclass compose into
-a working aggregate under ``domain.init(traverse=True)``.
+"""Checks for the aggregate in the project from ``test_generation_gap_seam.py``.
 
-Runs inside the minimal project that ``tests/scaffold/test_generation_gap_seam.py``
-lays down, after the planned slice and the hand-edited subclass are written.
+``tests/scaffold/test_generation_gap_seam.py`` writes the planned slice and the
+hand-edited subclass into the project first.
 """
 
 from collections.abc import Iterator

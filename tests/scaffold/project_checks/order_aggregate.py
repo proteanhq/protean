@@ -1,4 +1,4 @@
-"""The Order aggregate. Hand-owned; a re-run of add must not touch this."""
+"""The developer's edit of the generated ``Order`` subclass, which a re-run of ``add`` leaves as it is."""
 
 from myproj.domain import myproj
 

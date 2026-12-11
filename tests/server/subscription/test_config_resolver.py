@@ -1,9 +1,3 @@
-"""Tests for subscription configuration resolution.
-
-This module tests the ConfigResolver class which resolves subscription
-configuration from multiple sources with a defined priority hierarchy.
-"""
-
 import logging
 
 import pytest
@@ -28,10 +22,7 @@ class Order(BaseAggregate):
 
 
 class TestConfigResolverInitialization:
-    """Tests for ConfigResolver initialization."""
-
     def test_resolver_holds_domain_and_server_config(self, test_domain):
-        """ConfigResolver keeps the domain and reads its server configuration."""
         resolver = ConfigResolver(test_domain)
         assert resolver._domain is test_domain
         assert isinstance(resolver.server_config, dict)
@@ -39,11 +30,7 @@ class TestConfigResolverInitialization:
 
 
 class TestConfigResolverHardcodedDefaults:
-    """Tests for hardcoded default configuration."""
-
     def test_uses_hardcoded_defaults_when_no_config(self, test_domain):
-        """Resolver uses hardcoded defaults when not overridden by server config."""
-
         @test_domain.event_handler(part_of=Order)
         class MinimalHandler(BaseEventHandler):
             pass
@@ -51,8 +38,9 @@ class TestConfigResolverHardcodedDefaults:
         resolver = ConfigResolver(test_domain)
         config = resolver.resolve(MinimalHandler)
 
-        # Server config has messages_per_tick=100 which overrides hardcoded default
-        # But other values not in server config use hardcoded defaults
+        # The default server config sets messages_per_tick to 100. The same config
+        # sets max_retries, retry_delay_seconds and position_update_interval to the
+        # DEFAULT_CONFIG values.
         assert config.max_retries == DEFAULT_CONFIG["max_retries"]
         assert config.retry_delay_seconds == DEFAULT_CONFIG["retry_delay_seconds"]
         assert (
@@ -62,11 +50,9 @@ class TestConfigResolverHardcodedDefaults:
 
     @pytest.mark.no_test_domain
     def test_pure_hardcoded_defaults_without_server_config(self):
-        """Resolver uses pure hardcoded defaults when server config is empty."""
         from protean.domain import Domain
 
         domain = Domain(name="Minimal")
-        # Clear server config to test pure defaults
         domain.config["server"] = {}
 
         @domain.event_handler(stream_category="$all")
@@ -78,7 +64,6 @@ class TestConfigResolverHardcodedDefaults:
         resolver = ConfigResolver(domain)
         config = resolver.resolve(MinimalHandler)
 
-        # Should use DEFAULT_CONFIG values (STREAM subscription type with DLQ)
         assert config.subscription_type == SubscriptionType.STREAM
         assert config.messages_per_tick == DEFAULT_CONFIG["messages_per_tick"]
         assert config.tick_interval == DEFAULT_CONFIG["tick_interval"]
@@ -87,8 +72,6 @@ class TestConfigResolverHardcodedDefaults:
 
 
 class TestConfigResolverServerDefaults:
-    """Tests for server-level default configuration."""
-
     @pytest.mark.parametrize(
         "path, value, attr, expected",
         [
@@ -115,7 +98,6 @@ class TestConfigResolverServerDefaults:
         ],
     )
     def test_applies_server_setting(self, test_domain, path, value, attr, expected):
-        """A value set in the [server] section reaches the resolved config."""
         section = test_domain.config["server"]
         for key in path[:-1]:
             section = section[key]
@@ -132,7 +114,6 @@ class TestConfigResolverServerDefaults:
 
     @pytest.mark.no_test_domain
     def test_applies_server_default_subscription_profile(self):
-        """Server default_subscription_profile is expanded when no explicit override."""
         from protean.domain import Domain
 
         domain = Domain(name="ProfileTest")
@@ -149,7 +130,6 @@ class TestConfigResolverServerDefaults:
         resolver = ConfigResolver(domain)
         config = resolver.resolve(TestHandler)
 
-        # FAST profile has messages_per_tick = 10 and blocking_timeout_ms = 100
         assert (
             config.messages_per_tick
             == PROFILE_DEFAULTS[SubscriptionProfile.FAST]["messages_per_tick"]
@@ -161,10 +141,7 @@ class TestConfigResolverServerDefaults:
 
 
 class TestConfigResolverHandlerServerConfig:
-    """Tests for handler-specific server configuration."""
-
     def test_applies_handler_specific_server_config(self, test_domain):
-        """Handler-specific server config is applied."""
         test_domain.config["server"]["subscriptions"]["OrderHandler"] = {
             "profile": "production",
             "messages_per_tick": 200,
@@ -180,7 +157,6 @@ class TestConfigResolverHandlerServerConfig:
         assert config.messages_per_tick == 200
 
     def test_handler_server_config_overrides_server_defaults(self, test_domain):
-        """Handler-specific server config overrides server defaults."""
         test_domain.config["server"]["messages_per_tick"] = 50
         test_domain.config["server"]["subscriptions"]["OrderHandler"] = {
             "messages_per_tick": 150,
@@ -193,11 +169,9 @@ class TestConfigResolverHandlerServerConfig:
         resolver = ConfigResolver(test_domain)
         config = resolver.resolve(OrderHandler)
 
-        # Handler-specific should override server default
         assert config.messages_per_tick == 150
 
     def test_different_handlers_get_different_configs(self, test_domain):
-        """Different handlers get their own configurations."""
         test_domain.config["server"]["subscriptions"]["FastHandler"] = {
             "messages_per_tick": 10,
         }
@@ -223,11 +197,7 @@ class TestConfigResolverHandlerServerConfig:
 
 
 class TestConfigResolverHandlerMetaConfig:
-    """Tests for handler Meta configuration."""
-
     def test_applies_handler_meta_subscription_type(self, test_domain):
-        """Handler Meta subscription_type is applied."""
-
         @test_domain.event_handler(
             part_of=Order,
             subscription_type=SubscriptionType.EVENT_STORE,
@@ -241,8 +211,6 @@ class TestConfigResolverHandlerMetaConfig:
         assert config.subscription_type == SubscriptionType.EVENT_STORE
 
     def test_applies_handler_meta_subscription_config(self, test_domain):
-        """Handler Meta subscription_config dict is applied."""
-
         @test_domain.event_handler(
             part_of=Order,
             subscription_config={
@@ -260,8 +228,6 @@ class TestConfigResolverHandlerMetaConfig:
         assert config.max_retries == 7
 
     def test_handler_meta_source_stream_becomes_origin_stream(self, test_domain):
-        """Handler Meta source_stream is mapped to origin_stream."""
-
         @test_domain.event_handler(
             part_of=Order,
             source_stream="external",
@@ -276,11 +242,7 @@ class TestConfigResolverHandlerMetaConfig:
 
 
 class TestConfigResolverPriorityOrder:
-    """Tests for configuration priority order."""
-
     def test_full_priority_chain(self, test_domain):
-        """Configuration respects full priority chain."""
-        # Set at all levels with different values
         test_domain.config["server"]["messages_per_tick"] = 1  # Server default
         test_domain.config["server"]["subscriptions"]["PriorityHandler"] = {
             "messages_per_tick": 2,  # Handler server config
@@ -301,8 +263,6 @@ class TestConfigResolverPriorityOrder:
 
 
 class TestConfigResolverProfileExpansion:
-    """Tests for profile expansion."""
-
     @pytest.mark.parametrize(
         "profile, expected",
         [
@@ -340,7 +300,6 @@ class TestConfigResolverProfileExpansion:
         ],
     )
     def test_meta_profile_expansion(self, test_domain, profile, expected):
-        """A profile named in handler Meta expands to that profile's values."""
         target = (
             {"stream_category": "$all"}
             if profile == SubscriptionProfile.PROJECTION
@@ -358,7 +317,6 @@ class TestConfigResolverProfileExpansion:
             assert getattr(config, attr) == value
 
     def test_profile_from_server_config_string(self, test_domain):
-        """Profile specified as string in server config is resolved."""
         test_domain.config["server"]["subscriptions"]["TestHandler"] = {
             "profile": "fast",
         }
@@ -370,7 +328,6 @@ class TestConfigResolverProfileExpansion:
         resolver = ConfigResolver(test_domain)
         config = resolver.resolve(TestHandler)
 
-        # FAST profile values should be applied
         assert (
             config.messages_per_tick
             == PROFILE_DEFAULTS[SubscriptionProfile.FAST]["messages_per_tick"]
@@ -378,8 +335,6 @@ class TestConfigResolverProfileExpansion:
 
 
 class TestConfigResolverProductionWarning:
-    """Tests for production environment detection and warnings."""
-
     @pytest.mark.parametrize(
         "env, subscription_type, expect_warning",
         [
@@ -391,7 +346,6 @@ class TestConfigResolverProductionWarning:
     def test_event_store_warning_only_in_production(
         self, test_domain, monkeypatch, caplog, env, subscription_type, expect_warning
     ):
-        """Only an EVENT_STORE subscription in production logs the warning."""
         monkeypatch.setenv("PROTEAN_ENV", env)
         target = (
             {"stream_category": "$all"}
@@ -415,25 +369,20 @@ class TestConfigResolverProductionWarning:
 
 
 class TestConfigResolverProductionDetection:
-    """Tests for production environment detection."""
-
     @pytest.mark.parametrize(
         "env_var", ["PROTEAN_ENV", "PYTHON_ENV", "ENV", "ENVIRONMENT"]
     )
     def test_detects_production_from_various_env_vars(self, monkeypatch, env_var):
-        """Production is detected from various environment variables."""
         monkeypatch.setenv(env_var, "production")
         assert ConfigResolver._is_production_environment() is True
 
     @pytest.mark.parametrize("value", ["production", "prod", "prd", "PRODUCTION"])
     def test_detects_production_values(self, monkeypatch, value):
-        """Production is detected for each production value string, in any case."""
         monkeypatch.setenv("PROTEAN_ENV", value)
         assert ConfigResolver._is_production_environment() is True
 
     @pytest.mark.parametrize("value", ["development", None])
     def test_non_production_env(self, monkeypatch, value):
-        """A non-production value, or no variable at all, is not production."""
         for var in ["PROTEAN_ENV", "PYTHON_ENV", "ENV", "ENVIRONMENT"]:
             monkeypatch.delenv(var, raising=False)
         if value is not None:
@@ -442,11 +391,7 @@ class TestConfigResolverProductionDetection:
 
 
 class TestConfigResolverMergeConfigs:
-    """Tests for configuration merging logic."""
-
     def test_merge_overrides_skips_none_and_copies(self, test_domain):
-        """Merge keeps base values, applies non-None overrides, adds new keys,
-        and leaves both inputs unchanged."""
         resolver = ConfigResolver(test_domain)
         base = {"a": 1, "b": 2, "c": 3}
         override = {"a": None, "b": 20, "d": 4}
@@ -459,11 +404,7 @@ class TestConfigResolverMergeConfigs:
 
 
 class TestConfigResolverCommandHandler:
-    """Tests for ConfigResolver with command handlers."""
-
     def test_resolves_command_handler_config(self, test_domain):
-        """ConfigResolver works with command handlers."""
-
         @test_domain.command_handler(
             part_of=Order,
             subscription_profile=SubscriptionProfile.PRODUCTION,
@@ -478,8 +419,6 @@ class TestConfigResolverCommandHandler:
         assert config.messages_per_tick == 100
 
     def test_command_handler_meta_config(self, test_domain):
-        """Command handler Meta config is applied."""
-
         @test_domain.command_handler(
             part_of=Order,
             subscription_config={"messages_per_tick": 75},
@@ -494,11 +433,7 @@ class TestConfigResolverCommandHandler:
 
 
 class TestConfigResolverHandlerWithNoMeta:
-    """Tests for handler with no meta_ attribute."""
-
     def test_get_handler_meta_config_returns_empty_for_no_meta(self, test_domain):
-        """_get_handler_meta_config returns empty dict when handler has no meta_."""
-
         class NoMetaHandler:
             pass
 
@@ -509,15 +444,11 @@ class TestConfigResolverHandlerWithNoMeta:
 
 
 class TestConfigResolverUnknownProfileAndType:
-    """Tests for unknown subscription type resolution.
-
-    Unknown profile-name resolution is covered in test_profile_validation.py.
-    """
+    """Unknown profile-name resolution is covered in test_profile_validation.py."""
 
     def test_resolve_non_string_non_enum_subscription_type_falls_back(
         self, test_domain
     ):
-        """_resolve_subscription_type returns EVENT_STORE for non-string, non-enum input."""
         resolver = ConfigResolver(test_domain)
 
         result = resolver._resolve_subscription_type(12345)  # type: ignore
@@ -525,23 +456,17 @@ class TestConfigResolverUnknownProfileAndType:
 
 
 class TestConfigResolverDebugLogging:
-    """Tests for debug logging in configuration resolution."""
-
     def test_logs_debug_messages_during_resolution(self, test_domain, caplog):
-        """Debug messages are logged during configuration resolution."""
-
         @test_domain.event_handler(part_of=Order)
         class TestHandler(BaseEventHandler):
             pass
 
         resolver = ConfigResolver(test_domain)
-        # Specify the logger name to ensure we capture debug logs from the specific module
         with caplog.at_level(
             logging.DEBUG, logger="protean.server.subscription.config_resolver"
         ):
             resolver.resolve(TestHandler)
 
-        # Check that debug messages were logged
         debug_messages = [
             r.message for r in caplog.records if r.levelno == logging.DEBUG
         ]
@@ -552,8 +477,6 @@ class TestConfigResolverDebugLogging:
 
 
 class TestConfigResolverCustomProfiles:
-    """End-to-end resolution of custom `[server.profiles.<name>]` profiles."""
-
     @pytest.mark.parametrize(
         "named_at",
         [
@@ -564,13 +487,7 @@ class TestConfigResolverCustomProfiles:
         ],
     )
     def test_custom_profile_resolves_wherever_named(self, test_domain, named_at):
-        """A custom profile resolves when named as the server default (in any
-        case), in server.subscriptions.<Handler>, or in the handler's Meta.
-
-        Registration lowercases the section name, so a reference in another case
-        still finds it. The override plus the rest of fast's defaults, carried by
-        inheritance, reach the resolved config.
-        """
+        """Registration lowercases the profile name, so any case finds it."""
         test_domain.config["server"]["profiles"]["myfast"] = {
             "inherits": "fast",
             "messages_per_tick": 25,
@@ -605,7 +522,6 @@ class TestConfigResolverCustomProfiles:
         assert config.max_retries == fast["max_retries"]
 
     def test_same_level_override_beats_custom_profile_defaults(self, test_domain):
-        """An explicit field at the same level wins over the custom profile's default."""
         test_domain.config["server"]["profiles"]["myfast"] = {
             "inherits": "fast",
             "messages_per_tick": 25,
@@ -621,27 +537,13 @@ class TestConfigResolverCustomProfiles:
 
         config = ConfigResolver(test_domain).resolve(OverrideHandler)
 
-        # The same-level explicit override wins on its field...
         assert config.messages_per_tick == 77
-        # ...but the profile still had to be expanded: max_retries is a field the
-        # profile inherits from fast (2) and it differs from the priority-5 server
-        # default (3), so seeing 2 proves the custom profile's defaults were
-        # applied and then only messages_per_tick was overridden. If profile
-        # expansion had no-op'd, max_retries would be 3.
+        # The fast profile sets max_retries to 2. The server default at priority 5
+        # is 3. The resolver returns 2 only when it expands the custom profile.
         fast = PROFILE_DEFAULTS[SubscriptionProfile.FAST]
         assert config.max_retries == fast["max_retries"] == 2
 
     def test_higher_level_custom_profile_beats_lower_level(self, test_domain):
-        """When a profile is named at two levels, only the higher level's applies.
-
-        Profiles do not stack: the highest-priority level that names one wins
-        outright, and lower-level profiles contribute nothing. Here `lowprof`
-        (inherits fast) is named at the per-handler server config and `highprof`
-        (inherits batch) at the handler's Meta. The two inherit fields that
-        differ (max_retries 2 vs 5, blocking_timeout_ms 100 vs 10000), so the
-        resolved values pin which profile actually applied — not just the
-        overlapping messages_per_tick.
-        """
         test_domain.config["server"]["profiles"]["lowprof"] = {
             "inherits": "fast",
             "messages_per_tick": 11,
@@ -660,18 +562,17 @@ class TestConfigResolverCustomProfiles:
 
         config = ConfigResolver(test_domain).resolve(HighHandler)
 
+        # The fast and batch profiles set different max_retries and
+        # blocking_timeout_ms values. These two fields show which profile applied.
         fast = PROFILE_DEFAULTS[SubscriptionProfile.FAST]
         batch = PROFILE_DEFAULTS[SubscriptionProfile.BATCH]
-        # highprof (Meta, priority 2-3) wins on the overlapping field...
         assert config.messages_per_tick == 88
-        # ...and its inherited batch defaults surface, not lowprof's fast ones.
         assert config.max_retries == batch["max_retries"]
         assert config.blocking_timeout_ms == batch["blocking_timeout_ms"]
         assert config.max_retries != fast["max_retries"]
         assert config.blocking_timeout_ms != fast["blocking_timeout_ms"]
 
     def test_custom_profile_with_event_store_type(self, test_domain):
-        """A custom profile carrying subscription_type as a string resolves to the enum."""
         test_domain.config["server"]["profiles"]["myproj"] = {
             "inherits": "projection",
             "subscription_type": "event_store",
@@ -694,7 +595,6 @@ class TestConfigResolverCustomProfiles:
         assert config.position_update_interval == 3
 
     def test_undefined_profile_name_raises(self, test_domain):
-        """Referencing a name that is neither built-in nor custom raises."""
         test_domain.config["server"]["default_subscription_profile"] = "ghost"
 
         @test_domain.event_handler(part_of=Order)
@@ -705,7 +605,6 @@ class TestConfigResolverCustomProfiles:
             ConfigResolver(test_domain).resolve(GhostHandler)
 
     def test_invalid_profiles_section_fails_fast_on_resolve(self, test_domain):
-        """An invalid [server.profiles] section raises even if the handler names no profile."""
         test_domain.config["server"]["profiles"]["production"] = {
             "messages_per_tick": 1,
         }
@@ -718,7 +617,6 @@ class TestConfigResolverCustomProfiles:
             ConfigResolver(test_domain).resolve(NoProfileHandler)
 
     def test_builtin_profile_unchanged_when_profiles_absent(self, test_domain):
-        """With no [server.profiles], a built-in profile resolves exactly as before."""
         test_domain.config["server"]["default_subscription_profile"] = "batch"
         test_domain.config["server"].pop("messages_per_tick", None)
 
@@ -734,11 +632,10 @@ class TestConfigResolverCustomProfiles:
         )
 
     def test_custom_event_store_profile_dlq_is_sanitized(self, test_domain):
-        """enable_dlq is forced off for an event_store custom profile, not left to raise.
+        """The resolver turns enable_dlq off before it builds the config.
 
-        A profile that carries subscription_type=event_store with enable_dlq=True
-        is sanitized to enable_dlq=False before the config is built; without that
-        step SubscriptionConfig.validate would reject the combination.
+        Without that step, SubscriptionConfig.validate would reject enable_dlq=True
+        on an event_store subscription.
         """
         test_domain.config["server"]["profiles"]["dlqproj"] = {
             "inherits": "projection",

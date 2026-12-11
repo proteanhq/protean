@@ -1,5 +1,3 @@
-"""Tests for the read-only ChangePlan preview renderer."""
-
 import pytest
 
 from protean.scaffold import (
@@ -16,7 +14,6 @@ pytestmark = pytest.mark.no_test_domain
 
 
 def _sample_plan(base: str) -> ChangePlan:
-    """A plan whose paths point inside *base* (used by the no-write test)."""
     return ChangePlan(
         operations=(
             CreateFileOperation(
@@ -82,8 +79,8 @@ def test_preview_shows_create_content_and_line_count():
 
 
 def test_preview_create_line_count_ignores_a_trailing_newline():
-    # A full-content file normally ends in a trailing newline. The reported count
-    # must match the rendered body lines: "a\nb\n" is two lines, not three.
+    # A file normally ends in a newline. The count matches the rendered body lines:
+    # "a\nb\n" is two lines.
     text = render_preview(
         ChangePlan(operations=(CreateFileOperation(path="a.py", content="a\nb\n"),))
     )
@@ -91,10 +88,9 @@ def test_preview_create_line_count_ignores_a_trailing_newline():
 
 
 def test_every_ownership_value_has_a_preview_label():
-    # The preview's label map is a hand-maintained mirror of the model's allowed
-    # ownership values. Diff the two so a value added to the model without a label
-    # fails here loudly, instead of the preview mislabeling that file and quietly
-    # telling a user the wrong thing about what a re-run would touch.
+    # The preview's label map copies the model's ownership values by hand. This test
+    # fails when the model gains a value with no label. Otherwise the preview would
+    # mislabel that file and tell the user the wrong thing about what a re-run touches.
     from protean.scaffold.change_plan import _OWNERSHIP_VALUES
     from protean.scaffold.preview import _OWNERSHIP_LABELS
 
@@ -102,8 +98,9 @@ def test_every_ownership_value_has_a_preview_label():
 
 
 def test_preview_labels_a_create_op_with_its_ownership():
-    # The seam (ADR-0035) is visible in the preview: a "generated" file a re-run
-    # of add would refresh reads differently from a "hand-owned" one it leaves.
+    # Under the generation-gap ADR (ADR-0035), a re-run of add refreshes a
+    # "generated" file and leaves a "hand-owned" one. The preview labels the two
+    # differently.
     text = render_preview(
         ChangePlan(
             operations=(
@@ -126,7 +123,6 @@ def test_preview_of_an_empty_plan_renders_without_error():
 
 
 def test_preview_touches_no_files(tmp_path):
-    """Rendering a plan whose ops point inside tmp_path writes nothing there."""
     plan = _sample_plan(str(tmp_path))
 
     def snapshot():
@@ -140,7 +136,6 @@ def test_preview_touches_no_files(tmp_path):
     text = render_preview(plan)
     after = snapshot()
 
-    # The renderer produced output but changed nothing on disk.
     assert text
     assert before == after
-    assert after == {}  # tmp_path started empty and stays empty
+    assert after == {}

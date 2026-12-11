@@ -1,13 +1,3 @@
-"""Tests for the D3-based interactive causation graph.
-
-Tests for:
-- causation-graph.js script is included in the timeline page
-- Graph container and toggle UI elements are present
-- Correlation API response structure supports the graph
-- Auto-select logic: graph is preferred for complex chains
-- Toggle buttons render with correct initial states
-"""
-
 from __future__ import annotations
 
 import uuid
@@ -23,14 +13,8 @@ from protean.server.observatory import Observatory
 pytestmark = pytest.mark.no_test_domain
 
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
-
-
 @pytest.fixture
 def standalone_domain(tmp_path):
-    """Create a standalone domain with in-memory adapters."""
     domain = Domain(name="GraphTests", root_path=str(tmp_path))
     domain._initialize()
     domain.init(traverse=False)
@@ -49,20 +33,13 @@ def client(observatory):
     return TestClient(observatory.app)
 
 
-# ---------------------------------------------------------------------------
-# Script and static asset loading
-# ---------------------------------------------------------------------------
-
-
 class TestCausationGraphScript:
-    """The causation-graph.js script must be loaded on the timeline page."""
-
     def test_causation_graph_js_included(self, client):
         html = client.get("/timeline").text
         assert 'src="/static/js/causation-graph.js"' in html
 
     def test_causation_graph_js_loaded_before_timeline_js(self, client):
-        """causation-graph.js must load before timeline.js (dependency)."""
+        """``timeline.js`` calls ``CausationGraph``, which ``causation-graph.js`` defines."""
         html = client.get("/timeline").text
         graph_pos = html.index("causation-graph.js")
         timeline_pos = html.index('src="/static/js/timeline.js"')
@@ -78,14 +55,7 @@ class TestCausationGraphScript:
         assert resp.status_code == 200
 
 
-# ---------------------------------------------------------------------------
-# Graph container and toggle UI
-# ---------------------------------------------------------------------------
-
-
 class TestGraphContainerAndToggle:
-    """The correlation view must have graph container and toggle buttons."""
-
     def test_graph_container_starts_hidden(self, client):
         html = client.get("/timeline").text
         assert (
@@ -95,11 +65,9 @@ class TestGraphContainerAndToggle:
 
     def test_tree_view_button_is_active_by_default(self, client):
         html = client.get("/timeline").text
-        # Tree button should have btn-primary (active state)
         assert 'id="btn-tree-view"' in html
-        # Find the button and verify it has btn-primary
         idx = html.index('id="btn-tree-view"')
-        # The class attribute is before the id in the button tag
+        # The class attribute comes before the id in the button tag.
         btn_start = html.rfind("<button", 0, idx)
         btn_snippet = html[btn_start : idx + 30]
         assert "btn-primary" in btn_snippet
@@ -125,16 +93,9 @@ class TestGraphContainerAndToggle:
         assert "hidden" in div_snippet
 
 
-# ---------------------------------------------------------------------------
-# Correlation API supports graph data
-# ---------------------------------------------------------------------------
-
-
 class TestCorrelationAPIForGraph:
-    """The correlation API response must contain all fields the graph needs."""
-
     def _make_tree(self, depth: int = 3) -> CausationNode:
-        """Build a CausationNode tree of a given depth."""
+        """Return a chain of ``depth`` nodes, a command and then events, each the only child of the node before it."""
         root = CausationNode(
             message_id=str(uuid.uuid4()),
             message_type="Test.PlaceOrder.v1",
@@ -195,14 +156,7 @@ class TestCorrelationAPIForGraph:
         assert tree.global_position is not None
 
 
-# ---------------------------------------------------------------------------
-# CSS styles for causation graph
-# ---------------------------------------------------------------------------
-
-
 class TestCausationGraphCSS:
-    """The observatory CSS must include styles for the D3 graph."""
-
     @pytest.mark.parametrize(
         "selector",
         [

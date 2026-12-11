@@ -1,13 +1,3 @@
-"""Tests for trace search and recent traces list endpoints.
-
-Tests for:
-- GET /timeline/traces/recent — recent correlation chains with summaries
-- GET /timeline/traces/search — search by aggregate_id, event_type,
-  command_type, stream_category
-- Helper functions: _group_by_correlation, _build_trace_summary,
-  collect_recent_traces, search_traces
-"""
-
 from __future__ import annotations
 
 import uuid
@@ -31,11 +21,6 @@ from protean.server.observatory.routes.timeline import (
 )
 
 pytestmark = pytest.mark.no_test_domain
-
-
-# ---------------------------------------------------------------------------
-# Test domain elements
-# ---------------------------------------------------------------------------
 
 
 class UserRegistered(BaseEvent):
@@ -63,14 +48,9 @@ class Order(BaseAggregate):
     total = String(required=True)
 
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
-
-
 @pytest.fixture
 def trace_domain(tmp_path):
-    """Domain with two aggregates and multiple correlation chains."""
+    """Yield a domain whose event store holds three correlation chains."""
     domain = Domain(name="TraceTests", root_path=str(tmp_path))
     domain._initialize()
     domain.register(User)
@@ -86,7 +66,6 @@ def trace_domain(tmp_path):
         user_stream = f"{User.meta_.stream_category}-{user_id}"
         order_stream = f"{Order.meta_.stream_category}-{order_id}"
 
-        # Chain 1: User registration flow (corr-chain-A)
         domain.event_store._adapter.write_message(
             user_stream,
             "Test.RegisterUser.v1",
@@ -125,7 +104,6 @@ def trace_domain(tmp_path):
             },
         )
 
-        # Chain 2: Order placement flow (corr-chain-B)
         domain.event_store._adapter.write_message(
             order_stream,
             "Test.PlaceOrder.v1",
@@ -164,7 +142,7 @@ def trace_domain(tmp_path):
             },
         )
 
-        # Chain 3: User rename (corr-chain-C) — shares user_id with chain A
+        # Chain C renames the chain A user, so the two chains share a user_id.
         domain.event_store._adapter.write_message(
             user_stream,
             "Test.RenameUser.v1",
@@ -215,7 +193,6 @@ def trace_client(trace_domain):
 
 @pytest.fixture
 def empty_domain(tmp_path):
-    """Domain with no events."""
     domain = Domain(name="EmptyTests", root_path=str(tmp_path))
     domain._initialize()
     domain.register(User)
@@ -224,11 +201,6 @@ def empty_domain(tmp_path):
 
     with domain.domain_context():
         yield domain
-
-
-# ---------------------------------------------------------------------------
-# Tests: _group_by_correlation
-# ---------------------------------------------------------------------------
 
 
 class TestGroupByCorrelation:
@@ -264,7 +236,6 @@ class TestGroupByCorrelation:
     def test_excludes_messages_without_correlation_id(self, trace_domain):
         domain, _, _ = trace_domain
 
-        # Write a message without correlation_id
         domain.event_store._adapter.write_message(
             "tracetests::orphan-1",
             "Test.Orphan.v1",
@@ -276,13 +247,8 @@ class TestGroupByCorrelation:
         )
 
         groups = _group_by_correlation([domain])
-        # Still only 3 chains — orphan excluded
+        # The grouping leaves out the message that has no correlation_id.
         assert len(groups) == 3
-
-
-# ---------------------------------------------------------------------------
-# Tests: _build_trace_summary
-# ---------------------------------------------------------------------------
 
 
 class TestBuildTraceSummary:
@@ -310,14 +276,9 @@ class TestBuildTraceSummary:
         domain, _, _ = trace_domain
         groups = _group_by_correlation([domain])
 
-        # Chain A: both messages are in the same user stream
+        # Both chain A messages are in the same user stream.
         summary = _build_trace_summary("corr-chain-A", groups["corr-chain-A"])
         assert len(summary["streams"]) == len(set(summary["streams"]))
-
-
-# ---------------------------------------------------------------------------
-# Tests: collect_recent_traces
-# ---------------------------------------------------------------------------
 
 
 class TestCollectRecentTraces:
@@ -350,11 +311,6 @@ class TestCollectRecentTraces:
             assert "event_count" in trace
             assert "started_at" in trace
             assert "streams" in trace
-
-
-# ---------------------------------------------------------------------------
-# Tests: search_traces
-# ---------------------------------------------------------------------------
 
 
 class TestSearchTraces:
@@ -434,11 +390,6 @@ class TestSearchTraces:
         ]
 
 
-# ---------------------------------------------------------------------------
-# Tests: _extract_correlation_id edge cases
-# ---------------------------------------------------------------------------
-
-
 class TestExtractCorrelationId:
     @pytest.mark.parametrize(
         "msg",
@@ -457,16 +408,10 @@ class TestExtractCorrelationId:
         assert _extract_correlation_id(msg) == "corr-123"
 
 
-# ---------------------------------------------------------------------------
-# Tests: _group_by_correlation edge cases
-# ---------------------------------------------------------------------------
-
-
 class TestGroupByCorrelationEdgeCases:
     def test_excludes_snapshot_messages(self, trace_domain):
         domain, _, _ = trace_domain
 
-        # Write a snapshot message
         domain.event_store._adapter.write_message(
             "tracetests:snapshot-user-1",
             "SNAPSHOT",
@@ -478,7 +423,6 @@ class TestGroupByCorrelationEdgeCases:
         )
 
         groups = _group_by_correlation([domain])
-        # Snapshot excluded — corr-snap should not appear
         assert "corr-snap" not in groups
 
     def test_handles_broken_domain_gracefully(self, trace_domain, tmp_path):
@@ -504,14 +448,8 @@ class TestGroupByCorrelationEdgeCases:
             "get_all_messages",
             side_effect=RuntimeError("broken"),
         ):
-            # Should still return groups from the working domain
             groups = _group_by_correlation([domain, broken])
         assert len(groups) == 3
-
-
-# ---------------------------------------------------------------------------
-# Tests: _build_trace_summary edge cases
-# ---------------------------------------------------------------------------
 
 
 class TestBuildTraceSummaryEdgeCases:
@@ -592,11 +530,6 @@ class TestBuildTraceSummaryEdgeCases:
         ]
         summary = _build_trace_summary("corr-1", group)
         assert summary["started_at"] == "2026-04-01T10:00:00+00:00"
-
-
-# ---------------------------------------------------------------------------
-# Tests: API endpoints
-# ---------------------------------------------------------------------------
 
 
 class TestRecentTracesEndpoint:

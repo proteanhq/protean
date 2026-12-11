@@ -1,12 +1,3 @@
-"""DLQ integration tests across subscription types.
-
-Verifies end-to-end error handling flows:
-- BrokerSubscription: handler fail → retry → DLQ publish
-- EventStoreSubscription: handler fail → failed position → recovery
-- DLQ discovery: all subscription types surfaced by discovery utility
-- InlineBroker DLQ: nack → max retries → list/get/replay/purge
-"""
-
 import logging
 import time
 from datetime import UTC, datetime, timedelta
@@ -37,9 +28,6 @@ def _dead_lettered_ids(broker, stream, group):
     ]
 
 
-# ── Shared domain elements ──────────────────────────────────────────────
-
-
 class DLQTestAggregate(BaseAggregate):
     name: String(required=True)
 
@@ -57,7 +45,7 @@ success_counter = 0
 
 
 class FailThenSucceedHandler(BaseEventHandler):
-    """Fails the first N calls, then succeeds."""
+    """A handler that recovers after transient failures."""
 
     @handle(DLQTestEvent)
     def handle_event(self, event):
@@ -91,9 +79,6 @@ class SucceedingSubscriber(BaseSubscriber):
         success_counter += 1
 
 
-# ── Fixtures ─────────────────────────────────────────────────────────────
-
-
 @pytest.fixture(autouse=True)
 def reset_counters():
     global fail_counter, success_counter
@@ -101,12 +86,7 @@ def reset_counters():
     success_counter = 0
 
 
-# ── Tests: BrokerSubscription retry → DLQ end-to-end ────────────────────
-
-
 class TestBrokerSubscriptionDLQIntegration:
-    """BrokerSubscription handler failure → retry → DLQ publish."""
-
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(FailingSubscriber, stream="integration_stream")
@@ -114,7 +94,6 @@ class TestBrokerSubscriptionDLQIntegration:
 
     @pytest.mark.asyncio
     async def test_handler_failure_produces_dlq_message(self, test_domain):
-        """When a subscriber fails max_retries times, message ends up in DLQ stream."""
         engine = Engine(test_domain, test_mode=True)
         broker = test_domain.brokers["default"]
 
@@ -127,11 +106,10 @@ class TestBrokerSubscriptionDLQIntegration:
             retry_delay_seconds=0,
         )
 
-        # Simulate processing a message that will fail
         identifier = "int-msg-1"
         payload = {"data": "test_payload"}
 
-        # First call — exhausts retries (max_retries=1)
+        # With max_retries=1, the first failure exhausts the retries.
         is_successful = await engine.handle_broker_message(
             FailingSubscriber,
             payload,
@@ -140,10 +118,8 @@ class TestBrokerSubscriptionDLQIntegration:
         )
         assert is_successful is False
 
-        # Trigger the retry/DLQ logic
         await sub._handle_failed_message(identifier, payload)
 
-        # The DLQ message should be published to integration_stream:dlq
         dlq_messages = broker._adapter._messages.get("integration_stream:dlq", [])
         assert len(dlq_messages) == 1
 
@@ -160,7 +136,6 @@ class TestBrokerSubscriptionDLQIntegration:
 
     @pytest.mark.asyncio
     async def test_successful_processing_no_dlq(self, test_domain):
-        """Successful subscriber processing does not produce DLQ messages."""
         test_domain.register(SucceedingSubscriber, stream="success_stream")
         test_domain.init(traverse=False)
 
@@ -176,7 +151,6 @@ class TestBrokerSubscriptionDLQIntegration:
         assert is_successful is True
         assert success_counter == 1
 
-        # No DLQ messages
         dlq_messages = broker._adapter._messages.get("success_stream:dlq", [])
         assert len(dlq_messages) == 0
 
@@ -184,20 +158,13 @@ class TestBrokerSubscriptionDLQIntegration:
     async def test_persistent_dlq_outage_holds_and_lands_in_published_dlq(
         self, test_domain, monkeypatch
     ):
-        """The subscription owns retry/DLQ: the InlineBroker holds, never dead-letters.
-
-        Under a persistent ``{stream}:dlq`` outage the subscription holds the
-        message by NACKing it. Because the subscription owns retry and
-        dead-lettering for this stream, the InlineBroker holds-and-redelivers
-        with no independent ceiling: it never dead-letters the message itself,
-        no matter how many rounds the outage lasts. When the DLQ recovers, the
-        message lands in ``{stream}:dlq`` once and the retry count is cleared,
-        so nothing leaks.
-        """
         engine = Engine(test_domain, test_mode=True)
         broker = test_domain.brokers["default"]
-        # A low ceiling that the OLD, unreconciled broker would have tripped, plus
-        # no retry delay so the unbounded rounds run fast.
+        # While ``{stream}:dlq`` is down, the subscription holds the message by
+        # NACKing it. The subscription retries and dead-letters for this stream,
+        # so the broker applies no retry ceiling of its own. A ceiling of 1 would
+        # dead-letter the message on round 2. A zero retry delay keeps the
+        # rounds fast.
         monkeypatch.setattr(broker._adapter, "_max_retries", 1)
         monkeypatch.setattr(broker._adapter, "_retry_delay", 0)
 
@@ -225,42 +192,32 @@ class TestBrokerSubscriptionDLQIntegration:
         group = sub.subscriber_name
 
         def reseed_in_flight():
-            # Stand in for the poll loop re-reading the held message: re-seed the
-            # delivery state (ownership + cleared op-state + in-flight) exactly as
-            # ``get_next`` would. We set it directly rather than publish + read
-            # because publishing to the source stream would synchronously invoke
-            # the subscriber, and we bypass ``get_next``.
+            # ``get_next`` makes these writes when the poll loop re-reads a held
+            # message. A publish to the source stream would call
+            # the subscriber synchronously, so the test sets the state directly.
             broker._adapter._message_ownership[identifier][group] = True
             broker._adapter._clear_operation_state(group, identifier)
             broker._adapter._store_in_flight_message(
                 "integration_stream", group, identifier, payload
             )
 
-        # Drive the exhaust path for far more rounds than the broker's own ceiling.
-        # The OLD broker would have dead-lettered on round 2; the reconciled broker
-        # holds every round.
         for _ in range(broker._adapter._max_retries + 5):
             reseed_in_flight()
             await sub._handle_failed_message(identifier, payload)
 
-        # Never reached the published DLQ stream (publish failed every round).
         assert len(broker._adapter._messages.get(sub.dlq_stream, [])) == 0
-        # And the broker did not dead-letter it either: it is held, not lost.
         assert _dead_lettered_ids(broker, "integration_stream", group) == []
         group_key = f"integration_stream:{group}"
         held_ids = [entry[0] for entry in broker._adapter._failed_messages[group_key]]
         assert identifier in held_ids
-        # The retry count is retained while the message is legitimately held.
         assert identifier in sub.retry_counts
 
-        # Recovery: lift the outage and run one more exhaust cycle.
         monkeypatch.setattr(broker, "publish", real_publish)
         reseed_in_flight()
         await sub._handle_failed_message(identifier, payload)
 
-        # It now lands in the DLQ stream once, written by the subscription and
-        # not also by the broker, and the retry count is cleared on ACK, so
-        # nothing leaks.
+        # The subscription writes the only DLQ entry. On success it acknowledges
+        # the message and clears its retry count.
         assert len(broker._adapter._messages.get(sub.dlq_stream, [])) == 1
         assert _dead_lettered_ids(broker, "integration_stream", group) == [identifier]
         [entry] = broker.dlq_list([sub.dlq_stream])
@@ -268,13 +225,8 @@ class TestBrokerSubscriptionDLQIntegration:
         assert identifier not in sub.retry_counts
 
     def test_broker_direct_group_still_ceilings_to_native_dlq(self, test_domain):
-        """A stream consumed directly off the broker keeps its independent ceiling.
-
-        The reconciliation covers subscription-consumed streams only. A consumer
-        group that was never marked owned still trips the broker's nack ceiling
-        and the broker dead-letters it to ``{stream}:dlq``, so the boundary is
-        real.
-        """
+        # No subscription marks this consumer group as owned, so the broker
+        # applies its own nack ceiling.
         broker = test_domain.brokers["default"]
         broker._adapter._max_retries = 1
         broker._adapter._retry_delay = 0
@@ -285,7 +237,7 @@ class TestBrokerSubscriptionDLQIntegration:
 
         identifier = broker.publish(stream, message)
 
-        # First nack holds; second nack exceeds the ceiling and dead-letters.
+        # With a ceiling of 1, the first nack holds and the second dead-letters.
         assert broker.get_next(stream, consumer_group) is not None
         assert broker.nack(stream, identifier, consumer_group) is True
         assert broker.get_next(stream, consumer_group) is not None
@@ -298,16 +250,11 @@ class TestBrokerSubscriptionDLQIntegration:
     def test_owned_group_holds_and_redelivers_through_the_real_poll_loop(
         self, test_domain
     ):
-        """An owned group redelivers a nacked message through the real loop.
-
-        This drives the actual ``get_next`` → ``nack`` path (requeue included),
-        not a hand-seeded in-flight state. Past the broker's own ceiling the
-        message is redelivered every round and never dead-lettered; a later ack
-        clears the broker-side retry count and failed-message entry.
-        """
+        # The outage tests seed the in-flight state by hand. This test runs the
+        # real ``get_next`` and ``nack`` path, requeue included.
         broker = test_domain.brokers["default"]
         broker._adapter._max_retries = 1
-        broker._adapter._retry_delay = 0  # redelivery is ready immediately
+        broker._adapter._retry_delay = 0
 
         stream = "owned_real_loop_stream"
         group = "owned_real_loop_group"
@@ -316,20 +263,15 @@ class TestBrokerSubscriptionDLQIntegration:
         identifier = broker.publish(stream, {"data": "z"})
         group_key = f"{stream}:{group}"
 
-        # Read → nack for far more rounds than the ceiling of 1. Each round
-        # redelivers the same message via the real requeue path.
         for _ in range(broker._adapter._max_retries + 5):
             delivered = broker.get_next(stream, group)
             assert delivered is not None
             assert delivered[0] == identifier
             assert broker.nack(stream, identifier, group) is True
 
-        # Never dead-lettered, still held and redeliverable.
         assert _dead_lettered_ids(broker, stream, group) == []
         assert identifier in [e[0] for e in broker._adapter._failed_messages[group_key]]
 
-        # Held-then-succeed: redeliver once more, then ack. Broker-side retry
-        # count and failed-message entry both clear.
         delivered = broker.get_next(stream, group)
         assert delivered is not None and delivered[0] == identifier
         assert broker.ack(stream, identifier, group) is True
@@ -343,6 +285,8 @@ class TestBrokerSubscriptionDLQIntegration:
         [
             (1.0, 2.0, 5000, MAX_BACKOFF_DELAY),
             (1.0, 1e20, 32, MAX_BACKOFF_DELAY),
+            # ADR 0042 tells a test that drives a downed DLQ to set retry_delay
+            # to zero, so a zero delay must stay zero.
             (0.0, 2.0, 5000, 0.0),
         ],
         ids=["high_retry_count", "large_configured_multiplier", "zero_retry_delay"],
@@ -350,15 +294,13 @@ class TestBrokerSubscriptionDLQIntegration:
     def test_owned_nack_backoff_does_not_overflow(
         self, test_domain, retry_delay, multiplier, retry_count, max_delay
     ):
-        """The backoff calculation cannot overflow and freeze the message.
+        """A ``nack`` holds the message with a bounded delay at any retry count.
 
         ``backoff_multiplier ** retry_count`` raises OverflowError once the
-        result leaves float range, either from an unbounded owned-stream retry
-        count or from a large configured multiplier. Unguarded, ``nack`` returns
-        False after the message has left in-flight and the message freezes. The
-        nack must still hold the message, with a bounded scheduled delay. A
-        configured ``retry_delay`` of zero must stay zero however high the retry
-        count goes, since that is what the outage guidance tells you to set.
+        result leaves float range, from an unbounded owned-stream retry count or
+        from a large configured multiplier. Without a guard, ``nack`` returns
+        False after the message has left in-flight, and the message is never
+        redelivered.
         """
         broker = test_domain.brokers["default"]
         broker._adapter._max_retries = 1
@@ -383,8 +325,8 @@ class TestBrokerSubscriptionDLQIntegration:
         ]
         assert len(held) == 1
         next_retry_time = held[0][3]
-        # The scheduled delay is bounded, not an overflowed/astronomical value.
-        # next_retry_time == t_nack + delay, and delay <= max_delay.
+        # next_retry_time is the nack time plus the delay. The delay is at most
+        # max_delay.
         assert next_retry_time <= after + max_delay
 
     @pytest.mark.parametrize(
@@ -395,13 +337,12 @@ class TestBrokerSubscriptionDLQIntegration:
     def test_owned_stale_message_is_redelivered_not_dead_lettered(
         self, test_domain, stream
     ):
-        """A timed-out in-flight message on an owned group is held, not DLQ'd.
+        """A timed-out in-flight message on an owned group is held for redelivery.
 
-        ``_cleanup_stale_messages`` runs on every ``get_next``. For an owned
-        group it must not dead-letter the message; it holds it for
-        redelivery instead. Stream names that carry the group separator
-        themselves (``domain::aggregate``, ``{stream}:dlq``) must be held under
-        their real group key, otherwise the redelivery never happens.
+        ``_cleanup_stale_messages`` runs on every ``get_next``. Some stream names
+        hold the group separator themselves, such as ``domain::aggregate`` and
+        ``{stream}:dlq``. The broker must hold their messages under the real
+        group key. Under any other key, the broker never redelivers the message.
         """
         broker = test_domain.brokers["default"]
         broker._adapter._retry_delay = 0
@@ -410,23 +351,21 @@ class TestBrokerSubscriptionDLQIntegration:
         broker._mark_subscription_owned(stream, group)
 
         identifier = broker.publish(stream, {"data": "z"})
-        assert broker.get_next(stream, group) is not None  # now in-flight
+        assert broker.get_next(stream, group) is not None
 
         # A negative timeout makes the just-read message count as stale.
         broker._adapter._cleanup_stale_messages(group, -1)
 
         assert _dead_lettered_ids(broker, stream, group) == []
 
-        # Held and redeliverable on the next read.
         delivered = broker.get_next(stream, group)
         assert delivered is not None and delivered[0] == identifier
 
     def test_clear_keeps_subscription_ownership(self, test_domain):
-        """Clearing the broker does not forget a live subscription's ownership.
+        """Ownership survives ``clear()``, because a subscription sets it once at init.
 
-        Ownership is wiring set once at subscription init, not message data.
-        Clearing it with the data would silently reinstate the ceiling for a still-
-        alive subscription.
+        Clearing ownership with the message data would reinstate the broker's
+        retry ceiling for a subscription that is still running.
         """
         broker = test_domain.brokers["default"]
         stream = "owned_reset_stream"
@@ -438,12 +377,7 @@ class TestBrokerSubscriptionDLQIntegration:
         assert f"{stream}:{group}" in broker._adapter._subscription_owned_groups
 
 
-# ── Tests: StreamSubscription owns retry/DLQ (default subscription type) ──
-
-
 class TestStreamSubscriptionDLQReconciliation:
-    """StreamSubscription (the default type) owns retry/DLQ end-to-end too."""
-
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(DLQTestAggregate)
@@ -455,12 +389,8 @@ class TestStreamSubscriptionDLQReconciliation:
     async def test_persistent_dlq_outage_holds_never_native_dlq(
         self, test_domain, monkeypatch
     ):
-        """Under a persistent DLQ outage a StreamSubscription-consumed message is
-        held, never dead-lettered, then lands in {stream}:dlq on recovery.
-
-        This is the same guarantee as BrokerSubscription, on the default
-        subscription type named in the issue.
-        """
+        # This repeats the BrokerSubscription outage test on StreamSubscription,
+        # the default subscription type.
         engine = Engine(test_domain, test_mode=True)
         sub = StreamSubscription(
             engine=engine,
@@ -503,17 +433,14 @@ class TestStreamSubscriptionDLQReconciliation:
             reseed_in_flight()
             await sub.handle_failed_message(identifier, payload)
 
-        # Neither the broker nor the subscription (whose publish failed every
-        # round) wrote it to {stream}:dlq. It is held.
         assert len(broker._adapter._messages.get(sub.dlq_stream, [])) == 0
         assert _dead_lettered_ids(broker, "stream_reconcile", group) == []
         group_key = f"stream_reconcile:{group}"
         assert identifier in [e[0] for e in broker._adapter._failed_messages[group_key]]
         assert f"stream_reconcile:{identifier}" in sub.retry_counts
 
-        # Recovery: lift the outage, run one more cycle. It lands in {stream}:dlq
-        # once, the broker does not also dead-letter it, and the retry count
-        # clears.
+        # The subscription writes the only DLQ entry. On success it acknowledges
+        # the message and clears its retry count.
         monkeypatch.setattr(broker, "publish", real_publish)
         reseed_in_flight()
         await sub.handle_failed_message(identifier, payload)
@@ -523,12 +450,7 @@ class TestStreamSubscriptionDLQReconciliation:
         assert f"stream_reconcile:{identifier}" not in sub.retry_counts
 
 
-# ── Tests: EventStoreSubscription failed position tracking ──────────────
-
-
 class TestEventStoreSubscriptionIntegration:
-    """EventStoreSubscription handler failure → failed position → recovery."""
-
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(DLQTestAggregate)
@@ -538,7 +460,6 @@ class TestEventStoreSubscriptionIntegration:
 
     @pytest.mark.asyncio
     async def test_multiple_failures_tracked_independently(self, test_domain):
-        """Multiple failed positions are tracked independently."""
         engine = Engine(test_domain, test_mode=True)
 
         from protean.server.subscription.event_store_subscription import (
@@ -553,7 +474,6 @@ class TestEventStoreSubscriptionIntegration:
             retry_delay_seconds=0,
         )
 
-        # Record two different failed positions
         await sub._record_failed_position(
             position=10,
             message_type="DLQTestEvent",
@@ -578,13 +498,8 @@ class TestEventStoreSubscriptionIntegration:
         assert sub._failed_positions[10]["retry_count"] == 0
 
 
-# ── Tests: DLQ Discovery across subscription types ──────────────────────
-
-
 @pytest.mark.no_test_domain
 class TestDLQDiscoveryIntegration:
-    """DLQ discovery finds subscriptions from all handler types."""
-
     def test_discovers_event_handlers(self):
         domain = Domain(__file__, "DiscoverEvents")
 
@@ -642,7 +557,6 @@ class TestDLQDiscoveryIntegration:
         assert any("WebhookSub" in n for n in handler_names)
 
     def test_collect_dlq_streams_all_types(self):
-        """collect_dlq_streams returns DLQ streams for all subscription types."""
         domain = Domain(__file__, "CollectAll")
 
         @domain.aggregate
@@ -670,7 +584,6 @@ class TestDLQDiscoveryIntegration:
         assert "external_events:dlq" in streams
 
     def test_priority_lanes_adds_backfill_dlq(self):
-        """When priority lanes enabled, backfill DLQ streams are included."""
         domain = Domain(__file__, "LanesInteg")
         domain.config["server"] = {
             "priority_lanes": {
@@ -698,19 +611,13 @@ class TestDLQDiscoveryIntegration:
         assert len(backfill_streams) >= 1
 
 
-# ── Tests: InlineBroker Internal DLQ Operations ─────────────────────────
-
-
 class TestInlineBrokerDLQOperations:
-    """Test InlineBroker's DLQ management (list, get, replay, purge)."""
-
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(FailingSubscriber, stream="broker_dlq_test")
         test_domain.init(traverse=False)
 
     def _populate_broker_dlq(self, broker, stream, consumer_group, count=3):
-        """Dead-letter ``count`` messages into ``{stream}:dlq``."""
         for i in range(count):
             identifier = f"msg-{i}"
             message = {"data": f"payload-{i}", "index": i}
@@ -719,7 +626,6 @@ class TestInlineBrokerDLQOperations:
             )
 
     def test_dlq_get_returns_entry(self, test_domain):
-        """broker.dlq_get() returns a specific entry by ID."""
         broker = test_domain.brokers["default"]
         self._populate_broker_dlq(broker, "broker_dlq_test", "test_group", count=1)
 
@@ -733,13 +639,11 @@ class TestInlineBrokerDLQOperations:
         assert entry.payload["data"] == "payload-0"
 
     def test_dlq_get_not_found(self, test_domain):
-        """broker.dlq_get() returns None for unknown ID."""
         broker = test_domain.brokers["default"]
         entry = broker.dlq_get("broker_dlq_test:dlq", "nonexistent")
         assert entry is None
 
     def test_dlq_replay_single_message(self, test_domain):
-        """broker.dlq_replay() moves message back to original stream."""
         broker = test_domain.brokers["default"]
         self._populate_broker_dlq(broker, "broker_dlq_test", "test_group", count=2)
 
@@ -749,27 +653,22 @@ class TestInlineBrokerDLQOperations:
         result = broker.dlq_replay("broker_dlq_test:dlq", dlq_id, "broker_dlq_test")
         assert result is True
 
-        # One fewer in DLQ
         remaining = broker.dlq_list(["broker_dlq_test:dlq"], limit=10)
         assert len(remaining) == 1
 
-        # Message republished to original stream
         assert len(broker._adapter._messages["broker_dlq_test"]) >= 1
 
     def test_dlq_replay_all(self, test_domain):
-        """broker.dlq_replay_all() replays all messages from a DLQ stream."""
         broker = test_domain.brokers["default"]
         self._populate_broker_dlq(broker, "broker_dlq_test", "test_group", count=3)
 
         count = broker.dlq_replay_all("broker_dlq_test:dlq", "broker_dlq_test")
         assert count == 3
 
-        # DLQ is empty
         remaining = broker.dlq_list(["broker_dlq_test:dlq"], limit=10)
         assert len(remaining) == 0
 
     def test_dlq_purge(self, test_domain):
-        """broker.dlq_purge() clears all messages from a DLQ stream."""
         broker = test_domain.brokers["default"]
         self._populate_broker_dlq(broker, "broker_dlq_test", "test_group", count=5)
 
@@ -779,12 +678,9 @@ class TestInlineBrokerDLQOperations:
         remaining = broker.dlq_list(["broker_dlq_test:dlq"], limit=10)
         assert len(remaining) == 0
 
-        # A DLQ stream that never held a message purges nothing.
         assert broker.dlq_purge("nonexistent:dlq") == 0
 
     def test_dlq_list_reads_every_stream_up_to_the_limit(self, test_domain):
-        """broker.dlq_list() aggregates entries across DLQ streams and respects
-        the limit."""
         broker = test_domain.brokers["default"]
         self._populate_broker_dlq(broker, "stream_a", "group_a", count=2)
         self._populate_broker_dlq(broker, "stream_b", "group_b", count=3)
@@ -799,15 +695,10 @@ class TestInlineBrokerDLQOperations:
         assert len(broker.dlq_list(["stream_a:dlq", "stream_b:dlq"], limit=3)) == 3
 
 
-# ── Tests: InlineBroker depth and trim over engine-written entries ──────
-
-
 FAILED_AT = datetime(2026, 11, 19, 12, 0, tzinfo=UTC)
 
 
 class TestInlineDepthAndTrimOverEngineEntries:
-    """``dlq_depth`` and ``dlq_trim`` on entries a real subscription wrote."""
-
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(FailingSubscriber, stream="engine_dlq_stream")
@@ -856,8 +747,8 @@ class TestInlineDepthAndTrimOverEngineEntries:
     async def test_an_old_event_that_fails_now_is_kept_by_the_retention_trim(
         self, test_domain
     ):
-        """A stream subscription stamps the failure time, not the event's
-        raise time, so retention counts from the failure."""
+        # The subscription stamps each DLQ entry with the time of the failure.
+        # The retention trim measures age from that stamp.
         engine = Engine(test_domain, test_mode=True)
         sub = StreamSubscription(
             engine=engine,
@@ -884,12 +775,7 @@ class TestInlineDepthAndTrimOverEngineEntries:
         assert broker.dlq_depth(sub.dlq_stream) == 1
 
 
-# ── Tests: Engine Error Resilience ──────────────────────────────────────
-
-
 class TestEngineErrorResilience:
-    """Engine continues processing after handler/subscriber failures."""
-
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(DLQTestAggregate)
@@ -900,7 +786,6 @@ class TestEngineErrorResilience:
 
     @pytest.mark.asyncio
     async def test_engine_continues_after_handler_failure(self, test_domain):
-        """Engine.handle_message returns False but doesn't crash."""
         from protean.utils.eventing import Message
 
         engine = Engine(test_domain, test_mode=True)
@@ -914,8 +799,6 @@ class TestEngineErrorResilience:
 
     @pytest.mark.asyncio
     async def test_handle_error_callback_invoked(self, test_domain, caplog):
-        """Subscriber.handle_error() is called on failure."""
-
         class ErrorTrackingSubscriber(BaseSubscriber):
             error_received = None
 
@@ -943,8 +826,6 @@ class TestEngineErrorResilience:
 
     @pytest.mark.asyncio
     async def test_handle_error_exception_caught(self, test_domain, caplog):
-        """If handle_error() itself raises, the engine still continues."""
-
         class BrokenErrorHandler(BaseSubscriber):
             def __call__(self, data: dict):
                 raise RuntimeError("primary failure")

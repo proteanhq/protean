@@ -1,9 +1,3 @@
-"""Tests for Observatory trace history and stats endpoints, and TraceEmitter persistence.
-
-Tests for the trace stream persistence (XADD) in TraceEmitter, the
-/api/traces history endpoint, and the /api/traces/stats aggregation endpoint.
-"""
-
 import contextlib
 import json
 from unittest.mock import MagicMock, patch
@@ -49,12 +43,10 @@ def client(observatory):
 
 @pytest.fixture
 def redis_conn(test_domain):
-    """Get a raw Redis connection for test setup/teardown."""
     with test_domain.domain_context():
         broker = test_domain.brokers.get("default")
         conn = redis_client(broker)
         if conn is not None:
-            # Clean up trace stream before and after test
             with contextlib.suppress(Exception):
                 conn.delete(TRACE_STREAM)
             yield conn
@@ -65,7 +57,6 @@ def redis_conn(test_domain):
 
 
 def _seed_traces(redis_conn, traces: list[dict]) -> None:
-    """Write trace dicts directly to the Redis trace stream."""
     for trace in traces:
         redis_conn.xadd(TRACE_STREAM, {"data": json.dumps(trace)})
 
@@ -82,7 +73,6 @@ def _make_trace(
     error: str | None = None,
     payload: dict | None = None,
 ) -> dict:
-    """Build a trace dict matching MessageTrace structure."""
     trace = {
         "event": event,
         "domain": domain,
@@ -98,9 +88,6 @@ def _make_trace(
         "timestamp": "2026-01-15T10:00:00+00:00",
     }
     return trace
-
-
-# ===== MessageTrace dataclass tests =====
 
 
 class TestMessageTrace:
@@ -134,24 +121,18 @@ class TestMessageTrace:
         assert "T" in trace.timestamp  # ISO 8601
 
 
-# ===== TraceEmitter persistence tests =====
-
-
 @pytest.mark.redis
 class TestTraceEmitterPersistence:
     def test_emitter_defaults_to_persistence_enabled(self, test_domain):
-        """TraceEmitter enables persistence by default with 7-day retention."""
         emitter = TraceEmitter(test_domain)
         assert emitter._persist is True
         assert emitter._retention_ms == DEFAULT_TRACE_RETENTION_DAYS * 86_400_000
 
     def test_emitter_persistence_disabled_when_zero(self, test_domain):
-        """TraceEmitter disables persistence when trace_retention_days=0."""
         emitter = TraceEmitter(test_domain, trace_retention_days=0)
         assert emitter._persist is False
 
     def test_emit_writes_to_stream(self, test_domain, redis_conn):
-        """emit() writes to the trace Redis Stream when persistence is enabled."""
         emitter = TraceEmitter(test_domain, trace_retention_days=1)
         emitter.emit(
             event="handler.completed",
@@ -162,11 +143,9 @@ class TestTraceEmitterPersistence:
             duration_ms=15.0,
         )
 
-        # Verify entry in stream
         entries = redis_conn.xrange(TRACE_STREAM)
         assert len(entries) >= 1
 
-        # Parse the last entry
         _, fields = entries[-1]
         data_raw = fields.get(b"data") or fields.get("data")
         if isinstance(data_raw, bytes):
@@ -178,10 +157,8 @@ class TestTraceEmitterPersistence:
         assert trace["duration_ms"] == 15.0
 
     def test_emit_uses_minid_trimming(self, test_domain, redis_conn):
-        """emit() uses MINID-based time trimming instead of MAXLEN."""
         emitter = TraceEmitter(test_domain, trace_retention_days=7)
 
-        # Write several events
         for i in range(10):
             emitter.emit(
                 event="handler.completed",
@@ -190,14 +167,14 @@ class TestTraceEmitterPersistence:
                 message_type="TestEvent",
             )
 
-        # All recent entries should be retained (they're all within the 7-day window)
+        # Every entry falls inside the 7-day window, so MINID trimming keeps all 10.
         stream_len = redis_conn.xlen(TRACE_STREAM)
         assert stream_len == 10
 
     def test_emit_writes_when_retention_reaches_before_the_epoch(
         self, test_domain, redis_conn
     ):
-        """A retention longer than the epoch still writes: MINID is clamped at 0."""
+        # 36500 days reaches before 1970, so the emitter has to clamp MINID at 0.
         emitter = TraceEmitter(test_domain, trace_retention_days=36500)
         emitter.emit(
             event="handler.completed",
@@ -217,7 +194,6 @@ class TestTraceEmitterPersistence:
     def test_emit_does_not_write_when_persistence_disabled(
         self, test_domain, redis_conn
     ):
-        """emit() skips stream write when persistence is disabled and no subscribers."""
         emitter = TraceEmitter(test_domain, trace_retention_days=0)
         emitter.emit(
             event="handler.completed",
@@ -232,15 +208,16 @@ class TestTraceEmitterPersistence:
     def test_emit_skips_persist_when_retention_zero_but_publishes_to_subscribers(
         self, test_domain, redis_conn
     ):
-        """emit() publishes to Pub/Sub but does NOT write to stream when persistence is off."""
-        # Subscribe so the publish path is triggered
+        # The emitter publishes only when the channel has a subscriber.
         pubsub = redis_conn.pubsub()
         pubsub.subscribe(TRACE_CHANNEL)
-        pubsub.get_message(timeout=1)  # consume subscribe confirmation
+        # The first message is the subscribe confirmation.
+        pubsub.get_message(timeout=1)
 
         try:
             emitter = TraceEmitter(test_domain, trace_retention_days=0)
-            emitter._last_subscriber_check = 0.0  # force refresh
+            # A zero timestamp makes the emitter check the subscriber count again.
+            emitter._last_subscriber_check = 0.0
 
             emitter.emit(
                 event="handler.completed",
@@ -249,11 +226,9 @@ class TestTraceEmitterPersistence:
                 message_type="TestEvent",
             )
 
-            # Should NOT be in the stream (persistence disabled)
             stream_len = redis_conn.xlen(TRACE_STREAM)
             assert stream_len == 0
 
-            # Should be published via Pub/Sub
             msg = pubsub.get_message(timeout=2)
             assert msg is not None
             assert msg["type"] == "message"
@@ -266,16 +241,15 @@ class TestTraceEmitterPersistence:
     def test_emit_publishes_to_pubsub_when_subscribers_exist(
         self, test_domain, redis_conn
     ):
-        """emit() publishes to Pub/Sub channel when subscribers are present."""
-        # Subscribe to the channel so NUMSUB > 0
+        # The emitter publishes only when the trace channel has a subscriber.
         pubsub = redis_conn.pubsub()
         pubsub.subscribe(TRACE_CHANNEL)
-        # Consume subscribe confirmation
+        # The first message on the channel is the subscribe confirmation.
         pubsub.get_message(timeout=1)
 
         try:
             emitter = TraceEmitter(test_domain, trace_retention_days=1)
-            # Force refresh of subscriber check
+            # A zero timestamp forces a fresh subscriber check.
             emitter._last_subscriber_check = 0.0
 
             emitter.emit(
@@ -285,7 +259,6 @@ class TestTraceEmitterPersistence:
                 message_type="TestEvent",
             )
 
-            # The message should appear on pubsub
             msg = pubsub.get_message(timeout=2)
             assert msg is not None
             assert msg["type"] == "message"
@@ -296,7 +269,6 @@ class TestTraceEmitterPersistence:
             pubsub.close()
 
     def test_emit_writes_payload_to_stream(self, test_domain, redis_conn):
-        """emit() includes payload in the persisted trace when provided."""
         emitter = TraceEmitter(test_domain, trace_retention_days=1)
         test_payload = {"order_id": "abc-123", "items": [{"sku": "X1", "qty": 2}]}
 
@@ -319,7 +291,6 @@ class TestTraceEmitterPersistence:
         assert trace["payload"] == test_payload
 
     def test_emit_writes_null_payload_when_not_provided(self, test_domain, redis_conn):
-        """emit() writes null payload when no payload is provided."""
         emitter = TraceEmitter(test_domain, trace_retention_days=1)
 
         emitter.emit(
@@ -340,13 +311,9 @@ class TestTraceEmitterPersistence:
         assert trace["payload"] is None
 
 
-# ===== /api/traces endpoint tests =====
-
-
 @pytest.mark.redis
 class TestTracesEndpoint:
     def test_traces_returns_empty_when_no_data(self, client, redis_conn):
-        """GET /api/traces returns empty list when no traces exist."""
         response = client.get("/api/traces")
         assert response.status_code == 200
         data = response.json()
@@ -354,7 +321,6 @@ class TestTracesEndpoint:
         assert data["count"] == 0
 
     def test_traces_returns_seeded_data(self, client, redis_conn):
-        """GET /api/traces returns traces from the stream."""
         traces = [
             _make_trace(event="outbox.published", message_id="msg-001"),
             _make_trace(event="handler.started", message_id="msg-001"),
@@ -366,12 +332,11 @@ class TestTracesEndpoint:
         assert response.status_code == 200
         data = response.json()
         assert data["count"] == 3
-        # Newest first (XREVRANGE order)
+        # XREVRANGE returns the newest entry first.
         assert data["traces"][0]["event"] == "handler.completed"
         assert data["traces"][2]["event"] == "outbox.published"
 
     def test_traces_respects_count_limit(self, client, redis_conn):
-        """GET /api/traces?count=2 limits results."""
         traces = [_make_trace(message_id=f"msg-{i}") for i in range(5)]
         _seed_traces(redis_conn, traces)
 
@@ -381,7 +346,6 @@ class TestTracesEndpoint:
         assert len(data["traces"]) == 2
 
     def test_traces_filters_by_domain(self, client, redis_conn):
-        """GET /api/traces?domain=identity returns only matching traces."""
         traces = [
             _make_trace(domain="identity", message_id="msg-1"),
             _make_trace(domain="catalogue", message_id="msg-2"),
@@ -396,7 +360,6 @@ class TestTracesEndpoint:
             assert t["domain"] == "identity"
 
     def test_traces_filters_by_stream(self, client, redis_conn):
-        """GET /api/traces?stream=test::order returns only matching traces."""
         traces = [
             _make_trace(stream="test::order", message_id="msg-1"),
             _make_trace(stream="test::customer", message_id="msg-2"),
@@ -409,7 +372,6 @@ class TestTracesEndpoint:
         assert data["traces"][0]["stream"] == "test::order"
 
     def test_traces_filters_by_event(self, client, redis_conn):
-        """GET /api/traces?event=handler.failed returns only matching traces."""
         traces = [
             _make_trace(event="handler.completed", message_id="msg-1"),
             _make_trace(event="handler.failed", message_id="msg-2", status="error"),
@@ -423,17 +385,15 @@ class TestTracesEndpoint:
         assert data["traces"][0]["event"] == "handler.failed"
 
     def test_traces_includes_stream_id(self, client, redis_conn):
-        """Each trace in the response includes a _stream_id field."""
         _seed_traces(redis_conn, [_make_trace()])
 
         response = client.get("/api/traces")
         data = response.json()
         assert "_stream_id" in data["traces"][0]
-        # Stream ID format: <timestamp>-<sequence>
+        # A Redis stream ID has the form <timestamp>-<sequence>.
         assert "-" in data["traces"][0]["_stream_id"]
 
     def test_delete_traces_clears_stream(self, client, redis_conn):
-        """DELETE /api/traces clears the trace stream."""
         _seed_traces(redis_conn, [_make_trace(), _make_trace(message_id="msg-2")])
         assert redis_conn.xlen(TRACE_STREAM) == 2
 
@@ -441,26 +401,19 @@ class TestTracesEndpoint:
         assert response.status_code == 200
         assert response.json()["status"] == "ok"
 
-        # Stream should be gone
         assert redis_conn.xlen(TRACE_STREAM) == 0
 
-        # GET should now return empty
         response = client.get("/api/traces")
         assert response.json()["count"] == 0
 
     def test_delete_traces_when_already_empty(self, client, redis_conn):
-        """DELETE /api/traces succeeds even when stream doesn't exist."""
         response = client.delete("/api/traces")
         assert response.status_code == 200
-
-
-# ===== /api/traces/stats endpoint tests =====
 
 
 @pytest.mark.redis
 class TestTracesStatsEndpoint:
     def test_stats_returns_empty_when_no_data(self, client, redis_conn):
-        """GET /api/traces/stats returns zero counts when no traces exist."""
         response = client.get("/api/traces/stats?window=5m")
         assert response.status_code == 200
         data = response.json()
@@ -471,9 +424,8 @@ class TestTracesStatsEndpoint:
         assert data["avg_latency_ms"] == 0.0
 
     def test_stats_counts_events_by_type(self, client, redis_conn):
-        """GET /api/traces/stats counts events by type from recent stream data."""
-        # Seed traces with recent timestamps (these will fall within the 5m window
-        # because they are added via XADD with auto-generated IDs = now)
+        # XADD gives each entry an ID from the current time, so every trace falls
+        # inside the 5m window.
         traces = [
             _make_trace(event="outbox.published", message_id="msg-1"),
             _make_trace(event="outbox.published", message_id="msg-2"),
@@ -493,7 +445,6 @@ class TestTracesStatsEndpoint:
         assert data["counts"]["handler.failed"] == 1
 
     def test_stats_computes_error_rate(self, client, redis_conn):
-        """Error rate is computed as error_count / total * 100."""
         traces = [
             _make_trace(event="handler.completed", message_id="msg-1"),
             _make_trace(event="handler.completed", message_id="msg-2"),
@@ -510,7 +461,6 @@ class TestTracesStatsEndpoint:
         assert data["error_rate"] == 40.0
 
     def test_stats_computes_avg_latency(self, client, redis_conn):
-        """Avg latency is mean of duration_ms from handler.completed events."""
         traces = [
             _make_trace(
                 event="handler.completed", message_id="msg-1", duration_ms=10.0
@@ -518,7 +468,7 @@ class TestTracesStatsEndpoint:
             _make_trace(
                 event="handler.completed", message_id="msg-2", duration_ms=30.0
             ),
-            # This should NOT count toward latency (not handler.completed)
+            # Only handler.completed events count toward latency.
             _make_trace(event="handler.failed", message_id="msg-3", duration_ms=50.0),
         ]
         _seed_traces(redis_conn, traces)
@@ -529,25 +479,19 @@ class TestTracesStatsEndpoint:
         assert data["avg_latency_ms"] == 20.0
 
     def test_stats_rejects_invalid_window(self, client):
-        """Invalid window parameter returns 400."""
         response = client.get("/api/traces/stats?window=10m")
         assert response.status_code == 400
         assert "Invalid window" in response.json()["error"]
 
     def test_stats_supports_all_windows(self, client, redis_conn):
-        """All valid windows (5m, 15m, 1h, 24h, 7d) return 200."""
         for window in ["5m", "15m", "1h", "24h", "7d"]:
             response = client.get(f"/api/traces/stats?window={window}")
             assert response.status_code == 200
             assert response.json()["window"] == window
 
 
-# ===== MessageTrace payload serialization tests =====
-
-
 class TestMessageTracePayload:
     def test_payload_included_when_set(self):
-        """MessageTrace serialization includes payload field when provided."""
         trace = MessageTrace(
             event="outbox.published",
             domain="test",
@@ -561,7 +505,6 @@ class TestMessageTracePayload:
         assert data["payload"] == {"order_id": "abc-123", "total": 99.99}
 
     def test_payload_none_when_not_set(self):
-        """MessageTrace serialization has null payload when not provided."""
         trace = MessageTrace(
             event="handler.completed",
             domain="test",
@@ -574,13 +517,9 @@ class TestMessageTracePayload:
         assert data["payload"] is None
 
 
-# ===== /api/traces message_id filter tests =====
-
-
 @pytest.mark.redis
 class TestTracesMessageIdFilter:
     def test_filter_by_message_id_returns_matching_traces(self, client, redis_conn):
-        """GET /api/traces?message_id=xxx returns only traces for that message."""
         traces = [
             _make_trace(
                 event="outbox.published", message_id="target-msg", stream="test::order"
@@ -607,7 +546,6 @@ class TestTracesMessageIdFilter:
             assert t["message_id"] == "target-msg"
 
     def test_filter_by_message_id_no_match_returns_empty(self, client, redis_conn):
-        """GET /api/traces?message_id=xxx returns empty when no match found."""
         _seed_traces(redis_conn, [_make_trace(message_id="existing-msg")])
 
         response = client.get("/api/traces?message_id=nonexistent-msg")
@@ -633,13 +571,9 @@ class TestTracesMessageIdFilter:
         assert data["count"] == 4
 
 
-# ===== /api/traces payload in response tests =====
-
-
 @pytest.mark.redis
 class TestTracesPayloadInResponse:
     def test_traces_response_includes_payload(self, client, redis_conn):
-        """GET /api/traces returns payload data when present in traces."""
         payload_data = {"user_id": "u-123", "email": "test@example.com"}
         traces = [
             _make_trace(
@@ -656,7 +590,6 @@ class TestTracesPayloadInResponse:
         assert data["traces"][0]["payload"] == payload_data
 
     def test_traces_response_handles_null_payload(self, client, redis_conn):
-        """GET /api/traces returns null payload when not captured."""
         traces = [_make_trace(event="handler.completed", message_id="msg-no-payload")]
         _seed_traces(redis_conn, traces)
 
@@ -666,13 +599,9 @@ class TestTracesPayloadInResponse:
         assert data["traces"][0]["payload"] is None
 
 
-# ===== Error path tests (no Redis needed) =====
-
-
 @pytest.fixture
 def no_redis_client():
-    """Client over a real domain on the default inline broker, which has no
-    Redis client."""
+    """Return a client for a domain on the inline broker, which has no Redis."""
     domain = Domain(name="No Redis", config={})
     domain.init(traverse=False)
     return TestClient(Observatory(domains=[domain]).app)
@@ -680,8 +609,6 @@ def no_redis_client():
 
 @pytest.fixture
 def fake_redis(test_domain):
-    """A fake Redis client in place of the test domain's real one, so a test
-    can script what Redis returns or make a call fail."""
     fake = MagicMock(spec=redis.Redis)
     test_domain.brokers.get("default")._adapter.redis_instance = fake
     return fake
@@ -690,27 +617,23 @@ def fake_redis(test_domain):
 class TestTracesEndpointNoRedis:
     @pytest.mark.no_test_domain
     def test_traces_returns_503_when_no_redis(self, no_redis_client):
-        """GET /api/traces returns 503 when Redis is unavailable."""
         response = no_redis_client.get("/api/traces")
         assert response.status_code == 503
         assert response.json()["error"] == "Redis not available"
 
     @pytest.mark.no_test_domain
     def test_traces_stats_returns_503_when_no_redis(self, no_redis_client):
-        """GET /api/traces/stats returns 503 when Redis is unavailable."""
         response = no_redis_client.get("/api/traces/stats?window=5m")
         assert response.status_code == 503
         assert response.json()["error"] == "Redis not available"
 
     @pytest.mark.no_test_domain
     def test_delete_traces_returns_503_when_no_redis(self, no_redis_client):
-        """DELETE /api/traces returns 503 when Redis is unavailable."""
         response = no_redis_client.delete("/api/traces")
         assert response.status_code == 503
         assert response.json()["error"] == "Redis not available"
 
     def test_traces_returns_500_when_xrevrange_fails(self, fake_redis, client):
-        """GET /api/traces returns 500 when Redis XREVRANGE raises an error."""
         fake_redis.xrevrange.side_effect = Exception("Redis connection lost")
 
         response = client.get("/api/traces")
@@ -718,7 +641,6 @@ class TestTracesEndpointNoRedis:
         assert response.json()["error"] == "Failed to read traces"
 
     def test_traces_stats_returns_500_when_xrange_fails(self, fake_redis, client):
-        """GET /api/traces/stats returns 500 when Redis XRANGE raises an error."""
         fake_redis.xrange.side_effect = Exception("Redis timeout")
 
         response = client.get("/api/traces/stats?window=5m")
@@ -726,7 +648,6 @@ class TestTracesEndpointNoRedis:
         assert response.json()["error"] == "Failed to read traces"
 
     def test_delete_traces_returns_500_when_delete_fails(self, fake_redis, client):
-        """DELETE /api/traces returns 500 when Redis delete raises an error."""
         fake_redis.delete.side_effect = Exception("Redis connection refused")
 
         response = client.delete("/api/traces")
@@ -734,8 +655,6 @@ class TestTracesEndpointNoRedis:
         assert response.json()["error"] == "Failed to delete traces"
 
     def test_get_redis_skips_domain_on_exception(self, test_domain, fake_redis):
-        """_get_redis continues to next domain when one raises an exception,
-        and the endpoints then read traces from that next domain's Redis."""
         from protean.server.observatory.api import _get_redis
 
         broken = Domain(name="Broken", config={})
@@ -755,10 +674,7 @@ class TestTracesEndpointNoRedis:
 
 
 class TestTracesEdgeCases:
-    """Test edge cases in trace processing: malformed data, bytes decoding, etc."""
-
     def test_traces_skips_entries_with_no_data_field(self, fake_redis, client):
-        """Entries without a 'data' field are silently skipped."""
         fake_redis.xrevrange.return_value = [
             (b"1234-0", {b"other": b"value"}),
         ]
@@ -768,7 +684,6 @@ class TestTracesEdgeCases:
         assert response.json()["count"] == 0
 
     def test_traces_handles_malformed_json(self, fake_redis, client):
-        """Entries with invalid JSON are silently skipped."""
         fake_redis.xrevrange.return_value = [
             (b"1234-0", {b"data": b"not-valid-json{{{"}),
         ]
@@ -778,7 +693,6 @@ class TestTracesEdgeCases:
         assert response.json()["count"] == 0
 
     def test_traces_decodes_bytes_stream_id(self, fake_redis, client):
-        """Stream IDs returned as bytes are decoded to strings."""
         trace_data = json.dumps(_make_trace())
         fake_redis.xrevrange.return_value = [
             (b"1700000000000-0", {b"data": trace_data.encode()}),
@@ -790,14 +704,12 @@ class TestTracesEdgeCases:
         assert data["traces"][0]["_stream_id"] == "1700000000000-0"
 
     def test_traces_decodes_string_stream_id(self):
-        """Stream IDs returned as strings are handled correctly."""
         from protean.server.observatory.api import _decode_stream_id
 
         assert _decode_stream_id("1234-0") == "1234-0"
         assert _decode_stream_id(b"1234-0") == "1234-0"
 
     def test_traces_stats_skips_entries_with_no_data(self, fake_redis, client):
-        """Stats endpoint skips entries without a 'data' field."""
         fake_redis.xrange.return_value = [
             (b"1234-0", {b"other": b"value"}),
         ]
@@ -807,7 +719,6 @@ class TestTracesEdgeCases:
         assert data["total"] == 0
 
     def test_traces_stats_skips_malformed_json(self, fake_redis, client):
-        """Stats endpoint skips entries with invalid JSON."""
         fake_redis.xrange.return_value = [
             (b"1234-0", {b"data": b"{{invalid"}),
         ]
@@ -817,7 +728,6 @@ class TestTracesEdgeCases:
         assert data["total"] == 0
 
     def test_traces_stats_decodes_bytes_data(self, fake_redis, client):
-        """Stats endpoint correctly decodes bytes data fields."""
         trace_data = json.dumps(
             _make_trace(event="handler.completed", duration_ms=25.0)
         )
@@ -831,15 +741,7 @@ class TestTracesEdgeCases:
         assert data["avg_latency_ms"] == 25.0
 
 
-# ===== /api/traces/timeline endpoint tests =====
-
-
 def _seed_traces_at(redis_conn, entries: list[tuple[int, dict]]) -> None:
-    """Write trace dicts to Redis with explicit timestamps via stream IDs.
-
-    Args:
-        entries: List of (timestamp_ms, trace_dict) tuples.
-    """
     for ts_ms, trace in entries:
         stream_id = f"{ts_ms}-0"
         redis_conn.xadd(TRACE_STREAM, {"data": json.dumps(trace)}, id=stream_id)
@@ -848,24 +750,21 @@ def _seed_traces_at(redis_conn, entries: list[tuple[int, dict]]) -> None:
 @pytest.mark.redis
 class TestTracesTimelineEndpoint:
     def test_timeline_returns_dense_buckets_when_no_data(self, client, redis_conn):
-        """GET /api/traces/timeline returns dense zero-filled buckets when no traces."""
         response = client.get("/api/traces/timeline?window=5m")
         assert response.status_code == 200
         data = response.json()
         assert data["window"] == "5m"
         assert data["bucket_ms"] == 10_000
         buckets = data["buckets"]
-        # Should have ~30 buckets for 5m window with 10s buckets
+        # A 5m window in 10s buckets gives about 30 buckets.
         assert len(buckets) >= 28
         assert len(buckets) <= 32
-        # All buckets should be zero
         for b in buckets:
             assert b["total"] == 0
             assert b["success"] == 0
             assert b["errors"] == 0
 
     def test_timeline_buckets_are_time_ordered(self, client, redis_conn):
-        """Buckets are sorted by time_ms ascending."""
         response = client.get("/api/traces/timeline?window=5m")
         data = response.json()
         buckets = data["buckets"]
@@ -873,12 +772,10 @@ class TestTracesTimelineEndpoint:
         assert times == sorted(times)
 
     def test_timeline_aggregates_traces_correctly(self, client, redis_conn):
-        """Traces are bucketed with correct total/success/errors counts."""
         import time as _time
 
         now_ms = int(_time.time() * 1000)
-        # Place all traces in the same bucket (within 10s)
-        ts = now_ms - 5000  # 5 seconds ago
+        ts = now_ms - 5000
 
         entries = [
             (ts, _make_trace(event="handler.completed", message_id="msg-1")),
@@ -894,7 +791,7 @@ class TestTracesTimelineEndpoint:
         data = response.json()
         buckets = data["buckets"]
 
-        # Sum across all buckets (traces should be in one or two adjacent buckets)
+        # A bucket edge can fall between the traces, so the test sums every bucket.
         total = sum(b["total"] for b in buckets)
         success = sum(b["success"] for b in buckets)
         errors = sum(b["errors"] for b in buckets)
@@ -904,7 +801,6 @@ class TestTracesTimelineEndpoint:
         assert errors == 2  # 1 handler.failed + 1 message.dlq
 
     def test_timeline_neutral_events_count_total_only(self, client, redis_conn):
-        """Neutral events (handler.started, outbox.published) count as total only."""
         import time as _time
 
         now_ms = int(_time.time() * 1000)
@@ -929,13 +825,11 @@ class TestTracesTimelineEndpoint:
         assert errors == 0
 
     def test_timeline_rejects_invalid_window(self, client):
-        """Invalid window parameter returns 400."""
         response = client.get("/api/traces/timeline?window=10m")
         assert response.status_code == 400
         assert "Invalid window" in response.json()["error"]
 
     def test_timeline_supports_all_windows(self, client, redis_conn):
-        """All valid windows return 200 with correct bucket_ms."""
         expected_bucket_ms = {
             "5m": 10_000,
             "15m": 30_000,
@@ -951,13 +845,12 @@ class TestTracesTimelineEndpoint:
             assert data["bucket_ms"] == bucket_ms
 
     def test_timeline_bucket_count_per_window(self, client, redis_conn):
-        """Each window produces a reasonable number of buckets."""
         expected_ranges = {
-            "5m": (28, 32),  # ~30
-            "15m": (28, 32),  # ~30
-            "1h": (28, 32),  # ~30
-            "24h": (22, 26),  # ~24
-            "7d": (26, 30),  # ~28
+            "5m": (28, 32),
+            "15m": (28, 32),
+            "1h": (28, 32),
+            "24h": (22, 26),
+            "7d": (26, 30),
         }
         for window, (lo, hi) in expected_ranges.items():
             response = client.get(f"/api/traces/timeline?window={window}")
@@ -968,12 +861,10 @@ class TestTracesTimelineEndpoint:
             )
 
     def test_timeline_covers_full_window_with_sparse_data(self, client, redis_conn):
-        """Dense buckets span the full window even when traces are sparse."""
         import time as _time
 
         now_ms = int(_time.time() * 1000)
-        # Put one trace at the very start of the 5m window
-        ts = now_ms - 4 * 60 * 1000  # 4 minutes ago
+        ts = now_ms - 4 * 60 * 1000
 
         _seed_traces_at(
             redis_conn,
@@ -986,17 +877,15 @@ class TestTracesTimelineEndpoint:
         data = response.json()
         buckets = data["buckets"]
 
-        # Should still have ~30 buckets covering the full 5m
+        # A 5m window in 10s buckets gives about 30 buckets.
         assert len(buckets) >= 28
 
-        # Only one bucket should have a non-zero total
         non_zero = [b for b in buckets if b["total"] > 0]
         assert len(non_zero) == 1
         assert non_zero[0]["total"] == 1
         assert non_zero[0]["success"] == 1
 
     def test_timeline_default_window_is_5m(self, client, redis_conn):
-        """GET /api/traces/timeline without window param defaults to 5m."""
         response = client.get("/api/traces/timeline")
         assert response.status_code == 200
         data = response.json()
@@ -1005,17 +894,13 @@ class TestTracesTimelineEndpoint:
 
 
 class TestTracesTimelineNoRedis:
-    """Test timeline error paths without Redis."""
-
     @pytest.mark.no_test_domain
     def test_timeline_returns_503_when_no_redis(self, no_redis_client):
-        """GET /api/traces/timeline returns 503 when Redis is unavailable."""
         response = no_redis_client.get("/api/traces/timeline?window=5m")
         assert response.status_code == 503
         assert response.json()["error"] == "Redis not available"
 
     def test_timeline_returns_500_when_xrange_fails(self, fake_redis, client):
-        """GET /api/traces/timeline returns 500 when Redis XRANGE fails."""
         fake_redis.xrange.side_effect = Exception("Redis connection lost")
 
         response = client.get("/api/traces/timeline?window=5m")
@@ -1024,22 +909,18 @@ class TestTracesTimelineNoRedis:
 
 
 class TestTracesTimelineEdgeCases:
-    """Test edge cases in timeline trace processing."""
-
     def test_timeline_skips_entries_with_no_data_field(self, fake_redis, client):
-        """Timeline skips entries without a 'data' field."""
         fake_redis.xrange.return_value = [
             (b"1700000000000-0", {b"other": b"value"}),
         ]
 
         response = client.get("/api/traces/timeline?window=7d")
         data = response.json()
-        # All buckets should be zero (the entry was skipped)
+        # The timeline skips the entry that has no data field.
         total = sum(b["total"] for b in data["buckets"])
         assert total == 0
 
     def test_timeline_skips_malformed_json(self, fake_redis, client):
-        """Timeline skips entries with invalid JSON."""
         fake_redis.xrange.return_value = [
             (b"1700000000000-0", {b"data": b"{{invalid-json"}),
         ]

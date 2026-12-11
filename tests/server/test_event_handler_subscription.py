@@ -60,10 +60,9 @@ class EmailEventHandler(BaseEventHandler):
 
 @pytest.fixture(autouse=True)
 def setup_event_loop():
-    """Ensure an Event Loop Exists in Tests.
+    """Set a new event loop for each test.
 
-    Otherwise tests are attempting to access the asyncio event loop from a non-async context
-    where no event loop is running or set as the current event loop.
+    The tests call asyncio from synchronous code, where no loop is set otherwise.
     """
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
@@ -96,9 +95,6 @@ def setup_event_loop():
 def test_event_handler_subscription(
     test_domain, handler, events, options, stream_category, origin_stream
 ):
-    """The engine creates one subscription per event handler, on the stream
-    derived from the owning aggregate unless stream_category overrides it,
-    with source_stream as the origin stream."""
     test_domain.register(User, event_sourced=True)
     for event in events:
         test_domain.register(event, part_of=User)

@@ -1,10 +1,3 @@
-"""Tests for Engine.handle_broker_message.
-
-Covers the async broker message handling path: in-flight work on shutdown, success
-and failure flows, message_in_context lifecycle, and source message_id
-extraction from broker payloads.
-"""
-
 import pytest
 
 from protean.core.subscriber import BaseSubscriber
@@ -14,29 +7,26 @@ from protean.utils.consume_idempotency import extract_payload_message_id
 from protean.utils.eventing import Message
 from protean.utils.globals import g
 
-# ---------------------------------------------------------------------------
-# Module-level state captured by test subscribers
-# ---------------------------------------------------------------------------
 _call_log: list[dict] = []
 _captured_contexts: list[Message | None] = []
 
 
 class SuccessSubscriber(BaseSubscriber):
-    """Subscriber that succeeds and records calls."""
+    """A subscriber that records every payload it handles."""
 
     def __call__(self, data: dict) -> None:
         _call_log.append(data)
 
 
 class ContextCapturingSubscriber(BaseSubscriber):
-    """Subscriber that captures g.message_in_context during processing."""
+    """A subscriber that records the message in context while it runs."""
 
     def __call__(self, data: dict) -> None:
         _captured_contexts.append(g.get("message_in_context"))
 
 
 class FailingSubscriber(BaseSubscriber):
-    """Subscriber whose __call__ always raises."""
+    """A subscriber that records the message in context, then fails."""
 
     def __call__(self, data: dict) -> None:
         _captured_contexts.append(g.get("message_in_context"))
@@ -44,7 +34,7 @@ class FailingSubscriber(BaseSubscriber):
 
 
 class FailingErrorHandlerSubscriber(BaseSubscriber):
-    """Subscriber whose handle_error also raises."""
+    """A subscriber whose error handler fails too."""
 
     def __call__(self, data: dict) -> None:
         raise ValueError("primary failure")
@@ -54,12 +44,8 @@ class FailingErrorHandlerSubscriber(BaseSubscriber):
         raise RuntimeError("error handler failure")
 
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
 @pytest.fixture(autouse=True)
 def _clear_state():
-    """Reset module-level state between tests."""
     yield
     _call_log.clear()
     _captured_contexts.clear()
@@ -72,22 +58,16 @@ def _set_async_processing(test_domain):
 
 
 def _register_and_init(test_domain, subscriber_cls, stream: str = "test_stream"):
-    """Helper to register a subscriber and init the domain."""
     test_domain.register(subscriber_cls, stream=stream)
     test_domain.init(traverse=False)
 
 
-# ---------------------------------------------------------------------------
-# 1. Shutting down does not reject at the handler: an in-flight message runs
-# ---------------------------------------------------------------------------
 class TestShuttingDown:
     @pytest.mark.asyncio
     async def test_processes_inflight_message_when_shutting_down(self, test_domain):
-        """A message already read into a batch runs to completion on shutdown.
-
-        A False return here would send it down the NACK/retry/DLQ path. The
-        drain_timeout cancellation is what cuts a long batch short.
-        """
+        # A False return would make the caller NACK the message, which leads to
+        # a retry or the DLQ. Only the drain_timeout cancellation stops a long
+        # batch early.
         _register_and_init(test_domain, SuccessSubscriber)
         engine = Engine(domain=test_domain, test_mode=True)
         engine.shutting_down = True
@@ -97,20 +77,12 @@ class TestShuttingDown:
         assert _call_log == [{"key": "value"}]
 
 
-# ---------------------------------------------------------------------------
-# 1b. Draining does NOT reject at the handler: an in-flight message must finish
-# ---------------------------------------------------------------------------
 class TestDraining:
     @pytest.mark.asyncio
     async def test_processes_inflight_message_while_draining(self, test_domain):
-        """A message already dispatched must run to completion while draining.
-
-        Draining gates only the poll loops (they stop fetching new batches). The
-        handler has no guard, so a message already read into an in-flight batch
-        is processed, not failed. If draining rejected
-        here, the False return would travel the NACK/retry/DLQ failure path and
-        drop the message, violating the "no in-flight message is dropped" rule.
-        """
+        # Draining stops only the poll loops from fetching new batches. A message
+        # already read into a batch still runs. A False return here would drop
+        # the message. The drain rule says no in-flight message is dropped.
         _register_and_init(test_domain, SuccessSubscriber)
         engine = Engine(domain=test_domain, test_mode=True)
         engine.draining = True
@@ -120,9 +92,6 @@ class TestDraining:
         assert _call_log == [{"key": "value"}]
 
 
-# ---------------------------------------------------------------------------
-# 2. Returns True on successful processing
-# ---------------------------------------------------------------------------
 class TestSuccessfulProcessing:
     @pytest.mark.asyncio
     async def test_returns_true_on_success(self, test_domain):
@@ -135,9 +104,6 @@ class TestSuccessfulProcessing:
         assert _call_log == [{"foo": "bar"}]
 
 
-# ---------------------------------------------------------------------------
-# 3. Returns False on subscriber exception
-# ---------------------------------------------------------------------------
 class TestSubscriberException:
     @pytest.mark.asyncio
     async def test_returns_false_on_exception(self, test_domain):
@@ -149,7 +115,6 @@ class TestSubscriberException:
 
     @pytest.mark.asyncio
     async def test_returns_false_when_error_handler_also_fails(self, test_domain):
-        """Engine handles double failure (subscriber + error handler) gracefully."""
         _register_and_init(
             test_domain, FailingErrorHandlerSubscriber, stream="double_fail"
         )
@@ -161,9 +126,6 @@ class TestSubscriberException:
         assert result is False
 
 
-# ---------------------------------------------------------------------------
-# 4. Sets message_in_context when message_id and stream are provided, then clears it
-# ---------------------------------------------------------------------------
 class TestMessageInContextSet:
     @pytest.mark.asyncio
     async def test_message_in_context_available_during_processing(self, test_domain):
@@ -177,7 +139,6 @@ class TestMessageInContextSet:
                 message_id="msg-100",
                 stream="ctx_stream",
             )
-            # After the call, the context has been cleaned up
             assert g.get("message_in_context") is None
 
         assert len(_captured_contexts) == 1
@@ -199,7 +160,6 @@ class TestMessageInContextSet:
     async def test_no_context_without_both_message_id_and_stream(
         self, test_domain, metadata
     ):
-        """Both message_id AND stream are needed; one alone is not enough."""
         _register_and_init(test_domain, ContextCapturingSubscriber, stream="ctx_stream")
         engine = Engine(domain=test_domain, test_mode=True)
 
@@ -211,9 +171,6 @@ class TestMessageInContextSet:
         assert _captured_contexts[0] is None
 
 
-# ---------------------------------------------------------------------------
-# 5. Cleans up message_in_context on failure
-# ---------------------------------------------------------------------------
 class TestContextCleanupOnFailure:
     @pytest.mark.asyncio
     async def test_context_cleaned_up_after_failure(self, test_domain):
@@ -228,16 +185,11 @@ class TestContextCleanupOnFailure:
                 stream="fail_stream",
             )
             assert result is False
-            # Context was available inside the subscriber
             assert _captured_contexts[0] is not None
             assert _captured_contexts[0].metadata.headers.id == "msg-400"
-            # But cleaned up after the call
             assert g.get("message_in_context") is None
 
 
-# ---------------------------------------------------------------------------
-# 6. extract_payload_message_id unit tests
-# ---------------------------------------------------------------------------
 class TestExtractSourceMessageId:
     @pytest.mark.parametrize(
         "message, expected",
@@ -274,14 +226,11 @@ class TestExtractSourceMessageId:
         assert extract_payload_message_id(message) == expected
 
 
-# ---------------------------------------------------------------------------
-# 7. Source message_id preferred over broker delivery ID
-# ---------------------------------------------------------------------------
 class TestSourceMessageIdPreferredOverDeliveryId:
     @pytest.mark.asyncio
     async def test_uses_source_message_id_from_payload(self, test_domain):
-        """When payload contains metadata.headers.id, it takes precedence
-        over the broker delivery ID for causation_id propagation."""
+        # Messages raised while this message is in context take its ID as their
+        # causation_id.
         _register_and_init(test_domain, ContextCapturingSubscriber, stream="ctx_stream")
         engine = Engine(domain=test_domain, test_mode=True)
 
@@ -304,7 +253,6 @@ class TestSourceMessageIdPreferredOverDeliveryId:
         assert len(_captured_contexts) == 1
         msg = _captured_contexts[0]
         assert isinstance(msg, Message)
-        # Source message_id from payload, NOT the Redis delivery ID
         assert msg.metadata.headers.id == source_event_id
         assert msg.metadata.headers.id != redis_delivery_id
 
@@ -317,8 +265,6 @@ class TestSourceMessageIdPreferredOverDeliveryId:
         ],
     )
     async def test_falls_back_to_delivery_id(self, test_domain, payload):
-        """When the payload carries no usable metadata.headers.id, the broker
-        delivery ID is used as fallback."""
         _register_and_init(test_domain, ContextCapturingSubscriber, stream="ctx_stream")
         engine = Engine(domain=test_domain, test_mode=True)
 

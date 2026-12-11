@@ -48,8 +48,6 @@ class NameCheckingHandler(BaseEventHandler):
 
 
 class _RecordingEngine(Engine):
-    """Engine that appends each ``handle_message`` call to ``steps``."""
-
     steps: list[dict]
 
     async def handle_message(self, handler_cls, message, worker_id=None):
@@ -63,8 +61,6 @@ class _RecordingEngine(Engine):
 
 
 class _RecordingSubscription(EventStoreSubscription):
-    """Subscription that appends each cursor write and status write to ``steps``."""
-
     steps: list[dict]
 
     async def update_read_position(self, position: int) -> int:
@@ -77,7 +73,7 @@ class _RecordingSubscription(EventStoreSubscription):
 
 
 class _ActiveIdempotencyStore:
-    """Idempotency store stub that reports every key as already processed."""
+    """Stand in for an idempotency store that reports every key as already processed."""
 
     @property
     def is_active(self) -> bool:
@@ -236,8 +232,7 @@ async def test_idempotent_skip_moves_the_cursor_and_counts_as_handled(
 
 @pytest.mark.asyncio
 async def test_recovery_pass_works_through_positions_in_order(register):
-    """Position 1 is past ``max_retries``, position 2 now succeeds, and
-    position 3 still fails."""
+    """Position 1 is past ``max_retries``, position 2 now succeeds, and position 3 still fails."""
     exhausted, resolved, failing = (
         _message(1, name="good"),
         _message(2, name="good"),

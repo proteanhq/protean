@@ -8,7 +8,6 @@ from protean.server.engine import Engine
 
 @pytest.mark.no_test_domain
 def test_engine_exits_if_no_subscriptions(caplog):
-    # Configure the logger to capture INFO level messages
     logger = logging.getLogger("protean.server.engine")
     logger.setLevel(logging.INFO)
 

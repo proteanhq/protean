@@ -86,7 +86,6 @@ def _unreachable_domain() -> Domain:
 
 
 def _domain_with_fake_redis() -> tuple[Domain, MagicMock]:
-    """A real domain on the Redis broker, with a fake Redis client under it."""
     domain = _domain("fake", _UNREACHABLE_REDIS)
     fake_redis = MagicMock(spec=redis.Redis)
     domain.brokers.get("default")._adapter.redis_instance = fake_redis
@@ -181,7 +180,7 @@ class TestTraceRoutesWithOtherRedisErrors:
 
 
 def _fake_pubsub(fake_redis: MagicMock, get_message_error: Exception) -> MagicMock:
-    """A fake pub/sub whose ``get_message`` raises, on a dead connection."""
+    """Return a fake pub/sub whose ``get_message`` raises, as on a dead connection."""
     pubsub = MagicMock()
     pubsub.get_message.side_effect = get_message_error
     pubsub.unsubscribe.side_effect = redis.exceptions.ConnectionError("dropped")

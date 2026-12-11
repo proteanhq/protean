@@ -1,20 +1,3 @@
-"""Tests for operator replay/purge of an exhausted event-store position.
-
-Covers ``EventStoreSubscription.replay_exhausted`` and the purge path behind
-``protean eventstore dlq purge``, which appends a ``Purged`` record through
-``write_recovery_status_record``:
-
-- Replay re-invokes the handler exactly once and, on success, resolves the
-  position so it stops being listed as exhausted.
-- Replay that fails again reopens the position with a fresh ``Failed`` record,
-  so a rebuild tracks it instead of dropping it as ``Exhausted``.
-- Replay never moves the subscription read cursor.
-- Replay refuses a command whose deadline has passed: it dispatches nothing,
-  writes nothing, and returns ``ReplayOutcome.EXPIRED``.
-- Purge appends a terminal ``Purged`` marker: the position drops out of the
-  rebuilt set, the history is kept, and the purge survives a rebuild.
-"""
-
 import asyncio
 import contextvars
 from datetime import UTC, datetime, timedelta
@@ -46,11 +29,6 @@ from tests.shared import FrozenClock
 MAX_RETRIES = 2
 
 
-# ──────────────────────────────────────────────────────────────────────
-# Domain elements
-# ──────────────────────────────────────────────────────────────────────
-
-
 class Registered(BaseEvent):
     id = Identifier()
     email = String()
@@ -68,7 +46,7 @@ class User(BaseAggregate):
 
 
 class ToggleHandler(BaseEventHandler):
-    """Fails while ``should_fail`` is set; counts every invocation."""
+    """Fails each Registered event while ``should_fail`` is set, and counts every call."""
 
     should_fail = True
     calls = 0
@@ -89,7 +67,7 @@ class PlaceOrder(BaseCommand):
 
 
 class ToggleCommandHandler(BaseCommandHandler):
-    """Command handler that fails while ``should_fail`` is set."""
+    """Fails each PlaceOrder command while ``should_fail`` is set, and counts every call."""
 
     should_fail = True
     calls = 0
@@ -99,11 +77,6 @@ class ToggleCommandHandler(BaseCommandHandler):
         type(self).calls += 1
         if type(self).should_fail:
             raise RuntimeError("boom")
-
-
-# ──────────────────────────────────────────────────────────────────────
-# Fixtures and helpers
-# ──────────────────────────────────────────────────────────────────────
 
 
 @pytest.fixture(autouse=True)
@@ -177,7 +150,6 @@ def _drive_to_exhaustion(sub: EventStoreSubscription, msg: Message) -> None:
 
 
 def _exhausted_record(sub: EventStoreSubscription, position: int) -> Message:
-    """Return the Exhausted record for ``position`` on the subscription's stream."""
     for message in sub.event_store.read_all(sub.failed_positions_stream):
         if message.data.get("position") != position:
             continue
@@ -188,7 +160,6 @@ def _exhausted_record(sub: EventStoreSubscription, position: int) -> Message:
 
 
 def _latest_status(sub: EventStoreSubscription, position: int) -> str | None:
-    """Return the last-written status for ``position`` (last-status-wins)."""
     status: str | None = None
     for message in sub.event_store.read_all(sub.failed_positions_stream):
         if message.data.get("position") != position:
@@ -200,16 +171,11 @@ def _latest_status(sub: EventStoreSubscription, position: int) -> str | None:
 
 
 def _rebuild(sub: EventStoreSubscription) -> dict[int, dict]:
-    """Reconstruct the unresolved set the way a restart (and recover) would."""
+    """Rebuild the unresolved set the way a restart and ``recover`` do."""
     unresolved, _watermark, _read = reconstruct_unresolved(
         sub.event_store, sub.recovery_checkpoint_stream, sub.failed_positions_stream
     )
     return unresolved
-
-
-# ──────────────────────────────────────────────────────────────────────
-# Replay
-# ──────────────────────────────────────────────────────────────────────
 
 
 class TestReplayExhausted:
@@ -221,8 +187,9 @@ class TestReplayExhausted:
         assert _latest_status(sub, 1) == FailedPositionStatus.EXHAUSTED.value
 
         record = _exhausted_record(sub, 1)
-        sub.current_position = 5  # a cursor well past the failure
-        # The operator has fixed the fault; the handler now succeeds.
+        # The cursor is past the failed position. replay_exhausted leaves it there.
+        sub.current_position = 5
+        # The operator has fixed the fault, so the handler succeeds.
         ToggleHandler.should_fail = False
         ToggleHandler.calls = 0
 
@@ -241,9 +208,7 @@ class TestReplayExhausted:
         assert outcome is ReplayOutcome.RESOLVED
         assert ToggleHandler.calls == 1
         assert _latest_status(sub, 1) == FailedPositionStatus.RESOLVED.value
-        # A resolved position is not tracked on restart.
         assert 1 not in _rebuild(sub)
-        # Replay does not move the read cursor.
         assert sub.current_position == 5
 
     def test_replay_that_fails_again_reopens_and_survives_rebuild(self, test_domain):
@@ -252,12 +217,11 @@ class TestReplayExhausted:
         _write_event_to_store(test_domain, msg)
         _drive_to_exhaustion(sub, msg)
 
-        # Negative control: after exhaustion, a rebuild does NOT track the
-        # position (Exhausted is terminal).
+        # reconstruct_unresolved drops a position whose last record is Exhausted.
         assert 1 not in _rebuild(sub)
 
         record = _exhausted_record(sub, 1)
-        # The fault is not fixed; replay fails again.
+        # The fault is not fixed, so replay fails again.
         ToggleHandler.calls = 0
         outcome = asyncio.run(
             sub.replay_exhausted(
@@ -275,16 +239,9 @@ class TestReplayExhausted:
         assert ToggleHandler.calls == 1
         assert _latest_status(sub, 1) == FailedPositionStatus.FAILED.value
 
-        # The reopen survives a rebuild: the position is tracked again, with a
-        # fresh retry budget (count reset to 0).
         unresolved = _rebuild(sub)
         assert 1 in unresolved
         assert unresolved[1]["retry_count"] == 0
-
-
-# ──────────────────────────────────────────────────────────────────────
-# Purge
-# ──────────────────────────────────────────────────────────────────────
 
 
 class TestPurgeExhausted:
@@ -319,14 +276,9 @@ class TestPurgeExhausted:
 
         self._purge(sub, 1, record)
 
-        # The marker is terminal and last-written.
         assert _latest_status(sub, 1) == FailedPositionStatus.PURGED.value
-        # Purge does not re-run the handler.
         assert ToggleHandler.calls == 0
-        # A purged position is not tracked on restart.
         assert 1 not in _rebuild(sub)
-        # History is kept, not deleted: the Exhausted record is still present,
-        # and the Purged record is appended (one more record than before).
         records_after = list(sub.event_store.read_all(sub.failed_positions_stream))
         assert len(records_after) == records_before + 1
         statuses = [
@@ -345,14 +297,10 @@ class TestPurgeExhausted:
         assert purged.data["message_type"] == record.data.get("message_type")
 
     def test_purged_record_is_terminal_in_the_rebuild(self, test_domain):
-        """A ``Purged`` record drops a tracked position on rebuild.
-
-        Isolates the terminal-set behavior from the purge-after-exhaustion path
-        (where the preceding ``Exhausted`` record already dropped the position):
-        here the position is still tracked (a lone ``Failed`` record) when the
-        ``Purged`` record is folded, so only ``Purged`` being terminal can drop
-        it.
-        """
+        # After exhaustion, reconstruct_unresolved drops the position at the
+        # Exhausted record, before it reads a Purged record. Here a lone Failed
+        # record keeps the position tracked. Only a terminal Purged record can
+        # then drop it.
         sub = _subscription(test_domain)
 
         async def write_failed() -> None:
@@ -379,26 +327,17 @@ class TestPurgeExhausted:
             stream_position=0,
         )
 
-        # Control: the Failed record alone would track the position; the Purged
-        # record must remove it.
         assert 1 not in _rebuild(sub)
-
-
-# ──────────────────────────────────────────────────────────────────────
-# Command-dispatcher replay (guards the CommandDispatcher isinstance fix)
-# ──────────────────────────────────────────────────────────────────────
 
 
 class TestReplayCommandDispatcher:
     def test_replay_resolves_a_command_dispatcher_position(self, test_domain):
-        """Replay of a command-handler position resolves once the fault is fixed.
-
-        A command stream's handler is a ``CommandDispatcher`` instance, so this
-        drives replay through ``handle_message`` with an instance rather than a
-        class. It guards the engine's ``isinstance(handler_cls, type)`` guard: a
-        bare ``issubclass`` on the dispatcher raised, was swallowed, and made a
-        succeeded command replay report a failure.
-        """
+        # A command stream's handler is a CommandDispatcher instance. Replay
+        # passes this instance to Engine.handle_message, which usually receives a
+        # handler class. A bare issubclass call on the instance raises. The engine
+        # would catch that error and report a successful command replay as a
+        # failure. The engine checks isinstance(handler_cls, type) first to
+        # prevent that.
         test_domain.register(Order)
         test_domain.register(PlaceOrder, part_of=Order)
         test_domain.register(ToggleCommandHandler, part_of=Order)
@@ -448,7 +387,7 @@ class TestReplayCommandDispatcher:
             asyncio.run(_run_to_exhaustion(sub, message))
             assert _latest_status(sub, 1) == FailedPositionStatus.EXHAUSTED.value
 
-            # The operator fixes the fault; replay should now resolve.
+            # The operator fixes the fault.
             ToggleCommandHandler.should_fail = False
             ToggleCommandHandler.calls = 0
             record = _exhausted_record(sub, 1)
@@ -476,10 +415,6 @@ async def _run_to_exhaustion(sub: EventStoreSubscription, message: Message) -> N
     for _ in range(MAX_RETRIES + 1):
         await sub.run_recovery_pass()
 
-
-# ──────────────────────────────────────────────────────────────────────
-# Expired-command replay
-# ──────────────────────────────────────────────────────────────────────
 
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
 
@@ -518,8 +453,9 @@ def _exhausted_command(
 ) -> Message:
     """Store a ``PlaceOrder`` with ``deadline`` and mark position 1 Exhausted.
 
-    The Exhausted record is written directly: an already-expired command cannot
-    be driven to exhaustion, because the engine skips it and reports success.
+    The test writes the Exhausted record directly. The engine skips an
+    already-expired command and reports success, so the command never reaches
+    exhaustion.
     """
     cmd_stream = f"{sub.stream_category}-{uuid4()}"
     message = Message.from_domain_object(PlaceOrder(total="10"))
@@ -602,8 +538,11 @@ class TestReplayExpiredCommand:
         assert _latest_status(sub, 1) == FailedPositionStatus.EXHAUSTED.value
 
     def test_replay_of_expired_command_writes_no_record(self, test_domain):
-        """Neither ``Resolved`` nor ``Failed``: a ``Failed`` record would hand
-        the position to the recovery pass, which dispatches it the same way."""
+        """Replay of an expired command writes neither ``Resolved`` nor ``Failed``.
+
+        The recovery pass would pick up a ``Failed`` record and dispatch the
+        position the same way.
+        """
         test_domain.clock = FrozenClock(NOW)
         sub = _command_subscription(test_domain)
         message = _exhausted_command(
@@ -615,7 +554,6 @@ class TestReplayExpiredCommand:
 
         assert outcome is ReplayOutcome.EXPIRED
         assert _failed_record_count(sub) == records_before
-        # Still terminal: a rebuild does not pick the position up again.
         assert 1 not in _rebuild(sub)
 
     @pytest.mark.parametrize(
@@ -626,7 +564,6 @@ class TestReplayExpiredCommand:
     def test_replay_dispatches_a_command_whose_deadline_has_not_passed(
         self, test_domain, deadline
     ):
-        """A deadline ahead of now, or equal to now, has not passed yet."""
         test_domain.clock = FrozenClock(NOW)
         sub = _command_subscription(test_domain)
         message = _exhausted_command(test_domain, sub, deadline=deadline)
@@ -638,12 +575,11 @@ class TestReplayExpiredCommand:
         assert _latest_status(sub, 1) == FailedPositionStatus.RESOLVED.value
 
     def test_replay_reads_the_engine_domains_clock(self, test_domain):
-        """The check uses the clock the engine uses, not the caller's context.
+        """Replay checks the deadline against the engine domain's clock.
 
-        The replay runs with no domain context active, so an ambient check would
-        read the real clock, which is long before the deadline. The engine's
-        domain clock is already past it, so the engine would skip the command:
-        the replay must refuse it.
+        The replay runs with no domain context active. An ambient check would read
+        the real clock. The real clock is long before the deadline. The engine's
+        domain clock is past the deadline, so the engine would skip the command.
         """
         engine_now = datetime(2100, 1, 1, tzinfo=UTC)
         test_domain.clock = FrozenClock(engine_now)

@@ -1,13 +1,3 @@
-"""Tests for the Domain Topology D3 force-directed graph.
-
-Tests for:
-- domain-topology.js static asset serving
-- domain.js integration with DomainTopology module
-- Template includes the new script
-- Graph data shape supports force-directed rendering
-- Multi-aggregate and single-aggregate scenarios
-"""
-
 import pytest
 from fastapi.testclient import TestClient
 
@@ -17,10 +7,6 @@ from protean.server.observatory.routes.domain import (
     _build_links,
     _build_nodes,
 )
-
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
 
 
 @pytest.fixture
@@ -33,14 +19,9 @@ def client(observatory):
     return TestClient(observatory.app)
 
 
-# ---------------------------------------------------------------------------
-# Single-aggregate domain fixture
-# ---------------------------------------------------------------------------
-
-
 @pytest.fixture
 def single_agg_domain():
-    """Domain with a single aggregate (no cross-aggregate links)."""
+    """Domain with one aggregate, so it has no links between aggregates."""
     from protean import Domain
     from protean.core.aggregate import BaseAggregate
     from protean.core.event import BaseEvent
@@ -64,11 +45,6 @@ def single_agg_domain():
 def single_agg_client(single_agg_domain):
     obs = Observatory(domains=[single_agg_domain])
     return TestClient(obs.app)
-
-
-# ---------------------------------------------------------------------------
-# Static Asset Tests
-# ---------------------------------------------------------------------------
 
 
 class TestDomainTopologyJS:
@@ -111,18 +87,13 @@ class TestDomainTopologyJS:
         assert "_highlightConnected" in js
 
 
-# ---------------------------------------------------------------------------
-# Template Integration Tests
-# ---------------------------------------------------------------------------
-
-
 class TestDomainTemplateIntegration:
     def test_includes_topology_js(self, client):
         html = client.get("/domain").text
         assert "/static/js/domain-topology.js" in html
 
     def test_topology_js_before_domain_js(self, client):
-        """domain-topology.js must load before domain.js (dependency order)."""
+        """``domain.js`` calls ``DomainTopology``, which ``domain-topology.js`` defines."""
         html = client.get("/domain").text
         topo_pos = html.index("domain-topology.js")
         domain_pos = html.index("domain.js")
@@ -135,16 +106,10 @@ class TestDomainTemplateIntegration:
 
 class TestDomainJSIntegration:
     def test_domain_js_topology_not_placeholder(self, client):
-        """Topology section should delegate to DomainTopology, not use card grid."""
         js = client.get("/static/js/domain.js").text
         assert "DomainTopology.render" in js
-        # The placeholder comment should be gone
+        # The card-grid placeholder carried this comment.
         assert "D3 force-directed graph in #876" not in js
-
-
-# ---------------------------------------------------------------------------
-# CSS Tests
-# ---------------------------------------------------------------------------
 
 
 class TestTopologyCSS:
@@ -183,15 +148,9 @@ class TestTopologyCSS:
         assert ".dv-arch-badge--cqrs" in css
 
 
-# ---------------------------------------------------------------------------
-# Graph Data Shape Tests (for D3 force-directed consumption)
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestGraphDataForForceLayout:
-    """Verify the /api/domain/ir response provides data suitable for
-    D3 force-directed layout (nodes with id, links with source/target)."""
+    """D3's force layout needs an ``id`` on each node and a ``source`` and ``target`` on each link."""
 
     def test_links_reference_node_ids(self, multi_agg_client):
         data = multi_agg_client.get("/api/domain/ir").json()
@@ -205,7 +164,6 @@ class TestGraphDataForForceLayout:
             )
 
     def test_nodes_have_display_fields(self, multi_agg_client):
-        """Every node carries its id, name, type, fqn and display fields."""
         data = multi_agg_client.get("/api/domain/ir").json()
         for node in data["nodes"]:
             assert "id" in node, "Each node needs an 'id' for d3.forceLink"
@@ -224,11 +182,6 @@ class TestGraphDataForForceLayout:
             assert "label" in link
 
 
-# ---------------------------------------------------------------------------
-# Single-Aggregate Rendering
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestSingleAggregateGraph:
     def test_single_aggregate_returns_one_node(self, single_agg_client):
@@ -241,18 +194,10 @@ class TestSingleAggregateGraph:
         assert len(data["links"]) == 0
 
 
-# ---------------------------------------------------------------------------
-# Edge Extraction Logic (unit tests)
-# ---------------------------------------------------------------------------
-
-
 class TestEdgeExtractionForTopology:
-    """Unit tests for the cross-aggregate edge detection that feeds the
-    force-directed graph. Complements test_observatory_domain.py::TestBuildLinks
-    with topology-specific edge cases."""
+    """``test_observatory_domain.py::TestBuildLinks`` covers the general cases of the links between aggregates."""
 
     def test_multiple_event_types_between_same_aggregates(self):
-        """Multiple events from A->B should produce multiple distinct links."""
         clusters = {
             "app.Order": {
                 "events": {
@@ -284,7 +229,6 @@ class TestEdgeExtractionForTopology:
         assert targets == {"app.Inventory"}
 
     def test_three_way_pm_creates_three_links(self):
-        """Process manager spanning 3 aggregates creates 3 undirected edges."""
         clusters = {
             "app.A": {
                 "events": {"app.AEvt": {"__type__": "A.AEvt.v1"}},
@@ -324,7 +268,6 @@ class TestEdgeExtractionForTopology:
         assert ("app.B", "app.C") in pairs
 
     def test_nodes_contain_element_counts(self):
-        """Nodes should contain counts for commands, events, etc."""
         clusters = {
             "app.Order": {
                 "aggregate": {"name": "Order", "options": {}},
@@ -347,7 +290,6 @@ class TestEdgeExtractionForTopology:
         assert counts["entities"] == 1
 
     def test_event_sourced_flag_on_node(self):
-        """is_event_sourced should be passed through from aggregate options."""
         clusters = {
             "app.Account": {
                 "aggregate": {
@@ -370,15 +312,9 @@ class TestEdgeExtractionForTopology:
         assert nodes[0]["stream_category"] == "account"
 
 
-# ---------------------------------------------------------------------------
-# Empty Domain Graceful Handling
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestEmptyDomainTopology:
     def test_empty_nodes_and_links(self):
-        """An empty clusters dict should produce zero nodes and links."""
         nodes = _build_nodes({})
         links = _build_links({}, {"process_managers": {}}, {})
         assert nodes == []

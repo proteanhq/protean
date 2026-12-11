@@ -1,13 +1,3 @@
-"""Tests for Trace Search UI and Recent Traces List View.
-
-Tests for:
-- Timeline page renders with Events/Traces tab bar
-- Traces view section with search inputs and results table
-- Deep link ?view=traces works
-- Deep link ?view=traces&aggregate_id=... loads the traces view
-- Tab switching JavaScript references
-"""
-
 from __future__ import annotations
 
 import pytest
@@ -19,14 +9,8 @@ from protean.server.observatory import Observatory
 pytestmark = pytest.mark.no_test_domain
 
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
-
-
 @pytest.fixture
 def client(tmp_path):
-    """Create an Observatory test client with a standalone domain."""
     domain = Domain(name="TraceUITests", root_path=str(tmp_path))
     domain._initialize()
     domain.init(traverse=False)
@@ -36,14 +20,7 @@ def client(tmp_path):
         yield TestClient(obs.app)
 
 
-# ---------------------------------------------------------------------------
-# Tab bar
-# ---------------------------------------------------------------------------
-
-
 class TestTabBar:
-    """The timeline page has an Events/Traces tab bar."""
-
     @pytest.mark.parametrize("tab_id", ["tab-events", "tab-traces"])
     def test_has_tab(self, client, tab_id):
         html = client.get("/timeline").text
@@ -52,10 +29,7 @@ class TestTabBar:
     def test_events_tab_is_active_by_default(self, client):
         html = client.get("/timeline").text
         assert 'id="tab-events"' in html
-        # The tab-active class should be on the events tab
-        # Extract the events tab element
         idx = html.index('id="tab-events"')
-        # Look backward for the opening tag
         start = html.rfind("<button", 0, idx)
         end = html.index(">", idx)
         tag = html[start : end + 1]
@@ -70,14 +44,7 @@ class TestTabBar:
         assert "tab-active" not in tag
 
 
-# ---------------------------------------------------------------------------
-# Traces view section
-# ---------------------------------------------------------------------------
-
-
 class TestTracesViewSection:
-    """The traces view section has search inputs and results table."""
-
     @pytest.mark.parametrize(
         "element_id",
         [
@@ -107,14 +74,7 @@ class TestTracesViewSection:
         assert "Started At" in html
 
 
-# ---------------------------------------------------------------------------
-# JavaScript references
-# ---------------------------------------------------------------------------
-
-
 class TestJavaScriptReferences:
-    """The timeline.js file contains expected trace-related functions."""
-
     @pytest.mark.parametrize(
         "needle",
         [
@@ -134,14 +94,7 @@ class TestJavaScriptReferences:
         assert needle in resp.text
 
 
-# ---------------------------------------------------------------------------
-# Deep linking
-# ---------------------------------------------------------------------------
-
-
 class TestDeepLinking:
-    """The timeline page supports ?view=traces deep linking via JS."""
-
     @pytest.mark.parametrize(
         "url",
         ["/timeline?view=traces", "/timeline?view=traces&aggregate_id=abc-123"],

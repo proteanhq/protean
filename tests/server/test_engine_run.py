@@ -64,7 +64,6 @@ def test_processing_messages_from_beginning_the_first_time(test_domain):
     messages = test_domain.event_store.read("$all")
     assert len(messages) == 2
 
-    # Create and set a new loop
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
 
@@ -78,7 +77,6 @@ def test_processing_messages_from_beginning_the_first_time(test_domain):
 
 
 def test_engine_run_non_test_mode(test_domain, caplog):
-    """In non-test mode the engine runs the loop until shutdown stops it."""
     test_domain.config["server"]["health"]["enabled"] = False
     engine = Engine(domain=test_domain, test_mode=False)
     engine.loop.call_soon(lambda: engine.loop.create_task(engine.shutdown()))
@@ -124,10 +122,8 @@ class HangingSubscription(BaseSubscription):
     "reports_idle", [True, False], ids=["reports-idle", "cannot-report-idle"]
 )
 def test_engine_test_mode_cancels_long_running_tasks(test_domain, caplog, reports_idle):
-    """Test mode runs every cycle, then cancels a start() that is still running.
-
-    The wait does not depend on whether the subscription can report idleness.
-    """
+    # Test mode runs every cycle whether or not the subscription can report
+    # idleness.
     engine = Engine(domain=test_domain, test_mode=True)
     hanging = HangingSubscription(engine)
     hanging.reports_idle = reports_idle

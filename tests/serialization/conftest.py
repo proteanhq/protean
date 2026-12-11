@@ -1,15 +1,14 @@
 """Shared fixtures for the serialization round-trip suite.
 
-These tests run against their own ``serialization_domain`` (defined in
-``strategies.py``) rather than the autouse ``test_domain`` fixture, so every
-module here is marked ``no_test_domain``. A module-scoped fixture activates the
-domain context once per module — module scope (not function) keeps Hypothesis'
-``function_scoped_fixture`` health check happy, and the context is read-only for
-serialization so sharing it across a module's examples is safe.
+The suite runs against its own ``serialization_domain`` from ``strategies.py``.
+Every module here is marked ``no_test_domain``, so the autouse ``test_domain``
+fixture stays off. The fixture below enters the domain context once per module.
+Function scope would fail Hypothesis' ``function_scoped_fixture`` health check.
+Serialization only reads the context, so a module's examples can share it.
 
-Per-test Hypothesis settings live on the ``roundtrip_settings`` decorator in
-``strategies.py`` rather than a loaded profile, to avoid mutating process-global
-Hypothesis state from this sub-directory conftest.
+Each test takes its Hypothesis settings from the ``roundtrip_settings`` decorator
+in ``strategies.py``. A loaded profile would change process-wide Hypothesis state
+from this sub-directory conftest.
 """
 
 import pytest

@@ -1,8 +1,7 @@
-"""Tests for metadata.extensions propagation into domain context globals.
+"""The engine copies a message's metadata extensions into ``g``.
 
-When the server processes async messages (events/commands), metadata extensions
-set by enrichers during the original request should be available in `g` so that
-handlers see the same context (tenant_id, user_id, etc.) as the original caller.
+Enrichers set the extensions during the original request, so an async handler
+sees the same context, such as ``tenant_id`` and ``user_id``, as the caller.
 """
 
 from uuid import uuid4
@@ -22,8 +21,6 @@ from protean.utils.eventing import (
 from protean.utils.globals import g
 from protean.utils.mixins import handle
 
-# --- Domain elements for testing ---
-
 
 class UserRegistered(BaseEvent):
     user_id = Identifier()
@@ -38,12 +35,11 @@ class User(BaseAggregate):
         self.email = event.email
 
 
-# Captured g attributes during handler execution
 captured_g_attrs: list[dict] = []
 
 
 class ExtensionCapturingHandler(BaseEventHandler):
-    """Event handler that captures g attributes during execution."""
+    """Records the ``g`` attributes it sees while it handles an event."""
 
     @handle(UserRegistered)
     def on_registered(self, event: UserRegistered) -> None:
@@ -55,9 +51,6 @@ class ExtensionCapturingHandler(BaseEventHandler):
                 "message_in_context": g.get("message_in_context"),
             }
         )
-
-
-# --- Fixtures ---
 
 
 @pytest.fixture(autouse=True)
@@ -74,13 +67,9 @@ def reset_captured():
     captured_g_attrs.clear()
 
 
-# --- Helpers ---
-
-
 def _make_message_with_extensions(
     extensions: dict | None = None,
 ) -> Message:
-    """Build a Message for UserRegistered with the given metadata extensions."""
     user_id = str(uuid4())
     user = User(id=user_id, email="test@example.com")
     user.raise_(UserRegistered(user_id=user_id, email="test@example.com"))
@@ -89,7 +78,6 @@ def _make_message_with_extensions(
     message = Message.from_domain_object(event)
 
     if extensions is not None:
-        # Reconstruct metadata with custom extensions
         message = Message(
             data=message.data,
             metadata=Metadata(
@@ -104,14 +92,8 @@ def _make_message_with_extensions(
     return message
 
 
-# --- Tests ---
-
-
 @pytest.mark.asyncio
 async def test_extensions_available_as_g_attributes_and_cleaned_up(test_domain):
-    """Extensions from message metadata are set as g attributes during handler
-    execution, next to g.message_in_context, and do not leak into the outer
-    domain context afterwards."""
     message = _make_message_with_extensions(
         {
             "tenant_id": "acme-corp",
@@ -126,7 +108,7 @@ async def test_extensions_available_as_g_attributes_and_cleaned_up(test_domain):
     with test_domain.domain_context():
         result = await engine.handle_message(ExtensionCapturingHandler, message)
 
-        # After handle_message returns, the inner domain context is popped
+        # The engine pops its inner domain context when handle_message returns.
         assert g.get("tenant_id") is None
         assert g.get("custom_key") is None
         assert g.get("message_in_context") is None
@@ -144,7 +126,6 @@ async def test_extensions_available_as_g_attributes_and_cleaned_up(test_domain):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("extensions", [{}, None], ids=["empty", "default"])
 async def test_no_extensions_no_issue(test_domain, extensions):
-    """An empty or default extensions dict does not cause errors."""
     message = _make_message_with_extensions(extensions)
 
     engine = Engine(domain=test_domain, test_mode=True)
@@ -157,12 +138,9 @@ async def test_no_extensions_no_issue(test_domain, extensions):
 
 @pytest.mark.asyncio
 async def test_extensions_cleaned_up_on_error(test_domain):
-    """Extensions are cleaned up even when handler raises an exception."""
-
     class FailingHandler(BaseEventHandler):
         @handle(UserRegistered)
         def on_registered(self, event: UserRegistered) -> None:
-            # Capture before failing
             captured_g_attrs.append({"tenant_id": g.get("tenant_id")})
             raise RuntimeError("intentional failure")
 
@@ -177,7 +155,5 @@ async def test_extensions_cleaned_up_on_error(test_domain):
         result = await engine.handle_message(FailingHandler, message)
 
         assert result is False
-        # Was available during execution
         assert captured_g_attrs[0]["tenant_id"] == "acme-corp"
-        # Cleaned up after
         assert g.get("tenant_id") is None

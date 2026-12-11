@@ -1,11 +1,3 @@
-"""Tests for the ``add`` planner: it plans a create-only aggregate slice and
-touches no files.
-
-The planner is pure. It resolves a project from an on-disk ``src/<package>/domain.py``
-by AST alone (no import), then returns a :class:`ChangePlan` of
-:class:`CreateFileOperation`\\ s in the ADR-0030 canonical layout.
-"""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -19,8 +11,6 @@ pytestmark = pytest.mark.no_test_domain
 
 
 def _write_project(root: Path, package: str, domain_var: str) -> Path:
-    """Lay down the minimum of a canonical project: ``src/<package>/domain.py``
-    plus an empty ``shared/`` sibling. Returns the project root."""
     package_dir = root / "src" / package
     package_dir.mkdir(parents=True)
     (package_dir / "__init__.py").write_text("")
@@ -35,8 +25,6 @@ def _write_project(root: Path, package: str, domain_var: str) -> Path:
 
 
 def _snapshot(root: Path) -> dict[str, bytes]:
-    """Map every file under *root* to its bytes, so a before/after compare can
-    prove the planner wrote nothing."""
     return {
         str(path.relative_to(root)): path.read_bytes()
         for path in sorted(root.rglob("*"))
@@ -51,10 +39,10 @@ def test_plans_the_slice_at_canonical_paths(tmp_path):
 
     assert isinstance(plan, ChangePlan)
     assert len(plan.operations) > 0, "expected create operations, got none"
-    # Every op is a create; nothing edits or patches config.
     assert all(isinstance(op, CreateFileOperation) for op in plan.operations)
 
     paths = [op.path for op in plan.operations]
+    # The expected paths follow the canonical project layout ADR (ADR-0030).
     assert paths == [
         "src/myproj/order/__init__.py",
         "src/myproj/order/aggregate_base.py",
@@ -85,14 +73,13 @@ def test_every_planned_file_compiles(tmp_path):
     assert len(plan.operations) > 0
     for op in plan.operations:
         assert isinstance(op, CreateFileOperation)
-        # Raises SyntaxError if the generated content is not valid Python.
         compile(op.content, op.path, "exec")
 
 
 def test_package_init_is_side_effect_free(tmp_path):
-    """ADR-0030 rule 4: the slice's ``__init__.py`` carries a docstring only, no
-    imports. A re-export there would create an import cycle when the domain
-    traverses its modules, and ``domain.init()`` could not load the project."""
+    # A re-export in the slice's ``__init__.py`` would create an import cycle when the
+    # domain traverses its modules, and ``domain.init()`` could not load the project
+    # (ADR-0030 rule 4).
     project = _write_project(tmp_path / "proj", "myproj", "myproj")
 
     plan = plan_add_slice(str(project), "aggregate", "Order")
@@ -122,20 +109,16 @@ def test_names_follow_the_example_slice(tmp_path):
 
     plan = plan_add_slice(str(project), "aggregate", "Order")
 
-    # The decorated, hand-owned subclass carries the registration and inherits
-    # the generated base.
     aggregate = _content_for(plan, "aggregate.py")
     assert "class Order(OrderBase):" in aggregate
     assert "from myproj.domain import myproj" in aggregate
     assert "@myproj.aggregate" in aggregate
     assert "from .aggregate_base import OrderBase" in aggregate
 
-    # The generated base carries the structure and wiring.
     base = _content_for(plan, "aggregate_base.py")
     assert "class OrderBase(BaseAggregate):" in base
     assert "name: Annotated[str, Field(max_length=100)]" in base
     assert "def create(cls, name: str)" in base
-    # The base is undecorated: only the subclass registers.
     assert "@myproj.aggregate" not in base
 
     assert "class CreateOrder:" in _content_for(plan, "commands.py")
@@ -152,9 +135,8 @@ def _op_for(plan: ChangePlan, suffix: str) -> CreateFileOperation:
 
 
 def test_only_the_aggregate_base_is_generated_the_rest_is_hand_owned(tmp_path):
-    """The generation-gap seam (ADR-0035): the generated base is refreshed on a
-    re-run, so it is marked ``generated``; every other file is written once and
-    left alone, so it is marked ``hand_owned`` (the safe default)."""
+    # A re-run of ``add`` rewrites the ``generated`` base and writes each other file
+    # only once. ``hand_owned`` is the safe default (ADR-0035).
     project = _write_project(tmp_path / "proj", "myproj", "myproj")
 
     plan = plan_add_slice(str(project), "aggregate", "Order")
@@ -173,9 +155,8 @@ def test_only_the_aggregate_base_is_generated_the_rest_is_hand_owned(tmp_path):
 
 
 def test_generated_base_is_undecorated_and_the_subclass_is_decorated(tmp_path):
-    """The decorator sits on the hand-owned subclass, not the generated base, so
-    the registered aggregate is the one carrying the developer's logic. Decorating
-    the base would register the base and orphan the subclass's invariants."""
+    # A decorator on the base would register the base. The invariants on the
+    # developer's subclass would then never run.
     project = _write_project(tmp_path / "proj", "myproj", "myproj")
 
     plan = plan_add_slice(str(project), "aggregate", "Order")
@@ -183,21 +164,17 @@ def test_generated_base_is_undecorated_and_the_subclass_is_decorated(tmp_path):
     base = _op_for(plan, "aggregate_base.py")
     subclass = _op_for(plan, "/aggregate.py")
 
-    # The base subclasses BaseAggregate directly and is never decorated.
     assert "from protean.core.aggregate import BaseAggregate" in base.content
     assert "@myproj.aggregate" not in base.content
     assert "class OrderBase(BaseAggregate):" in base.content
 
-    # The subclass is the decorated, registered aggregate; it does not redeclare
-    # the field, it inherits it from the base.
+    # The subclass inherits the field from the base and does not declare it again.
     assert "@myproj.aggregate" in subclass.content
     assert "class Order(OrderBase):" in subclass.content
     assert "Field(max_length=100)" not in subclass.content
 
 
 def test_lowercase_name_still_yields_pascal_case_class_and_lowercase_slug(tmp_path):
-    """A lower-cased input name produces a PascalCase class and a lower-case dir,
-    so ``order`` and ``Order`` both land in ``order/`` with ``class Order``."""
     project = _write_project(tmp_path / "proj", "myproj", "myproj")
 
     plan = plan_add_slice(str(project), "aggregate", "order")
@@ -209,9 +186,6 @@ def test_lowercase_name_still_yields_pascal_case_class_and_lowercase_slug(tmp_pa
 
 @pytest.mark.parametrize("name", ["order_item", "orderItem", "OrderItem"])
 def test_multi_word_name_yields_pascal_case_class_and_snake_case_slug(tmp_path, name):
-    """A multi-word name splits into words, whichever way it is written. The class
-    is the PascalCase join and the slug the snake_case one, so ``order_item`` does
-    not become ``Order_item`` and ``OrderItem`` does not land in ``orderitem/``."""
     project = _write_project(tmp_path / "proj", "myproj", "myproj")
 
     plan = plan_add_slice(str(project), "aggregate", name)
@@ -238,8 +212,8 @@ def test_multi_word_name_yields_pascal_case_class_and_snake_case_slug(tmp_path, 
     assert "class OrderItemSummary:" in _content_for(plan, "projection.py")
     assert "class OrderItemProjector:" in _content_for(plan, "projectors.py")
 
-    # The slug is the variable name and the id-field prefix inside the slice. The
-    # create factory (with the slug variable) lives in the generated base now.
+    # The slug names the local variable in the base's ``create`` factory and prefixes
+    # the id field.
     assert "order_item = cls(name=name)" in _content_for(plan, "aggregate_base.py")
     assert "order_item_id: str" in _content_for(plan, "events.py")
     assert "def handle_create_order_item(" in _content_for(plan, "command_handlers.py")
@@ -250,8 +224,8 @@ def test_multi_word_name_yields_pascal_case_class_and_snake_case_slug(tmp_path, 
 
 
 def test_all_spellings_of_a_multi_word_name_plan_the_same_slice(tmp_path):
-    """The three spellings are the same slice, file for file, so re-running ``add``
-    with a different spelling cannot plan a second copy of it."""
+    # A re-run of ``add`` with another spelling must never plan a second copy of the
+    # slice.
     project = _write_project(tmp_path / "proj", "myproj", "myproj")
 
     plans = [
@@ -265,8 +239,6 @@ def test_all_spellings_of_a_multi_word_name_plan_the_same_slice(tmp_path):
 
 
 def test_acronym_survives_into_the_class_name(tmp_path):
-    """A run of capitals is one word, so ``HTTPServer`` stays ``HTTPServer`` and
-    only its slug is split."""
     project = _write_project(tmp_path / "proj", "myproj", "myproj")
 
     plan = plan_add_slice(str(project), "aggregate", "HTTPServer")
@@ -279,7 +251,7 @@ def test_acronym_survives_into_the_class_name(tmp_path):
 
 
 def test_name_with_no_words_raises(tmp_path):
-    """``_`` is a valid identifier but has no words, so it derives no class name."""
+    # ``_`` is a valid identifier with no words, so no class name derives from it.
     project = _write_project(tmp_path / "proj", "myproj", "myproj")
 
     with pytest.raises(AddPlanError) as exc_info:
@@ -289,8 +261,8 @@ def test_name_with_no_words_raises(tmp_path):
 
 
 def test_name_whose_words_are_not_identifiers_raises(tmp_path):
-    """``_2fa`` is a valid identifier, but dropping the leading underscore leaves
-    ``2fa``, which cannot be a class or a variable name."""
+    # Dropping the leading underscore of ``_2fa`` leaves ``2fa``, which cannot name a
+    # class or a variable.
     project = _write_project(tmp_path / "proj", "myproj", "myproj")
 
     with pytest.raises(AddPlanError) as exc_info:
@@ -300,9 +272,6 @@ def test_name_whose_words_are_not_identifiers_raises(tmp_path):
 
 
 def test_domain_variable_is_read_from_domain_py_not_assumed(tmp_path):
-    """When ``domain.py`` binds a variable that is not the package name, the
-    decorators and the import use that variable. Proves the AST resolution and
-    rules out a hardcoded package-name assumption."""
     project = _write_project(tmp_path / "proj", "orders", "subdomain")
 
     plan = plan_add_slice(str(project), "aggregate", "Order")
@@ -310,14 +279,11 @@ def test_domain_variable_is_read_from_domain_py_not_assumed(tmp_path):
     aggregate = _content_for(plan, "aggregate.py")
     assert "@subdomain.aggregate" in aggregate
     assert "from orders.domain import subdomain" in aggregate
-    # The package directory (import root) is still `orders`, the directory name.
+    # The import root stays ``orders``, the name of the package directory.
     assert plan.operations[0].path.startswith("src/orders/order/")
 
 
 def test_resolves_annotated_and_attribute_form_domain_construction(tmp_path):
-    """The resolver reads ``app: Domain = protean.Domain(...)`` too: an annotated
-    assignment whose value is the attribute form ``<module>.Domain(...)``, not just
-    the bare ``app = Domain(...)`` the scaffold emits."""
     package_dir = tmp_path / "proj" / "src" / "myproj"
     package_dir.mkdir(parents=True)
     (package_dir / "domain.py").write_text(
@@ -346,7 +312,6 @@ def test_invalid_name_raises(tmp_path):
     with pytest.raises(AddPlanError) as exc_info:
         plan_add_slice(str(project), "aggregate", "not a name")
 
-    # The message must name the input and explain what a valid name is.
     message = str(exc_info.value)
     assert "not a name" in message
     assert "identifier" in message
@@ -355,21 +320,24 @@ def test_invalid_name_raises(tmp_path):
 @pytest.mark.parametrize(
     "name",
     [
-        "class",  # slug `class` -> `class = cls(...)` does not compile
+        # The slug ``class`` gives ``class = cls(...)``, which does not compile.
+        "class",
         "for",
         "import",
         "return",
         "lambda",
-        "None",  # class `None` -> `class None:` does not compile
+        # The class ``None`` gives ``class None:``, which does not compile.
+        "None",
         "True",
-        "none",  # PascalCase is `None`, still a keyword
-        "class_",  # a trailing underscore is not a word, so the slug is `class`
+        # The PascalCase form of ``none`` is the keyword ``None``.
+        "none",
+        # A trailing underscore is not a word, so the slug is ``class``.
+        "class_",
     ],
 )
 def test_keyword_name_raises(tmp_path, name):
-    """A Python keyword passes ``str.isidentifier`` but cannot be a class or
-    variable name, so the guard must reject it before it emits code that does not
-    compile (acceptance #3: the planned content is valid Python)."""
+    # A keyword passes ``str.isidentifier`` but cannot name a class or a variable, so
+    # the planned code would not compile.
     project = _write_project(tmp_path / "proj", "myproj", "myproj")
 
     with pytest.raises(AddPlanError) as exc_info:
@@ -379,9 +347,7 @@ def test_keyword_name_raises(tmp_path, name):
 
 
 def test_every_planned_file_compiles_for_an_awkward_name(tmp_path):
-    """Guards the keyword class directly: any name the planner accepts produces
-    content that compiles. ``match`` is a soft keyword and a legitimate name, so
-    it is planned; its files must still be valid Python."""
+    # ``match`` is a soft keyword, so it is a valid name and the planner accepts it.
     project = _write_project(tmp_path / "proj", "myproj", "myproj")
 
     plan = plan_add_slice(str(project), "aggregate", "match")
@@ -411,7 +377,6 @@ def test_no_domain_py_raises(tmp_path):
 def test_unparseable_domain_py_raises(tmp_path):
     package_dir = tmp_path / "proj" / "src" / "myproj"
     package_dir.mkdir(parents=True)
-    # A real syntax error, so ast.parse raises and the planner surfaces it.
     (package_dir / "domain.py").write_text("def (:\n")
 
     with pytest.raises(AddPlanError) as exc_info:
@@ -421,7 +386,6 @@ def test_unparseable_domain_py_raises(tmp_path):
 
 
 def test_domain_py_that_is_not_utf8_raises(tmp_path):
-    """A domain.py in some other encoding fails as a usage error, not a traceback."""
     package_dir = tmp_path / "proj" / "src" / "myproj"
     package_dir.mkdir(parents=True)
     (package_dir / "domain.py").write_bytes(
@@ -458,8 +422,6 @@ def test_domain_py_without_domain_call_raises(tmp_path):
 
 
 def test_domain_py_with_non_name_call_target_raises(tmp_path):
-    """A call whose function is itself a call (neither a Name nor an Attribute) is
-    not a Domain construction; the resolver rejects it rather than crashing."""
     package_dir = tmp_path / "proj" / "src" / "myproj"
     package_dir.mkdir(parents=True)
     (package_dir / "domain.py").write_text("app = make_factory()(name='x')\n")
@@ -471,10 +433,9 @@ def test_domain_py_with_non_name_call_target_raises(tmp_path):
 
 
 def test_generator_rejection_arrives_as_an_add_plan_error(tmp_path):
-    """``add`` is a CLI boundary: its callers catch ``AddPlanError`` and print a usage
-    error. A name the generator rejects has to arrive as one rather than as an
-    uncaught ``SliceGeneratorError`` traceback. ``Repo`` derives the slug ``repo``,
-    the local the generated handler holds its repository in."""
+    # The CLI catches ``AddPlanError`` and prints a usage error, so a
+    # ``SliceGeneratorError`` would reach the user as a traceback. ``Repo`` derives the
+    # slug ``repo``, which the generated handler uses as the local for its repository.
     _write_project(tmp_path, "myproj", "domain")
 
     with pytest.raises(AddPlanError) as exc_info:
@@ -484,8 +445,8 @@ def test_generator_rejection_arrives_as_an_add_plan_error(tmp_path):
 
 
 def test_domain_variable_the_generator_rejects_arrives_as_an_add_plan_error(tmp_path):
-    """The same boundary covers a project whose composition root binds the domain to a
-    name the generated handler and projector use as a local."""
+    # The generated handler and projector use ``repo`` as a local, so the generator
+    # rejects a domain bound to that name.
     _write_project(tmp_path, "myproj", "repo")
 
     with pytest.raises(AddPlanError) as exc_info:
@@ -495,15 +456,13 @@ def test_domain_variable_the_generator_rejects_arrives_as_an_add_plan_error(tmp_
 
 
 def test_default_add_output_matches_the_pre_refactor_golden(tmp_path):
-    """``add``'s default slice is byte-for-byte what it was before the generator
-    refactor.
+    """``add``'s default slice matches ``golden_add_order.txt`` byte for byte.
 
-    The other tests in this module assert snippets, so a renderer change could alter
-    whitespace, ordering, wording, or an import group and still pass all of them.
-    ``golden_add_order.txt`` was captured by running ``plan_add_slice`` on the commit
-    before this refactor, so it is an independent oracle rather than a re-record of
-    current behaviour. Update it only together with a deliberate decision to change
-    what every generated slice looks like.
+    The other tests in this module assert snippets. A renderer change to whitespace,
+    ordering, wording or an import group passes all of them. ``plan_add_slice`` wrote
+    the golden file on the commit before the generator refactor, so the file does not
+    depend on the current renderer. Update it only with a decision to change what every
+    generated slice looks like.
     """
     _write_project(tmp_path, "myproj", "myproj")
 
@@ -533,16 +492,12 @@ def test_default_add_output_matches_the_pre_refactor_golden(tmp_path):
 def test_names_and_domain_variables_add_has_always_accepted(
     tmp_path, name, domain_var, expected_slug
 ):
-    """``add`` keeps planning every name and composition root it planned before the
-    generator took over.
-
-    The generator rejects fragments it cannot render correctly, and each rejection
-    rule risks turning a working project into a failure. Three did during review:
-    ``aB`` (whose class and slug do not round-trip), a domain bound to ``date``
-    (a name the default slice never emits), and a domain bound to ``_domain`` (an
-    ordinary private name, not a mangled one). This pins the accepted set so the
-    next rule cannot quietly narrow it.
-    """
+    # Each rejection rule in the generator can turn a working project into a failure.
+    # During review, rules rejected these cases:
+    # - ``aB``, whose class and slug do not round-trip.
+    # - A domain bound to ``date``, a name the default slice never emits.
+    # - A domain bound to ``_domain``, an ordinary private name and not a mangled one.
+    # The test fixes the accepted set, so a later rule cannot narrow it unnoticed.
     _write_project(tmp_path, "myproj", domain_var)
 
     plan = plan_add_slice(str(tmp_path), "aggregate", name)

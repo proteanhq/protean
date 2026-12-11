@@ -1,5 +1,3 @@
-"""Tests for the Engine health check HTTP server."""
-
 import asyncio
 import contextlib
 import json
@@ -45,17 +43,12 @@ from tests.shared import FrozenClock
 async def _readiness(engine, **kwargs):
     """Collect the block once, then run the probe with it.
 
-    Mirrors what HealthServer does (refresh in the background, probe reads
-    memory) while keeping tests to a single deterministic collection.
+    HealthServer refreshes the block in the background. Its probe reads the
+    block from memory. One collection per call keeps each test deterministic.
     """
     refresher = _SubscriptionBlockRefresher(engine, **kwargs)
     await refresher._refresh_once()
     return await _check_readiness(engine, refresher.block)
-
-
-# ---------------------------------------------------------------------------
-# Unit tests: HTTP helpers
-# ---------------------------------------------------------------------------
 
 
 class TestParseRequestLine:
@@ -82,11 +75,6 @@ class TestJsonResponse:
         resp = _json_response(503, {"status": "degraded"})
         assert b"HTTP/1.1 503 Service Unavailable" in resp
         assert b'{"status": "degraded"}' in resp
-
-
-# ---------------------------------------------------------------------------
-# Unit tests: health check logic
-# ---------------------------------------------------------------------------
 
 
 class TestCheckLiveness:
@@ -123,14 +111,12 @@ class TestCheckReadiness:
             result = await _readiness(engine)
             assert result["status"] == "unavailable"
             assert result["checks"]["draining"] is True
-            # Distinct from the shutting_down payload: a draining pod is
-            # finishing in-flight work, not tearing down.
+            # A draining pod finishes its in-flight work and is not shutting
+            # down.
             assert "shutting_down" not in result["checks"]
 
     @pytest.mark.no_test_domain
     async def test_readiness_ok_with_memory_adapters(self):
-        """With no shutdown or drain triggered, memory adapters report ready
-        and every component appears in the checks."""
         domain = Domain(name="Test")
         domain.init(traverse=False)
         with domain.domain_context():
@@ -146,15 +132,10 @@ class TestCheckReadiness:
             assert "event_store" in checks
             assert "caches" in checks
             assert checks["subscriptions"]["total"] == 0
-            # Memory adapters are always alive
+            # Memory adapters are always alive.
             for provider_status in checks["providers"].values():
                 assert provider_status == "ok"
             assert checks["event_store"] == "ok"
-
-
-# ---------------------------------------------------------------------------
-# HealthServer configuration
-# ---------------------------------------------------------------------------
 
 
 class TestHealthServerConfig:
@@ -204,16 +185,9 @@ class TestHealthServerConfig:
                 loop.close()
 
 
-# ---------------------------------------------------------------------------
-# HealthServer integration: start/stop and HTTP requests
-# ---------------------------------------------------------------------------
-
-
 def _fetch_health(
     loop, port: int, method: str = "GET", path: str = "/healthz"
 ) -> bytes:
-    """Send an HTTP request to the health server and return the raw response."""
-
     async def _do_fetch():
         reader, writer = await asyncio.open_connection("127.0.0.1", port)
         writer.write(f"{method} {path} HTTP/1.1\r\nHost: localhost\r\n\r\n".encode())
@@ -227,7 +201,6 @@ def _fetch_health(
 
 
 def _parse_http(response: bytes) -> tuple[str, dict]:
-    """Split raw HTTP response into status line and parsed JSON body."""
     header_part, _, body = response.partition(b"\r\n\r\n")
     status_line = header_part.split(b"\r\n", 1)[0].decode()
     return status_line, json.loads(body)
@@ -235,10 +208,9 @@ def _parse_http(response: bytes) -> tuple[str, dict]:
 
 @contextlib.contextmanager
 def _serving(domain):
-    """Run a HealthServer for *domain* and yield its engine, server, loop and port.
+    """Run a HealthServer on a free port and yield its engine, server, loop and port.
 
-    *domain* must be initialised. The server listens on a free port and is
-    stopped on exit.
+    *domain* must be initialised.
     """
     domain.config["server"]["health"]["port"] = 0
     with domain.domain_context():
@@ -255,10 +227,6 @@ def _serving(domain):
 
 @pytest.fixture
 def health_server():
-    """Yield a running HealthServer with its event loop and port.
-
-    Automatically starts and stops the server around each test.
-    """
     domain = Domain(name="Test")
     domain.init(traverse=False)
     with _serving(domain) as running:
@@ -303,7 +271,6 @@ class TestHealthServerIntegration:
         assert "caches" in body["checks"]
 
     def test_readyz_carries_the_subscription_block_over_http(self):
-        """The block survives the real probe path, not just a direct call."""
         domain = _handler_domain()
         with _serving(domain) as (engine, hs, loop, port):
             # The server's background refresh starts with the server and reads
@@ -334,15 +301,11 @@ class TestHealthServerIntegration:
         assert body["status"] == "unavailable"
 
     def test_drainz_drains_this_worker_and_logs_it(self, health_server, caplog):
-        """POST /drainz flips engine.draining to True, answers 200 and names
-        the process that drained.
-
-        The flag lives on this process's Engine, so a POST drains one worker.
-        Under --workers N the caller has to hit every worker's port, and the pid
-        is how it tells them apart. The drain is also announced on the
-        operational log with the pid: a drain takes a worker out of service, so
-        the record is the audit trail for who went quiet and when.
-        """
+        # Each worker process has its own Engine and draining flag, so a POST
+        # drains one worker. Under --workers N the caller posts to every
+        # worker's port. The caller tells the workers apart by the pid in each
+        # reply. A drain takes a worker out of service, so the
+        # log record with the pid is the audit trail.
         engine, _, loop, port = health_server
         assert engine.draining is False
         with caplog.at_level(logging.INFO, logger="protean.server.health"):
@@ -359,8 +322,7 @@ class TestHealthServerIntegration:
         assert records[0].pid == os.getpid()
 
     def test_drainz_reports_drained_once_no_batch_is_in_flight(self, health_server):
-        """``drained`` is false while a batch runs and true after it ends, so a
-        caller can POST until it reads true and then send SIGTERM."""
+        # A caller posts until ``drained`` reads true, then sends SIGTERM.
         engine, _, loop, port = health_server
         with engine.batch_in_flight():
             _, during = _parse_http(
@@ -372,7 +334,6 @@ class TestHealthServerIntegration:
         assert after["drained"] is True
 
     def test_non_draining_request_logs_nothing(self, health_server, caplog):
-        """Negative: a request that does not drain emits no drain record."""
         engine, _, loop, port = health_server
         with caplog.at_level(logging.INFO, logger="protean.server.health"):
             _parse_http(_fetch_health(loop, port, path="/readyz"))
@@ -383,39 +344,34 @@ class TestHealthServerIntegration:
         assert not [r for r in caplog.records if r.message == "engine.drain_requested"]
 
     def test_readyz_503_when_draining(self, health_server):
-        """After /drainz, readiness reports not-ready with a draining marker."""
         _, _, loop, port = health_server
         _parse_http(_fetch_health(loop, port, method="POST", path="/drainz"))
         status, body = _parse_http(_fetch_health(loop, port, path="/readyz"))
         assert "503 Service Unavailable" in status
         assert body["status"] == "unavailable"
         assert body["checks"]["draining"] is True
-        # Distinct from the shutting_down payload.
         assert "shutting_down" not in body["checks"]
 
     @pytest.mark.parametrize("path", ["/healthz", "/livez"])
     def test_liveness_200_while_draining(self, health_server, path):
-        """Liveness stays green while draining: healthy, just not taking work."""
         engine, _, loop, port = health_server
         _parse_http(_fetch_health(loop, port, method="POST", path="/drainz"))
-        # Prove the engine is actually draining before asserting liveness stays
-        # green: otherwise a 405 no-op on /drainz would make this pass vacuously.
+        # Without this check, a 405 on /drainz would let the test pass with no
+        # drain.
         assert engine.draining is True
         status, body = _parse_http(_fetch_health(loop, port, path=path))
         assert "200 OK" in status
         assert body["status"] == "ok"
 
     def test_get_drainz_returns_404(self, health_server):
-        """Only POST /drainz drains; a GET to it is an unknown path (404)."""
         engine, _, loop, port = health_server
         status, _ = _parse_http(_fetch_health(loop, port, method="GET", path="/drainz"))
-        # GET is not POST-and-/drainz, so it misses the drain branch and the
-        # non-GET 405 branch, landing on the unknown-path 404. Draining unchanged.
+        # A GET misses the POST /drainz branch and the 405 branch for other
+        # methods, so it gets the unknown-path 404.
         assert "404" in status
         assert engine.draining is False
 
     def test_post_readyz_still_405(self, health_server):
-        """A non-/drainz POST still returns 405, not a drain."""
         engine, _, loop, port = health_server
         status, _ = _parse_http(
             _fetch_health(loop, port, method="POST", path="/readyz")
@@ -424,7 +380,6 @@ class TestHealthServerIntegration:
         assert engine.draining is False
 
     def test_empty_request_handled_gracefully(self, health_server):
-        """Connection that sends no data is handled without error."""
         _, _, loop, port = health_server
 
         async def _send_empty():
@@ -435,7 +390,6 @@ class TestHealthServerIntegration:
         loop.run_until_complete(_send_empty())
 
     def test_readyz_degraded_when_provider_fails(self, health_server):
-        """Readiness returns degraded when a provider is unavailable."""
         engine, _, loop, port = health_server
         for provider in engine.domain.databases.values():
             provider.ping = lambda: False
@@ -475,16 +429,9 @@ class TestHealthServerIntegration:
         assert body["status"] == "degraded"
 
 
-# ---------------------------------------------------------------------------
-# HealthServer edge cases and error paths
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestHealthServerEdgeCases:
     def test_config_fallback_on_broken_config(self):
-        """HealthServer falls back to defaults when the server config is not a
-        table."""
         domain = Domain(name="Test")
         domain.init(traverse=False)
 
@@ -498,7 +445,6 @@ class TestHealthServerEdgeCases:
             assert hs.port_auto_increment is False
 
     def test_start_fails_gracefully_on_port_conflict(self):
-        """HealthServer logs a warning and continues if port is in use."""
         domain = Domain(name="Test")
         domain.init(traverse=False)
         domain.config["server"]["health"]["port"] = 0
@@ -508,28 +454,25 @@ class TestHealthServerEdgeCases:
 
             loop = asyncio.new_event_loop()
             try:
-                # Start successfully first
                 loop.run_until_complete(hs.start())
                 port = hs._server.sockets[0].getsockname()[1]
 
-                # Try to start a second server on the same port
                 hs2 = HealthServer(engine)
                 hs2.port = port
                 loop.run_until_complete(hs2.start())
-                # Should not crash — just logs a warning
                 assert hs2._server is None
             finally:
                 loop.run_until_complete(hs.stop())
                 loop.close()
 
     def test_auto_increment_binds_next_free_port(self):
-        """With port_auto_increment, a taken port rolls forward to a free one."""
         domain = Domain(name="Test")
         domain.init(traverse=False)
         domain.config["server"]["health"]["port"] = 0
         with domain.domain_context():
             engine = Engine(domain, test_mode=True)
-            hs = engine._health_server  # occupies an ephemeral port
+            # With port 0, the first server binds an ephemeral port.
+            hs = engine._health_server
 
             loop = asyncio.new_event_loop()
             try:
@@ -541,7 +484,6 @@ class TestHealthServerEdgeCases:
                 hs2.port_auto_increment = True
                 loop.run_until_complete(hs2.start())
                 try:
-                    # Rolled forward to a different, serving port.
                     assert hs2._server is not None
                     assert hs2._server.is_serving()
                     assert hs2.port > taken
@@ -553,23 +495,23 @@ class TestHealthServerEdgeCases:
                 loop.close()
 
     def test_out_of_range_port_is_handled_gracefully(self):
-        """A port past 0-65535 is caught (ValueError), not propagated."""
         domain = Domain(name="Test")
         domain.init(traverse=False)
         with domain.domain_context():
             engine = Engine(domain, test_mode=True)
             hs = engine._health_server
-            hs.port = 70000  # invalid; asyncio raises ValueError, not OSError
+            # asyncio raises ValueError for a port past 65535, where a bind
+            # conflict raises OSError.
+            hs.port = 70000
 
             loop = asyncio.new_event_loop()
             try:
-                loop.run_until_complete(hs.start())  # must not raise
+                loop.run_until_complete(hs.start())
                 assert hs._server is None
             finally:
                 loop.close()
 
     def test_auto_increment_gives_up_after_max_attempts(self):
-        """Auto-increment stays bounded: it does not scan forever."""
         import protean.server.health as health_module
 
         domain = Domain(name="Test")
@@ -595,11 +537,6 @@ class TestHealthServerEdgeCases:
             finally:
                 loop.run_until_complete(occupied.stop())
                 loop.close()
-
-
-# ---------------------------------------------------------------------------
-# Engine._on_health_server_done callback
-# ---------------------------------------------------------------------------
 
 
 def _finished_task(outcome):
@@ -632,7 +569,6 @@ def _finished_task(outcome):
 @pytest.mark.no_test_domain
 class TestOnHealthServerDone:
     def test_callback_logs_exception(self, caplog):
-        """Done callback logs exceptions from the health task."""
         task = _finished_task("raises")
 
         with caplog.at_level(logging.WARNING, logger="protean.server.engine"):
@@ -642,18 +578,12 @@ class TestOnHealthServerDone:
 
     @pytest.mark.parametrize("outcome", ["cancelled", "succeeds"])
     def test_callback_ignores_a_task_that_did_not_fail(self, caplog, outcome):
-        """Done callback does nothing for cancelled or successful tasks."""
         task = _finished_task(outcome)
 
         with caplog.at_level(logging.WARNING, logger="protean.server.engine"):
             Engine._on_health_server_done(task)
 
         assert not any("failed" in r.message for r in caplog.records)
-
-
-# ---------------------------------------------------------------------------
-# Subscription health block in the readiness response
-# ---------------------------------------------------------------------------
 
 
 class HealthUser(BaseAggregate):
@@ -692,10 +622,7 @@ _POSITION_TIME = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
 
 
 def _handler_domain(*handlers):
-    """An initialised domain whose event handlers read the HealthUser stream.
-
-    Registers ``HealthUserHandler`` when no handler is given.
-    """
+    """Return an initialised domain whose event handlers read the HealthUser stream."""
     domain = Domain(name="Test")
     domain.register(HealthUser)
     domain.register(HealthUserRegistered, part_of=HealthUser)
@@ -706,7 +633,6 @@ def _handler_domain(*handlers):
 
 
 def _write_events(domain, count):
-    """Append *count* events to the HealthUser stream category."""
     store = domain.event_store._adapter
     category = HealthUser.meta_.stream_category
     for n in range(count):
@@ -736,20 +662,18 @@ def _set_lag(domain, lag, lag_seconds=0.0, handler=HealthUserHandler):
 
 
 def _breaker_subscription(engine, state):
-    """A real stream subscription whose circuit breaker is in *state*."""
     subscription = StreamSubscription(engine, "test::health_user", HealthUserHandler)
     subscription.circuit_state = state
     return subscription
 
 
 def _subscription_without_breaker(engine):
-    """A real event-store subscription, which carries no circuit breaker."""
+    """Return a real event-store subscription, which carries no circuit breaker."""
     return EventStoreSubscription(engine, "test::health_user", HealthUserHandler)
 
 
 def _status(name, **overrides):
-    """Build a SubscriptionStatus with sensible defaults for the fields
-    the readiness block does not exercise."""
+    """Build a SubscriptionStatus with filler values for the fields the block does not read."""
     defaults = {
         "name": name,
         "handler_name": "OrderProjector",
@@ -769,14 +693,12 @@ def _status(name, **overrides):
 
 @pytest.mark.no_test_domain
 class TestSubscriptionHealthBlock:
-    """The readiness probe reports per-subscription lag, status and breaker state.
+    """Run the real status collector on the memory event store, in the probe's worker thread.
 
-    Each test except the collection-failure test runs the real status
-    collector against the memory event store, in the worker thread the probe
-    uses. The collector enters its own
-    ``domain_context()`` there, while the test sets the context up on the event
-    loop. A handler's lag is the stream head minus its stored read position, so
-    the tests write events and a position to set it.
+    The collector enters its own ``domain_context()`` in that thread. Each test
+    sets its context up on the event loop. A handler's lag is the stream
+    head minus its stored read position, so the tests write events and a
+    position to set it. The collection-failure test patches the collector out.
     """
 
     def _domain(self):
@@ -785,7 +707,6 @@ class TestSubscriptionHealthBlock:
         return domain
 
     async def test_block_reports_lag_and_status_per_subscription(self):
-        """A subscription with known lag surfaces that lag in the block."""
         domain = _handler_domain(HealthUserHandler, HealthUserAuditHandler)
         with domain.domain_context():
             engine = Engine(domain, test_mode=True)
@@ -808,8 +729,6 @@ class TestSubscriptionHealthBlock:
             assert by_name[AUDIT_HANDLER]["status"] == "ok"
 
     async def test_lag_seconds_survives_position_field_strip(self):
-        """``lag_seconds`` is health data, so it survives the cursor strip while
-        ``last_updated`` (a position field) is dropped."""
         domain = _handler_domain()
         with domain.domain_context():
             engine = Engine(domain, test_mode=True)
@@ -821,7 +740,8 @@ class TestSubscriptionHealthBlock:
             detail = result["checks"]["subscriptions"]["details"][0]
             assert detail["status"] == "lagging"
             assert detail["lag_seconds"] == 12.5
-            # The position cursor is stripped; the seconds-behind is kept.
+            # ``lag_seconds`` is health data and stays. ``last_updated`` is a
+            # read-position field, so the probe removes it.
             assert "last_updated" not in detail
             # The checkpoint/recovery streams are bookkeeping, not health, so the
             # readiness probe drops them too and its shape does not change.
@@ -830,7 +750,6 @@ class TestSubscriptionHealthBlock:
             assert "failed_positions_stream" not in detail
 
     async def test_unknown_lag_is_reported_as_null_not_zero(self):
-        """A stream with no head to measure against must not read as zero lag."""
         domain = _handler_domain()
         with domain.domain_context():
             engine = Engine(domain, test_mode=True)
@@ -843,10 +762,9 @@ class TestSubscriptionHealthBlock:
             assert detail["status"] == "unknown"
 
     async def test_breaker_with_no_matching_status_is_still_reported(self):
-        """A ``sequential_by`` process manager is keyed ``{name}-partitioned``
-        by the engine but reported per stream category by the status
-        collector, so its breaker matches no status entry. It must still
-        surface rather than vanish."""
+        # The engine keys a ``sequential_by`` process manager as
+        # ``{name}-partitioned``. The status collector reports the same process
+        # manager per stream category. Its breaker therefore matches no status entry.
         domain = _handler_domain()
         with domain.domain_context():
             engine = Engine(domain, test_mode=True)
@@ -859,10 +777,8 @@ class TestSubscriptionHealthBlock:
             details = result["checks"]["subscriptions"]["details"]
             by_name = {d["name"]: d for d in details}
 
-            # The collector's entry is present, carrying lag but no breaker.
             assert "circuit_state" not in by_name[HANDLER]
 
-            # The orphaned breaker is reported rather than silently dropped.
             orphan = by_name["OrderProcessManager-partitioned"]
             assert orphan["circuit_state"] == "open"
             assert orphan["status"] == "unknown"
@@ -874,7 +790,6 @@ class TestSubscriptionHealthBlock:
             assert orphan["dlq_depth"] is None
 
     async def test_lagging_subscription_does_not_make_engine_unready(self):
-        """Lag is informational: it must never pull the pod out of service."""
         domain = _handler_domain()
         with domain.domain_context():
             engine = Engine(domain, test_mode=True)
@@ -883,37 +798,29 @@ class TestSubscriptionHealthBlock:
 
             result = await _readiness(engine)
 
-            # The lag was seen and reported...
             assert result["checks"]["subscriptions"]["details"][0]["lag"] == 50
             assert (
                 result["checks"]["subscriptions"]["details"][0]["status"] == "lagging"
             )
-            # ...and deliberately not allowed to change the verdict.
             assert result["status"] == "ok"
 
     async def test_open_circuit_breaker_does_not_make_engine_unready(self):
-        """An open breaker pauses one handler; the engine is still ready.
-
-        Breaker state comes off the engine's live subscription objects.
-        """
         domain = _handler_domain()
         with domain.domain_context():
             engine = Engine(domain, test_mode=True)
+            # The probe reads breaker state from the engine's live subscriptions.
             engine._subscriptions[HANDLER] = _breaker_subscription(
                 engine, CircuitBreakerState.OPEN
             )
 
             result = await _readiness(engine)
 
-            # The open breaker was seen and reported...
             detail = result["checks"]["subscriptions"]["details"][0]
             assert detail["name"] == HANDLER
             assert detail["circuit_state"] == "open"
-            # ...and deliberately not allowed to change the verdict.
             assert result["status"] == "ok"
 
     async def test_collection_failure_degrades_gracefully(self):
-        """A monitoring read that blows up must not break the probe."""
         domain = self._domain()
         with domain.domain_context():
             engine = Engine(domain, test_mode=True)
@@ -931,7 +838,6 @@ class TestSubscriptionHealthBlock:
             assert block["details"] == []
 
     async def test_total_counts_every_subscription_kind(self):
-        """``total`` spans stream/event-store, broker, and outbox processors."""
         domain = self._domain()
         with domain.domain_context():
             engine = Engine(domain, test_mode=True)
@@ -953,10 +859,8 @@ class TestSubscriptionHealthBlock:
 
 @pytest.mark.no_test_domain
 class TestSubscriptionBlockRefresher:
-    """The probe reads memory; a background task does the collecting."""
-
     def _blocking_collector(self, release):
-        """A collector that hangs until *release* is set, like a stalled Redis."""
+        """Return a collector that blocks until *release* is set, as a stalled Redis would."""
 
         def _collect(_domain):
             release.wait(timeout=10)
@@ -975,11 +879,11 @@ class TestSubscriptionBlockRefresher:
             block = refresher.block
             assert block["collection_pending"] is True
             assert block["details"] == []
-            # The count is still honest before anything has been collected.
+            # The engine supplies ``total``, so it is correct before the first
+            # collection.
             assert block["total"] == 1
 
     async def test_probing_never_collects(self):
-        """The whole point: a probe must not touch infrastructure."""
         domain = Domain(name="Test")
         domain.init(traverse=False)
         with domain.domain_context():
@@ -996,7 +900,6 @@ class TestSubscriptionBlockRefresher:
             assert collect.call_count == 0
 
     async def test_a_hung_collection_cannot_delay_a_probe(self):
-        """A stalled backend must not cost the pod its place in the LB."""
         domain = Domain(name="Test")
         domain.init(traverse=False)
         release = threading.Event()
@@ -1010,7 +913,8 @@ class TestSubscriptionBlockRefresher:
                     side_effect=self._blocking_collector(release),
                 ):
                     await refresher.start()
-                    await asyncio.sleep(0.05)  # let the refresh wedge
+                    # Give the refresh time to start and block.
+                    await asyncio.sleep(0.05)
 
                     started = time.monotonic()
                     result = await _check_readiness(engine, refresher.block)
@@ -1025,7 +929,6 @@ class TestSubscriptionBlockRefresher:
             release.set()
 
     async def test_a_failed_refresh_keeps_the_previous_block(self):
-        """An error the block builder cannot absorb must not wipe good data."""
         domain = _handler_domain()
         with domain.domain_context():
             engine = Engine(domain, test_mode=True)
@@ -1044,7 +947,6 @@ class TestSubscriptionBlockRefresher:
             ):
                 await refresher._refresh_once()
 
-            # The good data survives rather than being replaced by nothing.
             assert refresher.block["details"][0]["lag"] == 3
 
     async def test_block_reports_its_age_once_refreshes_stop_landing(self):
@@ -1070,12 +972,8 @@ class TestSubscriptionBlockRefresher:
             assert stale["age_seconds"] == 45.0
 
     async def test_the_loop_keeps_refreshing(self):
-        """The background loop must iterate, not collect once and stop.
-
-        Waits for the block to show lag written after the first refresh landed,
-        rather than on elapsed time, so the test is deterministic under load
-        instead of racing a sleep.
-        """
+        # The test waits for lag written after the first refresh, so its result
+        # does not depend on elapsed time under load.
         domain = _handler_domain()
 
         def _lag():
@@ -1136,7 +1034,6 @@ class TestSubscriptionBlockRefresher:
             await refresher.stop()
 
     async def test_refresh_runs_off_the_event_loop(self):
-        """The blocking read must not execute on the loop thread."""
         domain = _handler_domain()
         seen = []
 
@@ -1159,13 +1056,12 @@ class TestSubscriptionBlockRefresher:
         assert threading.current_thread() not in seen
 
     async def test_a_broken_engine_does_not_break_the_block(self):
-        """Even the cheap in-memory reads are guarded: the probe answers."""
         domain = Domain(name="Test")
         domain.init(traverse=False)
         with domain.domain_context():
             engine = Engine(domain, test_mode=True)
-            # Something the engine should never be, but if it ever is, the
-            # readiness probe is not where we want to find out.
+            # ``_subscriptions`` is never None in normal use. The probe must still
+            # answer when ``_subscriptions`` is None.
             engine._subscriptions = None
 
             refresher = _SubscriptionBlockRefresher(engine)
@@ -1189,15 +1085,12 @@ class TestSubscriptionBlockRefresher:
 
 @pytest.mark.no_test_domain
 class TestLagDrainRate:
-    """Per-subscription lag-drain rate rides on the readiness block.
-
-    The rate is the change in ``lag_seconds`` per second, computed by the
-    refresher because it is the only place that holds a window.  Negative means
-    draining; positive means falling behind; ``null`` until two windows land.
-
-    The real collector reads ``lag_seconds`` off the memory event store: the
-    domain clock minus the time of the handler's last read position.
-    """
+    # The rate is the change in ``lag_seconds`` per second. The refresher
+    # computes the rate. The refresher is the only component that holds a
+    # sample window. The rate is negative while the backlog drains and positive
+    # while the backlog grows. It stays null until the refresher holds two
+    # samples. The collector computes ``lag_seconds`` as the domain clock minus
+    # the time of the handler's last read position.
 
     def _domain(self):
         domain = _handler_domain()
@@ -1219,7 +1112,6 @@ class TestLagDrainRate:
         return refresher.block["details"][0]["lag_drain_rate"]
 
     async def test_draining_lag_yields_a_negative_rate(self):
-        """AC1: lag falling across windows gives a negative rate."""
         domain = self._domain()
         clock = [1000.0]
         with domain.domain_context():
@@ -1241,8 +1133,6 @@ class TestLagDrainRate:
             assert self._rate(refresher) == pytest.approx(-2.0)
 
     async def test_steady_caught_up_lag_yields_a_zero_rate(self):
-        """AC2 (negative test): a caught-up subscription reports 0, never a
-        spurious non-zero drift."""
         domain = self._domain()
         clock = [1000.0]
         with domain.domain_context():
@@ -1264,7 +1154,6 @@ class TestLagDrainRate:
                 assert rate == pytest.approx(0.0, abs=1e-9)
 
     async def test_rising_backlog_yields_a_positive_rate(self):
-        """Lag climbing across windows gives a positive rate."""
         domain = self._domain()
         clock = [1000.0]
         with domain.domain_context():
@@ -1281,7 +1170,6 @@ class TestLagDrainRate:
             assert self._rate(refresher) == pytest.approx(2.0)
 
     async def test_state_is_bounded_by_the_sample_window(self):
-        """AC3: state cannot grow with runtime; the window is a bounded deque."""
         domain = self._domain()
         clock = [1000.0]
         with domain.domain_context():
@@ -1299,8 +1187,6 @@ class TestLagDrainRate:
             assert len(window) == 30
 
     async def test_unknown_lag_stays_null_and_records_no_sample(self):
-        """A row whose ``lag_seconds`` is unknown gets a null rate and no
-        sample: a 0 sample would later read as a real drained rate."""
         domain = _handler_domain()
         clock = [1000.0]
         with domain.domain_context():
@@ -1316,13 +1202,11 @@ class TestLagDrainRate:
             assert detail["status"] == "unknown"
             assert detail["lag_seconds"] is None
             assert detail["lag_drain_rate"] is None
-            # No sample was recorded, so the name never enters the window map.
+            # A 0 sample would later read as a real drain rate, so the refresher
+            # records no sample.
             assert HANDLER not in refresher._samples
 
     async def test_a_gap_in_readable_lag_restarts_the_window(self):
-        """A subscription whose lag goes unreadable and comes back starts a
-        fresh window, so readings from either side of the gap are never joined
-        into one slope."""
         domain = self._domain()
         clock = [1000.0]
         with domain.domain_context():
@@ -1357,14 +1241,14 @@ class TestLagDrainRate:
             assert self._rate(refresher) == pytest.approx(-1.0)
 
     async def test_a_row_without_a_name_gets_a_null_rate(self):
-        """A row with no usable name cannot key a window, so it is annotated
-        null and records nothing."""
         domain = self._domain()
         clock = [1000.0]
         with domain.domain_context():
             engine = Engine(domain, test_mode=True)
             refresher = self._refresher(engine, clock)
 
+            # The refresher keys each sample window by row name, so a row with no
+            # name gets no window.
             block = {"total": 1, "details": [{"lag_seconds": 9.0}]}
             refresher._annotate_lag_drain_rates(block)
 
@@ -1372,9 +1256,8 @@ class TestLagDrainRate:
             assert refresher._samples == {}
 
     async def test_zero_time_variance_yields_null_not_a_crash(self):
-        """Two samples at the same instant must return null, not divide by zero."""
         domain = self._domain()
-        clock = [1000.0]  # never advanced: a fixed clock
+        clock = [1000.0]
         with domain.domain_context():
             engine = Engine(domain, test_mode=True)
             refresher = self._refresher(engine, clock)
@@ -1386,8 +1269,6 @@ class TestLagDrainRate:
             assert self._rate(refresher) is None
 
     async def test_a_dropped_subscription_is_pruned_from_the_window(self):
-        """A subscription that vanishes from the collector output no longer
-        holds a window, so the key set cannot grow with churn."""
         domain = Domain(name="Test")
         domain.init(traverse=False)
         clock = [1000.0]
@@ -1414,12 +1295,13 @@ class TestLagDrainRate:
                 }
             )
 
+            # Pruning stops the key set from growing as subscriptions come and go.
             assert "orders-handler" in refresher._samples
             assert "audit-handler" not in refresher._samples
 
     async def test_a_non_dict_row_is_skipped_instead_of_crashing(self):
-        """Annotation runs outside the collector's guard, so a row that is not
-        a writable dict must be skipped, not raise and end the refresher."""
+        # Annotation runs outside the collector's guard, so an error on one row
+        # would end the refresher.
         domain = self._domain()
         clock = [1000.0]
         with domain.domain_context():
@@ -1443,9 +1325,6 @@ class TestLagDrainRate:
             assert set(refresher._samples) == {"orders-handler"}
 
     async def test_a_block_without_a_list_of_details_is_left_alone(self):
-        """A block whose ``details`` is missing or not a list has nothing to
-        annotate, so the pass returns without touching it or recording a
-        window."""
         domain = self._domain()
         clock = [1000.0]
         with domain.domain_context():
@@ -1463,7 +1342,6 @@ class TestLagDrainRate:
             assert refresher._samples == {}
 
     async def test_rate_field_is_present_on_the_readiness_block(self):
-        """The field rides on the real readiness output, null after one window."""
         domain = self._domain()
         with domain.domain_context():
             engine = Engine(domain, test_mode=True)
@@ -1477,21 +1355,14 @@ class TestLagDrainRate:
             assert detail["lag_drain_rate"] is None
 
     async def test_rate_is_not_a_subscription_status_field(self):
-        """AC4: the rate is a health-block annotation, not a SubscriptionStatus
-        field (and not an OTEL gauge): it never leaks into the shared status
-        surface the CLI and Observatory read."""
+        # The CLI and Observatory read SubscriptionStatus. The rate belongs to the
+        # health block only.
         assert "lag_drain_rate" not in _status("orders-handler").to_dict()
-
-
-# ---------------------------------------------------------------------------
-# Connection error handling in _handle_connection
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.no_test_domain
 class TestHandleConnectionErrors:
     def _make_mock_writer(self, **overrides):
-        """Create a mock StreamWriter with async methods."""
         writer = MagicMock()
         writer.drain = AsyncMock()
         writer.close = MagicMock()
@@ -1513,7 +1384,6 @@ class TestHandleConnectionErrors:
         "error", [asyncio.TimeoutError, ConnectionResetError, BrokenPipeError]
     )
     def test_client_disconnect_is_logged_at_debug(self, health_server, caplog, error):
-        """A client that goes away is logged at debug and gets no 503."""
         _, hs, loop, _ = health_server
         writer = self._make_mock_writer()
 
@@ -1542,7 +1412,6 @@ class TestHandleConnectionErrors:
         assert self._disconnect_records(caplog) == []
 
     def test_writer_close_exception_is_suppressed(self, health_server):
-        """Exception during writer.close() in finally block is suppressed."""
         _, hs, loop, _ = health_server
 
         async def _test():
@@ -1556,7 +1425,6 @@ class TestHandleConnectionErrors:
         loop.run_until_complete(_test())
 
     def test_writer_close_other_error_propagates(self, health_server):
-        """Only ``OSError`` from closing the socket is suppressed."""
         _, hs, loop, _ = health_server
 
         async def _test():
@@ -1573,9 +1441,6 @@ class TestHandleConnectionErrors:
     def test_generic_exception_is_logged_and_answered_with_503(
         self, health_server, caplog
     ):
-        """A non-network exception is logged as a warning. An empty reply is
-        indistinguishable from a dead process, so the handler must still answer
-        when response assembly blows up."""
         _, hs, loop, _ = health_server
         writer = self._make_mock_writer()
 
@@ -1593,6 +1458,8 @@ class TestHandleConnectionErrors:
             for r in caplog.records
         )
 
+        # An empty reply looks the same as a dead process, so the handler answers
+        # even when building the response fails.
         written = b"".join(call.args[0] for call in writer.write.call_args_list)
         assert written, "handler closed the socket without writing a response"
         assert b"503 Service Unavailable" in written

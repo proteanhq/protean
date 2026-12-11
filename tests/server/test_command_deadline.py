@@ -1,5 +1,3 @@
-"""Tests that the async engine rejects commands whose deadline elapsed in queue."""
-
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
@@ -35,8 +33,8 @@ class UserCommandHandler(BaseCommandHandler):
 
     @classmethod
     def handle_error(cls, exc, message) -> None:
-        # Expired commands must NOT reach the error handler — they are
-        # intentional skips, not failures.
+        # An expired command is a deliberate skip, so it never reaches the error
+        # handler.
         global error_handled
         error_handled += 1
 

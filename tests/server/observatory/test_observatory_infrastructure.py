@@ -1,13 +1,3 @@
-"""Tests for Observatory Infrastructure API endpoints and supporting functions.
-
-Tests for:
-- routes/infrastructure.py: _server_info, _database_status, _broker_status,
-  _event_store_status, _cache_status, sanitize_config,
-  create_infrastructure_router
-- templates/infrastructure.html: structure and JS inclusion
-- static/js/infrastructure.js: file presence
-"""
-
 import platform
 from unittest.mock import MagicMock, patch
 
@@ -28,10 +18,6 @@ from protean.server.observatory.routes.infrastructure import (
 )
 from tests.server.observatory.conftest import route_paths
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
-
 
 @pytest.fixture
 def observatory(test_domain):
@@ -45,7 +31,6 @@ def client(observatory):
 
 @pytest.fixture
 def uninitialized_domain():
-    """A domain that has not run init(), so it has no adapters yet."""
     return Domain(name="Uninitialized")
 
 
@@ -56,16 +41,10 @@ def _initialized_domain(name="TestDomain", config=None):
 
 
 class _CacheWithoutPing:
-    """Stands in for a cache adapter that has no ping() method.
+    """Stand in for a cache adapter without ``ping()``.
 
-    CachePort declares ping() abstract, so every real cache defines it and
-    the no-ping case needs a stand-in object.
+    CachePort declares ``ping()`` abstract, so every real cache defines it.
     """
-
-
-# ---------------------------------------------------------------------------
-# sanitize_config
-# ---------------------------------------------------------------------------
 
 
 class TestSanitizeConfig:
@@ -128,11 +107,6 @@ class TestSanitizeConfig:
         assert sanitize_config("some value") == "some value"
 
 
-# ---------------------------------------------------------------------------
-# _server_info
-# ---------------------------------------------------------------------------
-
-
 class TestServerInfo:
     def test_includes_versions_and_platform(self, test_domain):
         info = _server_info([test_domain])
@@ -166,11 +140,6 @@ class TestServerInfo:
         assert "databases" in config
 
 
-# ---------------------------------------------------------------------------
-# _database_status
-# ---------------------------------------------------------------------------
-
-
 class TestDatabaseStatus:
     def test_provider_available(self, test_domain):
         result = _database_status(test_domain)
@@ -188,11 +157,6 @@ class TestDatabaseStatus:
         ):
             result = _database_status(test_domain)
         assert result["status"] == "unhealthy"
-
-
-# ---------------------------------------------------------------------------
-# _broker_status
-# ---------------------------------------------------------------------------
 
 
 class TestBrokerStatus:
@@ -260,11 +224,6 @@ class TestBrokerStatus:
         assert result["status"] == "unhealthy"
 
 
-# ---------------------------------------------------------------------------
-# _event_store_status
-# ---------------------------------------------------------------------------
-
-
 class TestEventStoreStatus:
     def test_memory_event_store(self, test_domain):
         result = _event_store_status(test_domain)
@@ -282,11 +241,6 @@ class TestEventStoreStatus:
         ):
             result = _event_store_status(test_domain)
         assert result["status"] == "unhealthy"
-
-
-# ---------------------------------------------------------------------------
-# _cache_status
-# ---------------------------------------------------------------------------
 
 
 class TestCacheStatus:
@@ -325,11 +279,6 @@ class TestCacheStatus:
         assert result["status"] == "unhealthy"
 
 
-# ---------------------------------------------------------------------------
-# Endpoint: GET /infrastructure/status
-# ---------------------------------------------------------------------------
-
-
 class TestInfrastructureStatusEndpoint:
     def test_has_server_section(self, client):
         response = client.get("/api/infrastructure/status")
@@ -357,11 +306,6 @@ class TestInfrastructureStatusEndpoint:
             conn = connections[adapter_type]
             assert "status" in conn
             assert "provider" in conn
-
-
-# ---------------------------------------------------------------------------
-# Template: infrastructure.html
-# ---------------------------------------------------------------------------
 
 
 class TestInfrastructureTemplate:
@@ -399,42 +343,24 @@ class TestInfrastructureTemplate:
         assert "server-domains" in response.text
 
 
-# ---------------------------------------------------------------------------
-# Static files
-# ---------------------------------------------------------------------------
-
-
 class TestInfrastructureStaticFiles:
     def test_infrastructure_js_served(self, client):
         response = client.get("/static/js/infrastructure.js")
         assert response.status_code == 200
 
 
-# ---------------------------------------------------------------------------
-# Route wiring
-# ---------------------------------------------------------------------------
-
-
 class TestInfrastructureRouteWiring:
     def test_infrastructure_routes_included(self, observatory):
-        """Verify the infrastructure routes are in the Observatory app."""
         routes = route_paths(observatory.app.routes)
         assert "/api/infrastructure/status" in routes
 
     def test_page_route_included(self, observatory):
-        """Verify the page route exists."""
         routes = route_paths(observatory.app.routes)
         assert "/infrastructure" in routes
 
 
-# ---------------------------------------------------------------------------
-# Config sections that are not mappings
-# ---------------------------------------------------------------------------
-
-
 class TestDatabaseStatusConfigWithoutGet:
     def test_database_config_without_get_method(self, test_domain):
-        """A databases section that is not a mapping leaves provider at 'none'."""
         test_domain.config["databases"] = "some_string_value"
 
         result = _database_status(test_domain)
@@ -442,7 +368,6 @@ class TestDatabaseStatusConfigWithoutGet:
         assert result["status"] == "healthy"
 
     def test_database_default_config_without_get_method(self, test_domain):
-        """A default database entry that is not a mapping leaves provider at 'none'."""
         test_domain.config["databases"] = {"default": "not-a-dict"}
 
         result = _database_status(test_domain)
@@ -453,14 +378,12 @@ class TestDatabaseStatusConfigWithoutGet:
 @pytest.mark.no_test_domain
 class TestBrokerStatusConfigWithoutGet:
     def test_broker_config_without_get_method(self, uninitialized_domain):
-        """A brokers section that is not a mapping leaves provider at 'none'."""
         uninitialized_domain.config["brokers"] = "string_config"
 
         result = _broker_status(uninitialized_domain)
         assert result["provider"] == "none"
 
     def test_broker_default_config_without_get_method(self, uninitialized_domain):
-        """A default broker entry that is not a mapping leaves provider at 'none'."""
         uninitialized_domain.config["brokers"] = {"default": 42}
 
         result = _broker_status(uninitialized_domain)
@@ -469,7 +392,6 @@ class TestBrokerStatusConfigWithoutGet:
 
 class TestEventStoreStatusConfigWithoutGet:
     def test_event_store_config_without_get_method(self, test_domain):
-        """An event_store section that is not a mapping leaves provider at 'none'."""
         test_domain.config["event_store"] = "not-a-dict"
 
         result = _event_store_status(test_domain)
@@ -479,7 +401,6 @@ class TestEventStoreStatusConfigWithoutGet:
 
 class TestCacheStatusConfigWithoutGet:
     def test_cache_config_without_get_method(self, test_domain):
-        """A caches section that is not a mapping leaves provider at 'none'."""
         test_domain.config["caches"] = "not-a-dict"
 
         result = _cache_status(test_domain)
@@ -487,7 +408,6 @@ class TestCacheStatusConfigWithoutGet:
         assert result["status"] == "healthy"
 
     def test_cache_default_config_without_get_method(self, test_domain):
-        """A default cache entry that is not a mapping leaves provider at 'none'."""
         test_domain.config["caches"] = {"default": True}
 
         result = _cache_status(test_domain)
@@ -495,7 +415,6 @@ class TestCacheStatusConfigWithoutGet:
 
     @pytest.mark.no_test_domain
     def test_cache_is_none(self):
-        """Caches are configured, but none of them is named 'default'."""
         domain = _initialized_domain(
             config={"caches": {"secondary": {"provider": "memory"}}}
         )

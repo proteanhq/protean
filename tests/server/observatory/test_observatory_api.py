@@ -1,9 +1,7 @@
-"""Tests for Observatory REST API endpoints.
+"""The tests marked ``redis`` read a running Redis server.
 
-Tests marked ``@pytest.mark.redis`` read a running Redis server. The other
-tests use a real domain. Where an endpoint reads Redis directly, they swap the
-broker's raw redis-py client for an in-memory stand-in, because the core test
-lane has no Redis server.
+The other tests use a real domain. The core test lane has no Redis server. Where an endpoint reads Redis directly, the
+tests replace the broker's raw redis-py client with an in-memory stand-in.
 """
 
 import asyncio
@@ -42,7 +40,6 @@ from protean.utils.dlq import collect_dlq_streams
 
 @pytest.fixture
 def observatory(test_domain):
-    """Observatory instance backed by a real domain."""
     return Observatory(domains=[test_domain])
 
 
@@ -54,7 +51,6 @@ def client(observatory):
 @pytest.mark.redis
 class TestDashboardEndpoint:
     def test_dashboard_returns_html(self, client):
-        """GET / returns 200 with HTML content."""
         response = client.get("/")
         assert response.status_code == 200
         assert "text/html" in response.headers["content-type"]
@@ -63,7 +59,6 @@ class TestDashboardEndpoint:
 @pytest.mark.redis
 class TestHealthEndpoint:
     def test_health_endpoint_returns_ok(self, client):
-        """GET /api/health returns 200 with status."""
         response = client.get("/api/health")
         assert response.status_code == 200
         data = response.json()
@@ -72,7 +67,6 @@ class TestHealthEndpoint:
         assert "infrastructure" in data
 
     def test_health_shows_broker_details(self, client):
-        """Health response includes broker details."""
         response = client.get("/api/health")
         data = response.json()
         broker_info = data["infrastructure"]["redis"]
@@ -83,7 +77,6 @@ class TestHealthEndpoint:
         assert "ops_per_sec" in broker_info
 
     def test_health_lists_domain_names(self, client, test_domain):
-        """Health response lists monitored domain names."""
         response = client.get("/api/health")
         data = response.json()
         assert test_domain.name in data["domains"]
@@ -92,14 +85,12 @@ class TestHealthEndpoint:
 @pytest.mark.redis
 class TestOutboxEndpoint:
     def test_outbox_returns_counts(self, client, test_domain):
-        """GET /api/outbox returns outbox counts keyed by domain name."""
         response = client.get("/api/outbox")
         assert response.status_code == 200
         data = response.json()
         assert test_domain.name in data
 
     def test_outbox_domain_has_status_field(self, client, test_domain):
-        """Each domain entry in outbox has a status field."""
         response = client.get("/api/outbox")
         data = response.json()
         domain_data = data[test_domain.name]
@@ -109,7 +100,6 @@ class TestOutboxEndpoint:
 @pytest.mark.redis
 class TestStreamsEndpoint:
     def test_streams_returns_message_counts(self, client):
-        """GET /api/streams returns message_counts and consumer_groups."""
         response = client.get("/api/streams")
         assert response.status_code == 200
         data = response.json()
@@ -121,7 +111,6 @@ class TestStreamsEndpoint:
 @pytest.mark.redis
 class TestStatsEndpoint:
     def test_stats_combines_outbox_and_stream_data(self, client, test_domain):
-        """GET /api/stats returns outbox + stream data."""
         response = client.get("/api/stats")
         assert response.status_code == 200
         data = response.json()
@@ -131,16 +120,12 @@ class TestStatsEndpoint:
         assert test_domain.name in data["outbox"]
 
 
-# --- Error and edge-case paths that need no Redis server ---
-
-
 def _domain_without_broker(name: str = "no-broker") -> Domain:
-    """A domain that was never initialized, so it has no broker and no outbox."""
+    """Return a domain that was never initialized, so it has no broker and no outbox."""
     return Domain(name=name)
 
 
 def _domain_without_redis(name: str = "no-redis") -> Domain:
-    """An initialized domain whose default broker is the in-memory inline broker."""
     domain = Domain(name=name)
     domain.config["brokers"] = {"default": {"provider": "inline"}}
     domain.init(traverse=False)
@@ -149,7 +134,6 @@ def _domain_without_redis(name: str = "no-redis") -> Domain:
 
 class TestOutboxStatusErrorPaths:
     def test_returns_error_on_exception(self, test_domain):
-        """_outbox_status returns generic error when outbox query fails."""
         with patch.object(
             test_domain, "_get_outbox_repo", side_effect=RuntimeError("connection lost")
         ):
@@ -163,14 +147,12 @@ class TestOutboxStatusErrorPaths:
 @pytest.mark.no_test_domain
 class TestBrokerHealthErrorPaths:
     def test_returns_error_when_no_broker(self):
-        """_broker_health returns error when no default broker is configured."""
         result = _broker_health(_domain_without_broker())
 
         assert result["status"] == "error"
         assert result["error"] == "No default broker configured"
 
     def test_returns_error_on_exception(self):
-        """_broker_health returns generic error when broker query fails."""
         domain = _domain_without_redis()
         broker = domain.brokers["default"]
 
@@ -187,14 +169,12 @@ class TestBrokerHealthErrorPaths:
 @pytest.mark.no_test_domain
 class TestBrokerInfoErrorPaths:
     def test_returns_error_when_no_broker(self):
-        """_broker_info returns error when no default broker is configured."""
         result = _broker_info(_domain_without_broker())
 
         assert result["status"] == "error"
         assert result["error"] == "No default broker configured"
 
     def test_returns_error_on_exception(self):
-        """_broker_info returns generic error when broker query fails."""
         domain = _domain_without_redis()
         broker = domain.brokers["default"]
 
@@ -210,16 +190,12 @@ class TestBrokerInfoErrorPaths:
 
 @pytest.mark.no_test_domain
 class TestAPIEndpointsWithFailingDomain:
-    """Test API endpoints gracefully handle domain failures."""
-
     @pytest.fixture
     def failing_client(self):
-        """Client backed by a domain with no broker and no outbox."""
         observatory = Observatory(domains=[_domain_without_broker("failing-domain")])
         return TestClient(observatory.app)
 
     def test_health_endpoint_with_no_broker(self, failing_client):
-        """Health endpoint returns structured response even when broker is missing."""
         response = failing_client.get("/api/health")
         assert response.status_code == 200
         data = response.json()
@@ -227,7 +203,6 @@ class TestAPIEndpointsWithFailingDomain:
         assert "domains" in data
 
     def test_outbox_endpoint_with_failing_domain(self, failing_client):
-        """Outbox endpoint returns error status when outbox query fails."""
         response = failing_client.get("/api/outbox")
         assert response.status_code == 200
         data = response.json()
@@ -235,12 +210,10 @@ class TestAPIEndpointsWithFailingDomain:
         assert data["failing-domain"]["status"] == "error"
 
     def test_streams_endpoint_with_no_broker(self, failing_client):
-        """Streams endpoint returns empty data when broker is unavailable."""
         response = failing_client.get("/api/streams")
         assert response.status_code == 200
 
     def test_stats_endpoint_with_failures(self, failing_client):
-        """Stats endpoint returns structured response even with failures."""
         response = failing_client.get("/api/stats")
         assert response.status_code == 200
         data = response.json()
@@ -248,12 +221,8 @@ class TestAPIEndpointsWithFailingDomain:
         assert data["outbox"]["failing-domain"]["status"] == "error"
 
 
-# --- Tests for Observatory class and factory (observatory/__init__.py) ---
-
-
 class TestObservatoryFactory:
     def test_create_observatory_app_custom_title(self, test_domain):
-        """create_observatory_app returns a FastAPI app with the given title."""
         app = create_observatory_app(domains=[test_domain], title="Custom Title")
         assert isinstance(app, FastAPI)
         assert app.title == "Custom Title"
@@ -261,30 +230,24 @@ class TestObservatoryFactory:
 
 class TestObservatoryConfiguration:
     def test_cors_disabled(self, test_domain):
-        """Observatory can be created with CORS disabled."""
         observatory = Observatory(domains=[test_domain], enable_cors=False)
 
-        # Should still have a working app
         client = TestClient(observatory.app)
         response = client.get("/api/health")
         assert response.status_code == 200
 
     def test_root_renders_overview_template(self, test_domain):
-        """GET / renders the Jinja2 overview template (not the old monolithic HTML)."""
         observatory = Observatory(domains=[test_domain])
         client = TestClient(observatory.app)
         response = client.get("/")
         assert response.status_code == 200
         assert "text/html" in response.headers["content-type"]
-        # The overview template extends base.html which has the Observatory title
+        # ``base.html``, which the overview template extends, holds the Observatory title.
         assert "Observatory" in response.text
 
 
 class TestGracefulShutdownMiddleware:
-    """Tests for _GracefulShutdownMiddleware ASGI handling."""
-
     def test_non_http_scope_passes_through(self):
-        """Non-HTTP scopes (e.g. websocket, lifespan) are forwarded unchanged."""
         calls = []
 
         async def inner_app(scope, receive, send):
@@ -295,8 +258,6 @@ class TestGracefulShutdownMiddleware:
         assert calls == ["websocket"]
 
     def test_cancelled_error_absorbed_after_response_started(self):
-        """CancelledError is absorbed when response headers were already sent."""
-
         async def inner_app(scope, receive, send):
             await send({"type": "http.response.start", "status": 200, "headers": []})
             raise asyncio.CancelledError()
@@ -307,9 +268,7 @@ class TestGracefulShutdownMiddleware:
             sent_messages.append(message)
 
         middleware = _GracefulShutdownMiddleware(inner_app)
-        # Should not raise
         asyncio.run(middleware({"type": "http"}, None, mock_send))
-        # Should have sent the start message and a final empty body
         assert sent_messages[0]["type"] == "http.response.start"
         assert sent_messages[1] == {
             "type": "http.response.body",
@@ -318,18 +277,13 @@ class TestGracefulShutdownMiddleware:
         }
 
     def test_cancelled_error_absorbed_before_response_started(self):
-        """CancelledError is absorbed even if no headers were sent yet."""
-
         async def inner_app(scope, receive, send):
             raise asyncio.CancelledError()
 
         middleware = _GracefulShutdownMiddleware(inner_app)
-        # Should not raise
         asyncio.run(middleware({"type": "http"}, None, None))
 
     def test_cancelled_error_with_broken_send(self, caplog):
-        """CancelledError handling tolerates send() failures."""
-
         async def inner_app(scope, receive, send):
             await send({"type": "http.response.start", "status": 200, "headers": []})
             raise asyncio.CancelledError()
@@ -339,7 +293,6 @@ class TestGracefulShutdownMiddleware:
                 raise ConnectionResetError("client gone")
 
         middleware = _GracefulShutdownMiddleware(inner_app)
-        # Should not raise despite broken send
         with caplog.at_level(logging.DEBUG, logger="protean.server.observatory"):
             asyncio.run(middleware({"type": "http"}, None, broken_send))
 
@@ -351,7 +304,6 @@ class TestGracefulShutdownMiddleware:
 
 class TestObservatoryRun:
     def test_run_calls_uvicorn(self, test_domain):
-        """Observatory.run() delegates to uvicorn.run()."""
         observatory = Observatory(domains=[test_domain])
 
         with patch("protean.server.observatory.uvicorn") as mock_uvicorn:
@@ -361,14 +313,8 @@ class TestObservatoryRun:
             )
 
 
-# --- _discover_streams lists application streams from a Redis SCAN ---
-
-
 class TestDiscoverStreams:
-    """Unit tests for _discover_streams() stream discovery from Redis."""
-
     def test_returns_empty_when_redis_is_none(self):
-        """_discover_streams(None) returns an empty list."""
         assert _discover_streams(None) == []
 
     @pytest.mark.parametrize(
@@ -389,7 +335,6 @@ class TestDiscoverStreams:
         ],
     )
     def test_returns_the_scanned_keys_decoded_and_sorted(self, keys, expected):
-        """Keys from a Redis SCAN, bytes or str, come back as sorted str names."""
         mock_redis = MagicMock()
         # One page only: a second SCAN call raises, so a loop that does not
         # stop at cursor 0 fails instead of hanging.
@@ -401,7 +346,6 @@ class TestDiscoverStreams:
         assert all(isinstance(name, str) for name in result)
 
     def test_excludes_internal_trace_stream(self):
-        """Filters out internal streams (e.g. protean:traces)."""
         from protean.server.tracing import TRACE_STREAM
 
         mock_redis = MagicMock()
@@ -415,7 +359,6 @@ class TestDiscoverStreams:
         assert TRACE_STREAM in _INTERNAL_STREAMS
 
     def test_returns_empty_on_redis_error(self):
-        """Returns empty list when Redis raises an exception."""
         mock_redis = MagicMock()
         mock_redis.scan.side_effect = Exception("connection lost")
 
@@ -424,11 +367,11 @@ class TestDiscoverStreams:
         assert result == []
 
     def test_paginates_through_cursor(self):
-        """Follows multi-page SCAN results until cursor returns to 0."""
         mock_redis = MagicMock()
+        # A SCAN cursor of 0 marks the last page.
         mock_redis.scan.side_effect = [
-            (42, [b"identity::customer"]),  # First page, cursor=42
-            (0, [b"catalogue::product"]),  # Second page, cursor=0 (done)
+            (42, [b"identity::customer"]),
+            (0, [b"catalogue::product"]),
         ]
 
         result = _discover_streams(mock_redis)
@@ -437,15 +380,9 @@ class TestDiscoverStreams:
         assert mock_redis.scan.call_count == 2
 
 
-# --- Tests for queue-depth endpoint ---
-
-
 @pytest.mark.redis
 class TestQueueDepthEndpoint:
-    """Integration tests for /api/queue-depth."""
-
     def test_queue_depth_returns_structure(self, client):
-        """Response has expected top-level keys."""
         response = client.get("/api/queue-depth")
         assert response.status_code == 200
         data = response.json()
@@ -455,7 +392,6 @@ class TestQueueDepthEndpoint:
         assert "totals" in data
 
     def test_queue_depth_totals_have_expected_keys(self, client):
-        """totals contains outbox_pending, stream_depth, consumer_pending."""
         response = client.get("/api/queue-depth")
         data = response.json()
         totals = data["totals"]
@@ -466,10 +402,7 @@ class TestQueueDepthEndpoint:
 
 @pytest.mark.no_test_domain
 class TestQueueDepthWithoutBroker:
-    """Queue-depth endpoint with a domain that has no broker."""
-
     def test_queue_depth_returns_zeros_when_no_broker(self):
-        """totals are all zero when domain has no working broker."""
         domain = _domain_without_broker("no-broker-domain")
 
         observatory = Observatory(domains=[domain])
@@ -483,12 +416,7 @@ class TestQueueDepthWithoutBroker:
         assert data["totals"]["consumer_pending"] == 0
 
 
-# --- Tests for _parse_worker_key() ---
-
-
 class TestParseWorkerKey:
-    """Unit tests for _parse_worker_key() that extracts (hostname, pid) from consumer names."""
-
     @pytest.mark.parametrize(
         "consumer_name, hostname, pid",
         [
@@ -513,7 +441,6 @@ class TestParseWorkerKey:
         ],
     )
     def test_parses_class_hostname_pid_hex(self, consumer_name, hostname, pid):
-        """Parses the ClassName-hostname-pid-hex format."""
         assert _parse_worker_key(consumer_name) == (hostname, pid)
 
     @pytest.mark.parametrize(
@@ -530,19 +457,12 @@ class TestParseWorkerKey:
         ],
     )
     def test_falls_back_to_the_whole_name_and_pid_zero(self, consumer_name):
-        """A name that does not parse comes back whole, with pid '0'."""
         assert _parse_worker_key(consumer_name) == (consumer_name, "0")
-
-
-# --- Tests for /api/consumers endpoint ---
 
 
 @pytest.mark.redis
 class TestConsumersEndpoint:
-    """Integration tests for /api/consumers using real Redis."""
-
     def test_consumers_returns_structure(self, client):
-        """GET /api/consumers returns expected top-level keys."""
         response = client.get("/api/consumers")
         assert response.status_code == 200
         data = response.json()
@@ -552,16 +472,14 @@ class TestConsumersEndpoint:
         assert data["count"] == len(data["consumers"])
 
     def test_consumers_shows_real_consumers_after_xreadgroup(self, client, test_domain):
-        """Consumers appear after creating a stream, group, and reading with a consumer."""
         broker = test_domain.brokers.get("default")
         redis_conn = broker.get_connection()
         stream = "observatory-test::consumer-check"
         group = "TestConsumerGroup"
         consumer_name = "TestHandler-testhost-1234-aabbcc"
 
-        # Create stream with a message, set up group, and read
         redis_conn.xadd(stream, {"data": "hello"})
-        # Group may already exist
+        # The group may already exist from an earlier run.
         with contextlib.suppress(Exception):
             redis_conn.xgroup_create(stream, group, id="0", mkstream=True)
         redis_conn.xreadgroup(group, consumer_name, {stream: ">"}, count=1)
@@ -569,7 +487,6 @@ class TestConsumersEndpoint:
         response = client.get("/api/consumers")
         data = response.json()
 
-        # Find our consumer in the results
         matching = [
             c
             for c in data["consumers"]
@@ -583,7 +500,6 @@ class TestConsumersEndpoint:
         assert "idle_ms" in entry
 
     def test_consumers_returns_empty_when_no_streams(self, test_domain):
-        """Returns empty list when no application streams exist (fresh database)."""
         # Use a fresh domain with a fresh Redis database
         broker = test_domain.brokers.get("default")
         broker.get_connection().flushdb()
@@ -599,10 +515,7 @@ class TestConsumersEndpoint:
 
 @pytest.mark.no_test_domain
 class TestConsumersEndpointNoRedis:
-    """Error-path tests for /api/consumers when Redis is unavailable."""
-
     def test_consumers_returns_503_when_no_redis(self):
-        """Returns 503 with error when Redis is unavailable."""
         observatory = Observatory(domains=[_domain_without_redis()])
         client = TestClient(observatory.app)
 
@@ -614,15 +527,9 @@ class TestConsumersEndpointNoRedis:
         assert data["count"] == 0
 
 
-# --- Tests for /api/workers endpoint ---
-
-
 @pytest.mark.redis
 class TestWorkersEndpoint:
-    """Integration tests for /api/workers using real Redis."""
-
     def test_workers_returns_structure(self, client):
-        """GET /api/workers returns expected top-level keys."""
         response = client.get("/api/workers")
         assert response.status_code == 200
         data = response.json()
@@ -632,14 +539,13 @@ class TestWorkersEndpoint:
         assert isinstance(data["workers"], list)
 
     def test_workers_groups_consumers_by_host_and_pid(self, client, test_domain):
-        """Workers endpoint groups consumers from the same engine instance."""
         broker = test_domain.brokers.get("default")
         redis_conn = broker.get_connection()
 
         stream = "observatory-test::workers-grouping"
         group = "WorkerGroupTestHandler"
 
-        # Simulate two workers (different hostname-pid) with consumers
+        # The consumer names carry two host and PID pairs, so they belong to two workers.
         consumer_w1 = "WorkerGroupTestHandler-host1-1000-aaa111"
         consumer_w2 = "WorkerGroupTestHandler-host2-2000-bbb222"
 
@@ -665,7 +571,6 @@ class TestWorkersEndpoint:
         assert w1["subscription_count"] >= 1
 
     def test_workers_throughput_structure(self, client, test_domain):
-        """Each worker has throughput object with sparkline fields."""
         broker = test_domain.brokers.get("default")
         redis_conn = broker.get_connection()
 
@@ -681,7 +586,6 @@ class TestWorkersEndpoint:
         response = client.get("/api/workers")
         data = response.json()
 
-        # Find our worker
         worker = None
         for w in data["workers"]:
             if w["worker_id"] == "sparkhost-999":
@@ -693,11 +597,10 @@ class TestWorkersEndpoint:
         assert tp["window_seconds"] == 300
         assert tp["bucket_seconds"] == 10
         assert isinstance(tp["counts"], list)
-        assert len(tp["counts"]) == 30  # 300s / 10s = 30 buckets
+        assert len(tp["counts"]) == 30
         assert "total" in tp
 
     def test_workers_active_when_recently_read(self, client, test_domain):
-        """Worker that just read a message has low idle and is marked 'active'."""
         broker = test_domain.brokers.get("default")
         redis_conn = broker.get_connection()
 
@@ -708,7 +611,7 @@ class TestWorkersEndpoint:
         redis_conn.xadd(stream, {"data": "msg"})
         with contextlib.suppress(Exception):
             redis_conn.xgroup_create(stream, group, id="0", mkstream=True)
-        # Read immediately — idle will be near 0
+        # The read sets the consumer's idle time to near zero.
         redis_conn.xreadgroup(group, consumer, {stream: ">"}, count=1)
 
         response = client.get("/api/workers")
@@ -723,7 +626,6 @@ class TestWorkersEndpoint:
         assert worker["status"] == "active"
 
     def test_workers_includes_subscriptions_list(self, client, test_domain):
-        """Each worker has a list of its subscriptions (consumer entries)."""
         broker = test_domain.brokers.get("default")
         redis_conn = broker.get_connection()
 
@@ -731,7 +633,7 @@ class TestWorkersEndpoint:
         stream2 = "observatory-test::workers-subs-b"
         group1 = "SubsHandlerA"
         group2 = "SubsHandlerB"
-        # Same host-pid, different handlers
+        # Both consumers share one host and PID, under different handlers.
         consumer1 = "SubsHandlerA-subshost-555-aaa"
         consumer2 = "SubsHandlerB-subshost-555-bbb"
 
@@ -759,10 +661,7 @@ class TestWorkersEndpoint:
 
 @pytest.mark.no_test_domain
 class TestWorkersEndpointNoRedis:
-    """Error-path tests for /api/workers when Redis is unavailable."""
-
     def test_workers_returns_503_when_no_redis(self):
-        """Returns 503 with error when Redis is unavailable."""
         observatory = Observatory(domains=[_domain_without_redis()])
         client = TestClient(observatory.app)
 
@@ -775,11 +674,10 @@ class TestWorkersEndpointNoRedis:
 
 
 def _stand_in_redis(domain: Domain) -> MagicMock:
-    """Give the domain's Redis broker a stand-in redis-py client and return it.
+    """Give the domain's Redis broker a stand-in redis-py client, and return the stand-in.
 
-    The core test lane has no Redis server. Each test sets the replies the
-    client gives, including the odd shapes (bytes keys, non-dict entries) that
-    redis-py can return.
+    The core test lane has no Redis server. Each test sets the stand-in's replies,
+    including the bytes keys and non-dict entries that redis-py can return.
     """
     redis_conn = MagicMock(spec=redis.Redis)
     domain.brokers["default"]._adapter.redis_instance = redis_conn
@@ -787,15 +685,13 @@ def _stand_in_redis(domain: Domain) -> MagicMock:
 
 
 class TestWorkersStatusThresholds:
-    """Tests for worker status derivation.
+    """The stand-in Redis client sets each consumer's idle time exactly.
 
-    The stand-in Redis client sets each consumer's idle time exactly. A real
-    Redis server reports idle time from its own clock, so a test cannot hold it
+    A real Redis server reports idle time from its own clock, so a test cannot hold it
     at a chosen value.
     """
 
     def _make_client_with_idle(self, domain: Domain, idle_ms: int) -> TestClient:
-        """Create a client whose single worker has the specified idle_ms."""
         redis_conn = _stand_in_redis(domain)
         redis_conn.scan.return_value = (0, [b"test::stream"])
         redis_conn.xinfo_groups.return_value = [
@@ -804,7 +700,7 @@ class TestWorkersStatusThresholds:
         redis_conn.xinfo_consumers.return_value = [
             {"name": "Handler-host1-1000-abc", "pending": 0, "idle": idle_ms}
         ]
-        redis_conn.xrange.return_value = []  # No trace throughput
+        redis_conn.xrange.return_value = []
 
         observatory = Observatory(domains=[domain])
         return TestClient(observatory.app)
@@ -824,7 +720,6 @@ class TestWorkersStatusThresholds:
         assert data["workers"][0]["status"] == status
 
     def test_status_active_with_trace_throughput_overrides_idle(self, test_domain):
-        """Worker with trace throughput is 'active' even with high idle."""
         redis_conn = _stand_in_redis(test_domain)
         redis_conn.scan.return_value = (0, [b"test::stream"])
         redis_conn.xinfo_groups.return_value = [
@@ -853,15 +748,9 @@ class TestWorkersStatusThresholds:
         assert worker["throughput"]["total"] == 1
 
 
-# --- Tests for _broker_info success path ---
-
-
 @pytest.mark.no_test_domain
 class TestBrokerInfoSuccessPath:
-    """Tests for _broker_info when broker is available and responds."""
-
     def test_returns_ok_with_broker_info(self):
-        """_broker_info returns status ok with broker info when broker works."""
         domain = _domain_without_redis("test-domain")
         # A stream name without "::", because the inline broker splits its group
         # keys on the first ":".
@@ -876,20 +765,17 @@ class TestBrokerInfoSuccessPath:
         assert group["pending"] == 0
 
 
-# --- Tests for streams endpoint with stream aggregation and consumer groups ---
-
-
 class TestStreamsEndpointWithMockRedis:
     """/api/streams sums stream lengths and pending counts, and lists each consumer group."""
 
     def test_streams_aggregates_xlen_and_consumer_groups(self, test_domain):
-        """Streams endpoint aggregates xlen and consumer group data."""
         redis_conn = _stand_in_redis(test_domain)
         redis_conn.scan.return_value = (
             0,
             [b"orders::order", b"inventory::product"],
         )
-        # Streams are read in sorted order: inventory=50, then orders=100
+        # The endpoint reads the streams in sorted order, so ``inventory`` has 50 messages
+        # and ``orders`` has 100.
         redis_conn.xlen.side_effect = [50, 100]
         redis_conn.xinfo_groups.side_effect = [
             [{"name": "ProductHandler", "pending": 3, "lag": 7}],
@@ -911,7 +797,6 @@ class TestStreamsEndpointWithMockRedis:
         assert data["consumer_groups"]["OrderHandler"]["lag"] == 10
 
     def test_streams_handles_bytes_keys_in_consumer_groups(self, test_domain):
-        """Streams endpoint handles consumer group dicts with bytes keys."""
         redis_conn = _stand_in_redis(test_domain)
         redis_conn.scan.return_value = (0, [b"orders::order"])
         redis_conn.xlen.return_value = 42
@@ -932,11 +817,9 @@ class TestStreamsEndpointWithMockRedis:
         assert data["consumer_groups"]["OrderHandler"]["lag"] == 5
 
     def test_streams_handles_mixed_string_and_bytes_keys(self, test_domain):
-        """Streams endpoint handles dicts with a mix of string and bytes keys."""
         redis_conn = _stand_in_redis(test_domain)
         redis_conn.scan.return_value = (0, [b"orders::order"])
         redis_conn.xlen.return_value = 10
-        # Dict with string "name" but bytes "pending"
         redis_conn.xinfo_groups.return_value = [
             {"name": "MixedHandler", b"pending": 7, "lag": 2}
         ]
@@ -951,7 +834,6 @@ class TestStreamsEndpointWithMockRedis:
         assert "MixedHandler" in data["consumer_groups"]
 
     def test_streams_skips_non_dict_group_entries(self, test_domain):
-        """Streams endpoint skips group entries that are not dicts."""
         redis_conn = _stand_in_redis(test_domain)
         redis_conn.scan.return_value = (0, [b"orders::order"])
         redis_conn.xlen.return_value = 10
@@ -970,7 +852,6 @@ class TestStreamsEndpointWithMockRedis:
         assert "RealHandler" in data["consumer_groups"]
 
     def test_streams_handles_xlen_exception(self, test_domain):
-        """Streams endpoint still answers, with zero totals, when xlen raises."""
         redis_conn = _stand_in_redis(test_domain)
         redis_conn.scan.return_value = (0, [b"orders::order"])
         redis_conn.xlen.side_effect = Exception("Redis error")
@@ -981,18 +862,11 @@ class TestStreamsEndpointWithMockRedis:
         response = client.get("/api/streams")
         assert response.status_code == 200
         data = response.json()
-        # Totals remain zero on error
         assert data["message_counts"]["total_messages"] == 0
 
 
-# --- Tests for consumers endpoint with bytes handling ---
-
-
 class TestConsumersEndpointBytesHandling:
-    """Tests for /api/consumers when Redis returns bytes keys."""
-
     def test_consumers_decodes_bytes_group_and_consumer_names(self, test_domain):
-        """Consumer endpoint decodes bytes keys in group and consumer info."""
         redis_conn = _stand_in_redis(test_domain)
         redis_conn.scan.return_value = (0, [b"orders::order"])
         redis_conn.xinfo_groups.return_value = [
@@ -1022,7 +896,6 @@ class TestConsumersEndpointBytesHandling:
         assert entry["idle_ms"] == 5000
 
     def test_consumers_handles_mixed_bytes_and_string_keys(self, test_domain):
-        """Consumer endpoint handles dicts with mixed bytes/string keys."""
         redis_conn = _stand_in_redis(test_domain)
         redis_conn.scan.return_value = (0, [b"orders::order"])
         redis_conn.xinfo_groups.return_value = [
@@ -1048,7 +921,6 @@ class TestConsumersEndpointBytesHandling:
         assert entry["idle_ms"] == 3000
 
     def test_consumers_skips_non_dict_consumer_entries(self, test_domain):
-        """Consumer endpoint skips consumer entries that are not dicts."""
         redis_conn = _stand_in_redis(test_domain)
         redis_conn.scan.return_value = (0, [b"orders::order"])
         redis_conn.xinfo_groups.return_value = [
@@ -1067,11 +939,10 @@ class TestConsumersEndpointBytesHandling:
         assert data["count"] == 1
 
     def test_consumers_skips_group_with_no_name(self, test_domain):
-        """Consumer endpoint skips groups where name resolves to None."""
         redis_conn = _stand_in_redis(test_domain)
         redis_conn.scan.return_value = (0, [b"orders::order"])
         redis_conn.xinfo_groups.return_value = [
-            {"pending": 0, "lag": 0},  # no "name" key at all
+            {"pending": 0, "lag": 0},
         ]
 
         observatory = Observatory(domains=[test_domain])
@@ -1082,28 +953,22 @@ class TestConsumersEndpointBytesHandling:
         assert data["count"] == 0
 
 
-# --- Tests for queue-depth endpoint stream aggregation ---
-
-
 class TestQueueDepthStreamAggregation:
     """/api/queue-depth sums pending counts and adds each stream's largest lag."""
 
     def test_queue_depth_aggregates_lag_and_pending(self, test_domain):
-        """Queue depth totals include stream_depth (max lag) and consumer_pending."""
         redis_conn = _stand_in_redis(test_domain)
-        # _discover_streams sorts alphabetically, so inventory comes first
+        # ``_discover_streams`` sorts the keys, so ``inventory::product`` has 100 messages
+        # and ``orders::order`` has 200.
         redis_conn.scan.return_value = (
             0,
             [b"orders::order", b"inventory::product"],
         )
-        # xlen called in sorted order: inventory::product=100, orders::order=200
         redis_conn.xlen.side_effect = [100, 200]
         redis_conn.xinfo_groups.side_effect = [
-            # inventory::product has 1 consumer group
             [
                 {"name": "ProductHandler", "pending": 2, "lag": 8},
             ],
-            # orders::order has 2 consumer groups
             [
                 {"name": "OrderHandler", "pending": 5, "lag": 20},
                 {"name": "OrderProjector", "pending": 3, "lag": 15},
@@ -1117,13 +982,11 @@ class TestQueueDepthStreamAggregation:
         assert response.status_code == 200
         data = response.json()
 
-        # stream_depth = max lag across groups per stream, summed
-        # inventory: max(8) = 8, orders: max(20, 15) = 20 => total = 28
+        # For each stream, the endpoint takes the largest group lag and then adds them: 8
+        # for inventory and 20 for orders.
         assert data["totals"]["stream_depth"] == 28
-        # consumer_pending = sum of all pending
-        assert data["totals"]["consumer_pending"] == 10  # 2 + 5 + 3
+        assert data["totals"]["consumer_pending"] == 10
 
-        # Per-stream detail
         assert "orders::order" in data["streams"]
         assert data["streams"]["orders::order"]["length"] == 200
         assert "OrderHandler" in data["streams"]["orders::order"]["consumer_groups"]
@@ -1135,7 +998,6 @@ class TestQueueDepthStreamAggregation:
         )
 
     def test_queue_depth_handles_bytes_keys_in_groups(self, test_domain):
-        """Queue depth handles consumer group dicts with bytes keys."""
         redis_conn = _stand_in_redis(test_domain)
         redis_conn.scan.return_value = (0, [b"orders::order"])
         redis_conn.xlen.return_value = 50
@@ -1153,7 +1015,6 @@ class TestQueueDepthStreamAggregation:
         assert data["totals"]["consumer_pending"] == 4
 
     def test_queue_depth_handles_xlen_exception(self, test_domain):
-        """Queue depth handles Redis xlen exceptions gracefully."""
         redis_conn = _stand_in_redis(test_domain)
         redis_conn.scan.return_value = (0, [b"orders::order"])
         redis_conn.xlen.side_effect = Exception("Redis error")
@@ -1165,19 +1026,14 @@ class TestQueueDepthStreamAggregation:
         assert response.status_code == 200
         data = response.json()
 
-        # Totals remain zero when Redis errors
         assert data["totals"]["stream_depth"] == 0
         assert data["totals"]["consumer_pending"] == 0
-
-
-# --- Tests for stats endpoint stream aggregation ---
 
 
 class TestStatsEndpointStreamAggregation:
     """/api/stats sums stream lengths and pending counts across Redis streams."""
 
     def test_stats_aggregates_xlen_and_pending(self, test_domain):
-        """Stats endpoint aggregates total_messages and in_flight counts."""
         redis_conn = _stand_in_redis(test_domain)
         redis_conn.scan.return_value = (
             0,
@@ -1200,11 +1056,10 @@ class TestStatsEndpointStreamAggregation:
         data = response.json()
 
         assert data["message_counts"]["total_messages"] == 175
-        assert data["message_counts"]["in_flight"] == 7  # 4 + 2 + 1
+        assert data["message_counts"]["in_flight"] == 7
         assert data["streams"]["count"] == 2
 
     def test_stats_handles_bytes_keys_in_groups(self, test_domain):
-        """Stats endpoint handles consumer group dicts with bytes keys."""
         redis_conn = _stand_in_redis(test_domain)
         redis_conn.scan.return_value = (0, [b"orders::order"])
         redis_conn.xlen.return_value = 30
@@ -1222,7 +1077,6 @@ class TestStatsEndpointStreamAggregation:
         assert data["message_counts"]["in_flight"] == 6
 
     def test_stats_handles_xlen_exception(self, test_domain):
-        """Stats endpoint handles exceptions from stream queries gracefully."""
         redis_conn = _stand_in_redis(test_domain)
         redis_conn.scan.return_value = (0, [b"orders::order"])
         redis_conn.xlen.side_effect = Exception("Redis error")
@@ -1236,9 +1090,6 @@ class TestStatsEndpointStreamAggregation:
 
         assert data["message_counts"]["total_messages"] == 0
         assert data["message_counts"]["in_flight"] == 0
-
-
-# --- Shared setup for the DLQ endpoints ---
 
 
 class _StreamRedis(redis.Redis):
@@ -1377,9 +1228,9 @@ def _add_dlq_message(
 
 
 def _domain_without_dlq() -> Domain:
-    """A domain whose default broker, Redis Pub/Sub, has no DLQ capability.
+    """Return a domain whose default broker, Redis Pub/Sub, has no DLQ capability.
 
-    The broker never connects: these tests stop at the capability check.
+    The broker never connects, because these tests stop at the capability check.
     """
     domain = Domain(name="no-dlq")
     domain.config["brokers"] = {
@@ -1416,14 +1267,8 @@ def _failing_capability_check(domain: Domain):
     )
 
 
-# --- Tests for DLQ list endpoint ---
-
-
 class TestDLQListEndpoint:
-    """Tests for GET /api/dlq."""
-
     def test_dlq_list_returns_entries(self, test_domain):
-        """DLQ list returns entries from the broker."""
         redis_conn = _dlq_setup(test_domain)
         _add_dlq_message(redis_conn, original_id="orig-1")
         _add_dlq_message(redis_conn, original_id="orig-2")
@@ -1447,7 +1292,6 @@ class TestDLQListEndpoint:
         }
 
     def test_dlq_list_with_subscription_filter(self, test_domain):
-        """DLQ list filters by subscription when query param provided."""
         redis_conn = _dlq_setup(test_domain)
         _add_dlq_message(redis_conn)
         _add_dlq_message(
@@ -1461,7 +1305,6 @@ class TestDLQListEndpoint:
         assert data["entries"][0]["dlq_stream"] == "orders::order:dlq"
 
     def test_dlq_list_with_subscription_filter_includes_backfill(self, test_domain):
-        """DLQ list includes backfill DLQ stream when present."""
         redis_conn = _dlq_setup(test_domain, backfill=True)
         _add_dlq_message(redis_conn, "orders::order:dlq")
         _add_dlq_message(redis_conn, "orders::order:backfill:dlq")
@@ -1474,7 +1317,6 @@ class TestDLQListEndpoint:
         assert "orders::order:backfill:dlq" in dlq_streams
 
     def test_dlq_list_subscription_not_found(self, test_domain):
-        """DLQ list returns 404 when subscription filter matches nothing."""
         _dlq_setup(test_domain)
 
         response = _dlq_client(test_domain).get(
@@ -1485,34 +1327,25 @@ class TestDLQListEndpoint:
 
     @pytest.mark.no_test_domain
     def test_dlq_list_no_broker(self):
-        """DLQ list returns 503 when no broker configured."""
         response = _dlq_client(_domain_without_broker()).get("/api/dlq")
         assert response.status_code == 503
         assert response.json()["error"] == "No default broker configured"
 
     @pytest.mark.no_test_domain
     def test_dlq_list_broker_no_capability(self):
-        """DLQ list returns 501 when broker lacks DLQ capability."""
         response = _dlq_client(_domain_without_dlq()).get("/api/dlq")
         assert response.status_code == 501
         assert response.json()["error"] == "Broker does not support DLQ"
 
     def test_dlq_list_handles_exception(self, test_domain):
-        """DLQ list returns 500 on unexpected exception."""
         with _failing_capability_check(test_domain):
             response = _dlq_client(test_domain).get("/api/dlq")
         assert response.status_code == 500
         assert response.json()["error"] == "Failed to list DLQ messages"
 
 
-# --- Tests for DLQ inspect endpoint ---
-
-
 class TestDLQInspectEndpoint:
-    """Tests for GET /api/dlq/{dlq_id}."""
-
     def test_dlq_get_returns_entry_with_payload(self, test_domain):
-        """DLQ get returns entry details including payload."""
         redis_conn = _dlq_setup(test_domain)
         dlq_id = _add_dlq_message(redis_conn)
 
@@ -1528,12 +1361,10 @@ class TestDLQInspectEndpoint:
         assert data["failed_at"] == "2026-03-04T10:00:00Z"
         assert data["retry_count"] == 3
         assert data["dlq_stream"] == "orders::order:dlq"
-        # _dlq_metadata should be stripped from payload
         assert "_dlq_metadata" not in data["payload"]
         assert data["payload"] == {"type": "OrderPlaced", "data": {"order_id": "123"}}
 
     def test_dlq_get_not_found(self, test_domain):
-        """DLQ get returns 404 when message is not in any DLQ stream."""
         _dlq_setup(test_domain)
 
         response = _dlq_client(test_domain).get("/api/dlq/nonexistent-id")
@@ -1541,9 +1372,8 @@ class TestDLQInspectEndpoint:
         assert "not found" in response.json()["error"]
 
     def test_dlq_get_searches_multiple_streams(self, test_domain):
-        """DLQ get searches across multiple DLQ streams."""
         redis_conn = _dlq_setup(test_domain)
-        # Not in the first DLQ stream, which holds a different entry
+        # ``orders::order:dlq`` holds an entry with a different ID.
         _add_dlq_message(redis_conn, "orders::order:dlq")
         dlq_id = _add_dlq_message(
             redis_conn, "inventory::product:dlq", stream="inventory::product"
@@ -1560,20 +1390,15 @@ class TestDLQInspectEndpoint:
 
     @_WITHOUT_DLQ
     def test_dlq_get_unavailable(self, make_domain):
-        """DLQ get returns 503 without a broker or without DLQ capability."""
         response = _dlq_client(make_domain()).get("/api/dlq/some-id")
         assert response.status_code == 503
         assert response.json()["error"] == "DLQ not available"
 
     def test_dlq_get_handles_exception(self, test_domain):
-        """DLQ get returns 500 on unexpected exception."""
         with _failing_capability_check(test_domain):
             response = _dlq_client(test_domain).get("/api/dlq/some-id")
         assert response.status_code == 500
         assert response.json()["error"] == "Failed to inspect DLQ message"
-
-
-# --- A DLQ key that holds a plain string, on a running Redis ---
 
 
 class _DLQAggregate(BaseAggregate):
@@ -1615,14 +1440,8 @@ class TestDLQInspectEndpointWithRedis:
             redis_client.delete(*dlq_streams)
 
 
-# --- Tests for DLQ replay endpoint ---
-
-
 class TestDLQReplayEndpoint:
-    """Tests for POST /api/dlq/{dlq_id}/replay."""
-
     def test_dlq_replay_success(self, test_domain):
-        """DLQ replay replays a message back to its original stream."""
         redis_conn = _dlq_setup(test_domain)
         dlq_id = _add_dlq_message(redis_conn, stream="orders::order")
 
@@ -1637,7 +1456,7 @@ class TestDLQReplayEndpoint:
         assert redis_conn.xlen("orders::order") == 1
 
     def test_dlq_replay_failure(self, test_domain):
-        """DLQ replay returns 500 when replay operation fails."""
+        """Another worker takes the entry between the read and the replay, so the replay fails."""
         redis_conn = _dlq_setup(test_domain, redis_cls=_EntryTakenRedis)
         dlq_id = _add_dlq_message(redis_conn)
 
@@ -1646,7 +1465,6 @@ class TestDLQReplayEndpoint:
         assert response.json()["error"] == "Replay failed"
 
     def test_dlq_replay_not_found(self, test_domain):
-        """DLQ replay returns 404 when message is not in any DLQ stream."""
         _dlq_setup(test_domain)
 
         response = _dlq_client(test_domain).post("/api/dlq/nonexistent-id/replay")
@@ -1655,27 +1473,19 @@ class TestDLQReplayEndpoint:
 
     @_WITHOUT_DLQ
     def test_dlq_replay_unavailable(self, make_domain):
-        """DLQ replay returns 503 without a broker or without DLQ capability."""
         response = _dlq_client(make_domain()).post("/api/dlq/some-id/replay")
         assert response.status_code == 503
         assert response.json()["error"] == "DLQ not available"
 
     def test_dlq_replay_handles_exception(self, test_domain):
-        """DLQ replay returns 500 on unexpected exception."""
         with _failing_capability_check(test_domain):
             response = _dlq_client(test_domain).post("/api/dlq/some-id/replay")
         assert response.status_code == 500
         assert response.json()["error"] == "Failed to replay DLQ message"
 
 
-# --- Tests for DLQ replay-all endpoint ---
-
-
 class TestDLQReplayAllEndpoint:
-    """Tests for POST /api/dlq/replay-all."""
-
     def test_dlq_replay_all_success(self, test_domain):
-        """DLQ replay-all replays all messages for a subscription."""
         redis_conn = _dlq_setup(test_domain)
         for _ in range(5):
             _add_dlq_message(redis_conn)
@@ -1692,7 +1502,6 @@ class TestDLQReplayAllEndpoint:
         assert redis_conn.xlen("orders::order") == 5
 
     def test_dlq_replay_all_with_backfill(self, test_domain):
-        """DLQ replay-all includes backfill DLQ streams."""
         redis_conn = _dlq_setup(test_domain, backfill=True)
         for _ in range(3):
             _add_dlq_message(redis_conn, "orders::order:dlq")
@@ -1705,10 +1514,9 @@ class TestDLQReplayAllEndpoint:
         assert response.status_code == 200
         data = response.json()
 
-        assert data["replayed"] == 5  # 3 + 2
+        assert data["replayed"] == 5
 
     def test_dlq_replay_all_subscription_not_found(self, test_domain):
-        """DLQ replay-all returns 404 when subscription not found."""
         _dlq_setup(test_domain)
 
         response = _dlq_client(test_domain).post(
@@ -1719,7 +1527,6 @@ class TestDLQReplayAllEndpoint:
 
     @_WITHOUT_DLQ
     def test_dlq_replay_all_unavailable(self, make_domain):
-        """DLQ replay-all returns 503 without a broker or without DLQ capability."""
         response = _dlq_client(make_domain()).post(
             "/api/dlq/replay-all?subscription=orders::order"
         )
@@ -1727,7 +1534,6 @@ class TestDLQReplayAllEndpoint:
         assert response.json()["error"] == "DLQ not available"
 
     def test_dlq_replay_all_handles_exception(self, test_domain):
-        """DLQ replay-all returns 500 on unexpected exception."""
         with _failing_capability_check(test_domain):
             response = _dlq_client(test_domain).post(
                 "/api/dlq/replay-all?subscription=orders::order"
@@ -1736,14 +1542,8 @@ class TestDLQReplayAllEndpoint:
         assert response.json()["error"] == "Failed to replay DLQ messages"
 
 
-# --- Tests for DLQ purge endpoint ---
-
-
 class TestDLQPurgeEndpoint:
-    """Tests for DELETE /api/dlq."""
-
     def test_dlq_purge_success(self, test_domain):
-        """DLQ purge removes all messages for a subscription."""
         redis_conn = _dlq_setup(test_domain)
         for _ in range(7):
             _add_dlq_message(redis_conn)
@@ -1759,7 +1559,6 @@ class TestDLQPurgeEndpoint:
         assert redis_conn.xlen("orders::order:dlq") == 0
 
     def test_dlq_purge_with_backfill(self, test_domain):
-        """DLQ purge includes backfill DLQ streams."""
         redis_conn = _dlq_setup(test_domain, backfill=True)
         for _ in range(4):
             _add_dlq_message(redis_conn, "orders::order:dlq")
@@ -1772,10 +1571,9 @@ class TestDLQPurgeEndpoint:
         assert response.status_code == 200
         data = response.json()
 
-        assert data["purged"] == 7  # 4 + 3
+        assert data["purged"] == 7
 
     def test_dlq_purge_subscription_not_found(self, test_domain):
-        """DLQ purge returns 404 when subscription not found."""
         _dlq_setup(test_domain)
 
         response = _dlq_client(test_domain).delete(
@@ -1786,7 +1584,6 @@ class TestDLQPurgeEndpoint:
 
     @_WITHOUT_DLQ
     def test_dlq_purge_unavailable(self, make_domain):
-        """DLQ purge returns 503 without a broker or without DLQ capability."""
         response = _dlq_client(make_domain()).delete(
             "/api/dlq?subscription=orders::order"
         )
@@ -1794,16 +1591,12 @@ class TestDLQPurgeEndpoint:
         assert response.json()["error"] == "DLQ not available"
 
     def test_dlq_purge_handles_exception(self, test_domain):
-        """DLQ purge returns 500 on unexpected exception."""
         with _failing_capability_check(test_domain):
             response = _dlq_client(test_domain).delete(
                 "/api/dlq?subscription=orders::order"
             )
         assert response.status_code == 500
         assert response.json()["error"] == "Failed to purge DLQ"
-
-
-# --- /api/workers grouping, throughput and trace-read errors ---
 
 
 class TestWorkersEndpointGrouping:
@@ -1814,7 +1607,6 @@ class TestWorkersEndpointGrouping:
     """
 
     def test_workers_returns_empty_list_when_no_consumers(self, test_domain):
-        """Returns empty workers list when streams exist but have no consumers."""
         redis_conn = _stand_in_redis(test_domain)
         redis_conn.scan.return_value = (0, [b"orders::order"])
         redis_conn.xinfo_groups.return_value = []
@@ -1831,27 +1623,23 @@ class TestWorkersEndpointGrouping:
         assert "timestamp" in data
 
     def test_workers_groups_consumers_by_hostname_pid(self, test_domain):
-        """Consumers from the same host-pid are grouped into a single worker."""
         redis_conn = _stand_in_redis(test_domain)
 
         redis_conn.scan.return_value = (
             0,
             [b"orders::order", b"inventory::product"],
         )
-        # Two streams, each with one group
         redis_conn.xinfo_groups.side_effect = [
             [{"name": "OrderHandler", "pending": 0, "lag": 0}],
             [{"name": "InventoryHandler", "pending": 0, "lag": 0}],
         ]
-        # Both groups have consumers from the same worker (host1-1000)
-        # and one consumer from a different worker (host2-2000)
+        # ``host1-1000`` has a consumer in both groups. ``host2-2000`` has one consumer, in
+        # ``OrderHandler``.
         redis_conn.xinfo_consumers.side_effect = [
-            # Consumers for OrderHandler on orders::order
             [
                 {"name": "OrderHandler-host1-1000-aaa111", "pending": 2, "idle": 500},
                 {"name": "OrderHandler-host2-2000-bbb222", "pending": 1, "idle": 300},
             ],
-            # Consumers for InventoryHandler on inventory::product
             [
                 {
                     "name": "InventoryHandler-host1-1000-ccc333",
@@ -1860,7 +1648,7 @@ class TestWorkersEndpointGrouping:
                 },
             ],
         ]
-        redis_conn.xrange.return_value = []  # No trace data
+        redis_conn.xrange.return_value = []
 
         observatory = Observatory(domains=[test_domain])
         client = TestClient(observatory.app)
@@ -1872,15 +1660,13 @@ class TestWorkersEndpointGrouping:
         assert data["count"] == 2
         workers_by_id = {w["worker_id"]: w for w in data["workers"]}
 
-        # host1-1000 should have 2 subscriptions (OrderHandler + InventoryHandler)
         w1 = workers_by_id["host1-1000"]
         assert w1["hostname"] == "host1"
         assert w1["pid"] == 1000
         assert w1["subscription_count"] == 2
-        assert w1["total_pending"] == 5  # 2 + 3
+        assert w1["total_pending"] == 5
         assert len(w1["subscriptions"]) == 2
 
-        # host2-2000 should have 1 subscription (OrderHandler only)
         w2 = workers_by_id["host2-2000"]
         assert w2["hostname"] == "host2"
         assert w2["pid"] == 2000
@@ -1888,7 +1674,6 @@ class TestWorkersEndpointGrouping:
         assert w2["total_pending"] == 1
 
     def test_workers_computes_throughput_from_trace_stream(self, test_domain):
-        """Per-worker throughput counts are computed from trace stream entries."""
         import time as time_mod
 
         redis_conn = _stand_in_redis(test_domain)
@@ -1901,7 +1686,7 @@ class TestWorkersEndpointGrouping:
             {"name": "OrderHandler-host1-1000-abc123", "pending": 0, "idle": 100}
         ]
 
-        # Simulate two trace entries within the last 5 minutes
+        # Both completed traces are from the last five minutes.
         now_ms = int(time_mod.time() * 1000)
         trace1 = json.dumps(
             {
@@ -1915,7 +1700,6 @@ class TestWorkersEndpointGrouping:
                 "worker_id": "OrderHandler-host1-1000-abc123",
             }
         )
-        # A non-matching event that should be skipped
         trace_skip = json.dumps(
             {"event": "handler.started", "worker_id": "OrderHandler-host1-1000-abc123"}
         )
@@ -1941,14 +1725,13 @@ class TestWorkersEndpointGrouping:
         assert tp["window_seconds"] == 300
         assert tp["bucket_seconds"] == 10
         assert isinstance(tp["counts"], list)
-        assert len(tp["counts"]) == 30  # 300s / 10s
-        # Only "handler.completed" events should be counted (2, not 3)
+        assert len(tp["counts"]) == 30
+        # Only ``handler.completed`` traces count, so the ``handler.started`` trace is left out.
         assert tp["total"] == 2
         # Worker should be active because of throughput
         assert worker["status"] == "active"
 
     def test_workers_handles_trace_stream_exception_gracefully(self, test_domain):
-        """Workers endpoint still returns results when trace stream read fails."""
         redis_conn = _stand_in_redis(test_domain)
 
         redis_conn.scan.return_value = (0, [b"orders::order"])
@@ -1958,7 +1741,6 @@ class TestWorkersEndpointGrouping:
         redis_conn.xinfo_consumers.return_value = [
             {"name": "OrderHandler-host1-1000-abc123", "pending": 0, "idle": 100}
         ]
-        # xrange raises an exception (e.g., trace stream does not exist)
         redis_conn.xrange.side_effect = Exception("NOGROUP No such stream")
 
         observatory = Observatory(domains=[test_domain])
@@ -1968,7 +1750,6 @@ class TestWorkersEndpointGrouping:
         assert response.status_code == 200
         data = response.json()
 
-        # Worker still appears with zero throughput
         assert data["count"] == 1
         worker = data["workers"][0]
         assert worker["worker_id"] == "host1-1000"

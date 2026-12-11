@@ -1,8 +1,7 @@
-"""Tests for Observatory Prometheus metrics endpoint.
+"""Tests marked ``redis`` need a running Redis server.
 
-Integration tests require a running Redis instance and are gated behind @pytest.mark.redis.
-Tests for error paths use the real test domain with a fake raw Redis client,
-so they need no infrastructure.
+The error-path tests fake the raw Redis client under the real broker, so they
+need no server.
 """
 
 import contextlib
@@ -23,7 +22,7 @@ from tests.shared import provider_adapter
 
 @pytest.fixture(autouse=True)
 def _clear_scrape_cache():
-    """The metrics module caches collected data for a short time between scrapes."""
+    """Clear the cache that keeps collected data for a short time between scrapes."""
     _scrape_cache.clear()
     yield
     _scrape_cache.clear()
@@ -38,85 +37,67 @@ def client(test_domain):
 @pytest.mark.redis
 class TestPrometheusMetrics:
     def test_metrics_content_type(self, client):
-        """GET /metrics returns Prometheus text content type."""
         response = client.get("/metrics")
         assert response.status_code == 200
         assert "text/plain" in response.headers["content-type"]
         assert "version=0.0.4" in response.headers["content-type"]
 
     def test_metrics_contains_outbox_gauges(self, client):
-        """Output contains protean_outbox_pending_count lines."""
         response = client.get("/metrics")
         body = response.text
         assert "protean_outbox_pending_count" in body
 
     def test_metrics_contains_broker_up(self, client):
-        """Output contains protean_broker_up metric."""
         response = client.get("/metrics")
         body = response.text
         assert "protean_broker_up" in body
 
     def test_metrics_contains_stream_totals(self, client):
-        """Output contains protean_stream_messages_total metric."""
         response = client.get("/metrics")
         body = response.text
         assert "protean_stream_messages_total" in body
 
     def test_metrics_help_and_type_annotations(self, client):
-        """Each metric has # HELP and # TYPE lines."""
         response = client.get("/metrics")
         body = response.text
-        # Check a few key metrics have HELP and TYPE
         assert "# HELP protean_broker_up" in body
         assert "# TYPE protean_broker_up gauge" in body
         assert "# HELP protean_stream_messages_total" in body
         assert "# TYPE protean_stream_messages_total gauge" in body
 
     def test_metrics_trailing_newline(self, client):
-        """Output ends with newline (Prometheus requirement)."""
+        """The Prometheus text format requires a final newline."""
         response = client.get("/metrics")
         assert response.text.endswith("\n")
 
     def test_metrics_contains_broker_memory(self, client):
-        """Output contains protean_broker_memory_bytes metric."""
         response = client.get("/metrics")
         body = response.text
         assert "protean_broker_memory_bytes" in body
 
     def test_metrics_contains_broker_clients(self, client):
-        """Output contains protean_broker_connected_clients metric."""
         response = client.get("/metrics")
         body = response.text
         assert "protean_broker_connected_clients" in body
 
     def test_metrics_contains_broker_ops(self, client):
-        """Output contains protean_broker_ops_per_sec metric."""
         response = client.get("/metrics")
         body = response.text
         assert "protean_broker_ops_per_sec" in body
 
     def test_metrics_contains_streams_count(self, client):
-        """Output contains protean_streams_count metric."""
         response = client.get("/metrics")
         body = response.text
         assert "protean_streams_count" in body
 
     def test_metrics_contains_consumer_groups_count(self, client):
-        """Output contains protean_consumer_groups_count metric."""
         response = client.get("/metrics")
         body = response.text
         assert "protean_consumer_groups_count" in body
 
 
-# --- Error paths, with a fake raw Redis client (no Redis server needed) ---
-
-
 def _fake_redis(groups=(), consumers_by_group=None, used_memory=1024):
-    """A fake raw Redis client holding one stream, ``test::stream``.
-
-    The core test lane has no Redis server, so only the raw client under the
-    real Redis broker is faked.
-    """
+    """Build a fake raw Redis client that holds one stream, ``test::stream``."""
     consumers_by_group = consumers_by_group or {}
     fake = MagicMock(spec=redis.Redis)
     fake.ping.return_value = True
@@ -126,7 +107,7 @@ def _fake_redis(groups=(), consumers_by_group=None, used_memory=1024):
     fake.xinfo_consumers.side_effect = lambda stream, group: consumers_by_group.get(
         group, []
     )
-    # A real pool object; it opens no connection until a command runs.
+    # A real pool opens no connection until a command runs.
     fake.connection_pool = redis.ConnectionPool()
     return fake
 
@@ -137,10 +118,7 @@ def _use_fake_redis(domain, monkeypatch, fake):
 
 @pytest.mark.redis
 class TestPerConsumerMetrics:
-    """Integration tests for per-consumer Prometheus metrics."""
-
     def test_consumer_metrics_appear_after_xreadgroup(self, test_domain):
-        """Per-consumer metrics appear once a consumer reads from a stream."""
         broker = test_domain.brokers.get("default")
         redis_conn = broker.get_connection()
 
@@ -160,13 +138,11 @@ class TestPerConsumerMetrics:
 
         assert "protean_consumer_pending" in body
         assert "protean_consumer_idle_ms" in body
-        # Check labels contain our consumer/group/stream
         assert consumer_name in body
         assert group in body
         assert stream in body
 
     def test_consumer_metrics_help_and_type(self, test_domain):
-        """Per-consumer metrics have HELP and TYPE annotations."""
         broker = test_domain.brokers.get("default")
         redis_conn = broker.get_connection()
 
@@ -191,8 +167,6 @@ class TestPerConsumerMetrics:
 
 
 class TestConsumerMetricsWithFakeRedis:
-    """Per-consumer metrics read from a fake raw Redis client."""
-
     def _make_client(self, test_domain, monkeypatch, groups, consumers_by_group=None):
         _use_fake_redis(
             test_domain, monkeypatch, _fake_redis(groups, consumers_by_group)
@@ -201,7 +175,6 @@ class TestConsumerMetricsWithFakeRedis:
         return TestClient(observatory.app)
 
     def test_consumer_metrics_with_string_keys(self, test_domain, monkeypatch):
-        """Consumer metrics correctly parse groups/consumers with string keys."""
         groups = [{"name": "TestGroup", "pending": 5, "lag": 10}]
         consumers = {
             "TestGroup": [{"name": "TestConsumer", "pending": 3, "idle": 1000}]
@@ -220,7 +193,6 @@ class TestConsumerMetricsWithFakeRedis:
         assert f"protean_consumer_idle_ms{{{labels}}} 1000" in body
 
     def test_consumer_metrics_with_bytes_keys(self, test_domain, monkeypatch):
-        """Consumer metrics correctly decode bytes keys from Redis."""
         groups = [{b"name": b"ByteGroup", b"pending": 2, b"lag": 5}]
         consumers = {
             "ByteGroup": [{b"name": b"ByteConsumer", b"pending": 1, b"idle": 500}]
@@ -234,7 +206,6 @@ class TestConsumerMetricsWithFakeRedis:
         assert 'group="ByteGroup"' in body
 
     def test_non_dict_group_skipped(self, test_domain, monkeypatch):
-        """Non-dict group entries are silently skipped."""
         groups = ["not-a-dict", {"name": "ValidGroup", "pending": 0, "lag": 0}]
         consumers = {"ValidGroup": [{"name": "Consumer1", "pending": 0, "idle": 0}]}
         client = self._make_client(test_domain, monkeypatch, groups, consumers)
@@ -245,7 +216,6 @@ class TestConsumerMetricsWithFakeRedis:
         assert 'group="ValidGroup"' in body
 
     def test_empty_group_name_skipped(self, test_domain, monkeypatch):
-        """Groups with empty/None name are skipped."""
         groups = [
             {"name": None, "pending": 0, "lag": 0},
             {"name": "GoodGroup", "pending": 0, "lag": 0},
@@ -259,7 +229,6 @@ class TestConsumerMetricsWithFakeRedis:
         assert 'group="GoodGroup"' in body
 
     def test_non_dict_consumer_skipped(self, test_domain, monkeypatch):
-        """Non-dict consumer entries are silently skipped."""
         groups = [{"name": "Group1", "pending": 0, "lag": 0}]
         consumers = {
             "Group1": ["not-a-dict", {"name": "ValidConsumer", "pending": 0, "idle": 0}]
@@ -272,7 +241,6 @@ class TestConsumerMetricsWithFakeRedis:
         assert 'consumer="ValidConsumer"' in body
 
     def test_xinfo_consumers_exception_handled(self, test_domain, monkeypatch, caplog):
-        """An error reading one group's consumers is logged and the scrape goes on."""
         fake = _fake_redis(groups=[{"name": "FailGroup", "pending": 0, "lag": 0}])
         fake.xinfo_consumers.side_effect = RuntimeError("connection reset")
         _use_fake_redis(test_domain, monkeypatch, fake)
@@ -289,7 +257,6 @@ class TestConsumerMetricsWithFakeRedis:
         )
 
     def test_xinfo_groups_exception_handled(self, test_domain, monkeypatch, caplog):
-        """An error reading a stream's groups is logged and the scrape goes on."""
         fake = _fake_redis()
         fake.xinfo_groups.side_effect = RuntimeError("timeout")
         _use_fake_redis(test_domain, monkeypatch, fake)
@@ -303,7 +270,6 @@ class TestConsumerMetricsWithFakeRedis:
         assert "Metrics: could not read groups of stream test::stream" in messages
 
     def test_stream_discovery_failure_handled(self, test_domain, monkeypatch, caplog):
-        """A Redis error while listing streams is logged and yields no consumer metrics."""
         fake = _fake_redis(
             groups=[{"name": "TestGroup", "pending": 0, "lag": 0}],
             consumers_by_group={
@@ -355,16 +321,13 @@ class TestScrapeCache:
 
 
 class TestConsumerMetricsOuterException:
-    """A failure to reach Redis for consumer metrics leaves the other metrics."""
-
     def test_consumer_metrics_handles_get_redis_exception(
         self, test_domain, monkeypatch
     ):
-        """Metrics endpoint handles _get_redis exception in consumer section."""
         _use_fake_redis(test_domain, monkeypatch, _fake_redis())
         client = TestClient(Observatory(domains=[test_domain]).app)
 
-        # Patch _get_redis in the api module (where metrics.py imports it from)
+        # metrics.py imports _get_redis from the api module, so the patch goes there.
         with patch(
             "protean.server.observatory.api._get_redis",
             side_effect=RuntimeError("import boom"),
@@ -373,15 +336,12 @@ class TestConsumerMetricsOuterException:
 
         assert response.status_code == 200
         body = response.text
-        # Broker/outbox metrics should still be present
         assert "protean_broker_up" in body
         assert "# HELP protean_consumer_pending" not in body
 
 
 class TestMetricsErrorPaths:
     def test_metrics_when_outbox_query_fails(self, test_domain, monkeypatch):
-        """Metrics endpoint handles outbox query exceptions gracefully."""
-        # Broker works fine
         _use_fake_redis(test_domain, monkeypatch, _fake_redis())
         client = TestClient(Observatory(domains=[test_domain]).app)
 
@@ -392,15 +352,13 @@ class TestMetricsErrorPaths:
 
         assert response.status_code == 200
         body = response.text
-        # Should still have broker metrics even though outbox failed
         assert "protean_broker_up" in body
         assert "protean_outbox_pending_count{" not in body
 
     def test_metrics_when_broker_query_fails(self, test_domain):
-        """Metrics endpoint handles broker query exceptions gracefully."""
         client = TestClient(Observatory(domains=[test_domain]).app)
 
-        # Broker raises; the real memory outbox still answers
+        # The real memory outbox still answers.
         with patch.object(
             test_domain.brokers, "get", side_effect=RuntimeError("broker down")
         ):
@@ -408,13 +366,11 @@ class TestMetricsErrorPaths:
 
         assert response.status_code == 200
         body = response.text
-        # Outbox metrics should still be present
         assert "protean_outbox_pending_count" in body
         assert f'protean_outbox_pending_count{{domain="{test_domain.name}"}} 0' in body
         assert "protean_broker_up" not in body
 
     def test_metrics_when_broker_is_none(self, test_domain):
-        """Metrics endpoint handles missing broker gracefully."""
         del test_domain.brokers["default"]
         client = TestClient(Observatory(domains=[test_domain]).app)
 
@@ -422,7 +378,6 @@ class TestMetricsErrorPaths:
 
         assert response.status_code == 200
         body = response.text
-        # Should have outbox HELP/TYPE headers but no broker metrics
         assert "protean_outbox_pending_count" in body
         assert "protean_broker_up" not in body
 
@@ -431,13 +386,11 @@ def _fail(domains):
     raise RuntimeError("collection failed")
 
 
-# --- The full hand-rolled text, with every section holding rows ---
-#
 # The test domain runs without OpenTelemetry, so /metrics serves the
 # hand-rolled text. The fixture fakes the raw Redis client, the broker's
 # health details and the shared collectors so that every section has rows
-# with known, distinct values, and the test compares the whole body, line
-# order included.
+# with known, distinct values. The test compares the whole body, line order
+# included.
 
 
 FULL_TEXT_LINES = [
@@ -548,7 +501,7 @@ HEALTH_DETAILS = {
 
 
 def _health_record() -> BrokerHealth:
-    """The adapter health record whose envelope details equal HEALTH_DETAILS."""
+    """Build the adapter health record whose envelope details equal HEALTH_DETAILS."""
     details = dict(HEALTH_DETAILS)
     return BrokerHealth(
         healthy=details.pop("healthy"),
@@ -653,8 +606,10 @@ def test_hand_rolled_metrics_full_text(full_text_client):
 
 
 def _without_section(first_gauge, next_gauge=None, lines=FULL_TEXT_LINES):
-    """Return *lines* without the lines from *first_gauge*'s section up to
-    *next_gauge*'s, counting the blank line before each."""
+    """Return ``lines`` without the sections from ``first_gauge`` up to ``next_gauge``.
+
+    Each section starts at the blank line before its ``# HELP`` line.
+    """
 
     def _start(gauge):
         return (
@@ -705,7 +660,9 @@ def test_failing_broker_pool_collection_drops_only_the_broker_pool_section(
 def test_no_default_broker_leaves_out_the_broker_and_consumer_sections(
     full_text_client, test_domain, monkeypatch
 ):
-    test_domain.brokers["default"]  # the registry fills on first access
+    # The broker registry loads its entries on the first read, so the test reads
+    # one entry before it deletes the default.
+    test_domain.brokers["default"]
     monkeypatch.delitem(test_domain.brokers._brokers, "default")
 
     response = full_text_client.get("/metrics")
@@ -725,8 +682,7 @@ def test_no_default_broker_leaves_out_the_broker_and_consumer_sections(
 def test_failing_broker_health_check_keeps_the_consumer_section(
     full_text_client, test_domain, monkeypatch
 ):
-    """The per-consumer gauges read Redis directly, so a broker health check
-    that raises drops only the broker and stream gauges."""
+    """The per-consumer gauges read Redis directly, without the broker health check."""
     broker = test_domain.brokers["default"]
     monkeypatch.setattr(broker, "health", _fail)
 
@@ -742,8 +698,6 @@ def test_failing_broker_health_check_keeps_the_consumer_section(
 def test_a_section_that_fails_part_way_keeps_the_lines_it_wrote(
     full_text_client, monkeypatch
 ):
-    """A subscription without a ``pending`` value stops the subscription rows
-    at that subscription. The rows before it and the sections after it stay."""
     order = SimpleNamespace(
         handler_name="OrderHandler",
         stream_category="orders::order",
@@ -754,6 +708,9 @@ def test_a_section_that_fails_part_way_keeps_the_lines_it_wrote(
         dlq_depth=1,
         status="ok",
     )
+    # This subscription has no pending value, so the endpoint writes no more
+    # subscription rows. It keeps the rows before this subscription and the sections
+    # after the subscription section.
     broken = SimpleNamespace(
         handler_name="ShipHandler",
         stream_category="ships::ship",
@@ -793,9 +750,6 @@ def test_broker_up_needs_a_connected_and_healthy_broker(
     assert f"protean_broker_up {expected}" in response.text.split("\n")
 
 
-# --- The shared pool collectors read the domain's own adapters ---
-
-
 def test_pool_stats_list_each_provider_that_reports_a_pool(test_domain, monkeypatch):
     provider = provider_adapter(test_domain, "default")
     monkeypatch.setattr(
@@ -823,8 +777,6 @@ def test_broker_pool_stats_read_the_redis_connection_pool(test_domain, monkeypat
 
 
 class _RaisingPoolAdapter:
-    """A provider or broker whose pool lookup raises."""
-
     def health(self):
         raise RuntimeError("pool down")
 
@@ -834,8 +786,11 @@ class _RaisingPoolAdapter:
 
 @contextlib.contextmanager
 def _extra_entries(registry, **entries):
-    """Add *entries* to *registry* and remove them before the test domain's
-    teardown walks the registry."""
+    """Add ``entries`` to ``registry`` for the duration of the block.
+
+    The function removes the entries before the test domain's teardown iterates
+    over the registry.
+    """
     registry.update(entries)
     try:
         yield

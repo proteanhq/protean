@@ -1,10 +1,3 @@
-"""Tests for Engine subscription integration with SubscriptionFactory.
-
-This module contains comprehensive tests for the integration between
-the Engine class and the SubscriptionFactory for automatic subscription
-creation and configuration resolution.
-"""
-
 import pytest
 
 from protean.core.aggregate import BaseAggregate
@@ -22,7 +15,6 @@ from protean.server.subscription.stream_subscription import StreamSubscription
 from protean.utils.mixins import handle
 
 
-# Test domain elements
 class User(BaseAggregate):
     email: String()
     name: String()
@@ -42,9 +34,8 @@ def dummy(*args):
     pass
 
 
-# Test handlers
 class UserEventHandler(BaseEventHandler):
-    """Basic event handler for testing."""
+    """Reacts when a user registers."""
 
     @handle(UserRegistered)
     def handle_user_registered(self, event: UserRegistered) -> None:
@@ -52,7 +43,7 @@ class UserEventHandler(BaseEventHandler):
 
 
 class UserCommandHandler(BaseCommandHandler):
-    """Basic command handler for testing."""
+    """Takes requests to register a user."""
 
     @handle(RegisterUser)
     def handle_register_user(self, command: RegisterUser) -> None:
@@ -68,7 +59,7 @@ class ProductionEventHandler(BaseEventHandler):
 
 
 class ProjectionHandler(BaseEventHandler):
-    """Handler configured for EVENT_STORE subscription."""
+    """Reacts to user registrations on an event-store subscription."""
 
     @handle(UserRegistered)
     def handle_event(self, event: UserRegistered) -> None:
@@ -76,7 +67,7 @@ class ProjectionHandler(BaseEventHandler):
 
 
 class CustomConfigHandler(BaseEventHandler):
-    """Handler with custom subscription_config."""
+    """Reacts to user registrations with its own subscription settings."""
 
     @handle(UserRegistered)
     def handle_event(self, event: UserRegistered) -> None:
@@ -95,8 +86,6 @@ def _subscription_for(engine, handler_cls):
 
 
 class TestEngineSubscriptionFactoryIntegration:
-    """Tests for Engine integration with SubscriptionFactory."""
-
     def test_engine_exposes_a_subscription_factory_bound_to_it(self, test_domain):
         _register_user_event_handler(test_domain)
 
@@ -108,11 +97,7 @@ class TestEngineSubscriptionFactoryIntegration:
 
 
 class TestEngineSubscriptionCreation:
-    """Tests for Engine automatic subscription creation."""
-
     def test_event_handler_subscription_reads_the_part_of_stream(self, test_domain):
-        """The engine subscribes an event handler to its part_of aggregate's
-        stream and wires the subscription back to the engine and handler."""
         test_domain.config["server"]["default_subscription_type"] = "stream"
         _register_user_event_handler(test_domain)
 
@@ -124,7 +109,6 @@ class TestEngineSubscriptionCreation:
         assert subscription.stream_category == User.meta_.stream_category
 
     def test_creates_subscription_for_command_handler(self, test_domain):
-        """Engine should create a CommandDispatcher subscription for registered command handlers."""
         test_domain.register(User, event_sourced=True)
         test_domain.register(RegisterUser, part_of=User)
         test_domain.register(UserCommandHandler, part_of=User)
@@ -141,7 +125,6 @@ class TestEngineSubscriptionCreation:
         )
 
     def test_creates_multiple_subscriptions(self, test_domain):
-        """Engine should create subscriptions for multiple handlers."""
         test_domain.register(User, event_sourced=True)
         test_domain.register(UserRegistered, part_of=User)
         test_domain.register(RegisterUser, part_of=User)
@@ -151,13 +134,10 @@ class TestEngineSubscriptionCreation:
 
         engine = Engine(test_domain, test_mode=True)
 
-        # Should have 2 subscriptions
         assert len(engine._subscriptions) == 2
 
 
 class TestEngineSubscriptionTypeSelection:
-    """Tests for subscription type selection via configuration."""
-
     @pytest.mark.parametrize(
         "default_type, expected_cls",
         [("stream", StreamSubscription), ("event_store", EventStoreSubscription)],
@@ -175,13 +155,10 @@ class TestEngineSubscriptionTypeSelection:
     def test_handler_subscription_type_and_stream_override_server_default(
         self, test_domain
     ):
-        """Handler's subscription_type and stream_category override the defaults."""
-        # Server default is stream
         test_domain.config["server"]["default_subscription_type"] = "stream"
 
         test_domain.register(User, event_sourced=True)
         test_domain.register(UserRegistered, part_of=User)
-        # Register handler with EVENT_STORE subscription type
         test_domain.register(
             ProjectionHandler,
             stream_category="$all",
@@ -192,16 +169,12 @@ class TestEngineSubscriptionTypeSelection:
         engine = Engine(test_domain, test_mode=True)
 
         subscription = _subscription_for(engine, ProjectionHandler)
-        # Should be EventStoreSubscription despite server default being stream
         assert isinstance(subscription, EventStoreSubscription)
         assert subscription.stream_category == "$all"
 
 
 class TestEngineSubscriptionProfile:
-    """Tests for subscription profile support."""
-
     def test_uses_handler_subscription_profile(self, test_domain):
-        """Engine should use handler's subscription_profile."""
         test_domain.config["server"]["default_subscription_type"] = "stream"
 
         test_domain.register(User, event_sourced=True)
@@ -217,13 +190,12 @@ class TestEngineSubscriptionProfile:
 
         subscription = _subscription_for(engine, ProductionEventHandler)
 
-        # PRODUCTION profile settings
+        # The PRODUCTION profile sets these values.
         assert subscription.messages_per_tick == 100
         assert subscription.max_retries == 3
 
     def test_uses_server_default_subscription_profile(self, test_domain):
-        """Engine should use server default_subscription_profile when handler has none."""
-        # Reset server config to only have what we want
+        # A fresh server table holds only the two settings under test.
         test_domain.config["server"] = {
             "default_subscription_type": "stream",
             "default_subscription_profile": "batch",
@@ -232,15 +204,12 @@ class TestEngineSubscriptionProfile:
 
         engine = Engine(test_domain, test_mode=True)
 
-        # BATCH profile settings
+        # The BATCH profile sets this value.
         assert _subscription_for(engine, UserEventHandler).messages_per_tick == 500
 
 
 class TestEngineInferStreamCategory:
-    """Tests for _infer_stream_category method."""
-
     def test_infer_stream_category_from_explicit(self, test_domain):
-        """Should return explicit stream_category from handler Meta."""
         test_domain.register(User, event_sourced=True)
         test_domain.register(UserRegistered, part_of=User)
         test_domain.register(
@@ -256,9 +225,6 @@ class TestEngineInferStreamCategory:
         assert stream_category == "test::custom-stream"
 
     def test_infer_stream_category_raises_when_cannot_infer(self, test_domain):
-        """Should raise ValueError when stream category cannot be inferred."""
-
-        # Create a handler without part_of or stream_category
         class OrphanHandler(BaseEventHandler):
             @handle(UserRegistered)
             def handle_event(self, event: UserRegistered) -> None:
@@ -273,7 +239,6 @@ class TestEngineInferStreamCategory:
             engine._infer_stream_category(OrphanHandler)
 
     def test_infer_stream_category_raises_when_no_meta(self, test_domain):
-        """Should raise ValueError when handler has no meta_ attribute."""
         _register_user_event_handler(test_domain)
 
         engine = Engine(test_domain, test_mode=True)
@@ -285,8 +250,6 @@ class TestEngineInferStreamCategory:
             engine._infer_stream_category(NoMetaHandler)
 
     def test_infer_stream_category_from_part_of_aggregate_meta(self, test_domain):
-        """Should infer stream_category from part_of aggregate's meta_ when handler has no explicit stream_category."""
-
         class LocalUserEventHandler(BaseEventHandler):
             @handle(UserRegistered)
             def handle_event(self, event: UserRegistered) -> None:
@@ -305,10 +268,7 @@ class TestEngineInferStreamCategory:
 
 
 class TestEngineConfigPriority:
-    """Tests for configuration priority hierarchy."""
-
     def test_handler_config_overrides_server_config(self, test_domain):
-        """Handler subscription_config should override server config."""
         test_domain.config["server"]["default_subscription_type"] = "stream"
         test_domain.config["server"]["messages_per_tick"] = 200
 
@@ -325,33 +285,26 @@ class TestEngineConfigPriority:
 
         subscription = _subscription_for(engine, CustomConfigHandler)
 
-        # Handler config (75) should override server config (200)
         assert subscription.messages_per_tick == 75
         assert subscription.max_retries == 10
 
     def test_handler_profile_overrides_server_profile(self, test_domain):
-        """Handler subscription_profile should override server default_subscription_profile."""
         test_domain.config["server"]["default_subscription_type"] = "stream"
-        test_domain.config["server"]["default_subscription_profile"] = "batch"  # 500
+        test_domain.config["server"]["default_subscription_profile"] = "batch"
 
         test_domain.register(User, event_sourced=True)
         test_domain.register(UserRegistered, part_of=User)
         test_domain.register(
             ProductionEventHandler,
             part_of=User,
-            subscription_profile=SubscriptionProfile.FAST,  # 10
+            subscription_profile=SubscriptionProfile.FAST,
         )
         test_domain.init(traverse=False)
 
         engine = Engine(test_domain, test_mode=True)
 
-        # Handler FAST profile (10) should override server BATCH profile (500)
+        # The FAST profile sets 10 messages per tick. The BATCH profile sets 500.
         assert _subscription_for(engine, ProductionEventHandler).messages_per_tick == 10
-
-
-# -----------------------------------------------------------------------
-# Process Manager subscription registration
-# -----------------------------------------------------------------------
 
 
 class Order(BaseAggregate):
@@ -384,11 +337,7 @@ class OrderFulfillmentPM(BaseProcessManager):
 
 
 class TestEngineProcessManagerSubscriptions:
-    """Tests for Engine subscription creation for Process Managers."""
-
     def test_creates_one_subscription_per_pm_stream_category(self, test_domain):
-        """Engine should create a subscription for each PM stream category,
-        each reading its own stream with the PM class as handler."""
         test_domain.register(Order)
         test_domain.register(OrderPlaced, part_of=Order)
         test_domain.register(Payment)

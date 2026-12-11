@@ -1,15 +1,3 @@
-"""Tests for Process Manager State Machine View and Domain Stats.
-
-Tests for:
-- domain-processes.js static asset serving
-- Template includes the new script
-- _build_pm_graphs state machine extraction from IR
-- _build_stats with handler and diagnostics counts
-- Stats bar HTML includes new stat elements
-- Graceful handling of domain with no process managers
-- PM expand/collapse header presence
-"""
-
 import pytest
 
 from protean.server.observatory.routes.domain import (
@@ -21,14 +9,9 @@ from protean.server.observatory.routes.domain import (
     _state_label_from_event,
 )
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
-
 
 @pytest.fixture
 def pm_domain():
-    """Domain with process managers for state machine testing."""
     from protean import Domain
     from protean.core.aggregate import BaseAggregate
     from protean.core.event import BaseEvent
@@ -86,7 +69,6 @@ def pm_domain():
 
 @pytest.fixture
 def pm_ir(pm_domain):
-    """Build IR from the PM domain."""
     from protean.ir.builder import IRBuilder
 
     with pm_domain.domain_context():
@@ -95,7 +77,6 @@ def pm_ir(pm_domain):
 
 @pytest.fixture
 def pm_graphs(pm_ir):
-    """Build PM graphs from the PM domain IR."""
     flows = pm_ir.get("flows", {})
     clusters = pm_ir.get("clusters", {})
     event_to_agg = _build_event_to_agg_index(clusters)
@@ -104,13 +85,7 @@ def pm_graphs(pm_ir):
 
 @pytest.fixture
 def full_graph(pm_ir):
-    """Build the full D3 graph from the PM domain IR."""
     return _build_graph(pm_ir)
-
-
-# ---------------------------------------------------------------------------
-# Static Asset Tests
-# ---------------------------------------------------------------------------
 
 
 class TestDomainProcessesJS:
@@ -136,11 +111,6 @@ class TestDomainProcessesJS:
             assert fragment in js
 
 
-# ---------------------------------------------------------------------------
-# Template Tests
-# ---------------------------------------------------------------------------
-
-
 class TestDomainPageTemplateProcessManagers:
     @pytest.mark.parametrize(
         "fragment",
@@ -155,11 +125,6 @@ class TestDomainPageTemplateProcessManagers:
     def test_domain_page_contains(self, client, fragment):
         html = client.get("/domain").text
         assert fragment in html
-
-
-# ---------------------------------------------------------------------------
-# State Label Derivation
-# ---------------------------------------------------------------------------
 
 
 class TestEventNameFromType:
@@ -194,11 +159,6 @@ class TestStateLabelFromEvent:
         assert _state_label_from_event(type_key) == expected
 
 
-# ---------------------------------------------------------------------------
-# PM Graph Extraction Tests
-# ---------------------------------------------------------------------------
-
-
 class TestBuildPMGraphs:
     @pytest.mark.parametrize(
         "flows",
@@ -210,8 +170,8 @@ class TestBuildPMGraphs:
     def test_no_process_managers_returns_empty_list(self, flows):
         assert _build_pm_graphs(flows, {}) == []
 
-    # Note: synthetic IR tests below pass {} for event_to_agg since they
-    # don't need aggregate detection (no clusters defined).
+    # The tests below pass an empty ``event_to_agg`` index, because their hand-written IR
+    # has no clusters.
 
     @pytest.mark.no_test_domain
     def test_pm_graph_has_expected_fields(self, pm_graphs):
@@ -253,7 +213,8 @@ class TestBuildPMGraphs:
     @pytest.mark.no_test_domain
     def test_pm_has_transitions(self, pm_graphs):
         transitions = pm_graphs[0]["transitions"]
-        assert len(transitions) >= 3  # start, mid, end transitions
+        # One transition each for the start, middle and end handlers.
+        assert len(transitions) >= 3
 
     @pytest.mark.no_test_domain
     def test_pm_transition_from_initial(self, pm_graphs):
@@ -283,19 +244,19 @@ class TestBuildPMGraphs:
     @pytest.mark.no_test_domain
     def test_pm_aggregates_detected(self, pm_graphs):
         aggs = pm_graphs[0]["aggregates"]
-        assert len(aggs) >= 2  # Order and Shipment
+        # The process manager handles events of ``Order`` and ``Shipment``.
+        assert len(aggs) >= 2
 
     @pytest.mark.no_test_domain
     def test_pm_stream_categories(self, pm_graphs):
         cats = pm_graphs[0]["stream_categories"]
         assert len(cats) == 2
-        # Stream categories include domain prefix (e.g. "pmdomain::order")
+        # Each stream category carries the domain prefix, such as ``pmdomain::order``.
         cat_suffixes = [c.split("::")[-1] for c in cats]
         assert "order" in cat_suffixes
         assert "shipment" in cat_suffixes
 
     def test_pm_with_no_handlers(self):
-        """PM with empty handlers should produce empty states/transitions."""
         flows = {
             "process_managers": {
                 "app.EmptyPM": {
@@ -313,7 +274,6 @@ class TestBuildPMGraphs:
         assert pm["transitions"] == []
 
     def test_pm_start_only(self):
-        """PM with only a start handler produces initial + one intermediate state."""
         flows = {
             "process_managers": {
                 "app.StartOnly": {
@@ -332,13 +292,13 @@ class TestBuildPMGraphs:
         }
         result = _build_pm_graphs(flows, {})
         pm = result[0]
-        assert len(pm["states"]) == 2  # initial + after:OrderPlaced
+        # The initial state and the state after ``OrderPlaced``.
+        assert len(pm["states"]) == 2
         state_types = {s["type"] for s in pm["states"]}
         assert "start" in state_types
         assert "intermediate" in state_types
 
     def test_pm_start_and_end_same_event(self):
-        """PM where a single handler is both start and end."""
         flows = {
             "process_managers": {
                 "app.OneShot": {
@@ -360,13 +320,11 @@ class TestBuildPMGraphs:
         state_ids = {s["id"] for s in pm["states"]}
         assert "initial" in state_ids
         assert "completed" in state_ids
-        # Single transition from initial to completed
         assert len(pm["transitions"]) == 1
         assert pm["transitions"][0]["source"] == "initial"
         assert pm["transitions"][0]["target"] == "completed"
 
     def test_completed_state_added_once_for_several_end_handlers(self):
-        """A start+end handler and a separate end handler share one completed state."""
         flows = {
             "process_managers": {
                 "app.TwoEnds": {
@@ -397,11 +355,6 @@ class TestBuildPMGraphs:
         assert len(to_completed) == 2
 
 
-# ---------------------------------------------------------------------------
-# Stats Tests
-# ---------------------------------------------------------------------------
-
-
 class TestBuildStatsEnhanced:
     def test_stats_has_handlers_count(self):
         ir = {
@@ -414,7 +367,7 @@ class TestBuildStatsEnhanced:
             "projections": {},
         }
         stats = _build_stats(ir)
-        assert stats["handlers"] == 4  # 2 + 1 + 1
+        assert stats["handlers"] == 4
 
     def test_stats_has_diagnostics_count(self):
         ir = {
@@ -445,11 +398,6 @@ class TestBuildStatsEnhanced:
         assert _build_stats(ir)["diagnostics"] == 0
 
 
-# ---------------------------------------------------------------------------
-# Full Graph Integration Tests
-# ---------------------------------------------------------------------------
-
-
 class TestPMGraphInFullGraph:
     @pytest.mark.no_test_domain
     def test_full_graph_includes_pm_graphs(self, full_graph):
@@ -468,11 +416,6 @@ class TestPMGraphInFullGraph:
         assert "diagnostics" in full_graph["stats"]
 
 
-# ---------------------------------------------------------------------------
-# API Integration Tests
-# ---------------------------------------------------------------------------
-
-
 class TestPMGraphAPI:
     def test_ir_endpoint_includes_pm_graphs(self, multi_agg_client):
         response = multi_agg_client.get("/api/domain/ir")
@@ -489,8 +432,6 @@ class TestPMGraphAPI:
         assert "diagnostics" in data["stats"]
 
     def test_ir_endpoint_lists_the_completed_state_once(self):
-        """A start handler that also ends the process and a later end handler
-        both lead to the one "completed" state."""
         from fastapi.testclient import TestClient
 
         from protean import Domain
@@ -536,11 +477,6 @@ class TestPMGraphAPI:
             ("initial", "completed"),
             ("initial", "completed"),
         ]
-
-
-# ---------------------------------------------------------------------------
-# CSS Tests
-# ---------------------------------------------------------------------------
 
 
 class TestPMCSS:

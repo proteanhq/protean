@@ -1,14 +1,3 @@
-"""Tests for the slice generator: it promotes a slice-shaped IR fragment (ADR-0041)
-to the same create-only :class:`ChangePlan` ``protean add`` emits.
-
-The generator is the shared machinery behind both ``protean add`` (which builds a
-default fragment from a name) and ``protean new --from-model`` (which parses
-one from text). These tests drive it directly with fragments and assert the planned
-files reflect the fragment's fields, that a write-side-only fragment derives its read
-side, that the default fragment reproduces today's slice, and that a fragment-driven
-slice passes ``protean verify``.
-"""
-
 from __future__ import annotations
 
 import subprocess
@@ -36,7 +25,7 @@ from tests.support.project_tests import passed_count, project_env, run_tests_in
 
 pytestmark = pytest.mark.no_test_domain
 
-# Reused field entries, exactly ADR-0041's field vocabulary.
+# Field entries in the event model grammar's exact field vocabulary (ADR-0041).
 _STR_100 = IRField(kind="standard", type="String", required=True, max_length=100)
 _STR_PLAIN = IRField(kind="standard", type="String", required=True)
 
@@ -55,10 +44,7 @@ _STR_PLAIN = IRField(kind="standard", type="String", required=True)
     ],
 )
 def test_split_words_splits_on_underscores_and_case_changes(name, expected):
-    """``add`` shares this helper with the generator, so both derive the same class
-    name and slug from a name. A run of capitals stays one word except for the last
-    capital, which starts the next one, and each word keeps its original casing, so
-    joining them back gives ``HTTPServer`` and not ``HttpServer``."""
+    """``add`` and the generator share this helper, so both derive the same class name and slug."""
     assert split_words(name) == expected
 
 
@@ -72,8 +58,7 @@ def _content_for(plan, suffix: str) -> str:
 
 
 def _valid_fragment() -> SliceFragment:
-    """A minimal, valid write-side-only fragment (the ADR's Order slice, read side
-    omitted)."""
+    """Return the grammar ADR's Order slice (ADR-0041) with the read side left out."""
     return SliceFragment(
         aggregate=SliceElement("Order", {"name": _STR_100}),
         command=SliceElement("CreateOrder", {"name": _STR_100}),
@@ -82,9 +67,12 @@ def _valid_fragment() -> SliceFragment:
 
 
 def _aligned_fragment(fields) -> SliceFragment:
-    """The Order slice with one field map across the whole write side. The generator
-    makes the command carry the aggregate's fields and the event's non-id fields be
-    aggregate fields, so a test that varies the fields varies them everywhere."""
+    """Return the Order slice with one field map on the aggregate, command and event.
+
+    The generator requires the command to carry the aggregate's fields. It also
+    requires each non-id event field to be an aggregate field. A test that varies the
+    fields therefore varies them on all three.
+    """
     return SliceFragment(
         aggregate=SliceElement("Order", dict(fields)),
         command=SliceElement("CreateOrder", dict(fields)),
@@ -99,13 +87,10 @@ def _aligned_fragment(fields) -> SliceFragment:
 
 
 def test_default_fragment_reproduces_plan_add_slice(tmp_path):
-    """The default fragment ``protean add`` builds, promoted through the generator,
-    plans exactly the same operations ``plan_add_slice`` returns.
+    """Both sides call ``generate_slice_plan``, so this checks that their fragments match.
 
-    Both sides route through ``generate_slice_plan``, so this is an equivalence
-    check: it confirms the fragment ``plan_add_slice`` builds internally is the same
-    one built here, not a guard against renderer drift. The anchor against drift from
-    the pre-refactor ``add`` output is ``tests/scaffold/test_add_plan.py``.
+    ``tests/scaffold/test_add_plan.py`` checks the rendered files against the ``add``
+    output from before the refactor.
     """
     package_dir = tmp_path / "proj" / "src" / "myproj"
     package_dir.mkdir(parents=True)
@@ -123,7 +108,6 @@ def test_default_fragment_reproduces_plan_add_slice(tmp_path):
 
 
 def test_generate_slice_plan_touches_no_files(tmp_path, monkeypatch):
-    """Generating a plan writes nothing to disk."""
     monkeypatch.chdir(tmp_path)
 
     plan = generate_slice_plan(_valid_fragment(), "myproj", "myproj")
@@ -133,9 +117,7 @@ def test_generate_slice_plan_touches_no_files(tmp_path, monkeypatch):
 
 
 def test_rich_fragment_is_reflected_in_every_file(tmp_path):
-    """A fragment richer than the default declares each field in its per-type form,
-    across every supported primitive type and both constraints, and every planned file
-    is valid Python."""
+    """The fragment covers every supported primitive type and both constraints."""
     fields = {
         "title": IRField(kind="standard", type="String", required=True, max_length=200),
         "body": IRField(kind="text", type="Text", required=True),
@@ -157,7 +139,6 @@ def test_rich_fragment_is_reflected_in_every_file(tmp_path):
     plan = generate_slice_plan(fragment, "blog", "blog")
 
     base = _content_for(plan, "aggregate_base.py")
-    # Each primitive type's declaration form, plus both constraints.
     assert "title: Annotated[str, Field(max_length=200)]" in base
     assert "body: Text(required=True)" in base
     assert "note: Text(required=True, max_length=500)" in base
@@ -167,27 +148,23 @@ def test_rich_fragment_is_reflected_in_every_file(tmp_path):
     assert "published_on: date" in base
     assert "created_at: datetime" in base
     assert "author_ref: Identifier(required=True)" in base
-    # Imports the richer types pull in.
     assert "from datetime import date, datetime" in base
     assert "from typing import Annotated, Self" in base
     assert "from pydantic import Field" in base
     assert "from protean.fields import Identifier, Text" in base
 
-    # The create factory takes the aggregate's fields (plain base annotations) and
-    # sets the event's fields, the surfaced id from the aggregate's id.
+    # The create factory parameter reads ``title: str``. The field declaration
+    # itself uses ``Annotated``.
     assert "views: int" in base
-    assert "title: str" in base  # the create parameter, not the field declaration
+    assert "title: str" in base
     assert "article_id=article.id," in base
     assert "title=article.title," in base
 
-    # The command carries the same fields; the event carries the surfaced id as a
-    # plain String and the rest by name.
     assert "title: Annotated[str, Field(max_length=200)]" in _content_for(
         plan, "commands.py"
     )
     assert "article_id: str" in _content_for(plan, "events.py")
 
-    # The command handler drives create from the command's fields.
     handler = _content_for(plan, "command_handlers.py")
     assert "Article.create(" in handler
     assert "title=command.title" in handler
@@ -198,9 +175,6 @@ def test_rich_fragment_is_reflected_in_every_file(tmp_path):
 
 
 def test_write_side_only_fragment_derives_the_default_read_side(tmp_path):
-    """Omit the projection and projector; the generator derives the default
-    ``<Name>Summary`` projection (the surfaced id as the ``Identifier`` key) and the
-    ``<Name>Projector``, so a write-side-only fragment is still a complete slice."""
     fragment = SliceFragment(
         aggregate=SliceElement("Order", {"name": _STR_100}),
         command=SliceElement("CreateOrder", {"name": _STR_100}),
@@ -211,8 +185,7 @@ def test_write_side_only_fragment_derives_the_default_read_side(tmp_path):
 
     projection = _content_for(plan, "projection.py")
     assert "class OrderSummary:" in projection
-    # The surfaced id becomes the projection's identity key; the other field mirrors
-    # the event.
+    # The surfaced id is the projection's identity key.
     assert "order_id: Identifier(identifier=True)" in projection
     assert "name: Annotated[str, Field(max_length=100)]" in projection
 
@@ -228,8 +201,6 @@ def test_write_side_only_fragment_derives_the_default_read_side(tmp_path):
 
 
 def test_explicit_read_side_is_honored(tmp_path):
-    """When the fragment carries its own projection and projector, the generator uses
-    them instead of deriving a default."""
     fragment = SliceFragment(
         aggregate=SliceElement("Order", {"name": _STR_100}),
         command=SliceElement("CreateOrder", {"name": _STR_100}),
@@ -261,8 +232,7 @@ def test_explicit_read_side_is_honored(tmp_path):
 
 
 def test_unsupported_field_type_raises(tmp_path):
-    """A field of a type the generator does not render raises a clear error rather
-    than emitting code that will not compile."""
+    """Rendering a type the generator does not support would emit code that does not compile."""
     fragment = SliceFragment(
         aggregate=SliceElement(
             "Order",
@@ -281,10 +251,11 @@ def test_unsupported_field_type_raises(tmp_path):
 
 @pytest.mark.parametrize("field_type", [["String"], None, 7])
 def test_field_type_that_is_not_a_string_raises(field_type):
-    """``IRField`` is a plain dataclass, so a malformed mapping can put anything in
-    ``type``. An unhashable one would blow the supported-type lookup up with a
-    ``TypeError`` instead of the generator's own error, which is what a caller reads
-    to tell a human what is wrong with their model."""
+    """``IRField`` is a plain dataclass, so a malformed mapping can put anything in ``type``.
+
+    An unhashable type would raise ``TypeError`` in the supported-type lookup. The
+    generator's own error tells the author what is wrong with the model.
+    """
     fragment = _aligned_fragment(
         {"price": IRField(kind="standard", type=field_type, required=True)}
     )
@@ -296,9 +267,11 @@ def test_field_type_that_is_not_a_string_raises(field_type):
 
 
 def test_command_missing_an_aggregate_field_raises():
-    """The generated handler calls ``create()`` with every aggregate field read off
-    the command, so a field the command does not carry renders ``command.code``,
-    which fails the moment the command is dispatched."""
+    """The generated handler calls ``create()`` with every aggregate field read off the command.
+
+    The handler renders ``command.code`` for a field the command does not carry.
+    That line fails as soon as the command is dispatched.
+    """
     fragment = SliceFragment(
         aggregate=SliceElement("Order", {"name": _STR_100, "code": _STR_PLAIN}),
         command=SliceElement("CreateOrder", {"name": _STR_100}),
@@ -312,9 +285,11 @@ def test_command_missing_an_aggregate_field_raises():
 
 
 def test_command_field_the_aggregate_does_not_declare_raises():
-    """The handler passes only the aggregate's fields to ``create()``, so a command
-    field the aggregate does not declare is a value the author wrote and the slice
-    drops without a word."""
+    """The handler passes only the aggregate's fields to ``create()``.
+
+    A command field the aggregate does not declare is a value the author wrote, and the
+    slice would drop it silently.
+    """
     fragment = SliceFragment(
         aggregate=SliceElement("Order", {"name": _STR_100}),
         command=SliceElement("CreateOrder", {"name": _STR_100, "coupon": _STR_PLAIN}),
@@ -328,9 +303,11 @@ def test_command_field_the_aggregate_does_not_declare_raises():
 
 
 def test_event_field_the_aggregate_does_not_declare_raises():
-    """The create factory raises the event with every field other than the surfaced
-    id read off the aggregate, so an event field the aggregate does not declare
-    renders ``order.total``, which fails the moment the aggregate is created."""
+    """The create factory reads every event field except the surfaced id off the aggregate.
+
+    The factory renders ``order.total`` for an event field the aggregate does not
+    declare. The factory then fails as soon as it creates the aggregate.
+    """
     fragment = SliceFragment(
         aggregate=SliceElement("Order", {"name": _STR_100}),
         command=SliceElement("CreateOrder", {"name": _STR_100}),
@@ -347,8 +324,6 @@ def test_event_field_the_aggregate_does_not_declare_raises():
 
 
 def test_event_carrying_fewer_fields_than_the_aggregate_is_accepted():
-    """The event is the one write-side element that may say less: it carries the
-    surfaced id and whichever aggregate fields the author wants on it."""
     fragment = SliceFragment(
         aggregate=SliceElement("Order", {"name": _STR_100, "code": _STR_PLAIN}),
         command=SliceElement("CreateOrder", {"name": _STR_100, "code": _STR_PLAIN}),
@@ -364,8 +339,7 @@ def test_event_carrying_fewer_fields_than_the_aggregate_is_accepted():
 
 
 def test_event_without_surfaced_id_raises(tmp_path):
-    """The event must declare the surfaced ``<slug>_id`` so the create factory can set
-    it from the aggregate's id; without it the generator refuses to render."""
+    """The create factory sets the event's surfaced ``<slug>_id`` from the aggregate's id."""
     fragment = SliceFragment(
         aggregate=SliceElement("Order", {"name": _STR_100}),
         command=SliceElement("CreateOrder", {"name": _STR_100}),
@@ -379,7 +353,6 @@ def test_event_without_surfaced_id_raises(tmp_path):
 
 
 def _fragment_with(**overrides) -> SliceFragment:
-    """The valid fragment with one participant replaced, for the rejection tests."""
     parts = {
         "aggregate": SliceElement("Order", {"name": _STR_100}),
         "command": SliceElement("CreateOrder", {"name": _STR_100}),
@@ -403,13 +376,16 @@ def _fragment_with(**overrides) -> SliceFragment:
     ],
 )
 def test_reserved_field_name_raises(field_name, role):
-    """A field that takes the name of a framework member or of a symbol the generator
-    writes shadows it, and the slice then cannot create or project. The generator
-    rejects the fragment instead of rendering the broken class.
+    """A field named for a framework member or a generated symbol shadows it.
 
-    ``create`` replaces the generated factory, ``cls`` collides with its first
-    parameter, ``raise_`` and ``to_dict`` shadow ``BaseAggregate`` members, ``Meta``
-    collides with the nested options class, and ``copy`` shadows a pydantic method.
+    The slice then cannot create or project. The generator rejects the fragment before
+    it renders a broken class.
+
+    - ``create`` replaces the generated factory.
+    - ``cls`` collides with the factory's first parameter.
+    - ``raise_`` and ``to_dict`` shadow ``BaseAggregate`` members.
+    - ``Meta`` collides with the nested options class.
+    - ``copy`` shadows a pydantic method.
     """
     element = {
         "aggregate": SliceElement("Order", {field_name: _STR_100}),
@@ -427,8 +403,7 @@ def test_reserved_field_name_raises(field_name, role):
 
 
 def test_underscore_field_name_raises():
-    """The framework and pydantic own the underscore namespace, so a field cannot
-    take a name in it."""
+    """The framework and pydantic reserve names that start with an underscore."""
     fragment = _fragment_with(aggregate=SliceElement("Order", {"_name": _STR_100}))
 
     with pytest.raises(SliceGeneratorError) as exc_info:
@@ -439,8 +414,10 @@ def test_underscore_field_name_raises():
 
 @pytest.mark.parametrize("bad_name", ["class", "order-id", "2nd", ""])
 def test_unusable_field_name_raises(bad_name):
-    """The generator writes a field name into the generated class as written, so a
-    keyword or a name that is not an identifier would not compile."""
+    """The generator writes a field name into the generated class as written.
+
+    A keyword, or a name that is not an identifier, would fail to compile.
+    """
     fragment = _fragment_with(aggregate=SliceElement("Order", {bad_name: _STR_100}))
 
     with pytest.raises(SliceGeneratorError) as exc_info:
@@ -450,8 +427,7 @@ def test_unusable_field_name_raises(bad_name):
 
 
 def test_unusable_element_name_raises():
-    """An element name is written as a class name and imported by name, so it has the
-    same constraint."""
+    """An element name becomes a class name and an import, so the field-name rule applies."""
     fragment = _fragment_with(command=SliceElement("Create-Order", {"name": _STR_100}))
 
     with pytest.raises(SliceGeneratorError) as exc_info:
@@ -462,9 +438,11 @@ def test_unusable_element_name_raises():
 
 @pytest.mark.parametrize("clashing_name", ["OrderCreated", "OrderBase"])
 def test_duplicate_class_name_raises(clashing_name):
-    """The slice's classes land in one package and the command handler and projector
-    import several into one module, so two of them cannot share a name. ``OrderBase``
-    is the generated aggregate base, which is a name the slice defines too."""
+    """The slice's classes share one package, so two of them cannot share a name.
+
+    The command handler and the projector import several of them into one module.
+    ``OrderBase`` is the generated aggregate base, so the slice defines that name too.
+    """
     fragment = _fragment_with(
         command=SliceElement(clashing_name, {"name": _STR_100}),
     )
@@ -484,9 +462,11 @@ def test_duplicate_class_name_raises(clashing_name):
     ],
 )
 def test_event_id_that_cannot_hold_the_aggregate_id_raises(id_field):
-    """The create factory assigns the aggregate's id, a UUID string, to the event's
-    surfaced ``<slug>_id``. A non-string type rejects it, and so does a String bounded
-    below the 36-character value, so the generator rejects the shape up front."""
+    """The create factory assigns the aggregate's id, a UUID string, to the event's ``<slug>_id``.
+
+    A non-string field cannot hold that value. A String field bounded below 36
+    characters cannot hold it either.
+    """
     fragment = _fragment_with(
         event=SliceElement("OrderCreated", {"order_id": id_field, "name": _STR_100}),
     )
@@ -498,8 +478,7 @@ def test_event_id_that_cannot_hold_the_aggregate_id_raises(id_field):
 
 
 def test_event_id_as_identifier_is_accepted():
-    """ADR-0041 allows the surfaced reference as an ``identifier`` as well as an
-    unconstrained ``string``."""
+    """Under the event model grammar (ADR-0041), the surfaced reference may be an ``identifier`` or an unconstrained ``string``."""
     fragment = _fragment_with(
         event=SliceElement(
             "OrderCreated",
@@ -518,9 +497,11 @@ def test_event_id_as_identifier_is_accepted():
 
 
 def test_event_id_as_a_string_long_enough_for_the_id_is_accepted():
-    """ADR-0041 allows a ``max_length`` on any string field, and the id the create
-    factory assigns is a 36-character UUID string. A bound that fits it holds the
-    value, so only a shorter one is rejected."""
+    """Under the event model grammar (ADR-0041), any string field may take a ``max_length``.
+
+    The create factory assigns a 36-character UUID string, so the generator rejects
+    only a bound below 36.
+    """
     fragment = _fragment_with(
         event=SliceElement(
             "OrderCreated",
@@ -541,11 +522,13 @@ def test_event_id_as_a_string_long_enough_for_the_id_is_accepted():
 
 
 def test_bounded_event_id_with_an_authored_aggregate_id_raises():
-    """A bound that fits the 36-character identity default fits nothing else. An
-    aggregate that declares its own ``id`` renders ``create(cls, id: str, ...)``, so
-    the id comes from the caller: ``CreateOrder(id="x" * 37)`` builds the aggregate
-    and then fails when the create factory raises the event. The generator rejects
-    the pair rather than render a slice that works for some ids and not others."""
+    """A bound that fits the 36-character identity default fits nothing else.
+
+    An aggregate that declares its own ``id`` renders ``create(cls, id: str, ...)``, so
+    the caller supplies the id. ``CreateOrder(id="x" * 37)`` builds the aggregate and
+    then fails when the create factory raises the event. The generator rejects the
+    pair, because the slice would work for some ids and fail for others.
+    """
     bounded_id = IRField(kind="standard", type="String", required=True, max_length=36)
     fragment = SliceFragment(
         aggregate=SliceElement("Order", {"id": _STR_PLAIN, "name": _STR_100}),
@@ -583,10 +566,11 @@ def test_bounded_event_id_with_an_authored_aggregate_id_raises():
     ],
 )
 def test_explicit_projection_without_the_surfaced_key_raises(projection_fields, reason):
-    """A projection is keyed on exactly one field, the surfaced ``<slug>_id``
-    (ADR-0041). The framework rejects a projection with no identifier outright, and a
-    key on any other field reads the projection on the wrong value, so the generator
-    checks the explicit read side rather than rendering it."""
+    """A projection is keyed on exactly one field, the surfaced ``<slug>_id`` (ADR-0041).
+
+    The framework rejects a projection with no identifier. A key on any other field
+    makes the projector read the projection by the wrong value.
+    """
     fragment = _fragment_with(
         projection=SliceElement("OrderView", projection_fields),
         projector=SliceProjector(
@@ -601,9 +585,10 @@ def test_explicit_projection_without_the_surfaced_key_raises(projection_fields, 
 
 
 def test_explicit_projection_key_must_be_an_identifier():
-    """A key marked on a plain ``String`` renders without the ``identifier=True``
-    declaration, so the framework would reject the projection. The generator catches
-    it first."""
+    """A key on a plain ``String`` renders without the ``identifier=True`` declaration.
+
+    The framework would reject that projection, so the generator rejects it first.
+    """
     fragment = _fragment_with(
         projection=SliceElement(
             "OrderView",
@@ -624,9 +609,11 @@ def test_explicit_projection_key_must_be_an_identifier():
 
 
 def test_slug_that_is_not_a_usable_name_raises():
-    """The slug is a local variable, a method suffix, and the id-field prefix, so it
-    has to be a usable Python name even when the aggregate name is. ``class_`` is a
-    valid element name whose slug is the keyword ``class``."""
+    """The slug is a local variable, a method suffix and the id-field prefix.
+
+    It has to be a usable Python name even when the aggregate name is one. ``class_``
+    is a valid element name whose slug is the keyword ``class``.
+    """
     fragment = SliceFragment(
         aggregate=SliceElement("class_", {"name": _STR_100}),
         command=SliceElement("CreateThing", {"name": _STR_100}),
@@ -644,11 +631,12 @@ def test_slug_that_is_not_a_usable_name_raises():
     [("Repo", "myproj"), ("Domain", "domain")],
 )
 def test_slug_colliding_with_a_handler_local_raises(aggregate_name, domain_var):
-    """The generated command handler holds its repository in ``repo`` and reaches the
-    domain through the project's domain variable, and reads both back. A slug that
-    takes either name makes the handler call the wrong object: ``Repo`` gives
-    ``repo.add(repo)`` and ``Domain`` gives ``domain.repository_for`` on the
-    aggregate."""
+    """The generated command handler reads ``repo`` and the project's domain variable by name.
+
+    ``repo`` holds the handler's repository. A slug that takes either name makes the
+    handler call the wrong object: ``Repo`` gives ``repo.add(repo)``, and ``Domain``
+    gives ``domain.repository_for`` on the aggregate.
+    """
     slug = aggregate_name.lower()
     fragment = SliceFragment(
         aggregate=SliceElement(aggregate_name, {"name": _STR_100}),
@@ -667,10 +655,11 @@ def test_slug_colliding_with_a_handler_local_raises(aggregate_name, domain_var):
 
 @pytest.mark.parametrize("clashing_name", ["OrderSummary", "OrderProjector"])
 def test_clash_with_a_derived_read_side_name_raises(clashing_name):
-    """A fragment that omits its read side still defines ``<Aggregate>Summary`` and
-    ``<Aggregate>Projector``, because the generator derives them. An event named
-    ``OrderSummary`` would have ``projectors.py`` import that name from both
-    ``events`` and ``projection``."""
+    """A fragment with no read side still defines ``<Aggregate>Summary`` and ``<Aggregate>Projector``.
+
+    The generator derives both. An event named ``OrderSummary`` would have
+    ``projectors.py`` import that name from both ``events`` and ``projection``.
+    """
     fragment = SliceFragment(
         aggregate=SliceElement("Order", {"name": _STR_100}),
         command=SliceElement(clashing_name, {"name": _STR_100}),
@@ -685,12 +674,14 @@ def test_clash_with_a_derived_read_side_name_raises(clashing_name):
 
 @pytest.mark.parametrize("clashing_name", ["BaseAggregate", "Self", "Annotated", "on"])
 def test_element_name_clashing_with_a_generated_import_raises(clashing_name):
-    """A class named for a symbol imported by a module that also carries the class
-    replaces that import. ``aggregate_base.py`` imports the event alongside
-    ``BaseAggregate``, ``Self`` and (for a bounded String field) ``Annotated``, and
-    ``projectors.py`` imports it alongside ``on``. An event named ``BaseAggregate``
-    makes ``class OrderBase(BaseAggregate)`` inherit the event instead of the
-    aggregate base, leaving the create path without ``raise_``."""
+    """When a module imports a symbol and defines a class of that name, the class rebinds the name.
+
+    ``aggregate_base.py`` imports the event alongside ``BaseAggregate``, ``Self`` and,
+    for a bounded String field, ``Annotated``. ``projectors.py`` imports it alongside
+    ``on``. An event named ``BaseAggregate`` makes ``class OrderBase(BaseAggregate)``
+    inherit the event in place of the aggregate base, and the create path then lacks
+    ``raise_``.
+    """
     fragment = _fragment_with(
         event=SliceElement(clashing_name, {"order_id": _STR_PLAIN, "name": _STR_100}),
     )
@@ -702,11 +693,14 @@ def test_element_name_clashing_with_a_generated_import_raises(clashing_name):
 
 
 def test_event_named_for_a_builtin_the_generated_base_reads_raises():
-    """``aggregate_base.py`` decorates its create factory with ``@classmethod``, a
-    builtin it reads by bare name. The module also imports the event, so an event
-    named ``classmethod`` renders ``from .events import classmethod`` above the class
-    and leaves ``@classmethod`` calling the event class: importing the generated base
-    raises instead of defining the aggregate."""
+    """``aggregate_base.py`` reads the builtin ``classmethod`` by name.
+
+    The module decorates its create factory with ``@classmethod``. The module also
+    imports the event. An event named ``classmethod`` renders
+    ``from .events import classmethod`` above the class, so ``@classmethod`` calls the
+    event class. Importing the generated base then raises before it defines the
+    aggregate.
+    """
     fragment = _fragment_with(
         event=SliceElement("classmethod", {"order_id": _STR_PLAIN, "name": _STR_100}),
     )
@@ -719,8 +713,11 @@ def test_event_named_for_a_builtin_the_generated_base_reads_raises():
 
 
 def test_command_named_for_a_builtin_only_the_base_reads_is_allowed():
-    """The builtins are tracked per module like the imports are. ``commands.py``
-    never reads ``classmethod``, so a command of that name renders and runs."""
+    """The generator tracks builtins per module, as it tracks imports.
+
+    ``commands.py`` never reads ``classmethod``, so a command of that name renders and
+    runs.
+    """
     fragment = _fragment_with(command=SliceElement("classmethod", {"name": _STR_100}))
 
     plan = generate_slice_plan(fragment, "myproj", "myproj")
@@ -733,9 +730,11 @@ def test_command_named_for_a_builtin_only_the_base_reads_is_allowed():
 
 
 def test_name_clashing_with_another_module_only_is_allowed():
-    """A name is only taken over where both bindings land in the same module.
-    ``BaseAggregate`` is imported by ``aggregate_base.py``, which imports neither the
-    command nor the project's domain, so a command of that name renders."""
+    """A class name collides with an import only when one module holds both.
+
+    ``aggregate_base.py`` imports ``BaseAggregate`` and imports neither the command nor
+    the project's domain, so a command of that name renders.
+    """
     fragment = _fragment_with(command=SliceElement("BaseAggregate", {"name": _STR_100}))
 
     plan = generate_slice_plan(fragment, "myproj", "myproj")
@@ -751,9 +750,11 @@ def test_name_clashing_with_another_module_only_is_allowed():
 
 
 def test_domain_variable_clashing_with_the_generated_base_only_is_allowed():
-    """``aggregate_base.py`` is the one generated module that does not import the
-    project's domain, so the names it imports are free for the domain variable. A
-    project binding ``BaseAggregate = Domain(...)`` renders."""
+    """``aggregate_base.py`` is the one generated module that does not import the project's domain.
+
+    The names it imports are free for the domain variable, so a project binding
+    ``BaseAggregate = Domain(...)`` renders.
+    """
     plan = generate_slice_plan(_fragment_with(), "myproj", "BaseAggregate")
 
     base = _content_for(plan, "aggregate_base.py")
@@ -768,8 +769,7 @@ def test_domain_variable_clashing_with_the_generated_base_only_is_allowed():
 
 
 def test_domain_variable_named_for_a_type_the_slice_does_not_declare_is_allowed():
-    """The imported names are per fragment: a slice with no Date field imports no
-    ``date``, so a project binding ``date = Domain(...)`` renders."""
+    """A slice with no Date field imports no ``date``."""
     plan = generate_slice_plan(_valid_fragment(), "myproj", "date")
 
     assert "from myproj.domain import date" in _content_for(plan, "commands.py")
@@ -779,10 +779,7 @@ def test_domain_variable_named_for_a_type_the_slice_does_not_declare_is_allowed(
 
 
 def test_field_type_imports_are_per_module():
-    """The imports are per module, and the event is the one write-side element that
-    may carry fewer fields than the aggregate. A Date field the event does not carry
-    leaves ``events.py`` without ``date``, though the two modules that declare it
-    import it."""
+    """The event is the one write-side element that may carry fewer fields than the aggregate."""
     fields = {
         "name": _STR_100,
         "due_on": IRField(kind="standard", type="Date", required=True),
@@ -801,8 +798,10 @@ def test_field_type_imports_are_per_module():
 
 
 def test_element_name_clashing_with_the_domain_variable_raises():
-    """The generated modules import the project's domain variable by name, so a class
-    that takes it would be what the decorators resolve to."""
+    """The generated modules import the project's domain variable by name.
+
+    The decorators would resolve to a class that takes that name.
+    """
     fragment = _fragment_with(command=SliceElement("domain", {"name": _STR_100}))
 
     with pytest.raises(SliceGeneratorError) as exc_info:
@@ -812,9 +811,11 @@ def test_element_name_clashing_with_the_domain_variable_raises():
 
 
 def test_projection_named_for_the_projector_local_raises():
-    """The projector builds the projection into ``summary`` and then asks the domain
-    for that projection's repository. A projection named ``summary`` would have the
-    second line pass the instance instead of the class."""
+    """The projector stores the projection in ``summary``, then asks for its repository.
+
+    A projection named ``summary`` would make the second call pass the instance in
+    place of the class.
+    """
     fragment = _fragment_with(
         projection=SliceElement(
             "summary",
@@ -849,8 +850,10 @@ _PROJECTION_KEY = IRField(kind="identifier", type="Identifier", identifier=True)
 
 
 def test_projection_field_the_event_does_not_carry_raises():
-    """The projector reads every projection field straight off the event (ADR-0041),
-    so a field the event does not carry raises when the event is handled."""
+    """The projector reads every projection field off the event (ADR-0041).
+
+    When the event lacks a projection field, the projector raises as it handles the event.
+    """
     fragment = _explicit_read_side({"order_id": _PROJECTION_KEY, "extra": _STR_100})
 
     with pytest.raises(SliceGeneratorError) as exc_info:
@@ -860,8 +863,10 @@ def test_projection_field_the_event_does_not_carry_raises():
 
 
 def test_projection_field_shaped_differently_from_the_event_raises():
-    """A projection's non-key fields carry the event field's type and constraints
-    (ADR-0041); the projector copies the value across unchanged."""
+    """A projection's non-key fields carry the event field's type and constraints (ADR-0041).
+
+    The projector copies the value across unchanged.
+    """
     fragment = _explicit_read_side(
         {
             "order_id": _PROJECTION_KEY,
@@ -876,12 +881,14 @@ def test_projection_field_shaped_differently_from_the_event_raises():
 
 
 def test_aggregate_field_named_id_is_accepted():
-    """``id`` on an aggregate is not a collision. The generator writes the field on
-    the generated base and registers the hand-owned subclass, and the framework
-    injects its identity on that subclass, so ``id`` stays the tracked identifier and
-    the generated ``{slug}.id`` resolves.
+    """``id`` on an aggregate is not a collision.
+
+    The generator writes the field on the generated base and registers the hand-owned
+    subclass. The framework injects its identity on that subclass, so ``id`` stays the
+    tracked identifier and the generated ``{slug}.id`` resolves.
     ``test_slice_whose_fields_take_framework_names_verifies_green`` runs the slice to
-    prove it."""
+    prove it.
+    """
     fragment = _aligned_fragment({"id": _STR_PLAIN, "name": _STR_100})
 
     plan = generate_slice_plan(fragment, "myproj", "myproj")
@@ -890,10 +897,12 @@ def test_aggregate_field_named_id_is_accepted():
 
 
 def test_aggregate_named_as_its_own_slug_raises():
-    """An already-snake-case aggregate name equals its slug, so the handler renders
-    ``order_item = order_item.create(...)``. Python makes the name local for the whole
-    method, so reading the imported class raises ``UnboundLocalError``. The message
-    points at the PascalCase name to use instead."""
+    """An aggregate name already in snake case equals its slug.
+
+    The handler then renders ``order_item = order_item.create(...)``. Python makes the
+    name local for the whole method, so reading the imported class raises
+    ``UnboundLocalError``.
+    """
     fragment = SliceFragment(
         aggregate=SliceElement("order_item", {"name": _STR_100}),
         command=SliceElement("CreateOrderItem", {"name": _STR_100}),
@@ -910,10 +919,12 @@ def test_aggregate_named_as_its_own_slug_raises():
 
 @pytest.mark.parametrize("domain_var", ["repo", "summary", "event", "command", "on"])
 def test_domain_variable_colliding_with_generated_code_raises(domain_var):
-    """The generated modules import the project's domain variable and read it inside
-    the handler and projector. A project binding ``repo = Domain(...)`` renders
-    ``repo = repo.repository_for(...)``, an ``UnboundLocalError``; one binding ``on``
-    collides with the projector's imported decorator."""
+    """The generated handler and projector import the project's domain variable and read it.
+
+    A project binding ``repo = Domain(...)`` renders ``repo = repo.repository_for(...)``,
+    which raises ``UnboundLocalError``. A binding named ``on`` collides with the
+    projector's imported decorator.
+    """
     with pytest.raises(SliceGeneratorError) as exc_info:
         generate_slice_plan(_fragment_with(), "myproj", domain_var)
 
@@ -922,9 +933,11 @@ def test_domain_variable_colliding_with_generated_code_raises(domain_var):
 
 @pytest.mark.parametrize("projection_name", ["summary", "repo", "event", "self"])
 def test_projection_named_for_a_projector_local_raises(projection_name):
-    """The projector method binds ``self``, ``event``, ``summary`` and ``repo``, and
-    reads the projection class by name in the same method. A projection named for any
-    of them resolves to the local instead."""
+    """The projector method reads the projection class by name.
+
+    The method also binds ``self``, ``event``, ``summary`` and ``repo``, so a projection
+    named for any of them resolves to the local.
+    """
     fragment = _fragment_with(
         projection=SliceElement(
             projection_name,
@@ -948,17 +961,18 @@ def test_projection_named_for_a_projector_local_raises(projection_name):
 
 @pytest.mark.parametrize("aggregate_name", ["self", "command", "repo"])
 def test_aggregate_named_for_a_handler_local_raises(aggregate_name):
-    """The handler method binds ``self``, ``command`` and ``repo``, and reads the
-    aggregate class by name in the same method, to call ``create`` and to ask for its
-    repository. An aggregate named ``command`` renders
-    ``order = command.create(...)``, which calls the method on the command instance,
-    so the slice cannot create the aggregate."""
+    """The handler method reads the aggregate class by name, for ``create`` and its repository.
+
+    The method also binds ``self``, ``command`` and ``repo``. An aggregate named
+    ``command`` renders ``order = command.create(...)``. That call goes to the command
+    instance, so the slice cannot create the aggregate.
+    """
     fragment = SliceFragment(
         aggregate=SliceElement(aggregate_name, {"name": _STR_100}),
         command=SliceElement("CreateOrder", {"name": _STR_100}),
         event=SliceElement("OrderCreated", {"order_id": _STR_PLAIN, "name": _STR_100}),
-        # A supplied slug keeps the name clear of the slug it would derive, so the
-        # handler-local collision is what this exercises.
+        # With a supplied slug, the generator derives none from the name, so only
+        # the handler-local collision applies.
         slug="order",
     )
 
@@ -969,9 +983,11 @@ def test_aggregate_named_for_a_handler_local_raises(aggregate_name):
 
 
 def test_event_field_reserved_on_the_derived_projection_raises():
-    """A fragment with no read side has its projection derived from the event, so the
-    event's field names have to clear the projection's reserved set too. ``defaults``
-    is free on an event and a member of ``BaseProjection``."""
+    """A fragment with no read side derives its projection from the event.
+
+    The event's field names then have to avoid the projection's reserved names too.
+    ``defaults`` is free on an event and a member of ``BaseProjection``.
+    """
     fragment = _fragment_with(
         event=SliceElement(
             "OrderCreated", {"order_id": _STR_PLAIN, "defaults": _STR_100}
@@ -986,9 +1002,11 @@ def test_event_field_reserved_on_the_derived_projection_raises():
 
 @pytest.mark.parametrize("event_name", ["cls", "name"])
 def test_event_named_for_a_create_factory_local_raises(event_name):
-    """The create factory binds ``cls``, the slug, and one parameter per aggregate
-    field, and reads the event class by name to raise it. An event named ``cls`` or
-    after an aggregate field resolves to the local instead."""
+    """The create factory reads the event class by name to raise it.
+
+    The factory also binds ``cls``, the slug and one parameter per aggregate field, so
+    an event named ``cls`` or after an aggregate field resolves to the local.
+    """
     fragment = _fragment_with(
         event=SliceElement(event_name, {"order_id": _STR_PLAIN, "name": _STR_100}),
     )
@@ -1004,9 +1022,11 @@ def test_event_named_for_a_create_factory_local_raises(event_name):
     [("str", "String"), ("int", "Integer"), ("float", "Float"), ("bool", "Boolean")],
 )
 def test_element_named_for_a_field_annotation_raises(clashing_name, field_type):
-    """The field declarations resolve their plain annotations at module level. An
-    event named ``str`` is imported into ``aggregate_base.py``, where the create
-    factory's ``name: str`` parameter then resolves to the event class."""
+    """The field declarations resolve their plain annotations at module level.
+
+    An event named ``str`` is imported into ``aggregate_base.py``, where the create
+    factory's ``name: str`` parameter then resolves to the event class.
+    """
     typed = IRField(kind="standard", type=field_type, required=True)
     fragment = _fragment_with(
         aggregate=SliceElement("Order", {"value": typed}),
@@ -1020,8 +1040,7 @@ def test_element_named_for_a_field_annotation_raises(clashing_name, field_type):
 
 
 def test_domain_variable_named_for_a_field_annotation_raises():
-    """Same collision from the other side: importing the domain as ``bool`` takes the
-    name over in a module whose declarations use it as an annotation."""
+    """A domain imported as ``bool`` replaces the ``bool`` annotation in the same module."""
     flag = IRField(kind="standard", type="Boolean", required=True)
     fragment = _fragment_with(
         aggregate=SliceElement("Order", {"active": flag}),
@@ -1039,9 +1058,10 @@ _TEXT = IRField(kind="text", type="Text", required=True)
 
 
 def _factory_backed_fragment() -> SliceFragment:
-    """A fragment whose fields all render through a field factory (``Identifier(...)``
-    or ``Text(...)``), so no generated module declares a field with a plain ``str``
-    annotation."""
+    """Return a fragment whose fields all render through ``Identifier(...)`` or ``Text(...)``.
+
+    No generated module then declares a field with a plain ``str`` annotation.
+    """
     return SliceFragment(
         aggregate=SliceElement("Order", {"body": _TEXT}),
         command=SliceElement("CreateOrder", {"body": _TEXT}),
@@ -1050,10 +1070,12 @@ def _factory_backed_fragment() -> SliceFragment:
 
 
 def test_domain_variable_named_str_raises():
-    """The command handler returns the new aggregate's id, so ``command_handlers.py``
-    writes ``-> str`` whatever the slice's fields are. A project binding
-    ``str = Domain(...)`` has that module import the domain as ``str``, and the return
-    annotation then resolves to the domain instead of the built-in."""
+    """The command handler returns the aggregate's id, so its module writes ``-> str`` for any slice.
+
+    A project binding ``str = Domain(...)`` makes ``command_handlers.py`` import the
+    domain as ``str``, and the return annotation then resolves to the domain in place
+    of the builtin.
+    """
     with pytest.raises(SliceGeneratorError) as exc_info:
         generate_slice_plan(_factory_backed_fragment(), "myproj", "str")
 
@@ -1063,8 +1085,10 @@ def test_domain_variable_named_str_raises():
 
 
 def test_command_named_str_raises():
-    """Same collision from the other side: ``command_handlers.py`` imports the command
-    by name, so a command named ``str`` takes over the handler's return annotation."""
+    """``command_handlers.py`` imports the command by name.
+
+    A command named ``str`` then takes over the handler's return annotation.
+    """
     fragment = _factory_backed_fragment()
     fragment = SliceFragment(
         aggregate=fragment.aggregate,
@@ -1081,10 +1105,10 @@ def test_command_named_str_raises():
 
 
 def test_element_named_str_is_allowed_where_no_module_writes_str():
-    """The collision set follows the forms a module actually emits. An ``Integer``
-    slice annotates nothing ``str``: ``aggregate_base.py`` carries the event alongside
-    ``qty: int`` create parameters, and ``command_handlers.py`` does not import the
-    event at all. So an event named ``str`` renders."""
+    """``aggregate_base.py`` carries the event beside ``qty: int`` create parameters.
+
+    ``command_handlers.py`` does not import the event.
+    """
     qty = IRField(kind="standard", type="Integer", required=True)
     fragment = SliceFragment(
         aggregate=SliceElement("Order", {"qty": qty}),
@@ -1102,12 +1126,13 @@ def test_element_named_str_is_allowed_where_no_module_writes_str():
 
 
 def test_identifier_and_text_fields_leave_str_free_in_their_own_module():
-    """``Identifier`` and ``Text`` fields render through a field factory, so the module
-    that declares them reads no plain annotation. ``projection.py`` here declares
-    nothing but those two forms and carries no other ``str``, so a projection named
-    ``str`` renders. Only the modules that do write the name (the aggregate base's
-    create parameters, the handler's return annotation) reject a class of that name,
-    and neither of them carries the projection."""
+    """``Identifier`` and ``Text`` fields render through a field factory, with no plain annotation.
+
+    ``projection.py`` here declares only those two forms and carries no other ``str``,
+    so a projection named ``str`` renders. Only the modules that write the name reject
+    a class of that name: the aggregate base's create parameters and the handler's
+    return annotation. Neither module carries the projection.
+    """
     fragment = SliceFragment(
         aggregate=SliceElement("Order", {"body": _TEXT}),
         command=SliceElement("CreateOrder", {"body": _TEXT}),
@@ -1137,10 +1162,10 @@ def test_identifier_and_text_fields_leave_str_free_in_their_own_module():
 
 @pytest.mark.parametrize("domain_var", ["date", "datetime", "int", "Text"])
 def test_domain_variable_a_slice_does_not_emit_is_accepted(domain_var):
-    """The collision set is built per fragment, not from everything the renderers can
-    emit. A String-only slice imports no ``date`` and annotates nothing ``int``, so a
-    project that binds its domain to one of those names still plans, the way it did
-    before the generator took over ``add``."""
+    """The generator builds the collision set per fragment, from what the slice emits.
+
+    A String-only slice imports no ``date`` and annotates nothing ``int``.
+    """
     plan = generate_slice_plan(_fragment_with(), "myproj", domain_var)
 
     assert f"from myproj.domain import {domain_var}" in _content_for(
@@ -1149,8 +1174,7 @@ def test_domain_variable_a_slice_does_not_emit_is_accepted(domain_var):
 
 
 def test_domain_variable_a_slice_does_emit_is_rejected():
-    """The same name is a real collision once the slice carries a field that needs it:
-    a Date field imports ``date`` into the module that imports the domain."""
+    """A Date field imports ``date`` into the module that imports the domain."""
     when = IRField(kind="standard", type="Date", required=True)
     fragment = _fragment_with(
         aggregate=SliceElement("Order", {"due": when}),
@@ -1164,9 +1188,11 @@ def test_domain_variable_a_slice_does_emit_is_rejected():
 
 
 def test_aggregate_declaring_the_surfaced_id_raises():
-    """The create factory raises the event with ``<slug>_id=<slug>.id``, so an
-    aggregate field of that name would be set on the aggregate and then dropped when
-    the event is built. Rejected rather than silently discarded."""
+    """The create factory raises the event with ``<slug>_id=<slug>.id``.
+
+    An aggregate field of that name would be set on the aggregate and then dropped when
+    the event is built, so the generator rejects it.
+    """
     fragment = _fragment_with(
         aggregate=SliceElement("Order", {"order_id": _STR_PLAIN, "name": _STR_100}),
     )
@@ -1188,11 +1214,14 @@ def test_aggregate_declaring_the_surfaced_id_raises():
     ],
 )
 def test_aggregate_id_the_framework_identity_cannot_hold_raises(ir_field):
-    """``id`` is the aggregate's own identity. The registered subclass takes that
-    field from the framework, which replaces whatever the generated base declares with
-    an identity field holding a string, an integer or a UUID. A ``Date`` id renders a
-    create factory whose ``id`` parameter the aggregate rejects when it is built, and
-    a ``Text`` one renders a declaration the identity field drops."""
+    """``id`` is the aggregate's identity, and the framework supplies its field.
+
+    The registered subclass replaces the generated base's ``id`` declaration with an
+    identity field. That field holds a string, an integer or a UUID. A ``Date`` id
+    renders a create factory with a date ``id`` parameter. The aggregate rejects that
+    value when it is built. A ``Text`` id renders a declaration the identity field
+    drops.
+    """
     fragment = _aligned_fragment({"id": ir_field, "name": _STR_100})
 
     with pytest.raises(SliceGeneratorError) as exc_info:
@@ -1203,11 +1232,13 @@ def test_aggregate_id_the_framework_identity_cannot_hold_raises(ir_field):
 
 
 def test_aggregate_id_declared_as_an_integer_raises():
-    """The framework identity holds an integer, but the create factory passes the id
-    straight into the event's surfaced ``order_id``, which ADR-0041 makes a String or
-    an Identifier and both hold a string. An ``id: Integer`` renders a factory asking
-    for an ``int`` that a String reference rejects and an Identifier one coerces, so
-    the generator rejects the fragment instead."""
+    """The create factory passes the id into the event's ``order_id``, which holds a string.
+
+    The framework identity holds an integer. Under the event model grammar
+    (ADR-0041), the surfaced ``order_id`` is a String or an Identifier. An
+    ``id: Integer`` renders a factory that asks for an ``int``. A String reference
+    rejects that value. An Identifier reference coerces it.
+    """
     integer_id = IRField(kind="standard", type="Integer", required=True)
     fragment = _aligned_fragment({"id": integer_id, "name": _STR_100})
 
@@ -1219,8 +1250,10 @@ def test_aggregate_id_declared_as_an_integer_raises():
 
 
 def test_aggregate_id_with_a_bound_raises():
-    """The identity field replaces the declaration, bound and all, so a bounded ``id``
-    would render a slice that accepts a value past the bound without a word."""
+    """The identity field replaces the declaration, bound included.
+
+    A bounded ``id`` would render a slice that silently accepts a value past the bound.
+    """
     fragment = _aligned_fragment({"id": _STR_100, "name": _STR_100})
 
     with pytest.raises(SliceGeneratorError) as exc_info:
@@ -1240,10 +1273,12 @@ def test_aggregate_id_with_a_bound_raises():
     ],
 )
 def test_aggregate_id_in_an_identity_shape_is_accepted(ir_field, declaration):
-    """The two shapes that reach the event's surfaced reference, both of which render
-    as ``str``. An authored ``id`` is how a caller supplies the identity instead of
-    taking the generated one, which ``test_slice_whose_fields_take_framework_names_runs``
-    and ``test_slice_with_an_identifier_id_runs`` drive end to end."""
+    """Both shapes reach the event's surfaced reference and render as ``str``.
+
+    An authored ``id`` lets a caller supply the identity in place of the generated
+    one. ``test_slice_whose_fields_take_framework_names_runs`` and
+    ``test_slice_with_an_identifier_id_runs`` drive both shapes end to end.
+    """
     fragment = _aligned_fragment({"id": ir_field, "name": _STR_100})
 
     base = _content_for(
@@ -1256,8 +1291,10 @@ def test_aggregate_id_in_an_identity_shape_is_accepted(ir_field, declaration):
 @pytest.mark.parametrize("role", ["aggregate", "command", "event"])
 def test_identity_key_marked_outside_a_projection_raises(role):
     """The ``key`` flag is valid only on a projection's identifier field (ADR-0041).
-    An event carrying an identifier reference such as ``user_id`` marked as a key would
-    give the derived projection a second identity key."""
+
+    If an event marks its identifier reference ``user_id`` as a key, the derived
+    projection gets a second identity key.
+    """
     marked = IRField(
         kind="identifier", type="Identifier", required=True, identifier=True
     )
@@ -1277,10 +1314,11 @@ def test_identity_key_marked_outside_a_projection_raises(role):
 
 @pytest.mark.parametrize("role", ["aggregate", "command", "event"])
 def test_optional_authored_field_raises(role):
-    """Every authored field is required (ADR-0041) and the generator renders it that
-    way: a ``Text`` field comes out ``Text(required=True)`` whatever the fragment says.
-    A fragment asking for an optional field would get a required one without a word,
-    so the generator rejects it instead."""
+    """Under the event model grammar (ADR-0041), every authored field is required.
+
+    The generator renders ``Text`` as ``Text(required=True)`` for any fragment. The
+    slice would silently make an optional field required.
+    """
     optional = IRField(kind="text", type="Text", required=False)
     element = {
         "aggregate": SliceElement("Order", {"name": _STR_100, "note": optional}),
@@ -1297,10 +1335,12 @@ def test_optional_authored_field_raises(role):
 
 
 def test_projection_key_marked_required_raises():
-    """The projection's identity key is the one field ADR-0041 leaves without the
-    required flag, since it takes the framework identity default. The key renders as
-    ``Identifier(identifier=True)``, which carries no required flag, so a key marked
-    required would be rendered without it."""
+    """Under the event model grammar (ADR-0041), the projection's identity key has no required flag.
+
+    The key takes the framework identity default. It renders as
+    ``Identifier(identifier=True)`` with no required flag, so the slice would drop a
+    required flag on the key.
+    """
     fragment = _explicit_read_side(
         {
             "order_id": IRField(
@@ -1317,10 +1357,12 @@ def test_projection_key_marked_required_raises():
 
 
 def test_field_named_for_an_imported_field_factory_is_accepted():
-    """``Text`` and ``Identifier`` are imported factories, but a field declaration is a
-    bare annotation, which does not bind the name in the class body. A field named
-    ``Text`` alongside another ``Text`` field declares and constructs fine, so the
-    generator does not reserve them."""
+    """A bare annotation does not bind its field name in the class body.
+
+    ``Text`` and ``Identifier`` are imported factories. The generator reserves neither
+    name, because a field named ``Text`` next to another ``Text`` field declares and
+    constructs without error.
+    """
     fragment = _aligned_fragment(
         {
             "Text": IRField(kind="text", type="Text", required=True),
@@ -1336,10 +1378,11 @@ def test_field_named_for_an_imported_field_factory_is_accepted():
 
 
 def test_domain_variable_named_for_the_generated_handler_raises():
-    """``command_handlers.py`` imports the domain and defines
-    ``<Aggregate>CommandHandler`` in the same module, and the handler method reads the
-    domain by name. A project binding its domain to that name gets the handler class
-    instead."""
+    """``command_handlers.py`` imports the domain and defines ``<Aggregate>CommandHandler``.
+
+    The handler method reads the domain by name, so a project that binds its domain to
+    the handler's name gets the handler class.
+    """
     with pytest.raises(SliceGeneratorError) as exc_info:
         generate_slice_plan(_fragment_with(), "myproj", "OrderCommandHandler")
 
@@ -1347,8 +1390,7 @@ def test_domain_variable_named_for_the_generated_handler_raises():
 
 
 def test_element_clashing_with_the_generated_handler_name_raises():
-    """The generated command handler is one of the slice's class names, so another
-    element cannot take it either."""
+    """The generated command handler is one of the slice's class names."""
     fragment = _fragment_with(
         command=SliceElement("OrderCommandHandler", {"name": _STR_100})
     )
@@ -1369,10 +1411,12 @@ def test_element_clashing_with_the_generated_handler_name_raises():
     ],
 )
 def test_mismatched_kind_and_type_raises(ir_field):
-    """ADR-0041 pairs each type with one kind, and the generator reads both. A
-    mismatched pair renders a field the fragment does not describe: standard over
-    ``Identifier`` comes out a plain ``str``, identifier over ``String`` comes out an
-    ``Identifier``. Rejected rather than rendered silently."""
+    """Under the event model grammar (ADR-0041), each type pairs with one kind.
+
+    The generator reads both. A mismatched pair renders a field the fragment does not
+    describe. ``standard`` over ``Identifier`` renders a plain ``str``.
+    ``identifier`` over ``String`` renders an ``Identifier``.
+    """
     fragment = _fragment_with(aggregate=SliceElement("Order", {"ref": ir_field}))
 
     with pytest.raises(SliceGeneratorError) as exc_info:
@@ -1383,8 +1427,10 @@ def test_mismatched_kind_and_type_raises(ir_field):
 
 @pytest.mark.parametrize("field_type", ["Integer", "Date", "Identifier"])
 def test_max_length_on_a_type_that_takes_no_bound_raises(field_type):
-    """``max_length`` is a string-only constraint. The renderers drop it on any other
-    type, so the fragment would be honoured in part and in silence."""
+    """``max_length`` applies only to strings, and the renderers drop it on other types.
+
+    The slice would then silently drop part of the fragment.
+    """
     kind = "identifier" if field_type == "Identifier" else "standard"
     fragment = _fragment_with(
         aggregate=SliceElement(
@@ -1400,9 +1446,11 @@ def test_max_length_on_a_type_that_takes_no_bound_raises(field_type):
 
 
 def test_projector_handler_is_named_after_the_event():
-    """The grammar allows any event name, so the handler is named for the event it
-    consumes rather than for creation. An ``OrderPlaced`` event used to generate
-    ``on_order_created``, documented as handling creation."""
+    """The grammar allows any event name, so the handler is named for the event it consumes.
+
+    An ``OrderPlaced`` event used to generate ``on_order_created``, documented as
+    handling creation.
+    """
     fragment = _fragment_with(
         event=SliceElement("OrderPlaced", {"order_id": _STR_PLAIN, "name": _STR_100}),
     )
@@ -1417,8 +1465,6 @@ def test_projector_handler_is_named_after_the_event():
 
 
 def test_projector_handler_name_is_unchanged_for_the_default_event():
-    """Deriving the name from the event has to leave the default slice alone:
-    ``OrderCreated`` still gives ``on_order_created`` and the same docstring."""
     projectors = _content_for(
         generate_slice_plan(_fragment_with(), "myproj", "myproj"), "projectors.py"
     )
@@ -1428,10 +1474,12 @@ def test_projector_handler_name_is_unchanged_for_the_default_event():
 
 
 def test_default_event_handler_is_named_for_the_slug_not_the_event():
-    """The aggregate name and the event name do not always give the same slug: ``aB``
-    normalizes to class ``AB`` and slug ``a_b``, while ``ABCreated`` is one word plus
-    ``Created`` and gives ``ab_created``. The default event keeps the handler name
-    ``add`` has always written, which is built from the aggregate's slug."""
+    """The aggregate name and the event name can give different slugs.
+
+    ``aB`` normalizes to class ``AB`` and slug ``a_b``, while ``ABCreated`` is one word
+    plus ``Created`` and gives ``ab_created``. The default event keeps the handler name
+    ``add`` has always written, built from the aggregate's slug.
+    """
     fragment = SliceFragment(
         aggregate=SliceElement("AB", {"name": _STR_100}),
         command=SliceElement("CreateAB", {"name": _STR_100}),
@@ -1447,9 +1495,11 @@ def test_default_event_handler_is_named_for_the_slug_not_the_event():
 
 
 def test_command_handler_method_is_named_after_the_command():
-    """The grammar allows any command name, so the handler method is named for the
-    command it dispatches, which is the framework's ``handle_<command_slug>``
-    convention. A ``PlaceOrder`` command used to generate ``handle_create_order``."""
+    """The handler method follows the framework's ``handle_<command_slug>`` convention.
+
+    The grammar allows any command name. A ``PlaceOrder`` command used to generate
+    ``handle_create_order``.
+    """
     fragment = _fragment_with(command=SliceElement("PlaceOrder", {"name": _STR_100}))
 
     handlers = _content_for(
@@ -1462,8 +1512,6 @@ def test_command_handler_method_is_named_after_the_command():
 
 
 def test_command_handler_method_is_unchanged_for_the_default_command():
-    """Deriving the name from the command has to leave the default slice alone:
-    ``CreateOrder`` still gives ``handle_create_order`` and the same docstring."""
     handlers = _content_for(
         generate_slice_plan(_fragment_with(), "myproj", "myproj"),
         "command_handlers.py",
@@ -1474,10 +1522,12 @@ def test_command_handler_method_is_unchanged_for_the_default_command():
 
 
 def test_default_command_handler_method_is_named_for_the_slug_not_the_command():
-    """The aggregate name and the command name do not always give the same slug:
+    """The aggregate name and the command name can give different slugs.
+
     ``aB`` normalizes to class ``AB`` and slug ``a_b``, while ``CreateAB`` gives
     ``create_ab``. The default command keeps the handler name ``add`` has always
-    written, which is built from the aggregate's slug."""
+    written, built from the aggregate's slug.
+    """
     fragment = SliceFragment(
         aggregate=SliceElement("AB", {"name": _STR_100}),
         command=SliceElement("CreateAB", {"name": _STR_100}),
@@ -1493,8 +1543,6 @@ def test_default_command_handler_method_is_named_for_the_slug_not_the_command():
 
 
 def test_command_docstring_is_accurate_for_a_non_creation_command():
-    """Only the default ``Create<Name>`` command can be described as creation, so any
-    other name gets wording that stays true."""
     fragment = _fragment_with(command=SliceElement("PlaceOrder", {"name": _STR_100}))
 
     commands = _content_for(
@@ -1506,7 +1554,6 @@ def test_command_docstring_is_accurate_for_a_non_creation_command():
 
 
 def test_command_docstring_is_unchanged_for_the_default_command():
-    """The default slice keeps the wording it has always had."""
     commands = _content_for(
         generate_slice_plan(_fragment_with(), "myproj", "myproj"), "commands.py"
     )
@@ -1515,10 +1562,12 @@ def test_command_docstring_is_unchanged_for_the_default_command():
 
 
 def test_explicitly_empty_slug_raises():
-    """``None`` is the absence value for the slug override, so an empty string is a
-    bad slug rather than a request to derive one. It goes into the slice's paths, the
-    handler's local and the event's id field, so the generator rejects it instead of
-    planning a slice for a different slug."""
+    """``None`` is the absence value for the slug override, so an empty string is a bad slug.
+
+    The generator writes the slug into the slice's paths, into a local variable in the
+    handler and into the event's id field. The generator rejects an empty one, so it
+    never plans a slice for a different slug.
+    """
     fragment = SliceFragment(
         aggregate=SliceElement("Order", {"name": _STR_100}),
         command=SliceElement("CreateOrder", {"name": _STR_100}),
@@ -1534,10 +1583,12 @@ def test_explicitly_empty_slug_raises():
 
 @pytest.mark.parametrize("bad_name", ["__class__", "__init__", "__evt"])
 def test_element_name_with_two_underscores_raises(bad_name):
-    """The generated code reads these names inside a class body. Python mangles a
-    ``__name`` reference to ``_Class__name`` so the read misses, and the compiler
-    binds ``__class__`` in any method that mentions it, so an event of that name has
-    the create factory raise the enclosing aggregate class."""
+    """The generated code reads these names inside a class body.
+
+    Python mangles a ``__name`` reference to ``_Class__name``, so the read misses. The
+    compiler binds ``__class__`` in any method that mentions it. An event of that name
+    then makes the create factory raise the enclosing aggregate class.
+    """
     fragment = _fragment_with(
         event=SliceElement(bad_name, {"order_id": _STR_PLAIN, "name": _STR_100}),
     )
@@ -1550,20 +1601,24 @@ def test_element_name_with_two_underscores_raises(bad_name):
 
 @pytest.mark.parametrize("private_name", ["_Order", "_domain"])
 def test_single_underscore_names_are_accepted(private_name):
-    """One leading underscore is an ordinary private name, not a mangled one.
-    ``_domain = Domain(...)`` is a composition root the planner has always accepted,
-    and ``from pkg.domain import _domain`` with ``@_domain.aggregate`` renders and
-    runs, so the generator must not reject it."""
+    """One leading underscore marks an ordinary private name, which Python does not mangle.
+
+    The planner has always accepted ``_domain = Domain(...)`` as the domain variable.
+    The generator renders ``from pkg.domain import _domain`` with
+    ``@_domain.aggregate``, and the slice runs.
+    """
     plan = generate_slice_plan(_fragment_with(), "myproj", private_name)
 
     assert f"@{private_name}.aggregate" in _content_for(plan, "aggregate.py")
 
 
 def test_event_named_for_an_overridden_slug_raises():
-    """The aggregate-base collision check has to use the slug the renderer receives,
-    not one re-derived from the aggregate name. With a ``slug`` override the two
-    differ, and an event named for the override would be called as the aggregate
-    instance the factory just built."""
+    """The collision check for the aggregate base uses the slug the renderer receives.
+
+    With a ``slug`` override, that slug differs from the one the aggregate name
+    derives. The factory stores the new aggregate in a local named for the slug. An
+    event named for the override would then resolve to that aggregate instance.
+    """
     fragment = SliceFragment(
         aggregate=SliceElement("Order", {"name": _STR_100}),
         command=SliceElement("CreateOrder", {"name": _STR_100}),
@@ -1581,11 +1636,14 @@ def test_event_named_for_an_overridden_slug_raises():
     "bad_package", ["../outside", "my proj", "my.proj", "class", "", "src/myproj"]
 )
 def test_package_that_is_not_a_usable_name_raises(bad_package):
-    """``generate_slice_plan`` is exported and takes the package directly, so it
-    cannot assume a caller resolved a real one. The package is both the directory the
-    slice is planned under and the first segment of every generated import, so
-    ``../outside`` would plan files outside the package and ``my.proj`` would write
-    ``src/my.proj/order/`` with an import that points somewhere else."""
+    """``generate_slice_plan`` is exported and takes the package directly.
+
+    The CLI, the MCP tool or a direct caller may pass an unresolved package. The
+    package names the directory the generator plans the slice under. It is also the
+    first segment of every generated import. ``../outside`` would plan files outside
+    the package. ``my.proj`` would write ``src/my.proj/order/`` with an import that
+    points at another module.
+    """
     with pytest.raises(SliceGeneratorError) as exc_info:
         generate_slice_plan(_fragment_with(), bad_package, "myproj")
 
@@ -1594,9 +1652,11 @@ def test_package_that_is_not_a_usable_name_raises(bad_package):
 
 @pytest.mark.parametrize("bad_var", ["not-a-name", "class", "__class__", ""])
 def test_domain_variable_that_is_not_a_usable_name_raises(bad_var):
-    """``generate_slice_plan`` is exported and takes the domain variable directly, so
-    it cannot assume a caller resolved a real one: ``not-a-name`` would render
-    ``from myproj.domain import not-a-name``."""
+    """``generate_slice_plan`` is exported and takes the domain variable directly.
+
+    A caller may pass a name nobody resolved: ``not-a-name`` would render
+    ``from myproj.domain import not-a-name``.
+    """
     with pytest.raises(SliceGeneratorError) as exc_info:
         generate_slice_plan(_fragment_with(), "myproj", bad_var)
 
@@ -1615,13 +1675,14 @@ def test_domain_variable_that_is_not_a_usable_name_raises(bad_var):
     ],
 )
 def test_input_that_is_not_a_string_raises(package, domain_var, slug, aggregate_name):
-    """``generate_slice_plan`` is exported, and nothing between a caller and it
-    enforces the annotations: the CLI and the MCP tool can hand it anything, and a
-    caller can build a ``SliceFragment`` directly rather than through
-    ``from_mapping``. Every one of these names is written into the generated code as
-    written, so a non-string is the generator's own error and not an
-    ``AttributeError`` from ``str.isidentifier`` or a ``TypeError`` from the split
-    that derives the slug."""
+    """The CLI, the MCP tool and direct callers reach ``generate_slice_plan`` with no hint checks.
+
+    The CLI and the MCP tool can pass it any value. A caller can also build a
+    ``SliceFragment`` without ``from_mapping``. The generator writes each name into
+    the generated code unchanged. Without the generator's own check,
+    ``str.isidentifier`` would raise ``AttributeError``, or the split that derives
+    the slug would raise ``TypeError``.
+    """
     fragment = _fragment_with(
         aggregate=SliceElement(aggregate_name, {"name": _STR_100}), slug=slug
     )
@@ -1633,11 +1694,12 @@ def test_input_that_is_not_a_string_raises(package, domain_var, slug, aggregate_
 
 
 def test_command_field_shaped_differently_from_the_aggregate_raises():
-    """The generated handler reads each field off the command and passes it to
-    ``create()``, which takes the shape the aggregate declares. A command that carries
-    ``name`` as an Integer renders ``Order.create(name=command.name)`` against a
-    ``name: str`` parameter, so a command the author considers valid fails when the
-    aggregate is built."""
+    """The handler passes each command field to ``create()``, whose parameters take the aggregate's types.
+
+    A command that carries ``name`` as an Integer renders
+    ``Order.create(name=command.name)`` against a ``name: str`` parameter.
+    ``create()`` then rejects a command the author considers valid.
+    """
     fragment = _fragment_with(
         command=SliceElement(
             "CreateOrder",
@@ -1652,9 +1714,11 @@ def test_command_field_shaped_differently_from_the_aggregate_raises():
 
 
 def test_command_field_bounded_differently_from_the_aggregate_raises():
-    """The same holds for the constraints, not just the type: a command bounded at 200
-    accepts a name the aggregate's 100 rejects, so the slice takes the command and
-    fails on the create."""
+    """The generator compares the command's constraints with the aggregate's, as it compares types.
+
+    A command bounded at 200 accepts a name that the aggregate's bound of 100 rejects.
+    The slice would take the command and fail on the create.
+    """
     fragment = _fragment_with(
         command=SliceElement(
             "CreateOrder",
@@ -1673,9 +1737,11 @@ def test_command_field_bounded_differently_from_the_aggregate_raises():
 
 
 def test_event_field_shaped_differently_from_the_aggregate_raises():
-    """The create factory raises the event with each field read straight off the
-    aggregate, so an event that declares ``name`` as an Integer is handed the
-    aggregate's string and fails the moment the aggregate is created."""
+    """The create factory raises the event with each field read off the aggregate.
+
+    The factory passes the aggregate's string to an Integer ``name`` on the event.
+    The event then fails as soon as the aggregate is created.
+    """
     fragment = _fragment_with(
         event=SliceElement(
             "OrderCreated",
@@ -1694,11 +1760,13 @@ def test_event_field_shaped_differently_from_the_aggregate_raises():
 
 @pytest.mark.parametrize("bound", [0, -1, 1.5, True, "20"])
 def test_max_length_that_is_not_a_positive_integer_raises(bound):
-    """ADR-0041's ``max_length`` is a positive integer, and ``IRField`` is a plain
-    dataclass that does not enforce its annotations. A zero or negative bound renders
-    a declaration a required field can never satisfy; a float, a bool, or a string
-    renders a bound that is not one, or used to raise a ``TypeError`` from the
-    comparison instead of the generator's own error."""
+    """Under the event model grammar (ADR-0041), ``max_length`` is a positive integer.
+
+    ``IRField`` does not enforce its hints. A zero or negative bound renders a
+    declaration a required field can never satisfy. A float, a bool or a string
+    renders an invalid bound. Before this check, such a value raised a ``TypeError``
+    from the comparison in place of the generator's own error.
+    """
     fragment = _fragment_with(
         aggregate=SliceElement(
             "Order",
@@ -1727,11 +1795,13 @@ def test_max_length_that_is_not_a_positive_integer_raises(bound):
     ],
 )
 def test_field_flag_that_is_not_a_boolean_raises(flag_name, value):
-    """``required`` and ``identifier`` are true-or-false flags, and ``IRField`` is a
-    plain dataclass that does not enforce its annotations. The guards that read them
-    test truthiness, so ``required="false"`` would come out a required field and a
-    truthy ``identifier`` would make the field the projection's key, both without a
-    word. Only a real boolean gets past."""
+    """``required`` and ``identifier`` are boolean flags.
+
+    ``IRField`` does not enforce its hints. The guards that read the flags test
+    truthiness. ``required="false"`` would silently give a required field. A truthy
+    ``identifier`` would silently make the field the projection's key. Only a real
+    boolean passes.
+    """
     field = IRField(
         kind="standard", type="String", **{"required": True, flag_name: value}
     )
@@ -1744,8 +1814,6 @@ def test_field_flag_that_is_not_a_boolean_raises(flag_name, value):
 
 
 def test_event_docstring_is_accurate_for_a_non_creation_event():
-    """Only the default ``<Name>Created`` event can be described as creation. The
-    scaffold's own documentation has to stay true for any other event name."""
     fragment = _fragment_with(
         event=SliceElement("OrderPlaced", {"order_id": _STR_PLAIN, "name": _STR_100}),
     )
@@ -1759,7 +1827,6 @@ def test_event_docstring_is_accurate_for_a_non_creation_event():
 
 
 def test_event_docstring_is_unchanged_for_the_default_event():
-    """The default slice keeps the wording it has always had."""
     events = _content_for(
         generate_slice_plan(_fragment_with(), "myproj", "myproj"), "events.py"
     )
@@ -1768,13 +1835,13 @@ def test_event_docstring_is_unchanged_for_the_default_event():
 
 
 def test_required_strings_keep_the_plain_annotation_form():
-    """A required ``String`` renders as an annotation, bare or wrapped in
-    ``Annotated[..., Field(max_length=N)]``. Pydantic reads either as a required
-    field, and neither carries the non-empty floor Protean puts on a required
-    ``String`` (``min_length=1``), which comes with the ``String(...)`` field factory:
-    both forms accept ``""``. That is the output ``protean add`` has always written
-    and the generator keeps it, for the bounded and the unbounded field alike.
-    ``Text`` goes through the field factory and does carry ``required=True``."""
+    """A required ``String`` renders as a bare annotation or as ``Annotated[..., Field(max_length=N)]``.
+
+    Pydantic reads either form as a required field. Protean requires a non-empty
+    value (``min_length=1``) for a required ``String`` through the ``String(...)``
+    field factory. Neither annotation form carries that minimum, so both accept
+    ``""``. ``protean add`` has always written this output.
+    """
     fragment = _aligned_fragment(
         {
             "name": _STR_100,
@@ -1793,10 +1860,14 @@ def test_required_strings_keep_the_plain_annotation_form():
 
 
 def test_fragment_slug_overrides_the_name_derived_one():
-    """A caller that already normalized passes its slug, because a name's class and
-    slug do not always round-trip: ``aB`` normalizes to class ``AB`` and slug ``a_b``,
-    while ``_slug_for('AB')`` is ``ab``. Without this the generator would look for the
-    wrong id field and reject a slice ``add`` used to plan."""
+    """A name's class and its slug can disagree.
+
+    A caller that normalized the name therefore passes its slug.
+
+    ``aB`` normalizes to class ``AB`` and slug ``a_b``, while ``_slug_for('AB')`` is
+    ``ab``. Without the override, the generator would look for the wrong id field and
+    reject a slice ``add`` used to plan.
+    """
     fragment = SliceFragment(
         aggregate=SliceElement("AB", {"name": _STR_100}),
         command=SliceElement("CreateAB", {"name": _STR_100}),
@@ -1811,8 +1882,6 @@ def test_fragment_slug_overrides_the_name_derived_one():
 
 
 def test_half_present_read_side_raises(tmp_path):
-    """A projection without a projector (or the reverse) is rejected: the read side is
-    both together or neither."""
     fragment = SliceFragment(
         aggregate=SliceElement("Order", {"name": _STR_100}),
         command=SliceElement("CreateOrder", {"name": _STR_100}),
@@ -1834,8 +1903,6 @@ def test_half_present_read_side_raises(tmp_path):
 
 
 def test_projector_without_projection_raises(tmp_path):
-    """The other half-present direction: a projector with no projection is rejected
-    just like a projection with no projector."""
     fragment = SliceFragment(
         aggregate=SliceElement("Order", {"name": _STR_100}),
         command=SliceElement("CreateOrder", {"name": _STR_100}),
@@ -1852,9 +1919,7 @@ def test_projector_without_projection_raises(tmp_path):
 
 
 def test_projector_wired_to_the_wrong_participant_raises(tmp_path):
-    """The projector's ``for`` and ``consumes`` must name the slice's own projection
-    and event; a mismatch would generate a projector referencing a class the slice
-    does not define."""
+    """A mismatched projector would reference a class the slice does not define."""
     fragment = SliceFragment(
         aggregate=SliceElement("Order", {"name": _STR_100}),
         command=SliceElement("CreateOrder", {"name": _STR_100}),
@@ -1879,8 +1944,6 @@ def test_projector_wired_to_the_wrong_participant_raises(tmp_path):
 
 
 def test_projector_consuming_the_wrong_event_raises(tmp_path):
-    """When the projector's ``for`` matches the projection but its ``consumes`` names
-    an event the slice does not define, the generator refuses to render."""
     fragment = SliceFragment(
         aggregate=SliceElement("Order", {"name": _STR_100}),
         command=SliceElement("CreateOrder", {"name": _STR_100}),
@@ -1904,8 +1967,6 @@ def test_projector_consuming_the_wrong_event_raises(tmp_path):
     assert "OrderUpdated" in str(exc_info.value)
 
 
-# --- The parser-to-generator path: a parsed fragment is a fragment ---------------
-
 _PARSED_MODEL = """aggregate Order:
     field name: string(max_length=100)
 
@@ -1927,11 +1988,11 @@ projector OrderProjector:
 
 
 def test_parsed_model_promotes_to_a_plan():
-    """ADR-0041's parser emits the fragment as plain data and the generator works in
-    dataclasses. ``SliceFragment.from_mapping`` is the one step between them, so a
-    parsed model promotes to the slice it describes, read side and all. The
-    projector's ``for`` key is the grammar's word, a Python keyword, and lands in
-    ``for_``."""
+    """``SliceFragment.from_mapping`` turns the parser's plain data into the generator's dataclasses.
+
+    It is the one step between the parser and the generator. The grammar's projector
+    key is ``for``, a Python keyword, so the fragment stores it in ``for_``.
+    """
     fragment = SliceFragment.from_mapping(parse_model(_PARSED_MODEL))
 
     assert fragment.projector is not None
@@ -1963,9 +2024,6 @@ def test_parsed_model_promotes_to_a_plan():
 
 
 def test_parsed_write_side_only_model_derives_its_read_side():
-    """A model with no projection or projector parses to a fragment with neither, so
-    the generator derives the default read side from the event, the same as any other
-    write-side-only fragment."""
     model = _PARSED_MODEL.split("projection OrderSummary:")[0]
 
     fragment = SliceFragment.from_mapping(parse_model(model))
@@ -1978,13 +2036,16 @@ def test_parsed_write_side_only_model_derives_its_read_side():
 
 
 def test_parser_and_generator_derive_the_same_slug():
-    """The fragment carries the normalized class name and no slug, so the parser and
-    the generator have to derive the same one from it, and it has to be the one
-    ``protean add`` derives from the name as authored. ``orderItem`` is not the class
-    name and all three still land on ``order_item``. The few names where they would
-    not, such as ``aB`` (class ``AB``, slug ``ab``, where ``add aB`` gives ``a_b``),
-    the parser rejects: see
-    ``TestParseRejections.test_aggregate_name_whose_slug_disagrees_with_add``."""
+    """The fragment carries the normalized class name and no slug.
+
+    The parser and the generator have to derive the same slug from it. That slug has
+    to match the one ``protean add`` derives from the name as authored. For
+    ``orderItem``, which differs from its class name, all three derive
+    ``order_item``. For a few names, such as ``aB``, they differ: the class is ``AB``
+    and its slug is ``ab``, while ``add aB`` gives ``a_b``. The parser rejects those
+    names, as ``TestParseRejections.test_aggregate_name_whose_slug_disagrees_with_add``
+    shows.
+    """
     model = (
         "aggregate orderItem:\n    field name: string\n\n"
         "command CreateOrderItem:\n    field name: string\n\n"
@@ -2152,13 +2213,13 @@ def test_parser_and_generator_derive_the_same_slug():
     ],
 )
 def test_mapping_that_is_not_a_fragment_raises(mapping, expected):
-    """The adapter reads the shape only, and rejects rather than drop what it cannot
-    read: a field entry carrying ``min_length`` is a field the generator does not
-    render, so promoting it would write a field the fragment does not describe. A
-    field keyed by something that is not a string goes the same way: coercing the key
-    would name a field the fragment does not. An element or a projector carrying a key
-    past its own is rejected too, at every level of the mapping, so a caller never gets
-    a fragment that says less than the mapping it passed in."""
+    """The adapter reads the shape only, and rejects what it cannot read.
+
+    The generator does not render ``min_length``, so the adapter rejects a field entry
+    that carries it. The adapter also rejects a field key that is not a string.
+    Coercing that key would name a field the fragment does not hold. The fragment a
+    caller gets never says less than the mapping the caller passed.
+    """
     with pytest.raises(SliceGeneratorError) as exc_info:
         SliceFragment.from_mapping(mapping)
 
@@ -2166,11 +2227,12 @@ def test_mapping_that_is_not_a_fragment_raises(mapping, expected):
 
 
 def test_field_entry_keyed_by_something_that_is_not_a_string_raises():
-    """Reading an entry's keys through ``str`` would let a key that is not a string,
-    but prints as one, take the place of the entry the mapping carries under that
-    name: the fragment says the field is a ``String`` and the generator would render
-    a ``Text``. The adapter rejects the key instead, the way it rejects a field name
-    that is not a string."""
+    """If the adapter read entry keys through ``str``, a non-string key could replace another entry.
+
+    The non-string key prints as a field name. It would replace the mapping's entry
+    under that name. The fragment says that field is a ``String``, and the generator would
+    render a ``Text``.
+    """
 
     class PrintsAsType:
         def __str__(self) -> str:
@@ -2197,16 +2259,13 @@ def test_field_entry_keyed_by_something_that_is_not_a_string_raises():
     assert "entry keyed by" in str(exc_info.value)
 
 
-# --- Acceptance #2: a fragment-driven slice passes ``protean verify`` ------------
-
 _VERIFY_PACKAGE = "scaffolded"
 
-# Real test files that the tests below copy into a generated project and run.
+# The tests below copy these test files into a generated project and run them.
 _CHECKS = Path(__file__).parent / "project_checks"
 
 
 def _generate_project(tmp_path: Path) -> Path:
-    """Run ``protean new`` and return the generated project root."""
     out = tmp_path / "out"
     out.mkdir(parents=True, exist_ok=True)
     result = CliRunner().invoke(
@@ -2226,14 +2285,14 @@ def _materialize(project: Path, plan) -> None:
 
 
 def test_fragment_driven_slice_verifies_green(tmp_path):
-    """Acceptance #2: a slice generated from a fragment with typed fields beyond the
-    default, materialized into a ``protean new`` project, passes ``protean verify``
-    (init + check + the project's pytest suite) as a real subprocess."""
+    """``protean verify`` runs init, check and the project's pytest suite in a subprocess.
+
+    The project comes from ``protean new``.
+    """
     project = _generate_project(tmp_path)
 
-    # Include richer types (Text and Date) alongside String and Integer so a green
-    # verdict proves those field declarations register and validate in a real domain,
-    # not just that they compile.
+    # Text and Date fields join String and Integer. A pass then shows that those
+    # declarations register and validate in a real domain, beyond compiling.
     fields = {
         "name": _STR_100,
         "quantity": IRField(kind="standard", type="Integer", required=True),
@@ -2248,8 +2307,7 @@ def test_fragment_driven_slice_verifies_green(tmp_path):
     plan = generate_slice_plan(fragment, _VERIFY_PACKAGE, _VERIFY_PACKAGE)
     _materialize(project, plan)
 
-    # Prove the slice actually landed, so a green verdict reflects the generated
-    # slice, not just the base project.
+    # Without the slice on disk, a pass would cover only the base project.
     assert (project / "src/scaffolded/item/aggregate_base.py").is_file()
 
     completed = subprocess.run(
@@ -2278,10 +2336,7 @@ def test_fragment_driven_slice_verifies_green(tmp_path):
 
 
 def test_parsed_model_slice_verifies_green(tmp_path):
-    """The whole parser-to-code path, run rather than reasoned about: model text
-    parses to a fragment mapping, ``SliceFragment.from_mapping`` reads it, the
-    generator promotes it, and the slice it plans passes ``protean verify`` in a real
-    ``protean new`` project. This is what ``protean new --from-model`` composes."""
+    """``protean new --from-model`` runs the same parse, read and promote steps."""
     project = _generate_project(tmp_path)
     model = textwrap.dedent(
         """\
@@ -2340,22 +2395,13 @@ def test_parsed_model_slice_verifies_green(tmp_path):
 
 
 def test_slice_whose_fields_take_framework_names_runs(tmp_path):
-    """Field names the generator deliberately does not reserve, run rather than
-    reasoned about: an aggregate field named ``id``, a field named ``Text`` alongside
-    another ``Text`` field, and a field named ``Identifier`` alongside another
-    ``Identifier`` field.
+    """The generator leaves the field names ``id``, ``Text`` and ``Identifier`` unreserved.
 
-    ``id`` on the generated base leaves the framework's identity injection to the
-    hand-owned subclass, which is the class that gets registered, so ``id`` stays the
-    tracked identifier. ``Text`` and ``Identifier`` are imported field factories, but
-    a field declaration is a bare annotation with no ``=``, which does not bind the
-    name in the class body, so the next declaration still reads the factory rather
-    than the field in front of it.
-
-    The slice is materialized into a real ``protean new`` project, which then runs
-    ``protean verify`` and drives the generated command through ``domain.process``, so
-    the aggregate is created, its event raised, and the aggregate read back by the id
-    the authored field holds.
+    The registered class is the hand-owned subclass, and the framework injects its
+    identity there. An ``id`` field on the generated base therefore stays the tracked
+    identifier. ``Text`` and ``Identifier`` are imported field factories. A field
+    declaration is a bare annotation with no ``=``. It does not bind the name in the
+    class body, so the next declaration still reads the factory.
     """
     project = _generate_project(tmp_path)
 
@@ -2406,9 +2452,8 @@ def test_slice_whose_fields_take_framework_names_runs(tmp_path):
         f"{completed.stdout}\n{completed.stderr}"
     )
 
-    # ``verify`` proves the elements register. Driving the command proves they work:
-    # the aggregate is read back by the id its authored ``id`` field holds, which is
-    # what tracking the identity means.
+    # ``verify`` shows the elements register. Driving the command shows the
+    # aggregate tracks its authored identity.
     driven = run_tests_in(
         project, [_CHECKS / "test_framework_named_fields.py"], "tests/scaffolded"
     )
@@ -2418,14 +2463,13 @@ def test_slice_whose_fields_take_framework_names_runs(tmp_path):
 
 
 def test_slice_with_an_identifier_id_runs(tmp_path):
-    """The other shape an authored ``id`` may take, run rather than reasoned about.
-    ``Identifier`` renders through the field factory where a ``String`` renders as a
-    bare ``str``, and both hold the string the create factory passes into the event's
-    surfaced ``order_id``. (``Integer`` is the shape the generator rejects: the event
-    reference is a string, and an ``int`` id would not reach it.)
+    """An authored ``id`` may also be an ``Identifier``, which renders through the field factory.
 
-    ``protean verify`` is covered by the tests above; this one drives the command, so
-    the id goes through the aggregate, into the raised event, and back out of the
+    A ``String`` id renders as a bare ``str``. Both shapes hold the string the create
+    factory passes into the event's surfaced ``order_id``. ``Integer`` is the shape the
+    generator rejects: the event reference is a string, and an ``int`` id would not
+    reach it. The tests above cover ``protean verify``. This test drives the command,
+    so the id goes through the aggregate, into the raised event and back out of the
     repository.
     """
     project = _generate_project(tmp_path)
@@ -2454,12 +2498,12 @@ def test_slice_with_an_identifier_id_runs(tmp_path):
 
 
 def test_slice_whose_command_takes_a_framework_import_name_runs(tmp_path):
-    """A class name only collides where the name is bound in the same module, so a
-    command named ``BaseAggregate`` is valid: ``aggregate_base.py`` imports the core
+    """A class name collides only where the name is bound in the same module.
+
+    A command named ``BaseAggregate`` is valid: ``aggregate_base.py`` imports the core
     ``BaseAggregate`` but not the command, and ``command_handlers.py`` imports the
-    command but not the core class. Run rather than reasoned about: the slice is
-    materialized into a real ``protean new`` project, which then passes
-    ``protean verify``."""
+    command but not the core class.
+    """
     project = _generate_project(tmp_path)
 
     fields = {"name": _STR_100}

@@ -1,9 +1,7 @@
-"""OutboxProcessor publishes a partition key's rows in commit order and stops
-at the first failure (ADR-0028, outbox-side ordering).
-
-When a row of a group fails to publish, the later rows of that group in the
-same batch are released back to ``PENDING`` unpublished, so they wait for it.
-"""
+# OutboxProcessor publishes a partition key's rows in commit order and stops at
+# the first failure. A failed row holds back the later rows of its group in the
+# same batch. The processor releases those rows to PENDING unpublished. See
+# docs/adr/0028-partition-per-key-sequential-processing.md for the decision.
 
 import logging
 import threading
@@ -44,8 +42,7 @@ class Bumped(BaseEvent):
 
 
 class FailingBroker:
-    """A fake broker that records published message ids and fails the ones
-    it is told to (not a mock)."""
+    """Fake broker that records published message ids and fails the ids in ``fail_ids``."""
 
     name = "default"
 
@@ -240,8 +237,8 @@ class TestProcessBatchHoldsBackAfterAFailure:
 
 class TestGroupCommitOrder:
     def test_rows_that_tie_on_commit_order_keep_the_claim_order(self, test_domain):
-        # Integer identities: the store sorts 2 before 10, a string sort would
-        # put "10" first.
+        # The store sorts integer identities, so 2 comes before 10. A string
+        # sort would put "10" first.
         batch = []
         for identifier in ("2", "10"):
             row = _row(f"row-{identifier}", 0)
@@ -368,8 +365,8 @@ TAKEN_OVER = "outbox.message_already_claimed"
 async def _engine_processor(
     test_domain, fail_ids: set[str], worker_id: str | None = None
 ) -> OutboxProcessor:
-    """A processor built as the engine builds one: with no ``worker_id``
-    unless one is given."""
+    # The engine builds an OutboxProcessor with no worker_id, so the default
+    # here is None.
     processor = OutboxProcessor(
         Engine(test_domain, test_mode=True),
         "default",
@@ -563,11 +560,14 @@ class TestAStaleWorkerLeavesARowAnotherWorkerClaimed:
 def _claim_while_reading(
     test_domain, processor: OutboxProcessor, label: str, claim: Callable[[], int]
 ) -> list[int]:
-    """Make ``processor``'s next read of row ``label`` run ``claim`` on another
-    thread after the read and before the row is returned.
+    """Run ``claim`` on another thread inside ``processor``'s next read of row ``label``.
 
-    Returns the list each run of ``claim`` appends its claimed count to, for
-    the test to check on its own thread."""
+    The claim runs after the read and before the row is returned.
+
+    Returns:
+        The list that each run of ``claim`` appends its claimed count to. The
+        test reads the list on its own thread.
+    """
     repo = processor.outbox_repo
     get = repo.get
     row_id = _stored(repo, label).id
@@ -592,8 +592,7 @@ def _claim_while_reading(
 
 
 def _claim_by(test_domain, label: str, worker_id: str) -> Callable[[], int]:
-    """A claim of row ``label`` by ``worker_id`` that ignores hold-back, and
-    returns how many rows it claimed."""
+    """Return a claim of row ``label`` by ``worker_id`` that ignores hold-back and counts the rows it claimed."""
 
     def claim() -> int:
         repo = test_domain._get_outbox_repo("default")
@@ -622,8 +621,7 @@ def _assert_held_by_worker_b(row: Outbox, claimed_at: datetime) -> None:
 
 
 class TestAClaimBetweenTheReadAndTheSave:
-    """The memory provider runs the other worker's claim between the stale
-    worker's read of the row and its save."""
+    """The memory provider runs the other worker's claim between the stale worker's read of the row and its save."""
 
     @pytest.mark.asyncio
     async def test_the_release_is_refused(

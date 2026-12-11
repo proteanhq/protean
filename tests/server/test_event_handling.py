@@ -55,7 +55,6 @@ def register_elements(test_domain):
 
 @pytest.fixture(autouse=True)
 def reset_counter():
-    """Reset the counter before each test."""
     global counter
     counter = 0
 

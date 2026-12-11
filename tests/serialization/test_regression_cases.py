@@ -1,15 +1,3 @@
-"""Serialization bugs the property suite would have caught, pinned as explicit
-named cases so a regression is legible in the diff, not just a Hypothesis
-counterexample.
-
-* :issue:`#1078` — an all-default (falsy) value object collapsed to ``None`` on
-  serialization instead of staying present.
-* :issue:`#1039` — ``DateTime`` serialized via ``str()`` (space separator)
-  instead of ISO 8601 (``T`` separator), so it did not round-trip.
-* :issue:`#1046` — ``Date`` reached ``json.dumps`` as a ``datetime.date``
-  object (not JSON-serializable) instead of an ISO string.
-"""
-
 import json
 from datetime import UTC, date, datetime
 
@@ -27,17 +15,17 @@ pytestmark = pytest.mark.no_test_domain
 
 
 class TestAllDefaultValueObject:
-    """#1078: a falsy, all-default VO is present, not ``None``.
+    """An all-default value object is falsy and still serializes its fields (#1078).
 
-    ``tests/value_object/test_all_default_roundtrip.py`` is the canonical pin
-    for this bug; the cases here restate it through the shared round-trip
-    helpers so the serialization suite stays self-contained across all three
-    regressions (#1039, #1046, #1078).
+    The main regression test for this bug is ``tests/value_object/test_all_default_roundtrip.py``.
+    These tests repeat it through the shared round-trip helpers. The serialization suite
+    then covers all three serialization regressions on its own.
     """
 
     def test_all_default_vo_serializes_its_fields(self):
         levels = StockLevels()
-        assert bool(levels) is False  # genuinely falsy — that was the trap
+        # The bug hit only a falsy value object, which serialized as ``None``.
+        assert bool(levels) is False
         assert levels.to_dict() == {"on_hand": 0, "reserved": 0}
 
     def test_all_default_vo_roundtrips(self):
@@ -50,7 +38,7 @@ class TestAllDefaultValueObject:
 
 
 class TestDateTimeIsoFormat:
-    """#1039: ``DateTime`` serializes as ISO 8601, not ``str()``."""
+    """``DateTime`` serializes as ISO 8601 with the ``T`` separator, where ``str()`` gave a space (#1039)."""
 
     def test_naive_datetime_uses_iso_separator(self):
         dt = datetime(2020, 1, 2, 3, 4, 5, 123456)
@@ -64,12 +52,14 @@ class TestDateTimeIsoFormat:
 
 
 class TestDateJsonSerializable:
-    """#1046: ``Date`` serializes to an ISO string that ``json.dumps`` accepts."""
+    """``Date`` serializes to an ISO string that ``json.dumps`` accepts (#1046).
+
+    The bug made ``to_dict()`` return a raw ``datetime.date``, which ``json.dumps`` rejects.
+    """
 
     def test_date_is_json_serializable(self):
         serialized = Scalars(a_date=date(2021, 5, 6)).to_dict()
         assert serialized["a_date"] == "2021-05-06"
-        # The whole payload must survive json.dumps without a custom encoder.
         assert json.loads(json.dumps(serialized))["a_date"] == "2021-05-06"
 
     def test_date_roundtrips(self):

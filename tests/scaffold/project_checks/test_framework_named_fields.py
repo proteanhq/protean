@@ -1,9 +1,7 @@
-"""A generated ``Thing`` slice whose fields take framework names (``id``,
-``Text``, ``Identifier``) creates the aggregate and reads it back by the id its
-authored ``id`` field holds.
+"""Checks for a slice in a project from ``protean new``.
 
-Runs inside a project that ``protean new`` generates, after
-``tests/scaffold/test_slice_generator.py`` writes the slice into it.
+``tests/scaffold/test_slice_generator.py`` writes the slice into the project and
+runs these checks there.
 """
 
 from scaffolded.domain import scaffolded

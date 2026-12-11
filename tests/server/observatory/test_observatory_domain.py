@@ -1,12 +1,3 @@
-"""Tests for the Observatory Domain page and /api/domain/ir endpoint.
-
-Tests for:
-- routes/pages.py: /domain page route
-- routes/domain.py: /api/domain/ir API endpoint, IR→D3 graph transformation
-- templates/domain.html: Template rendering
-- base.html: Sidebar navigation entry for Domain
-"""
-
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -23,10 +14,6 @@ from protean.server.observatory.routes.domain import (
     create_domain_router,
 )
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
-
 
 @pytest.fixture
 def observatory(test_domain):
@@ -36,11 +23,6 @@ def observatory(test_domain):
 @pytest.fixture
 def client(observatory):
     return TestClient(observatory.app)
-
-
-# ---------------------------------------------------------------------------
-# Page Route Tests
-# ---------------------------------------------------------------------------
 
 
 class TestDomainPage:
@@ -97,11 +79,6 @@ class TestDomainPage:
         assert 'href="/domain"' in html
 
 
-# ---------------------------------------------------------------------------
-# Sidebar Navigation
-# ---------------------------------------------------------------------------
-
-
 class TestDomainSidebarNav:
     def test_domain_link_in_sidebar(self, client):
         """All pages should include the Domain nav link."""
@@ -117,11 +94,6 @@ class TestDomainKeyboardShortcut:
     def test_core_js_has_domain_shortcut(self, client):
         js = client.get("/static/js/core.js").text
         assert "'d': '/domain'" in js
-
-
-# ---------------------------------------------------------------------------
-# API Endpoint Tests
-# ---------------------------------------------------------------------------
 
 
 class TestDomainIREndpoint:
@@ -162,11 +134,6 @@ class TestDomainIREndpoint:
             assert key in stats
 
 
-# ---------------------------------------------------------------------------
-# Multi-Aggregate Domain Tests
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestMultiAggregateDomain:
     def test_returns_multiple_nodes(self, multi_agg_client):
@@ -192,12 +159,7 @@ class TestMultiAggregateDomain:
         data = multi_agg_client.get("/api/domain/ir").json()
         assert len(data["clusters"]) == 2
         for key in data["clusters"]:
-            assert "." in key  # FQN contains dots
-
-
-# ---------------------------------------------------------------------------
-# Unit Tests: Graph Transformation Functions
-# ---------------------------------------------------------------------------
+            assert "." in key
 
 
 class TestBuildNodes:
@@ -275,7 +237,6 @@ class TestBuildLinks:
         assert link["type"] == "event"
 
     def test_skips_events_with_empty_type(self):
-        """Events without __type__ should not be indexed."""
         clusters = {
             "app.Order": {
                 "events": {
@@ -291,7 +252,6 @@ class TestBuildLinks:
         assert links == []
 
     def test_skips_same_aggregate_handler(self):
-        """Handlers consuming events from their own aggregate are not links."""
         clusters = {
             "app.Order": {
                 "events": {
@@ -310,7 +270,6 @@ class TestBuildLinks:
         assert links == []
 
     def test_deduplicates_links(self):
-        """Same cross-aggregate edge from multiple handlers should appear once."""
         clusters = {
             "app.Order": {
                 "events": {
@@ -337,7 +296,6 @@ class TestBuildLinks:
         assert len(links) == 1
 
     def test_process_manager_links(self):
-        """PM spanning two aggregates should create a link between them."""
         clusters = {
             "app.Order": {
                 "events": {
@@ -371,11 +329,9 @@ class TestBuildLinks:
         link = links[0]
         assert link["type"] == "process_manager"
         assert link["label"] == "FulfillmentProcess"
-        # Both aggregates should be in source/target
         assert {link["source"], link["target"]} == {"app.Order", "app.Payment"}
 
     def test_process_manager_single_aggregate_no_link(self):
-        """PM touching only one aggregate should create no links."""
         clusters = {
             "app.Order": {
                 "events": {
@@ -400,7 +356,6 @@ class TestBuildLinks:
         assert links == []
 
     def test_pm_handler_unknown_event_ignored(self):
-        """PM handler referencing unknown event type is safely ignored."""
         clusters = {
             "app.Order": {
                 "events": {},
@@ -470,11 +425,6 @@ class TestBuildGraph:
         }
 
 
-# ---------------------------------------------------------------------------
-# Static Asset Tests
-# ---------------------------------------------------------------------------
-
-
 class TestDomainJSContent:
     def test_serves_domain_js(self, client):
         response = client.get("/static/js/domain.js")
@@ -495,7 +445,6 @@ class TestDomainJSContent:
         assert "DomainDetail" in js
 
     def test_domain_js_has_search_wiring(self, client):
-        """domain.js should wire the search input to DomainFlows."""
         js = client.get("/static/js/domain.js").text
         assert "_wireSearch" in js
         assert "DomainFlows.setSearch" in js
@@ -504,22 +453,15 @@ class TestDomainJSContent:
         assert "DomainFlows.onSearchChange" in js
 
     def test_domain_js_search_has_keyboard_nav(self, client):
-        """Search should support arrow key navigation and Enter selection."""
         js = client.get("/static/js/domain.js").text
         assert "ArrowDown" in js
         assert "ArrowUp" in js
         assert "Escape" in js
 
 
-# ---------------------------------------------------------------------------
-# Router Factory Edge Cases
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestCreateDomainRouterEdgeCases:
     def test_empty_domains_returns_503(self):
-        """Router with no domains returns 503 on /domain/ir."""
         app = FastAPI()
         app.include_router(create_domain_router([]), prefix="/api")
         client = TestClient(app)
@@ -528,7 +470,6 @@ class TestCreateDomainRouterEdgeCases:
         assert response.json()["error"] == "Domain IR unavailable"
 
     def test_ir_build_failure_returns_503(self, monkeypatch):
-        """Router gracefully handles IR build failure."""
         domain = Domain(name="broken")
         domain.init(traverse=False)
 

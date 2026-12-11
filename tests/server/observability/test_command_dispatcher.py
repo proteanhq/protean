@@ -1,5 +1,3 @@
-"""Tests for the CommandDispatcher class."""
-
 from uuid import uuid4
 
 import pytest
@@ -119,7 +117,6 @@ class TestCommandDispatcherIdentity:
 
 class TestCommandDispatcherRouting:
     def test_routes_register_command_to_correct_handler(self, test_domain):
-        """CommandDispatcher routes Register command to UserCommandHandler."""
         identifier = str(uuid4())
         command = Register(user_id=identifier, email="test@example.com")
         enriched = test_domain._enrich_command(command, True)
@@ -127,7 +124,6 @@ class TestCommandDispatcherRouting:
 
         engine = Engine(domain=test_domain, test_mode=True)
 
-        # Find the dispatcher from subscriptions
         subscription_key = "commands:test::user:command"
         subscription = engine._subscriptions[subscription_key]
         dispatcher = subscription.handler
@@ -137,7 +133,6 @@ class TestCommandDispatcherRouting:
         assert len(register_calls) == 1
 
     def test_routes_activate_command_to_correct_handler(self, test_domain):
-        """CommandDispatcher routes Activate command to UserCommandHandler."""
         identifier = str(uuid4())
         command = Activate(user_id=identifier)
         enriched = test_domain._enrich_command(command, True)
@@ -154,7 +149,6 @@ class TestCommandDispatcherRouting:
         assert dispatcher._last_resolved_handler is UserCommandHandler
 
     def test_routes_a_command_object_passed_without_a_message(self, test_domain):
-        """A command object passed directly is routed without deserialization."""
         identifier = str(uuid4())
         command = test_domain._enrich_command(
             Register(user_id=identifier, email="test@example.com"), True
@@ -168,10 +162,9 @@ class TestCommandDispatcherRouting:
         assert dispatcher.resolve_handler(command) is UserCommandHandler
 
     def test_unknown_command_returns_none_with_warning(self, test_domain, caplog):
-        """_handle returns None for unregistered command type."""
         dispatcher = CommandDispatcher(
             "test::user:command",
-            {},  # Empty handler map
+            {},
             UserCommandHandler,
         )
 
@@ -190,7 +183,7 @@ class TestCommandDispatcherResolveHandler:
     def test_resolve_handler_returns_none_for_unknown(self, test_domain):
         dispatcher = CommandDispatcher(
             "test::user:command",
-            {},  # Empty handler map
+            {},
             UserCommandHandler,
         )
 
@@ -205,12 +198,11 @@ class TestCommandDispatcherResolveHandler:
 
 class TestCommandDispatcherErrorHandling:
     def test_handle_error_delegates_to_resolved_handler(self, test_domain):
-        """handle_error calls the resolved handler's handle_error."""
         engine = Engine(domain=test_domain, test_mode=True)
         subscription_key = "commands:test::user:command"
         dispatcher = engine._subscriptions[subscription_key].handler
 
-        # Route a command first to set _last_resolved_handler
+        # ``handle_error`` calls the handler that the last ``_handle`` call resolved.
         identifier = str(uuid4())
         command = Register(user_id=identifier, email="test@example.com")
         enriched = test_domain._enrich_command(command, True)
@@ -222,19 +214,15 @@ class TestCommandDispatcherErrorHandling:
         assert handled_errors == [(exc, message)]
 
     def test_handle_error_noop_without_resolution(self, test_domain):
-        """handle_error does nothing when _last_resolved_handler is None."""
         dispatcher = CommandDispatcher(
             "test::user:command",
             {},
             UserCommandHandler,
         )
-        # No previous _handle call, so _last_resolved_handler is None
         dispatcher.handle_error(Exception("test"), None)
         assert handled_errors == []
 
     def test_handle_error_skips_a_handler_without_the_hook(self, test_domain):
-        """handle_error does not call a resolved handler that has no handle_error."""
-
         class HandlerWithoutHook:
             pass
 
@@ -246,7 +234,6 @@ class TestCommandDispatcherErrorHandling:
 
 class TestCommandDispatcherCaching:
     def test_resolve_then_handle_does_not_double_deserialize(self, test_domain):
-        """After resolve_handler, _handle should reuse the cached domain object."""
         engine = Engine(domain=test_domain, test_mode=True)
         subscription_key = "commands:test::user:command"
         dispatcher = engine._subscriptions[subscription_key].handler
@@ -256,27 +243,25 @@ class TestCommandDispatcherCaching:
         enriched = test_domain._enrich_command(command, True)
         message = Message.from_domain_object(enriched)
 
-        # Call resolve_handler first (as engine.handle_message does)
+        # ``Engine.handle_message`` calls ``resolve_handler`` before ``_handle``.
         resolved = dispatcher.resolve_handler(message)
         assert resolved is UserCommandHandler
         cached = dispatcher._last_resolved_item
         assert isinstance(cached, Register)
         assert cached.user_id == identifier
 
-        # _handle should use cached item
         dispatcher._handle(message)
-        assert dispatcher._last_resolved_item is None  # Cleared after use
+        assert dispatcher._last_resolved_item is None
         assert len(register_calls) == 1
         assert register_calls[0] is cached
 
 
 class TestEngineGroupsCommandsByStream:
     def test_one_subscription_per_stream_category(self, test_domain):
-        """Engine creates exactly one subscription per stream category, not per handler."""
         engine = Engine(domain=test_domain, test_mode=True)
 
-        # Both UserCommandHandler and FailingCommandHandler are part_of=User
-        # so they share the same stream category
+        # ``UserCommandHandler`` and ``FailingCommandHandler`` are both part of ``User``,
+        # so they share one stream category.
         command_subscriptions = [
             key for key in engine._subscriptions if key.startswith("commands:")
         ]

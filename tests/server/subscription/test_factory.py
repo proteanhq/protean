@@ -1,9 +1,3 @@
-"""Tests for SubscriptionFactory.
-
-This module contains comprehensive tests for the SubscriptionFactory class
-which creates subscription instances with automatic type selection.
-"""
-
 from types import SimpleNamespace
 
 import pytest
@@ -26,7 +20,6 @@ from protean.server.subscription.stream_subscription import StreamSubscription
 from protean.utils.mixins import handle
 
 
-# Test domain elements
 class User(BaseAggregate):
     email: String()
     name: String()
@@ -47,7 +40,7 @@ def dummy(*args):
     pass
 
 
-# Base handler classes - subscription options passed via register()
+# The engine fixture calls register() with each handler's subscription options.
 class UserEventHandler(BaseEventHandler):
     @handle(UserRegistered)
     def handle_user_registered(self, event: UserRegistered) -> None:
@@ -61,7 +54,7 @@ class UserCommandHandler(BaseCommandHandler):
 
 
 class ProductionHandler(BaseEventHandler):
-    """Handler configured with PRODUCTION profile via register()."""
+    """Registered with the PRODUCTION profile."""
 
     @handle(UserRegistered)
     def handle_event(self, event: UserRegistered) -> None:
@@ -69,7 +62,7 @@ class ProductionHandler(BaseEventHandler):
 
 
 class ProjectionHandler(BaseEventHandler):
-    """Handler configured for projections (EVENT_STORE type) via register()."""
+    """Registered with the EVENT_STORE subscription type, as a projection uses."""
 
     @handle(UserRegistered)
     def handle_event(self, event: UserRegistered) -> None:
@@ -77,7 +70,7 @@ class ProjectionHandler(BaseEventHandler):
 
 
 class FastHandler(BaseEventHandler):
-    """Handler configured with FAST profile via register()."""
+    """Registered with the FAST profile."""
 
     @handle(UserRegistered)
     def handle_event(self, event: UserRegistered) -> None:
@@ -85,7 +78,7 @@ class FastHandler(BaseEventHandler):
 
 
 class BatchHandler(BaseEventHandler):
-    """Handler configured with BATCH profile via register()."""
+    """Registered with the BATCH profile."""
 
     @handle(UserRegistered)
     def handle_event(self, event: UserRegistered) -> None:
@@ -93,7 +86,7 @@ class BatchHandler(BaseEventHandler):
 
 
 class CustomConfigHandler(BaseEventHandler):
-    """Handler with custom subscription_config via register()."""
+    """Registered with its own subscription_config."""
 
     @handle(UserRegistered)
     def handle_event(self, event: UserRegistered) -> None:
@@ -101,7 +94,7 @@ class CustomConfigHandler(BaseEventHandler):
 
 
 class ProfileWithOverridesHandler(BaseEventHandler):
-    """Handler with profile and additional overrides via register()."""
+    """Registered with the PRODUCTION profile and its own messages_per_tick."""
 
     @handle(UserRegistered)
     def handle_event(self, event: UserRegistered) -> None:
@@ -110,15 +103,13 @@ class ProfileWithOverridesHandler(BaseEventHandler):
 
 @pytest.fixture
 def engine(test_domain):
-    """Create an engine for testing with handlers configured via register()."""
-    # Set default subscription type to STREAM for testing default behavior
+    # The default-path tests assert that the factory builds a StreamSubscription.
     test_domain.config["server"]["default_subscription_type"] = "stream"
 
     test_domain.register(User, event_sourced=True)
     test_domain.register(UserRegistered, part_of=User)
     test_domain.register(RegisterUser, part_of=User)
 
-    # Register handlers with subscription options via register()
     test_domain.register(UserEventHandler, part_of=User)
     test_domain.register(UserCommandHandler, part_of=User)
     test_domain.register(
@@ -163,15 +154,11 @@ def engine(test_domain):
 
 @pytest.fixture
 def factory(engine):
-    """Create a SubscriptionFactory instance."""
     return SubscriptionFactory(engine)
 
 
 class TestSubscriptionFactoryInitialization:
-    """Tests for SubscriptionFactory initialization."""
-
     def test_factory_holds_engine_and_config_resolver(self, engine):
-        """Factory keeps the engine and builds a ConfigResolver for its domain."""
         factory = SubscriptionFactory(engine)
 
         assert factory.engine is engine
@@ -180,8 +167,6 @@ class TestSubscriptionFactoryInitialization:
 
 
 class TestSubscriptionFactoryCreateStreamSubscription:
-    """Tests for creating StreamSubscription instances."""
-
     @pytest.mark.parametrize(
         "handler, stream_category",
         [
@@ -192,7 +177,6 @@ class TestSubscriptionFactoryCreateStreamSubscription:
     def test_creates_stream_subscription_by_default(
         self, factory, handler, stream_category
     ):
-        """Factory creates a StreamSubscription by default and wires its attributes."""
         subscription = factory.create_subscription(
             handler=handler,
             stream_category=stream_category,
@@ -247,7 +231,6 @@ class TestSubscriptionFactoryCreateStreamSubscription:
     def test_creates_stream_subscription_with_handler_settings(
         self, factory, handler, expected
     ):
-        """Factory applies the profile and config each handler registered with."""
         subscription = factory.create_subscription(
             handler=handler,
             stream_category="orders",
@@ -259,10 +242,7 @@ class TestSubscriptionFactoryCreateStreamSubscription:
 
 
 class TestSubscriptionFactoryCreateEventStoreSubscription:
-    """Tests for creating EventStoreSubscription instances."""
-
     def test_creates_event_store_subscription_when_configured(self, factory):
-        """Factory creates an EventStoreSubscription when subscription_type is EVENT_STORE."""
         subscription = factory.create_subscription(
             handler=ProjectionHandler,
             stream_category="$all",
@@ -276,10 +256,7 @@ class TestSubscriptionFactoryCreateEventStoreSubscription:
 
 
 class TestSubscriptionFactoryWithServerConfig:
-    """Tests for factory behavior with server configuration."""
-
     def test_uses_server_default_subscription_type(self, test_domain):
-        """Factory should use server-level default_subscription_type."""
         test_domain.config["server"] = {
             "default_subscription_type": "event_store",
         }
@@ -300,7 +277,6 @@ class TestSubscriptionFactoryWithServerConfig:
         assert isinstance(subscription, EventStoreSubscription)
 
     def test_uses_server_default_subscription_profile(self, test_domain):
-        """Factory should use server-level default_subscription_profile."""
         test_domain.config["server"] = {
             "default_subscription_profile": "batch",
         }
@@ -322,7 +298,6 @@ class TestSubscriptionFactoryWithServerConfig:
         assert subscription.messages_per_tick == 500  # BATCH profile
 
     def test_uses_server_stream_subscription_settings(self, test_domain):
-        """Factory should use server-level stream_subscription settings."""
         test_domain.config["server"] = {
             "stream_subscription": {
                 "blocking_timeout_ms": 2000,
@@ -348,7 +323,6 @@ class TestSubscriptionFactoryWithServerConfig:
         assert subscription.max_retries == 7
 
     def test_handler_meta_overrides_server_config(self, test_domain):
-        """Handler Meta should override server-level config."""
         test_domain.config["server"] = {
             "default_subscription_type": "stream",
             "messages_per_tick": 200,
@@ -356,7 +330,6 @@ class TestSubscriptionFactoryWithServerConfig:
 
         test_domain.register(User, event_sourced=True)
         test_domain.register(UserRegistered, part_of=User)
-        # Register with explicit subscription_type to override server config
         test_domain.register(
             ProjectionHandler,
             stream_category="$all",
@@ -372,15 +345,11 @@ class TestSubscriptionFactoryWithServerConfig:
             stream_category="$all",
         )
 
-        # Handler Meta overrides server config
         assert isinstance(subscription, EventStoreSubscription)
 
 
 class TestSubscriptionFactoryLogging:
-    """Tests for factory logging behavior."""
-
     def test_logs_resolved_configuration(self, factory, caplog):
-        """Factory should log resolved configuration details at DEBUG level."""
         import logging
 
         with caplog.at_level(
@@ -391,16 +360,12 @@ class TestSubscriptionFactoryLogging:
                 stream_category="orders",
             )
 
-        # DEBUG log includes subscription type and stream
         assert "Created StreamSubscription" in caplog.text
         assert "ProductionHandler" in caplog.text
 
 
 class TestSubscriptionFactoryAttributes:
-    """Tests for subscription attributes set by factory."""
-
     def test_generates_unique_subscription_id(self, factory):
-        """Factory should generate unique subscription IDs."""
         sub1 = factory.create_subscription(
             handler=UserEventHandler,
             stream_category="test",
@@ -414,11 +379,7 @@ class TestSubscriptionFactoryAttributes:
 
 
 class TestSubscriptionFactoryConfigResolution:
-    """Tests for config resolution integration."""
-
     def test_priority_chain_is_respected(self, test_domain):
-        """Factory should respect the full config priority chain."""
-        # Set up server config with defaults
         test_domain.config["server"]["default_subscription_type"] = "stream"
         test_domain.config["server"]["default_subscription_profile"] = (
             "batch"  # Would give 500 messages
@@ -431,8 +392,6 @@ class TestSubscriptionFactoryConfigResolution:
 
         test_domain.register(User, event_sourced=True)
         test_domain.register(UserRegistered, part_of=User)
-        # Register handler with subscription_profile and subscription_config
-        # These should take highest priority over server config
         test_domain.register(
             ProfileWithOverridesHandler,
             part_of=User,
@@ -455,8 +414,6 @@ class TestSubscriptionFactoryConfigResolution:
 
 
 class TestBrokerSupportsPartitioning:
-    """Tests for broker_supports_partitioning."""
-
     def test_no_default_broker_does_not_partition(self):
         domain = SimpleNamespace(brokers={})
 

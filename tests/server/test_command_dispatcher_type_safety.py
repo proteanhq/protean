@@ -1,9 +1,3 @@
-"""Tests for Bucket H: Type Safety (Engine).
-
-Finding #22: CommandDispatcher has complete type hints.
-Finding #23: CommandDispatcher handles None from deserialization gracefully.
-"""
-
 import logging
 from typing import get_type_hints
 from unittest.mock import MagicMock
@@ -33,9 +27,6 @@ class AccountCommandHandler(BaseCommandHandler):
         pass
 
 
-# ---------------------------------------------------------------------------
-# Finding #22: CommandDispatcher type hints
-# ---------------------------------------------------------------------------
 @pytest.mark.parametrize(
     "method, annotated",
     [
@@ -56,12 +47,8 @@ def test_command_dispatcher_methods_are_annotated(method, annotated):
         assert hints["return"] is type(None)
 
 
-# ---------------------------------------------------------------------------
-# Finding #23: Null checks on deserialized messages
-# ---------------------------------------------------------------------------
 class TestCommandDispatcherNullSafety:
-    """A real Message never deserializes to None, so these tests stand in a
-    Message whose ``to_domain_object`` returns None."""
+    """Use a mock Message, because a real one never deserializes to None."""
 
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):

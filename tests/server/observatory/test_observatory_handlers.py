@@ -1,13 +1,3 @@
-"""Tests for Observatory Handlers API endpoints and supporting functions.
-
-Tests for:
-- routes/handlers.py: _extract_handled_messages, _handler_type_label,
-  _infer_aggregate, _infer_stream_categories, collect_handler_metadata,
-  merge_subscription_status, collect_per_handler_trace_metrics,
-  collect_recent_messages, _build_summary, create_handlers_router
-- routes/__init__.py: updated create_all_routes wiring
-"""
-
 import json
 import time
 from datetime import timedelta
@@ -48,10 +38,6 @@ from protean.utils.mixins import handle
 from tests.server.observatory.conftest import route_paths
 from tests.shared import FrozenClock
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
-
 
 @pytest.fixture
 def observatory(test_domain):
@@ -64,10 +50,11 @@ def client(observatory):
 
 
 class _FakeRedis(redis_py.Redis):
-    """In-memory stand-in for the raw ``redis.Redis`` client.
+    """Answer Redis stream reads from dicts.
 
-    The core test lane has no Redis server, so the stream reads the Observatory
-    and the subscription-status collector make are answered from dicts here.
+    The Observatory and the subscription-status collector both read Redis streams
+    through this fake. The core test lane has no Redis server, so this class stands in for the raw
+    ``redis.Redis`` client.
     """
 
     def __init__(self, *, lengths=None, groups=None, traces=None):
@@ -114,12 +101,12 @@ def _inline_config():
 
 
 def _build_domain(name="Handlers", *, redis=None, event_store_subscriptions=False):
-    """A real domain with two event handlers and one handler of each other kind.
+    """Build a domain with two event handlers and one handler of each other kind.
 
-    With ``redis`` set, the domain reads this directory's ``domain.toml`` (a
-    Redis broker and stream subscriptions) and its broker's raw client is
-    replaced by that fake. Without it, the domain uses the inline broker, which
-    has no Redis client at all.
+    With ``redis`` set, the domain reads this directory's ``domain.toml``. That
+    file sets a Redis broker and stream subscriptions. The fake then replaces the
+    broker's raw client. Without ``redis``, the domain uses the inline broker,
+    which has no Redis client.
     """
     if redis is not None:
         domain = Domain(name=name, root_path=__file__)
@@ -238,8 +225,10 @@ def handlers_domain():
 
 
 def _group(name, *, lag, pending=0, consumers=1):
-    """One ``XINFO GROUPS`` entry, as redis-py returns it from a client that
-    does not decode responses."""
+    """Build one ``XINFO GROUPS`` entry.
+
+    A redis-py client without response decoding returns this shape.
+    """
     return {
         "name": name.encode(),
         "pending": pending,
@@ -261,7 +250,6 @@ def _make_trace_entry(
     stream="test-stream",
     timestamp=None,
 ):
-    """Create a serialized trace entry as Redis would return."""
     trace = {
         "event": event,
         "handler": handler,
@@ -277,15 +265,10 @@ def _now_sid(offset_ms=0):
     return f"{int(time.time() * 1000) - offset_ms}-0".encode()
 
 
-# ---------------------------------------------------------------------------
-# _extract_handled_messages
-# ---------------------------------------------------------------------------
-
-
 class TestExtractHandledMessages:
     @pytest.mark.no_test_domain
     def test_handler_without_handled_messages(self, handlers_domain):
-        """A subscriber has no ``_handlers`` map; a plain class has neither."""
+        """A subscriber has no ``_handlers`` map, and a plain class has none either."""
 
         class NotAHandler:
             pass
@@ -318,11 +301,7 @@ class TestExtractHandledMessages:
         assert result == ["OrderPlaced"]
 
     def test_single_part_type_string(self):
-        """Type string without dots uses entire key.
-
-        Registered handlers always carry dotted ``__type__`` keys, so a plain
-        class holds the undotted key here.
-        """
+        """Registered handlers never hold an undotted key, so a plain class holds it."""
 
         class UndottedKeys:
             _handlers = {"SimpleType": set()}
@@ -341,11 +320,6 @@ class TestExtractHandledMessages:
         ]
 
 
-# ---------------------------------------------------------------------------
-# _handler_type_label
-# ---------------------------------------------------------------------------
-
-
 class TestHandlerTypeLabel:
     @pytest.mark.parametrize(
         "class_type, label",
@@ -362,11 +336,6 @@ class TestHandlerTypeLabel:
         assert _handler_type_label(class_type) == label
 
 
-# ---------------------------------------------------------------------------
-# _infer_aggregate
-# ---------------------------------------------------------------------------
-
-
 class TestInferAggregate:
     @pytest.mark.no_test_domain
     def test_no_aggregate(self, handlers_domain):
@@ -378,11 +347,6 @@ class TestInferAggregate:
             pass
 
         assert _infer_aggregate(NotAHandler) is None
-
-
-# ---------------------------------------------------------------------------
-# _infer_stream_categories
-# ---------------------------------------------------------------------------
 
 
 class TestInferStreamCategories:
@@ -402,8 +366,6 @@ class TestInferStreamCategories:
     def test_projector_type_without_list_falls_back_to_stream_category(
         self, handlers_domain
     ):
-        """A projector-type class with no ``stream_categories`` list uses its
-        single ``stream_category``."""
         _, ns = handlers_domain
         result = _infer_stream_categories(ns.OrderEventHandler, "PROJECTOR")
         assert result == ["handlers::order"]
@@ -419,11 +381,6 @@ class TestInferStreamCategories:
             pass
 
         assert _infer_stream_categories(NotAHandler, "EVENT_HANDLER") == []
-
-
-# ---------------------------------------------------------------------------
-# collect_handler_metadata
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.no_test_domain
@@ -481,16 +438,11 @@ class TestCollectHandlerMetadata:
         assert types == {"event_handler", "command_handler", "projector", "subscriber"}
 
 
-# ---------------------------------------------------------------------------
-# merge_subscription_status
-# ---------------------------------------------------------------------------
-
-
 def _seed_event_store_lag(domain, handler_cls, category, *, read_up_to):
     """Write three events to ``category`` and a position at ``read_up_to``.
 
-    Returns the time stamped on the position record, which is what the
-    collector measures seconds of lag from.
+    Return the time of the position record. The collector measures seconds of lag
+    from it.
     """
     store = domain.event_store._adapter
     with domain.domain_context():
@@ -559,11 +511,13 @@ class TestMergeSubscriptionStatus:
 
         sub = _by_name(handlers)["OrderSummaryProjector"]["subscription"]
         assert sub is not None
-        assert sub["lag"] == 7  # 2 + 5
-        assert sub["pending"] == 4  # 1 + 3
+        # Lag and pending add up across the two streams. The consumer count is
+        # the larger of the two.
+        assert sub["lag"] == 7
+        assert sub["pending"] == 4
         assert sub["dlq_depth"] == 1
         assert sub["status"] == "lagging"
-        assert sub["consumer_count"] == 2  # max
+        assert sub["consumer_count"] == 2
 
     @pytest.mark.no_test_domain
     def test_projector_worst_of_lagging_and_ok_is_lagging(self):
@@ -583,8 +537,7 @@ class TestMergeSubscriptionStatus:
 
     @pytest.mark.no_test_domain
     def test_projector_worst_status_unknown(self):
-        """One stream lags and the other has no consumer group, so its lag is
-        unknown; the projector reports the worse of the two."""
+        """The payment stream has no consumer group, so its lag is unknown."""
         fake = _FakeRedis()
         domain, ns = _build_domain(redis=fake)
         fake.groups["handlers::order"] = [_group(fqn(ns.OrderSummaryProjector), lag=2)]
@@ -629,7 +582,6 @@ class TestMergeSubscriptionStatus:
 
     @pytest.mark.no_test_domain
     def test_projector_lag_seconds_is_max_not_sum(self):
-        """Seconds-lag aggregates as the worst (max) stream staleness, not a sum."""
         domain, ns = _build_domain(event_store_subscriptions=True)
         order_at = _seed_event_store_lag(
             domain, ns.OrderSummaryProjector, "handlers::order", read_up_to=1
@@ -645,11 +597,11 @@ class TestMergeSubscriptionStatus:
 
         sub = _by_name(handlers)["OrderSummaryProjector"]["subscription"]
         order_lag = (now - order_at).total_seconds()
-        assert sub["lag_seconds"] == pytest.approx(order_lag)  # max, not order + 3
+        assert sub["lag_seconds"] == pytest.approx(order_lag)
 
     @pytest.mark.no_test_domain
     def test_projector_lag_seconds_none_when_all_none(self):
-        """Stream subscriptions report no seconds, so the aggregate stays None."""
+        # Stream subscriptions report no seconds of lag, so the value stays None.
         fake = _FakeRedis()
         domain, ns = _build_domain(redis=fake)
         group = fqn(ns.OrderSummaryProjector)
@@ -669,15 +621,9 @@ class TestMergeSubscriptionStatus:
             "protean.server.observatory.routes.handlers.collect_subscription_statuses",
             side_effect=Exception("Redis down"),
         ):
-            # Should not raise
             merge_subscription_status(handlers, [test_domain])
 
         assert handlers[0].get("subscription") is None
-
-
-# ---------------------------------------------------------------------------
-# collect_per_handler_trace_metrics
-# ---------------------------------------------------------------------------
 
 
 class TestCollectPerHandlerTraceMetrics:
@@ -706,7 +652,8 @@ class TestCollectPerHandlerTraceMetrics:
         assert result["H1"]["processed"] == 2
         assert result["H1"]["failed"] == 1
         assert result["H1"]["error_rate"] == pytest.approx(33.33, abs=0.01)
-        assert result["H1"]["avg_latency_ms"] == 25.0  # (20+30)/2
+        # The mean of the 20 ms and 30 ms durations.
+        assert result["H1"]["avg_latency_ms"] == 25.0
 
         assert "H2" in result
         assert result["H2"]["processed"] == 1
@@ -759,11 +706,6 @@ class TestCollectPerHandlerTraceMetrics:
         assert collect_per_handler_trace_metrics(_FakeRedis(), 300000) == {}
 
 
-# ---------------------------------------------------------------------------
-# collect_recent_messages
-# ---------------------------------------------------------------------------
-
-
 class TestCollectRecentMessages:
     def test_returns_empty_when_no_redis(self):
         assert collect_recent_messages(None, "H1") == []
@@ -812,11 +754,6 @@ class TestCollectRecentMessages:
         assert result[0]["_stream_id"] == sid.decode()
 
 
-# ---------------------------------------------------------------------------
-# _build_summary
-# ---------------------------------------------------------------------------
-
-
 class TestBuildSummary:
     def test_empty_handlers(self):
         summary = _build_summary([])
@@ -859,7 +796,8 @@ class TestBuildSummary:
         summary = _build_summary(handlers)
         assert summary["healthy"] == 1
         assert summary["lagging"] == 1
-        assert summary["unknown"] == 2  # explicit unknown + None subscription
+        # The unknown count includes a handler with no subscription.
+        assert summary["unknown"] == 2
 
     def test_error_rate_calculation(self):
         handlers = [
@@ -873,11 +811,6 @@ class TestBuildSummary:
         assert summary["total_processed"] == 90
         assert summary["total_errors"] == 10
         assert summary["error_rate"] == 10.0
-
-
-# ---------------------------------------------------------------------------
-# API Endpoint Tests
-# ---------------------------------------------------------------------------
 
 
 class TestHandlersListEndpoint:
@@ -920,7 +853,7 @@ class TestHandlersDetailEndpoint:
 
 @pytest.mark.no_test_domain
 class TestHandlersWithRegisteredHandlers:
-    """The endpoints serve a domain with handlers and an inline broker (no Redis)."""
+    """The endpoints serve a domain on the inline broker, which has no Redis client."""
 
     @pytest.fixture
     def handlers_client(self, handlers_domain):
@@ -955,7 +888,6 @@ class TestHandlersWithRegisteredHandlers:
             assert h["metrics"] is None
 
     def test_subscription_status_failure_graceful(self, handlers_client):
-        """If subscription collection raises, handlers still returned."""
         with patch(
             "protean.server.observatory.routes.handlers.collect_subscription_statuses",
             side_effect=Exception("Redis down"),
@@ -964,11 +896,6 @@ class TestHandlersWithRegisteredHandlers:
 
         assert resp.status_code == 200
         assert len(resp.json()["handlers"]) == 5
-
-
-# ---------------------------------------------------------------------------
-# Template Tests
-# ---------------------------------------------------------------------------
 
 
 class TestHandlersTemplate:
@@ -1004,11 +931,6 @@ class TestHandlersTemplate:
             assert marker in html
 
 
-# ---------------------------------------------------------------------------
-# Static File Tests
-# ---------------------------------------------------------------------------
-
-
 class TestHandlersStaticFiles:
     def test_handlers_js_served(self, client):
         resp = client.get("/static/js/handlers.js")
@@ -1018,11 +940,6 @@ class TestHandlersStaticFiles:
     def test_handlers_js_contains_init(self, client):
         resp = client.get("/static/js/handlers.js")
         assert "HandlersView" in resp.text or "init" in resp.text
-
-
-# ---------------------------------------------------------------------------
-# Route Wiring Tests
-# ---------------------------------------------------------------------------
 
 
 class TestRouteWiring:
@@ -1035,15 +952,9 @@ class TestRouteWiring:
         templates = Jinja2Templates(directory=str(_TEMPLATES_DIR))
         _page_router, api_router = create_all_routes([test_domain], templates)
 
-        # API router should have /handlers routes
         api_paths = route_paths(api_router.routes)
         assert "/handlers" in api_paths
         assert "/handlers/{name}" in api_paths
-
-
-# ---------------------------------------------------------------------------
-# create_handlers_router unit test
-# ---------------------------------------------------------------------------
 
 
 class TestCreateHandlersRouter:
@@ -1054,11 +965,6 @@ class TestCreateHandlersRouter:
         assert "/handlers/{name}" in paths
 
 
-# ---------------------------------------------------------------------------
-# _get_redis
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestGetRedis:
     def test_no_redis_client_on_inline_broker(self, handlers_domain):
@@ -1066,8 +972,6 @@ class TestGetRedis:
         assert _get_redis([domain]) is None
 
     def test_skips_a_broken_domain(self, handlers_domain):
-        """A domain whose context cannot be entered is skipped, and the search
-        moves on to the next domain."""
         broken, _ = handlers_domain
         fake = _FakeRedis()
         working, _ = _build_domain(name="Working", redis=fake)
@@ -1080,7 +984,9 @@ class TestGetRedis:
 class TestMergeSubscriptionStatusNoMatch:
     @pytest.mark.no_test_domain
     def test_command_handler_no_matching_stream_status(self):
-        """A dispatcher status for another stream does not attach to the handler."""
+        # The Engine's command dispatcher reports one status per command stream.
+        # The domain's dispatcher status is on another stream, so
+        # merge_subscription_status must not attach it to this handler.
         fake = _FakeRedis()
         domain, _ = _build_domain(redis=fake)
         handlers = [
@@ -1117,15 +1023,11 @@ class TestMergeSubscriptionStatusNoMatch:
 
 @pytest.mark.no_test_domain
 class TestEndpointsWithRedis:
-    """The endpoints with a Redis broker whose raw client is a fake, and the
-    failures each endpoint survives."""
-
     def _client(self, fake=None):
         domain, _ = _build_domain(redis=fake or _FakeRedis())
         return TestClient(Observatory(domains=[domain]).app)
 
     def test_list_trace_metrics_exception_graceful(self):
-        """Trace metrics exception in list endpoint doesn't crash."""
         client = self._client()
 
         with patch(
@@ -1138,7 +1040,6 @@ class TestEndpointsWithRedis:
         assert len(resp.json()["handlers"]) == 5
 
     def test_list_merge_subscription_exception_graceful(self):
-        """merge_subscription_status exception in list endpoint caught."""
         client = self._client()
 
         with patch(
@@ -1170,7 +1071,6 @@ class TestEndpointsWithRedis:
         assert handlers["OrderCommandHandler"]["metrics"] is None
 
     def test_detail_with_redis_and_metrics(self):
-        """Detail endpoint with Redis returns metrics and recent messages."""
         sid = _now_sid()
         fake = _FakeRedis(
             traces=[
@@ -1194,7 +1094,6 @@ class TestEndpointsWithRedis:
         assert len(data["handler"]["recent_messages"]) == 5
 
     def test_detail_subscription_exception_graceful(self):
-        """Subscription exception in detail endpoint doesn't crash."""
         client = self._client()
 
         with patch(
@@ -1206,7 +1105,6 @@ class TestEndpointsWithRedis:
         assert resp.status_code == 200
 
     def test_detail_trace_metrics_exception_graceful(self):
-        """Trace metrics exception in detail endpoint caught."""
         client = self._client()
 
         with patch(
@@ -1218,7 +1116,6 @@ class TestEndpointsWithRedis:
         assert resp.status_code == 200
 
     def test_detail_recent_messages_exception_graceful(self):
-        """Recent messages exception in detail endpoint returns empty list."""
         client = self._client()
 
         with patch(

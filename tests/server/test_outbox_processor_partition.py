@@ -1,13 +1,6 @@
-"""OutboxProcessor partition-per-key routing and the abandon backstop (#830).
-
-Verifies ADR-0028 decisions 3, 4, and 8 on the publishing side:
-- a row with a ``partition_key`` routes to ``{category}:{key}`` when the broker
-  advertises ``STREAM_PARTITIONING``;
-- the partition segment composes with the backfill lane as
-  ``{category}:{key}:{backfill_suffix}``;
-- under a non-partitioning broker the key is inert (routes to the base category);
-- an invalid key that somehow reaches publish is abandoned, not retried.
-"""
+# These tests cover decisions 3, 4 and 8 of the partition-per-key ADR
+# (docs/adr/0028-partition-per-key-sequential-processing.md) on the publishing
+# side.
 
 import logging
 
@@ -26,7 +19,7 @@ from protean.utils.outbox import Outbox, OutboxStatus
 
 
 class RecordingBroker:
-    """A fake broker that records what it was asked to publish (not a mock).
+    """Fake broker that records what it is asked to publish.
 
     Only the Redis broker partitions streams, so this stands in for it.
     """
@@ -120,8 +113,8 @@ class TestPartitionRouting:
         processor.broker = broker
 
         with domain.domain_context():
-            # priority below the threshold routes to the backfill lane, after the
-            # partition segment: {category}:{key}:{backfill_suffix}.
+            # A priority below the threshold routes to the backfill lane, whose
+            # suffix follows the partition segment.
             await processor._publish_message(
                 _outbox_row("m2", partition_key="client-1", priority=-50)
             )
@@ -133,12 +126,12 @@ class TestPartitionRouting:
         "partition_key, capability, is_external",
         [
             (None, BrokerCapabilities.STREAM_PARTITIONING, False),
-            # Broker lacks STREAM_PARTITIONING: key carried but routing is a no-op.
+            # The broker lacks STREAM_PARTITIONING, so the key does not change the route.
             ("client-1", BrokerCapabilities.RELIABLE_MESSAGING, False),
-            # Registration validates sequential_by against the internal outbox
-            # broker only, so partition routing is internal-only. An external
-            # processor, even on a partitioning broker, must publish to the base
-            # category and not partition a stream no one opted into.
+            # Registration checks sequential_by against the internal outbox broker
+            # only, so partition routing is internal only. An external processor
+            # publishes to the base category even on a partitioning broker. No
+            # handler opted the external stream into partitioning.
             ("client-1", BrokerCapabilities.STREAM_PARTITIONING, True),
         ],
         ids=["no_partition_key", "non_partitioning_broker", "external_processor"],
@@ -173,8 +166,8 @@ class TestAbandonBackstop:
         with domain.domain_context():
             outbox_repo = domain._get_outbox_repo("default")
 
-            # A corrupt/legacy row carrying an invalid key (bypasses UoW
-            # validation by constructing the row directly).
+            # Building the row directly skips the unit of work's key validation,
+            # as a corrupt or legacy row would.
             row = _outbox_row("bad-1", partition_key="has:colon")
             with UnitOfWork():
                 outbox_repo.add(row)
@@ -184,7 +177,7 @@ class TestAbandonBackstop:
                 Engine(domain, test_mode=True), "default", "default"
             )
             await processor.initialize()
-            # Override with a partitioning broker so the backstop path engages.
+            # The backstop runs only on a partitioning broker.
             processor.broker = RecordingBroker(
                 "default", BrokerCapabilities.STREAM_PARTITIONING
             )
@@ -196,16 +189,13 @@ class TestAbandonBackstop:
             assert refetched.status == OutboxStatus.ABANDONED.value
             assert "Invalid partition key" in refetched.last_error["message"]
             assert refetched.last_error["reason"] == "Invalid partition key"
-            # The backstop abandons instead of publishing.
             assert processor.broker.published == []
 
     @pytest.mark.asyncio
     async def test_empty_string_key_is_abandoned_not_published(self):
-        # An empty-string key is as invalid as one with a colon
-        # (``invalid_partition_key_reason`` rejects both), but it is also
-        # falsy like the legitimate "no partition key" ``None`` value. The
-        # backstop must still catch it rather than let it slip through as if
-        # it were an unpartitioned row.
+        # ``invalid_partition_key_reason`` rejects an empty key as it rejects one
+        # with a colon. An empty key is also falsy, like the ``None`` of an
+        # unpartitioned row. The backstop still abandons a row with an empty key.
         domain = _make_domain("AbandonEmpty")
         with domain.domain_context():
             outbox_repo = domain._get_outbox_repo("default")
@@ -233,9 +223,9 @@ class TestAbandonBackstop:
 
     @pytest.mark.asyncio
     async def test_invalid_key_on_non_partitioning_broker_is_not_abandoned(self):
-        # The backstop only engages when the broker actually partitions. Under a
-        # non-partitioning broker the invalid key is inert, so the row must
-        # publish to the base category and succeed, not be abandoned.
+        # The backstop runs only when the broker partitions. On a
+        # non-partitioning broker the invalid key does not change the route, so
+        # the row publishes to the base category.
         domain = _make_domain("AbandonNoCap")
         with domain.domain_context():
             outbox_repo = domain._get_outbox_repo("default")
@@ -257,16 +247,16 @@ class TestAbandonBackstop:
             assert result is True
             refetched = outbox_repo.get(row_id)
             assert refetched.status == OutboxStatus.PUBLISHED.value
-            # Key inert: published to the base category, not abandoned.
             assert broker.published[0][0] == "test::order"
 
     @pytest.mark.asyncio
     async def test_abandon_failure_returns_false_does_not_propagate(self, caplog):
-        # If the abandon transaction blows up (row cleaned up between claim and
-        # backstop, or an OCC race on a reclaimed row), the backstop must swallow
-        # it and return False so one poisoned row cannot abort the rest of the
-        # batch in process_batch. The row is never stored, so the abandon's
-        # reload fails as it would for a row deleted after the claim.
+        # The abandon transaction can fail when the row was deleted between the
+        # claim and the backstop, or on an optimistic-concurrency conflict with a
+        # reclaimed row. The backstop catches the error and returns False, so one
+        # bad row cannot stop the rest of the batch in process_batch. The row is
+        # never stored, so the abandon's reload fails as it would for a row
+        # deleted after the claim.
         domain = _make_domain("AbandonRaises")
 
         with domain.domain_context():
@@ -279,7 +269,6 @@ class TestAbandonBackstop:
             )
 
             row = _outbox_row("bad-3", partition_key="has:colon")
-            # Must not raise out of the backstop.
             with caplog.at_level(
                 logging.ERROR, logger="protean.server.outbox_processor"
             ):
@@ -290,13 +279,10 @@ class TestAbandonBackstop:
                 r.getMessage() == "outbox.invalid_partition_key_abandon_failed"
                 for r in caplog.records
             )
-            # It never reached the publish path.
             assert processor.broker.published == []
 
     @pytest.mark.asyncio
     async def test_valid_key_on_partitioning_broker_publishes(self):
-        # A valid key on a partitioning broker skips the backstop and publishes
-        # to the partition stream through the full single-message path.
         domain = _make_domain("BackstopValid")
         with domain.domain_context():
             outbox_repo = domain._get_outbox_repo("default")
@@ -321,22 +307,18 @@ class TestAbandonBackstop:
             assert broker.published[0][0] == "test::order:client-1"
 
 
+# The publisher records each partition key in the index (decision 7 in
+# docs/adr/0028-partition-per-key-sequential-processing.md). The partitioned
+# consumer finds partitions only through this index. The consumer removes cold
+# keys from the index. The publisher keeps no per-process cache on purpose. The
+# consumer can remove a key between two publishes of it. A cache would skip the
+# second index write, and the consumer would never find the key. Every publish
+# records its key, which SADD makes idempotent. A failed record fails the
+# publish, so the row retries.
 @pytest.mark.database
 class TestPartitionIndexWrite:
-    """The publisher records each partition key in the index (ADR-0028 #7).
-
-    The partitioned consumer discovers partitions only from this index, so the
-    publish path must write it. There is deliberately no per-process cache: the
-    consumer reaps cold keys from the index, so a cache could skip re-adding a
-    reaped-then-republished key and strand it. Every publish records (SADD is
-    idempotent), and a failed record fails the publish so the row retries.
-    """
-
     @pytest.mark.asyncio
     async def test_every_partitioned_publish_records_no_cache(self):
-        # No per-process cache: each publish records its key, even a repeat.
-        # Relying on SADD idempotency keeps a reaped-then-republished key from
-        # being silently skipped (the strand bug a cache would reintroduce).
         domain = _make_domain("IdxNoCache")
         processor = OutboxProcessor(
             Engine(domain, test_mode=True), "default", "default"
@@ -357,9 +339,8 @@ class TestPartitionIndexWrite:
 
     @pytest.mark.asyncio
     async def test_index_write_failure_fails_publish(self):
-        # A failed index write must fail the whole publish so the row stays
-        # PENDING and retries — never leave a message on a partition stream that
-        # is absent from the index (the consumer would never discover it).
+        # The consumer never finds a message on a partition stream that the
+        # index lacks.
         domain = _make_domain("IdxFail")
         processor = OutboxProcessor(
             Engine(domain, test_mode=True), "default", "default"
@@ -375,5 +356,4 @@ class TestPartitionIndexWrite:
 
         assert success is False
         assert error is not None
-        # The message was NOT published to the partition stream.
         assert broker.published == []

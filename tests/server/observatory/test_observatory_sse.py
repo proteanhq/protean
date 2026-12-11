@@ -1,12 +1,6 @@
-"""Tests for Observatory SSE endpoint.
+"""The streaming tests fake only the raw Redis client under the real broker.
 
-Tests for the _format_sse helper (pure logic, no infra), SSE
-filtering logic, and the SSE endpoint itself.
-
-The endpoint tests use real domains. The core test lane has no Redis
-server, so the streaming tests replace only the raw Redis client on the
-real broker with a fake that yields
-controlled pub/sub messages.
+The core test lane has no Redis server.
 """
 
 import json
@@ -23,15 +17,12 @@ from protean.server.observatory.sse import _format_sse, create_sse_endpoint
 
 
 class TestFormatSSE:
-    """Tests for the _format_sse helper function (no Redis needed)."""
-
     @pytest.mark.parametrize(
         "kwargs, first_line",
         [({}, "event: trace\n"), ({"event_type": "error"}, "event: error\n")],
         ids=["default-trace", "custom"],
     )
     def test_event_type(self, kwargs, first_line):
-        """_format_sse uses 'trace' unless an event_type is given."""
         assert _format_sse({"key": "value"}, **kwargs).startswith(first_line)
 
     @pytest.mark.parametrize(
@@ -51,54 +42,41 @@ class TestFormatSSE:
         assert json.loads(data_line[len("data: ") :]) == payload
 
     def test_ends_with_double_newline(self):
-        """SSE events must end with two newlines."""
+        """The SSE format requires each event to end with two newlines."""
         result = _format_sse({"key": "value"})
         assert result.endswith("\n\n")
 
 
 class TestSSEFilteringLogic:
-    """Tests for the matching rules the SSE endpoint's filters use.
-
-    The endpoint matches ``event`` and ``type`` with fnmatch glob patterns
-    and ``domain`` and ``stream`` exactly. These tests pin those rules on
-    plain values; ``TestSSEStreamingLogic`` calls the endpoint function from
-    ``create_sse_endpoint`` with each filter.
-    """
+    """``TestSSEStreamingLogic`` runs these filters through the endpoint function."""
 
     def test_domain_exact_match(self):
-        """Domain filter uses exact matching."""
         data = {"domain": "identity", "event": "handler.started"}
         assert data["domain"] == "identity"
         assert data["domain"] != "catalogue"
 
     def test_event_glob_match_star(self):
-        """Event filter supports glob patterns with *."""
         assert fnmatch("handler.started", "handler.*")
         assert fnmatch("handler.completed", "handler.*")
         assert fnmatch("handler.failed", "handler.*")
         assert not fnmatch("outbox.published", "handler.*")
 
     def test_event_glob_match_prefix(self):
-        """Event filter supports prefix matching."""
         assert fnmatch("message.acked", "message.*")
         assert fnmatch("message.nacked", "message.*")
         assert fnmatch("message.dlq", "message.*")
 
     def test_message_type_glob(self):
-        """Message type filter supports glob patterns."""
         assert fnmatch("UserRegistered", "User*")
         assert fnmatch("UserActivated", "User*")
         assert not fnmatch("OrderPlaced", "User*")
 
     def test_stream_exact_match(self):
-        """Stream filter uses exact matching."""
         data = {"stream": "identity::customer"}
         assert data["stream"] == "identity::customer"
         assert data["stream"] != "catalogue::product"
 
     def test_no_filter_passes_all(self):
-        """When no filters are set, all events pass."""
-        # This tests the SSE endpoint behavior: no query params = all events
         data = {"domain": "test", "stream": "test::user", "event": "handler.started"}
         filters = {"domain": None, "stream": None, "event": None, "type": None}
 
@@ -114,14 +92,13 @@ class TestSSEFilteringLogic:
 
 
 def _domain_without_redis(name: str = "no-redis") -> Domain:
-    """A real domain on the inline broker, which has no Redis client."""
     domain = Domain(name=name, config={"brokers": {"default": {"provider": "inline"}}})
     domain.init(traverse=False)
     return domain
 
 
 def _broken_domain(monkeypatch, name: str = "broken") -> Domain:
-    """A real domain whose broker lookup raises, as when a broker fails to start."""
+    """Return a domain whose broker lookup raises, as when a broker fails to start."""
     domain = _domain_without_redis(name)
 
     def _raise(*args, **kwargs):
@@ -132,7 +109,7 @@ def _broken_domain(monkeypatch, name: str = "broken") -> Domain:
 
 
 def _fake_redis(pubsub_messages: list) -> tuple[MagicMock, MagicMock]:
-    """A fake Redis client whose pub/sub yields the given messages, then None."""
+    """Build a fake Redis client whose pub/sub yields the given messages, then None."""
     fake_redis = MagicMock(spec=redis.Redis)
     pubsub = MagicMock()
     remaining = list(pubsub_messages)
@@ -147,8 +124,6 @@ def _fake_redis(pubsub_messages: list) -> tuple[MagicMock, MagicMock]:
 
 @pytest.mark.no_test_domain
 class TestSSEEndpointNoRedis:
-    """Test the SSE endpoint behavior when Redis is unavailable."""
-
     def _first_data(self, domains: list[Domain]) -> dict:
         client = TestClient(Observatory(domains=domains).app)
         with client.stream("GET", "/stream") as response:
@@ -160,22 +135,20 @@ class TestSSEEndpointNoRedis:
         raise AssertionError("the stream sent no data event")
 
     def test_stream_returns_error_when_no_redis(self):
-        """SSE endpoint sends error event when no Redis broker is available."""
         data = self._first_data([_domain_without_redis()])
         assert data == {"error": "Redis not available"}
 
     def test_stream_returns_error_when_broker_raises(self, monkeypatch):
-        """SSE endpoint sends error event when broker access raises."""
         data = self._first_data([_broken_domain(monkeypatch)])
         assert data == {"error": "Redis not available"}
 
 
 class TestSSEStreamingLogic:
-    """Test SSE event_generator logic by calling the endpoint function directly."""
+    """These tests call the endpoint function directly."""
 
     @pytest.fixture
     def redis_domain(self, test_domain, monkeypatch):
-        """The real test domain, with a fake Redis client under its broker."""
+        """Return a function that fakes the test domain's raw Redis client."""
 
         def _attach(pubsub_messages: list) -> tuple[Domain, MagicMock]:
             fake_redis, pubsub = _fake_redis(pubsub_messages)
@@ -188,13 +161,11 @@ class TestSSEStreamingLogic:
     async def _run_sse(
         self, domains, max_events=5, disconnect_after=2, **endpoint_kwargs
     ):
-        """Run the SSE endpoint and collect events.
+        """Run the SSE endpoint and collect its events.
 
-        The client counts as disconnected after ``disconnect_after`` chunks.
-
-        Note: FastAPI Query() defaults are FieldInfo objects (truthy), not None.
-        When calling the endpoint directly, we must pass explicit None for all
-        filter parameters to avoid false filter matches.
+        The client counts as disconnected after ``disconnect_after`` chunks. A
+        FastAPI ``Query()`` default is a truthy ``FieldInfo`` object, so a direct
+        call passes None for every filter the test leaves out.
         """
         yield_count = [0]
 
@@ -204,7 +175,6 @@ class TestSSEStreamingLogic:
 
         endpoint_fn = create_sse_endpoint(domains)
 
-        # Fill in None defaults for Query() params not explicitly passed
         endpoint_kwargs.setdefault("domain", None)
         endpoint_kwargs.setdefault("stream", None)
         endpoint_kwargs.setdefault("event", None)
@@ -222,7 +192,6 @@ class TestSSEStreamingLogic:
 
     @pytest.mark.asyncio
     async def test_streams_valid_trace_event(self, redis_domain):
-        """event_generator yields formatted SSE for valid trace messages."""
         trace = {"domain": "test", "event": "handler.started", "handler": "MyH"}
         domain, pubsub = redis_domain(
             [
@@ -239,7 +208,6 @@ class TestSSEStreamingLogic:
 
     @pytest.mark.asyncio
     async def test_keepalive_on_no_message(self, redis_domain):
-        """event_generator yields keepalive comment when no pubsub message."""
         domain, _ = redis_domain([None])
 
         events = await self._run_sse([domain])
@@ -249,7 +217,6 @@ class TestSSEStreamingLogic:
 
     @pytest.mark.asyncio
     async def test_a_non_message_poll_result_is_a_keepalive(self, redis_domain):
-        """A pub/sub result that is not a ``message`` sends no trace event."""
         trace = {"event": "handler.started"}
         domain, _ = redis_domain([{"type": "subscribe", "data": json.dumps(trace)}])
 
@@ -275,7 +242,6 @@ class TestSSEStreamingLogic:
 
     @pytest.mark.asyncio
     async def test_json_decode_error_skipped(self, redis_domain):
-        """event_generator skips invalid JSON and continues."""
         valid = {"event": "handler.completed"}
         domain, _ = redis_domain(
             [
@@ -291,7 +257,6 @@ class TestSSEStreamingLogic:
 
     @pytest.mark.asyncio
     async def test_domain_filter_applied(self, redis_domain):
-        """event_generator filters by domain query parameter."""
         wrong = {"domain": "other", "event": "handler.started"}
         right = {"domain": "myapp", "event": "handler.completed"}
         domain, _ = redis_domain(
@@ -308,7 +273,6 @@ class TestSSEStreamingLogic:
 
     @pytest.mark.asyncio
     async def test_stream_filter_applied(self, redis_domain):
-        """event_generator filters by stream query parameter."""
         wrong = {"stream": "other::stream", "event": "handler.started"}
         right = {"stream": "myapp::orders", "event": "handler.completed"}
         domain, _ = redis_domain(
@@ -327,7 +291,6 @@ class TestSSEStreamingLogic:
 
     @pytest.mark.asyncio
     async def test_event_filter_applied(self, redis_domain):
-        """event_generator filters by event glob pattern."""
         wrong = {"event": "outbox.published"}
         right = {"event": "handler.completed"}
         domain, _ = redis_domain(
@@ -344,7 +307,6 @@ class TestSSEStreamingLogic:
 
     @pytest.mark.asyncio
     async def test_type_filter_applied(self, redis_domain):
-        """event_generator filters by message type glob pattern."""
         wrong = {"message_type": "OrderPlaced", "event": "handler.started"}
         right = {"message_type": "UserRegistered", "event": "handler.started"}
         domain, _ = redis_domain(
@@ -361,7 +323,6 @@ class TestSSEStreamingLogic:
 
     @pytest.mark.asyncio
     async def test_redis_found_from_second_domain(self, redis_domain, monkeypatch):
-        """event_generator finds Redis from second domain when first fails."""
         trace = {"event": "handler.started"}
         domain, _ = redis_domain(
             [

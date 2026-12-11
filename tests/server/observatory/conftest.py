@@ -10,14 +10,12 @@ from tests.shared import initialize_domain
 
 
 def route_paths(routes: Sequence[BaseRoute]) -> list[str]:
-    """Flatten a FastAPI/Starlette routes list to their effective paths.
+    """Return the effective path of each route, including the routes of included sub-routers.
 
-    Since FastAPI 0.139 (Starlette 1.x), ``include_router`` no longer copies
-    sub-router routes into the parent's ``.routes`` list; instead it appends
-    ``_IncludedRouter`` nodes that lazily resolve prefixes. FastAPI's own
-    ``iter_route_contexts`` is the supported way to walk those nodes and read
-    each route's effective ``.path`` (the same helper drives OpenAPI schema
-    generation).
+    ``include_router`` appends ``_IncludedRouter`` nodes that resolve prefixes lazily.
+    FastAPI's public ``iter_route_contexts`` is the supported helper that lists the routes
+    under those nodes.
+    FastAPI builds the OpenAPI schema with the same helper.
     """
     return [
         route_context.path
@@ -38,14 +36,9 @@ def test_domain(request):
             yield domain
 
 
-# ---------------------------------------------------------------------------
-# Shared multi-aggregate domain fixture
-# ---------------------------------------------------------------------------
-
-
 @pytest.fixture
 def multi_agg_domain():
-    """Domain with multiple aggregates for cross-aggregate edge testing."""
+    """Domain with several aggregates, for tests of the edges between aggregates."""
     from protean import Domain
     from protean.core.aggregate import BaseAggregate
     from protean.core.command import BaseCommand

@@ -1,13 +1,3 @@
-"""Tests for Observatory Event Store API endpoints and supporting functions.
-
-Tests for:
-- routes/eventstore.py: collect_aggregate_stream_metadata,
-  enrich_with_event_store_stats, collect_outbox_status,
-  _build_eventstore_summary, create_eventstore_router
-- templates/eventstore.html: structure and JS inclusion
-- static/js/eventstore.js: file presence
-"""
-
 from unittest.mock import patch
 
 import pytest
@@ -30,10 +20,6 @@ from protean.server.observatory.routes.eventstore import (
 from protean.utils import fqn
 from tests.server.observatory.conftest import route_paths
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
-
 
 @pytest.fixture
 def observatory(test_domain):
@@ -46,7 +32,6 @@ def client(observatory):
 
 
 def _new_domain(name="TestDomain"):
-    """A fresh domain with an outbox, so outbox counts can be read."""
     return Domain(
         name=name,
         config={
@@ -57,8 +42,6 @@ def _new_domain(name="TestDomain"):
 
 
 def _register_order(domain, **options):
-    """Register a fresh Order aggregate that raises OrderPlaced."""
-
     class Order(BaseAggregate):
         name = String()
 
@@ -74,14 +57,12 @@ def _register_order(domain, **options):
 
 
 def _register_plain(domain, cls_name, **options):
-    """Register a fresh aggregate class named ``cls_name``."""
     agg_cls = type(cls_name, (BaseAggregate,), {"name": String()})
     domain.register(agg_cls, **options)
     return agg_cls
 
 
 def _place_orders(domain, order_cls, count):
-    """Persist ``count`` orders, each raising one OrderPlaced event."""
     with domain.domain_context():
         for i in range(count):
             order = order_cls(name=f"order-{i}")
@@ -95,11 +76,6 @@ def order_domain():
     order_cls = _register_order(domain, stream_category="test::order")
     domain.init(traverse=False)
     return domain, order_cls
-
-
-# ---------------------------------------------------------------------------
-# collect_aggregate_stream_metadata
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.no_test_domain
@@ -153,11 +129,6 @@ class TestCollectAggregateStreamMetadata:
         assert len(result) == 1
         assert result[0]["stream_category"] is None
         assert result[0]["is_event_sourced"] is False
-
-
-# ---------------------------------------------------------------------------
-# enrich_with_event_store_stats
-# ---------------------------------------------------------------------------
 
 
 class TestEnrichWithEventStoreStats:
@@ -217,11 +188,6 @@ class TestEnrichWithEventStoreStats:
         assert aggregates[0]["head_position"] is None
 
 
-# ---------------------------------------------------------------------------
-# collect_outbox_status
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestCollectOutboxStatus:
     def test_returns_counts(self, order_domain):
@@ -237,11 +203,6 @@ class TestCollectOutboxStatus:
         # A domain that has not run init() has no outbox repository.
         result = collect_outbox_status([Domain(name="Broken")])
         assert result["Broken"]["status"] == "error"
-
-
-# ---------------------------------------------------------------------------
-# _build_eventstore_summary
-# ---------------------------------------------------------------------------
 
 
 class TestBuildEventstoreSummary:
@@ -270,11 +231,6 @@ class TestBuildEventstoreSummary:
         assert summary["total_instances"] == 0
 
 
-# ---------------------------------------------------------------------------
-# _serialize_aggregate
-# ---------------------------------------------------------------------------
-
-
 class TestSerializeAggregate:
     def test_strips_internal_keys_and_preserves_public_keys(self, test_domain):
         agg = {
@@ -291,11 +247,6 @@ class TestSerializeAggregate:
         assert "_domain" not in result
         assert len(result) == 7
         assert result == {k: v for k, v in agg.items() if k != "_domain"}
-
-
-# ---------------------------------------------------------------------------
-# Endpoint: GET /eventstore/streams
-# ---------------------------------------------------------------------------
 
 
 class TestEventStoreStreamsEndpoint:
@@ -318,17 +269,12 @@ class TestEventStoreStreamsEndpoint:
         assert "total_instances" in summary
 
 
-# ---------------------------------------------------------------------------
-# Template: eventstore.html
-# ---------------------------------------------------------------------------
-
-
 class TestEventStoreTemplate:
     def test_extends_base_template(self, client):
         response = client.get("/eventstore")
         assert response.status_code == 200
         html = response.text
-        # Base template includes the nav sidebar
+        # The base template includes the nav sidebar.
         assert "Observatory" in html
 
     def test_includes_eventstore_js(self, client):
@@ -356,44 +302,25 @@ class TestEventStoreTemplate:
         assert "stream-search" in response.text
 
 
-# ---------------------------------------------------------------------------
-# Static files
-# ---------------------------------------------------------------------------
-
-
 class TestEventStoreStaticFiles:
     def test_eventstore_js_served(self, client):
         response = client.get("/static/js/eventstore.js")
         assert response.status_code == 200
 
 
-# ---------------------------------------------------------------------------
-# Route wiring
-# ---------------------------------------------------------------------------
-
-
 class TestEventStoreRouteWiring:
     def test_eventstore_routes_included(self, observatory):
-        """Verify the eventstore routes are in the Observatory app."""
         routes = route_paths(observatory.app.routes)
         assert "/api/eventstore/streams" in routes
 
     def test_page_route_included(self, observatory):
-        """Verify the page route exists."""
         routes = route_paths(observatory.app.routes)
         assert "/eventstore" in routes
-
-
-# ---------------------------------------------------------------------------
-# Endpoint: a failure while adding event store stats
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.no_test_domain
 class TestEventStoreStreamsEndpointEnrichException:
     def test_enrich_exception_does_not_break_endpoint(self, order_domain):
-        """When adding event store stats raises, the endpoint still lists
-        the aggregates, without counts."""
         domain, _ = order_domain
         router = create_eventstore_router([domain])
         app = FastAPI()

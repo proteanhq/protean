@@ -1,9 +1,6 @@
-"""Tests for Engine observability instrumentation.
+"""The engine gets a real ``TraceEmitter`` with a stand-in Redis client.
 
-Verifies that handle_message emits the correct trace events
-(handler.started, handler.completed, handler.failed) via the emitter.
-The emitter is the real TraceEmitter; only its Redis client is a stand-in
-that records what the emitter publishes.
+The stand-in records each trace.
 """
 
 import json
@@ -27,7 +24,6 @@ from protean.utils.globals import g
 from protean.utils.mixins import handle
 
 
-# Domain elements for testing
 class Registered(BaseEvent):
     id: Identifier()
     email: String()
@@ -76,9 +72,11 @@ def reset_calls():
 
 
 class RecordingRedis:
-    """Redis stand-in that keeps every trace the emitter writes, decoded
-    from JSON. With ``listeners=0`` nobody is subscribed to the trace channel,
-    so the emitter only writes to the trace stream."""
+    """Redis stand-in that records each trace the emitter writes, decoded from JSON.
+
+    With ``listeners=0`` no client subscribes to the trace channel, so the emitter
+    writes only to the trace stream.
+    """
 
     def __init__(self, listeners):
         self.listeners = listeners
@@ -97,11 +95,10 @@ class RecordingRedis:
 
 
 def _record_traces(engine, persist=False):
-    """Give the engine a real TraceEmitter that writes to a recording Redis
-    client, and return the list of traces it writes.
+    """Return the traces that a real ``TraceEmitter`` on a recording Redis client writes for the engine.
 
-    By default the emitter only publishes to a live listener. With
-    ``persist=True`` it only writes to the trace stream, with no listener.
+    By default the emitter publishes only to a live listener. With ``persist=True``
+    it writes only to the trace stream, with no listener.
     """
     emitter = TraceEmitter(engine.domain, trace_retention_days=7 if persist else 0)
     redis = RecordingRedis(listeners=0 if persist else 1)
@@ -121,7 +118,6 @@ def _message_context_is_clean(test_domain):
 
 
 def _make_event_message(test_domain):
-    """Helper to create a valid event Message."""
     identifier = str(uuid4())
     user = User(id=identifier, email="test@example.com", name="Test")
     user.raise_(Registered(id=identifier, email="test@example.com"))
@@ -129,7 +125,6 @@ def _make_event_message(test_domain):
 
 
 def _make_command_message(test_domain):
-    """Helper to create a valid command Message."""
     identifier = str(uuid4())
     command = Register(user_id=identifier, email="test@example.com")
     enriched = test_domain._enrich_command(command, True)
@@ -147,9 +142,6 @@ class TestHandlerTraces:
 
     @pytest.mark.asyncio
     async def test_handler_started_and_completed_emitted_on_success(self, test_domain):
-        """handle_message emits handler.started before processing and
-        handler.completed with a duration on success, then clears
-        g.message_in_context."""
         engine = Engine(domain=test_domain, test_mode=True)
         traces = _record_traces(engine)
 
@@ -174,8 +166,6 @@ class TestHandlerTraces:
 
     @pytest.mark.asyncio
     async def test_handler_failed_emitted_on_exception(self, test_domain):
-        """handle_message emits handler.failed with the error on exception,
-        then clears g.message_in_context."""
         engine = Engine(domain=test_domain, test_mode=True)
         traces = _record_traces(engine)
 
@@ -204,11 +194,9 @@ class TestCommandDispatcherHandlerName:
 
     @pytest.mark.asyncio
     async def test_resolved_handler_name_for_dispatcher(self, test_domain):
-        """For CommandDispatcher, emitter receives resolved handler name, not dispatcher name."""
         engine = Engine(domain=test_domain, test_mode=True)
         traces = _record_traces(engine)
 
-        # Get the dispatcher from the subscription
         subscription_key = "commands:test::user:command"
         dispatcher = engine._subscriptions[subscription_key].handler
         assert isinstance(dispatcher, CommandDispatcher)
@@ -218,11 +206,8 @@ class TestCommandDispatcherHandlerName:
 
         started = _traces(traces, "handler.started")
         assert len(started) == 1
-        # Should be the specific handler name, not "Commands:test::user:command"
+        # The dispatcher's own name is ``Commands:test::user:command``.
         assert started[0]["handler"] == "UserCommandHandler"
-
-
-# --- Process Manager elements ---
 
 
 class Order(BaseAggregate):
@@ -283,10 +268,8 @@ class TestPMTransitionTrace:
 
     @pytest.mark.asyncio
     async def test_pm_transition_emitted_on_success(self, test_domain):
-        """handle_message emits pm.transition for process managers, with a
-        duration and the PM's own stream category. The trace reaches the
-        trace stream when nobody is listening live."""
         engine = Engine(domain=test_domain, test_mode=True)
+        # With no live listener, the trace still reaches the trace stream.
         traces = _record_traces(engine, persist=True)
 
         message = self._make_order_placed_message(test_domain)
@@ -305,8 +288,6 @@ class TestPMTransitionTrace:
 
     @pytest.mark.asyncio
     async def test_pm_transition_not_emitted_for_regular_handler(self, test_domain):
-        """Regular event handlers do NOT emit pm.transition."""
-        # Register a regular event handler next to the process manager
         test_domain.register(User, event_sourced=True)
         test_domain.register(Registered, part_of=User)
         test_domain.register(UserEventHandler, part_of=User)

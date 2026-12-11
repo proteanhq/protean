@@ -1,10 +1,3 @@
-"""Tests for the Observatory's secure-by-default network binding.
-
-The Observatory is unauthenticated and exposes domain internals and DLQ
-management endpoints, so it binds loopback by default and warns when bound to a
-non-loopback address.
-"""
-
 import inspect
 import logging
 from unittest.mock import patch
@@ -15,7 +8,7 @@ from protean.server.observatory import Observatory
 
 
 def _run(domains, host):
-    """Invoke ``Observatory.run`` without actually starting the server."""
+    """Call ``Observatory.run`` with ``uvicorn.run`` patched out, so no server starts."""
     obs = Observatory(domains=domains)
     with patch("protean.server.observatory.uvicorn.run"):
         obs.run(host=host)
@@ -50,14 +43,17 @@ class TestObservatoryBinding:
         "host,is_loopback",
         [
             ("127.0.0.1", True),
-            ("127.0.1.1", True),  # anywhere in 127.0.0.0/8
+            # Every address in 127.0.0.0/8 is loopback.
+            ("127.0.1.1", True),
             ("::1", True),
-            ("0:0:0:0:0:0:0:1", True),  # long-form IPv6 loopback
+            # The long form of the IPv6 loopback address.
+            ("0:0:0:0:0:0:0:1", True),
             ("localhost", True),
             ("0.0.0.0", False),
             ("::", False),
             ("10.0.0.5", False),
-            ("example.com", False),  # unresolved hostname: not proven loopback
+            # The check never resolves a hostname, so only ``localhost`` counts as loopback.
+            ("example.com", False),
         ],
     )
     def test_loopback_detection_is_semantic(self, host, is_loopback):

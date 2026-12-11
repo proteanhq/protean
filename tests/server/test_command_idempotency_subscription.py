@@ -1,11 +1,4 @@
-"""Tests for subscription-level command idempotency dedup (Phase 3).
-
-Verifies that EventStoreSubscription.process_batch() skips messages
-that have already been processed (recorded in the idempotency store),
-and records success after processing new commands.
-
-All tests require a running Redis instance and the ``--redis`` pytest flag.
-"""
+"""These tests need a running Redis instance and the ``--redis`` pytest flag."""
 
 from uuid import uuid4
 
@@ -26,10 +19,6 @@ pytestmark = pytest.mark.redis
 
 REDIS_IDEMPOTENCY_URL = f"{REDIS_URI}/5"
 
-
-# ---------------------------------------------------------------------------
-# Domain elements
-# ---------------------------------------------------------------------------
 
 handler_call_count = 0
 
@@ -52,17 +41,13 @@ class AccountCommandHandlers(BaseCommandHandler):
         return {"account_id": command.account_id, "count": handler_call_count}
 
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
-
-
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.config["idempotency"]["redis_url"] = REDIS_IDEMPOTENCY_URL
     test_domain._idempotency_store = None
 
-    # Set command processing to async so process() doesn't call handler
+    # When command processing is async, process() writes the command to the
+    # store and does not call the handler. The subscription under test runs it.
     test_domain.config["command_processing"] = "async"
 
     test_domain.register(Account)
@@ -82,13 +67,7 @@ def reset_counter():
     yield
 
 
-# ---------------------------------------------------------------------------
-# Helper
-# ---------------------------------------------------------------------------
-
-
 def _submit_and_read_back(test_domain, idempotency_key=None):
-    """Submit a command asynchronously and read the message back from the store."""
     identifier = str(uuid4())
     test_domain.process(
         OpenAccount(account_id=identifier, name="Test"),
@@ -96,28 +75,16 @@ def _submit_and_read_back(test_domain, idempotency_key=None):
         idempotency_key=idempotency_key,
     )
     messages = test_domain.event_store.read("test::account:command")
-    # Return the last message (the one we just wrote)
     return messages[-1]
-
-
-# ---------------------------------------------------------------------------
-# Tests
-# ---------------------------------------------------------------------------
 
 
 class TestSubscriptionLevelDedup:
     @pytest.mark.asyncio
     async def test_subscription_skips_already_processed_command(self, test_domain):
-        """If a command's idempotency key is already recorded as success
-        in the store, process_batch should skip it."""
-
-        # Submit a command async with an idempotency key
         message = _submit_and_read_back(test_domain, idempotency_key="sub-skip-1")
 
-        # Pre-seed the idempotency store with a success record
         test_domain.idempotency_store.record_success("sub-skip-1", True)
 
-        # Create engine + subscription
         engine = Engine(domain=test_domain, test_mode=False)
         subscription = EventStoreSubscription(
             engine,
@@ -126,19 +93,16 @@ class TestSubscriptionLevelDedup:
             messages_per_tick=10,
         )
 
-        # Process the batch
         result = await subscription.process_batch([message])
 
-        # Handler should NOT have been called — message was skipped
         assert handler_call_count == 0
-        assert result == 1  # Still counted as successful (dedup)
+        # A skipped duplicate counts as a processed message.
+        assert result == 1
 
     @pytest.mark.asyncio
     async def test_subscription_processes_command_without_idempotency_key(
         self, test_domain
     ):
-        """Commands without an idempotency key should be processed normally."""
-
         message = _submit_and_read_back(test_domain, idempotency_key=None)
 
         engine = Engine(domain=test_domain, test_mode=False)
@@ -156,8 +120,6 @@ class TestSubscriptionLevelDedup:
 
     @pytest.mark.asyncio
     async def test_subscription_caches_result_after_async_processing(self, test_domain):
-        """After processing a command with an idempotency key,
-        the subscription should record success in the idempotency store."""
         message = _submit_and_read_back(test_domain, idempotency_key="sub-cache-1")
 
         engine = Engine(domain=test_domain, test_mode=False)
@@ -170,15 +132,12 @@ class TestSubscriptionLevelDedup:
 
         await subscription.process_batch([message])
 
-        # Verify the idempotency store was updated
         record = test_domain.idempotency_store.check("sub-cache-1")
         assert record is not None
         assert record["status"] == "success"
 
     @pytest.mark.asyncio
     async def test_subscription_does_not_cache_without_key(self, test_domain):
-        """Commands without an idempotency key should not produce
-        entries in the idempotency store."""
         message = _submit_and_read_back(test_domain, idempotency_key=None)
 
         engine = Engine(domain=test_domain, test_mode=False)
@@ -191,6 +150,5 @@ class TestSubscriptionLevelDedup:
 
         await subscription.process_batch([message])
 
-        # No key → nothing in the store
-        # (We can't check by key since there's no key, just verify handler ran)
+        # A message with no key has nothing to look up in the store.
         assert handler_call_count == 1

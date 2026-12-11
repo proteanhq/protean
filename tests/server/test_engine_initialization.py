@@ -17,7 +17,6 @@ def _register_aggregate(domain, provider="default"):
     The engine runs outbox processors only for providers an aggregate is
     stored in, so a domain needs one before it has any processor to inspect.
     """
-
     # Distinct names per provider, because the registry keys elements by name
     record_cls = type(
         f"{provider.capitalize()}Record", (BaseAggregate,), {"name": String()}
@@ -34,12 +33,7 @@ def test_engine_initialized_from_a_domain_object_owns_an_idle_loop(test_domain):
     assert engine.loop.is_closed() is False
 
 
-# ---------------------------------------------------------------------------
-# Observatory config fallback
-# ---------------------------------------------------------------------------
 class TestEngineObservatoryConfigFallback:
-    """Test that Engine falls back to default trace_retention_days on bad config."""
-
     _MISSING = object()
 
     @pytest.mark.no_test_domain
@@ -68,9 +62,6 @@ class TestEngineObservatoryConfigFallback:
             assert engine.emitter._retention_ms == 7 * 86_400_000
 
 
-# ---------------------------------------------------------------------------
-# Engine startup with outbox configuration
-# ---------------------------------------------------------------------------
 class TestEngineOutboxValidation:
     @pytest.mark.no_test_domain
     def test_engine_lets_a_dao_error_reach_the_caller(self):
@@ -157,13 +148,9 @@ class TestEngineOutboxValidation:
                 assert exc.value is mismatch
 
 
-# ---------------------------------------------------------------------------
-# Engine outbox processors skip unmanaged providers
-# ---------------------------------------------------------------------------
 class TestEngineOutboxSkipsUnmanagedProviders:
     @pytest.mark.no_test_domain
     def test_no_outbox_processor_for_unmanaged_provider(self):
-        """Engine should not create outbox processors for unmanaged providers."""
         domain = Domain(name="Test")
         domain.config["server"]["default_subscription_type"] = "stream"
         domain.config["databases"]["unmanaged"] = {
@@ -178,14 +165,12 @@ class TestEngineOutboxSkipsUnmanagedProviders:
             domain.setup_database()
             engine = Engine(domain, test_mode=True)
 
-            # Only the default (managed) provider should have outbox processors
             assert set(engine._outbox_processors) == {
                 "outbox-processor-default-to-default"
             }
 
     @pytest.mark.no_test_domain
     def test_outbox_processor_created_for_managed_provider(self):
-        """Engine should create outbox processors for managed providers."""
         domain = Domain(name="Test")
         domain.config["server"]["default_subscription_type"] = "stream"
         domain.config["databases"]["secondary"] = {
@@ -207,14 +192,12 @@ class TestEngineOutboxSkipsUnmanagedProviders:
 
     @pytest.mark.no_test_domain
     def test_external_outbox_processor_skips_unmanaged(self):
-        """External outbox processors should also skip unmanaged providers."""
         domain = Domain(name="Test")
         domain.config["server"]["default_subscription_type"] = "stream"
         domain.config["databases"]["unmanaged"] = {
             "provider": "memory",
             "managed": False,
         }
-        # Configure a second broker as external
         domain.config["brokers"]["external_broker"] = {
             "provider": "inline",
         }
@@ -229,7 +212,6 @@ class TestEngineOutboxSkipsUnmanagedProviders:
             domain.setup_database()
             engine = Engine(domain, test_mode=True)
 
-            # Only the default (managed) provider gets primary and external processors
             assert set(engine._outbox_processors) == {
                 "outbox-processor-default-to-default",
                 "outbox-processor-default-to-external_broker-external",
@@ -237,8 +219,6 @@ class TestEngineOutboxSkipsUnmanagedProviders:
 
 
 class TestEngineInitializationFailure:
-    """The engine closes the event loop it opened when wiring then fails."""
-
     def test_loop_is_closed_when_wiring_raises(self, test_domain):
         # An outbox that names an unconfigured external broker fails wiring
         test_domain.config["enable_outbox"] = True
@@ -269,11 +249,10 @@ class TestEngineInitializationFailure:
 
 
 class TestEngineDlqMaintenanceConfig:
-    """DLQ upkeep is optional, so bad DLQ config never stops the engine."""
-
     def test_engine_starts_without_dlq_upkeep_when_dlq_config_is_not_a_table(
         self, test_domain, caplog
     ):
+        # DLQ upkeep is optional, so a bad DLQ config never stops the engine.
         test_domain.config["server"]["dlq"] = "on"
 
         with caplog.at_level(logging.DEBUG, logger="protean.server.engine"):

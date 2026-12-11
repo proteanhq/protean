@@ -1,11 +1,3 @@
-"""Tests for Observatory page routes, Jinja2 template rendering, and static asset serving.
-
-Tests for:
-- routes/pages.py: page routes, _get_domain_names, _ctx helper
-- routes/__init__.py: create_all_routes composition
-- __init__.py: Jinja2Templates + StaticFiles integration, _TEMPLATES_DIR, _STATIC_DIR
-"""
-
 import pytest
 from fastapi import APIRouter
 from fastapi.testclient import TestClient
@@ -17,25 +9,15 @@ from protean.server.observatory.routes.pages import (
     create_page_router,
 )
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
-
 
 @pytest.fixture
 def observatory(test_domain):
-    """Observatory instance backed by a real domain."""
     return Observatory(domains=[test_domain])
 
 
 @pytest.fixture
 def client(observatory):
     return TestClient(observatory.app)
-
-
-# ---------------------------------------------------------------------------
-# _TEMPLATES_DIR / _STATIC_DIR path constants
-# ---------------------------------------------------------------------------
 
 
 class TestDirectoryConstants:
@@ -58,11 +40,6 @@ class TestDirectoryConstants:
         assert (_STATIC_DIR / "css").is_dir()
 
 
-# ---------------------------------------------------------------------------
-# _get_domain_names
-# ---------------------------------------------------------------------------
-
-
 class TestGetDomainNames:
     def test_extracts_single_domain_name(self, test_domain):
         names = _get_domain_names([test_domain])
@@ -80,11 +57,6 @@ class TestGetDomainNames:
 
     def test_empty_domains_returns_empty_list(self):
         assert _get_domain_names([]) == []
-
-
-# ---------------------------------------------------------------------------
-# create_page_router
-# ---------------------------------------------------------------------------
 
 
 class TestCreatePageRouter:
@@ -121,11 +93,6 @@ class TestCreatePageRouter:
             assert "GET" in route.methods
 
 
-# ---------------------------------------------------------------------------
-# create_all_routes
-# ---------------------------------------------------------------------------
-
-
 class TestCreateAllRoutes:
     def test_returns_two_routers(self, test_domain):
         from fastapi.templating import Jinja2Templates
@@ -143,11 +110,6 @@ class TestCreateAllRoutes:
         assert len(page_router.routes) == 8
 
 
-# ---------------------------------------------------------------------------
-# Observatory Jinja2 + StaticFiles integration
-# ---------------------------------------------------------------------------
-
-
 class TestObservatoryTemplates:
     def test_observatory_has_templates_attribute(self, observatory):
         from fastapi.templating import Jinja2Templates
@@ -158,7 +120,6 @@ class TestObservatoryTemplates:
 
 class TestObservatoryStaticFiles:
     def test_static_mount_exists(self, observatory):
-        """The /static mount should be present in the app routes."""
         mount_paths = [
             r.path
             for r in observatory.app.routes
@@ -187,7 +148,6 @@ class TestObservatoryStaticFiles:
             assert content_type in response.headers["content-type"]
 
     def test_css_has_search_styles(self, client):
-        """Observatory CSS should include search-related styles."""
         css = client.get("/static/css/observatory.css").text
         assert ".dv-search-wrapper" in css
         assert ".dv-search-dropdown" in css
@@ -198,11 +158,6 @@ class TestObservatoryStaticFiles:
     def test_nonexistent_static_returns_404(self, client):
         response = client.get("/static/nonexistent.js")
         assert response.status_code == 404
-
-
-# ---------------------------------------------------------------------------
-# Page Route Responses
-# ---------------------------------------------------------------------------
 
 
 class TestPageRoutes:
@@ -223,7 +178,7 @@ class TestPageRoutes:
         assert "text/html" in response.headers["content-type"]
         html = response.text
         assert heading in html
-        # Base template elements: branding and the DaisyUI drawer layout
+        # These come from the base template: the branding and the DaisyUI drawer.
         assert "Observatory" in html
         assert "drawer" in html
 
@@ -239,21 +194,18 @@ class TestOverviewPage:
         assert "event-breakdown" in html
 
     def test_contains_subscription_summary_counters(self, client):
-        """Subscription health shows compact summary, not full table."""
         html = client.get("/").text
         assert 'id="sub-healthy"' in html
         assert 'id="sub-lagging"' in html
         assert 'id="sub-dlq"' in html
 
     def test_contains_error_summary_counters(self, client):
-        """Recent errors shows compact summary with link to handlers."""
         html = client.get("/").text
         assert 'id="error-failed"' in html
         assert 'id="error-dlq"' in html
         assert 'href="/handlers"' in html
 
     def test_unhealthy_table_hidden_by_default(self, client):
-        """Unhealthy subscription table starts hidden."""
         html = client.get("/").text
         assert 'id="sub-unhealthy"' in html
         assert "hidden" in html
@@ -283,7 +235,6 @@ class TestOverviewPage:
         assert "DLQ Depth" in html
 
     def test_contains_sse_status_indicator(self, client):
-        """SSE connection status dot should be in the header."""
         html = client.get("/").text
         assert 'id="sse-dot"' in html
 
@@ -345,16 +296,10 @@ class TestTimelinePage:
         assert 'href="/timeline"' in html
 
     def test_contains_sub_view_containers(self, client):
-        """Smoke test: correlation and aggregate sub-views are present."""
         html = client.get("/timeline").text
         assert 'id="timeline-list-view"' in html
         assert 'id="correlation-view"' in html
         assert 'id="aggregate-view"' in html
-
-
-# ---------------------------------------------------------------------------
-# Navigation across pages
-# ---------------------------------------------------------------------------
 
 
 class TestNavigationLinks:
@@ -410,25 +355,13 @@ class TestActivePageHighlighting:
         assert "active" in html
 
 
-# ---------------------------------------------------------------------------
-# Multi-domain support
-# ---------------------------------------------------------------------------
-
-
-# ---------------------------------------------------------------------------
-# Activity Timeline Bootstrap
-# ---------------------------------------------------------------------------
-
-
 class TestActivityTimelineBootstrap:
-    """The activity timeline should bootstrap with historical data, not just SSE."""
-
     def test_overview_js_contains_rebuild_function(self, client):
         js = client.get("/static/js/overview.js").text
         assert "rebuildActivityTimeline" in js
 
     def test_timeline_registered_as_poller(self, client):
-        """Timeline uses a poller so setWindow() triggers a re-fetch."""
+        """The timeline registers as a poller, so ``setWindow()`` fetches it again."""
         js = client.get("/static/js/overview.js").text
         assert "traces-overview" in js
         assert "/api/traces/overview" in js
@@ -445,7 +378,6 @@ class TestActivityTimelineBootstrap:
         assert "No recent activity" in js
 
     def test_overview_js_uses_server_buckets(self, client):
-        """Timeline uses pre-aggregated server buckets, not client-side bucketing."""
         js = client.get("/static/js/overview.js").text
         assert "data.buckets" in js
         assert "data.bucket_ms" in js
@@ -454,7 +386,6 @@ class TestActivityTimelineBootstrap:
 
 class TestMultiDomainContext:
     def test_multiple_domains_accepted(self, test_domain):
-        """Observatory should accept multiple domains without error."""
         from protean.domain import Domain
 
         d2 = Domain(name="second-domain")
@@ -465,14 +396,7 @@ class TestMultiDomainContext:
         assert response.status_code == 200
 
 
-# ---------------------------------------------------------------------------
-# Template content: base.html elements
-# ---------------------------------------------------------------------------
-
-
 class TestBaseTemplateElements:
-    """Verify that the base template renders common UI elements."""
-
     @pytest.fixture
     def html(self, client):
         return client.get("/").text
@@ -503,8 +427,7 @@ class TestBaseTemplateElements:
         assert 'href="/domain"' in html
 
     def test_no_domain_section_header(self, html):
-        """Domain should be a regular nav item, not under a separate section header."""
-        # menu-title is DaisyUI's section header class — Domain should not have one
+        # DaisyUI marks a section header with the menu-title class.
         assert "menu-title" not in html
 
     def test_has_observatory_branding(self, html):
@@ -512,21 +435,16 @@ class TestBaseTemplateElements:
         assert "Protean Monitoring" in html
 
     def test_has_timeline_keyboard_shortcut(self, html):
-        """The keyboard shortcuts modal should include the g→t shortcut."""
         assert "Go to Timeline" in html
 
 
 class TestKeyboardShortcutsInCoreJS:
-    """Verify that core.js includes the Timeline keyboard shortcut."""
-
     def test_core_js_has_timeline_shortcut(self, client):
         js = client.get("/static/js/core.js").text
         assert "'t': '/timeline'" in js
 
 
 class TestTimelineJSContent:
-    """Verify that timeline.js contains essential functionality."""
-
     @pytest.mark.parametrize(
         "needle",
         [

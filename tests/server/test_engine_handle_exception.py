@@ -32,14 +32,6 @@ def _run_with_faulty_task(engine):
 
 
 def test_handle_exception_with_exception(engine, caplog):
-    """
-    Test the Engine's exception handler when an unhandled exception occurs
-    while the engine is running.
-
-    Verifies that:
-    1. The error is logged with exc_info through the structured pipeline
-    2. The engine shuts down with an error exit code (1)
-    """
     with caplog.at_level(logging.ERROR, logger="protean.server.engine"):
         _run_with_faulty_task(engine)
 
@@ -54,15 +46,8 @@ def test_handle_exception_with_exception(engine, caplog):
 
 
 def test_exception_handler_with_message_only(engine, caplog):
-    """
-    Test the Engine's exception handler when receiving a context with
-    only a message (no exception object).
-
-    Verifies that:
-    - The error message is logged as a structured event with extra context
-    - Shutdown is NOT started (message-only is considered less severe)
-    """
-    engine.run()  # No subscriptions: installs the handler and returns
+    # With no subscriptions, run() installs the handler and returns.
+    engine.run()
     handle_exception = engine.loop.get_exception_handler()
 
     async def trigger_message_only():
@@ -74,25 +59,18 @@ def test_exception_handler_with_message_only(engine, caplog):
     records = _unhandled_exception_records(caplog)
     assert len(records) == 1
     assert records[0].error == "Test message"
+    # A context with no exception object counts as less severe, so the engine
+    # keeps running.
     assert engine.shutting_down is False
     assert engine._shutdown_task is None
 
 
 def test_exception_handler_skips_shutdown_when_already_shutting_down(engine, caplog):
-    """
-    Test that the exception handler skips creating a shutdown task when
-    the engine is already in the process of shutting down.
-
-    Verifies the guard `if loop.is_running() and not self.shutting_down`
-    does not trigger shutdown when shutting_down is already True.
-    """
     engine.shutting_down = True
 
     with caplog.at_level(logging.ERROR, logger="protean.server.engine"):
         _run_with_faulty_task(engine)
 
-    # The error should still be logged
     assert len(_unhandled_exception_records(caplog)) >= 1
-    # But no shutdown task is created since shutting_down was already True
     assert engine._shutdown_task is None
     assert engine.exit_code == 0

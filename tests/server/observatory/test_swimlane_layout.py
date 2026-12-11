@@ -1,15 +1,3 @@
-"""Tests for swimlane layout and fan-out polish.
-
-Tests for:
-- Swimlane CSS classes present in stylesheet
-- Legend, timeline axis, mini-map CSS classes
-- Fan-out indicator CSS class
-- Lane accent bar CSS class
-- Graph help text updated with swimlane mention
-- CausationNode tree structure supports fan-out (multiple children)
-- Tree depth and breadth calculations
-"""
-
 from __future__ import annotations
 
 import uuid
@@ -25,14 +13,8 @@ from protean.server.observatory import Observatory
 pytestmark = pytest.mark.no_test_domain
 
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
-
-
 @pytest.fixture
 def standalone_domain(tmp_path):
-    """Create a standalone domain with in-memory adapters."""
     domain = Domain(name="SwimLaneTests", root_path=str(tmp_path))
     domain._initialize()
     domain.init(traverse=False)
@@ -51,13 +33,8 @@ def client(observatory):
     return TestClient(observatory.app)
 
 
-# ---------------------------------------------------------------------------
-# Helper: build trees for testing
-# ---------------------------------------------------------------------------
-
-
 def _make_fan_out_tree() -> CausationNode:
-    """Build a CausationNode tree with fan-out (one parent, 3 children)."""
+    """Build a tree of one parent with 3 children."""
     root = CausationNode(
         message_id=str(uuid.uuid4()),
         message_type="Test.PlaceOrder.v1",
@@ -88,7 +65,6 @@ def _make_fan_out_tree() -> CausationNode:
 
 
 def _make_deep_tree(depth: int) -> CausationNode:
-    """Build a linear CausationNode chain of a given depth."""
     root = CausationNode(
         message_id=str(uuid.uuid4()),
         message_type="Test.Start.v1",
@@ -121,7 +97,6 @@ def _make_deep_tree(depth: int) -> CausationNode:
 
 
 def _count_nodes(node: CausationNode) -> int:
-    """Count total nodes in a tree."""
     count = 1
     for child in node.children:
         count += _count_nodes(child)
@@ -129,14 +104,12 @@ def _count_nodes(node: CausationNode) -> int:
 
 
 def _compute_depth(node: CausationNode) -> int:
-    """Compute the depth of a tree."""
     if not node.children:
         return 1
     return 1 + max(_compute_depth(c) for c in node.children)
 
 
 def _compute_max_breadth(node: CausationNode) -> int:
-    """Compute the maximum fan-out (max children count) in a tree."""
     max_b = len(node.children)
     for child in node.children:
         child_b = _compute_max_breadth(child)
@@ -145,7 +118,6 @@ def _compute_max_breadth(node: CausationNode) -> int:
 
 
 def _collect_stream_categories(node: CausationNode) -> set[str]:
-    """Collect unique stream categories from a tree."""
     cats = set()
     stream = node.stream or ""
     idx = stream.find("-")
@@ -156,14 +128,7 @@ def _collect_stream_categories(node: CausationNode) -> set[str]:
     return cats
 
 
-# ---------------------------------------------------------------------------
-# Swimlane CSS classes
-# ---------------------------------------------------------------------------
-
-
 class TestSwimlaneCSSClasses:
-    """The CSS must include styles for swimlane elements."""
-
     @pytest.mark.parametrize(
         "fragment",
         [
@@ -177,27 +142,13 @@ class TestSwimlaneCSSClasses:
         assert fragment in css
 
 
-# ---------------------------------------------------------------------------
-# Fan-out CSS and indicator
-# ---------------------------------------------------------------------------
-
-
 class TestFanOutCSS:
-    """The CSS must include styles for fan-out indicators."""
-
     def test_fanout_class(self, client):
         css = client.get("/static/css/observatory.css").text
         assert ".cg-fanout" in css
 
 
-# ---------------------------------------------------------------------------
-# Timeline axis CSS
-# ---------------------------------------------------------------------------
-
-
 class TestTimelineAxisCSS:
-    """The CSS must include styles for the timeline axis."""
-
     @pytest.mark.parametrize(
         "fragment",
         [
@@ -212,14 +163,7 @@ class TestTimelineAxisCSS:
         assert fragment in css
 
 
-# ---------------------------------------------------------------------------
-# Legend CSS
-# ---------------------------------------------------------------------------
-
-
 class TestLegendCSS:
-    """The CSS must include styles for the legend."""
-
     @pytest.mark.parametrize(
         "fragment",
         [
@@ -233,14 +177,7 @@ class TestLegendCSS:
         assert fragment in css
 
 
-# ---------------------------------------------------------------------------
-# Mini-map CSS
-# ---------------------------------------------------------------------------
-
-
 class TestMinimapCSS:
-    """The CSS must include styles for the mini-map."""
-
     @pytest.mark.parametrize(
         "fragment",
         [
@@ -256,31 +193,16 @@ class TestMinimapCSS:
         assert fragment in css
 
 
-# ---------------------------------------------------------------------------
-# Graph help text
-# ---------------------------------------------------------------------------
-
-
 class TestGraphHelpText:
-    """The graph help text must mention swimlanes."""
-
     def test_help_text_mentions_swimlanes(self, client):
         html = client.get("/timeline").text
         idx = html.index('id="graph-help-text"')
-        # Read forward to find the content
         close_tag = html.index("</div>", idx)
         snippet = html[idx:close_tag]
         assert "Swimlane" in snippet or "swimlane" in snippet
 
 
-# ---------------------------------------------------------------------------
-# JS module includes new features
-# ---------------------------------------------------------------------------
-
-
 class TestCausationGraphJSFeatures:
-    """The JS module must include swimlane, legend, minimap, and timeline code."""
-
     @pytest.mark.parametrize(
         "fragment",
         [
@@ -299,14 +221,7 @@ class TestCausationGraphJSFeatures:
         assert fragment in js
 
 
-# ---------------------------------------------------------------------------
-# Fan-out tree structure
-# ---------------------------------------------------------------------------
-
-
 class TestFanOutTreeStructure:
-    """The CausationNode tree must support fan-out (multiple children)."""
-
     def test_root_has_multiple_children(self):
         tree = _make_fan_out_tree()
         assert len(tree.children) == 3
@@ -327,14 +242,7 @@ class TestFanOutTreeStructure:
             assert child.handler is not None
 
 
-# ---------------------------------------------------------------------------
-# Tree depth and breadth calculations
-# ---------------------------------------------------------------------------
-
-
 class TestTreeMetrics:
-    """Verify tree depth and breadth calculations are correct."""
-
     def test_single_node_depth(self):
         node = CausationNode(
             message_id="a",

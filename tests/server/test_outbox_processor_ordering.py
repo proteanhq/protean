@@ -1,13 +1,10 @@
-"""Order of the calls ``OutboxProcessor`` makes per message in a batch.
-
-``process_batch`` publishes each row to the broker, then records the outcome in
-its own transaction. ``specs/OutboxTrace.tla`` models that order. Rows with no
-hold-back group are worked through in the order the batch gives them; rows in
-one group are put in commit order, and the later rows of a group whose row
-failed are released instead of published. These tests use rows with no group.
-They record the publish and the committed mark of every row into one list and
-pin the order, so a change that reorders the two goes red.
-"""
+# process_batch publishes each row to the broker, then records the outcome in
+# its own transaction. The TLA+ spec specs/OutboxTrace.tla models that order.
+# Rows with no hold-back group go through in the order the batch gives them.
+# Rows in one group go in commit order. When a row of a group fails, the later
+# rows of the group are released unpublished. These tests use rows with no
+# group. They record the publish and the committed mark of every row into one
+# list and pin the order. A change that reorders the two then fails the tests.
 
 import pytest
 
@@ -24,7 +21,7 @@ CATEGORY = "test::counter"
 
 
 class _SelectiveBroker:
-    """Broker stub that fails the message ids it is given and accepts the rest."""
+    """Broker stub that fails the message ids in ``fail_ids`` and accepts the rest."""
 
     name = "default"
 

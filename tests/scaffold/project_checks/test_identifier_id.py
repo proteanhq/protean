@@ -1,8 +1,7 @@
-"""A generated ``Order`` slice whose authored ``id`` is an ``Identifier`` carries
-the id through the aggregate, the raised event and the repository.
+"""Checks for a slice in a project from ``protean new``.
 
-Runs inside a project that ``protean new`` generates, after
-``tests/scaffold/test_slice_generator.py`` writes the slice into it.
+``tests/scaffold/test_slice_generator.py`` writes the slice into the project and
+runs these checks there.
 """
 
 from scaffolded.domain import scaffolded

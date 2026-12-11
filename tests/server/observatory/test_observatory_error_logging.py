@@ -1,10 +1,3 @@
-"""Observatory scrapes log the Redis, outbox and domain-graph errors they skip.
-
-Each scrape is best-effort: a failure on one domain, stream or group must not
-break the endpoint. These tests force the failure and check two things: the
-endpoint still returns its fallback, and a log record names what was skipped.
-"""
-
 import json
 import logging
 from unittest.mock import MagicMock
@@ -34,7 +27,6 @@ def _domain(name: str, broker: dict) -> Domain:
 
 
 def _failing_domain(name: str = "broken") -> Domain:
-    """A real domain whose broker lookup raises, as when a broker fails to start."""
     domain = _domain(name, {"provider": "inline"})
 
     def _raise(*args, **kwargs):
@@ -45,10 +37,6 @@ def _failing_domain(name: str = "broken") -> Domain:
 
 
 def _domain_with_redis(name: str = "test") -> tuple[Domain, MagicMock]:
-    """A real domain on the Redis broker, with a fake Redis client under it.
-
-    The client is never connected; every Redis call goes to the fake.
-    """
     domain = _domain(name, _REDIS_BROKER)
     redis_conn = MagicMock(spec=redis.Redis)
     domain.brokers.get("default")._adapter.redis_instance = redis_conn
@@ -142,7 +130,7 @@ class TestBrokerLookupLogsSkippedDomain:
     def test_sse_stream_logs_nothing_when_lookup_does_not_raise(self, caplog):
         logger_name = "protean.server.observatory.sse"
         caplog.set_level(logging.DEBUG, logger=logger_name)
-        # The broker lookup succeeds but finds no Redis broker
+        # The broker lookup succeeds but finds no Redis broker.
         domain = _domain("no-redis", {"provider": "inline"})
         client = TestClient(Observatory(domains=[domain]).app)
 

@@ -95,8 +95,6 @@ class TestEngineProcessorsFollowAggregateProviders:
 
         names = _engine_processor_names(domain)
 
-        # The memory event store adds no internal aggregate on the memory
-        # provider; only the per-provider outbox clones are internal.
         internal_on_memory = [
             record.cls.__name__
             for record in domain.registry._elements["AGGREGATE"].values()
@@ -148,7 +146,7 @@ class TestOutboxProviderNames:
         domain = _domain()
         domain.config["databases"]["zeta"] = {"provider": "memory"}
         domain.config["databases"]["alpha"] = {"provider": "memory"}
-        # Registered in the reverse of config order
+        # The aggregates register in the reverse of config order.
         _aggregate(domain, "Alpha", database="alpha")
         _aggregate(domain, "Zeta", database="zeta")
         _aggregate(domain, "Order")

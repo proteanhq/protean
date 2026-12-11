@@ -1,13 +1,3 @@
-"""Tests for Observatory Processes API endpoints and supporting functions.
-
-Tests for:
-- routes/processes.py: collect_pm_metadata, merge_pm_subscription_status,
-  collect_pm_trace_metrics, get_pm_instance_count, get_pm_instances,
-  _build_summary, create_processes_router
-- templates/processes.html: structure and JS inclusion
-- static/js/processes.js: file presence
-"""
-
 import json
 import time
 from datetime import UTC, datetime, timedelta
@@ -45,10 +35,6 @@ from protean.utils.eventing import Message
 from protean.utils.mixins import handle
 from tests.shared import FrozenClock
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
-
 
 @pytest.fixture
 def observatory(test_domain):
@@ -61,12 +47,6 @@ def client(observatory):
 
 
 def _register_fulfillment(domain, **pm_options):
-    """Register an order-fulfillment process manager on ``domain`` and init it.
-
-    The process manager listens to the ``order`` and ``shipment`` streams. It
-    starts on ``OrderPlaced`` and completes on ``OrderShipped``.
-    """
-
     class Order(BaseAggregate):
         customer_id = Identifier()
 
@@ -112,8 +92,10 @@ def _register_fulfillment(domain, **pm_options):
 
 
 def _deliver_latest(app, aggregate_cls, aggregate):
-    """Save the aggregate, then hand its newest stored event to the process
-    manager, the way the engine delivers it."""
+    """Save the aggregate and deliver its newest event to the process manager.
+
+    The engine delivers events the same way.
+    """
     domain = app.domain
     with domain.domain_context():
         domain.repository_for(aggregate_cls).add(aggregate)
@@ -140,7 +122,7 @@ def _ship_order(app, order_id):
 
 @pytest.fixture
 def fulfillment(test_domain):
-    """The test domain with the order-fulfillment process manager registered.
+    """Register the order-fulfillment process manager on the test domain.
 
     The test domain's default subscription type is ``stream``, so each of the
     two stream categories becomes a Redis stream subscription. The broker's raw
@@ -151,10 +133,11 @@ def fulfillment(test_domain):
 
 
 class _FakeRedisStreams(redis_py.Redis):
-    """Stands in for the raw ``redis.Redis`` client the broker holds.
+    """Fake the raw ``redis.Redis`` client that the broker holds.
 
-    ``groups`` maps a stream name to its consumer-group entries, ``lengths``
-    maps a stream name (including ``<stream>:dlq``) to its length.
+    Args:
+        groups: Consumer-group entries by stream name.
+        lengths: Stream lengths by stream name, including ``<stream>:dlq``.
     """
 
     def __init__(self, groups=None, lengths=None):
@@ -175,8 +158,11 @@ class _FakeRedisStreams(redis_py.Redis):
 
 
 def _group(pm_cls, *, lag, pending=0, consumers=1):
-    """One consumer-group entry for ``pm_cls``, as redis-py returns ``XINFO
-    GROUPS`` from a client that does not decode responses."""
+    """Build one consumer-group entry for ``pm_cls``.
+
+    A redis-py client without response decoding returns this shape for ``XINFO
+    GROUPS``.
+    """
     return {
         "name": fqn(pm_cls).encode(),
         "pending": pending,
@@ -191,7 +177,6 @@ def _make_trace_entry(
     handler="TestPM",
     duration_ms=25.0,
 ):
-    """Create a serialized trace entry as Redis would return."""
     trace = {
         "event": event,
         "handler": handler,
@@ -202,13 +187,7 @@ def _make_trace_entry(
 
 
 def _handler_class_with_keys(*type_keys):
-    """A class carrying only a ``_handlers`` map with the given keys."""
     return type("KeyedHandler", (), {"_handlers": {k: set() for k in type_keys}})
-
-
-# ---------------------------------------------------------------------------
-# _extract_handled_messages
-# ---------------------------------------------------------------------------
 
 
 class TestExtractHandledMessages:
@@ -251,11 +230,6 @@ class TestExtractHandledMessages:
         assert _extract_handled_messages(LedgerAudit) == ["LedgerOpened"]
 
 
-# ---------------------------------------------------------------------------
-# collect_pm_metadata
-# ---------------------------------------------------------------------------
-
-
 class TestCollectPMMetadata:
     def test_empty_domain(self, test_domain):
         assert collect_pm_metadata([test_domain]) == []
@@ -288,13 +262,7 @@ class TestCollectPMMetadata:
         assert {p["_cls"] for p in result} == {fulfillment.pm, other.pm}
 
 
-# ---------------------------------------------------------------------------
-# merge_pm_subscription_status
-# ---------------------------------------------------------------------------
-
-
 def _use_redis(domain, fake):
-    """Point the domain's Redis broker at a fake raw client."""
     return patch.object(domain.brokers.get("default")._adapter, "redis_instance", fake)
 
 
@@ -368,8 +336,7 @@ class TestMergePMSubscriptionStatus:
         assert sub["status"] == "lagging"
 
     def test_worst_status_unknown(self, fulfillment, test_domain):
-        """One stream lags and the other has no consumer group, so its lag is
-        unknown. The process manager reports the worse of the two: unknown."""
+        """The shipment stream has no consumer group, so its lag is unknown."""
         pm_cls = fulfillment.pm
         order, _shipment = pm_cls.meta_.stream_categories
         fake = _FakeRedisStreams(groups={order: [_group(pm_cls, lag=5)]})
@@ -395,7 +362,6 @@ class TestMergePMSubscriptionStatus:
         assert pms[0]["subscription"]["lag"] == 5
 
     def test_lag_seconds_is_max_not_sum(self, test_domain):
-        """Seconds-lag aggregates as the worst (max) stream staleness, not a sum."""
         app = _register_fulfillment(test_domain, subscription_type="event_store")
         pm_cls = app.pm
         store = test_domain.event_store._adapter
@@ -422,11 +388,10 @@ class TestMergePMSubscriptionStatus:
         sub = pms[0]["subscription"]
         assert sub["subscription_type"] == "event_store"
         assert sub["status"] == "lagging"
-        assert sub["lag_seconds"] == 30.0  # max, not 34.0
+        assert sub["lag_seconds"] == 30.0
 
     def test_lag_seconds_none_when_all_none(self, fulfillment, test_domain):
-        """Stream subscriptions report no seconds, so the aggregate stays None
-        (unavailable)."""
+        """Stream subscriptions report no seconds of lag, so the value stays None."""
         pm_cls = fulfillment.pm
         order, shipment = pm_cls.meta_.stream_categories
         fake = _FakeRedisStreams(
@@ -450,15 +415,9 @@ class TestMergePMSubscriptionStatus:
             "protean.server.observatory.routes.processes.collect_subscription_statuses",
             side_effect=Exception("fail"),
         ):
-            # Should not raise
             merge_pm_subscription_status(pms, [test_domain])
 
         assert pms[0]["subscription"] is None
-
-
-# ---------------------------------------------------------------------------
-# collect_pm_trace_metrics
-# ---------------------------------------------------------------------------
 
 
 class TestCollectPMTraceMetrics:
@@ -527,14 +486,9 @@ class TestCollectPMTraceMetrics:
         assert result == {}
 
 
-# ---------------------------------------------------------------------------
-# get_pm_instance_count
-# ---------------------------------------------------------------------------
-
-
 @pytest.fixture
 def plain_value_object(test_domain):
-    """A real element whose ``meta_`` has no stream category."""
+    """Register a value object, whose ``meta_`` has no stream category."""
 
     @test_domain.value_object
     class Money(BaseValueObject):
@@ -544,7 +498,6 @@ def plain_value_object(test_domain):
 
 
 def _fail_stream_identifiers(domain):
-    """Make the event store fail to list stream identifiers."""
     return patch.object(
         domain.event_store._adapter,
         "stream_ids",
@@ -572,11 +525,6 @@ class TestGetPMInstanceCount:
             assert get_pm_instance_count(test_domain, fulfillment.pm) is None
 
 
-# ---------------------------------------------------------------------------
-# get_pm_instances
-# ---------------------------------------------------------------------------
-
-
 class TestGetPMInstances:
     def test_no_meta(self, test_domain):
         assert get_pm_instances(test_domain, object) == []
@@ -600,8 +548,6 @@ class TestGetPMInstances:
     def test_reads_the_whole_stream_past_one_read_page(
         self, fulfillment, test_domain, small_read_page
     ):
-        """An instance whose stream is longer than one read page shows its
-        last state and counts every transition."""
         order_id = _start_order(fulfillment)
         with test_domain.domain_context():
             pm = fulfillment.pm._load_or_create(order_id, is_start=False)
@@ -617,7 +563,6 @@ class TestGetPMInstances:
         assert inst["event_count"] == 2 * small_read_page + 2
 
     def test_empty_stream(self, fulfillment, test_domain):
-        """An identifier whose stream holds no messages returns no instance."""
         with patch.object(
             test_domain.event_store._adapter, "stream_ids", return_value=["id1"]
         ):
@@ -635,11 +580,6 @@ class TestGetPMInstances:
 
         with _fail_stream_identifiers(test_domain):
             assert get_pm_instances(test_domain, fulfillment.pm) == []
-
-
-# ---------------------------------------------------------------------------
-# _build_summary
-# ---------------------------------------------------------------------------
 
 
 class TestBuildSummary:
@@ -684,11 +624,6 @@ class TestBuildSummary:
         assert summary["total_errors"] == 10
 
 
-# ---------------------------------------------------------------------------
-# _serialize_pm
-# ---------------------------------------------------------------------------
-
-
 class TestSerializePM:
     def test_keeps_public_keys_and_strips_internal_keys(self, fulfillment, test_domain):
         pm = {
@@ -703,11 +638,6 @@ class TestSerializePM:
             "type": "process_manager",
             "metrics": {"processed": 5},
         }
-
-
-# ---------------------------------------------------------------------------
-# Endpoint: /api/processes
-# ---------------------------------------------------------------------------
 
 
 class TestProcessesListEndpoint:
@@ -733,14 +663,8 @@ class TestProcessesListEndpoint:
         assert data["processes"][0]["name"] == "OrderFulfillment"
         assert data["processes"][0]["instance_count"] == 1
         assert data["summary"]["total_instances"] == 1
-        # Internal keys should not be serialized
         assert "_cls" not in data["processes"][0]
         assert "_domain" not in data["processes"][0]
-
-
-# ---------------------------------------------------------------------------
-# Endpoint: /api/processes/{name}/instances
-# ---------------------------------------------------------------------------
 
 
 class TestProcessesInstancesEndpoint:
@@ -793,8 +717,6 @@ class TestProcessesInstancesEndpoint:
     def test_total_falls_back_to_the_instances_listed(
         self, fulfillment, test_domain, client
     ):
-        """When the count read fails after the instances were read, the total is
-        the number of instances listed."""
         order_id = _start_order(fulfillment)
         with patch.object(
             test_domain.event_store._adapter,
@@ -817,11 +739,6 @@ class TestProcessesInstancesEndpoint:
         data = resp.json()
         assert data["instances"] == []
         assert data["total"] == 0
-
-
-# ---------------------------------------------------------------------------
-# Template: processes.html
-# ---------------------------------------------------------------------------
 
 
 class TestProcessesTemplate:
@@ -855,20 +772,10 @@ class TestProcessesTemplate:
             assert marker in html
 
 
-# ---------------------------------------------------------------------------
-# Static: processes.js
-# ---------------------------------------------------------------------------
-
-
 class TestProcessesStaticFiles:
     def test_processes_js_exists(self, client):
         resp = client.get("/static/js/processes.js")
         assert resp.status_code == 200
-
-
-# ---------------------------------------------------------------------------
-# Route Wiring
-# ---------------------------------------------------------------------------
 
 
 class TestProcessesRouteWiring:
@@ -879,13 +786,7 @@ class TestProcessesRouteWiring:
         assert "/processes/{name}/instances" in paths
 
 
-# ---------------------------------------------------------------------------
-# _get_redis
-# ---------------------------------------------------------------------------
-
-
 def _broken_domain(name):
-    """A domain whose context cannot be entered."""
     domain = Domain(name=name)
     patcher = patch.object(
         domain, "domain_context", side_effect=Exception("context error")
@@ -895,7 +796,6 @@ def _broken_domain(name):
 
 class TestGetRedis:
     def test_returns_none_when_broker_raises_exception(self, test_domain):
-        """A broker lookup that raises makes _get_redis return None."""
         with patch.object(
             test_domain.brokers,
             "get",
@@ -905,13 +805,11 @@ class TestGetRedis:
 
     @pytest.mark.no_test_domain
     def test_returns_none_when_domain_context_raises(self):
-        """A domain whose context cannot be entered yields no client."""
         domain, patcher = _broken_domain("Broken")
         with patcher:
             assert _get_redis([domain]) is None
 
     def test_skips_failing_domain_tries_next(self, test_domain):
-        """First domain fails, second succeeds."""
         failing, patcher = _broken_domain("Failing")
         with patcher:
             result = _get_redis([failing, test_domain])
@@ -919,7 +817,6 @@ class TestGetRedis:
 
     @pytest.mark.no_test_domain
     def test_returns_none_without_a_redis_broker(self):
-        """An inline broker has no Redis client to hand out."""
         domain = Domain(name="Inline")
         domain.config["brokers"] = {"default": {"provider": "inline"}}
         domain.init(traverse=False)
@@ -930,53 +827,36 @@ class TestGetRedis:
         assert result is None
 
 
-# ---------------------------------------------------------------------------
-# _decode_stream_id
-# ---------------------------------------------------------------------------
-
-
 class TestDecodeStreamId:
     def test_bytes_input(self):
-        """bytes stream ID is decoded to utf-8 string."""
         result = _decode_stream_id(b"1234567890-0")
         assert result == "1234567890-0"
         assert isinstance(result, str)
 
     def test_string_input(self):
-        """string stream ID is passed through."""
         result = _decode_stream_id("1234567890-0")
         assert result == "1234567890-0"
         assert isinstance(result, str)
 
 
-# ---------------------------------------------------------------------------
-# _extract_handled_messages: keys without a dotted type
-# ---------------------------------------------------------------------------
-
-
 class TestExtractHandledMessagesFallback:
     def test_mixed_dotted_and_undotted_keys(self):
-        """Dotted keys give their short name, undotted keys are kept whole."""
         cls = _handler_class_with_keys("MyApp.OrderPlaced.v1", "BareEvent")
         result = _extract_handled_messages(cls)
         assert result == ["BareEvent", "OrderPlaced"]
 
 
-# ---------------------------------------------------------------------------
-# _extract_time (from processes.py): timestamp from metadata
-# ---------------------------------------------------------------------------
-
-
 class TestExtractTimeProcesses:
-    """A stored ``Message`` carries neither ``time`` nor ``metadata.timestamp``,
-    so the tests that need those attributes pass a plain object that has them."""
+    """A stored ``Message`` has neither ``time`` nor ``metadata.timestamp``.
+
+    Some tests pass a plain object with those attributes instead.
+    """
 
     def test_extracts_time_attribute(self):
         msg = SimpleNamespace(time="2024-01-01T00:00:00Z")
         assert _extract_time(msg) == "2024-01-01T00:00:00Z"
 
     def test_falls_back_to_metadata_timestamp(self):
-        """A message with no time falls back to metadata.timestamp."""
         msg = SimpleNamespace(
             time=None, metadata=SimpleNamespace(timestamp="2024-06-15T12:00:00Z")
         )
@@ -996,14 +876,12 @@ class TestExtractTimeProcesses:
         assert _extract_time(stored) is None
 
     def test_datetime_object_uses_isoformat(self):
-        """datetime objects should be serialized via .isoformat(), not str()."""
         msg = SimpleNamespace(time=datetime(2025, 6, 15, 12, 30, 45))
         result = _extract_time(msg)
         assert result == "2025-06-15T12:30:45"
-        assert "T" in result  # isoformat uses 'T' separator
+        assert "T" in result
 
     def test_metadata_timestamp_datetime_uses_isoformat(self):
-        """Metadata timestamp as datetime should use .isoformat()."""
         msg = SimpleNamespace(
             time=None, metadata=SimpleNamespace(timestamp=datetime(2025, 1, 1))
         )
@@ -1012,15 +890,8 @@ class TestExtractTimeProcesses:
         assert "T" in result
 
 
-# ---------------------------------------------------------------------------
-# _build_summary: unknown subscription status
-# ---------------------------------------------------------------------------
-
-
 class TestBuildSummaryUnknownStatus:
     def test_unknown_subscription_status(self):
-        """subscription status that is neither 'ok' nor 'lagging'
-        is counted as unknown."""
         pms = [
             {
                 "subscription": {"status": "error"},
@@ -1034,17 +905,10 @@ class TestBuildSummaryUnknownStatus:
         assert summary["lagging"] == 0
 
 
-# ---------------------------------------------------------------------------
-# Endpoint: /api/processes/{name}/instances, get_pm_instances fails
-# ---------------------------------------------------------------------------
-
-
 class TestProcessesInstancesGetPMInstancesFails:
     def test_pm_instances_endpoint_when_get_pm_instances_raises(
         self, fulfillment, client
     ):
-        """get_pm_instances raises inside the endpoint handler,
-        endpoint catches and returns empty list."""
         _start_order(fulfillment)
 
         with patch(
@@ -1058,14 +922,8 @@ class TestProcessesInstancesGetPMInstancesFails:
             assert data["total"] == 1
 
 
-# ---------------------------------------------------------------------------
-# get_pm_instances: one stream read fails
-# ---------------------------------------------------------------------------
-
-
 class TestGetPMInstancesStreamReadFails:
     def test_stream_read_exception_skips_instance(self, fulfillment, test_domain):
-        """individual stream read fails, that instance is skipped."""
         first, second = sorted([_start_order(fulfillment), _start_order(fulfillment)])
         store = test_domain.event_store
         category = fulfillment.pm.meta_.stream_category
@@ -1083,16 +941,10 @@ class TestGetPMInstancesStreamReadFails:
         assert result[0]["instance_id"] == second
 
 
-# ---------------------------------------------------------------------------
-# Endpoint: /api/processes, a collaborator raises
-# ---------------------------------------------------------------------------
-
-
 class TestProcessesEndpointSubscriptionStatusException:
     def test_processes_endpoint_when_merge_subscription_status_raises(
         self, fulfillment, client
     ):
-        """merge_pm_subscription_status raises at the endpoint level."""
         with patch(
             "protean.server.observatory.routes.processes.merge_pm_subscription_status",
             side_effect=Exception("subscription merge error"),
@@ -1100,15 +952,13 @@ class TestProcessesEndpointSubscriptionStatusException:
             resp = client.get("/api/processes")
             assert resp.status_code == 200
             data = resp.json()
-            # Should still return processes even when merge fails
             assert len(data["processes"]) == 1
             assert data["processes"][0]["name"] == "OrderFulfillment"
 
 
 class TestProcessesEndpointTraceMetricsException:
     def test_processes_endpoint_when_trace_metrics_raises(self, fulfillment, client):
-        """collect_pm_trace_metrics raises inside the endpoint. The test
-        domain's Redis broker hands out a client, so the endpoint calls it."""
+        """The test domain's broker gives a Redis client, so the collector runs."""
         with patch(
             "protean.server.observatory.routes.processes.collect_pm_trace_metrics",
             side_effect=Exception("trace stream error"),
@@ -1121,8 +971,6 @@ class TestProcessesEndpointTraceMetricsException:
         assert collect.called
 
     def test_processes_endpoint_without_redis(self, fulfillment, client):
-        """Without a Redis client the endpoint skips trace metrics and still
-        lists each PM with its instance count."""
         _start_order(fulfillment)
 
         with (
@@ -1148,7 +996,6 @@ class TestProcessesEndpointTraceMetricsException:
         collect.assert_not_called()
 
     def test_processes_endpoint_when_instance_count_raises(self, fulfillment, client):
-        """get_pm_instance_count raises for a PM."""
         _start_order(fulfillment)
 
         with patch(
@@ -1162,23 +1009,13 @@ class TestProcessesEndpointTraceMetricsException:
             assert data["processes"][0]["instance_count"] is None
 
 
-# ---------------------------------------------------------------------------
-# get_pm_instance_count / get_pm_instances: event store not yet initialized
-# (store is None)
-# ---------------------------------------------------------------------------
-
-
 class TestPMInstancesStoreUnavailable:
-    """When the event store's adapter is ``None`` (the domain has not
-    initialized its event store yet), the instance helpers must degrade
-    gracefully rather than raise."""
+    """A domain that has not run ``init()`` has no event store adapter."""
 
     def test_get_pm_instance_count_returns_none_when_store_is_none(self, fulfillment):
-        """An uninitialized domain has no store, so the count is ``None``."""
         domain = Domain(name="NotInitialized")
         assert get_pm_instance_count(domain, fulfillment.pm) is None
 
     def test_get_pm_instances_returns_empty_when_store_is_none(self, fulfillment):
-        """An uninitialized domain has no store, so no instances are listed."""
         domain = Domain(name="NotInitialized")
         assert get_pm_instances(domain, fulfillment.pm) == []

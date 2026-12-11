@@ -1,5 +1,3 @@
-"""Tests for the MessageTrace dataclass."""
-
 import json
 from datetime import UTC, datetime
 
@@ -21,9 +19,6 @@ def _minimal_trace(**overrides):
 
 class TestMessageTraceCreation:
     def test_required_fields_with_defaults(self):
-        """MessageTrace with only required fields: the timestamp auto-fills as
-        timezone-aware ISO 8601, optional fields default to None, and metadata
-        defaults to an empty dict that no other trace shares."""
         trace = _minimal_trace()
         assert trace.event == "handler.started"
         assert trace.domain == "test"
@@ -32,12 +27,10 @@ class TestMessageTraceCreation:
         assert trace.message_type == "UserRegistered"
         assert trace.status == "ok"
 
-        # Timestamp auto-filled
         assert trace.timestamp != ""
         parsed = datetime.fromisoformat(trace.timestamp)
-        assert parsed.tzinfo is not None  # Timezone-aware
+        assert parsed.tzinfo is not None
 
-        # Optional fields default
         assert trace.handler is None
         assert trace.duration_ms is None
         assert trace.error is None
@@ -45,18 +38,13 @@ class TestMessageTraceCreation:
         assert trace.metadata == {}
         assert isinstance(trace.metadata, dict)
 
-        # No mutable default sharing
         other = _minimal_trace(event="b", message_id="2")
         trace.metadata["added"] = True
         assert "added" not in other.metadata
 
-        # worker_id is null in JSON when not provided
         assert json.loads(trace.to_json())["worker_id"] is None
 
     def test_all_fields_populated(self):
-        """MessageTrace keeps every optional field provided, including an
-        explicit timestamp that auto-fill does not overwrite, and writes them
-        to JSON."""
         trace = MessageTrace(
             event="handler.failed",
             domain="identity",
@@ -90,7 +78,6 @@ class TestMessageTraceCreation:
 
 class TestMessageTraceSerialization:
     def test_to_json_roundtrip(self):
-        """to_json produces valid JSON that round-trips correctly."""
         trace = MessageTrace(
             event="handler.completed",
             domain="test",
@@ -118,11 +105,8 @@ class TestMessageTraceSerialization:
         assert data["timestamp"] != ""
 
     def test_to_json_handles_non_serializable_metadata(self):
-        """to_json uses default=str for non-JSON-serializable values."""
         now = datetime.now(UTC)
         trace = _minimal_trace(metadata={"time": now})
-        # Should not raise
         json_str = trace.to_json()
         data = json.loads(json_str)
-        # datetime converted to string
         assert isinstance(data["metadata"]["time"], str)

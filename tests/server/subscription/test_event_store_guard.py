@@ -1,12 +1,3 @@
-"""Tests for the event-store single-writer guard helpers.
-
-``event_store_subscription_handlers`` powers the ``protean server --workers
-N>1`` refuse-to-start guard: it returns the handlers whose subscriptions
-resolve to the (single-writer) event-store type. The negative cases matter as
-much as the positive one — a false positive would break legitimate stream/broker
-multi-worker deployments.
-"""
-
 from protean.core.aggregate import BaseAggregate
 from protean.core.command import BaseCommand
 from protean.core.command_handler import BaseCommandHandler
@@ -47,8 +38,6 @@ class OrderSummary(BaseProjection):
 
 class TestEventStoreSubscriptionHandlers:
     def test_detects_event_store_handler(self, test_domain):
-        """A handler resolving to EVENT_STORE is reported by name."""
-
         @test_domain.event_handler(
             part_of=Order, subscription_type=SubscriptionType.EVENT_STORE
         )
@@ -65,7 +54,6 @@ class TestEventStoreSubscriptionHandlers:
         assert offenders == ["OrderEventHandler"]
 
     def test_detects_event_store_via_server_default(self, test_domain):
-        """Server-level default_subscription_type = event_store is detected."""
         test_domain.config["server"]["default_subscription_type"] = "event_store"
 
         @test_domain.event_handler(part_of=Order)
@@ -82,8 +70,6 @@ class TestEventStoreSubscriptionHandlers:
         assert offenders == ["OrderEventHandler"]
 
     def test_detects_event_store_command_handler(self, test_domain):
-        """A command handler resolving to EVENT_STORE is reported."""
-
         @test_domain.command_handler(
             part_of=Order, subscription_type=SubscriptionType.EVENT_STORE
         )
@@ -99,8 +85,6 @@ class TestEventStoreSubscriptionHandlers:
         assert event_store_subscription_handlers(test_domain) == ["OrderCommandHandler"]
 
     def test_detects_event_store_projector(self, test_domain):
-        """A projector resolving to EVENT_STORE is reported."""
-
         @test_domain.projector(
             projector_for=OrderSummary,
             aggregates=[Order],
@@ -119,8 +103,6 @@ class TestEventStoreSubscriptionHandlers:
         assert event_store_subscription_handlers(test_domain) == ["OrderProjector"]
 
     def test_detects_event_store_process_manager(self, test_domain):
-        """A process manager resolving to EVENT_STORE is reported."""
-
         @test_domain.process_manager(
             stream_categories=["test::order"],
             subscription_type=SubscriptionType.EVENT_STORE,
@@ -138,11 +120,11 @@ class TestEventStoreSubscriptionHandlers:
 
         assert event_store_subscription_handlers(test_domain) == ["OrderProcessManager"]
 
+    # The guard stops `protean server --workers N>1`. A false positive would
+    # block a multi-worker domain that uses only stream or broker subscriptions.
     def test_reports_multiple_offenders_across_groups_omitting_stream(
         self, test_domain
     ):
-        """Mixed domain: every event-store handler is reported (in registry-group
-        order), and a stream-resolved handler in the same domain is omitted."""
         test_domain.config["server"]["default_subscription_type"] = "stream"
 
         @test_domain.event_handler(
@@ -193,7 +175,6 @@ class TestEventStoreSubscriptionHandlers:
         assert event_store_subscription_handlers(test_domain) == []
 
     def test_empty_domain_is_empty(self, test_domain):
-        """A domain with no handlers reports no offenders."""
         test_domain.register(Order)
         test_domain.init(traverse=False)
 

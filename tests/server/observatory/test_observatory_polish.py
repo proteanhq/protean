@@ -1,20 +1,7 @@
-"""Tests for Observatory polish features: keyboard shortcuts, deep linking, CSV export.
-
-Tests for:
-- base.html: Keyboard shortcuts modal
-- templates/*.html: data-search-input attributes, CSV export buttons
-- static/js/core.js: exportCSV function presence
-- static/js/*.js: deep linking function presence
-"""
-
 import pytest
 from fastapi.testclient import TestClient
 
 from protean.server.observatory import Observatory
-
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
 
 
 @pytest.fixture
@@ -25,11 +12,6 @@ def observatory(test_domain):
 @pytest.fixture
 def client(observatory):
     return TestClient(observatory.app)
-
-
-# ---------------------------------------------------------------------------
-# Keyboard Shortcuts Modal
-# ---------------------------------------------------------------------------
 
 
 class TestKeyboardShortcutsModal:
@@ -63,21 +45,11 @@ class TestKeyboardShortcutsModal:
             assert 'id="shortcuts-modal"' in html, f"Modal missing on {path}"
 
 
-# ---------------------------------------------------------------------------
-# Search Input data-search-input Attribute
-# ---------------------------------------------------------------------------
-
-
 class TestSearchInputAttribute:
     @pytest.mark.parametrize("path", ["/handlers", "/processes", "/eventstore"])
     def test_search_has_attribute(self, client, path):
         html = client.get(path).text
         assert "data-search-input" in html
-
-
-# ---------------------------------------------------------------------------
-# CSV Export Buttons
-# ---------------------------------------------------------------------------
 
 
 class TestCSVExportButtons:
@@ -86,11 +58,6 @@ class TestCSVExportButtons:
         html = client.get(path).text
         assert 'id="export-csv"' in html
         assert "CSV" in html
-
-
-# ---------------------------------------------------------------------------
-# Core.js Polish Features
-# ---------------------------------------------------------------------------
 
 
 class TestCoreJSPolishFeatures:
@@ -109,13 +76,8 @@ class TestCoreJSPolishFeatures:
     def test_core_js_exports_export_csv(self, client):
         response = client.get("/static/js/core.js")
         js = response.text
-        # Verify it's in the public API return object
+        # In the object that core.js returns, the name ends with a comma or a colon.
         assert "exportCSV," in js or "exportCSV:" in js
-
-
-# ---------------------------------------------------------------------------
-# Deep Linking in View JS Modules
-# ---------------------------------------------------------------------------
 
 
 class TestDeepLinkingJS:
@@ -125,11 +87,6 @@ class TestDeepLinkingJS:
         assert "_readURL" in js
         assert "_updateURL" in js
         assert "history.replaceState" in js
-
-
-# ---------------------------------------------------------------------------
-# CSV Export Wiring in View JS Modules
-# ---------------------------------------------------------------------------
 
 
 class TestCSVExportWiringJS:

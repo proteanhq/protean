@@ -1,11 +1,3 @@
-"""Tests for the textual event-model parser, emitter, and their round trip.
-
-The grammar and the normative worked example are ADR-0041. The parser turns model
-text into a slice-shaped IR fragment; the emitter reads a real IR (built by
-``to_ir()``) back to model text; the conformance test asserts the two are inverses
-over the covered subset, matching the ADR worked example.
-"""
-
 import json
 from pathlib import Path
 
@@ -24,7 +16,8 @@ from protean.scaffold.model_parser import (
 )
 from tests.scaffold.raising_slice_domain import build_ir
 
-# The normative worked example (ADR-0041, the Order slice text and its fragment).
+# The Order slice text and its fragment. ADR-0041 gives them as its normative worked
+# example.
 ORDER_MODEL = """aggregate Order:
     field name: string(max_length=100)
 
@@ -103,13 +96,8 @@ ORDER_FRAGMENT = {
 }
 
 
-# ---------------------------------------------------------------------------
-# Domain builders for the emitter and conformance tests
-# ---------------------------------------------------------------------------
-
-
 def _build_order_domain() -> Domain:
-    """The eligible Order slice, whose ``to_ir()`` emits the ADR worked example."""
+    """Build the eligible Order slice, whose ``to_ir()`` emits the ADR worked example."""
     domain = Domain(name="Ordering", root_path=".")
 
     @domain.event(part_of="Order")
@@ -130,8 +118,9 @@ def _build_order_domain() -> Domain:
     @domain.projection
     class OrderSummary:
         order_id = Identifier(required=True, identifier=True)
-        # Required, so it emits faithfully: the grammar has no optional form, and
-        # the ADR worked example carries the projection's ``name`` as required.
+        # The grammar has no optional form, so an optional field would make the emitter
+        # refuse the slice. The ADR worked example declares the projection's ``name`` as
+        # required.
         name = String(max_length=100, required=True)
 
     @domain.projector(projector_for=OrderSummary, aggregates=[Order])
@@ -145,7 +134,6 @@ def _build_order_domain() -> Domain:
 
 
 def _build_write_side_only_domain() -> Domain:
-    """An aggregate, command, and event with no read side."""
     domain = Domain(name="Ordering", root_path=".")
 
     @domain.event(part_of="Order")
@@ -167,11 +155,6 @@ def _build_write_side_only_domain() -> Domain:
 
 def _cluster_fqn(ir: dict) -> str:
     return next(iter(ir["clusters"]))
-
-
-# ---------------------------------------------------------------------------
-# Parser: the worked example and structural shapes
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.no_test_domain
@@ -231,12 +214,15 @@ event order_item_created:
         assert fragment["event"]["name"] == "OrderItemCreated"
 
     def test_name_with_a_combining_mark_is_accepted(self):
-        # A combining mark is a valid Python identifier character, so ADR-0041's name
-        # rule accepts it, but it is not a ``\w`` character. The name captures are
+        # A combining mark is a valid Python identifier character, so the name rule of
+        # the grammar accepts it. ``\w`` does not match it. The name captures are
         # non-whitespace tokens rather than ``\w+`` so such a name reaches the
         # ``isidentifier`` check instead of being rejected as a malformed line first.
-        field = "a\u0301"  # "a" plus a combining acute accent, not the U+00E1 glyph
-        block = "Orde\u0301r"  # a combining mark mid-word, which \w does not match
+        # The letter "a" followed by a combining acute accent, which is not the U+00E1
+        # glyph.
+        field = "a\u0301"
+        # A combining mark inside the word, which ``\w`` does not match.
+        block = "Orde\u0301r"
         assert field.isidentifier() and block.isidentifier()
         model = (
             "aggregate Order:\n"
@@ -301,17 +287,11 @@ event ThingCreated:
         }
 
 
-# ---------------------------------------------------------------------------
-# Parser: one negative test per rule, each asserting the reported line
-# ---------------------------------------------------------------------------
-
-
 def _inherited_public_members(cls: type) -> frozenset[str]:
     return frozenset(name for name in dir(cls) if not name.startswith("_"))
 
 
 def _write_side(*extra_blocks: str) -> str:
-    """A minimal valid write side, plus any extra blocks appended."""
     base = """aggregate Order:
     field name: string(max_length=100)
 
@@ -368,10 +348,10 @@ class TestParseRejections:
 
     def test_aggregate_name_whose_slug_disagrees_with_add(self):
         # ``add aB`` splits the authored name once and takes both names off it: the
-        # class ``AB`` and the slug ``a_b``. The model carries the class name, and
-        # ``AB`` is one word, so the same slice would land in ``ab/`` with an
-        # ``ab_id``. Rejected rather than written into two directories depending on
-        # which surface authored it.
+        # class ``AB`` and the slug ``a_b``. The model carries the class name. ``AB`` is
+        # one word, so the same slice would be written to ``ab/`` with an ``ab_id``.
+        # The parser rejects the name, so ``add`` and the model text always write a
+        # slice to the same directory.
         with pytest.raises(ModelParseError) as exc:
             parse_model("aggregate aB:\n    field name: string\n")
         assert exc.value.line == 1
@@ -379,8 +359,8 @@ class TestParseRejections:
         assert "Name the aggregate 'AB'" in str(exc.value)
 
     def test_reserved_identity_field_name_on_the_aggregate(self):
-        # The framework injects the aggregate's ``id``; an authored ``id`` is
-        # replaced by it, so the declaration here would be lost on promotion.
+        # The framework injects the aggregate's ``id`` and replaces an authored ``id``
+        # with it, so the generator would drop the declaration here.
         model = "aggregate Order:\n    field id: string\n"
         with pytest.raises(ModelParseError) as exc:
             parse_model(model)
@@ -526,8 +506,8 @@ class TestParseRejections:
         assert "empty constraint list" in str(exc.value)
 
     def test_max_length_with_a_unicode_numeric(self):
-        # A superscript two satisfies ``isdigit`` but not ``int()``; every violation
-        # has to surface as a ModelParseError, not a raw ValueError.
+        # A superscript two satisfies ``isdigit`` but not ``int()``. Every violation
+        # has to raise ModelParseError, and a raw ValueError must not escape.
         model = "aggregate Order:\n    field name: string(max_length=\u00b2)\n"
         with pytest.raises(ModelParseError) as exc:
             parse_model(model)
@@ -598,7 +578,6 @@ class TestParseRejections:
         assert "duplicate 'key' constraint" in str(exc.value)
 
     def test_key_on_non_identifier_field(self):
-        # ``key`` in a projection but on a string field.
         model = _write_side(
             "\nprojection OrderSummary:\n    field order_id: identifier(key)\n"
             "    field name: string(key)\n",
@@ -704,7 +683,8 @@ command CreateOrder:
         )
         with pytest.raises(ModelParseError) as exc:
             parse_model(model)
-        # The projector header (present without a projection) is line 11.
+        # The projector header, with no projection before it, is the 11th physical
+        # line.
         assert exc.value.line == 11
         assert "read side needs both a projection and a projector" in str(exc.value)
 
@@ -746,7 +726,7 @@ command CreateOrder:
         assert "is not on the event" in str(exc.value)
 
     def test_projection_field_shape_mismatch(self):
-        # 'name' is on the event as string(max_length=100); here it is max_length=50.
+        # The event declares ``name`` as ``string(max_length=100)``.
         model = _write_side(
             "\nprojection OrderSummary:\n    field order_id: identifier(key)\n"
             "    field name: string(max_length=50)\n",
@@ -755,7 +735,7 @@ command CreateOrder:
         )
         with pytest.raises(ModelParseError) as exc:
             parse_model(model)
-        # The 'field name: string(max_length=50)' line is line 13.
+        # The 'field name: string(max_length=50)' line is the 13th physical line.
         assert exc.value.line == 13
         assert "does not match the shape" in str(exc.value)
 
@@ -767,7 +747,7 @@ command CreateOrder:
         )
         with pytest.raises(ModelParseError) as exc:
             parse_model(model)
-        # Reported at the projection header, line 11.
+        # The error points at the projection header, the 11th physical line.
         assert exc.value.line == 11
         assert "needs exactly one 'key' field" in str(exc.value)
 
@@ -780,12 +760,12 @@ command CreateOrder:
         )
         with pytest.raises(ModelParseError) as exc:
             parse_model(model)
-        # The second key field is line 13.
+        # The second key field is the 13th physical line.
         assert exc.value.line == 13
         assert "more than one 'key' field" in str(exc.value)
 
     def test_projection_key_must_be_slug_id(self):
-        # The only key is 'wrong_id', not the aggregate's surfaced 'order_id'.
+        # The aggregate surfaces ``order_id``, so ``wrong_id`` cannot be the key.
         model = _write_side(
             "\nprojection OrderSummary:\n    field wrong_id: identifier(key)\n",
             "\nprojector OrderProjector:\n    for OrderSummary\n"
@@ -793,7 +773,7 @@ command CreateOrder:
         )
         with pytest.raises(ModelParseError) as exc:
             parse_model(model)
-        # The 'field wrong_id' key line is line 12.
+        # The 'field wrong_id' key line is the 12th physical line.
         assert exc.value.line == 12
         assert "projection key must be" in str(exc.value)
 
@@ -863,7 +843,7 @@ command CreateOrder:
         )
         with pytest.raises(ModelParseError) as exc:
             parse_model(model)
-        # The second projection header is line 14.
+        # The second projection header is the 14th physical line.
         assert exc.value.line == 14
         assert "more than one projection" in str(exc.value)
 
@@ -876,7 +856,7 @@ command CreateOrder:
         )
         with pytest.raises(ModelParseError) as exc:
             parse_model(model)
-        # The second projector header is line 18.
+        # The second projector header is the 18th physical line.
         assert exc.value.line == 18
         assert "more than one projector" in str(exc.value)
 
@@ -887,7 +867,7 @@ command CreateOrder:
         )
         with pytest.raises(ModelParseError) as exc:
             parse_model(model)
-        # Reported at the projector header, line 14.
+        # The error points at the projector header, the 14th physical line.
         assert exc.value.line == 14
         assert "needs a 'for" in str(exc.value)
 
@@ -898,14 +878,9 @@ command CreateOrder:
         )
         with pytest.raises(ModelParseError) as exc:
             parse_model(model)
-        # Reported at the projector header, line 14.
+        # The error points at the projector header, the 14th physical line.
         assert exc.value.line == 14
         assert "needs a 'consumes" in str(exc.value)
-
-
-# ---------------------------------------------------------------------------
-# Emitter
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.no_test_domain
@@ -913,14 +888,12 @@ class TestEmitter:
     def test_eligible_cluster_emits_parseable_text(self):
         ir = _build_order_domain().to_ir()
         text = emit_model(ir, _cluster_fqn(ir))
-        # The text parses, and the round trip yields the ADR worked example.
         assert parse_model(text) == ORDER_FRAGMENT
 
     def test_fields_are_name_sorted(self):
         ir = _build_order_domain().to_ir()
         text = emit_model(ir, _cluster_fqn(ir))
         event_body = text.split("event OrderCreated:\n", 1)[1]
-        # 'name' sorts before 'order_id'.
         assert (
             event_body.splitlines()[0].strip() == "field name: string(max_length=100)"
         )
@@ -1048,7 +1021,8 @@ class TestEmitter:
         assert "fact_events=True" in str(exc.value)
 
     def test_non_default_database_names_the_decorator_option(self):
-        # The IR key is ``provider``; the decorator option a user sets is ``database``.
+        # The IR key is ``provider``, and the decorator option a user sets is
+        # ``database``.
         ir = _synthetic_ir()
         ir["clusters"]["m.Order"]["aggregate"]["options"] = {"provider": "reporting"}
         with pytest.raises(ModelEmitError) as exc:
@@ -1089,7 +1063,6 @@ class TestEmitter:
 
         text = emit_model(ir, fqn)
         assert "aggregate Order:" in text
-        # And it round trips, rather than merely emitting.
         assert parse_model(text)["aggregate"]["name"] == "Order"
 
     def test_non_default_identity_type_raises(self):
@@ -1138,8 +1111,9 @@ class TestEmitter:
         assert "M.OrderCreated.v2" in str(exc.value)
 
     def test_custom_stream_category_raises(self):
-        # Settable by hand, and an override changes where the slice's events are
-        # written, so it is not a derived value the emitter may drop.
+        # An author can set ``stream_category`` by hand. An override changes where the
+        # slice's events are written, so the emitter must not treat it as a derived
+        # value.
         ir = _synthetic_ir()
         ir["clusters"]["m.Order"]["aggregate"]["options"] = {
             "stream_category": "legacy::orders"
@@ -1425,7 +1399,7 @@ class TestEmitter:
         assert "projector" not in text
 
     def test_multi_aggregate_projector_raises(self):
-        """The shipped ordering example is ineligible; the emitter must raise."""
+        # The shipped ordering example has a projector that spans several aggregates.
         example = (
             Path(__file__).resolve().parents[2]
             / "src"
@@ -1445,11 +1419,10 @@ def _synthetic_ir(
     aggregate_fields: dict | None = None,
     projections: dict | None = None,
 ) -> dict:
-    """A hand-built IR carrying just the keys the emitter reads.
+    """Build an IR with only the keys the emitter reads.
 
-    The emitter takes a plain dict, so a synthetic IR is the most direct way to
-    reach its ineligibility branches for field shapes and read-side wiring that a
-    real ``to_ir()`` will not produce.
+    A real ``to_ir()`` never produces some of the field shapes and read-side wiring
+    that reach the emitter's ineligibility branches.
     """
     clean = {"name": {"kind": "standard", "type": "String", "required": True}}
     # Every eligible event carries the aggregate's surfaced id. It goes in first so
@@ -1490,10 +1463,10 @@ def _synthetic_ir(
 
 
 def _order_read_side(*, key_extra: dict | None = None) -> dict:
-    """A valid Order read side for the default synthetic IR, keyed on ``order_id``.
+    """Build a valid Order read side for the default synthetic IR, keyed on ``order_id``.
 
-    ``key_extra`` merges into the identity key's IR entry, so a test can put a bound
-    on the key and check how the emitter treats it.
+    Args:
+        key_extra: Entries to merge into the identity key's IR entry, such as a bound.
     """
     key = {"kind": "identifier", "type": "Identifier", "identifier": True}
     key.update(key_extra or {})
@@ -1554,7 +1527,8 @@ class TestEmitterIneligibility:
             }
         )
         text = emit_model(ir, "m.Order")
-        # The aggregate block is just its header; its only field was the injected id.
+        # The injected id was the aggregate's only field, so the block is just its
+        # header.
         assert "aggregate Order:\n\n" in text or text.startswith("aggregate Order:\n")
         assert "field id" not in text
 
@@ -1612,8 +1586,8 @@ class TestEmitterIneligibility:
         assert "optional" in str(exc.value)
 
     def test_hand_set_min_length_raises(self):
-        # A bound other than the implicit 1 is an author constraint the grammar
-        # cannot carry, so dropping it would lose it. Raise instead.
+        # A bound other than the implicit 1 is an author constraint the grammar cannot
+        # carry, so the emitter raises and does not drop it.
         ir = _synthetic_ir(
             event_fields={
                 "code": {
@@ -1842,8 +1816,8 @@ class TestEmitterIneligibility:
             emit_model(_synthetic_ir(projections=projections), "m.Order")
 
     def test_single_event_multi_method_projector_raises(self):
-        # One event, but the projector handles it with two methods: still a
-        # multi-handler projector the grammar cannot express.
+        # The projector handles one event with two methods, and the grammar cannot
+        # express a projector with more than one handler.
         projections = {
             "m.Report": {
                 "projection": {"name": "OrderSummary", "fields": {}},
@@ -1914,23 +1888,16 @@ class TestEmitterIneligibility:
         assert "projector" not in text
 
 
-# ---------------------------------------------------------------------------
-# Conformance: IR to text to IR is an inverse over the covered subset
-# ---------------------------------------------------------------------------
-
-
-# Field-entry keys the grammar carries. The round trip is an inverse over these;
-# everything else (``min_length``, ``description``, the injected identity) is
-# outside the grammar by ADR-0041.
+# Field-entry keys the grammar carries. The round trip is an inverse over these.
+# The grammar in ADR-0041 carries no other key. It leaves out ``min_length``,
+# ``description`` and the injected identity.
 _GRAMMAR_KEYS = {"kind", "type", "max_length", "identifier", "required"}
 
 
 def _grammar_visible(entry: dict) -> dict:
-    """Reduce an IR field entry to what the grammar carries.
+    """Reduce an IR field entry to the keys the grammar carries, with no ``required`` on a key.
 
-    Keeps only the grammar keys, and drops ``required`` from the projection key
-    (it takes the framework identity default, which the parser writes as
-    ``identifier`` with no ``required``).
+    The parser writes a projection key as ``identifier`` with no ``required``.
     """
     visible = {k: v for k, v in entry.items() if k in _GRAMMAR_KEYS}
     if visible.get("identifier"):
@@ -1939,7 +1906,7 @@ def _grammar_visible(entry: dict) -> dict:
 
 
 def _grammar_fields(fields: dict) -> dict:
-    """The grammar-visible fields of an IR participant, minus the injected id."""
+    """Return the grammar-visible fields of an IR participant, without the injected id."""
     return {
         name: _grammar_visible(entry)
         for name, entry in fields.items()
@@ -1955,13 +1922,12 @@ class TestConformance:
         assert parse_model(text) == ORDER_FRAGMENT
 
     def test_round_trip_matches_the_source_ir(self):
-        # Compare the parsed fragment against the source IR's own entries, not a
-        # hand-written constant, so any emitter loss (a dropped constraint, an
-        # optional field coerced to required) reddens this test. Names and the
-        # projector's wiring are asserted from the source too, not only the field
-        # maps, so a regression that emitted the wrong participant or wired the
-        # projector to the wrong projection or event is caught here rather than only
-        # against the hand-written ``ORDER_FRAGMENT``.
+        # The test compares the parsed fragment with the source IR's own entries, so any
+        # emitter loss (a dropped constraint, an optional field coerced to required)
+        # fails it. It also checks names and the projector's wiring against the source,
+        # besides the hand-written ``ORDER_FRAGMENT``. The test then fails when the
+        # emitter emits the wrong aggregate, command or event. It also fails on a
+        # projector bound to the wrong projection or event.
         ir = _build_order_domain().to_ir()
         fqn = _cluster_fqn(ir)
         cluster = ir["clusters"][fqn]

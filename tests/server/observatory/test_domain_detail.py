@@ -1,22 +1,7 @@
-"""Tests for the Observatory Domain Detail Panel.
-
-Tests for:
-- templates/domain.html: Slide-in panel markup
-- static/js/domain-detail.js: DomainDetail module
-- static/css/observatory.css: Panel styling classes
-- Integration with domain.js
-"""
-
 import pytest
-
-# ---------------------------------------------------------------------------
-# Template: Panel Structure
-# ---------------------------------------------------------------------------
 
 
 class TestDetailPanelMarkup:
-    """Verify the slide-in panel HTML structure in domain.html."""
-
     @pytest.mark.parametrize(
         "fragment",
         [
@@ -35,14 +20,7 @@ class TestDetailPanelMarkup:
         assert fragment in html
 
 
-# ---------------------------------------------------------------------------
-# Static Assets: domain-detail.js
-# ---------------------------------------------------------------------------
-
-
 class TestDomainDetailJS:
-    """Verify the domain-detail.js module is served and well-formed."""
-
     def test_serves_domain_detail_js(self, client):
         response = client.get("/static/js/domain-detail.js")
         assert response.status_code == 200
@@ -72,13 +50,8 @@ class TestDomainDetailJS:
         assert fragment in js
 
 
-# ---------------------------------------------------------------------------
-# Script Inclusion Order
-# ---------------------------------------------------------------------------
-
-
 class TestScriptInclusion:
-    """domain-detail.js must load before domain.js (which calls DomainDetail)."""
+    """``domain.js`` calls ``DomainDetail``, which ``domain-detail.js`` defines."""
 
     def test_detail_js_included_in_page(self, client):
         html = client.get("/domain").text
@@ -91,28 +64,14 @@ class TestScriptInclusion:
         assert detail_pos < domain_pos
 
 
-# ---------------------------------------------------------------------------
-# Integration: domain.js delegates to DomainDetail
-# ---------------------------------------------------------------------------
-
-
 class TestDomainJSIntegration:
-    """domain.js should delegate to DomainDetail for detail panel logic."""
-
     @pytest.mark.parametrize("call", ["DomainDetail.show", "DomainDetail.init"])
     def test_domain_js_calls_domain_detail(self, client, call):
         js = client.get("/static/js/domain.js").text
         assert call in js
 
 
-# ---------------------------------------------------------------------------
-# CSS: Panel Styles
-# ---------------------------------------------------------------------------
-
-
 class TestDetailPanelCSS:
-    """Verify the CSS classes for the detail panel exist."""
-
     @pytest.mark.parametrize(
         "fragments",
         [
@@ -137,15 +96,8 @@ class TestDetailPanelCSS:
             assert fragment in css
 
 
-# ---------------------------------------------------------------------------
-# Multi-Aggregate: Cluster Data for Detail Panel
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.no_test_domain
 class TestDetailPanelClusterData:
-    """Verify cluster data from /api/domain/ir contains what the detail panel needs."""
-
     def test_cluster_has_aggregate_entry(self, multi_agg_client):
         data = multi_agg_client.get("/api/domain/ir").json()
         for cluster in data["clusters"].values():

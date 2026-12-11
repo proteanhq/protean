@@ -1,13 +1,12 @@
 """A slice whose aggregate factory raises its event, defined at module level.
 
-The IR builder derives ``method_edges`` by reading an element's source and matching
-an event construction against the registry's recorded qualname, so the classes have
-to live at a module's top level: defined inside a test function their qualnames carry
-``<locals>`` and the derivation finds nothing, which would make a test asserting the
-key's presence pass for the wrong reason.
+The IR builder derives ``method_edges`` by matching an event construction in an
+element's source against the registry's recorded qualname. A class defined inside a
+test function has ``<locals>`` in its qualname. The builder then derives no edges. A
+test that asserts the key is present would then pass for the wrong reason.
 
-Used by ``test_aggregate_with_a_raising_factory_still_emits`` to check that the
-emitter treats that derived key as droppable rather than refusing the slice.
+``test_aggregate_with_a_raising_factory_still_emits`` uses this slice to check that
+the emitter drops the derived key and still emits the slice.
 """
 
 from protean import Domain

@@ -75,11 +75,9 @@ async def test_that_exception_is_handled_but_engine_continues(test_domain, caplo
 
     await engine.handle_message(UserEventHandler, message)
 
-    # Verify the engine did not shut down (change from previous behavior)
     assert not engine.shutting_down
     assert engine.exit_code == 0
 
-    # But the error was still logged
     assert any(
         record.levelname == "ERROR" and "engine.message_failed" in record.message
         for record in caplog.records

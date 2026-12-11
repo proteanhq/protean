@@ -1,5 +1,3 @@
-"""Tests for graceful resource cleanup on Engine shutdown."""
-
 import asyncio
 import logging
 from unittest.mock import MagicMock, patch
@@ -32,18 +30,14 @@ class ShutdownUserHandler(BaseEventHandler):
 
 @pytest.mark.no_test_domain
 class TestDomainClose:
-    """Test Domain.close() shuts down all infrastructure adapters."""
-
     def test_close_is_idempotent(self):
-        """Calling close() multiple times should not raise."""
         domain = Domain(name="Test")
         domain.init(traverse=False)
 
         domain.close()
-        domain.close()  # Should not raise
+        domain.close()
 
     def test_close_continues_on_adapter_error(self, caplog):
-        """If one adapter's close() raises, others still get closed."""
         domain = Domain(name="Test")
         domain.init(traverse=False)
 
@@ -62,7 +56,6 @@ class TestDomainClose:
         assert any("Error closing event store" in r.message for r in caplog.records)
 
     def test_close_order_is_reverse_of_init(self):
-        """close() closes each adapter once: event store first, providers last."""
         domain = Domain(name="Test")
         domain.init(traverse=False)
 
@@ -97,11 +90,7 @@ class TestDomainClose:
 
 @pytest.mark.no_test_domain
 class TestEngineShutdownOrder:
-    """Test Engine.shutdown() calls domain.close() and follows correct ordering."""
-
     def test_shutdown_closes_domain_once_after_subscriptions(self):
-        """Engine.shutdown() calls domain.close() once, after every
-        subscription has stopped."""
         domain = Domain(name="Test")
         domain.register(ShutdownUser)
         domain.register(ShutdownUserRegistered, part_of=ShutdownUser)
@@ -127,7 +116,6 @@ class TestEngineShutdownOrder:
             assert still_running_at_close == [[False] * len(subscriptions)]
 
     def test_shutdown_domain_close_error_does_not_prevent_loop_stop(self, caplog):
-        """Even if domain.close() raises, the loop should still stop."""
         domain = Domain(name="Test")
         domain.init(traverse=False)
 
@@ -145,10 +133,9 @@ class TestEngineShutdownOrder:
             assert any("engine.cleanup_failed" in r.message for r in caplog.records)
 
 
+# ``[server].drain_timeout`` sets how long shutdown waits before it force-cancels
+# in-flight tasks.
 class TestConfigurableDrainWindow:
-    """The drain window is read from [server].drain_timeout and governs the
-    wait before in-flight tasks are force-cancelled on shutdown."""
-
     def _engine(self, drain_timeout=None):
         domain = Domain(name="Test")
         if drain_timeout is not None:
@@ -158,7 +145,7 @@ class TestConfigurableDrainWindow:
             return Engine(domain, test_mode=True)
 
     def _drain_with_inflight(self, engine, sleep_for):
-        """Start an in-flight handler, run shutdown, report its fate."""
+        """Run shutdown while a handler sleeps, and return whether it completed or was cancelled."""
         state = {"completed": False, "cancelled": False}
 
         async def slow_handler():
@@ -179,16 +166,14 @@ class TestConfigurableDrainWindow:
 
     @pytest.mark.parametrize("value, expected", [(None, 10.0), (3, 3.0)])
     def test_window_is_read_with_a_default_of_ten(self, value, expected):
-        """With no key set, the drain window is 10; a set key is used as is."""
         engine = self._engine(drain_timeout=value)
         assert engine.drain_timeout == expected
 
     def test_short_window_cancels_straggler(self, caplog):
-        """A configured 0.05s window force-cancels a 1s in-flight handler and
-        logs the cancellation.
+        """A 0.05-second window cancels a 1-second in-flight handler and logs the cancel.
 
-        This also proves the old hardcoded 10.0 literal is gone: under 10s the
-        1s sleep would finish, so the task would complete, not cancel.
+        Under the 10-second default the handler would finish, so only the
+        configured window can cancel it.
         """
         engine = self._engine(drain_timeout=0.05)
         with caplog.at_level(logging.DEBUG):
@@ -198,11 +183,9 @@ class TestConfigurableDrainWindow:
         assert any("engine.cancelling_tasks" in r.message for r in caplog.records)
 
     def test_generous_window_lets_inflight_finish(self):
-        """A 2s window lets a 0.05s in-flight handler run to completion."""
         engine = self._engine(drain_timeout=2.0)
-        # Assert the configured window is what governs the wait, so this does
-        # not pass vacuously under the old hardcoded 10.0 (a 0.05s handler
-        # finishes under any window, so completion alone proves nothing).
+        # A 0.05-second handler also finishes within the 10-second default. The
+        # drain_timeout assertion checks that the configured window is in use.
         assert engine.drain_timeout == 2.0
         state = self._drain_with_inflight(engine, sleep_for=0.05)
         assert state["completed"] is True
@@ -223,20 +206,21 @@ class TestConfigurableDrainWindow:
         ],
     )
     def test_invalid_window_falls_back_to_ten_and_warns(self, caplog, value):
-        """An invalid value falls back to 10 without raising, and the fallback
-        is announced, so a typo'd value is not silently ignored.
+        """An invalid value falls back to 10 seconds with a warning and no raise.
 
-        A TOML `drain_timeout = true` is not a one-second window: bool
-        subclasses int, so plain float() coercion would turn `true` into 1.0
-        and quietly shrink the grace period. Both bools are rejected.
+        The warning keeps a mistyped value from being ignored in silence.
 
-        nan and inf survive float() but are not usable windows. Every
-        comparison against nan is False, so a nan window slips past the
-        positive check and reaches asyncio.wait, which then returns on the next
-        loop step and force-cancels in-flight handlers with no grace. An inf
-        window never ends, so shutdown would never finish.
+        Bool subclasses int, so ``float()`` would turn a TOML
+        ``drain_timeout = true`` into 1.0 and shrink the grace period. Both bools
+        are invalid.
 
-        An int beyond float range is too large for float() and is invalid too.
+        NaN and infinity pass ``float()`` but give no usable window. Every
+        comparison with NaN is false, so a NaN window passes the positive check
+        and reaches ``asyncio.wait``. That call returns on the next loop step and
+        force-cancels in-flight handlers with no grace. An infinite window never
+        ends, so shutdown would never finish.
+
+        An int beyond float range is too large for ``float()`` and is invalid too.
         """
         with caplog.at_level(logging.WARNING, logger="protean.server.engine"):
             engine = self._engine(drain_timeout=value)
@@ -248,10 +232,11 @@ class TestConfigurableDrainWindow:
 
     @pytest.mark.parametrize("value", [0, -5])
     def test_non_positive_window_falls_back_to_ten_and_warns(self, caplog, value):
-        """A zero window would give no grace at all, and a negative one is
-        invalid, so both fall back to the default. The fallback is announced,
-        so an operator is told the configured window was rejected rather than
-        silently applied."""
+        """A zero or negative window falls back to 10 seconds with a warning.
+
+        A zero window gives no grace, and a negative one is invalid. The warning
+        tells the operator that the configured window was rejected.
+        """
         with caplog.at_level(logging.WARNING, logger="protean.server.engine"):
             engine = self._engine(drain_timeout=value)
 
@@ -262,8 +247,10 @@ class TestConfigurableDrainWindow:
         )
 
     def test_long_window_is_kept_without_a_kill_timeout_warning(self, caplog):
-        """A window longer than 30 seconds is kept as configured and logs no
-        warning: the Supervisor sizes its kill budget from it."""
+        """A window longer than 30 seconds is kept and logs no warning.
+
+        The Supervisor sizes its kill budget from the window.
+        """
         with caplog.at_level(logging.WARNING, logger="protean.server.engine"):
             engine = self._engine(drain_timeout=45)
 
@@ -273,11 +260,7 @@ class TestConfigurableDrainWindow:
 
 @pytest.mark.no_test_domain
 class TestBrokerClose:
-    """Test the default no-op `BrokerPort.close()`."""
-
     def test_broker_port_close_is_noop(self):
-        """The inline broker inherits the default close(), which does nothing."""
-
         domain = Domain(name="Test")
         domain.init(traverse=False)
 
@@ -289,11 +272,7 @@ class TestBrokerClose:
 
 @pytest.mark.no_test_domain
 class TestCacheClose:
-    """Test the default no-op `CachePort.close()`."""
-
     def test_cache_port_close_is_noop(self):
-        """Default close() on CachePort does nothing (no error)."""
-
         domain = Domain(name="Test")
         domain.config["caches"] = {
             "default": {"provider": "memory"},
@@ -301,23 +280,19 @@ class TestCacheClose:
         domain.init(traverse=False)
 
         cache = domain.caches["default"]
-        # Should not raise - memory cache inherits default no-op close()
+        # The memory cache inherits the default no-op close().
         cache._close()
 
 
 @pytest.mark.no_test_domain
 class TestBrokersReinitializeClosesExisting:
-    """Test that Brokers._initialize() closes existing brokers first."""
-
     def test_reinitialize_closes_old_brokers(self):
-        """Calling _initialize() again should close old broker connections."""
         domain = Domain(name="Test")
         domain.init(traverse=False)
 
         mock_broker = MagicMock()
         domain.brokers._brokers = {"default": mock_broker}
 
-        # Re-initialize should close the old broker
         domain.brokers._initialize()
 
         mock_broker._close.assert_called_once()
@@ -325,17 +300,13 @@ class TestBrokersReinitializeClosesExisting:
 
 @pytest.mark.no_test_domain
 class TestCachesReinitializeClosesExisting:
-    """Test that Caches._initialize() closes existing caches first."""
-
     def test_reinitialize_closes_old_caches(self):
-        """Calling _initialize() again should close old cache connections."""
         domain = Domain(name="Test")
         domain.init(traverse=False)
 
         mock_cache = MagicMock()
         domain.caches._caches = {"default": mock_cache}
 
-        # Re-initialize should close the old cache
         domain.caches._initialize()
 
         mock_cache._close.assert_called_once()
@@ -343,10 +314,7 @@ class TestCachesReinitializeClosesExisting:
 
 @pytest.mark.no_test_domain
 class TestProvidersReinitializeClosesExisting:
-    """Test that Databases._initialize() closes existing providers first."""
-
     def test_reinitialize_closes_old_providers(self):
-        """Calling _initialize() again should close old provider connections."""
         domain = Domain(name="Test")
         domain.init(traverse=False)
 
@@ -354,7 +322,6 @@ class TestProvidersReinitializeClosesExisting:
         mock_provider.ping.return_value = True
         domain.databases._databases = {"default": mock_provider}
 
-        # Re-initialize should close the old provider
         domain.databases._initialize()
 
         mock_provider.close.assert_called_once()
@@ -362,8 +329,6 @@ class TestProvidersReinitializeClosesExisting:
 
 @pytest.mark.no_test_domain
 class TestRegistryCloseErrorIsolation:
-    """Test that registry close() methods continue on individual adapter errors."""
-
     @pytest.mark.parametrize(
         "registry, attribute, kind, close",
         [
@@ -375,8 +340,6 @@ class TestRegistryCloseErrorIsolation:
         ],
     )
     def test_close_continues_on_error(self, caplog, registry, attribute, kind, close):
-        """close() closes every adapter in the registry. If one adapter's
-        close raises, the other still gets closed."""
         domain = Domain(name="Test")
         domain.init(traverse=False)
 
@@ -398,22 +361,15 @@ class TestRegistryCloseErrorIsolation:
 
 @pytest.mark.no_test_domain
 class TestEventStoreCloseWhenNone:
-    """Test EventStore.close() when no store is initialized."""
-
     def test_close_with_no_event_store(self):
-        """close() is a no-op when _adapter is None."""
         domain = Domain(name="Test")
-        # Don't call init — event store is None
         domain.event_store._adapter = None
-        domain.event_store.close()  # Should not raise
+        domain.event_store.close()
 
 
 @pytest.mark.no_test_domain
 class TestEngineShutdownTaskExceptionRetrieval:
-    """Test that Engine.shutdown() retrieves exceptions from done tasks."""
-
     def test_shutdown_retrieves_task_exceptions(self, caplog):
-        """Completed tasks with exceptions are logged during shutdown."""
         domain = Domain(name="Test")
         domain.init(traverse=False)
 
@@ -424,16 +380,16 @@ class TestEngineShutdownTaskExceptionRetrieval:
 
             async def failing_task():
                 task_started.set()
-                # Small delay so the task is still "in-flight" when
-                # shutdown collects asyncio.all_tasks(), but finishes
-                # with an exception during the asyncio.wait() grace
-                # period — landing in the `done` set.
+                # The delay keeps the task in flight when shutdown collects
+                # asyncio.all_tasks(). failing_task raises during the
+                # asyncio.wait() grace period, and asyncio.wait() returns it in
+                # the `done` set.
                 await asyncio.sleep(0.1)
                 raise ValueError("task error")
 
             async def run_shutdown_with_failing_task():
-                # Fire-and-forget on purpose: shutdown collects it via
-                # asyncio.all_tasks(), and the loop keeps it alive meanwhile.
+                # No reference is kept on purpose. Shutdown collects the task
+                # through asyncio.all_tasks(), and the loop keeps it alive until then.
                 asyncio.ensure_future(failing_task())  # noqa: RUF006
                 await task_started.wait()
                 await engine.shutdown()
@@ -449,19 +405,17 @@ class TestEngineShutdownTaskExceptionRetrieval:
 
 @pytest.mark.no_test_domain
 class TestRedisBrokerCloseEdgeCases:
-    """Test RedisBroker.close() edge cases without needing Redis."""
+    """The tests build the broker without a Redis server."""
 
     def test_close_when_already_none(self):
-        """close() is a no-op when redis_instance is already None."""
         from protean.adapters.broker.redis import RedisBroker
 
         broker = object.__new__(RedisBroker)
         broker.redis_instance = None
         broker.name = "test"
-        broker.close()  # Should not raise
+        broker.close()
 
     def test_close_exception_is_logged(self, caplog):
-        """If redis_instance.close() raises, it's logged not re-raised."""
         from protean.adapters.broker.redis import RedisBroker
 
         broker = object.__new__(RedisBroker)
@@ -471,20 +425,20 @@ class TestRedisBrokerCloseEdgeCases:
         broker.redis_instance = mock_redis
 
         with caplog.at_level(logging.ERROR):
-            broker.close()  # Should not raise
+            broker.close()
 
         assert any("Error closing Redis broker" in r.message for r in caplog.records)
 
 
 @pytest.mark.no_test_domain
 class TestRedisBrokerReconnectAfterClose:
-    """Reviving a closed Redis connection.
+    """A closed Redis connection reconnects on its next use.
 
     Engine shutdown calls ``close()``, which sets ``redis_instance`` to ``None``.
-    Under CI timing a straggler poll read or a test-teardown ``clear`` can
-    still run afterwards; these must reconnect transparently instead of raising
-    ``AttributeError: 'NoneType' object has no attribute ...`` and killing the
-    subscription poll loop. These tests use mocks and need no live Redis.
+    Under CI timing, a late poll read or a test-teardown ``clear`` can still run
+    after that. Each call reconnects, where a ``None`` client would raise
+    ``AttributeError`` and stop the subscription poll loop. The tests use mocks
+    and need no Redis server.
     """
 
     def _make_broker(self):
@@ -502,7 +456,6 @@ class TestRedisBrokerReconnectAfterClose:
         return broker
 
     def test_client_reuses_live_instance_without_reconnecting(self):
-        """The _client accessor does not reconnect when already connected."""
         broker = self._make_broker()
         broker.redis_instance = MagicMock()
 
@@ -513,7 +466,6 @@ class TestRedisBrokerReconnectAfterClose:
         from_url.assert_not_called()
 
     def test_read_revives_closed_connection(self):
-        """read reconnects after close() instead of raising AttributeError."""
         broker = self._make_broker()
         # Pre-populate the group cache so create_group does not hit Redis.
         broker._created_groups_set = {"stream:group"}
@@ -528,7 +480,6 @@ class TestRedisBrokerReconnectAfterClose:
         assert mock_client.xreadgroup.called
 
     def test_clear_revives_closed_connection(self):
-        """clear reconnects after close() and flushes without raising."""
         broker = self._make_broker()
         broker._created_groups_set = {"stream:group"}
         broker._group_creation_times = {"group": 1.0}
@@ -543,7 +494,6 @@ class TestRedisBrokerReconnectAfterClose:
         assert broker._group_creation_times == {}
 
     def test_publish_revives_closed_connection(self):
-        """publish reconnects after close() instead of raising AttributeError."""
         broker = self._make_broker()
         mock_client = MagicMock()
         mock_client.xadd.return_value = b"1-0"
@@ -556,12 +506,12 @@ class TestRedisBrokerReconnectAfterClose:
         mock_client.xadd.assert_called_once()
 
     def test_read_blocking_reconnects_on_connection_error(self):
-        """read_blocking re-establishes the connection on a dropped socket.
+        """A dropped socket in ``read_blocking`` triggers a reconnect.
 
-        A "Connection closed by server" error on the blocking XREADGROUP is
-        swallowed inside read_blocking (returns []), so the Broker service's
-        retry never fires. read_blocking must trigger the reconnect itself so
-        the next poll tick reads from a healthy socket.
+        ``read_blocking`` catches a "Connection closed by server" error on the
+        blocking XREADGROUP and returns ``[]``, so the Broker service's retry never
+        runs. The next poll tick reads from a healthy socket only when
+        ``read_blocking`` reconnects itself.
         """
         import redis
 
@@ -583,7 +533,6 @@ class TestRedisBrokerReconnectAfterClose:
         mock_client.ping.assert_called_once()
 
     def test_read_blocking_does_not_reconnect_on_non_connection_error(self):
-        """read_blocking does not reconnect for unrelated errors (scope guard)."""
         broker = self._make_broker()
         broker._created_groups_set = {"stream:group"}
         mock_client = MagicMock()
@@ -595,25 +544,22 @@ class TestRedisBrokerReconnectAfterClose:
         )
 
         assert result == []
-        # No connection check ran.
         mock_client.ping.assert_not_called()
 
 
 @pytest.mark.no_test_domain
 class TestRedisCacheCloseEdgeCases:
-    """Test RedisCache.close() edge cases without needing Redis."""
+    """The tests build the cache without a Redis server."""
 
     def test_close_when_already_none(self):
-        """close() is a no-op when r is already None."""
         from protean.adapters.cache.redis import RedisCache
 
         cache = object.__new__(RedisCache)
         cache.r = None
         cache.name = "test"
-        cache.close()  # Should not raise
+        cache.close()
 
     def test_close_exception_is_logged(self, caplog):
-        """If r.close() raises, it's logged not re-raised."""
         from protean.adapters.cache.redis import RedisCache
 
         cache = object.__new__(RedisCache)
@@ -623,14 +569,12 @@ class TestRedisCacheCloseEdgeCases:
         cache.r = mock_redis
 
         with caplog.at_level(logging.ERROR):
-            cache.close()  # Should not raise
+            cache.close()
 
         assert any("Error closing Redis cache" in r.message for r in caplog.records)
 
 
 class _RecordingComponent:
-    """Subscription stand-in that records when the engine stops it."""
-
     def __init__(self, name: str, steps: list[str]) -> None:
         self.name = name
         self.steps = steps
@@ -640,8 +584,6 @@ class _RecordingComponent:
 
 
 class _RecordingShutdownEngine(Engine):
-    """Engine that records the shutdown steps it owns."""
-
     steps: list[str]
 
     async def _write_store_positions(self) -> None:
@@ -655,8 +597,6 @@ class _RecordingShutdownEngine(Engine):
 
 @pytest.mark.no_test_domain
 class TestEngineShutdownSequence:
-    """Engine.shutdown() runs its steps in one fixed order."""
-
     def test_shutdown_runs_each_step_in_order(self):
         domain = Domain(name="Test")
         domain.init(traverse=False)

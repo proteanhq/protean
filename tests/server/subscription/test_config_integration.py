@@ -1,9 +1,3 @@
-"""Tests for subscription from_config() methods.
-
-This module contains comprehensive tests for the from_config() factory methods
-on StreamSubscription and EventStoreSubscription classes.
-"""
-
 import pytest
 
 from protean.core.aggregate import BaseAggregate
@@ -23,7 +17,6 @@ from protean.server.subscription.stream_subscription import StreamSubscription
 from protean.utils.mixins import handle
 
 
-# Test domain elements
 class User(BaseAggregate):
     email: String()
     name: String()
@@ -58,7 +51,6 @@ class UserCommandHandler(BaseCommandHandler):
 
 @pytest.fixture
 def engine(test_domain):
-    """Create an engine for testing."""
     test_domain.register(User, event_sourced=True)
     test_domain.register(UserRegistered, part_of=User)
     test_domain.register(RegisterUser, part_of=User)
@@ -70,8 +62,6 @@ def engine(test_domain):
 
 
 class TestStreamSubscriptionFromConfig:
-    """Tests for StreamSubscription.from_config() method."""
-
     @pytest.mark.parametrize(
         "profile, expected",
         [
@@ -116,7 +106,6 @@ class TestStreamSubscriptionFromConfig:
         ],
     )
     def test_from_config_applies_profile_values(self, engine, profile, expected):
-        """StreamSubscription takes its settings from each STREAM-type profile."""
         config = SubscriptionConfig.from_profile(profile)
 
         subscription = StreamSubscription.from_config(
@@ -141,7 +130,6 @@ class TestStreamSubscriptionFromConfig:
     def test_from_config_sets_engine_handler_and_subscriber(
         self, engine, handler, stream_category
     ):
-        """StreamSubscription.from_config wires the engine, handler, stream and subscriber names."""
         config = SubscriptionConfig.from_profile(SubscriptionProfile.PRODUCTION)
 
         subscription = StreamSubscription.from_config(
@@ -158,7 +146,6 @@ class TestStreamSubscriptionFromConfig:
         assert subscription.subscriber_class_name == handler.__name__
 
     def test_from_config_with_custom_overrides(self, engine):
-        """StreamSubscription respects custom overrides on profile."""
         config = SubscriptionConfig.from_profile(
             SubscriptionProfile.PRODUCTION,
             messages_per_tick=50,
@@ -180,7 +167,6 @@ class TestStreamSubscriptionFromConfig:
         assert subscription.blocking_timeout_ms == 5000
 
     def test_from_config_with_dict_config(self, engine):
-        """StreamSubscription can be created from dict-based config."""
         config = SubscriptionConfig.from_dict(
             {
                 "profile": "production",
@@ -211,7 +197,6 @@ class TestStreamSubscriptionFromConfig:
         ids=["projection_profile", "manual_event_store_type"],
     )
     def test_from_config_rejects_event_store_type(self, engine, config):
-        """StreamSubscription.from_config raises error for an EVENT_STORE config."""
         with pytest.raises(ConfigurationError) as exc_info:
             StreamSubscription.from_config(
                 engine=engine,
@@ -226,11 +211,8 @@ class TestStreamSubscriptionFromConfig:
 
 
 class TestEventStoreSubscriptionFromConfig:
-    """Tests for EventStoreSubscription.from_config() method."""
-
     @pytest.mark.parametrize("handler", [UserEventHandler, UserCommandHandler])
     def test_from_config_with_projection_profile(self, engine, handler):
-        """EventStoreSubscription takes PROJECTION values and wires engine, handler and subscriber."""
         config = SubscriptionConfig.from_profile(SubscriptionProfile.PROJECTION)
 
         subscription = EventStoreSubscription.from_config(
@@ -254,7 +236,6 @@ class TestEventStoreSubscriptionFromConfig:
         assert subscription.messages_since_last_position_write == 0
 
     def test_from_config_with_custom_overrides(self, engine):
-        """EventStoreSubscription respects custom overrides on profile."""
         config = SubscriptionConfig.from_profile(
             SubscriptionProfile.PROJECTION,
             messages_per_tick=200,
@@ -274,7 +255,6 @@ class TestEventStoreSubscriptionFromConfig:
         assert subscription.tick_interval == 2
 
     def test_from_config_with_origin_stream(self, engine):
-        """EventStoreSubscription can be created with origin_stream filter."""
         config = SubscriptionConfig.from_profile(
             SubscriptionProfile.PROJECTION,
             origin_stream="orders",
@@ -290,7 +270,6 @@ class TestEventStoreSubscriptionFromConfig:
         assert subscription.origin_stream == "orders"
 
     def test_from_config_with_dict_config(self, engine):
-        """EventStoreSubscription can be created from dict-based config."""
         config = SubscriptionConfig.from_dict(
             {
                 "subscription_type": "event_store",
@@ -316,7 +295,6 @@ class TestEventStoreSubscriptionFromConfig:
         "profile", [SubscriptionProfile.PRODUCTION, SubscriptionProfile.FAST]
     )
     def test_from_config_rejects_stream_type(self, engine, profile):
-        """EventStoreSubscription.from_config raises error for a STREAM-type profile."""
         config = SubscriptionConfig.from_profile(profile)
 
         with pytest.raises(ConfigurationError) as exc_info:
@@ -333,8 +311,6 @@ class TestEventStoreSubscriptionFromConfig:
 
 
 class TestFromConfigSubscriptionId:
-    """from_config gives every subscription its own id."""
-
     @pytest.mark.parametrize(
         "subscription_cls, profile",
         [
@@ -345,7 +321,6 @@ class TestFromConfigSubscriptionId:
     def test_from_config_generates_unique_subscription_id(
         self, engine, subscription_cls, profile
     ):
-        """Two subscriptions built from one config get different ids naming the handler."""
         config = SubscriptionConfig.from_profile(profile)
 
         sub1 = subscription_cls.from_config(
@@ -366,20 +341,15 @@ class TestFromConfigSubscriptionId:
 
 
 class TestFromConfigRoundtrip:
-    """Tests for config roundtrip (to_dict -> from_dict -> from_config)."""
-
     def test_stream_subscription_config_roundtrip(self, engine):
-        """StreamSubscription config can survive a roundtrip through to_dict."""
         original_config = SubscriptionConfig.from_profile(
             SubscriptionProfile.PRODUCTION,
             messages_per_tick=75,
         )
 
-        # Roundtrip through dict
         dict_repr = original_config.to_dict()
         restored_config = SubscriptionConfig.from_dict(dict_repr)
 
-        # Create subscriptions from both
         sub_original = StreamSubscription.from_config(
             engine=engine,
             stream_category="test",
@@ -394,25 +364,21 @@ class TestFromConfigRoundtrip:
             config=restored_config,
         )
 
-        # Verify configurations match
         assert sub_original.messages_per_tick == sub_restored.messages_per_tick
         assert sub_original.blocking_timeout_ms == sub_restored.blocking_timeout_ms
         assert sub_original.max_retries == sub_restored.max_retries
         assert sub_original.enable_dlq == sub_restored.enable_dlq
 
     def test_event_store_subscription_config_roundtrip(self, engine):
-        """EventStoreSubscription config can survive a roundtrip through to_dict."""
         original_config = SubscriptionConfig.from_profile(
             SubscriptionProfile.PROJECTION,
             messages_per_tick=200,
             origin_stream="orders",
         )
 
-        # Roundtrip through dict
         dict_repr = original_config.to_dict()
         restored_config = SubscriptionConfig.from_dict(dict_repr)
 
-        # Create subscriptions from both
         sub_original = EventStoreSubscription.from_config(
             engine=engine,
             stream_category="test",
@@ -427,7 +393,6 @@ class TestFromConfigRoundtrip:
             config=restored_config,
         )
 
-        # Verify configurations match
         assert sub_original.messages_per_tick == sub_restored.messages_per_tick
         assert (
             sub_original.position_update_interval
@@ -437,11 +402,8 @@ class TestFromConfigRoundtrip:
 
 
 class TestFromConfigEdgeCases:
-    """Edge case tests for from_config() methods."""
-
     def test_zero_blocking_timeout_is_rejected(self, engine):
-        """A zero blocking_timeout_ms would spin the poll loop, so both the
-        config and the constructor called without a config reject it."""
+        """A zero timeout would spin the poll loop."""
         with pytest.raises(ConfigurationError, match="must be positive"):
             SubscriptionConfig.from_profile(
                 SubscriptionProfile.PRODUCTION,
@@ -457,7 +419,6 @@ class TestFromConfigEdgeCases:
             )
 
     def test_stream_subscription_with_zero_max_retries(self, engine):
-        """StreamSubscription can have zero max_retries (no retries)."""
         config = SubscriptionConfig.from_profile(
             SubscriptionProfile.PRODUCTION,
             max_retries=0,

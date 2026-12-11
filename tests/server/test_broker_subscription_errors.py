@@ -1,14 +1,9 @@
-"""Tests for BrokerSubscription retry tracking and DLQ routing.
+"""Every test except the two configuration tests runs on the real inline broker.
 
-Covers the error handling pipeline: retry counting, NACK on transient
-failure, DLQ routing after exhaustion, configuration overrides, and trace
-event emission.
-
-Every test except the two configuration tests publishes to the real inline
-broker, reads the batch back through the subscription and processes it with
-real subscribers. The configuration tests only build a subscription and read
-its attributes. An ACKed message is
-gone from the stream; a NACKed one is delivered again on the next read.
+These tests publish, read the batch back through the subscription and process
+it with real subscribers. The configuration tests only build a subscription and
+read its attributes. An ACKed message is gone from the stream. A NACKed one is
+delivered again on the next read.
 """
 
 import logging
@@ -22,8 +17,6 @@ from protean.server import Engine
 from protean.server.subscription.broker_subscription import BrokerSubscription
 from protean.utils import fqn
 from tests.server.test_trace_correlation import _attach_recording_redis
-
-# ── Domain elements ─────────────────────────────────────────────────────
 
 call_counts: dict[str, int] = {}
 
@@ -57,9 +50,6 @@ class SelectiveSubscriber(BaseSubscriber):
             raise Exception("Selected to fail")
 
 
-# ── Fixtures ─────────────────────────────────────────────────────────────
-
-
 @pytest.fixture(autouse=True)
 def clear_counts():
     yield
@@ -73,7 +63,7 @@ def set_message_processing_async(test_domain):
 
 @pytest.fixture
 def broker(test_domain, monkeypatch):
-    """The domain's inline broker, set to redeliver a NACKed message at once."""
+    """Return the domain's inline broker, set to redeliver a NACKed message at once."""
     broker = test_domain.brokers["default"]
     monkeypatch.setattr(broker._adapter, "_retry_delay", 0)
     return broker
@@ -116,12 +106,7 @@ def _in_flight(broker, sub) -> int:
     return broker._consumer_groups()[sub.subscriber_name]["pending"]
 
 
-# ── Test classes ─────────────────────────────────────────────────────────
-
-
 class TestRetryTracking:
-    """Verify retry count increments and NACK on failure."""
-
     async def test_failed_message_is_nacked_and_redelivered(self, test_domain, broker):
         _register_and_init(test_domain, AlwaysFailingSubscriber, "fail_stream")
         sub = _make_subscription(
@@ -184,8 +169,6 @@ class TestRetryTracking:
 
 
 class TestDLQRouting:
-    """Verify messages are moved to DLQ after exhausting retries."""
-
     async def test_message_moved_to_dlq_after_max_retries(self, test_domain, broker):
         _register_and_init(test_domain, AlwaysFailingSubscriber, "fail_stream")
         sub = _make_subscription(
@@ -237,13 +220,10 @@ class TestDLQRouting:
         assert meta["consumer"] == sub.subscription_id
         assert "failed_at" in meta
         assert meta["retry_count"] == 1
-        # Original payload preserved
         assert dlq_message["data"] == "important"
 
 
 class TestDLQDisabled:
-    """Verify behavior when enable_dlq=False."""
-
     async def test_exhausted_message_is_discarded(self, test_domain, broker, caplog):
         _register_and_init(test_domain, AlwaysFailingSubscriber, "fail_stream")
         sub = _make_subscription(
@@ -267,8 +247,6 @@ class TestDLQDisabled:
 
 
 class TestSuccessfulProcessing:
-    """Verify normal success path still works correctly."""
-
     async def test_successful_messages_are_acked_and_counted(self, test_domain, broker):
         _register_and_init(test_domain, SucceedingSubscriber, "ok_stream")
         sub = _make_subscription(test_domain, SucceedingSubscriber)
@@ -299,8 +277,6 @@ class TestSuccessfulProcessing:
 
 
 class TestConfiguration:
-    """Verify configuration defaults and overrides."""
-
     def test_default_config_values(self, test_domain):
         _register_and_init(test_domain, SucceedingSubscriber, "my_stream")
         sub = _make_subscription(test_domain, SucceedingSubscriber)
@@ -330,11 +306,7 @@ class TestConfiguration:
 
 
 class TestTraceEvents:
-    """Verify trace event emission on retry and DLQ.
-
-    The engine's real trace emitter writes to Redis, so each test gives it a
-    Redis stand-in and reads the traces it recorded.
-    """
+    """The real trace emitter writes to Redis, so each test gives it a stand-in."""
 
     async def test_nacked_trace_emitted_on_retry(self, test_domain, broker):
         _register_and_init(test_domain, AlwaysFailingSubscriber, "fail_stream")
@@ -370,7 +342,6 @@ class TestTraceEvents:
 
         await _deliver(sub)
 
-        # Should emit message.dlq
         [trace] = redis.traces()
         assert trace["event"] == "message.dlq"
         assert trace["stream"] == "fail_stream"
@@ -378,8 +349,6 @@ class TestTraceEvents:
 
 
 class TestNACKFailure:
-    """Verify behavior when broker NACK operation itself fails."""
-
     async def test_nack_failure_logged(self, test_domain, broker, monkeypatch, caplog):
         _register_and_init(test_domain, AlwaysFailingSubscriber, "fail_stream")
         sub = _make_subscription(
@@ -412,7 +381,7 @@ def _publish_fails(broker, monkeypatch, times: int | None = None) -> None:
 
 
 class TestDLQPublishFailure:
-    """Verify a failed DLQ publish holds the message for redelivery (issue #1263)."""
+    """A failed DLQ publish holds the message for redelivery (#1263)."""
 
     async def test_message_reaches_dlq_after_transient_publish_failure(
         self, test_domain, broker, monkeypatch, caplog
@@ -498,8 +467,6 @@ class TestDLQPublishFailure:
 
 
 class TestACKFailure:
-    """Verify behavior when ACK fails on successful processing."""
-
     async def test_ack_failure_not_counted_as_success(
         self, test_domain, broker, monkeypatch, caplog
     ):

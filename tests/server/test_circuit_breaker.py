@@ -1,25 +1,3 @@
-"""Tests for the per-subscription circuit breaker.
-
-A ``StreamSubscription`` carries an in-memory circuit breaker that counts
-consecutive handler-outcome failures and, once the threshold is reached, pauses
-reads (state ``OPEN``) so a struggling downstream stops receiving new batches.
-After a reset window it allows a single probe (``HALF_OPEN``); the probe's
-outcome closes the breaker or re-opens it.
-
-These tests cover:
-- Opening at the threshold, and the read gate pausing reads while OPEN.
-- ``poll()`` honoring the gate: an OPEN breaker skips the broker read entirely.
-- The counter resetting on an intervening success (breaker does NOT open).
-- Post-trip failures not re-emitting ``opened`` or restarting the timer.
-- The HALF_OPEN probe: single-message reads (standard + both lane paths),
-  closing on success, re-opening on failure with a restarted timer.
-- Deserialization failures NOT counting as handler failures.
-- A failing metric exporter not breaking message processing.
-- Config resolution through the 7-level hierarchy plus round-trips.
-- Validation of the two config keys, including non-finite reset windows.
-- OTEL metric and trace emission on transitions, with matching negative cases.
-"""
-
 import asyncio
 import time
 from unittest.mock import Mock
@@ -52,10 +30,6 @@ from tests.server.test_trace_correlation import RecordingRedis, _attach_recordin
 
 _METRIC = "protean.subscription.circuit_breaker.state"
 
-# ---------------------------------------------------------------------------
-# Domain elements
-# ---------------------------------------------------------------------------
-
 
 class Registered(BaseEvent):
     id = Identifier()
@@ -84,11 +58,6 @@ class ToggleEventHandler(BaseEventHandler):
     def on_registered(self, event: Registered) -> None:
         if event.name == "fail":
             raise RuntimeError("Handler exploded")
-
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 
 def _make_stream_subscription(test_domain, handler_cls=ToggleEventHandler, **overrides):
@@ -181,11 +150,6 @@ def _circuit_trace_events(redis: RecordingRedis) -> list[str]:
     ]
 
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
-
-
 @pytest.fixture()
 def domain(test_domain):
     test_domain.config["event_processing"] = Processing.ASYNC.value
@@ -196,11 +160,6 @@ def domain(test_domain):
     yield test_domain
     if hasattr(test_domain, _DOMAIN_METRICS_KEY):
         delattr(test_domain, _DOMAIN_METRICS_KEY)
-
-
-# ---------------------------------------------------------------------------
-# Opening at the threshold + the read gate
-# ---------------------------------------------------------------------------
 
 
 class TestCircuitBreakerOpens:
@@ -273,11 +232,6 @@ class TestCircuitBreakerOpens:
         assert sub.circuit_state == CircuitBreakerState.OPEN
 
 
-# ---------------------------------------------------------------------------
-# Reset on intervening success (negative case for "opens")
-# ---------------------------------------------------------------------------
-
-
 class TestCircuitBreakerResetsOnSuccess:
     @pytest.mark.asyncio
     async def test_intervening_success_resets_counter(self, domain):
@@ -289,11 +243,6 @@ class TestCircuitBreakerResetsOnSuccess:
 
         assert sub.circuit_state == CircuitBreakerState.CLOSED
         assert sub.consecutive_handler_failures == 2
-
-
-# ---------------------------------------------------------------------------
-# HALF_OPEN probe behavior
-# ---------------------------------------------------------------------------
 
 
 class TestCircuitBreakerHalfOpen:
@@ -365,7 +314,6 @@ class TestCircuitBreakerHalfOpen:
         assert len(closed) == 1
         assert closed[0].value == 1
         assert "subscription.circuit_breaker.closed" in _circuit_trace_events(redis)
-        # The probe message was acked.
         assert "message.acked" in [trace["event"] for trace in redis.traces()]
 
     @pytest.mark.asyncio
@@ -382,11 +330,6 @@ class TestCircuitBreakerHalfOpen:
         assert sub.circuit_opened_at > old_opened_at
 
 
-# ---------------------------------------------------------------------------
-# Deserialization failures do not count as handler failures
-# ---------------------------------------------------------------------------
-
-
 class TestCircuitBreakerIgnoresDeserializationFailures:
     @pytest.mark.asyncio
     async def test_poison_messages_do_not_trip_breaker(self, domain):
@@ -400,11 +343,6 @@ class TestCircuitBreakerIgnoresDeserializationFailures:
         assert sub.circuit_state == CircuitBreakerState.CLOSED
         assert sub.consecutive_handler_failures == 0
         assert len(_read(sub, stream=sub.dlq_stream)) == 5
-
-
-# ---------------------------------------------------------------------------
-# Config resolution (7-level hierarchy) + round-trips
-# ---------------------------------------------------------------------------
 
 
 class TestCircuitBreakerConfigResolution:
@@ -506,11 +444,6 @@ class TestCircuitBreakerConfigResolution:
         assert sub.circuit_breaker_reset_seconds == 18
 
 
-# ---------------------------------------------------------------------------
-# Validation
-# ---------------------------------------------------------------------------
-
-
 class TestCircuitBreakerValidation:
     @pytest.mark.parametrize(
         "key, value",
@@ -519,7 +452,7 @@ class TestCircuitBreakerValidation:
             ("circuit_breaker_threshold", -1),
             ("circuit_breaker_reset_seconds", 0),
             ("circuit_breaker_reset_seconds", -5),
-            # inf would OPEN the breaker forever — it never reaches HALF_OPEN.
+            # With inf, the breaker stays OPEN and never reaches HALF_OPEN.
             ("circuit_breaker_reset_seconds", float("inf")),
             # nan slips past `<= 0` and would silently disable the OPEN pause.
             ("circuit_breaker_reset_seconds", float("nan")),
@@ -536,11 +469,6 @@ class TestCircuitBreakerValidation:
     def test_invalid_value_raises(self, key, value):
         with pytest.raises(ConfigurationError, match=key):
             SubscriptionConfig(**{key: value})
-
-
-# ---------------------------------------------------------------------------
-# OTEL metric emission (positive + negative)
-# ---------------------------------------------------------------------------
 
 
 class TestCircuitBreakerMetrics:
@@ -562,9 +490,8 @@ class TestCircuitBreakerMetrics:
 
     @pytest.mark.asyncio
     async def test_failures_past_threshold_open_exactly_once(self, domain):
-        # A batch that keeps failing well past the trip point must open the
-        # breaker once and only once — no re-emit and no timer restart on each
-        # subsequent failure while already OPEN.
+        # A batch that keeps failing past the threshold opens the breaker once. No
+        # later failure while OPEN emits the metric again or restarts the timer.
         metric_reader = _init_telemetry_in_memory(domain)
         sub = _make_stream_subscription(domain, circuit_breaker_threshold=3)
         redis = _record_traces(sub)

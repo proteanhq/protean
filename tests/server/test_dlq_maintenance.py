@@ -1,14 +1,3 @@
-"""Tests for DLQ maintenance task — retention trimming and alerting.
-
-Covers:
-- Messages older than retention are trimmed
-- Per-profile override honored over global
-- Alert fires when depth exceeds threshold
-- OTEL counters increment
-- Alert callback is invoked
-- Graceful handling when no DLQ-capable broker exists
-"""
-
 import asyncio
 import contextlib
 import logging
@@ -39,8 +28,6 @@ from protean.utils.telemetry import get_domain_metrics
 
 _LOGGER = "protean.server.dlq_maintenance"
 
-# ── Domain elements ──────────────────────────────────────────────────────
-
 
 class DLQMaintAggregate(BaseAggregate):
     name: String(required=True)
@@ -63,12 +50,7 @@ class DLQMaintFeed(BaseSubscriber):
         pass
 
 
-# ── Helpers ──────────────────────────────────────────────────────────────
-
-
 class FakeBroker:
-    """Stands in for a broker service, recording each trim and answering set depths."""
-
     def __init__(
         self, capabilities: BrokerCapabilities = BrokerCapabilities.DEAD_LETTER_QUEUE
     ) -> None:
@@ -90,7 +72,7 @@ class FakeBroker:
 
 
 class FakeSubscription:
-    """A subscription that carries DLQ overrides on its config.
+    """A fake subscription that carries DLQ overrides on ``config``.
 
     The engine's own subscriptions expose no ``config``, so only a stand-in can
     feed per-subscription overrides to the task.
@@ -110,7 +92,6 @@ class FakeSubscription:
 
 
 def _setup_domain(dlq_config: dict | None = None):
-    """Create a Domain on the inline broker, with optional ``[server.dlq]``."""
     domain = Domain(__file__, "DLQTest")
     domain.config["brokers"] = {"default": {"provider": "inline"}}
     if dlq_config is not None:
@@ -135,7 +116,6 @@ def _dlq_config(alert_threshold: int = 1000) -> dict:
 
 
 def _get_dlq_stream(domain) -> str:
-    """Discover the actual DLQ stream name after domain init."""
     subs = discover_subscriptions(domain)
     assert len(subs) > 0, "Expected at least one subscription"
     return subs[0].dlq_stream
@@ -143,9 +123,6 @@ def _get_dlq_stream(domain) -> str:
 
 def _messages(caplog, message: str) -> list[logging.LogRecord]:
     return [r for r in caplog.records if r.getMessage() == message]
-
-
-# ── Unit tests ───────────────────────────────────────────────────────────
 
 
 class TestRetentionCutoff:
@@ -174,7 +151,7 @@ class TestResolveCallback:
             "no_such_module.func",
             "os.path.no_such_attr_xyz",
             "justafunc",
-            # os.path.sep is a string, not callable
+            # os.path.sep resolves to a string, which is not callable.
             "os.path.sep",
         ],
         ids=[
@@ -214,12 +191,8 @@ class TestDLQMaintenanceTaskInit:
 
     @pytest.mark.no_test_domain
     def test_per_subscription_overrides(self):
-        """The task indexes a subscription's DLQ overrides by its DLQ stream.
-
-        No engine subscription carries a ``config`` today, so a real engine
-        never applies these overrides. This test feeds them through a stand-in
-        and checks the indexing only.
-        """
+        # Until an engine subscription carries a ``config``, a real engine never
+        # applies these overrides. The test checks the indexing only.
         domain = _setup_domain()
         with domain.domain_context():
             domain.init(traverse=False)
@@ -243,7 +216,6 @@ class TestDLQMaintenanceCycle:
     @pytest.mark.no_test_domain
     @pytest.mark.asyncio
     async def test_trims_old_messages(self):
-        """Messages older than retention are trimmed via broker.dlq_trim."""
         domain = _setup_domain(_dlq_config())
 
         with domain.domain_context():
@@ -268,7 +240,6 @@ class TestDLQMaintenanceCycle:
     @pytest.mark.no_test_domain
     @pytest.mark.asyncio
     async def test_per_profile_override_honored(self):
-        """Per-subscription retention overrides the global default."""
         domain = _setup_domain(_dlq_config())
 
         with domain.domain_context():
@@ -302,7 +273,6 @@ class TestDLQMaintenanceCycle:
     async def test_alert_fires_only_when_threshold_reached(
         self, caplog, depth, threshold, alerts
     ):
-        """A WARNING is logged when the depth reaches the threshold, and only then."""
         domain = _setup_domain(_dlq_config(alert_threshold=threshold))
 
         with domain.domain_context():
@@ -326,7 +296,6 @@ class TestDLQMaintenanceCycle:
     @pytest.mark.no_test_domain
     @pytest.mark.asyncio
     async def test_alert_callback_invoked(self):
-        """User-supplied callback is called with dlq_stream, depth, threshold."""
         callback_calls: list[dict] = []
 
         def my_callback(**kwargs):
@@ -357,8 +326,6 @@ class TestDLQMaintenanceCycle:
     @pytest.mark.no_test_domain
     @pytest.mark.asyncio
     async def test_callback_exception_does_not_crash(self, caplog):
-        """A failing callback is caught and logged, not propagated."""
-
         def bad_callback(**kwargs):
             raise RuntimeError("callback exploded")
 
@@ -384,7 +351,6 @@ class TestDLQMaintenanceCycle:
     @pytest.mark.no_test_domain
     @pytest.mark.asyncio
     async def test_no_dlq_broker_skips_cycle(self):
-        """When no broker supports DLQ, maintenance cycle is a no-op."""
         domain = _setup_domain()
 
         with domain.domain_context():
@@ -403,7 +369,6 @@ class TestDLQMaintenanceCycle:
 class TestDLQMaintenanceCollectStreams:
     @pytest.mark.no_test_domain
     def test_deduplicates_streams(self):
-        """Two handlers on one stream category share one DLQ stream, listed once."""
         domain = _setup_domain()
         with domain.domain_context():
             _register_handler(domain)
@@ -420,14 +385,13 @@ class TestDLQMaintenanceStartAndRun:
     @pytest.mark.no_test_domain
     @pytest.mark.asyncio
     async def test_start_creates_named_task(self):
-        """start() creates a task with the maintenance loop."""
         domain = _setup_domain()
         with domain.domain_context():
             domain.init(traverse=False)
 
             engine = Engine(domain, test_mode=True)
-            # The engine runs its own loop in production; here the test's loop
-            # stands in so the created task is visible.
+            # The engine runs its own loop in production. The test swaps in the
+            # running loop. ``asyncio.all_tasks()`` then lists the new task.
             engine.loop.close()
             engine.loop = asyncio.get_running_loop()
 
@@ -441,7 +405,6 @@ class TestDLQMaintenanceStartAndRun:
             ]
             assert len(running_tasks) > 0
 
-            # Clean up
             task.keep_going = False
             for t in running_tasks:
                 t.cancel()
@@ -451,8 +414,6 @@ class TestDLQMaintenanceStartAndRun:
     @pytest.mark.no_test_domain
     @pytest.mark.asyncio
     async def test_run_survives_a_failed_cycle_and_stops_on_shutdown(self, caplog):
-        """_run logs a failed cycle, runs the next one, and exits once the engine
-        is shutting down."""
         domain = _setup_domain()
         with domain.domain_context():
             _register_handler(domain)
@@ -461,9 +422,6 @@ class TestDLQMaintenanceStartAndRun:
             checks = 0
 
             class _DroppingBroker(FakeBroker):
-                """Loses its connection on the first cycle; the engine starts
-                shutting down during the second."""
-
                 @property
                 def capabilities(self) -> BrokerCapabilities:
                     nonlocal checks
@@ -481,7 +439,7 @@ class TestDLQMaintenanceStartAndRun:
             with caplog.at_level(logging.ERROR, logger=_LOGGER):
                 await task._run()
 
-        assert checks == 2  # Continued after the first failure, then stopped
+        assert checks == 2
         assert len(_messages(caplog, "dlq_maintenance.cycle_failed")) == 1
 
 
@@ -489,7 +447,8 @@ class TestTheInlineBrokerTrimsByRetention:
     @pytest.mark.no_test_domain
     @pytest.mark.asyncio
     async def test_a_cycle_removes_the_entries_past_retention(self):
-        """The task trims an inline DLQ stream, which has no Redis stream IDs."""
+        # An inline DLQ stream has no Redis stream IDs, so the trim compares each
+        # entry's ``failed_at`` with the cutoff.
         domain = _setup_domain(_dlq_config())
 
         with domain.domain_context():
@@ -518,13 +477,11 @@ class TestTheInlineBrokerTrimsByRetention:
 
 class TestSubscriptionConfigDLQOverrides:
     def test_from_profile_defaults_none(self):
-        """from_profile leaves dlq overrides as None when not specified."""
         config = SubscriptionConfig.from_profile(SubscriptionProfile.PRODUCTION)
         assert config.dlq_retention_hours is None
         assert config.dlq_alert_threshold is None
 
     def test_from_dict_with_dlq_overrides(self):
-        """from_dict reads dlq override keys."""
         config = SubscriptionConfig.from_dict(
             {
                 "dlq_retention_hours": 48,
@@ -547,7 +504,6 @@ class TestSubscriptionConfigDLQOverrides:
             SubscriptionConfig(**kwargs)
 
     def test_from_profile_passes_dlq_overrides_into_to_dict(self):
-        """from_profile sets the dlq overrides and to_dict includes them."""
         config = SubscriptionConfig.from_profile(
             SubscriptionProfile.PRODUCTION,
             dlq_retention_hours=72,
@@ -563,7 +519,6 @@ class TestSubscriptionConfigDLQOverrides:
 class TestEngineDLQMaintenanceIntegration:
     @pytest.mark.no_test_domain
     def test_engine_creates_dlq_maintenance_when_enabled(self):
-        """Engine creates DLQMaintenanceTask when [server.dlq] enabled = true."""
         domain = _setup_domain()
         domain.config["server"]["dlq"]["enabled"] = True
         with domain.domain_context():
@@ -575,7 +530,7 @@ class TestEngineDLQMaintenanceIntegration:
 
     @pytest.mark.no_test_domain
     def test_engine_skips_dlq_maintenance_when_disabled(self):
-        """Engine does not create DLQMaintenanceTask when disabled (default)."""
+        # DLQ maintenance is disabled by default.
         domain = _setup_domain()
         with domain.domain_context():
             _register_handler(domain)
@@ -585,9 +540,6 @@ class TestEngineDLQMaintenanceIntegration:
 
     @pytest.mark.no_test_domain
     def test_engine_run_starts_each_kind_of_component_in_order(self, caplog):
-        """run() starts the handler subscriptions, then the broker
-        subscriptions, then the outbox processors, then the DLQ maintenance
-        task."""
         domain = _setup_domain()
         domain.config["server"]["dlq"]["enabled"] = True
         # Stream subscriptions turn on the outbox, so the engine wires an
@@ -636,7 +588,6 @@ class TestDLQMaintenancePerStreamException:
     @pytest.mark.no_test_domain
     @pytest.mark.asyncio
     async def test_stream_exception_does_not_abort_cycle(self, caplog):
-        """An exception on one stream doesn't prevent others from processing."""
         domain = _setup_domain(_dlq_config())
 
         with domain.domain_context():
@@ -653,7 +604,6 @@ class TestDLQMaintenancePerStreamException:
             domain.brokers._brokers = {"default": fake_broker}
 
             task = DLQMaintenanceTask(engine)
-            # Two DLQ streams: one fails, the other must still be trimmed.
             dlq_stream = _get_dlq_stream(domain)
             task._dlq_streams_unique = ["fail:dlq", dlq_stream]
 

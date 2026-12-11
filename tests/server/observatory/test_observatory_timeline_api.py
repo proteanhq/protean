@@ -1,14 +1,3 @@
-"""Tests for Observatory Timeline API endpoints and supporting functions.
-
-Tests for:
-- routes/timeline.py: collect_all_events, find_event_by_id,
-  collect_timeline_stats, create_timeline_router,
-  build_correlation_response, collect_aggregate_history
-- Helper functions: _serialize_message, _serialize_message_detail,
-  _extract_stream_category, _extract_kind, _extract_event_type,
-  _extract_aggregate_id
-"""
-
 from __future__ import annotations
 
 import logging
@@ -48,14 +37,9 @@ from protean.server.observatory.routes.timeline import (
 from tests.server.observatory.conftest import route_paths
 from tests.shared import FrozenClock
 
-# All tests in this module use standalone in-memory domains
-# so they don't need the observatory conftest's Redis-dependent test_domain.
+# Every test here builds a standalone in-memory domain, so none needs the
+# observatory conftest's Redis-dependent test_domain.
 pytestmark = pytest.mark.no_test_domain
-
-
-# ---------------------------------------------------------------------------
-# Test domain elements
-# ---------------------------------------------------------------------------
 
 
 class UserRegistered(BaseEvent):
@@ -123,14 +107,8 @@ def _add_raw_message(domain: Domain, **fields) -> None:
     )
 
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
-
-
 @pytest.fixture
 def timeline_domain(tmp_path):
-    """Create a standalone domain with in-memory adapters for timeline tests."""
     domain = Domain(name="TimelineTests", root_path=str(tmp_path))
     domain._initialize()
     domain.init(traverse=False)
@@ -151,7 +129,6 @@ def client(observatory):
 
 @pytest.fixture
 def event_domain(tmp_path):
-    """Create a domain with event-sourced aggregate and in-memory adapters."""
     domain = Domain(name="TimelineTests", root_path=str(tmp_path))
     domain._initialize()
 
@@ -166,7 +143,6 @@ def event_domain(tmp_path):
 
 @pytest.fixture
 def domain_with_events(event_domain):
-    """Populate the event domain's event store with test events."""
     user1_id = str(uuid.uuid4())
     user2_id = str(uuid.uuid4())
 
@@ -176,7 +152,6 @@ def domain_with_events(event_domain):
     event_domain.event_store.append(user1._events[0])
     event_domain.event_store.append(user2._events[0])
 
-    # Add a rename event for user1
     user1.rename("Alice Smith")
     event_domain.event_store.append(user1._events[-1])
 
@@ -192,11 +167,6 @@ def observatory_with_events(domain_with_events):
 @pytest.fixture
 def client_with_events(observatory_with_events):
     return TestClient(observatory_with_events.app)
-
-
-# ---------------------------------------------------------------------------
-# _serialize_message
-# ---------------------------------------------------------------------------
 
 
 class TestSerializeMessage:
@@ -267,13 +237,8 @@ class TestSerializeMessage:
         }
         result = _serialize_message(raw_msg, "TestDomain")
         assert result["message_id"] == "x"
-        # Falls back to top-level global_position (None here)
+        # The global position falls back to the top-level value, which is None here.
         assert result["global_position"] is None
-
-
-# ---------------------------------------------------------------------------
-# _domain_from_stream
-# ---------------------------------------------------------------------------
 
 
 class TestDomainFromStream:
@@ -297,9 +262,7 @@ class TestDomainFromStream:
 
 
 class TestSerializeMessageDomainDerivation:
-    """_serialize_message uses the domain_name parameter directly.
-    Domain derivation from stream happens at the caller level
-    (collect_all_events / _group_by_correlation)."""
+    """``collect_all_events`` and ``_group_by_correlation`` derive the domain from the stream."""
 
     def test_uses_domain_name_parameter(self):
         raw_msg = {
@@ -307,7 +270,6 @@ class TestSerializeMessageDomainDerivation:
             "stream_name": "fulfillment::fulfillment-305d2c42",
             "metadata": {"headers": {"id": "msg-1"}, "domain": {"kind": "EVENT"}},
         }
-        # Caller is responsible for deriving the correct domain name
         result = _serialize_message(raw_msg, "fulfillment")
         assert result["domain"] == "fulfillment"
 
@@ -344,11 +306,6 @@ class TestSerializeMessageDetail:
         assert result["metadata"] == {}
 
 
-# ---------------------------------------------------------------------------
-# Extraction helpers
-# ---------------------------------------------------------------------------
-
-
 class TestExtractMessageId:
     def test_extracts_from_headers(self):
         msg = {"metadata": {"headers": {"id": "abc-123"}}}
@@ -370,7 +327,6 @@ class TestExtractStreamCategory:
         assert _extract_stream_category(msg) == "test::user"
 
     def test_falls_through_when_no_stream_category_in_domain_meta(self):
-        """Without a stream_category in the domain metadata, the stream name is used."""
         msg = {
             "stream_name": "test::order-abc",
             "metadata": {"domain": {"kind": "EVENT"}},
@@ -434,17 +390,10 @@ class TestExtractAggregateId:
         assert _extract_aggregate_id({}) is None
 
     def test_returns_none_with_non_dict_metadata(self):
-        """Non-dict metadata gives no stream to read an ID from."""
         assert _extract_aggregate_id({"metadata": "bad"}) is None
 
     def test_returns_none_with_non_dict_headers(self):
-        """Non-dict headers give no stream to read an ID from."""
         assert _extract_aggregate_id({"metadata": {"headers": "bad"}}) is None
-
-
-# ---------------------------------------------------------------------------
-# collect_all_events
-# ---------------------------------------------------------------------------
 
 
 class TestCollectAllEvents:
@@ -461,14 +410,11 @@ class TestCollectAllEvents:
 
     def test_desc_cursor_pagination(self, domain_with_events):
         domain, _, _ = domain_with_events
-        # Get first 2 events in descending order
         page1, cursor1 = collect_all_events([domain], order="desc", limit=2)
         assert len(page1) == 2
         assert cursor1 is not None
-        # Desc cursor should be less than the last position
         assert cursor1 == page1[-1]["global_position"] - 1
 
-        # Follow cursor for remaining events
         page2, cursor2 = collect_all_events(
             [domain], order="desc", cursor=cursor1, limit=2
         )
@@ -482,7 +428,6 @@ class TestCollectAllEvents:
         assert events[0]["type"] == UserRenamed.__type__
 
     def test_filter_by_stream_category(self, domain_with_events):
-        """stream_category filter excludes non-matching events."""
         domain, _, _ = domain_with_events
         events, _ = collect_all_events(
             [domain], stream_category="nonexistent::category"
@@ -490,28 +435,27 @@ class TestCollectAllEvents:
         assert len(events) == 0
 
     def test_filter_by_kind_excludes_mismatch(self, domain_with_events):
-        """kind filter excludes non-matching events."""
         domain, _, _ = domain_with_events
         events, _ = collect_all_events([domain], kind="COMMAND")
-        assert len(events) == 0  # All events are EVENT, not COMMAND
+        # Every stored message is an event.
+        assert len(events) == 0
 
     def test_filter_by_aggregate_id(self, domain_with_events):
         domain, user1_id, _ = domain_with_events
         events, _ = collect_all_events([domain], aggregate_id=user1_id)
-        assert len(events) == 2  # UserRegistered + UserRenamed
+        # User 1 has a UserRegistered and a UserRenamed event.
+        assert len(events) == 2
 
     def test_excludes_snapshots(self, domain_with_events):
         domain, user1_id, _ = domain_with_events
-        # Write a snapshot to the event store
         domain.event_store._adapter.write_message(
             f"{User.meta_.stream_category}:snapshot-{user1_id}",
             "SNAPSHOT",
             {"user_id": user1_id, "name": "Alice Smith"},
         )
 
-        # Snapshots should not appear in the timeline
         events, _ = collect_all_events([domain])
-        assert len(events) == 3  # Only the 3 real events
+        assert len(events) == 3
         for event in events:
             assert event["type"] != "SNAPSHOT"
 
@@ -521,15 +465,9 @@ class TestCollectAllEvents:
         assert cursor is None
 
 
-# ---------------------------------------------------------------------------
-# find_event_by_id
-# ---------------------------------------------------------------------------
-
-
 class TestFindEventById:
     def test_finds_existing_event(self, domain_with_events):
         domain, _, _ = domain_with_events
-        # First get all events to find a message ID
         events, _ = collect_all_events([domain])
         msg_id = events[0]["message_id"]
 
@@ -538,11 +476,6 @@ class TestFindEventById:
         assert result["message_id"] == msg_id
         assert "data" in result
         assert "metadata" in result
-
-
-# ---------------------------------------------------------------------------
-# collect_timeline_stats
-# ---------------------------------------------------------------------------
 
 
 class TestCollectTimelineStats:
@@ -559,11 +492,6 @@ class TestCollectTimelineStats:
         assert stats["total_events"] == 3
         assert stats["last_event_time"] is not None
         assert stats["active_streams"] >= 1
-
-
-# ---------------------------------------------------------------------------
-# Endpoint: GET /timeline/events
-# ---------------------------------------------------------------------------
 
 
 class TestTimelineEventsEndpoint:
@@ -588,7 +516,6 @@ class TestTimelineEventsEndpoint:
         assert data["count"] == 2
         assert data["next_cursor"] is not None
 
-        # Follow cursor
         response2 = client_with_events.get(
             f"/api/timeline/events?cursor={data['next_cursor']}&limit=2"
         )
@@ -630,14 +557,8 @@ class TestTimelineEventsEndpoint:
         assert response.status_code == 422
 
 
-# ---------------------------------------------------------------------------
-# Endpoint: GET /timeline/events/{message_id}
-# ---------------------------------------------------------------------------
-
-
 class TestTimelineEventDetailEndpoint:
     def test_returns_event_detail(self, client_with_events):
-        # Get a message ID first
         response = client_with_events.get("/api/timeline/events?limit=1")
         msg_id = response.json()["events"][0]["message_id"]
 
@@ -652,11 +573,6 @@ class TestTimelineEventDetailEndpoint:
         response = client_with_events.get("/api/timeline/events/nonexistent")
         assert response.status_code == 404
         assert response.json()["detail"] == "Event not found"
-
-
-# ---------------------------------------------------------------------------
-# Endpoint: GET /timeline/stats
-# ---------------------------------------------------------------------------
 
 
 class TestTimelineStatsEndpoint:
@@ -676,11 +592,6 @@ class TestTimelineStatsEndpoint:
         assert data["active_streams"] >= 1
 
 
-# ---------------------------------------------------------------------------
-# Route wiring
-# ---------------------------------------------------------------------------
-
-
 class TestTimelineRouteWiring:
     def test_timeline_routes_included(self, observatory):
         routes = route_paths(observatory.app.routes)
@@ -689,17 +600,10 @@ class TestTimelineRouteWiring:
         assert "/api/timeline/stats" in routes
 
 
-# ---------------------------------------------------------------------------
-# create_timeline_router isolation
-# ---------------------------------------------------------------------------
-
-
 class TestCreateTimelineRouterStandalone:
     def test_router_answers_when_the_event_store_cannot_be_read(
         self, domain_with_events
     ):
-        """A router on its own app returns empty results, not errors, when the
-        event store fails on every read."""
         domain, _, _ = domain_with_events
         router = create_timeline_router([domain])
         app = FastAPI()
@@ -720,20 +624,10 @@ class TestCreateTimelineRouterStandalone:
             assert response.status_code == 404
 
 
-# ---------------------------------------------------------------------------
-# collect_timeline_stats: unusual messages and time values
-# ---------------------------------------------------------------------------
-
-
 class TestCollectTimelineStatsMessageTimes:
-    """How collect_timeline_stats treats snapshots, odd time values and
-    messages that cannot give a rate."""
-
     def test_snapshot_excluded_from_stats(self, domain_with_events):
-        """Snapshot messages are not counted as events."""
         domain, user1_id, _ = domain_with_events
 
-        # Write a snapshot message
         domain.event_store._adapter.write_message(
             f"{User.meta_.stream_category}:snapshot-{user1_id}",
             "SNAPSHOT",
@@ -741,7 +635,6 @@ class TestCollectTimelineStatsMessageTimes:
         )
 
         stats = collect_timeline_stats([domain])
-        # Should count only the 3 real events, not the snapshot
         assert stats["total_events"] == 3
 
     # The memory event store stamps every row with a datetime ``time`` and a
@@ -750,7 +643,6 @@ class TestCollectTimelineStatsMessageTimes:
     # rows through ``get_all_messages``.
 
     def test_datetime_object_time(self, event_domain):
-        """A datetime ``time`` is used as is for the last time and the rate."""
         fake_messages = [
             {
                 "stream_name": "test::manual-1",
@@ -780,7 +672,6 @@ class TestCollectTimelineStatsMessageTimes:
         assert stats["events_per_minute"] is not None
 
     def test_invalid_time_format(self, event_domain, caplog):
-        """A ``time`` string that is not ISO 8601 is skipped and logged."""
         fake_messages = [
             {
                 "stream_name": "test::badtime-1",
@@ -813,7 +704,6 @@ class TestCollectTimelineStatsMessageTimes:
         )
 
     def test_non_string_non_datetime_time(self, event_domain):
-        """A ``time`` that is neither a string nor a datetime is ignored."""
         fake_messages = [
             {
                 "stream_name": "test::weirdtime-1",
@@ -834,7 +724,6 @@ class TestCollectTimelineStatsMessageTimes:
         assert stats["last_event_time"] is None
 
     def test_iso_string_time_logs_nothing(self, event_domain, caplog):
-        """An ISO 8601 ``time`` becomes the last event time without a log line."""
         _write_at(
             event_domain,
             dt(2025, 6, 15, 12, 0, 0, tzinfo=UTC),
@@ -849,21 +738,18 @@ class TestCollectTimelineStatsMessageTimes:
         assert not [r for r in caplog.records if "is not ISO 8601" in r.getMessage()]
 
     def test_empty_stream_name_in_stats(self, event_domain):
-        """A message with an empty stream name counts, but adds no active stream."""
         _add_raw_message(event_domain, stream_name="", time=dt(2025, 6, 15, 12, 0, 0))
         stats = collect_timeline_stats([event_domain])
         assert stats["total_events"] == 1
         assert stats["active_streams"] == 0
 
     def test_falsy_raw_time(self, event_domain):
-        """A message without a time counts, but sets no last event time."""
         _add_raw_message(event_domain, stream_name="test::notime-1", time=None)
         stats = collect_timeline_stats([event_domain])
         assert stats["total_events"] == 1
         assert stats["last_event_time"] is None
 
     def test_events_same_timestamp_zero_duration(self, event_domain):
-        """Events that all share one time give no events_per_minute."""
         same_time = dt(2025, 6, 15, 12, 0, 0, tzinfo=UTC)
         _write_at(event_domain, same_time, "test::same-1", "Test.SameTime1.v1")
         _write_at(event_domain, same_time, "test::same-2", "Test.SameTime2.v1")
@@ -872,8 +758,7 @@ class TestCollectTimelineStatsMessageTimes:
         assert stats["events_per_minute"] is None
 
     def test_first_event_datetime_comparison(self, event_domain):
-        """A later message with a time between the first and last changes
-        neither end of the window."""
+        """The window keeps its first and last times when a later write has a middle time."""
         _write_at(
             event_domain,
             dt(2025, 6, 15, 12, 0, 0, tzinfo=UTC),
@@ -900,17 +785,11 @@ class TestCollectTimelineStatsMessageTimes:
         assert stats["last_event_time"] == "2025-06-15T12:05:00+00:00"
 
 
-# ---------------------------------------------------------------------------
-# collect_all_events: messages without a global position
-# ---------------------------------------------------------------------------
-
-
 class TestCollectAllEventsWithoutGlobalPosition:
     def test_last_pos_none_skips_next_cursor(self, event_domain):
-        """Without a global position on the last event, no next cursor is given.
+        """The test feeds rows without ``global_position`` through ``_read``.
 
-        The memory event store always assigns ``global_position``, so the rows
-        are fed through ``_read``.
+        The memory event store assigns that field to every row it writes.
         """
         fake_messages = [
             {
@@ -942,14 +821,8 @@ class TestCollectAllEventsWithoutGlobalPosition:
         assert cursor is None
 
 
-# ---------------------------------------------------------------------------
-# Fixtures for correlation chain and aggregate history tests
-# ---------------------------------------------------------------------------
-
-
 @pytest.fixture
 def correlated_domain(tmp_path):
-    """Create a domain and write messages with correlation/causation metadata."""
     domain = Domain(name="CorrelationTests", root_path=str(tmp_path))
     domain._initialize()
 
@@ -963,7 +836,6 @@ def correlated_domain(tmp_path):
         user_id = str(uuid.uuid4())
         stream = f"{User.meta_.stream_category}-{user_id}"
 
-        # Root command (no causation_id)
         domain.event_store._adapter.write_message(
             stream,
             "Test.RegisterUser.v1",
@@ -982,7 +854,6 @@ def correlated_domain(tmp_path):
             },
         )
 
-        # Event caused by the command
         domain.event_store._adapter.write_message(
             stream,
             "Test.UserRegistered.v1",
@@ -1001,7 +872,6 @@ def correlated_domain(tmp_path):
             },
         )
 
-        # Another event caused by the first event
         domain.event_store._adapter.write_message(
             stream,
             "Test.UserRenamed.v1",
@@ -1030,11 +900,6 @@ def correlated_client(correlated_domain):
     return TestClient(obs.app)
 
 
-# ---------------------------------------------------------------------------
-# build_correlation_response
-# ---------------------------------------------------------------------------
-
-
 class TestBuildCausationTreeFromGroup:
     def test_returns_none_for_empty_group(self):
         result = build_tree_from_group([])
@@ -1052,7 +917,6 @@ class TestBuildCausationTreeFromGroup:
         assert tree.children[0].message_id == "msg-evt-registered"
 
     def test_handles_malformed_metadata(self):
-        """Non-dict metadata gives a node of unknown kind."""
         group = [
             {
                 "type": "Test.Bad.v1",
@@ -1066,7 +930,6 @@ class TestBuildCausationTreeFromGroup:
         assert tree.kind == "?"
 
     def test_handles_non_dict_headers_and_domain(self):
-        """Non-dict headers and domain inside metadata give a node of unknown kind."""
         group = [
             {
                 "type": "Test.BadInner.v1",
@@ -1084,8 +947,6 @@ class TestBuildCausationTreeFromGroup:
         assert tree.message_type == "Test.BadInner.v1"
 
     def test_handles_all_messages_with_causation_id(self):
-        """When every message has a causation_id, the one whose parent is outside
-        the group becomes the root."""
         group = [
             {
                 "type": "Test.Orphan.v1",
@@ -1116,7 +977,7 @@ class TestBuildCausationTreeFromGroup:
         ]
         tree = build_tree_from_group(group)
         assert tree is not None
-        # orphan-1's causation_id points outside the group, so it's the root
+        # The causation ID of orphan-1 points outside the group, so it is the root.
         assert tree.message_id == "orphan-1"
         assert len(tree.children) == 1
 
@@ -1134,7 +995,7 @@ class TestBuildCausationTreeFromGroup:
 
 
 def _raw_caused_message(message_id, causation_id, global_position):
-    """A raw event-store row in correlation ``corr-order`` with the given IDs."""
+    """Build a raw event-store row in correlation ``corr-order`` with the given IDs."""
     return {
         "type": "Test.Caused.v1",
         "stream_name": f"test::caused-{message_id}",
@@ -1198,11 +1059,6 @@ class TestBuildCorrelationResponse:
         assert result is None
 
 
-# ---------------------------------------------------------------------------
-# collect_aggregate_history
-# ---------------------------------------------------------------------------
-
-
 class TestCollectAggregateHistory:
     def test_returns_aggregate_events(self, correlated_domain):
         domain, _, user_id, stream = correlated_domain
@@ -1232,19 +1088,13 @@ class TestCollectAggregateHistory:
         assert result is None
 
     def test_current_version_is_stream_position(self, correlated_domain):
-        """current_version is the last message's stream position, not global."""
         domain, _, user_id, _ = correlated_domain
         stream_category = User.meta_.stream_category
         result = collect_aggregate_history([domain], stream_category, user_id)
 
         assert result is not None
-        # Stream position for the 3rd event (0-indexed) should be 2
+        # Stream positions start at 0, so the third event is at 2.
         assert result["current_version"] == 2
-
-
-# ---------------------------------------------------------------------------
-# Endpoint: GET /timeline/correlation/{correlation_id}
-# ---------------------------------------------------------------------------
 
 
 class TestCorrelationEndpoint:
@@ -1262,8 +1112,6 @@ class TestCorrelationEndpoint:
         assert tree["children"][0]["message_id"] == "msg-evt-registered"
 
     def test_causation_cycle_lists_each_message_once(self, timeline_domain):
-        """Two messages that each name the other as their cause still give
-        a tree that holds each message once."""
         store = timeline_domain.event_store._adapter
         for msg_id, cause_id in (("msg-a", "msg-b"), ("msg-b", "msg-a")):
             store.write_message(
@@ -1295,11 +1143,6 @@ class TestCorrelationEndpoint:
         assert response.json()["detail"] == "No events found for correlation ID"
 
 
-# ---------------------------------------------------------------------------
-# Endpoint: GET /timeline/aggregate/{stream_category}/{aggregate_id}
-# ---------------------------------------------------------------------------
-
-
 class TestAggregateHistoryEndpoint:
     def test_returns_200_with_history(self, correlated_domain, correlated_client):
         _, _, user_id, _ = correlated_domain
@@ -1322,11 +1165,6 @@ class TestAggregateHistoryEndpoint:
         assert response.json()["detail"] == "No events found for aggregate"
 
 
-# ---------------------------------------------------------------------------
-# Route wiring for new endpoints
-# ---------------------------------------------------------------------------
-
-
 class TestNewRouteWiring:
     @pytest.mark.parametrize(
         "path",
@@ -1342,13 +1180,8 @@ class TestNewRouteWiring:
         assert path in routes
 
 
-# ---------------------------------------------------------------------------
-# _unique_store_domains
-# ---------------------------------------------------------------------------
-
-
 def _domain_with_store_uri(tmp_path, name: str, database_uri: str) -> Domain:
-    """A memory-store domain whose event store reports ``database_uri``."""
+    """Build a memory-store domain whose event store reports ``database_uri``."""
     domain = Domain(
         name=name,
         root_path=str(tmp_path),
@@ -1388,7 +1221,6 @@ class TestUniqueStoreDomains:
         assert _unique_store_domains([]) == []
 
     def test_broken_domain_treated_as_unique(self, tmp_path, caplog):
-        """A domain that raises on event_store access is treated as unique."""
         d1 = _domain_with_store_uri(tmp_path, "d1", "postgresql://shared")
         d2 = _domain_with_store_uri(tmp_path, "broken", "postgresql://shared")
 
@@ -1404,7 +1236,6 @@ class TestUniqueStoreDomains:
         assert "Cannot read the event store of domain broken" in caplog.text
 
     def test_same_database_uri_deduplicates(self, tmp_path):
-        """Two domains with the same database_uri produce one entry."""
         d1 = _domain_with_store_uri(tmp_path, "d1", "postgresql://shared-db")
         d2 = _domain_with_store_uri(tmp_path, "d2", "postgresql://shared-db")
 
@@ -1413,7 +1244,6 @@ class TestUniqueStoreDomains:
         assert result[0] is d1
 
     def test_different_database_uri_keeps_both(self, tmp_path):
-        """Two domains with different database_uris are kept."""
         d1 = _domain_with_store_uri(tmp_path, "d1", "postgresql://db-a")
         d2 = _domain_with_store_uri(tmp_path, "d2", "postgresql://db-b")
 
@@ -1421,7 +1251,6 @@ class TestUniqueStoreDomains:
         assert len(result) == 2
 
     def test_uri_comes_from_the_adapter_config(self, tmp_path):
-        """The key is the URI in the adapter's config, not the domain's config."""
         d1 = _domain_with_store_uri(tmp_path, "d1", "postgresql://db-a")
         d2 = _domain_with_store_uri(tmp_path, "d2", "postgresql://db-b")
         d2.event_store._adapter.config = {"database_uri": "postgresql://db-a"}
@@ -1429,7 +1258,6 @@ class TestUniqueStoreDomains:
         assert _unique_store_domains([d1, d2]) == [d1]
 
     def test_adapter_without_config_is_treated_as_unique(self, tmp_path):
-        """An adapter with no ``config`` attribute falls back to its id()."""
         d1 = _domain_with_store_uri(tmp_path, "d1", "postgresql://shared")
         d2 = _domain_with_store_uri(tmp_path, "d2", "postgresql://shared")
         del d1.event_store._adapter.config
@@ -1438,23 +1266,16 @@ class TestUniqueStoreDomains:
         assert _unique_store_domains([d1, d2]) == [d1, d2]
 
     def test_store_with_empty_database_uri_falls_back_to_id(self, tmp_path):
-        """Empty database_uri string falls back to id()-based key."""
         d1 = _domain_with_store_uri(tmp_path, "d1", "")
         d2 = _domain_with_store_uri(tmp_path, "d2", "")
 
         result = _unique_store_domains([d1, d2])
-        # Empty URI → fallback to id(store) → different objects → both kept
+        # An empty URI falls back to id(store), and the two stores differ.
         assert len(result) == 2
-
-
-# ---------------------------------------------------------------------------
-# _serialize_message: timestamp formatting
-# ---------------------------------------------------------------------------
 
 
 class TestSerializeMessageTimestamps:
     def test_datetime_object_produces_isoformat(self):
-        """datetime objects should be serialized via .isoformat(), not str()."""
         raw_msg = {
             "type": "Test.Event.v1",
             "stream_name": "test::user-123",
@@ -1468,12 +1289,10 @@ class TestSerializeMessageTimestamps:
             },
         }
         result = _serialize_message(raw_msg, "TestDomain")
-        # isoformat() produces 'T' separator: "2025-06-15T12:30:45"
         assert "T" in result["time"]
         assert result["time"] == "2025-06-15T12:30:45"
 
     def test_string_timestamp_passed_through(self):
-        """String timestamps without .isoformat() are passed through as-is."""
         raw_msg = {
             "type": "Test.Event.v1",
             "time": "2025-06-15T12:30:45.000000",
@@ -1495,24 +1314,16 @@ class TestSerializeMessageTimestamps:
         assert result["time"] == "2025-06-15T00:00:00"
 
 
-# ---------------------------------------------------------------------------
-# Multi-domain deduplication in collect_all_events / collect_timeline_stats
-# ---------------------------------------------------------------------------
-
-
 class TestMultiDomainDeduplication:
     def test_shared_store_domains_not_duplicated_in_events(self, domain_with_events):
-        """Passing the same domain twice should not double the events."""
         domain, _, _ = domain_with_events
 
-        # Simulate shared-store by passing same domain twice with same database_uri
         events_single, _ = collect_all_events([domain])
         events_double, _ = collect_all_events([domain, domain])
 
         assert len(events_single) == len(events_double)
 
     def test_shared_store_domains_not_duplicated_in_stats(self, domain_with_events):
-        """Stats should not be inflated by domains sharing the same store."""
         domain, _, _ = domain_with_events
 
         stats_single = collect_timeline_stats([domain])
@@ -1532,7 +1343,6 @@ class TestMultiDomainDeduplication:
         assert result["message_id"] == msg_id
 
     def test_distinct_stores_both_included(self, tmp_path):
-        """Domains with distinct event stores should both contribute events."""
         domain_a = Domain(name="DomainA", root_path=str(tmp_path / "a"))
         domain_a._initialize()
         domain_a.register(User)
@@ -1556,24 +1366,16 @@ class TestMultiDomainDeduplication:
         with domain_a.domain_context(), domain_b.domain_context():
             events, _ = collect_all_events([domain_a, domain_b])
 
-        # Both stores are distinct (different id()), so both events appear
+        # The two stores have different id() keys, so both events appear.
         assert len(events) == 2
-
-
-# ---------------------------------------------------------------------------
-# build_tree_from_group: timestamp formatting
-# ---------------------------------------------------------------------------
 
 
 class TestCausationTreeTimestampFormatting:
     @pytest.mark.parametrize(
         ("time_field", "expected"),
         [
-            # A datetime is written with isoformat().
             ({"time": dt(2025, 6, 15, 12, 0, 0)}, "2025-06-15T12:00:00"),
-            # A string is passed through.
             ({"time": "2025-06-15T14:30:00"}, "2025-06-15T14:30:00"),
-            # A missing time stays None.
             ({}, None),
         ],
         ids=["datetime", "string", "missing"],
@@ -1596,22 +1398,13 @@ class TestCausationTreeTimestampFormatting:
         assert tree.time == expected
 
 
-# ---------------------------------------------------------------------------
-# Event store not yet initialized (store is None): the collectors iterate
-# domains and must skip any whose event store hasn't been initialized.
-# ---------------------------------------------------------------------------
-
-
 class TestCollectorsSkipDomainsWithoutStore:
-    """A freshly constructed ``Domain`` (never ``init()``-ed) has no event
-    store adapter: ``event_store._adapter is None``. Each collector must skip
-    such a domain and return its empty result rather than raise."""
+    """A ``Domain`` that has not run ``init()`` has no event store adapter."""
 
     @staticmethod
     def _domain_without_store() -> Domain:
         domain = Domain(name="NoStore")
-        # Sanity check: the guard we exercise only fires while the event
-        # store has not been initialized.
+        # The collectors skip a domain only while its event store adapter is None.
         assert domain.event_store._adapter is None
         return domain
 
@@ -1640,6 +1433,6 @@ class TestCollectorsSkipDomainsWithoutStore:
         assert collect_aggregate_history([domain], "order", "agg-1") is None
 
     def test_collect_recent_traces_skips_storeless_domain(self):
-        # Exercises the store-None guard inside _group_by_correlation.
+        # collect_recent_traces calls _group_by_correlation, which holds the store check.
         domain = self._domain_without_store()
         assert collect_recent_traces([domain]) == []

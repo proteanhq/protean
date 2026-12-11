@@ -1,34 +1,33 @@
-"""Domain models, Hypothesis strategies, and invariant helpers backing the
-serialization round-trip property suite (:issue:`#1201`).
+"""Domain models, Hypothesis strategies and assertions for the serialization round-trip suite.
 
-The suite pins the contract that ``to_dict()`` (``S``) and reconstruction via
-``Type(**data)`` (``D``) are inverses. Equality means different things per
-element kind, so the invariant asserted differs:
+The suite checks that ``to_dict()`` (``S``) and reconstruction through
+``Type(**data)`` (``D``) are inverses. Each element kind defines equality
+differently, so each asserts a different invariant:
 
-* **Value objects** use *value* equality (``__eq__`` compares the field values),
-  so the strongest form holds directly::
+* **Value objects** compare the field values in ``__eq__``, so the strongest form
+  holds directly::
 
       D(S(x)) == x
 
-* **Entities and aggregates** use *identity* equality (``__eq__`` compares the
-  surrogate id). Object equality alone would be vacuous — it ignores every
-  non-identity field — so the suite asserts **serializer idempotence** on the
-  full dict, which does check every field survives::
+* **Entities and aggregates** compare the surrogate id in ``__eq__``. Object
+  equality alone would ignore every non-identity field. The suite asserts
+  **serializer idempotence** on the full dict, which checks every field::
 
       S(D(S(x))) == S(x)
 
-* **Events and commands** also use identity equality, and reconstruction
+* **Events and commands** also use identity equality. Reconstruction
   rebuilds volatile ``_metadata`` (fresh timestamps/versions). The suite
   asserts **payload idempotence** (idempotence with ``_metadata`` excluded)
   plus object equality.
 
-The models below exercise every serializable field type in
-``protean.fields.__all__``. ``Auto`` is covered as the auto-generated surrogate
-identity of the entity/aggregate models (its ``id`` value is in ``to_dict()``
-and pinned by the idempotence tests). Excluded: ``Reference`` (navigation, not
-data), ``Method`` (behavior), ``Nested`` (schema-only), and ``ValueObjectList``
-— a legacy raw ``Field`` that pydantic-based elements reject (it predates the
-``FieldSpec`` serialization path these tests cover).
+The models cover the serializable field types in ``protean.fields.__all__``, with
+the exceptions below. ``Auto`` is the generated surrogate identity of the entity
+and aggregate models. The idempotence tests check its ``id`` value in
+``to_dict()``. The
+models leave out ``Reference`` (navigation, not data), ``Method`` (behavior),
+``Nested`` (schema-only) and ``ValueObjectList``. ``ValueObjectList`` is a legacy
+raw ``Field`` that pydantic-based elements reject. It predates the ``FieldSpec``
+serialization path these tests cover.
 """
 
 from __future__ import annotations
@@ -64,10 +63,8 @@ from protean.fields import (
 
 serialization_domain = Domain(name="Serialization")
 
-# Applied per property test (not loaded as a global profile — that would mutate
-# process-wide Hypothesis state from a sub-directory conftest). Domain-object
-# construction has variable latency, so a wall-clock deadline would flake under
-# parallel CI load; disable it and cap examples for a fast, stable suite.
+# Building a domain object takes a variable time, so a wall-clock deadline would
+# fail at random under parallel CI load. The example cap keeps the suite fast.
 roundtrip_settings = settings(
     deadline=None,
     max_examples=100,
@@ -76,16 +73,11 @@ roundtrip_settings = settings(
 
 
 class Priority(Enum):
-    """Backing enum for the ``Status`` field."""
-
     LOW = "LOW"
     MEDIUM = "MEDIUM"
     HIGH = "HIGH"
 
 
-# ---------------------------------------------------------------------------
-# Value objects
-# ---------------------------------------------------------------------------
 @serialization_domain.value_object
 class Money:
     amount = DecimalField()
@@ -94,7 +86,7 @@ class Money:
 
 @serialization_domain.value_object
 class Address:
-    """Exercises a *nested* value object (``ValueObject`` inside a VO)."""
+    """An address that nests another value object."""
 
     street = String()
     city = String()
@@ -103,8 +95,7 @@ class Address:
 
 @serialization_domain.value_object
 class StockLevels:
-    """All-*default* value object for the :issue:`#1078` regression: a falsy
-    VO (every field at its default) is still *present*, not ``None``."""
+    """Stock counts that default to zero, for the all-default value object regression test."""
 
     on_hand = Integer(default=0)
     reserved = Integer(default=0)
@@ -112,7 +103,7 @@ class StockLevels:
 
 @serialization_domain.value_object
 class Scalars:
-    """One VO carrying every scalar/collection field type."""
+    """A value object with a field of each scalar and collection type."""
 
     a_string = String()
     a_text = Text()
@@ -129,9 +120,6 @@ class Scalars:
     a_dict = Dict()
 
 
-# ---------------------------------------------------------------------------
-# Entity / aggregate (with HasMany + HasOne associations)
-# ---------------------------------------------------------------------------
 @serialization_domain.entity(part_of="Cart")
 class LineItem:
     product = String()
@@ -156,15 +144,12 @@ class Cart:
 
 @serialization_domain.aggregate
 class Inventory:
-    """Embeds an all-default VO (:issue:`#1078` regression)."""
+    """A stock record that embeds the all-default ``StockLevels`` value object."""
 
     sku = String()
     levels = ValueObject(StockLevels)
 
 
-# ---------------------------------------------------------------------------
-# Event / command
-# ---------------------------------------------------------------------------
 @serialization_domain.event(part_of="Cart")
 class CartOpened:
     label = String()
@@ -181,21 +166,17 @@ class OpenCart:
 serialization_domain.init(traverse=False)
 
 
-# ---------------------------------------------------------------------------
-# Value strategies — one per serializable field type.
-# ---------------------------------------------------------------------------
 def optional(strategy: st.SearchStrategy[Any]) -> st.SearchStrategy[Any]:
-    """A field left unset (``None``) must round-trip as cleanly as one set."""
-
+    """Add ``None`` to the strategy, because an unset field must round-trip like a set one."""
     return st.none() | strategy
 
 
-# ``String`` defaults to ``max_length=255``; stay well under it.
+# ``String`` defaults to ``max_length=255``, so drawn strings stay well under it.
 strings = st.text(max_size=64)
 # ``Text`` has no length cap.
 texts = st.text(max_size=256)
 integers = st.integers(min_value=-(10**12), max_value=10**12)
-# NaN breaks equality (NaN != NaN); ``inf`` is not a meaningful stored value.
+# NaN never equals itself, which breaks equality. ``inf`` is no meaningful stored value.
 floats = st.floats(allow_nan=False, allow_infinity=False, width=64)
 # Decimals are string-encoded, so any finite decimal round-trips exactly.
 decimals = st.decimals(
@@ -206,17 +187,17 @@ decimals = st.decimals(
 )
 booleans = st.booleans()
 dates = st.dates()
-# Cover naive plus a spread of fixed UTC offsets (not just UTC), so non-UTC
-# offsets exercise the isoformat/round-trip path. Fixed offsets (rather than
-# named ``st.timezones()`` zones) keep the suite deterministic and free of a
-# ``tzdata`` dependency, while still varying the serialized offset.
+# Naive datetimes and several fixed offsets besides UTC send non-UTC offsets
+# through the isoformat round-trip. Named ``st.timezones()`` zones would make the
+# suite nondeterministic and need ``tzdata``. Fixed offsets still vary the
+# serialized offset.
 timezones = st.sampled_from(
     [
         None,
         UTC,
-        timezone(timedelta(hours=5, minutes=30)),  # +05:30
-        timezone(timedelta(hours=-8)),  # -08:00
-        timezone(timedelta(hours=13)),  # +13:00
+        timezone(timedelta(hours=5, minutes=30)),
+        timezone(timedelta(hours=-8)),
+        timezone(timedelta(hours=13)),
     ]
 )
 datetimes = st.datetimes(timezones=timezones)
@@ -227,9 +208,6 @@ int_lists = st.lists(integers, max_size=5)
 dicts = st.dictionaries(strings, st.one_of(integers, strings, booleans), max_size=5)
 
 
-# ---------------------------------------------------------------------------
-# Object strategies — build populated domain instances.
-# ---------------------------------------------------------------------------
 @st.composite
 def money_st(draw: st.DrawFn) -> Money:
     return Money(amount=draw(optional(decimals)), currency=draw(optional(strings)))
@@ -257,8 +235,8 @@ def scalars_st(draw: st.DrawFn) -> Scalars:
         a_datetime=draw(optional(datetimes)),
         an_ident=draw(optional(identifiers)),
         a_status=draw(optional(statuses)),
-        # List/Dict fields reject ``None`` (they default to empty), so they are
-        # drawn directly — an empty list/dict already covers the "unset" case.
+        # List and Dict fields reject ``None`` and default to empty, so they are
+        # drawn directly. An empty list or dict covers the unset case.
         a_str_list=draw(string_lists),
         an_int_list=draw(int_lists),
         a_dict=draw(dicts),
@@ -307,43 +285,31 @@ def open_cart_st(draw: st.DrawFn) -> OpenCart:
     )
 
 
-# ---------------------------------------------------------------------------
-# Invariant helpers — the three round-trip contracts.
-# ---------------------------------------------------------------------------
 def _payload(data: dict[str, Any]) -> dict[str, Any]:
-    """The schema fields only, excluding volatile message ``_metadata``."""
-
     return {k: v for k, v in data.items() if k != "_metadata"}
 
 
 def assert_value_object_roundtrip(vo: Any) -> None:
-    """VO: ``D(S(x)) == x`` (value equality checks every field)."""
-
     serialized = vo.to_dict()
     assert type(vo)(**serialized) == vo
 
 
 def assert_entity_roundtrip(obj: Any) -> None:
-    """Entity/aggregate: serializer idempotence ``S(D(S(x))) == S(x)``."""
-
     serialized = obj.to_dict()
     rebuilt = type(obj)(**serialized)
     assert rebuilt.to_dict() == serialized
-    # Identity equality holds too (id survives the round-trip).
+    # Equality on entities compares the id, so this checks that the id survives.
     assert rebuilt == obj
 
 
 def assert_message_roundtrip(msg: Any) -> None:
-    """Event/command: payload idempotence.
+    """Assert that every schema payload field survives the round-trip byte-for-byte.
 
-    ``_metadata`` is rebuilt on reconstruction (fresh timestamps/versions) and,
-    for a message constructed directly rather than raised through an aggregate,
-    its ``headers.id`` is ``None`` — so ``rebuilt == msg`` (event/command
-    equality compares that id) would assert ``None == None`` and pass
-    vacuously. The meaningful invariant is that every schema payload field
-    survives the round-trip byte-for-byte.
+    Reconstruction rebuilds the message's ``_metadata`` with fresh timestamps and
+    versions. A message built directly, without an aggregate raising it, has
+    ``headers.id`` set to ``None``. Event and command equality compares that id.
+    ``rebuilt == msg`` would assert ``None == None`` and pass vacuously.
     """
-
     serialized = msg.to_dict()
     rebuilt = type(msg)(**serialized)
     assert _payload(rebuilt.to_dict()) == _payload(serialized)
