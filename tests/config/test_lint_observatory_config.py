@@ -206,9 +206,9 @@ class TestTablesDefaultToEmpty:
 
 # An aggregate whose only finding is an info-level EVENT_WITHOUT_DATA. Under the
 # default ``[lint].level = "warn"`` that finding does not fail the run; under
-# ``level = "info"`` it does. The ``{name}`` placeholder is filled in with
-# ``.format()`` so each test gets a domain module name sys.modules has not
-# cached from an earlier test.
+# ``level = "info"`` it does. Each test writes the module under a file name
+# that sys.modules has not cached from an earlier test, and ``.format()`` sets
+# the domain's name to that same module name.
 _INFO_ONLY_DOMAIN = (
     Path(__file__).parent / "domains" / "info_only_domain.py"
 ).read_text(encoding="utf-8")
