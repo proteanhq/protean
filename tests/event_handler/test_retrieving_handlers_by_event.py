@@ -106,7 +106,7 @@ def test_dispatching_an_unhandled_event_leaves_the_handler_map_unchanged(test_do
     renamed = Renamed()
     assert test_domain.handlers_for(renamed) == set()
 
-    UserMetrics._handle(renamed)
+    assert UserMetrics._handle(renamed) is None
 
     assert set(UserMetrics._handlers) == {Registered.__type__}
     assert test_domain.handlers_for(renamed) == set()
