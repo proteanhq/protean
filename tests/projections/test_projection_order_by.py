@@ -6,7 +6,7 @@ from protean.core.aggregate import BaseAggregate
 from protean.core.projection import BaseProjection
 from protean.core.value_object import BaseValueObject
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Identifier, Integer, String, ValueObject
+from protean.fields import Dict, Identifier, Integer, List, String, ValueObject
 
 
 class Score(BaseProjection):
@@ -18,6 +18,17 @@ class Score(BaseProjection):
 class Unordered(BaseProjection):
     key = Identifier(identifier=True)
     n = Integer()
+
+
+class Numbered(BaseProjection):
+    key = Identifier(identifier=True)
+    n = Integer(referenced_as="num")
+
+
+class Tagged(BaseProjection):
+    key = Identifier(identifier=True)
+    tags = List(String())
+    data = Dict()
 
 
 class Counter(BaseAggregate):
@@ -77,6 +88,40 @@ class TestDefaultSort:
     def test_iteration_sorts_by_the_option(self, test_domain):
         assert [s.n for s in test_domain.view_for(Score).query] == [3, 2]
 
+    def test_an_empty_explicit_sort_keeps_the_option(self, test_domain):
+        assert _ns(test_domain.view_for(Score).query.order_by([])) == [3, 2]
+
+    def test_the_repr_shows_the_option(self, test_domain):
+        assert "order_by: ['-n']" in repr(test_domain.view_for(Score).query)
+        query = test_domain.view_for(Score).query.order_by("n")
+        assert "order_by: ['n']" in repr(query)
+
+
+class TestDefaultSortWithSeveralKeys:
+    def test_every_key_of_the_option_sorts(self, test_domain):
+        test_domain.register(Score, order_by=("group", "-n"), limit=10)
+        test_domain.init(traverse=False)
+
+        repo = test_domain.repository_for(Score)
+        for key, (n, group) in enumerate([(1, 1), (3, 2), (2, 1), (4, 2)]):
+            repo.add(Score(key=str(key), n=n, group=group))
+
+        # Sorted by `group` alone, the ties keep storage order: [1, 2, 3, 4].
+        assert _ns(test_domain.view_for(Score).query) == [2, 1, 4, 3]
+
+
+class TestReferencedAs:
+    @pytest.mark.parametrize("option", [("-n",), ("-num",)])
+    def test_a_field_name_and_its_attribute_name_both_sort(self, test_domain, option):
+        test_domain.register(Numbered, order_by=option)
+        test_domain.init(traverse=False)
+
+        repo = test_domain.repository_for(Numbered)
+        for key, n in enumerate([1, 3, 2]):
+            repo.add(Numbered(key=str(key), n=n))
+
+        assert _ns(test_domain.view_for(Numbered).query) == [3, 2, 1]
+
 
 class TestNoOption:
     def test_a_projection_without_the_option_keeps_storage_order(self, test_domain):
@@ -130,6 +175,29 @@ class TestValidation:
         with pytest.raises(IncorrectUsageError, match="'-nope'"):
             test_domain.init(traverse=False)
 
+    def test_a_double_dash_raises(self, test_domain):
+        test_domain.register(Score, order_by=("--n",))
+
+        with pytest.raises(IncorrectUsageError, match="'--n'"):
+            test_domain.init(traverse=False)
+
+    def test_a_value_object_field_raises_and_names_its_attributes(self, test_domain):
+        test_domain.register(Address)
+        test_domain.register(CustomerView, order_by=("address",))
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert "'address', a value object field" in str(exc.value)
+        assert "address_city, address_street" in str(exc.value)
+
+    @pytest.mark.parametrize("option", [("tags",), ("-data",)])
+    def test_a_list_or_dict_field_raises(self, test_domain, option):
+        test_domain.register(Tagged, order_by=option)
+
+        with pytest.raises(IncorrectUsageError, match="a list or dict field"):
+            test_domain.init(traverse=False)
+
     def test_a_string_raises(self, test_domain):
         test_domain.register(Score, order_by="n")
 
@@ -160,15 +228,15 @@ class TestValidation:
 
 class TestQuerySetClones:
     def test_a_clone_does_not_change_its_parent_sort(self, test_domain):
-        test_domain.register(Unordered)
+        test_domain.register(Score)
         test_domain.init(traverse=False)
 
-        repo = test_domain.repository_for(Unordered)
-        for key, n in enumerate([1, 3, 2]):
-            repo.add(Unordered(key=str(key), n=n))
+        repo = test_domain.repository_for(Score)
+        for key, (n, group) in enumerate([(2, 1), (1, 1), (3, 2)]):
+            repo.add(Score(key=str(key), n=n, group=group))
 
-        first = test_domain.view_for(Unordered).query.order_by("-n")
-        first.order_by("key")
+        first = test_domain.view_for(Score).query.order_by("group")
+        first.order_by("n")
 
-        assert first._order_by == ["-n"]
-        assert _ns(first) == [3, 2, 1]
+        # Sorted by `group` then `n`, the result would be [1, 2, 3].
+        assert _ns(first) == [2, 1, 3]

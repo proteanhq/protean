@@ -200,8 +200,9 @@ class QuerySet:
         """Return a new QuerySet sorted by the given fields after any existing sort fields.
 
         A leading ``-`` sorts a field in descending order. Field names and
-        attribute names both work. On a projection, the sort replaces the
-        ``order_by`` option of the projection.
+        attribute names both work. On a projection, the ``order_by`` option is
+        not an existing sort field: a call with at least one field replaces the
+        option, and a call with no fields keeps it.
         """
         clone = self._clone()
 
@@ -339,16 +340,18 @@ class QuerySet:
     def _sort_keys(self) -> list[str]:
         """Return the sort that a query runs with.
 
-        The keys from ``order_by()`` calls win. Without them, a projection
-        sorts by its ``order_by`` option.
+        Return the keys from ``order_by()`` calls when there are any. Without
+        them, a projection sorts by its ``order_by`` option.
         """
         if self._order_by:
             return self._order_by
-        # Aggregates and entities have no ``order_by`` option. The names
-        # resolve at query time, because a value object field named by a
-        # string has no attributes until ``Domain.init()``.
-        default = getattr(self._entity_cls.meta_, "order_by", ()) or ()
-        return [self._resolve_sort_key(key) for key in default]
+        # The names resolve at query time, because a value object field named
+        # by a string has no attributes until ``Domain.init()``.
+        return [self._resolve_sort_key(key) for key in self._default_order_by()]
+
+    def _default_order_by(self) -> tuple[str, ...] | list[str]:
+        """Return the ``order_by`` option, or ``()`` for an aggregate or entity, which has no such option."""
+        return getattr(self._entity_cls.meta_, "order_by", ()) or ()
 
     def _reject_if_projected(self, action: str) -> None:
         """Raise ``NotSupportedError`` when the QuerySet has an ``only()`` selection.
@@ -532,7 +535,7 @@ class QuerySet:
 
     @override
     def __repr__(self) -> str:
-        return f"<{self.__class__.__name__}: entity: {self._entity_cls}, criteria: {self._criteria.deconstruct()}, offset: {self._offset}, limit: {self._limit}, order_by: {self._order_by}>"
+        return f"<{self.__class__.__name__}: entity: {self._entity_cls}, criteria: {self._criteria.deconstruct()}, offset: {self._offset}, limit: {self._limit}, order_by: {self._order_by or list(self._default_order_by())}>"
 
     def __getitem__(self, k: Any) -> Any:
         return self._data.items[k]
