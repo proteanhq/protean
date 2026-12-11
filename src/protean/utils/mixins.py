@@ -719,6 +719,10 @@ class HandlerMixin:
 
         Returns:
             The return value of the handler method, for command and query handlers.
+
+        Raises:
+            IncorrectUsageError: A command or query handler has no method for
+                *item*.
         """
         item = item.to_domain_object() if isinstance(item, Message) else item
 
@@ -770,7 +774,7 @@ class HandlerMixin:
     ) -> Any:
         """Dispatch *item* to the registered handler methods.
 
-        Command and query handlers resolve to exactly one method. Its return value
+        Command and query handlers resolve to at most one method. Its return value
         goes back to the caller.
 
         An event handler or projector can register several methods for the same
@@ -801,12 +805,12 @@ class HandlerMixin:
             DomainObjects.COMMAND_HANDLER,
             DomainObjects.QUERY_HANDLER,
         ):
-            if not handlers:
+            handler_method = next(iter(handlers), None)
+            if handler_method is None:
                 raise IncorrectUsageError(
                     f"`{cls.__name__}` has no handler method for "
                     f"`{item.__class__.__name__}`"
                 )
-            handler_method = next(iter(handlers))
             with access_log_handler(kind, item, cls, handler_method.__name__):
                 return handler_method(cls(), item)
         failures: list[Exception] = []
