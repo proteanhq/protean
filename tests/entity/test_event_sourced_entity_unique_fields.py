@@ -43,6 +43,39 @@ class TestEntityUnderEventSourcedAggregate:
             exc.value
         )
 
+    def test_abstract_entity_raises_at_init(self, test_domain):
+        @test_domain.aggregate(event_sourced=True)
+        class Account(BaseAggregate):
+            name = String(max_length=50)
+
+        @test_domain.entity(part_of=Account, abstract=True)
+        class BaseEmail(BaseEntity):
+            address = String(unique=True, max_length=50)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert "`BaseEmail.address` declares `unique=True`" in str(exc.value)
+
+    def test_entity_inheriting_unique_field_raises_at_init(self, test_domain):
+        @test_domain.aggregate(event_sourced=True)
+        class Account(BaseAggregate):
+            emails = HasMany("Email")
+
+        class AbstractEmail(BaseEntity):
+            address = String(unique=True, max_length=50)
+
+        test_domain.register(AbstractEmail, abstract=True)
+
+        @test_domain.entity(part_of=Account)
+        class Email(AbstractEmail):
+            pass
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert "`Email.address` declares `unique=True`" in str(exc.value)
+
     def test_entity_with_only_identifier_initializes(self, test_domain):
         @test_domain.aggregate(event_sourced=True)
         class Account(BaseAggregate):

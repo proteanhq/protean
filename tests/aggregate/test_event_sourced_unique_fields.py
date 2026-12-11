@@ -18,6 +18,7 @@ class TestEventSourcedAggregateRefusesUniqueField:
         message = str(exc.value)
         assert "`Account.email` declares `unique=True`" in message
         assert "`Account` is event-sourced" in message
+        assert "cannot check a value across aggregates" in message
 
     def test_register_raises_for_unique_field(self, test_domain):
         class Account(BaseAggregate):
@@ -59,7 +60,6 @@ class TestEventSourcedAggregateAcceptsIdentifier:
         test_domain.init(traverse=False)
 
         assert Account.meta_.is_event_sourced is True
-        assert test_domain.registry.aggregates
 
     def test_auto_identifier_is_accepted(self, test_domain):
         @test_domain.aggregate(event_sourced=True)
@@ -94,4 +94,6 @@ class TestStoredAggregateKeepsUniqueCheck:
         with pytest.raises(ValidationError) as exc:
             repo.add(Account(email="john@example.com"))
 
-        assert "email" in exc.value.messages
+        assert exc.value.messages["email"] == [
+            "Account with email 'john@example.com' is already present."
+        ]

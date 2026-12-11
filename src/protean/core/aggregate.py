@@ -868,8 +868,8 @@ def refuse_unique_fields_under_event_sourcing(
             ``unique=True``.
     """
     for field_name, field_obj in declared_fields(element_cls).items():
-        # ``Field`` sets ``unique`` on every identifier, so the identifier
-        # is exempt.
+        # An identifier is always unique, and the stream name keeps it
+        # unique, so it is exempt.
         if not getattr(field_obj, "unique", False) or getattr(
             field_obj, "identifier", False
         ):

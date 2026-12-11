@@ -136,6 +136,10 @@ when the aggregate is saved:
 --8<-- "guides/domain-definition/fields/006.py:aggregate"
 ```
 
+An event-sourced aggregate cannot declare `unique=True` on a field other than
+its identifier. See [`unique`](../../reference/fields/arguments.md#unique) for
+the reason.
+
 For multi-field uniqueness, conditional (partial) uniqueness, or non-unique
 indexes that speed up queries, declare an
 [index on the aggregate](indexes.md) instead.

@@ -344,15 +344,13 @@ class DomainValidator:
     def _validate_event_sourced_entity_unique_fields(self) -> None:
         """Reject a ``unique=True`` field on an entity of an event-sourced aggregate.
 
-        The identifier is exempt. ``aggregate_factory`` checks the aggregate's
-        own fields at registration.
+        The identifier is exempt. An abstract entity with ``part_of`` is checked
+        too, the same as an abstract event-sourced aggregate. ``aggregate_factory``
+        checks the aggregate's own fields at registration.
         """
         for record in self._domain.registry._elements[
             DomainObjects.ENTITY.value
         ].values():
-            # An abstract entity names no aggregate, so it has no cluster.
-            if record.cls.meta_.abstract:
-                continue
             # The cluster root also covers an entity nested under another entity.
             aggregate_cls = record.cls.meta_.aggregate_cluster
             if aggregate_cls is not None and aggregate_cls.meta_.is_event_sourced:
