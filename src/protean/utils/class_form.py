@@ -245,7 +245,10 @@ def prepare_element_class(cls: "type[OptionsMixin]", kwargs: dict[str, Any]) -> 
             no ``Domain``, an unknown, renamed or framework-set keyword, a
             non-bool ``abstract``, or a namespace ``meta_`` that is no
             ``Options`` or comes with class keywords.
-        IncorrectUsageError: When the class gets two different domains.
+        IncorrectUsageError: When the class gets two different domains, or
+            when :func:`_apply_folder_rules` refuses it. It also raises when a
+            subclass with a domain and no class keywords omits a link keyword
+            that its base's class statement names.
     """
     own = cls.__dict__
     if "Meta" in own:
