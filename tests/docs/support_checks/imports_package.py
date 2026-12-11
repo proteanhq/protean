@@ -1,5 +1,5 @@
-from shop import NAME
+from support_check_shop import NAME
 
 
 def test_name():
-    assert NAME == "shop"
+    assert NAME == "support_check_shop"

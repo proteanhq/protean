@@ -1,8 +1,9 @@
 """Run the ``__main__`` demo block of each asset and record what it did.
 
 ``argv[1]`` is the skills root, ``argv[2]`` the report path and ``argv[3]`` a
-JSON list of asset paths relative to the root. ``uvicorn.run`` records the app
-and options it gets instead of serving.
+JSON list of asset paths relative to the root. The script replaces
+``uvicorn.run`` with a function that records the app and options it gets, so
+no demo starts a server.
 """
 
 import ast

@@ -41,16 +41,20 @@ SNAPSHOT = HERE / "snapshot.txt"
 
 _COVERAGE_GUARD_INPUT = (
     "parse-only: the docs coverage guard reads it with ast to find which "
-    "docs_src files a test loads, and never runs it"
+    "docs_src files a test or a docs_src conftest loads, and never runs it"
 )
 _INCLUDE_GUARD_INPUT = (
-    "parse-only: the include guard reads it as text and with ast to find which "
+    "parse-only: the include guard reads it with ast to find which "
     "package modules a page includes, and never runs it"
 )
 _FIELD_CHECK_INPUT = (
     "parse-only: the money and reference field checks read it with ast, and "
     "never run it"
 )
+
+# A string stays a string only when a test parses it and never runs it, or when
+# it is broken on purpose. Each EXEMPT reason starts with one of these.
+_EXEMPT_REASONS = ("parse-only: ", "broken on purpose: ")
 
 # Strings that stay strings on purpose, keyed like the snapshot, with the reason.
 EXEMPT: dict[str, str] = {
@@ -514,6 +518,14 @@ def test_the_snapshot_lists_only_strings_that_remain() -> None:
 def test_every_exemption_matches_a_code_string() -> None:
     stale = sorted(EXEMPT.keys() - _run_code_strings())
     assert not stale, f"Remove these EXEMPT entries, which match nothing: {stale}"
+
+
+@pytest.mark.parametrize("key", sorted(EXEMPT))
+def test_every_exemption_gives_an_allowed_reason(key: str) -> None:
+    assert EXEMPT[key].startswith(_EXEMPT_REASONS), (
+        f"The reason for {key} must start with one of {_EXEMPT_REASONS}: "
+        f"{EXEMPT[key]!r}"
+    )
 
 
 def test_every_file_exemption_matches_a_code_string() -> None:

@@ -1,14 +1,14 @@
 """Run the docs_src examples that the spec file at ``argv[1]`` lists.
 
 ``test_docs_src_runs.py`` runs this script in a child interpreter. It runs each
-example in its own folder under the working folder. Then it initializes every
+example in its own folder under the spec's ``workdir``. Then it initializes every
 domain the example defines. A package example runs as one: the script imports
 the package and each of its modules, then initializes the package's domains.
 The script runs all examples before reporting, so one run names every broken
 file. Before each example, it rewrites the report with that example under
 "running". A child that dies mid-run then still names its file. It writes the
-report to a file, not a stream, so the framework's own logging cannot corrupt
-it.
+report to the file the spec names, so the framework's own logging on stdout
+and stderr cannot corrupt it.
 """
 
 import importlib
@@ -33,9 +33,7 @@ def run_package(folder):
     return namespaces
 
 
-def run_example(root, example, index):
-    from protean.domain import Domain
-
+def run_example(root, example, index, domain_class):
     path = root / example
     if path.is_dir():
         namespaces = run_package(path)
@@ -44,7 +42,7 @@ def run_example(root, example, index):
     domains = {}
     for namespace in namespaces:
         for value in namespace.values():
-            if isinstance(value, Domain):
+            if isinstance(value, domain_class):
                 domains[id(value)] = value
     for domain in domains.values():
         domain.init(traverse=False)
@@ -74,8 +72,8 @@ def main(spec_path):
     root = pathlib.Path(spec["root"])
     timeout = spec["timeout"]
     # A script run by path gets its own folder as sys.path[0]. The examples
-    # must not import from that folder, so the working folder replaces it, as
-    # under ``python -c``.
+    # must not import from that folder, so the current directory replaces it,
+    # as under ``python -c``.
     sys.path[0] = ""
     # Examples import each other by their path under docs_src, as the test
     # suite's conftest allows, so the child puts the root on sys.path the same
@@ -84,6 +82,9 @@ def main(spec_path):
     sys.path.insert(0, str(root))
     for init in sorted(root.rglob("__init__.py")):
         sys.path.insert(0, str(init.parent.parent))
+    # Imported before the first alarm is set, so the import time never counts
+    # against an example's timeout.
+    from protean.domain import Domain
 
     def on_alarm(signum, frame):
         raise ExampleTimeout(f"did not finish within {timeout} seconds")
@@ -103,7 +104,7 @@ def main(spec_path):
         raised = None
         signal.alarm(timeout)
         try:
-            run_example(root, example, index)
+            run_example(root, example, index, Domain)
         except BaseException as exc:  # report the failure, then keep going
             raised = exc
         finally:

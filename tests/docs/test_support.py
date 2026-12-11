@@ -100,7 +100,7 @@ def test_env_reaches_the_child(tmp_path):
 
 
 def test_the_example_root_is_importable_in_the_child(tmp_path):
-    (tmp_path / "helper.py").write_text("VALUE = 42\n")
+    (tmp_path / "support_check_helper.py").write_text("VALUE = 42\n")
     path = _example(tmp_path, "imports_from_root.py")
 
     result = run_example_tests(path, root=tmp_path)
@@ -109,9 +109,9 @@ def test_the_example_root_is_importable_in_the_child(tmp_path):
 
 
 def test_a_package_parent_is_importable_in_the_child(tmp_path):
-    package = tmp_path / "guides" / "shared" / "shop"
+    package = tmp_path / "guides" / "shared" / "support_check_shop"
     package.mkdir(parents=True)
-    (package / "__init__.py").write_text("NAME = 'shop'\n")
+    (package / "__init__.py").write_text("NAME = 'support_check_shop'\n")
     path = _example(tmp_path, "imports_package.py")
 
     result = run_example_tests(path, root=tmp_path)
