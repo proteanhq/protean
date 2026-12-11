@@ -2,7 +2,7 @@
 name: split-aggregate
 description: Split an oversized aggregate into two along its consistency boundary. Detects an aggregate that has grown two concerns and too many entities, extracts the second concern into its own aggregate, links the two by identity, and carries the cross-aggregate step with a domain event. Use when the user says "split this aggregate", "my aggregate is too big", "extract an aggregate", "aggregate has too many entities", "AGGREGATE_TOO_LARGE", "CROSS_AGGREGATE_REFERENCE", "one aggregate two concerns", "break up a large aggregate", or when an audit reports an aggregate over the size limit or a reference that crosses an aggregate boundary.
 license: Apache-2.0
-compatibility: "Requires Python 3.11+, protean framework"
+compatibility: "Requires Python 3.12+, protean framework"
 metadata:
   author: proteanhq
   version: "0.1"

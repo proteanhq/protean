@@ -1,7 +1,7 @@
 # Copilot review instructions for Protean
 
 Protean is an opinionated, domain-driven Python framework (DDD, CQRS, event
-sourcing), Python 3.11+, type-hinted throughout. Review for correctness, silent
+sourcing), Python 3.12+, type-hinted throughout. Review for correctness, silent
 failures, test integrity, and fit with the framework's patterns. Prefer a few
 high-signal comments over many minor ones. Rules for tests, Python source, and
 config or examples live in `.github/instructions/`.

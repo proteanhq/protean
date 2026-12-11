@@ -891,7 +891,7 @@ default exists without revealing what it produces.
 
 **Float serialization.**
 Python's `json.dumps()` is the reference serializer. `0.0` serializes as
-`0.0` (not `0`), preserving type distinction across Python 3.11+.
+`0.0` (not `0`), preserving type distinction across Python 3.12+.
 
 ### Value Objects Across Aggregates
 

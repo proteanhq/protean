@@ -55,7 +55,7 @@ previous one, growing the Fidelis platform step by step.
 
 ## Prerequisites
 
-- **Python 3.11+**
+- **Python 3.12+**
 - **Protean installed**: See [Installation](../installation.md)
 - **Familiarity with the [Bookshelf tutorial](../tutorial/index.md)**:
   this tutorial assumes you understand aggregates, fields, commands, and

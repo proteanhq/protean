@@ -7,7 +7,7 @@ import nox
 # affects local `make test-matrix`, which should skip what is not installed.
 nox.options.error_on_missing_interpreters = False
 
-PYTHON_VERSIONS = ["3.11", "3.12", "3.13", "3.14", "3.15"]
+PYTHON_VERSIONS = ["3.12", "3.13", "3.14", "3.15"]
 
 # Packages with C extensions that must be rebuilt per Python version.
 # uv's wheel cache can serve a .so compiled for the wrong interpreter.
