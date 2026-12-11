@@ -145,8 +145,6 @@ class Money:
 
 
 class Code:
-    """Hashable custom type with value equality."""
-
     def __init__(self, value: str) -> None:
         self.value = value
 
@@ -175,7 +173,8 @@ def _custom(cls):
 def _single_field_vo(name, field):
     if isinstance(field, FieldSpec):
         return type(name, (BaseValueObject,), {"value": field})
-    # A raw annotation, such as ``Annotated[T, PlainValidator(...)]``
+    # Otherwise the field is a raw annotation, such as
+    # ``Annotated[T, PlainValidator(...)]``.
     return type(name, (BaseValueObject,), {"__annotations__": {"value": field}})
 
 
@@ -213,21 +212,21 @@ OMITTED = object()
 NoneAlias = TypeAliasType("NoneAlias", "NoneAlias | None")
 
 
-# The space ``__hash__`` decides over, one row per cell. A field is hashed by
-# value only when Pydantic's core schema for it bounds every value it can
-# store to types whose hash agrees with ``==``; any other field adds a
-# constant. The cells:
+# Each row is one case of the input that ``__hash__`` handles. Some fields can
+# hold only types whose hash agrees with ``==``. ``__hash__`` hashes those fields
+# by value. Pydantic's core schema for each field sets its types. For any other
+# field, ``__hash__`` adds a constant. The cases vary these inputs:
 #
 # - the schema's output type: a built-in scalar, ``None``, a ``Literal`` or
 #   ``Status``, an optional or other union of those, a nested value object, a
-#   container, a custom type, or a type alias of any of these;
+#   container, a custom type, or a type alias of any of these.
 # - the validators around the cast: none, a ``BeforeValidator``, Protean's own
 #   after-validators, a user ``AfterValidator``, or a ``PlainValidator`` or
 #   ``WrapValidator`` that replaces the cast, on a ``Custom`` field or a raw
-#   ``Annotated`` declaration;
-# - annotation metadata that cannot be hashed, at any depth;
+#   ``Annotated`` declaration.
+# - annotation metadata that cannot be hashed, at any depth.
 # - the stored values: equal or unequal, of the same or different types,
-#   hashable or not;
+#   hashable or not.
 # - where a value comes from: assigned, a static default, or a default
 #   factory (``OMITTED`` as the first value builds the value object without
 #   it, so the default fills it in).

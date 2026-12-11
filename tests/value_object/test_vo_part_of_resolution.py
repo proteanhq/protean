@@ -1,5 +1,3 @@
-"""A value object's string `part_of` resolves to the aggregate class at init."""
-
 import pytest
 
 from protean.core.aggregate import BaseAggregate
@@ -70,5 +68,5 @@ def test_entity_name_fails_init(test_domain):
 
     message = str(exc.value)
     assert "`TierPrice` references `Line` via part_of" in message
-    # `Order.lines` resolved to the `Line` entity, so it is not reported
+    # `Order.lines` resolved to the `Line` entity, so init does not report it.
     assert "via HasMany" not in message

@@ -45,7 +45,6 @@ class Post(BaseAggregate):
         return post
 
     def publish(self):
-        # Perform some heavy validations
         if not self.is_published:
             self.raise_(Published(id=self.id))
 
@@ -73,9 +72,6 @@ class PostEventHandler(BaseEventHandler):
         repo = current_domain.repository_for(Post)
         post = repo.get(event.id)
 
-        # Do some intensive work to verify post content
-
-        # ... and then publish
         post.publish()
         repo.add(post)
 

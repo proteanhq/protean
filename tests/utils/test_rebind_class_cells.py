@@ -1,9 +1,7 @@
-"""Tests for _rebind_class_cells: fixing zero-argument super() after type() recreation.
-
-When _derive_element_class creates a new class via type(), methods' __class__
-closure cells still reference the original class, breaking zero-argument
-super() (PEP 3135).  _rebind_class_cells fixes this.
-"""
+# ``_derive_element_class`` recreates a class with ``type()``, and each method's
+# ``__class__`` closure cell still refers to the original class. Zero-argument
+# ``super()`` (PEP 3135) fails until ``_rebind_class_cells`` points the cells at
+# the new class.
 
 import types
 
@@ -22,19 +20,10 @@ from protean.utils import (
 
 
 def _make_domain() -> Domain:
-    """Create an isolated domain for testing."""
     return Domain(name="TestSuperFix")
 
 
-# ---------------------------------------------------------------------------
-# Integration tests: domain services through the decorator path
-# ---------------------------------------------------------------------------
-
-
 class TestDomainServiceSuperWithDecorator:
-    """Domain services registered via decorator (no explicit inheritance)
-    should support zero-argument super() in __init__."""
-
     def test_super_init_works_with_decorator(self):
         domain = _make_domain()
 
@@ -63,7 +52,6 @@ class TestDomainServiceSuperWithDecorator:
             order = Order(customer_id="1")
             inv = Inventory(product_id="p1", quantity=10)
 
-            # This would raise TypeError before the fix
             service = OrderPlacementService(order, [inv])
             assert service.order is order
             assert service.inventories == [inv]
@@ -101,8 +89,6 @@ class TestDomainServiceSuperWithDecorator:
 
 
 class TestInvariantAttributesPreserved:
-    """Decorator attributes like _invariant must survive the rebinding."""
-
     def test_invariant_markers_preserved_after_rebinding(self):
         domain = _make_domain()
 
@@ -135,11 +121,9 @@ class TestInvariantAttributesPreserved:
 
         domain.init(traverse=False)
 
-        # Invariant should be registered
         assert "order_must_have_payment" in OrderPlacementService._invariants["pre"]
 
         with domain.domain_context():
-            # Invariant should fire
             order = Order(customer_id="1")
             inv = Inventory(product_id="p1", quantity=10)
             service = OrderPlacementService(order, [inv])
@@ -149,8 +133,6 @@ class TestInvariantAttributesPreserved:
 
 
 class TestMethodsWithoutSuperUnaffected:
-    """Methods that don't use super() should be completely unaffected."""
-
     def test_regular_methods_still_work(self):
         domain = _make_domain()
 
@@ -177,8 +159,6 @@ class TestMethodsWithoutSuperUnaffected:
 
 
 class TestCloneClassSuper:
-    """clone_class should also preserve super() behavior."""
-
     def test_cloned_class_super_works(self):
         class Base:
             def greet(self):
@@ -193,41 +173,29 @@ class TestCloneClassSuper:
         assert instance.greet() == "child+base"
 
 
-# ---------------------------------------------------------------------------
-# Unit tests: edge cases in the helper functions
-# ---------------------------------------------------------------------------
-
-
 class TestRebuildFunctionEdgeCases:
-    """Unit tests for _rebuild_function_with_new_class_cell edge cases."""
-
     def test_none_func_returns_none(self):
-        """func is None."""
         assert _rebuild_function_with_new_class_cell(None, object, object) is None
 
     def test_non_function_returns_none(self):
-        """func is not a FunctionType."""
         assert (
             _rebuild_function_with_new_class_cell("not a function", object, object)
             is None
         )
 
     def test_no_class_freevar_returns_none(self):
-        """__class__ not in co_freevars — regular function."""
-
         def plain():
             pass
 
         assert _rebuild_function_with_new_class_cell(plain, object, object) is None
 
-    # Note: The `closure is None` guard is defensive code.
-    # CPython never creates a function with `__class__` in
-    # co_freevars but no closure, and `__closure__` is a read-only attribute on
-    # the immutable `function` type, so it cannot be mocked.
+    # A test cannot reach the ``closure is None`` guard. CPython never creates a
+    # function with ``__class__`` in ``co_freevars`` and no closure.
+    # ``__closure__`` is read-only on the immutable ``function`` type, so a test
+    # cannot set it to ``None``.
 
     def test_empty_cell_returns_none(self):
-        """cell exists but is empty (ValueError on cell_contents)."""
-        # Create an empty cell
+        # Reading ``cell_contents`` of an empty cell raises ``ValueError``.
         empty_cell = types.CellType()
 
         class Original:
@@ -235,7 +203,6 @@ class TestRebuildFunctionEdgeCases:
                 return super()
 
         func = Original.__dict__["method"]
-        # Replace closure with one containing an empty cell at the __class__ index
         idx = func.__code__.co_freevars.index("__class__")
         new_closure = list(func.__closure__)
         new_closure[idx] = empty_cell
@@ -251,8 +218,6 @@ class TestRebuildFunctionEdgeCases:
         )
 
     def test_cell_points_to_different_class_returns_none(self):
-        """cell contents is not original_cls."""
-
         class Original:
             def method(self):
                 return super()
@@ -261,12 +226,10 @@ class TestRebuildFunctionEdgeCases:
             pass
 
         func = Original.__dict__["method"]
-        # original_cls=Unrelated, but cell points to Original → mismatch
+        # The cell holds ``Original``, which does not match ``Unrelated``.
         assert _rebuild_function_with_new_class_cell(func, object, Unrelated) is None
 
     def test_qualname_without_class_prefix(self):
-        """qualname doesn't start with original class prefix."""
-
         class Original:
             def method(self):
                 return super()
@@ -275,7 +238,6 @@ class TestRebuildFunctionEdgeCases:
             pass
 
         func = Original.__dict__["method"]
-        # Manually set qualname to something that doesn't start with Original's qualname
         func.__qualname__ = "some_unrelated_qualname"
 
         result = _rebuild_function_with_new_class_cell(func, NewClass, Original)
@@ -284,11 +246,7 @@ class TestRebuildFunctionEdgeCases:
 
 
 class TestFixFunctionClassCellEdgeCases:
-    """Unit tests for _fix_function_class_cell descriptor handling."""
-
     def test_classmethod_with_super(self):
-        """classmethod with super() gets unwrapped, fixed, re-wrapped."""
-
         class Original:
             @classmethod
             def cm(cls):
@@ -303,8 +261,6 @@ class TestFixFunctionClassCellEdgeCases:
         assert isinstance(result, classmethod)
 
     def test_staticmethod_without_super_returns_none(self):
-        """staticmethod without super() returns None."""
-
         class Original:
             @staticmethod
             def sm():
@@ -318,8 +274,6 @@ class TestFixFunctionClassCellEdgeCases:
         assert result is None
 
     def test_property_getter_with_super(self):
-        """property getter uses super()."""
-
         class Base:
             @property
             def val(self):
@@ -336,8 +290,6 @@ class TestFixFunctionClassCellEdgeCases:
         assert isinstance(result, property)
 
     def test_property_setter_with_super(self):
-        """property setter uses super()."""
-
         class Base:
             @property
             def val(self):
@@ -350,7 +302,7 @@ class TestFixFunctionClassCellEdgeCases:
         class Original(Base):
             @Base.val.setter
             def val(self, value):
-                super().__init__()  # just to trigger __class__ cell
+                super().__init__()  # The call creates the ``__class__`` cell.
                 self._val = value * 2
 
         prop = Original.__dict__["val"]
@@ -359,8 +311,6 @@ class TestFixFunctionClassCellEdgeCases:
         assert isinstance(result, property)
 
     def test_property_deleter_with_super(self):
-        """property deleter uses super()."""
-
         class Base:
             @property
             def val(self):
@@ -373,7 +323,7 @@ class TestFixFunctionClassCellEdgeCases:
         class Original(Base):
             @Base.val.deleter
             def val(self):
-                super().__init__()  # trigger __class__ cell
+                super().__init__()  # The call creates the ``__class__`` cell.
                 self._val = None
 
         prop = Original.__dict__["val"]
@@ -382,8 +332,6 @@ class TestFixFunctionClassCellEdgeCases:
         assert isinstance(result, property)
 
     def test_property_without_super_returns_none(self):
-        """property without super() returns None."""
-
         class Original:
             @property
             def val(self):
@@ -393,18 +341,13 @@ class TestFixFunctionClassCellEdgeCases:
         assert result is None
 
     def test_non_descriptor_returns_none(self):
-        """non-function, non-descriptor attribute returns None."""
         assert _fix_function_class_cell(42, object, object) is None
         assert _fix_function_class_cell("string", object, object) is None
         assert _fix_function_class_cell([1, 2, 3], object, object) is None
 
 
 class TestRebindClassCellsEdgeCases:
-    """Unit tests for _rebind_class_cells edge cases."""
-
     def test_type_recreation_with_super_in_classmethod(self):
-        """End-to-end: type() recreation with a classmethod using super()."""
-
         class Base:
             @classmethod
             def greet(cls):
@@ -415,7 +358,8 @@ class TestRebindClassCellsEdgeCases:
             def greet(cls):
                 return "child+" + super().greet()
 
-        # Recreate via type() like _derive_element_class does
+        # These steps copy how ``_derive_element_class`` recreates a class with
+        # ``type()``.
         new_dict = Original.__dict__.copy()
         new_dict.pop("__dict__", None)
         NewClass = type("NewClass", (Base,), new_dict)
@@ -424,8 +368,6 @@ class TestRebindClassCellsEdgeCases:
         assert NewClass.greet() == "child+base"
 
     def test_type_recreation_with_super_in_property(self):
-        """End-to-end: type() recreation with a property using super()."""
-
         class Base:
             @property
             def val(self):

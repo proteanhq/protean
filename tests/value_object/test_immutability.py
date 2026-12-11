@@ -47,8 +47,7 @@ def test_that_updating_attributes_linked_to_value_objects_has_no_impact():
     balance = Balance(currency="USD", amount=100.0)
     account = Account(balance=balance, name="John Doe")
 
-    # This is a dummy attribute that is linked to the value object
-    #   Updating this attribute should not impact the value object
+    # ``balance_currency`` is the shadow field that mirrors ``balance.currency``.
     account.balance_currency = "INR"
 
     assert account.balance.currency == "USD"

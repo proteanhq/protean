@@ -1,10 +1,3 @@
-"""A renamed element option raises ``ConfigurationError`` naming its replacement.
-
-Aggregates, projections and subscribers took ``provider`` and now take
-``database``. Repositories and database models took ``database`` and now
-take ``database_type``.
-"""
-
 import pytest
 
 from protean.core.aggregate import BaseAggregate

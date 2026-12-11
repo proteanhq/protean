@@ -1,9 +1,7 @@
-"""Tests for the UPCASTER_GAP build-time diagnostic and its
-missing-version coverage helper.
+"""``protean check`` reports ``UPCASTER_GAP`` when an event's ``__version__`` is ahead of its upcasters.
 
-An event whose ``__version__`` has outrun its upcasters fails only at *read*
-time (a ``DeserializationError`` when an old stored payload is loaded).
-``protean check`` now flags it at build time via ``UPCASTER_GAP``.
+Without the check, the gap shows only at read time, as a ``DeserializationError``
+when an old stored payload loads.
 """
 
 import pytest
@@ -19,14 +17,16 @@ class TestMissingUpcasterSourceVersions:
     @pytest.mark.parametrize(
         "edges, current, expected",
         [
-            ([], 1, []),  # no prior versions -> nothing to cover
-            ([], 2, [1]),  # no upcasters -> v1 stranded
-            ([], 3, [1, 2]),  # no upcasters -> v1, v2 stranded
-            ([(1, 2), (2, 3)], 3, []),  # full chain -> all covered
-            ([(2, 3)], 3, [1]),  # partial -> v1 stranded
-            ([(1, 2)], 3, [1, 2]),  # chain stops at v2 -> v1, v2 stranded
-            ([(1, 3)], 3, [2]),  # skip-version chain -> v2 stranded
-            ([(1, 2), (2, 1)], 3, [1, 2]),  # cyclic edges -> seen-guard, all stranded
+            ([], 1, []),  # No earlier version exists.
+            ([], 2, [1]),  # No upcaster covers v1.
+            ([], 3, [1, 2]),  # No upcaster covers v1 or v2.
+            ([(1, 2), (2, 3)], 3, []),  # The chain covers every version.
+            ([(2, 3)], 3, [1]),  # Only v2 has an upcaster.
+            ([(1, 2)], 3, [1, 2]),  # The chain ends at v2 and never reaches v3.
+            ([(1, 3)], 3, [2]),  # Nothing upcasts from v2.
+            # The coverage walk keeps a set of seen versions, so it stops on this
+            # cycle before v3 and leaves v1 and v2 uncovered.
+            ([(1, 2), (2, 1)], 3, [1, 2]),
         ],
     )
     def test_coverage(self, edges, current, expected):
@@ -76,7 +76,7 @@ class TestUpcasterGapDiagnostic:
 
         gaps = self._gaps(domain)
         assert len(gaps) == 1
-        # v2 is covered (2->3); v1 is not.
+        # The 2-to-3 upcaster covers v2 and leaves v1 uncovered.
         assert "OrderPlaced" in gaps[0]["element"]
         assert "v1" in gaps[0]["message"]
 
@@ -112,14 +112,13 @@ class TestUpcasterGapDiagnostic:
             name = String()
 
         @domain.event(part_of=Order)
-        class OrderPlaced:  # default __version__ == 1
+        class OrderPlaced:  # The default version is 1.
             name = String()
 
         assert self._gaps(domain) == []
 
     def test_abstract_event_is_not_a_gap(self):
-        """An abstract event is a base class with no stored payloads, so it is
-        skipped even at version > 1 with no upcaster."""
+        """An abstract event is a base class with no stored payloads, so the check skips it at any version."""
         domain = Domain(name="AbsGap")
 
         @domain.aggregate(event_sourced=True)
@@ -134,8 +133,6 @@ class TestUpcasterGapDiagnostic:
         assert self._gaps(domain) == []
 
     def test_string_event_type_upcaster_is_credited(self):
-        """A string-named upcaster resolves to its event, so it covers the
-        version and produces no false gap."""
         domain = Domain(name="StrCovered")
 
         @domain.aggregate(event_sourced=True)
@@ -155,8 +152,8 @@ class TestUpcasterGapDiagnostic:
         assert self._gaps(domain) == []
 
     def test_rule_reads_the_upcaster_edges_from_the_ir(self, monkeypatch):
-        """The rule takes its edges from ``ir["upcasters"]``, so an edge missing
-        from the IR is a gap even while the registry still holds its upcaster."""
+        # The rule reads its edges from ``ir["upcasters"]``. An edge missing there
+        # is a gap even while the registry still holds its upcaster.
         domain = Domain(name="IrEdges")
 
         @domain.aggregate(event_sourced=True)

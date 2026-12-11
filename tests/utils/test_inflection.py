@@ -1,5 +1,3 @@
-"""Tests for the case-conversion helpers in ``protean.utils.inflection``."""
-
 from protean.utils.inflection import camelize, underscore
 
 

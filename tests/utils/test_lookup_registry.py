@@ -1,5 +1,3 @@
-"""Tests for ``split_lookup_key`` and ``RegisterLookupMixin.get_lookup``."""
-
 import pytest
 
 from protean.adapters.database.memory import Exact, MemoryDatabase

@@ -1,5 +1,3 @@
-"""Tests for upcasting during event-sourced aggregate reconstruction."""
-
 import pytest
 
 from protean.core.aggregate import BaseAggregate, apply
@@ -7,11 +5,9 @@ from protean.core.event import BaseEvent
 from protean.core.upcaster import BaseUpcaster
 from protean.fields import Float, Identifier, String
 
-# ── Domain elements ──────────────────────────────────────────────────────
-
 
 class AccountOpened(BaseEvent):
-    """Current version — v2 added the currency field."""
+    """An owner opened an account with an initial balance in a currency."""
 
     __version__ = 2
     account_id = Identifier(required=True)
@@ -21,7 +17,7 @@ class AccountOpened(BaseEvent):
 
 
 class AccountCredited(BaseEvent):
-    """Unchanged event — still v1."""
+    """Money was credited to an account, in the unchanged version 1 schema."""
 
     __version__ = 1
     account_id = Identifier(required=True)
@@ -46,18 +42,12 @@ class Account(BaseAggregate):
         self.balance += event.amount
 
 
-# ── Upcasters ────────────────────────────────────────────────────────────
-
-
 class UpcastAccountOpenedV1ToV2(BaseUpcaster):
-    """v1 had no currency field — default to USD."""
+    """Version 1 had no currency, so the upcast sets USD."""
 
     def upcast(self, data: dict) -> dict:
         data["currency"] = "USD"
         return data
-
-
-# ── Fixtures ─────────────────────────────────────────────────────────────
 
 
 @pytest.fixture(autouse=True)
@@ -82,7 +72,6 @@ def _write_raw_event(
     data: dict,
     position: int,
 ) -> None:
-    """Write a raw event dict directly to the event store (positional args)."""
     store.write_message(
         stream,
         type_string,
@@ -109,17 +98,11 @@ def _write_raw_event(
     )
 
 
-# ── Tests ────────────────────────────────────────────────────────────────
-
-
 class TestAggregateReconstructionWithMixedVersions:
-    """Simulate an aggregate whose events span multiple schema versions."""
-
     def test_load_aggregate_with_v1_creation_event(self, test_domain):
         store = test_domain.event_store._adapter
         stream = "test::account-acct-1"
 
-        # Write a v1 AccountOpened (no currency field)
         _write_raw_event(
             store,
             stream,
@@ -129,7 +112,6 @@ class TestAggregateReconstructionWithMixedVersions:
             position=0,
         )
 
-        # Write a v1 AccountCredited (unchanged schema)
         _write_raw_event(
             store,
             stream,
@@ -139,20 +121,19 @@ class TestAggregateReconstructionWithMixedVersions:
             position=1,
         )
 
-        # Load aggregate — v1 AccountOpened should be upcast to v2
         aggregate = test_domain.event_store.load_aggregate(Account, "acct-1")
 
         assert aggregate is not None
         assert aggregate.account_id == "acct-1"
         assert aggregate.owner == "Alice"
-        assert aggregate.balance == 150.0  # 100 + 50
-        assert aggregate.currency == "USD"  # Default from upcaster
+        # The account opened with a balance of 100 and took a credit of 50.
+        assert aggregate.balance == 150.0
+        assert aggregate.currency == "USD"
 
     def test_load_aggregate_with_current_version_events(self, test_domain):
         store = test_domain.event_store._adapter
         stream = "test::account-acct-2"
 
-        # Write a v2 AccountOpened (current version, has currency)
         _write_raw_event(
             store,
             stream,
@@ -178,7 +159,6 @@ class TestAggregateReconstructionWithMixedVersions:
         store = test_domain.event_store._adapter
         stream = "test::account-acct-3"
 
-        # Write a v1 event
         _write_raw_event(
             store,
             stream,
@@ -190,14 +170,11 @@ class TestAggregateReconstructionWithMixedVersions:
 
         aggregate = test_domain.event_store.load_aggregate(Account, "acct-3")
 
-        # The @apply handler received the upcast event with currency="USD"
         assert aggregate.currency == "USD"
         assert aggregate.owner == "Charlie"
 
 
 class TestRepositoryWithUpcasting:
-    """Test that repository.get() works with old-version events."""
-
     def test_repository_get_with_old_events(self, test_domain):
         store = test_domain.event_store._adapter
         stream = "test::account-acct-repo"

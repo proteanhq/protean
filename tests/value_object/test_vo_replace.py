@@ -1,5 +1,3 @@
-"""Tests for BaseValueObject.replace() method."""
-
 import pytest
 
 from protean.core.value_object import BaseValueObject
@@ -103,7 +101,7 @@ class TestReplaceNestedVO:
 
         assert updated.address == new_addr
         assert updated.email == "test@example.com"
-        assert contact.address == addr  # original unchanged
+        assert contact.address == addr
 
     def test_replace_preserves_nested_vo_when_not_specified(self):
         addr = Address(street="123 Main St", city="Springfield", state="IL")

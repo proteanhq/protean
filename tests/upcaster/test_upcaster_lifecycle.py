@@ -1,10 +1,3 @@
-"""Upcasters register through the standard element lifecycle.
-
-Covers registry / ``element_type`` integration, IR elements-index appearance,
-and ``domain.check()`` reporting a malformed chain as a structured error
-instead of crashing.
-"""
-
 from protean.core.aggregate import BaseAggregate
 from protean.core.event import BaseEvent
 from protean.core.upcaster import BaseUpcaster
@@ -51,9 +44,8 @@ class TestUpcasterStandardLifecycle:
         assert UpcastOrderPlacedV1ToV2 in test_domain._upcasters
 
     def test_imperative_register_routes_like_the_decorator(self, test_domain):
-        """`domain.register(UpcasterClass, ...)` works because the class
-        carries `element_type`; previously it was rejected as "not a valid
-        element". It lands the same registry entry as `@domain.upcaster`."""
+        # The class carries ``element_type``, so ``domain.register`` adds the same
+        # registry entry as ``@domain.upcaster``.
         test_domain.register(Order, event_sourced=True)
         test_domain.register(OrderPlaced, part_of=Order)
         test_domain.register(
@@ -75,9 +67,8 @@ class TestUpcasterInIR:
         assert any("UpcastOrderPlacedV1ToV2" in fqn for fqn in upcasters)
 
     def test_upcaster_chain_is_projected_into_the_ir(self, test_domain):
-        """The ``upcasters`` section carries per-event version edges so
-        the compatibility checker can consult upcaster coverage without a live
-        domain."""
+        # The IR compatibility check reads upcaster coverage from these edges and
+        # needs no live domain.
         _register_valid(test_domain)
         test_domain.init(traverse=False)
 
@@ -86,8 +77,8 @@ class TestUpcasterInIR:
         }
 
     def test_upcaster_free_domain_omits_the_section(self, test_domain):
-        """The section is sparse: upcaster-free domains keep a byte-identical
-        IR (and checksum)."""
+        # Leaving the section out keeps the IR and its checksum byte-identical for
+        # a domain with no upcasters.
         test_domain.register(Order, event_sourced=True)
         test_domain.register(OrderPlaced, part_of=Order)
         test_domain.init(traverse=False)
@@ -96,8 +87,6 @@ class TestUpcasterInIR:
 
 
 class TestMalformedChainReportedByCheck:
-    """A malformed chain is a structured error in check(), not a crash."""
-
     def test_duplicate_chain_is_a_structured_error(self, test_domain):
         test_domain.register(Order, event_sourced=True)
         test_domain.register(OrderPlaced, part_of=Order)
@@ -110,7 +99,7 @@ class TestMalformedChainReportedByCheck:
             def upcast(self, data):
                 return data
 
-        # Two upcasters for the same event + from_version -> malformed chain.
+        # Two upcasters for one event and one ``from_version`` make the chain malformed.
         test_domain.upcaster(
             UpcastA, event_type=OrderPlaced, from_version=1, to_version=2
         )
@@ -139,9 +128,8 @@ class TestMalformedChainReportedByCheck:
         assert upcaster_errors == []
 
     def test_repeated_check_is_idempotent(self, test_domain):
-        """A second check() on a malformed domain reports the same single error,
-        not a doubled/misleading one — the chain build must not accumulate
-        state across calls."""
+        # The chain build keeps no state across calls, so a second ``check()``
+        # reports the same single error.
         test_domain.register(Order, event_sourced=True)
         test_domain.register(OrderPlaced, part_of=Order)
 
@@ -174,8 +162,6 @@ class TestMalformedChainReportedByCheck:
         assert second == first
 
     def test_string_event_type_resolves_for_a_registered_event(self, test_domain):
-        """A string event_type resolves by name to the registered event (a
-        forward reference), building the chain with no error."""
         test_domain.register(Order, event_sourced=True)
         test_domain.register(OrderPlaced, part_of=Order)
 
@@ -198,9 +184,9 @@ class TestMalformedChainReportedByCheck:
     def test_string_event_type_for_unregistered_event_is_a_clean_error(
         self, test_domain
     ):
-        """A string event_type naming an unregistered event fails cleanly via
-        the unreachable-terminal check — a structured error, not an
-        `AttributeError` crash."""
+        # The chain check finds no registered event at the end of the chain. It
+        # reports the unknown name as a structured error before the code can raise
+        # ``AttributeError``.
         test_domain.register(Order, event_sourced=True)
 
         class UpcastByName(BaseUpcaster):
@@ -218,9 +204,8 @@ class TestMalformedChainReportedByCheck:
         assert "Nonexistent" in result["errors"][0]["message"]
 
     def test_check_does_not_build_the_runtime_chain(self, test_domain):
-        """check() validates a throwaway chain; the runtime upcaster chain used
-        during deserialization stays untouched (the validator is read-only).
-        init(), by contrast, builds it."""
+        # ``check()`` validates a throwaway chain. Only ``init()`` builds the chain
+        # that deserialization uses.
         _register_valid(test_domain)
 
         test_domain.check(traverse=False)

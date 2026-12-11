@@ -1,11 +1,5 @@
-"""Unit tests for the OCC trace recorder (:issue:`#1382`).
-
-The recorder in ``protean.utils.occ_trace`` is a diagnostic seam: inactive by
-default (so the adapters pay nothing on the normal path), activated by a
-process-wide :func:`~protean.utils.occ_trace.capture` context that concurrent
-writer threads share. These tests pin that contract; the adapter emits are
-exercised separately against the real Memory and SQLAlchemy commit paths.
-"""
+# The adapters' calls into the recorder have their own tests against the real
+# Memory and SQLAlchemy commit paths.
 
 import threading
 
@@ -13,8 +7,8 @@ import pytest
 
 from protean.utils import occ_trace
 
-# Pure recorder unit tests: they never touch a domain, so skip the autouse
-# ``test_domain`` fixture rather than building a Domain for each one.
+# These tests never touch a domain, so they skip the autouse ``test_domain``
+# fixture.
 pytestmark = pytest.mark.no_test_domain
 
 
@@ -23,7 +17,6 @@ def test_inactive_by_default():
 
 
 def test_record_is_a_noop_when_inactive():
-    # No capture in progress, so this must return quietly and record nothing.
     occ_trace.record(
         stream="s", writer="w", base=0, outcome="committed", version_after=1
     )
@@ -68,8 +61,8 @@ def test_capture_activates_collects_and_restores():
 
 
 def test_record_defaults_writer_to_the_current_thread_id():
-    # The adapters call record() without a writer; it fills in the thread id, which
-    # uniquely tags each concurrent unit of work.
+    # The adapters call ``record()`` without a writer. ``record()`` then uses the
+    # thread id, which is unique to each concurrent unit of work.
     with occ_trace.capture() as events:
         occ_trace.record(stream="s", base=0, outcome="committed", version_after=1)
     assert events[0]["writer"] == str(threading.get_ident())
@@ -80,7 +73,6 @@ def test_capture_restores_even_on_error():
         with occ_trace.capture():
             assert occ_trace.is_active() is True
             raise RuntimeError("boom")
-    # The finally in capture() must have restored the previous (inactive) state.
     assert occ_trace.is_active() is False
 
 
@@ -93,7 +85,6 @@ def test_nested_captures_do_not_leak():
             occ_trace.record(
                 stream="s", writer="inner", base=1, outcome="committed", version_after=2
             )
-        # The inner capture collected only its own event and restored the outer.
         assert [e["writer"] for e in inner] == ["inner"]
         assert occ_trace.is_active() is True
         occ_trace.record(
@@ -104,8 +95,11 @@ def test_nested_captures_do_not_leak():
 
 
 class _CaptureEndsOnAcquire:
-    """Stands in for the recorder's lock and ends the capture as ``record()``
-    takes it: the order a ``capture()`` exit racing ``record()`` produces."""
+    """Fake lock that ends the capture when ``record()`` acquires it.
+
+    The fake reproduces this race: ``capture()`` exits while ``record()`` waits
+    for the lock.
+    """
 
     def __enter__(self) -> None:
         occ_trace._events = None
@@ -128,8 +122,6 @@ def test_record_drops_the_event_when_the_capture_ends_before_the_lock(monkeypatc
 
 
 def test_record_is_thread_safe_under_contention():
-    # Concurrent appends must not drop events: the recorder guards the shared log
-    # with a lock precisely because the writer threads race.
     with occ_trace.capture() as events:
 
         def worker(n: int) -> None:
@@ -141,8 +133,8 @@ def test_record_is_thread_safe_under_contention():
                 version_after=1,
             )
 
-        # Daemon so a hung worker cannot keep the pytest process alive and stall the
-        # run; the assertion below still validates that they all finished.
+        # A hung daemon thread cannot keep the pytest process alive. The
+        # ``is_alive`` assertion still fails when a worker hangs.
         threads = [
             threading.Thread(target=worker, args=(i,), daemon=True) for i in range(50)
         ]

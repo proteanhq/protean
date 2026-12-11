@@ -1,5 +1,3 @@
-"""Tests for ``exhausted_records``, the last-status-wins fold over a failed stream."""
-
 from __future__ import annotations
 
 from uuid import uuid4
@@ -48,9 +46,9 @@ def test_latest_record_per_position_wins(test_domain):
 def test_records_without_position_or_type_are_skipped(test_domain):
     store = test_domain.event_store._adapter
     _record(store, 1, FailedPositionStatus.EXHAUSTED)
-    # No position: cannot be attributed, so it is ignored.
+    # A record with no position belongs to no position, so the fold skips it.
     _write(store, {"retry_count": 3}, FailedPositionStatus.EXHAUSTED.value)
-    # No header type: its status is unknown, so it does not override position 1.
+    # A record with no header type has an unknown status, so it leaves position 1.
     _write(store, {"position": 1}, None)
 
     records = exhausted_records(test_domain.event_store, FAILED_STREAM)
@@ -63,9 +61,9 @@ def test_missing_stream_is_empty(test_domain):
 
 
 def test_records_past_the_first_read_page_are_folded(test_domain):
-    """The fold reads the whole stream, not one capped page of it."""
     store = test_domain.event_store._adapter
-    page = 1000  # The default page size of ``read`` and ``read_all``.
+    # The default page size of `read` and `read_all`.
+    page = 1000
     _record(store, 1, FailedPositionStatus.EXHAUSTED)
     for position in range(2, page + 2):
         _record(store, position, FailedPositionStatus.FAILED)

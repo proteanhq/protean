@@ -1,10 +1,3 @@
-"""Tests for the stdlib ``contextvars``-backed context locals.
-
-These tests pin the push/pop nesting semantics of ``current_domain``,
-``current_uow``, and ``g``, and verify that the active context follows the
-execution context across async boundaries.
-"""
-
 import asyncio
 import copy
 import os
@@ -30,7 +23,6 @@ from protean.utils.globals import (
 
 @pytest.fixture
 def fresh_domain():
-    """A separate, initialized domain for context-local tests."""
     domain = Domain(name="GlobalsTest")
     domain._initialize()
     return domain
@@ -43,15 +35,13 @@ def _drain_stack(stack) -> None:
 
 @pytest.fixture(autouse=True)
 def _clean_context_stacks():
-    """Ensure no-test-domain tests do not leak context state to each other."""
+    """Keep `no_test_domain` tests from leaking context state to each other."""
     yield
     _drain_stack(_domain_context_stack)
     _drain_stack(_uow_context_stack)
 
 
 class TestContextStack:
-    """Direct tests for the internal ``_ContextStack``."""
-
     @pytest.mark.no_test_domain
     def test_push_pop_nesting(self):
         stack = _domain_context_stack
@@ -76,7 +66,6 @@ class TestContextStack:
 
     @pytest.mark.no_test_domain
     def test_stack_is_isolated_across_threads(self):
-        """A push in one OS thread must not leak to another."""
         stack = _domain_context_stack
         sentinel = object()
         stack.push(sentinel)
@@ -93,8 +82,6 @@ class TestContextStack:
 
 
 class TestDomainContextNesting:
-    """Nested ``DomainContext`` push/pop behavior."""
-
     @pytest.mark.no_test_domain
     def test_nested_domain_contexts_resolve_to_innermost(self, fresh_domain):
         domain_a = fresh_domain
@@ -117,8 +104,6 @@ class TestDomainContextNesting:
 
 
 class TestUoWContextNesting:
-    """Unit-of-Work context stack behavior."""
-
     @pytest.mark.no_test_domain
     def test_uow_stack_nesting(self, fresh_domain):
         with fresh_domain.domain_context():
@@ -128,11 +113,11 @@ class TestUoWContextNesting:
             assert _uow_context_stack.top is outer
 
             inner = UnitOfWork()
-            inner.start()  # joins outer, does not push
+            inner.start()
             assert current_uow == outer
             assert _uow_context_stack.top is outer
 
-            inner.commit()  # no-op for nested participant
+            inner.commit()
             assert current_uow == outer
 
             outer.commit()
@@ -149,7 +134,6 @@ class TestUoWContextNesting:
 
     @pytest.mark.no_test_domain
     def test_uow_stack_is_isolated_across_threads(self, fresh_domain):
-        """A UoW started in one OS thread must not leak to another."""
         with fresh_domain.domain_context():
             uow = UnitOfWork()
             uow.start()
@@ -166,8 +150,6 @@ class TestUoWContextNesting:
 
 
 class TestAsyncPropagation:
-    """The active context follows the execution context across ``await``."""
-
     @pytest.mark.no_test_domain
     def test_current_domain_propagates_across_await(self, fresh_domain):
         async def _inside():
@@ -209,9 +191,9 @@ class TestAsyncPropagation:
 
     @pytest.mark.no_test_domain
     def test_concurrent_async_tasks_keep_domains_isolated(self, fresh_domain):
-        # Two tasks running concurrently on the same OS thread must see their
-        # own current_domain, not whichever context was pushed last. The stdlib
-        # contextvars backing guarantees this without thread-local machinery.
+        # Two tasks on one OS thread each see their own `current_domain`. The
+        # `contextvars` module keeps the contexts apart with no thread-local
+        # storage.
         other_domain = Domain(name="Other")
 
         async def _in_domain(domain, expected_name):
@@ -231,8 +213,6 @@ class TestAsyncPropagation:
 
 
 class TestProxyBehavior:
-    """Behavioral contract of the request-scoped proxies."""
-
     @pytest.mark.no_test_domain
     def test_current_domain_is_falsy_outside_context(self):
         assert bool(current_domain) is False
@@ -248,9 +228,9 @@ class TestProxyBehavior:
 
     @pytest.mark.no_test_domain
     def test_current_domain_warns_on_access_outside_context(self):
-        # Resolving the proxy (truthiness, repr, or attribute access) triggers
-        # the lookup and therefore the warning. The warning must appear to come
-        # from this test file, not from inside protean.utils.globals.
+        # Truthiness, repr and attribute access each resolve the proxy and warn.
+        # The warning must point at this test file, outside
+        # `protean.utils.globals`.
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
             bool(current_domain)
@@ -394,7 +374,7 @@ class TestProxyBehavior:
 
     @pytest.mark.no_test_domain
     def test_proxy_eq_when_unbound(self):
-        # The proxy object itself is always present; only its resolved value is None.
+        # The proxy object always exists. Its resolved value is None.
         assert current_domain is not None
         assert current_domain is current_domain  # noqa: PLR0124  # the proxy resolves to the same object each time
         assert current_domain == None
@@ -409,8 +389,6 @@ class TestProxyBehavior:
 
 
 class TestDomainContextWarning:
-    """Warning behavior outside an active domain context."""
-
     @pytest.mark.no_test_domain
     def test_each_access_outside_context_warns(self):
         with warnings.catch_warnings(record=True) as caught:
@@ -530,8 +508,6 @@ class TestQuietProbesOutsideContext:
 
 
 class TestHasDomainContext:
-    """``has_domain_context`` is the quiet check, exported from ``protean``."""
-
     @pytest.mark.no_test_domain
     def test_exported_from_protean(self):
         assert "has_domain_context" in protean.__all__

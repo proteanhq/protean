@@ -22,7 +22,7 @@ from protean.utils.mixins import handle
 
 
 class DictRedis:
-    """The two Redis calls the idempotency store makes, kept in a dict."""
+    """Stand in for Redis with the two calls the idempotency store makes."""
 
     def __init__(self) -> None:
         self.data: dict[str, Any] = {}

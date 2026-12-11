@@ -1,6 +1,3 @@
-"""A Unit of Work runs its pre-commit callbacks after the aggregate events are
-appended and before the outbox rows are saved, inside its transaction."""
-
 import pytest
 
 from protean.core.aggregate import BaseAggregate

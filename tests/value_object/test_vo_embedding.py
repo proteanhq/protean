@@ -1,14 +1,3 @@
-"""Tests for ValueObject embedding in BaseEntity / BaseAggregate.
-
-Validates:
-- VO assignment and access
-- Shadow fields in attributes()
-- None handling
-- to_dict() serialization
-- State tracking on VO change
-- Domain registration
-"""
-
 from uuid import uuid4
 
 import pytest
@@ -26,9 +15,6 @@ from protean.utils.reflection import (
 )
 
 
-# ---------------------------------------------------------------------------
-# Test domain elements
-# ---------------------------------------------------------------------------
 class Address(BaseValueObject):
     street: str = ""
     city: str = ""
@@ -64,9 +50,6 @@ class Store(BaseAggregate):
     shipping_address = ValueObject(ShippingAddress)
 
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Address)
@@ -77,9 +60,6 @@ def register_elements(test_domain):
     test_domain.init(traverse=False)
 
 
-# ---------------------------------------------------------------------------
-# Tests: __container_fields__ bridge
-# ---------------------------------------------------------------------------
 class TestVOFieldsBridge:
     def test_vo_descriptor_in_container_fields(self):
         cf = getattr(Customer, _FIELDS, {})
@@ -102,19 +82,12 @@ class TestVOFieldsBridge:
         assert "billing_address_zip_code" in attr
 
 
-# ---------------------------------------------------------------------------
-# Tests: Flattened (shadow) attribute initialization
-# ---------------------------------------------------------------------------
+# An entity or aggregate with a value object field accepts flattened shadow
+# attributes. Each one maps a value object field to a database column. Value
+# objects use ``extra="forbid"``, so a value object rejects flattened attributes
+# for a value object nested in it.
 class TestVOFlattenedInit:
-    """Flattened VO initialization via shadow attributes (e.g.
-    ``billing_address_street="123 Main St"``) is supported at the
-    Entity/Aggregate level.  It is NOT supported for direct VO-to-VO
-    nesting because ValueObjects use ``extra="forbid"`` — flattened
-    kwargs are an Entity-level concern for database persistence.
-    """
-
     def test_entity_flattened_vo_init(self):
-        """Entity can be initialized with flattened shadow attributes."""
         customer = Customer(
             name="Alice",
             billing_address_street="123 Main St",
@@ -128,7 +101,6 @@ class TestVOFlattenedInit:
         assert customer.billing_address.zip_code == "62704"
 
     def test_entity_flattened_and_instance_are_equivalent(self):
-        """Flattened shadow init produces the same result as instance init."""
         addr = Address(street="123 Main St", city="Springfield", zip_code="62704")
         via_instance = Customer(name="Alice", billing_address=addr)
         via_flat = Customer(
@@ -141,12 +113,6 @@ class TestVOFlattenedInit:
         assert via_instance.billing_address == via_flat.billing_address
 
     def test_vo_to_vo_flattened_init_not_supported(self):
-        """Direct VO-to-VO flattened init is not supported by design.
-
-        Flattened (shadow) attributes are an Entity/Aggregate concern used
-        for database column mapping.  ValueObjects use extra='forbid' and
-        reject unknown kwargs.  Nested VOs must be passed as instances.
-        """
         from protean.core.value_object import BaseValueObject
         from protean.exceptions import ValidationError
 
@@ -165,7 +131,6 @@ class TestVOFlattenedInit:
         assert exc.value.messages["point_y"] == ["Extra inputs are not permitted"]
 
     def test_vo_to_vo_instance_init_works(self):
-        """Nested VOs must be passed as instances, not flattened kwargs."""
         from protean.core.value_object import BaseValueObject
 
         class Inner(BaseValueObject):
@@ -182,11 +147,6 @@ class TestVOFlattenedInit:
 
 
 class TestNestedVOFlattenedInit:
-    """Flattened arguments stop at one level. A value object nested inside
-    an embedded value object is passed as an object. A two-level flattened
-    argument is rejected.
-    """
-
     def test_one_level_flattened_argument_sets_the_field(self):
         store = Store(name="Corner", shipping_address_street="1 Main St")
 
@@ -258,9 +218,6 @@ class TestNestedVOFlattenedInit:
         assert Event(venue_street="1 Main St", venue_city=None).venue.city is None
 
 
-# ---------------------------------------------------------------------------
-# Tests: Assignment and access
-# ---------------------------------------------------------------------------
 class TestVOAssignment:
     def test_assign_vo_at_construction(self):
         addr = Address(street="123 Main St", city="Springfield", zip_code="62704")
@@ -299,9 +256,6 @@ class TestVOAssignment:
         assert customer.billing_address is None
 
 
-# ---------------------------------------------------------------------------
-# Tests: State tracking
-# ---------------------------------------------------------------------------
 class TestVOStateTracking:
     def test_setting_vo_marks_changed(self):
         customer = Customer(name="Alice")
@@ -312,9 +266,6 @@ class TestVOStateTracking:
         assert customer._state.is_changed
 
 
-# ---------------------------------------------------------------------------
-# Tests: Serialization
-# ---------------------------------------------------------------------------
 class TestVOSerialization:
     def test_to_dict_includes_vo(self):
         addr = Address(street="123 Main St", city="Springfield", zip_code="62704")
@@ -330,7 +281,6 @@ class TestVOSerialization:
         customer = Customer(name="Bob")
         d = customer.to_dict()
 
-        # ValueObject field should not appear when None
         assert "billing_address" not in d
 
     def test_to_dict_annotated_fields_included(self):
@@ -341,9 +291,6 @@ class TestVOSerialization:
         assert "id" in d
 
 
-# ---------------------------------------------------------------------------
-# Tests: Domain registration
-# ---------------------------------------------------------------------------
 class TestVODomainRegistration:
     def test_aggregate_with_vo_registered(self, test_domain):
         assert _fully_qualified_name(Customer) in test_domain.registry.aggregates

@@ -1,13 +1,4 @@
-"""End-to-end vertical slice exercising the full command flow with
-Pydantic-native field definitions.
-
-Tests the complete path:
-  Command → CommandHandler → Aggregate (mutation + event) → EventHandler → Projection
-
-All domain elements use the new annotation-style or raw Pydantic field
-definitions (not legacy assignment style) to verify the Pydantic migration
-works end-to-end.
-"""
+"""All domain elements use the new annotation-style or raw Pydantic field definitions (not legacy assignment style) to verify the Pydantic migration works end-to-end."""
 
 from datetime import UTC, datetime
 from uuid import uuid4
@@ -29,20 +20,16 @@ from protean.fields import Float, HasMany, Identifier, Integer, String, ValueObj
 from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
 
-# ---------------------------------------------------------------------------
-# Domain elements: mixing annotation-style and raw Pydantic styles
-# ---------------------------------------------------------------------------
-
 
 class Money(BaseValueObject):
-    """Value object using annotation-style fields."""
+    """An amount of money in one currency."""
 
     amount: Float(min_value=0, required=True)
     currency: String(max_length=3, default="USD")
 
 
 class LineItem(BaseEntity):
-    """Entity using annotation-style fields with assignment-style descriptors."""
+    """A product line on an invoice."""
 
     product_name: String(max_length=200, required=True)
     unit_price = ValueObject(Money)
@@ -50,7 +37,7 @@ class LineItem(BaseEntity):
 
 
 class Invoice(BaseAggregate):
-    """Aggregate using annotation-style fields with assignment-style descriptors."""
+    """A bill to a customer for the line items on it."""
 
     customer_name: String(max_length=200, required=True)
     items = HasMany(LineItem)
@@ -58,18 +45,15 @@ class Invoice(BaseAggregate):
     created_at: str = Field(default_factory=lambda: datetime.now(UTC).isoformat())
 
 
-# Commands
-
-
 class CreateInvoice(BaseCommand):
-    """Command using annotation-style fields."""
+    """A request to open a draft invoice for a customer."""
 
     invoice_id: Identifier(identifier=True)
     customer_name: String(max_length=200, required=True)
 
 
 class AddLineItem(BaseCommand):
-    """Command using annotation-style fields."""
+    """A request to add a product line to an invoice."""
 
     invoice_id: Identifier(required=True)
     product_name: String(max_length=200, required=True)
@@ -79,23 +63,20 @@ class AddLineItem(BaseCommand):
 
 
 class SendInvoice(BaseCommand):
-    """Command using annotation-style fields."""
+    """A request to send an invoice to its customer."""
 
     invoice_id: Identifier(required=True)
 
 
-# Events
-
-
 class InvoiceCreated(BaseEvent):
-    """Event using annotation-style fields."""
+    """A draft invoice was opened for a customer."""
 
     invoice_id: Identifier(identifier=True)
     customer_name: String(max_length=200, required=True)
 
 
 class LineItemAdded(BaseEvent):
-    """Event using annotation-style fields."""
+    """An invoice gained a product line."""
 
     invoice_id: Identifier(identifier=True)
     product_name: String(max_length=200, required=True)
@@ -105,13 +86,10 @@ class LineItemAdded(BaseEvent):
 
 
 class InvoiceSent(BaseEvent):
-    """Event using annotation-style fields."""
+    """An invoice was sent to its customer."""
 
     invoice_id: Identifier(identifier=True)
     customer_name: String(max_length=200, required=True)
-
-
-# Command Handlers
 
 
 class InvoiceCommandHandler(BaseCommandHandler):
@@ -162,19 +140,13 @@ class InvoiceCommandHandler(BaseCommandHandler):
         current_domain.repository_for(Invoice).add(invoice)
 
 
-# Projection (read model)
-
-
 class InvoiceSummary(BaseProjection):
-    """Projection using annotation-style fields."""
+    """A read-side summary of one invoice."""
 
     invoice_id: Identifier(identifier=True)
     customer_name: String(max_length=200, required=True)
     line_item_count: Integer(default=0)
     status: String(max_length=20, default="DRAFT")
-
-
-# Event Handler (updates the projection)
 
 
 class InvoiceSummaryEventHandler(BaseEventHandler):
@@ -199,11 +171,6 @@ class InvoiceSummaryEventHandler(BaseEventHandler):
         summary = current_domain.repository_for(InvoiceSummary).get(event.invoice_id)
         summary.status = "SENT"
         current_domain.repository_for(InvoiceSummary).add(summary)
-
-
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
 
 
 @pytest.fixture
@@ -231,14 +198,7 @@ def invoice_domain():
         yield domain
 
 
-# ---------------------------------------------------------------------------
-# Tests
-# ---------------------------------------------------------------------------
-
-
 class TestEndToEndCommandFlow:
-    """Tests the complete Command → Handler → Aggregate → Event → Handler → Projection flow."""
-
     def test_create_invoice_via_command(self, invoice_domain):
         invoice_id = str(uuid4())
         command = CreateInvoice(
@@ -247,12 +207,10 @@ class TestEndToEndCommandFlow:
         )
         invoice_domain.process(command)
 
-        # Verify aggregate was persisted
         invoice = invoice_domain.repository_for(Invoice).get(invoice_id)
         assert invoice.customer_name == "Acme Corp"
         assert invoice.status == "DRAFT"
 
-        # Verify projection was created by event handler
         summary = invoice_domain.repository_for(InvoiceSummary).get(invoice_id)
         assert summary.customer_name == "Acme Corp"
         assert summary.line_item_count == 0
@@ -261,12 +219,10 @@ class TestEndToEndCommandFlow:
     def test_add_line_items_via_commands(self, invoice_domain):
         invoice_id = str(uuid4())
 
-        # Create invoice
         invoice_domain.process(
             CreateInvoice(invoice_id=invoice_id, customer_name="Acme Corp")
         )
 
-        # Add two line items
         invoice_domain.process(
             AddLineItem(
                 invoice_id=invoice_id,
@@ -286,11 +242,9 @@ class TestEndToEndCommandFlow:
             )
         )
 
-        # Verify aggregate has both items
         invoice = invoice_domain.repository_for(Invoice).get(invoice_id)
         assert len(invoice.items) == 2
 
-        # Verify items have correct data including value object
         items_by_name = {item.product_name: item for item in invoice.items}
         assert items_by_name["Widget A"].unit_price.amount == 25.00
         assert items_by_name["Widget A"].unit_price.currency == "USD"
@@ -299,7 +253,6 @@ class TestEndToEndCommandFlow:
         assert items_by_name["Widget B"].unit_price.currency == "EUR"
         assert items_by_name["Widget B"].quantity == 5
 
-        # Verify projection updated line item count
         summary = invoice_domain.repository_for(InvoiceSummary).get(invoice_id)
         assert summary.line_item_count == 2
 
@@ -311,24 +264,19 @@ class TestEndToEndCommandFlow:
         )
         invoice_domain.process(SendInvoice(invoice_id=invoice_id))
 
-        # Verify aggregate status
         invoice = invoice_domain.repository_for(Invoice).get(invoice_id)
         assert invoice.status == "SENT"
 
-        # Verify projection status updated by event handler
         summary = invoice_domain.repository_for(InvoiceSummary).get(invoice_id)
         assert summary.status == "SENT"
 
     def test_full_lifecycle(self, invoice_domain):
-        """Complete lifecycle: create → add items → send."""
         invoice_id = str(uuid4())
 
-        # Create
         invoice_domain.process(
             CreateInvoice(invoice_id=invoice_id, customer_name="Test Customer")
         )
 
-        # Add item
         invoice_domain.process(
             AddLineItem(
                 invoice_id=invoice_id,
@@ -338,10 +286,8 @@ class TestEndToEndCommandFlow:
             )
         )
 
-        # Send
         invoice_domain.process(SendInvoice(invoice_id=invoice_id))
 
-        # Verify final state
         invoice = invoice_domain.repository_for(Invoice).get(invoice_id)
         assert invoice.customer_name == "Test Customer"
         assert invoice.status == "SENT"
@@ -357,8 +303,6 @@ class TestEndToEndCommandFlow:
 
 
 class TestValueObjectRoundTrip:
-    """Tests that value objects survive the full persistence round-trip."""
-
     def test_vo_preserved_through_persistence(self, invoice_domain):
         invoice_id = str(uuid4())
         invoice_domain.process(
@@ -374,11 +318,10 @@ class TestValueObjectRoundTrip:
             )
         )
 
-        # Load from repository (forces round-trip through memory adapter)
+        # ``get`` reads the invoice back through the memory adapter.
         invoice = invoice_domain.repository_for(Invoice).get(invoice_id)
         item = invoice.items[0]
 
-        # Value object should be fully reconstructed
         assert isinstance(item.unit_price, Money)
         assert item.unit_price.amount == 99.99
         assert item.unit_price.currency == "GBP"
@@ -409,13 +352,11 @@ class TestValueObjectRoundTrip:
 
 
 class TestValidationInFlow:
-    """Tests that validation works correctly through the command flow."""
-
     def test_command_validation_rejects_invalid_data(self, invoice_domain):
         with pytest.raises(ValidationError):
             CreateInvoice(
                 invoice_id=str(uuid4()),
-                customer_name="",  # Empty string for required field
+                customer_name="",
             )
 
     def test_aggregate_field_validation_on_mutation(self, invoice_domain):
@@ -426,7 +367,7 @@ class TestValidationInFlow:
         invoice = invoice_domain.repository_for(Invoice).get(invoice_id)
 
         with pytest.raises(ValidationError):
-            invoice.status = "INVALID_STATUS"  # Not in choices
+            invoice.status = "INVALID_STATUS"
 
     def test_vo_validation_rejects_negative_amount(self, invoice_domain):
         with pytest.raises(ValidationError):
@@ -437,13 +378,11 @@ class TestValidationInFlow:
             LineItem(
                 product_name="Widget",
                 unit_price=Money(amount=10.00),
-                quantity=0,  # min_value=1
+                quantity=0,
             )
 
 
 class TestProjectionQueries:
-    """Tests that projections are queryable after event handler updates."""
-
     def test_projection_not_found_before_creation(self, invoice_domain):
         with pytest.raises(ObjectNotFoundError):
             invoice_domain.repository_for(InvoiceSummary).get("nonexistent")

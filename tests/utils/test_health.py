@@ -1,5 +1,3 @@
-"""Tests for shared health check utilities."""
-
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -21,11 +19,6 @@ def domain():
     d = Domain(name="HealthUtilTest")
     d.init(traverse=False)
     return d
-
-
-# ---------------------------------------------------------------------------
-# check_providers
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.no_test_domain
@@ -54,7 +47,6 @@ class TestCheckProviders:
             assert all_ok is False
 
     def test_handles_broken_providers_iterator(self, domain):
-        """Outer except catches errors from iterating providers."""
         with (
             domain.domain_context(),
             patch.object(
@@ -64,11 +56,6 @@ class TestCheckProviders:
             statuses, all_ok = check_providers(domain)
             assert all_ok is False
             assert "_error" in statuses
-
-
-# ---------------------------------------------------------------------------
-# check_brokers
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.no_test_domain
@@ -104,21 +91,12 @@ class TestCheckBrokers:
             assert "_error" in statuses
 
 
-# ---------------------------------------------------------------------------
-# check_event_store
-# ---------------------------------------------------------------------------
-
-
 class _UnreachableEventStore(MemoryEventStore):
-    """A store whose ``ping`` reports it cannot reach its database."""
-
     def ping(self) -> bool:
         return False
 
 
 class _ReachableEventStore(MemoryEventStore):
-    """A store whose ``ping`` reports it reached its database."""
-
     def ping(self) -> bool:
         return True
 
@@ -159,18 +137,12 @@ class TestCheckEventStore:
             assert status == STATUS_OK
 
     def test_unavailable_when_event_store_not_initialized(self, domain):
-        # When the backing store is ``None`` (before init / misconfigured),
-        # the guard returns STATUS_UNAVAILABLE without touching the store.
+        # The adapter is None before init or when the store is misconfigured.
         with domain.domain_context():
             domain.event_store._adapter = None
             status, ok = check_event_store(domain)
             assert ok is False
             assert status == STATUS_UNAVAILABLE
-
-
-# ---------------------------------------------------------------------------
-# check_caches
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.no_test_domain
@@ -181,9 +153,9 @@ class TestCheckCaches:
             assert all_ok is True
 
     def test_ok_when_cache_has_no_ping(self, domain):
-        """Caches without a ping() method are treated as available."""
         with domain.domain_context():
-            mock_cache = MagicMock(spec=[])  # No ping attribute
+            # An empty spec gives the mock no `ping` attribute.
+            mock_cache = MagicMock(spec=[])
             with patch.object(
                 type(domain.caches), "items", return_value=[("no-ping", mock_cache)]
             ):

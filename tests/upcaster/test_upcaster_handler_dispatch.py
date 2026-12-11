@@ -1,11 +1,3 @@
-"""Tests for upcasting during event handler and projector dispatch.
-
-These tests verify that old-version events are upcast before reaching
-@handle / @on methods when dispatched via HandlerMixin._handle(Message).
-This covers the projection rebuild scenario: a projector replaying all
-events from the store receives upcast events transparently.
-"""
-
 import pytest
 
 from protean.core.aggregate import BaseAggregate, apply
@@ -18,11 +10,9 @@ from protean.fields import Float, Identifier, String
 from protean.utils.eventing import Message
 from protean.utils.mixins import handle
 
-# ── Domain elements ──────────────────────────────────────────────────────
-
 
 class OrderPlaced(BaseEvent):
-    """Current version — v2 renamed 'amount' to 'total' and added currency."""
+    """An order was placed, in the version 2 schema that renamed 'amount' to 'total' and added the currency."""
 
     __version__ = 2
     order_id = Identifier(required=True)
@@ -43,15 +33,13 @@ class Order(BaseAggregate):
 
 
 class UpcastOrderPlacedV1ToV2(BaseUpcaster):
-    """v1 had 'amount' instead of 'total' and no currency field."""
+    """Version 1 had 'amount' in place of 'total' and no currency."""
 
     def upcast(self, data: dict) -> dict:
         data["total"] = data.pop("amount")
         data["currency"] = "USD"
         return data
 
-
-# ── Tracking containers for handler assertions ───────────────────────────
 
 _handler_received_events: list[OrderPlaced] = []
 _projector_received_events: list[OrderPlaced] = []
@@ -75,9 +63,6 @@ class OrderSummaryProjector(BaseProjector):
         _projector_received_events.append(event)
 
 
-# ── Fixtures ─────────────────────────────────────────────────────────────
-
-
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Order, event_sourced=True)
@@ -98,13 +83,11 @@ def register_elements(test_domain):
 
 @pytest.fixture(autouse=True)
 def clear_tracking():
-    """Clear tracking lists before each test."""
     _handler_received_events.clear()
     _projector_received_events.clear()
 
 
 def _v1_message(order_id: str = "order-1", amount: float = 42.0) -> Message:
-    """Build a Message object representing a v1 OrderPlaced event."""
     raw = {
         "data": {"order_id": order_id, "amount": amount},
         "metadata": {
@@ -132,7 +115,6 @@ def _v1_message(order_id: str = "order-1", amount: float = 42.0) -> Message:
 def _v2_message(
     order_id: str = "order-2", total: float = 99.0, currency: str = "EUR"
 ) -> Message:
-    """Build a Message object representing a v2 (current) OrderPlaced event."""
     raw = {
         "data": {"order_id": order_id, "total": total, "currency": currency},
         "metadata": {
@@ -157,12 +139,7 @@ def _v2_message(
     return Message.deserialize(raw, validate=False)
 
 
-# ── Tests: Event Handler ─────────────────────────────────────────────────
-
-
 class TestEventHandlerReceivesUpcastEvent:
-    """Event handler's @handle method receives upcast event via _handle(Message)."""
-
     def test_handler_receives_upcast_v1_event(self, test_domain):
         msg = _v1_message(order_id="order-eh-1", amount=42.0)
 
@@ -172,8 +149,8 @@ class TestEventHandlerReceivesUpcastEvent:
         event = _handler_received_events[0]
         assert isinstance(event, OrderPlaced)
         assert event.order_id == "order-eh-1"
-        assert event.total == 42.0  # renamed from 'amount'
-        assert event.currency == "USD"  # added by upcaster
+        assert event.total == 42.0  # Renamed from 'amount'.
+        assert event.currency == "USD"  # Set by the upcaster.
 
     def test_handler_receives_current_version_unchanged(self, test_domain):
         msg = _v2_message(order_id="order-eh-2", total=99.0, currency="EUR")
@@ -186,16 +163,7 @@ class TestEventHandlerReceivesUpcastEvent:
         assert event.currency == "EUR"
 
 
-# ── Tests: Projector ─────────────────────────────────────────────────────
-
-
 class TestProjectorReceivesUpcastEvent:
-    """Projector's @on method receives upcast event via _handle(Message).
-
-    This simulates the projection rebuild scenario: a projector replaying
-    all events from the store encounters both old and new version events.
-    """
-
     def test_projector_receives_upcast_v1_event(self, test_domain):
         msg = _v1_message(order_id="order-proj-1", amount=77.0)
 
@@ -205,8 +173,8 @@ class TestProjectorReceivesUpcastEvent:
         event = _projector_received_events[0]
         assert isinstance(event, OrderPlaced)
         assert event.order_id == "order-proj-1"
-        assert event.total == 77.0  # renamed from 'amount'
-        assert event.currency == "USD"  # added by upcaster
+        assert event.total == 77.0  # Renamed from 'amount'.
+        assert event.currency == "USD"  # Set by the upcaster.
 
     def test_projector_receives_current_version_unchanged(self, test_domain):
         msg = _v2_message(order_id="order-proj-2", total=150.0, currency="GBP")
@@ -219,7 +187,8 @@ class TestProjectorReceivesUpcastEvent:
         assert event.currency == "GBP"
 
     def test_projector_handles_mixed_version_stream(self, test_domain):
-        """Simulate replaying a stream with both v1 and v2 events."""
+        # A projection rebuild replays a stream like this one, with old and new
+        # versions, from the store.
         messages = [
             _v1_message(order_id="order-mix-1", amount=10.0),
             _v1_message(order_id="order-mix-2", amount=20.0),
@@ -233,18 +202,15 @@ class TestProjectorReceivesUpcastEvent:
 
         assert len(_projector_received_events) == 5
 
-        # All events are OrderPlaced v2 instances
         for event in _projector_received_events:
             assert isinstance(event, OrderPlaced)
             assert hasattr(event, "total")
             assert hasattr(event, "currency")
 
-        # v1 events got USD default
         assert _projector_received_events[0].currency == "USD"
         assert _projector_received_events[0].total == 10.0
         assert _projector_received_events[1].currency == "USD"
         assert _projector_received_events[3].currency == "USD"
 
-        # v2 events kept their original currency
         assert _projector_received_events[2].currency == "EUR"
         assert _projector_received_events[4].currency == "GBP"

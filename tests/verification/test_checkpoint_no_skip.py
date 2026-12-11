@@ -1,27 +1,26 @@
-"""Checkpoint never skips a committed event, machine-checked over randomized
-commit interleavings (:issue:`#1251`).
+"""Check that a checkpoint never skips a committed event, over randomized commit interleavings.
 
-``global_position`` is assigned in order but committed possibly out of order
+``global_position`` is assigned in order and committed possibly out of order
 across categories, so a lower position can become visible after a higher one. A
-``$all`` subscription must never advance its checkpoint past a position that has
-not yet committed — otherwise that position, once it commits, is skipped.
+``$all`` subscription must keep its checkpoint below every uncommitted position.
+Otherwise it skips that position when the position commits.
 
-This is a Hypothesis ``RuleBasedStateMachine``. It models the store as two sets —
-``committed`` (visible) and ``pending`` (assigned, not yet committed, i.e. a live
-gap) — plus the committed positions that hold snapshot rows, which the read drops
-but reports to the gap walk. It drives the real ``EventStoreSubscription._gap_safe_batch`` plus the
-cursor advancement its ``tick`` performs. ``gap_timeout_seconds`` is set
-effectively infinite so a gap is only ever resolved by committing, never
-abandoned — that isolates the pure no-skip guarantee (timeout-based abandonment
-of rolled-back positions is covered by the unit tests in
-``tests/subscription/test_all_gap_safety.py``).
+A Hypothesis ``RuleBasedStateMachine`` models the store as two sets: ``committed``
+(visible) and ``pending`` (assigned and not yet committed, a live gap). It also
+tracks the committed positions that hold snapshot rows. The read drops those rows
+and passes their positions to ``_gap_safe_batch``. The machine drives the real
+``EventStoreSubscription._gap_safe_batch`` and the cursor advance its ``tick``
+performs. ``gap_timeout_seconds`` is effectively infinite, so only a commit
+resolves a gap and no gap is abandoned. This isolates the no-skip guarantee. The
+unit tests in ``tests/subscription/test_all_gap_safety.py`` cover timeout-based
+abandonment of rolled-back positions.
 
 Two invariants hold after every step:
 
-* **No skip** — while any position is pending, the cursor stays strictly below
-  the lowest pending one.
-* **Delivered contiguity** — every committed position at or below the cursor has
-  been delivered; nothing below the cursor was skipped.
+* No skip: while any position is pending, the cursor stays strictly below the
+  lowest pending one.
+* Delivered contiguity: every committed position at or below the cursor has been
+  delivered.
 """
 
 import pytest
@@ -40,8 +39,8 @@ pytestmark = pytest.mark.no_test_domain
 
 _INFINITE_TIMEOUT = 10**9
 
-# One subscription instance, reset per example — avoids rebuilding the engine for
-# every Hypothesis run. ``_gap_safe_batch`` is pure, so reuse-after-reset is safe.
+# Examples reuse one subscription and reset it, so Hypothesis does not rebuild the
+# engine for every run. ``_gap_safe_batch`` is pure, so reuse after a reset is safe.
 _subscription = build_all_subscription()
 
 
@@ -58,33 +57,30 @@ class CheckpointNoSkip(RuleBasedStateMachine):
         self.next_position = 1
         self.pending: set[int] = set()
         self.committed: list[int] = []
-        self.snapshots: set[int] = set()  # committed positions holding a snapshot
+        # Committed positions that hold a snapshot row.
+        self.snapshots: set[int] = set()
         self.delivered: set[int] = set()
 
     @rule()
     def commit_in_order(self):
-        """Assign the next position and commit it immediately."""
         self.committed.append(self.next_position)
         self.next_position += 1
 
     @rule()
     def commit_snapshot(self):
-        """Assign the next position to a snapshot row and commit it."""
         self.committed.append(self.next_position)
         self.snapshots.add(self.next_position)
         self.next_position += 1
 
     @rule()
     def assign_gap(self):
-        """Assign the next position but hold it uncommitted — a live gap."""
         self.pending.add(self.next_position)
         self.next_position += 1
 
     @rule(data=st.data())
     @precondition(lambda self: bool(self.pending))
     def commit_pending(self, data):
-        """Commit a held position out of order — the position becomes visible
-        after ones assigned later already have. It may hold a snapshot row."""
+        """Commit a held position after positions assigned later became visible."""
         position = data.draw(st.sampled_from(sorted(self.pending)))
         self.pending.discard(position)
         self.committed.append(position)
@@ -93,8 +89,10 @@ class CheckpointNoSkip(RuleBasedStateMachine):
 
     @rule()
     def tick(self):
-        """One subscription read: feed the visible positions above the cursor to
-        ``_gap_safe_batch`` and advance the cursor exactly as ``tick`` does."""
+        """Feed the visible positions above the cursor to ``_gap_safe_batch``.
+
+        The cursor then advances exactly as the subscription's ``tick`` advances it.
+        """
         visible = sorted(p for p in self.committed if p > self.sub.current_position)
         returned = self.sub._gap_safe_batch(
             [message_at(p) for p in visible if p not in self.snapshots],
@@ -104,17 +102,16 @@ class CheckpointNoSkip(RuleBasedStateMachine):
             position = message.metadata.event_store.global_position
             self.sub.current_position = position
             self.delivered.add(position)
-        # Mirrors ``tick``'s post-processing step past abandoned holes. Under the
-        # infinite gap timeout no hole is ever abandoned, so the watermark never
-        # outruns the delivered frontier here — abandonment is covered by
-        # ``tests/subscription/test_all_gap_safety.py``.
+        # This mirrors the step in ``tick`` that moves past abandoned holes. Under
+        # the infinite gap timeout no hole is abandoned, so the watermark never
+        # passes the delivered frontier here.
         self.sub.current_position = max(
             self.sub.current_position, self.sub._gap_watermark
         )
 
-        # Progress: a gap-free drain must reach the committed frontier in one
-        # tick. Guards against a regression where the batch stops yielding and
-        # the safety invariants pass vacuously (cursor frozen, nothing delivered).
+        # A drain with no gaps must reach the committed frontier in one tick. This
+        # catches a regression where the batch stops yielding and the safety
+        # invariants pass with a frozen cursor and nothing delivered.
         if self.committed and not self.pending:
             assert self.sub.current_position == max(self.committed), (
                 f"cursor {self.sub.current_position} did not drain to the "
@@ -152,9 +149,7 @@ TestCheckpointNoSkip = CheckpointNoSkip.TestCase
 
 
 def test_no_gaps_delivers_every_committed_position():
-    """Liveness sanity check outside the state machine: with no gaps, ticking
-    drains every committed position in order (guards against a vacuous no-skip
-    invariant satisfied by a subscription that delivers nothing)."""
+    """Guard against a no-skip invariant that a subscription delivering nothing satisfies."""
     with verification_domain.domain_context():
         sub = build_all_subscription()
         sub.current_position = -1

@@ -1,7 +1,3 @@
-"""The commit helpers of ``UnitOfWork`` cover the cases a plain commit inside
-a domain context never reaches: a commit with no domain context, an event
-whose metadata has no domain section."""
-
 import pytest
 
 from protean.core.aggregate import BaseAggregate

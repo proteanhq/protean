@@ -1,5 +1,3 @@
-"""``AdaptiveBackoff``: a wait that doubles on idle polls, up to a cap."""
-
 import inspect
 import logging
 

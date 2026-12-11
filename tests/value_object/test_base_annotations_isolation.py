@@ -1,12 +1,9 @@
-"""A value object's fields never leak into ``BaseValueObject``.
-
-Before Python 3.14, once anything reads ``ModelMetaclass.__annotations__``,
-the metaclass holds a plain dict under that name. ``cls.__annotations__`` on a
-model class that declares no annotations of its own then resolves through the
-MRO and returns the parent's dict. Resolving fields must read only the class's
-own annotations, or a nested value object declared in assignment style is
-written into ``BaseValueObject`` and every later value object inherits it.
-"""
+# Before Python 3.14, once any code reads ``ModelMetaclass.__annotations__``, the
+# metaclass holds a plain dict under that name. On a model class with no
+# annotations of its own, ``cls.__annotations__`` then returns the parent's dict
+# through the MRO. Field resolution has to read only the class's own annotations.
+# Otherwise Protean writes a nested value object declared in assignment style into
+# ``BaseValueObject``, and every later value object inherits the field.
 
 import inspect
 from collections.abc import Iterator

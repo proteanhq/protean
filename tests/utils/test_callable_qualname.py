@@ -1,5 +1,3 @@
-"""Naming a callable for diagnostics and the IR."""
-
 import functools
 
 import pytest

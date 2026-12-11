@@ -1,5 +1,3 @@
-"""Tests for upcasting during message deserialization (Message.to_domain_object)."""
-
 import pytest
 
 from protean.core.aggregate import BaseAggregate, apply
@@ -8,8 +6,6 @@ from protean.core.upcaster import BaseUpcaster
 from protean.exceptions import DeserializationError
 from protean.fields import Float, Identifier, String
 from protean.utils.eventing import Message
-
-# ── Domain elements ──────────────────────────────────────────────────────
 
 
 class OrderPlaced(BaseEvent):
@@ -34,7 +30,7 @@ class Order(BaseAggregate):
 
 
 class UpcastV1ToV2(BaseUpcaster):
-    """v1 had no currency — default to USD."""
+    """Version 1 had no currency, so the upcast sets USD."""
 
     def upcast(self, data: dict) -> dict:
         data["currency"] = "USD"
@@ -42,14 +38,11 @@ class UpcastV1ToV2(BaseUpcaster):
 
 
 class UpcastV2ToV3(BaseUpcaster):
-    """v2 had 'amount' — rename to 'total_amount'."""
+    """Version 3 renamed the field 'amount' to 'total_amount'."""
 
     def upcast(self, data: dict) -> dict:
         data["total_amount"] = data.pop("amount")
         return data
-
-
-# ── Fixtures ─────────────────────────────────────────────────────────────
 
 
 @pytest.fixture(autouse=True)
@@ -65,13 +58,10 @@ def register_elements(test_domain):
     test_domain.init(traverse=False)
 
 
-# ── Helper to build a raw stored message dict ────────────────────────────
-
-
 def _raw_message(
     type_string: str, version: int, data: dict, stream: str = "test::order-1"
 ) -> dict:
-    """Build a raw message dict as it would appear in the event store."""
+    """Build a message dict in the shape the event store holds."""
     return {
         "data": data,
         "metadata": {
@@ -93,9 +83,6 @@ def _raw_message(
             },
         },
     }
-
-
-# ── Tests ────────────────────────────────────────────────────────────────
 
 
 class TestV1EventUpcast:
@@ -122,7 +109,6 @@ class TestV1EventUpcast:
         msg = Message.deserialize(raw, validate=False)
         event = msg.to_domain_object()
 
-        # The original message ID is preserved through metadata
         assert event._metadata.headers.id == "msg-001"
 
 
@@ -139,7 +125,7 @@ class TestV2EventUpcast:
         assert isinstance(event, OrderPlaced)
         assert event.order_id == "order-2"
         assert event.total_amount == 99.99
-        assert event.currency == "EUR"  # Preserved from v2, not overwritten
+        assert event.currency == "EUR"  # The v1 upcaster's default does not run.
 
 
 class TestCurrentVersionNoUpcast:
@@ -172,12 +158,9 @@ class TestUnknownTypeStringRaisesError:
 
 
 class TestUpcastWorksWithEventStore:
-    """Integration: write a v1-shaped event, read back, verify upcast."""
-
     def test_round_trip_through_event_store(self, test_domain):
         store = test_domain.event_store._adapter
 
-        # Simulate a v1 event written to the store in the past
         store.write_message(
             "test::order-order-rt",
             "Test.OrderPlaced.v1",
@@ -202,7 +185,6 @@ class TestUpcastWorksWithEventStore:
             },
         )
 
-        # Read it back — should be upcast to v3
         messages = test_domain.event_store.read("test::order-order-rt")
         assert len(messages) == 1
 

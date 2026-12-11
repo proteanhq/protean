@@ -1,25 +1,22 @@
 """A handler invocation that touches no repository opens no transaction.
 
-ADR-0031 lets a handler method talk to an external system by putting it in its
-own method, and that only costs wall-clock time because such a method never
-opens a session. The Unit of Work is lazy: ``start()`` opens nothing, and the
-session (on SQLAlchemy the real ``BEGIN``) appears at the first repository
-access.
+Under the decision that handlers persist or call out (ADR-0031), a handler that
+calls an external system does it from a method of its own. That call costs only
+wall-clock time because the method opens no session. The Unit of Work opens
+nothing in ``start()``. The first repository access opens the session. On SQLAlchemy, that
+session issues the real ``BEGIN``. An eager session in the start path would make
+every such handler hold a pooled connection for the length of its external call.
+No other test in the suite would catch that.
 
-That behaviour is load-bearing rather than incidental. An eager session anywhere
-in the start path would silently make every call-out handler hold a pooled
-connection for the length of its external call, and nothing else in the suite
-would notice.
-
-The contract is about repository access **during the invocation**, not about
-what the handler body does: an ``idempotent=True`` handler reads its marker
-before the body runs, and that read opens a session regardless.
+The contract covers repository access during the invocation, whatever the
+handler body does. An ``idempotent=True`` handler reads its marker before the body
+runs. That read opens a session even when the body touches no repository.
 
 A sql event store that shares the ``default`` database amends this. A method
 that sends a command asynchronously reaches no repository, so its body still
 runs with no session. The store holds the command and writes it in the Unit of
-Work's transaction, so the method opens its transaction at commit, after its
-body returns.
+Work's transaction. The method therefore opens its transaction at commit, after
+its body returns.
 """
 
 import pytest
@@ -41,10 +38,10 @@ checked_out: list[int] = []
 
 
 def _record(label: str) -> None:
-    """Snapshot the sessions open on the active Unit of Work.
+    """Record the sessions open on the active Unit of Work.
 
-    Asserts a UoW is actually active, so "a UoW is open with no session" cannot
-    be confused with "no UoW ran at all", which is the distinction under test.
+    The assertion fails when no Unit of Work ran. An empty session list then means a
+    Unit of Work was open with no session.
     """
     top = _uow_context_stack.top
     assert top is not None, "expected a wrapping UnitOfWork"
@@ -66,7 +63,7 @@ class Ship(BaseCommand):
 class Reactions(BaseEventHandler):
     @handle(Placed)
     def calls_out(self, event: Placed) -> None:
-        # Stands in for an HTTP call: no repository access at all.
+        # Stands in for an HTTP call that touches no repository.
         _record("calls_out")
 
     @handle(Placed)
@@ -105,15 +102,13 @@ class TestNoRepositoryAccessOpensNoTransaction:
         assert observed["calls_out"] == []
 
     def test_a_handler_method_that_persists_does_open_one(self):
-        """The negative half: the guarantee is about repository access, so a
-        method that does touch a repository must open a session. Without this,
-        the test above would pass just as well if sessions never opened."""
+        # Without this test, the test above would also pass if sessions never opened.
         Reactions._dispatch_handlers([Reactions.persists], Placed(order_id="1"))
 
         assert observed["persists"] != []
 
     def test_the_unit_of_work_opens_nothing_on_entry(self):
-        """`start()` is where an eager session would be introduced."""
+        # An eager session would open in ``start()``.
         with UnitOfWork() as uow:
             assert uow._sessions == {}
 
@@ -129,8 +124,7 @@ class TestNoRepositoryAccessOpensNoTransaction:
 @pytest.mark.sqlite
 @pytest.mark.no_test_domain
 class TestTheGuaranteeHoldsOnSQLAlchemyToo:
-    """The memory provider has no real transaction, so the guarantee only means
-    something once a provider that issues a real ``BEGIN`` is under it."""
+    """The memory provider has no real transaction, so the guarantee needs a provider that issues ``BEGIN``."""
 
     @pytest.fixture
     def sqlite_domain(self, tmp_path):
@@ -147,12 +141,12 @@ class TestTheGuaranteeHoldsOnSQLAlchemyToo:
             yield domain
 
     def test_no_pooled_connection_until_a_repository_is_touched(self, sqlite_domain):
-        """Assert the pool directly, not ``_sessions``. The contract the
-        changelog ships is "holds no pooled connection", and the two coincide
-        only because ``_initialize_session`` is the sole place a connection is
-        checked out today. A warm-up or health probe on ``start()`` would leave
-        ``_sessions`` empty while checking a connection out, so the pool is what
-        the guarantee is actually about."""
+        """The test reads the pool, because the changelog promises "holds no pooled connection".
+
+        ``_initialize_session`` is the one place that checks a connection out.
+        ``_sessions`` and the pool agree as long as that holds. A warm-up or health probe in
+        ``start()`` would check a connection out and leave ``_sessions`` empty.
+        """
         pool = provider_adapter(sqlite_domain, "default")._engine.pool
 
         with UnitOfWork():

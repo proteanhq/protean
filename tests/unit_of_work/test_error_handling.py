@@ -22,22 +22,17 @@ def register_elements(test_domain):
 @pytest.mark.database
 @pytest.mark.usefixtures("db")
 class TestUnitOfWorkErrorHandling:
-    """Test error handling scenarios in UnitOfWork"""
-
     def test_configuration_error_during_commit_is_propagated(self, test_domain):
-        """Test that ConfigurationError during commit is re-raised"""
         repo = test_domain.repository_for(Person)
         person = Person(first_name="John", last_name="Doe")
         repo.add(person)
 
-        # Use pytest.raises to check the exception is propagated correctly
         with pytest.raises(ConfigurationError, match="Configuration issue"):
             with UnitOfWork() as uow:
                 repo = test_domain.repository_for(Person)
                 person = Person(first_name="Jane", last_name="Doe")
                 repo.add(person)
 
-                # Mock session.commit to raise ConfigurationError
                 for session in uow._sessions.values():
                     session.commit = Mock(
                         side_effect=ConfigurationError("Configuration issue")
@@ -46,7 +41,6 @@ class TestUnitOfWorkErrorHandling:
     def test_general_exception_during_commit_raises_transaction_error(
         self, test_domain
     ):
-        """Test that general exceptions during commit are wrapped in TransactionError"""
         repo = test_domain.repository_for(Person)
         person = Person(first_name="John", last_name="Doe")
         repo.add(person)
@@ -56,13 +50,11 @@ class TestUnitOfWorkErrorHandling:
             person = Person(first_name="Jane", last_name="Doe")
             repo.add(person)
 
-            # Mock session.commit to raise a general exception
             for session in uow._sessions.values():
                 session.commit = Mock(
                     side_effect=RuntimeError("Database connection failed")
                 )
 
-        # Check the error message and extra_info
         assert "Unit of Work commit failed" in str(exc_info.value)
         assert "Database connection failed" in str(exc_info.value)
         assert exc_info.value.extra_info is not None
@@ -75,7 +67,7 @@ class TestUnitOfWorkErrorHandling:
     def test_p0001_value_error_from_session_commit_raises_transaction_error(
         self, test_domain
     ):
-        """Only the Message DB adapter reports a P0001 conflict; the commit does not guess one"""
+        """Only the Message DB adapter reads a P0001 error as a version conflict, so this commit fails plainly."""
         raw = "P0001-ERROR:  Wrong expected version: 5 (Stream: s, Stream Version: 0)"
         with pytest.raises(TransactionError) as exc_info:
             with UnitOfWork() as uow:
@@ -91,7 +83,6 @@ class TestUnitOfWorkErrorHandling:
     def test_value_error_without_p0001_prefix_raises_transaction_error(
         self, test_domain
     ):
-        """A ValueError raised during commit is a failed commit"""
         repo = test_domain.repository_for(Person)
         person = Person(first_name="John", last_name="Doe")
         repo.add(person)
@@ -110,26 +101,21 @@ class TestUnitOfWorkErrorHandling:
         assert isinstance(exc_info.value.__cause__, ValueError)
 
     def test_exception_during_rollback_is_logged_but_not_raised(self, test_domain):
-        """Test that exceptions during rollback are logged but don't prevent cleanup"""
         uow = UnitOfWork()
         uow.start()
 
-        # Get a session to trigger _sessions population
+        # ``rollback()`` reaches only the sessions the Unit of Work has opened.
         session = uow.get_session("default")
 
-        # Mock session.rollback to raise an exception
         session.rollback = Mock(side_effect=RuntimeError("Rollback failed"))
 
         with patch("protean.core.unit_of_work.logger") as mock_logger:
-            # This should not raise an exception, just log the error
             uow.rollback()
 
-            # Check that error was logged via logger.exception
             mock_logger.exception.assert_called_once()
             assert "uow.rollback_failed" in str(mock_logger.exception.call_args)
 
     def test_rollback_when_uow_not_in_progress_raises_error(self, test_domain):
-        """Test that rolling back when UoW is not active raises InvalidOperationError"""
         uow = UnitOfWork()
 
         with pytest.raises(
@@ -138,7 +124,6 @@ class TestUnitOfWorkErrorHandling:
             uow.rollback()
 
     def test_commit_when_uow_not_in_progress_raises_error(self, test_domain):
-        """Test that committing when UoW is not active raises InvalidOperationError"""
         uow = UnitOfWork()
 
         with pytest.raises(

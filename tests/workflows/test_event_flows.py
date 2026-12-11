@@ -1,10 +1,3 @@
-"""
-Event Consumption flows:
-1. Event Handler on same Aggregate
-2. Event Handler on different Aggregate
-3. Event Handler on different Domain
-"""
-
 import asyncio
 from datetime import UTC, datetime
 
@@ -202,8 +195,9 @@ def shipment_domain():
         ShipmentEventHandler, part_of=Shipment, stream_category="test::order"
     )
 
-    # Set up external event in the shipment domain
-    #   This is the case when both domains in play are built in Protean
+    # ``OrderPlaced`` belongs to ``test_domain``, so the shipment domain registers
+    # it as an external event. Both domains are built in Protean, so the shipment
+    # domain can register the event class itself.
     shipment_domain.register_external_event(OrderPlaced, "Test.OrderPlaced.v1")
 
     shipment_domain.init(traverse=False)
@@ -213,7 +207,6 @@ def shipment_domain():
 
 @pytest.mark.message_db
 def test_workflow_among_protean_domains(test_domain, shipment_domain):
-    # Create and set a new loop
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
 
@@ -221,7 +214,6 @@ def test_workflow_among_protean_domains(test_domain, shipment_domain):
         customer = Customer(id="1", name="John Doe")
         test_domain.repository_for(Customer).add(customer)
 
-        # Initiate command
         command = PlaceOrder(
             order_id="1",
             customer_id="1",
@@ -231,11 +223,8 @@ def test_workflow_among_protean_domains(test_domain, shipment_domain):
         )
         test_domain.process(command)
 
-        # Start server and process command
         engine = Engine(domain=test_domain, test_mode=True)
         engine.run()
-
-        # Check effects
 
         # Event Handler on same aggregate updates projection.
         projection = test_domain.repository_for(DailyOrders).get(
@@ -248,22 +237,18 @@ def test_workflow_among_protean_domains(test_domain, shipment_domain):
         refreshed_customer = test_domain.repository_for(Customer).get(customer.id)
         assert len(refreshed_customer.order_history) == 1
 
-    # Close the loop after the test, before the next domain test
+    # Close the event loop of the first domain before the shipment domain runs.
     if not loop.is_closed():
         loop.close()
-    asyncio.set_event_loop(None)  # Explicitly unset the loop
+    asyncio.set_event_loop(None)
 
-    # Create and set a new loop
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
 
-    # Event Handler on different domain creates a new aggregate.
-    # Simulate Engine running in another domain
+    # An event handler in another domain creates a new aggregate.
     with shipment_domain.domain_context():
         engine = Engine(domain=shipment_domain, test_mode=True)
         engine.run()
-
-        # Check effects
 
         shipments = (
             shipment_domain.repository_for(Shipment)
@@ -278,7 +263,6 @@ def test_workflow_among_protean_domains(test_domain, shipment_domain):
         assert shipments[0].status == "PENDING"
         assert shipments[0].shipped_at is None
 
-    # Close the loop after the test
     if not loop.is_closed():
         loop.close()
-    asyncio.set_event_loop(None)  # Explicitly unset the loop
+    asyncio.set_event_loop(None)

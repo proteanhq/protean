@@ -1,9 +1,7 @@
-"""Datetimes parsed by the framework's own models carry a stdlib ``timezone``.
-
-pydantic-core gives a parsed offset its own ``TzInfo`` class. Freeing one while
-Python 3.11 tears its modules down can crash the interpreter, so the framework
-swaps it for an equal ``datetime.timezone`` wherever it parses a datetime.
-"""
+# pydantic-core gives a parsed offset its own ``TzInfo`` class. Freeing a
+# ``TzInfo`` during Python 3.11 interpreter shutdown can crash the interpreter.
+# The framework therefore replaces it with an equal ``datetime.timezone``
+# wherever it parses a datetime.
 
 from datetime import UTC, datetime, timedelta, timezone
 

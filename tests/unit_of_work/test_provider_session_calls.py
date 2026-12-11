@@ -1,6 +1,4 @@
-"""The Unit of Work flushes, commits and rolls back each session through the
-session's provider, so a provider's translation of a version conflict and its
-``occ_trace`` records apply to a Unit of Work's sessions too."""
+"""A provider translates version conflicts and writes ``occ_trace`` records for a Unit of Work's sessions too."""
 
 import pytest
 
@@ -20,8 +18,6 @@ class Counter(BaseAggregate):
 
 @pytest.fixture
 def calls(test_domain, monkeypatch):
-    """Record each provider-level ``flush``, ``commit`` and ``rollback`` as
-    ``(method, provider name, session)``, then run the real method."""
     recorded: list[tuple[str, str, object]] = []
 
     def recording(method_name):

@@ -1,5 +1,3 @@
-"""Tests for DLQ discovery utility."""
-
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -47,7 +45,8 @@ class TestDiscoverSubscriptions:
         )
         assert order_info is not None
         assert order_info.dlq_stream.endswith(":dlq")
-        assert order_info.backfill_dlq_stream is None  # No priority lanes by default
+        # Priority lanes are off by default.
+        assert order_info.backfill_dlq_stream is None
         # An event handler owns its stream directly, so it names itself.
         assert order_info.subscription_fqn == order_info.handler_fqn
 
@@ -101,7 +100,7 @@ class TestDiscoverSubscriptions:
         domain.init()
 
         streams = collect_dlq_streams(domain)
-        # Even with two handlers for the same stream, DLQ stream names are deduplicated
+        # Both handlers read the same stream, so its DLQ stream appears once.
         dlq_stream_count = sum(1 for s in streams if "account" in s.lower())
         assert dlq_stream_count >= 1
 
@@ -161,13 +160,11 @@ class TestDiscoverSubscriptions:
         assert proj_info is not None
         assert proj_info.dlq_stream.endswith(":dlq")
         assert "product" in proj_info.stream_category
-        # The kind is carried on the info so CLI output can name the target
-        # correctly; a projector is not a command handler.
+        # The CLI reads the kind from the info to name the target in its output.
         assert proj_info.is_projector is True
         assert proj_info.is_command_handler is False
 
     def test_discover_subscriptions_with_process_managers(self):
-        """A process manager is an event-store subscription per stream category."""
         domain = Domain(__file__, "TestPM")
 
         @domain.aggregate
@@ -208,7 +205,7 @@ class TestDiscoverSubscriptions:
             for i in discover_subscriptions(domain)
             if i.handler_name == "BookingProcessManager"
         ]
-        # One per subscribed category, the way the engine wires them.
+        # The engine wires one subscription per subscribed category.
         assert {i.stream_category for i in infos} == {
             "test_dlq_discovery::booking",
             "test_dlq_discovery::invoice",
@@ -229,9 +226,8 @@ class TestDiscoverSubscriptions:
     def test_partitioned_process_manager_is_excluded(self):
         """A partitioned process manager has no per-category failed stream.
 
-        Under a partitioning broker the engine gives a ``sequential_by`` process
-        manager one broker-backed subscription across its categories, so there is
-        no per-category failed-positions stream for the CLI to read.
+        Under a partitioning broker, the engine gives a `sequential_by` process
+        manager one broker-backed subscription across its categories.
         """
         domain = Domain(__file__, "TestPartitionedPM")
 
@@ -253,8 +249,8 @@ class TestDiscoverSubscriptions:
 
         domain.init(traverse=False)
 
-        # The inline broker does not partition, so the PM is a plain per-category
-        # subscription and discovery keeps it.
+        # The inline broker does not partition, so the process manager is a plain
+        # per-category subscription and discovery keeps it.
         assert any(
             i.handler_name == "ShipmentProcessManager"
             for i in discover_subscriptions(domain)
@@ -267,8 +263,9 @@ class TestDiscoverSubscriptions:
             infos = discover_subscriptions(domain)
             assert not [i for i in infos if i.handler_name == "ShipmentProcessManager"]
 
-            # A PM is partitioned only when it opts in AND has categories to
-            # lease, the same two conditions the engine checks.
+            # A process manager is partitioned only when it sets `sequential_by`
+            # and lists at least one stream category. `_is_partitioned_process_manager`
+            # checks the same two conditions as the engine.
             no_categories = SimpleNamespace(
                 meta_=SimpleNamespace(sequential_by=True, stream_categories=[])
             )
@@ -330,10 +327,8 @@ class TestDiscoverSubscriptions:
         domain.init()
 
         streams = collect_dlq_streams(domain)
-        # Should have both primary DLQ and backfill DLQ
         assert len(streams) == 2
         assert any(s.endswith(":backfill:dlq") for s in streams)
-        # Primary DLQ stream ends with :dlq but not :backfill:dlq
         primary = [s for s in streams if not s.endswith(":backfill:dlq")]
         assert len(primary) == 1
         assert primary[0].endswith(":dlq")
@@ -385,8 +380,6 @@ class TestDiscoverSubscriptions:
         assert "warehouse" in stream_cat
 
     def test_infer_stream_category_no_part_of(self):
-        """Test _infer_stream_category with meta but no part_of or stream_category."""
-
         class FakeMeta:
             stream_category = None
             part_of = None
@@ -397,7 +390,6 @@ class TestDiscoverSubscriptions:
         assert _infer_stream_category(FakeHandler) is None
 
     def test_discover_subscriptions_includes_subscribers(self):
-        """Subscribers (broker subscriptions) are discovered with DLQ streams."""
         from protean.core.subscriber import BaseSubscriber
 
         domain = Domain(__file__, "TestSubscribers")
@@ -416,10 +408,10 @@ class TestDiscoverSubscriptions:
         assert sub_info is not None
         assert sub_info.stream_category == "payment_events"
         assert sub_info.dlq_stream == "payment_events:dlq"
-        assert sub_info.backfill_dlq_stream is None  # No priority lanes for subscribers
+        # Subscribers get no priority lanes.
+        assert sub_info.backfill_dlq_stream is None
 
     def test_discover_subscriptions_subscriber_deduplication(self):
-        """Subscribers are not duplicated in discovery results."""
         from protean.core.subscriber import BaseSubscriber
 
         domain = Domain(__file__, "TestSubDedup")
@@ -432,12 +424,10 @@ class TestDiscoverSubscriptions:
         domain.init(traverse=False)
 
         infos = discover_subscriptions(domain)
-        # Call again to verify deduplication within a single call
         sub_infos = [i for i in infos if "ExternalSubscriber" in i.handler_name]
         assert len(sub_infos) == 1
 
     def test_collect_dlq_streams_includes_subscriber_dlqs(self):
-        """collect_dlq_streams() includes DLQ streams from subscribers."""
         from protean.core.subscriber import BaseSubscriber
 
         domain = Domain(__file__, "TestSubCollect")
@@ -454,11 +444,10 @@ class TestDiscoverSubscriptions:
 
 
 def _real_failed_streams(domain: Domain) -> set[str]:
-    """The failed-positions stream each event-store subscription actually uses.
+    """Return the failed-positions streams that the engine's subscriptions use.
 
-    Builds the engine's subscriptions the same way ``protean server`` does and
-    reads their ``failed_positions_stream`` attribute, so this is the ground
-    truth the ``eventstore dlq`` CLI must match.
+    The helper builds the subscriptions as `protean server` does. The
+    `eventstore dlq` CLI must find the same streams.
     """
     engine = Engine(domain=domain, test_mode=True)
     try:
@@ -474,14 +463,12 @@ def _real_failed_streams(domain: Domain) -> set[str]:
 @pytest.mark.no_test_domain
 class TestCollectFailedStreams:
     def test_matches_engine_subscriptions_across_handler_types(self):
-        """The CLI-derived failed streams equal what the engine subscriptions use.
+        """The CLI's failed streams equal the streams the engine's subscriptions use.
 
-        Covers every event-store handler kind at once — an event handler, a
-        command handler, a projector, and a process manager — because a command
-        handler is fanned into a ``CommandDispatcher`` whose stream name differs
-        from the handler class's, which is where the CLI would otherwise read
-        the wrong stream, and a handler kind left out of discovery altogether
-        leaves its exhausted positions unreachable.
+        The domain holds every event-store handler kind. The engine wraps a
+        command handler in a `CommandDispatcher`, whose stream name differs from
+        the handler class's. A handler kind that discovery leaves out would leave
+        its exhausted positions unreachable.
         """
         domain = Domain(__file__, "TestNoDrift")
 
@@ -533,11 +520,11 @@ class TestCollectFailedStreams:
         assert derived == _real_failed_streams(domain)
 
     def test_command_handler_stream_uses_dispatcher_name(self):
-        """A command handler's failed stream is keyed by the dispatcher, not the class.
+        """The dispatcher fqn keys a command handler's failed stream.
 
-        The engine wraps a command stream's handlers in one CommandDispatcher, so
-        the failed-positions stream carries the dispatcher fqn. Deriving it from
-        the handler class fqn would point the CLI at a stream that never exists.
+        The engine wraps a command stream's handlers in one `CommandDispatcher`,
+        so the failed-positions stream carries the dispatcher fqn. A stream named
+        from the handler class fqn never exists.
         """
         domain = Domain(__file__, "TestCmdStream")
 
@@ -563,15 +550,12 @@ class TestCollectFailedStreams:
         category = info.stream_category
         expected = failed_positions_stream(command_dispatcher_fqn(category), category)
         assert stream == expected
-        # And crucially NOT the handler-class-keyed name that would miss the stream.
         assert stream != failed_positions_stream(info.handler_fqn, category)
-        # The reported subscription identity is the dispatcher, not the handler
-        # class, so CLI output names the subscription that wrote the records.
+        # CLI output names the dispatcher, the subscription that wrote the records.
         assert info.subscription_fqn == command_dispatcher_fqn(category)
         assert info.subscription_fqn != info.handler_fqn
 
     def test_command_handlers_sharing_category_collapse_to_one_stream(self):
-        """Two command handlers on one stream share a single dispatcher stream."""
         domain = Domain(__file__, "TestCmdShare")
 
         @domain.aggregate
@@ -601,12 +585,11 @@ class TestCollectFailedStreams:
         domain.init(traverse=False)
 
         cmd_streams = [s for info, s in collect_failed_streams(domain)]
-        # One stream, not two, and it matches what the engine builds.
-        assert len(set(cmd_streams)) == len(cmd_streams)  # no duplicate streams
+        assert len(set(cmd_streams)) == len(cmd_streams)
         assert set(cmd_streams) == _real_failed_streams(domain)
 
     def test_excludes_broker_subscribers(self):
-        """Broker subscribers have no event-store failed stream, so they're excluded."""
+        """Broker subscribers have no event-store failed stream."""
         from protean.core.subscriber import BaseSubscriber
 
         domain = Domain(__file__, "TestBrokerExcluded")

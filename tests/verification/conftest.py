@@ -1,10 +1,9 @@
-"""Shared fixtures for the correctness property suite (:issue:`#1251`).
+"""Activate ``verification_domain`` once per module for the property suite.
 
-These tests run against their own ``verification_domain`` (defined in
-``strategies.py``) rather than the autouse ``test_domain`` fixture, so every
-module here is marked ``no_test_domain``. A module-scoped fixture activates the
-domain context once per module — module scope (not function) keeps Hypothesis'
-``function_scoped_fixture`` health check happy.
+These tests use their own ``verification_domain`` from ``strategies.py`` in place
+of the autouse ``test_domain`` fixture, so every module here is marked
+``no_test_domain``. Module scope keeps Hypothesis' ``function_scoped_fixture``
+health check from failing.
 """
 
 import pytest

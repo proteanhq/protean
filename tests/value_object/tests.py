@@ -63,7 +63,6 @@ class TestEquivalence:
         assert email != my_org_email
 
     def test_generated_value_object_hash(self):
-        """Test that the value object's hash is based on its field values"""
         email = Email.from_address("john.doe@gmail.com")
         other = Email.from_address("jane.doe@gmail.com")
 
@@ -129,14 +128,12 @@ class TestBalanceVOStructure:
 
 class TestBalanceVOBehavior:
     def test_init(self):
-        """Test that direct initialization works"""
         balance = Balance(currency=Currency.CAD.value, amount=0.0)
         assert balance is not None
         assert balance.currency == "CAD"
         assert balance.amount == 0.0
 
     def test_equivalence(self):
-        """Test that two Balance VOs are equal if their values are equal"""
         balance1 = Balance(currency=Currency.USD.value, amount=0.0)
         balance2 = Balance(currency=Currency.USD.value, amount=0.0)
 

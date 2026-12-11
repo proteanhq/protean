@@ -1,5 +1,3 @@
-"""Tests for the 0.16 upgrade-readiness checks (``protean upgrade-check``)."""
-
 import pytest
 
 from protean.upgrade import (
@@ -19,11 +17,6 @@ from tests.shared import module_unavailable, provider_adapter
 
 def _codes(findings: list[UpgradeFinding]) -> set[str]:
     return {f.code for f in findings}
-
-
-# ---------------------------------------------------------------------------
-# POOL_DEFAULTS_CHANGED
-# ---------------------------------------------------------------------------
 
 
 class TestPoolDefaults:
@@ -46,13 +39,8 @@ class TestPoolDefaults:
         assert _check_pool_defaults(test_domain) == []
 
     def test_no_finding_for_memory_provider(self, test_domain):
-        # The default test domain uses in-memory providers.
+        # The `test_domain` fixture uses in-memory providers.
         assert _check_pool_defaults(test_domain) == []
-
-
-# ---------------------------------------------------------------------------
-# ELASTICSEARCH_SERVER_V8
-# ---------------------------------------------------------------------------
 
 
 class TestElasticsearchServer:
@@ -68,30 +56,20 @@ class TestElasticsearchServer:
         assert _check_elasticsearch_server(test_domain) == []
 
 
-# ---------------------------------------------------------------------------
-# HEALTH_PORT_BIND
-# ---------------------------------------------------------------------------
-
-
 class TestHealthPort:
     def test_info_by_default(self, test_domain):
         findings = _check_health_port(test_domain)
         assert len(findings) == 1
         assert findings[0].code == "HEALTH_PORT_BIND"
-        # Advisory only: it fires for every engine, so it must not trip the
-        # upgrade-check exit code (which reserves that for "warning" findings).
+        # The finding fires for every engine, so it stays at "info". Only a
+        # "warning" finding sets the upgrade-check exit code.
         assert findings[0].level == "info"
-        # The finding flags the changed loopback bind default.
+        # The detail names the loopback bind default.
         assert "127.0.0.1" in findings[0].detail
 
     def test_no_finding_when_disabled(self, test_domain):
         test_domain.config["server"] = {"health": {"enabled": False}}
         assert _check_health_port(test_domain) == []
-
-
-# ---------------------------------------------------------------------------
-# Outbox ALTER SQL generation (per dialect)
-# ---------------------------------------------------------------------------
 
 
 class TestAlterStatement:
@@ -118,11 +96,6 @@ class TestAlterStatement:
         )
 
 
-# ---------------------------------------------------------------------------
-# Outbox schema diff against a live SQLite database (no Docker required)
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.sqlite
 class TestOutboxSchemaSqlite:
     @pytest.fixture
@@ -141,7 +114,6 @@ class TestOutboxSchemaSqlite:
     def test_no_outbox_table_yields_no_finding(self, sqlite_domain):
         from protean.upgrade import _check_outbox_schema
 
-        # has_table('outbox') is False -> nothing to report.
         assert _check_outbox_schema(sqlite_domain) == []
 
     def test_sqlite_with_outbox_table_is_a_noop(self, sqlite_domain):
@@ -152,19 +124,14 @@ class TestOutboxSchemaSqlite:
         engine = provider_adapter(sqlite_domain, "default")._engine
         with engine.begin() as conn:
             conn.execute(text("CREATE TABLE outbox (id varchar(36), message_id text)"))
-        # SQLite does not enforce VARCHAR lengths -> the check skips it.
+        # SQLite does not enforce VARCHAR lengths, so the check skips it.
         assert _check_outbox_schema(sqlite_domain) == []
-
-
-# ---------------------------------------------------------------------------
-# Orchestration
-# ---------------------------------------------------------------------------
 
 
 class TestRunUpgradeChecks:
     def test_aggregates_findings_and_isolates_failures(self, test_domain, monkeypatch):
-        # The ES + health checks read config, not live providers, so no init()
-        # is required (and constructing a real ES provider would need a server).
+        # The Elasticsearch and health checks read only config, so the test
+        # skips `init()`, which would need an Elasticsearch server.
         test_domain.config["databases"]["search"] = {"provider": "elasticsearch"}
 
         import protean.upgrade as up
@@ -172,7 +139,6 @@ class TestRunUpgradeChecks:
         def _boom(domain):
             raise RuntimeError("boom")
 
-        # One check raising must not suppress the others.
         monkeypatch.setattr(
             up,
             "_CHECKS",
@@ -185,10 +151,8 @@ class TestRunUpgradeChecks:
 
         findings = run_upgrade_checks(test_domain)
         codes = _codes(findings)
-        # ES + health still reported despite the failing check...
         assert "ELASTICSEARCH_SERVER_V8" in codes
         assert "HEALTH_PORT_BIND" in codes
-        # ...and the failure is surfaced (not silently swallowed) as a warning.
         failed = [f for f in findings if f.code == "CHECK_FAILED"]
         assert len(failed) == 1
         assert failed[0].level == "warning"
@@ -198,7 +162,7 @@ class TestRunUpgradeChecks:
         test_domain.init(traverse=False)
         from protean.upgrade import _check_outbox_schema
 
-        # In-memory providers are not SQLAlchemy-backed -> nothing to migrate.
+        # The in-memory provider has no SQL table to migrate.
         assert _check_outbox_schema(test_domain) == []
 
     @pytest.mark.parametrize(
@@ -207,8 +171,7 @@ class TestRunUpgradeChecks:
         ids=["schema", "migrations"],
     )
     def test_outbox_checks_report_nothing_without_sqlalchemy(self, test_domain, check):
-        """Without sqlalchemy no provider can hold an outbox table, so the
-        outbox checks return no finding instead of failing on the import."""
+        # Without SQLAlchemy, no provider can hold an outbox table.
         test_domain.init(traverse=False)
 
         with module_unavailable(
@@ -216,10 +179,6 @@ class TestRunUpgradeChecks:
         ):
             assert check(test_domain) == []
 
-
-# ---------------------------------------------------------------------------
-# Outbox schema diff against a live PostgreSQL table (the 0.15 -> 0.16 path)
-# ---------------------------------------------------------------------------
 
 _OLD_OUTBOX_DDL = """
 DROP TABLE IF EXISTS outbox;
@@ -251,7 +210,7 @@ class TestOutboxSchemaPostgres:
         }
         domain.init(traverse=False)
         engine = provider_adapter(domain, "default")._engine
-        # Build a pre-0.16 (TEXT-column) outbox table with a representative row.
+        # The old outbox schema has TEXT columns.
         with engine.begin() as conn:
             for stmt in filter(None, (s.strip() for s in _OLD_OUTBOX_DDL.split(";"))):
                 conn.execute(text(stmt))
@@ -267,7 +226,7 @@ class TestOutboxSchemaPostgres:
         f = findings[0]
         assert f.code == "OUTBOX_NEEDS_ALTER"
         assert f.sql is not None
-        # All eight bounded columns appear; unbounded JSON columns do not.
+        # The JSON columns stay unbounded, so the ALTER leaves them out.
         for col, length in [
             ("message_id", 255),
             ("status", 32),
@@ -286,12 +245,10 @@ class TestOutboxSchemaPostgres:
         engine = provider_adapter(pg_domain, "default")._engine
         with engine.begin() as conn:
             conn.execute(text(sql))
-            # The pre-existing row survives the migration.
             assert (
                 conn.execute(text("SELECT message_id FROM outbox")).scalar()
                 == "testdomain::order-abc-3"
             )
-        # After applying, the check is clean (idempotent).
         assert _check_outbox_schema(pg_domain) == []
 
     def test_absent_bounded_columns_are_skipped(self, pg_domain):
@@ -300,21 +257,17 @@ class TestOutboxSchemaPostgres:
         from protean.upgrade import _check_outbox_schema
 
         engine = provider_adapter(pg_domain, "default")._engine
-        # A table missing most bounded columns: only message_id is present.
         with engine.begin() as conn:
             conn.execute(text("DROP TABLE outbox"))
             conn.execute(text("CREATE TABLE outbox (id varchar(36), message_id text)"))
 
         findings = _check_outbox_schema(pg_domain)
-        # The present unbounded column is migrated; absent columns are skipped
-        # (no KeyError, no spurious ALTER for status/locked_by/...).
+        # The check skips each absent column, with no KeyError and no ALTER.
         assert len(findings) == 1
         assert "ALTER COLUMN message_id" in findings[0].sql
         assert "status" not in findings[0].sql
 
 
-# Forward-ported with the checks themselves (#1093): these shipped in 0.16.2
-# on the release branch and never reached `main`.
 class TestOutboxMigrationSql:
     def test_not_null_backfills_then_alters(self):
         sql = _outbox_set_not_null_sql("postgresql")
@@ -367,7 +320,6 @@ class TestOutboxMigrationsPostgres:
         }
         domain.init(traverse=False)
         engine = provider_adapter(domain, "default")._engine
-        # A nullable target_broker and the legacy message_id-only unique index.
         with engine.begin() as conn:
             for stmt in filter(
                 None, (s.strip() for s in _LEGACY_OUTBOX_DDL.split(";"))
@@ -378,7 +330,6 @@ class TestOutboxMigrationsPostgres:
             conn.execute(text("DROP TABLE IF EXISTS outbox"))
 
     def test_flags_both_nullable_target_broker_and_legacy_index(self, pg_domain):
-
         codes = _codes(_check_outbox_migrations(pg_domain))
         assert codes == {"OUTBOX_TARGET_BROKER_NULLABLE", "OUTBOX_UNIQUE_INDEX_LEGACY"}
 
@@ -390,7 +341,6 @@ class TestOutboxMigrationsPostgres:
             with engine.begin() as conn:
                 for stmt in filter(None, (s.strip() for s in finding.sql.split(";"))):
                     conn.execute(text(stmt))
-        # Both migrations applied -> the check is clean and idempotent.
         assert _check_outbox_migrations(pg_domain) == []
 
 
@@ -424,18 +374,16 @@ class TestOutboxMigrationsSqlite:
                 conn.execute(text(index_sql))
 
     def test_no_outbox_table_yields_no_finding(self, sqlite_domain):
-
         assert _check_outbox_migrations(sqlite_domain) == []
 
     def test_legacy_message_id_index_is_flagged(self, sqlite_domain):
-
         self._create_outbox(
             sqlite_domain,
             index_sql="CREATE UNIQUE INDEX uq_outbox_message_id ON outbox (message_id)",
         )
         codes = _codes(_check_outbox_migrations(sqlite_domain))
         assert "OUTBOX_UNIQUE_INDEX_LEGACY" in codes
-        # SQLite cannot ALTER-add NOT NULL in place, so that finding is skipped.
+        # SQLite cannot add NOT NULL to a column in place, so the check skips it.
         assert "OUTBOX_TARGET_BROKER_NULLABLE" not in codes
 
     def test_index_migration_sql_applies_and_clears(self, sqlite_domain):
@@ -457,7 +405,6 @@ class TestOutboxMigrationsSqlite:
         assert _check_outbox_migrations(sqlite_domain) == []
 
     def test_composite_index_is_not_flagged(self, sqlite_domain):
-
         self._create_outbox(
             sqlite_domain,
             index_sql=(
@@ -468,7 +415,6 @@ class TestOutboxMigrationsSqlite:
         assert _check_outbox_migrations(sqlite_domain) == []
 
     def test_no_unique_index_is_not_flagged(self, sqlite_domain):
-
         self._create_outbox(sqlite_domain)
         assert _check_outbox_migrations(sqlite_domain) == []
 
@@ -486,20 +432,14 @@ CREATE UNIQUE INDEX uq_outbox_message_id ON outbox (message_id)
 
 
 class TestOutboxMigrationsAreNotOverEager:
-    """Three defects in the forward-ported checks (#1093), found in review.
-
-    They shipped in 0.16.2 on the release branch, so they were live for a month
-    before anyone read them next to a fresh pair of eyes.
-    """
+    """The outbox migration checks flag only a real legacy index and emit SQL that runs (#1093)."""
 
     def test_a_reversed_composite_index_is_not_called_legacy(self):
-        """`(target_broker, message_id)` is as composite as the other order.
+        """`(target_broker, message_id)` counts as composite, like the reverse order.
 
-        Comparing tuples made column order significant, so a working index would
-        have been reported as legacy and the remediation would have told someone
-        to drop it.
+        A tuple comparison makes column order significant, so the check would
+        report a working index as legacy and tell the reader to drop it.
         """
-
         indexes = [
             {"name": "uq_a", "column_names": ["message_id"], "unique": True},
             {
@@ -512,7 +452,7 @@ class TestOutboxMigrationsAreNotOverEager:
         assert frozenset({"message_id", "target_broker"}) in cols
 
     def test_generated_sql_is_schema_qualified(self):
-        """The check introspects with an explicit schema; the SQL must match it."""
+        """The check introspects with an explicit schema, so the SQL names it too."""
         from protean.upgrade import (
             _outbox_composite_index_sql,
             _outbox_set_not_null_sql,
@@ -520,31 +460,29 @@ class TestOutboxMigrationsAreNotOverEager:
 
         assert "events.outbox" in _outbox_set_not_null_sql("postgresql", "events")
         assert "events.outbox" in _outbox_composite_index_sql("postgresql", "events")
-        # Unqualified when there is no schema, so the common case is unchanged.
         assert "events." not in _outbox_set_not_null_sql("postgresql")
 
     def test_the_backfill_is_schema_qualified_too(self):
-        """It is the first statement a reader runs; wrong table, wrong rows."""
+        """The backfill runs first, so an unqualified name updates the wrong table."""
         from protean.upgrade import _outbox_set_not_null_sql
 
         first = _outbox_set_not_null_sql("postgresql", "events").splitlines()[0]
         assert first.startswith("UPDATE events.outbox")
 
     def test_both_indexes_present_is_still_flagged(self):
-        """The legacy index rejects dual-writes whether or not the composite exists.
-
-        Requiring the composite to be *absent* meant a database carrying both
-        reported clean while still failing every dual-write, which is the exact
-        failure the check exists to catch.
-        """
+        # The legacy index rejects dual-writes whether or not the composite index
+        # exists. A database with both indexes still fails every dual-write, so
+        # the check must flag it.
         legacy = frozenset({"message_id"})
         composite = frozenset({"message_id", "target_broker"})
         cols = [legacy, composite]
 
-        assert legacy in cols  # the condition that now drives the finding
+        # `_check_outbox_migrations` flags OUTBOX_UNIQUE_INDEX_LEGACY on this
+        # same condition.
+        assert legacy in cols
 
     def test_the_sql_does_not_recreate_an_index_that_exists(self):
-        """Otherwise the script fails halfway on `already exists`."""
+        # A second CREATE stops the script halfway with `already exists`.
         from protean.upgrade import _outbox_composite_index_sql
 
         both = _outbox_composite_index_sql("postgresql", None, create_composite=False)
@@ -555,7 +493,6 @@ class TestOutboxMigrationsAreNotOverEager:
         assert "CREATE UNIQUE INDEX" in only_legacy
 
     def test_a_failed_introspection_is_reported_not_skipped(self):
-        """Both outbox checks must surface CHECK_FAILED, not return quietly."""
         import inspect
 
         from protean.upgrade import _check_outbox_migrations, _check_outbox_schema
@@ -569,14 +506,10 @@ class TestOutboxMigrationsAreNotOverEager:
 
 
 class TestTheBackfillUsesTheConfiguredBroker:
-    """`[outbox] broker` is configurable and the framework writes that name.
-
-    Hard-coding `'default'` labelled legacy rows for a broker the domain does
-    not run, so its processor never claims them and they sit unpublished. The
-    remediation text used to ask the reader to check this by hand, which is a
-    tell: if the code knows the value is a hazard, it can emit the right one.
-    """
-
+    # The framework writes the broker that `[outbox] broker` names to outbox
+    # rows. The backfill reads the same key. A hard-coded `'default'` would
+    # label legacy rows for a broker the domain does not run. No processor
+    # claims those rows, so they stay unpublished.
     def test_the_default_is_unchanged(self):
         from protean.upgrade import _outbox_set_not_null_sql
 
@@ -590,7 +523,6 @@ class TestTheBackfillUsesTheConfiguredBroker:
         assert "'default'" not in sql
 
     def test_the_index_remediation_uses_it_too(self):
-        """Both statements carry the same backfill; only one being right is worse."""
         from protean.upgrade import _outbox_composite_index_sql
 
         sql = _outbox_composite_index_sql("postgresql", None, True, "kafka")
@@ -600,14 +532,8 @@ class TestTheBackfillUsesTheConfiguredBroker:
 @pytest.mark.sqlite
 @pytest.mark.no_test_domain
 class TestAnUnreadableDatabaseIsReported:
-    """Both outbox checks must say so when they could not read a schema.
-
-    They used to `continue`, so a database that could not be introspected looked
-    identical to one with nothing to fix. The two paths are the only branches in
-    either check that no other test reaches, which is how one of them stayed
-    swallowed through a review round: the tests never went down it.
-    """
-
+    # A skipped database would look the same as one with nothing to fix. No
+    # other test reaches these branches.
     @pytest.fixture
     def sqlite_domain(self, tmp_path):
         from protean.domain import Domain
@@ -622,10 +548,10 @@ class TestAnUnreadableDatabaseIsReported:
 
     @pytest.fixture
     def blind_inspector(self, monkeypatch):
-        """Make introspection fail the way an unreachable database does.
+        """Make `sqlalchemy.inspect` raise the error an unreachable database raises.
 
-        Patching `sqlalchemy.inspect` works because both checks import it inside
-        the function, so the name is resolved at call time.
+        Both checks import `inspect` inside the function. The name resolves at
+        call time, so the patch reaches it.
         """
         import sqlalchemy
         from sqlalchemy.exc import OperationalError
@@ -643,7 +569,8 @@ class TestAnUnreadableDatabaseIsReported:
         codes = [f.code for f in findings]
         assert "CHECK_FAILED" in codes
         detail = next(f for f in findings if f.code == "CHECK_FAILED").detail
-        assert "target_broker" in detail  # says what it could not tell you
+        # The detail names the column the report says nothing about.
+        assert "target_broker" in detail
 
     def test_the_schema_check_reports_rather_than_skips(
         self, sqlite_domain, blind_inspector
@@ -655,12 +582,12 @@ class TestAnUnreadableDatabaseIsReported:
         codes = [f.code for f in findings]
         assert "CHECK_FAILED" in codes
         detail = next(f for f in findings if f.code == "CHECK_FAILED").detail
-        assert "column" in detail.lower()  # its own scope, not the other check's
+        # The detail names this check's own area, the column bounds.
+        assert "column" in detail.lower()
 
     def test_the_two_reports_do_not_describe_each_other(
         self, sqlite_domain, blind_inspector
     ):
-        """The wording was copied between them once already."""
         from protean.upgrade import _check_outbox_schema
 
         mig = next(

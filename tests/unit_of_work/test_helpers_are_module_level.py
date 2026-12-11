@@ -1,6 +1,4 @@
-"""The helpers ``UnitOfWork`` calls during a commit are module-level functions
-and never methods, because a subclass that defines a method of the same name
-would replace the helper with no error."""
+"""The commit helpers are module functions, because a subclass method of the same name would replace a helper method with no error."""
 
 import inspect
 

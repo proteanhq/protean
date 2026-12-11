@@ -8,21 +8,12 @@ from protean.fields import Float, Identifier, Integer, String, ValueObject
 
 
 class Email(BaseValueObject):
-    """An email address value object, with two clearly identified parts:
-    * local_part
-    * domain_part
-    """
+    """An email address, made of a local part and a domain part."""
 
-    # This is the external facing data attribute
     address: String(max_length=254, required=True)
 
     @classmethod
     def from_address(cls, address):
-        """Construct an Email VO from an email address.
-
-        email = Email.from_address('john.doe@gmail.com')
-
-        """
         if not cls.validate(address):
             raise ValueError("Email address is invalid")
 
@@ -30,7 +21,6 @@ class Email(BaseValueObject):
 
     @classmethod
     def validate(cls, address):
-        """Business rules of Email address"""
         return not (
             not isinstance(address, str)
             or "@" not in address
@@ -49,7 +39,7 @@ class MyOrgEmail(Email):
 
 
 class Currency(Enum):
-    """Set of choices for the status"""
+    """Set of choices for the status."""
 
     USD = "USD"
     INR = "INR"
@@ -57,17 +47,13 @@ class Currency(Enum):
 
 
 class Balance(BaseValueObject):
-    """A composite amount object, containing two parts:
-    * currency code - a three letter unique currency code
-    * amount - a float value
-    """
+    """An amount of money in a currency named by its three-letter code."""
 
     currency: String(max_length=3, choices=Currency)
     amount: Float()
 
     @invariant.post
     def validate_balance_cannot_be_less_than_1_trillion(self):
-        """Business rules of Balance"""
         if self.amount and self.amount < -1000000000000.0:
             raise ValidationError({"amount": ["cannot be less than 1 Trillion"]})
 

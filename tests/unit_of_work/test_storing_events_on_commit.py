@@ -96,10 +96,11 @@ def test_persisting_events_on_commit(test_domain):
 
 
 def test_event_store_append_precedes_relational_commit(test_domain, monkeypatch):
-    """ADR-0015: the event-store append is the durable anchor of the
-    commit and must run before the relational session commit. A crash between
-    the two then leaves the events durable (recoverable) rather than leaving the
-    store missing an event whose state/outbox already committed.
+    """The commit appends events before the relational commit, as the event store decision (ADR-0015) requires.
+
+    A crash between the append and the relational commit then leaves the events
+    durable and recoverable. With the reverse order, the store could miss an event
+    whose state or outbox row had already committed.
     """
     from protean.adapters.database.memory import MemorySession
     from protean.infra.event_store import EventStore
@@ -133,16 +134,15 @@ def test_event_store_append_precedes_relational_commit(test_domain, monkeypatch)
 
     assert "append" in order, order
     assert "commit" in order, order
-    # The first append must precede the first relational commit.
     assert order.index("append") < order.index("commit"), order
 
 
 def test_uow_rollback_does_not_pop_a_parent_unit_of_work(test_domain):
-    """Guard for the reordered pop: a UnitOfWork only pops itself off the
-    context stack. After ``_do_commit`` pops this UoW, a failing relational
-    commit triggers ``__exit__`` -> ``rollback()``, which also pops; the identity
-    guard ensures that second pop cannot remove a *parent* UoW in a nested
-    scenario.
+    """A Unit of Work pops only itself off the context stack.
+
+    ``_do_commit`` pops this Unit of Work first. A failing relational commit then
+    calls ``rollback()`` through ``__exit__``. ``rollback()`` pops again. The identity check keeps
+    that second pop from removing a parent Unit of Work.
     """
     from protean.core.unit_of_work import UnitOfWork
     from protean.utils.globals import _uow_context_stack
@@ -153,12 +153,10 @@ def test_uow_rollback_does_not_pop_a_parent_unit_of_work(test_domain):
     _uow_context_stack.push(outer)
     _uow_context_stack.push(inner)
     try:
-        # _do_commit already popped `inner` (its guarded pop ran).
+        # Stands in for the pop that ``_do_commit`` runs.
         _uow_context_stack.pop()
         assert _uow_context_stack.top is outer
 
-        # A failing commit then calls inner.rollback(); its guarded pop must be
-        # a no-op because `inner` is no longer on top, leaving `outer` intact.
         inner.rollback()
         assert _uow_context_stack.top is outer
     finally:

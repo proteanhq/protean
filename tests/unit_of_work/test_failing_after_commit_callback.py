@@ -27,7 +27,7 @@ from protean.utils.mixins import handle
 
 
 class DictRedis:
-    """The two Redis calls the idempotency store makes, kept in a dict."""
+    """Stand in for Redis with the two calls the idempotency store makes."""
 
     def __init__(self) -> None:
         self.data: dict[str, Any] = {}
@@ -67,7 +67,7 @@ class AccountEvents(BaseEventHandler):
 
 
 def _circular() -> dict[str, Any]:
-    # json.dumps raises ValueError for this value, where a set raises TypeError
+    # ``json.dumps`` raises ValueError for a circular value and TypeError for a set.
     value: dict[str, Any] = {}
     value["self"] = value
     return value
@@ -201,7 +201,6 @@ class TestRecordSuccess:
         ids=["set", "datetime", "circular"],
     )
     def test_an_unserializable_result_is_logged_and_not_recorded(self, result, caplog):
-
         store = IdempotencyStore()
         redis = DictRedis()
         store._redis = redis

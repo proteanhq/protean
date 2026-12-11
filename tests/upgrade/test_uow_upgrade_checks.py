@@ -1,12 +1,3 @@
-"""Upgrade checks for the ADR-0027 transaction change.
-
-These rules read the domain's source, so the tests drive the AST helpers over
-representative snippets rather than standing up a domain per case. The
-false-positive cases matter at least as much as the positive ones: a check that
-fires on `repository_for(Order).get(id)` inside a Unit of Work would fire on
-almost every correct handler, and people would learn to ignore it.
-"""
-
 from __future__ import annotations
 
 import ast
@@ -25,13 +16,19 @@ from protean.upgrade_uow import (
     scan_domain_source,
 )
 
+# These checks come from the transaction change in ADR-0027. They read the
+# domain's source, so most tests run the AST helpers on source snippets and
+# build no domain per case. Almost every correct handler calls
+# `repository_for(Order).get(id)` inside a Unit of Work. A check that flags that
+# call fires on correct code, and users learn to ignore it. The false-positive
+# tests matter at least as much as the positive ones.
+
 
 def parse(src: str) -> ast.Module:
     return ast.parse(src)
 
 
 def io_sites(src: str) -> list[str]:
-    """Labels of external-I/O calls found inside Unit of Work blocks."""
     tree = parse(src)
     names = _http_names(tree)
     return [
@@ -85,7 +82,7 @@ class TestExternalIoDetection:
         assert io_sites(src) == ["httpx.post()"]
 
     def test_client_stored_on_self(self):
-        """The webhook-dispatcher shape: client built once, used later."""
+        """A webhook dispatcher builds its client once and posts from it later."""
         src = (
             "import httpx\n"
             "class D:\n"
@@ -121,8 +118,6 @@ class TestExternalIoDetection:
 
 
 class TestDoesNotFireOnCorrectCode:
-    """The cases that would make this rule noise rather than signal."""
-
     def test_repository_get_is_not_http(self):
         src = "with UnitOfWork():\n    order = repository_for(Order).get(order_id)\n"
         assert io_sites(src) == []
@@ -137,7 +132,6 @@ class TestDoesNotFireOnCorrectCode:
         assert io_sites(src) == []
 
     def test_http_verb_without_an_http_import(self):
-        """`self._store.get(...)` is not I/O just because it is named `get`."""
         src = "with UnitOfWork():\n    self._store.get(key)\n"
         assert io_sites(src) == []
 
@@ -162,11 +156,10 @@ class TestDoesNotFireOnCorrectCode:
         "helper", ["urlencode", "urljoin", "quote", "unquote", "urlparse"]
     )
     def test_url_helpers_are_not_io(self, helper):
-        """`urllib` exports plenty that never touches the network.
+        """These helpers come from a module on the HTTP list and make no request.
 
-        These come from a module in the HTTP list, so a rule that flagged any
-        imported name would flag them, and they are common inside a Unit of
-        Work while building a request to send *after* it.
+        A rule that flagged every imported name would flag them. Code inside a
+        Unit of Work often calls them to build a request it sends after the block.
         """
         src = (
             f"from urllib.parse import {helper}\n"
@@ -176,7 +169,6 @@ class TestDoesNotFireOnCorrectCode:
         assert io_sites(src) == []
 
     def test_building_a_client_is_not_io(self):
-        """A constructor only builds the client; it makes no request."""
         src = (
             "from requests import Session\n"
             "with UnitOfWork():\n"
@@ -185,7 +177,9 @@ class TestDoesNotFireOnCorrectCode:
         assert io_sites(src) == []
 
     def test_a_verb_imported_from_an_http_library_is_still_io(self):
-        """The narrowing must not lose the case it was protecting."""
+        # The rule skips the names in `test_url_helpers_are_not_io` and
+        # `test_building_a_client_is_not_io`. The rule must still flag a verb
+        # imported from an HTTP library.
         src = "from httpx import get\nwith UnitOfWork():\n    get(url)\n"
         assert io_sites(src) == ["get()"]
 
@@ -198,8 +192,7 @@ class TestNestedBlocksAreNotDoubleCounted:
             "    with UnitOfWork():\n"
             "        httpx.post(url)\n"
         )
-        # Two blocks are found, but the call is attributed once: to the inner
-        # block, not to both.
+        # The scan finds both blocks and counts the call once, for the inner block.
         assert io_sites(src) == ["httpx.post()"]
 
 
@@ -220,12 +213,11 @@ class TestHttpNameTracking:
 
 
 class TestFindingsFromAScannedDomain:
-    """The reporting layer, driven by patching the scan it consumes.
+    """Build the findings from a patched scan result.
 
-    The scan itself is covered above against real source; this pins the
-    finding codes, levels, and the one branch that is easy to get wrong: a
-    domain with Unit of Work blocks but no lexical nesting still gets a note,
-    because indirect nesting cannot be seen statically.
+    `TestScanAgainstRealSource` runs the scan itself. The check adds a review
+    note to a domain with Unit of Work blocks and no lexical nesting, because a
+    static scan cannot see indirect nesting.
     """
 
     def _findings(self, nested, io_sites, total):
@@ -242,7 +234,7 @@ class TestFindingsFromAScannedDomain:
         found = self._findings(["m:3"], [], 2)
         assert found["NESTED_UNIT_OF_WORK"].level == "warning"
         assert "m:3" in found["NESTED_UNIT_OF_WORK"].detail
-        # The review note is for domains with *no* nesting found.
+        # The review note goes only to a domain with no nesting found.
         assert "UNIT_OF_WORK_NESTING_REVIEW" not in found
 
     def test_blocks_without_nesting_get_the_review_note(self):
@@ -266,19 +258,15 @@ class TestFindingsFromAScannedDomain:
 
 
 class TestHelperEdges:
-    """Small branches that are easy to leave unexercised."""
-
     def test_a_non_call_context_manager_is_not_a_uow(self):
-        # `with some_cm:` has an expression, not a call, as its context.
         assert _uow_withs(parse("with some_cm:\n    pass")) == []
 
     def test_a_subscript_call_is_not_a_uow(self):
-        # `with managers[0]():` is a Call whose func is neither Name nor
-        # Attribute, so there is no name to compare.
+        # The call's `func` is a subscript, which has no name to compare.
         assert _uow_withs(parse("with managers[0]():\n    pass")) == []
 
     def test_assignment_from_an_unnamed_source_is_skipped(self):
-        # `c = f()[0]` has no root name to trace, so it must not be tracked.
+        # A subscripted call has no root name to trace to an HTTP import.
         tree = parse("import httpx\nc = make()[0]\n")
         assert "c" not in _http_names(tree)
 
@@ -293,11 +281,10 @@ class TestHelperEdges:
 
 @pytest.mark.no_test_domain
 class TestScanAgainstRealSource:
-    """Drive the scan over a real domain package on disk.
+    """Run the scan on a domain package written to disk.
 
-    The helper tests above work on parsed snippets and the finding tests patch
-    the scan out, so without this the function that actually walks a domain's
-    modules would never run.
+    The other test classes parse snippets or patch the scan, so only these tests
+    run the walk over a domain's modules.
     """
 
     def _domain_at(self, tmp_path, body: str):
@@ -345,7 +332,7 @@ class TestScanAgainstRealSource:
         assert len(nested) == 1
         assert len(io_sites_found) == 1
         assert "httpx.post()" in io_sites_found[0]
-        # The repository call sits beside the HTTP call and must not be flagged.
+        # The repository `get()` call beside the HTTP call is not I/O.
         assert not any("get()" in s for s in io_sites_found)
 
     def test_scan_of_a_clean_domain_reports_nothing(self, tmp_path):
@@ -374,13 +361,13 @@ class TestScanAgainstRealSource:
 
 @pytest.mark.no_test_domain
 class TestScanScopeMatchesTheDocs:
-    """Pin the scope that docs/reference/cli/upgrade-check.md describes.
+    """Pin the scan scope that `docs/reference/cli/upgrade-check.md` describes.
 
-    The "What the source checks cover" section says the scan reads explicit
-    `with UnitOfWork()` blocks only. It does not see the Unit of Work that a
-    `@handle` or `@use_case` method runs in, and it does not report a block
-    written inside one as nested. If the scan starts covering those methods,
-    these tests fail and that section of the docs needs updating with it.
+    The scan reads explicit `with UnitOfWork()` blocks only. A `@handle` or
+    `@use_case` method runs in a Unit of Work that the scan cannot see. The scan
+    reports no block inside such a method as nested. These tests fail when the
+    scan starts to cover those methods. Whoever changes the scan updates the
+    "What the source checks cover" section of the page in the same commit.
     """
 
     SOURCE = (
@@ -466,6 +453,6 @@ class TestScanScopeMatchesTheDocs:
         assert total == 2
         assert len(io_sites_found) == 2
         assert all("httpx.post()" in site for site in io_sites_found)
-        # Each block sits inside the Unit of Work the framework opens around the
-        # method, but the scan cannot see that one, so it reports no nesting.
+        # The framework opens a Unit of Work around each method, and the scan
+        # cannot see it, so it reports no nesting.
         assert nested == []

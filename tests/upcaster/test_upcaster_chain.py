@@ -1,5 +1,3 @@
-"""Tests for upcaster chain building and validation."""
-
 import pytest
 
 from protean.core.aggregate import BaseAggregate
@@ -8,19 +6,14 @@ from protean.core.upcaster import BaseUpcaster
 from protean.exceptions import ConfigurationError
 from protean.fields import Float, Identifier, String
 
-# ── Domain elements ──────────────────────────────────────────────────────
-
 
 class Order(BaseAggregate):
     order_id = Identifier(identifier=True)
     status = String(default="draft")
 
 
-# ── Events at different version stages ───────────────────────────────────
-
-
 class OrderPlacedV3(BaseEvent):
-    """Current version of OrderPlaced."""
+    """Current OrderPlaced schema, which older stored payloads upcast to."""
 
     __version__ = 3
     order_id = Identifier(required=True)
@@ -29,15 +22,12 @@ class OrderPlacedV3(BaseEvent):
 
 
 class OrderShipped(BaseEvent):
-    """Single-hop upcasting target (v2)."""
+    """Target of one upcast step, from version 1 to version 2."""
 
     __version__ = 2
     order_id = Identifier(required=True)
     tracking_number = String(required=True)
     carrier = String(default="unknown")
-
-
-# ── Upcasters ────────────────────────────────────────────────────────────
 
 
 class UpcastOrderPlacedV1ToV2(BaseUpcaster):
@@ -56,9 +46,6 @@ class UpcastOrderShippedV1ToV2(BaseUpcaster):
     def upcast(self, data: dict) -> dict:
         data["carrier"] = "unknown"
         return data
-
-
-# ── Happy path tests ─────────────────────────────────────────────────────
 
 
 class TestSingleStepChain:
@@ -127,7 +114,7 @@ class TestMultiStepChain:
         data = {"order_id": "123", "amount": 99.99, "currency": "EUR"}
         result = test_domain._upcaster_chain.upcast("Test.OrderPlacedV3", 2, data)
         assert result["total_amount"] == 99.99
-        assert result["currency"] == "EUR"  # Preserved from v2 data
+        assert result["currency"] == "EUR"  # Kept from the v2 payload.
         assert "amount" not in result
 
     def test_both_old_versions_resolve_to_current_class(self, test_domain):
@@ -161,9 +148,6 @@ class TestNoUpcasting:
         data = {"order_id": "123", "tracking_number": "T1"}
         result = test_domain._upcaster_chain.upcast("Test.OrderShipped", 2, data)
         assert result == data
-
-
-# ── Validation / error tests ─────────────────────────────────────────────
 
 
 class TestDuplicateUpcaster:
@@ -230,7 +214,7 @@ class TestNonConvergentChain:
             def upcast(self, data: dict) -> dict:
                 return data
 
-        # v1→v2 and v1a→v3 — two terminal versions (v2 and v3)
+        # The chains 1 to 2 and 10 to 3 end at two different versions.
         test_domain.upcaster(
             BranchA, event_type=OrderPlacedV3, from_version=1, to_version=2
         )
@@ -245,13 +229,13 @@ class TestNonConvergentChain:
 class TestChainDoesNotReachCurrentVersion:
     def test_error_when_terminal_version_has_no_event(self, test_domain):
         test_domain.register(Order, event_sourced=True)
-        test_domain.register(OrderShipped, part_of=Order)  # __version__ = 2
+        test_domain.register(OrderShipped, part_of=Order)
 
         class WrongTarget(BaseUpcaster):
             def upcast(self, data: dict) -> dict:
                 return data
 
-        # 1→99, but no event registered as v99
+        # No event is registered at version 99.
         test_domain.upcaster(
             WrongTarget, event_type=OrderShipped, from_version=1, to_version=99
         )

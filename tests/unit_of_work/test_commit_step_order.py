@@ -1,7 +1,3 @@
-"""A Unit of Work commit runs its steps in one fixed order: flush the
-sessions, append the events, save the outbox rows, leave the context stack,
-commit the sessions, then run the after-commit callbacks."""
-
 import pytest
 
 from protean.adapters.database.memory import MemorySession
@@ -27,7 +23,7 @@ class TicketOpened(BaseEvent):
 
 @pytest.fixture(scope="session")
 def db_config():
-    # The ``steps`` fixture traces the memory adapter's session.
+    # The ``steps`` fixture patches ``MemorySession``, so the test needs the memory provider.
     return {"provider": "memory"}
 
 
@@ -42,8 +38,7 @@ def register_elements(test_domain):
 
 @pytest.fixture
 def steps(monkeypatch) -> list[tuple[str, bool]]:
-    """Record each commit step with whether a Unit of Work is still on the
-    context stack when it runs."""
+    """Record each commit step and whether a Unit of Work is on the context stack during it."""
     recorded: list[tuple[str, bool]] = []
 
     def on_stack() -> bool:

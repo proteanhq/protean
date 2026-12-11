@@ -1,6 +1,3 @@
-"""A dict passed where a value object is expected reports each error under a
-dotted key that starts with the outer field's name."""
-
 import pytest
 
 from protean.core.aggregate import BaseAggregate

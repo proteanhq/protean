@@ -1,18 +1,16 @@
-"""Concurrent writers never silently lose an update, across a range of
-concurrency levels (:issue:`#1251`).
+"""Concurrent writers never lose an update without an error, at several concurrency levels.
 
-For each worker count, N writers load one aggregate at the same version, all
-commit after a barrier, and the no-lost-update invariant must hold: the number
-of writers that reported success equals the aggregate's final ``_version`` (a
-silent lost update would report more successes than versions), exactly one
-writer wins the race for a given version, and the rest raise
-``ExpectedVersionError``.
+For each worker count, N writers load one aggregate at the same version and all
+commit after a barrier. The count of successful writers equals the final
+``_version`` of the aggregate. A silent lost update would report more successes
+than versions. Exactly one writer wins the race for a version, and the
+rest raise ``ExpectedVersionError``.
 
-A threaded race is deliberately *not* driven by Hypothesis — it is
-non-deterministic and side-effecting, so it does not shrink meaningfully;
-``parametrize`` over concurrency level is the property here. Needs a real
-PostgreSQL backend (the in-memory adapter's process lock masks the race), so it
-runs only under the full adapter suite.
+Hypothesis does not drive this threaded race, because a non-deterministic race
+with side effects does not shrink to a useful reproduction. ``parametrize`` over
+the concurrency level is the property here. The in-memory adapter's process lock
+serializes the writers, so the test needs a real PostgreSQL backend. It runs only
+in the full adapter suite.
 """
 
 import threading
@@ -39,7 +37,7 @@ class OCCCounter(BaseAggregate):
 
 @pytest.fixture
 def concurrency_domain():
-    """A postgres domain with a connection pool sized for the widest race."""
+    """Yield a PostgreSQL domain with a connection pool sized for the widest race."""
     domain = Domain(
         name="Verification concurrency",
         config={
@@ -60,7 +58,8 @@ def concurrency_domain():
     domain.init(traverse=False)
 
     provider = provider_adapter(domain, "default")
-    domain.repository_for(OCCCounter)._dao  # materialize the model before create_all
+    # Materialize the model before ``create_all``.
+    domain.repository_for(OCCCounter)._dao
     provider._metadata.create_all(provider._engine)
     try:
         with domain.domain_context():
@@ -116,8 +115,6 @@ def test_no_lost_update_at_any_concurrency(concurrency_domain, workers):
     with UnitOfWork():
         final = domain.repository_for(OCCCounter).get(counter_id)
 
-    # The invariant the bug violated: one success per version. A silent lost
-    # update would report more successes than the final version advanced.
     assert success == final._version, (
         f"lost update at {workers} workers: {success} successes, "
         f"version {final._version}"

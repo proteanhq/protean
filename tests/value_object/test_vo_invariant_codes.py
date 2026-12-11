@@ -1,8 +1,6 @@
-"""A failed value object invariant carries VALUE_OBJECT_INVARIANT_FAILED (or the
-author's code) on its ValidationError.
+"""A value object runs only post-invariants, at construction.
 
-Value objects run only post-invariants, at construction, so the default code is
-always VALUE_OBJECT_INVARIANT_FAILED.
+Its default invariant code is therefore always VALUE_OBJECT_INVARIANT_FAILED.
 """
 
 import pickle
@@ -78,7 +76,6 @@ class TestValueObjectInvariantCode:
         assert exc.value.code == VO_CODE
         assert exc.value.codes == [VO_CODE]
         assert exc.value.location == "Balance"
-        # The errors dict is unchanged by the code.
         assert exc.value.messages == {"amount": ["Balance cannot be negative"]}
 
     def test_rationale_and_fix_resolve_from_the_registry(self):
@@ -97,7 +94,6 @@ class TestValueObjectInvariantCode:
         assert exc.value.codes == ["EMAIL_MALFORMED"]
 
     def test_a_valid_value_object_constructs_without_a_coded_error(self):
-        # The negative case: valid input raises nothing, so no code is produced.
         vo = Balance(currency="USD", amount=100.0)
         assert vo.amount == 100.0
 

@@ -11,9 +11,7 @@ class EmailValidator:
         self.error = "Invalid email address"
 
     def __call__(self, value):
-        """Business rules of Email address"""
         if (
-            # should contain one "@" symbol
             value.count("@") != 1
             or value.startswith(("@", "."))
             or value.endswith(("@", "."))
@@ -32,12 +30,8 @@ class EmailValidator:
 
 
 class Email(BaseValueObject):
-    """An email address value object, with two identified parts:
-    * local_part
-    * domain_part
-    """
+    """An email address, made of a local part and a domain part."""
 
-    # This is the external facing data attribute
     address: String(max_length=254, required=True, validators=[EmailValidator()])
 
 

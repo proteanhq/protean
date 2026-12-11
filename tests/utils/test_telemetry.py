@@ -1,5 +1,3 @@
-"""Tests for OpenTelemetry integration in utils/telemetry.py."""
-
 import logging
 from unittest.mock import patch
 
@@ -23,21 +21,17 @@ from protean.utils.telemetry import (
     shutdown_telemetry,
 )
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
-
 
 @pytest.fixture(autouse=True)
 def _reset_otel_globals():
-    """Reset OTEL global providers between tests to prevent cross-test leakage.
+    """Reset the OpenTelemetry global providers after each test.
 
-    OpenTelemetry globals are typically single-assignment; we use internal
-    reset helpers to ensure each test starts with a clean slate.
+    OpenTelemetry usually lets a process set each global provider once, so the
+    fixture resets its internal attributes.
     """
     yield
-    # Reset the global tracer and meter providers to their defaults.
-    # The internal attributes vary across OTEL versions; access them safely.
+    # The internal attributes vary across OpenTelemetry versions, so the fixture
+    # checks for each set-once guard before it resets the guard.
     if hasattr(otel_trace, "_TRACER_PROVIDER_SET_ONCE"):
         otel_trace._TRACER_PROVIDER_SET_ONCE._done = False  # type: ignore[attr-defined]
     otel_trace._TRACER_PROVIDER = None  # type: ignore[attr-defined]
@@ -49,13 +43,7 @@ def _reset_otel_globals():
     metrics_internal._METER_PROVIDER = None  # type: ignore[attr-defined]
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-
 def _enable_telemetry(domain, **overrides):
-    """Enable telemetry on a test domain with optional config overrides."""
     telemetry_config = {"enabled": True, **overrides}
     domain.config["telemetry"] = {
         **domain.config.get("telemetry", {}),
@@ -64,11 +52,9 @@ def _enable_telemetry(domain, **overrides):
 
 
 def _init_with_in_memory(domain):
-    """Initialize telemetry with in-memory exporters for testing.
+    """Set up in-memory telemetry outside the OpenTelemetry globals.
 
-    Returns (tracer_provider, span_exporter, metric_reader) so tests can
-    inspect captured spans and metrics.  OpenTelemetry providers are stashed on the domain
-    just like ``init_telemetry`` does, but without touching OTEL globals.
+    It stores the providers in the domain attributes that ``init_telemetry`` sets.
     """
     from opentelemetry.sdk.resources import Resource
 
@@ -77,16 +63,13 @@ def _init_with_in_memory(domain):
     )
     resource = Resource.create({"service.name": service_name})
 
-    # Tracer with in-memory exporter
     span_exporter = InMemorySpanExporter()
     tracer_provider = SDKTracerProvider(resource=resource)
     tracer_provider.add_span_processor(SimpleSpanProcessor(span_exporter))
 
-    # Meter with in-memory reader
     metric_reader = InMemoryMetricReader()
     meter_provider = SDKMeterProvider(resource=resource, metric_readers=[metric_reader])
 
-    # Stash on domain (same keys as init_telemetry uses)
     domain._otel_tracer_provider = tracer_provider
     domain._otel_meter_provider = meter_provider
     domain._otel_init_attempted = True
@@ -94,14 +77,7 @@ def _init_with_in_memory(domain):
     return tracer_provider, span_exporter, metric_reader
 
 
-# ---------------------------------------------------------------------------
-# Tests: Disabled / No-op behaviour
-# ---------------------------------------------------------------------------
-
-
 class TestTelemetryDisabled:
-    """Telemetry disabled (default) — everything should be a no-op."""
-
     def test_init_returns_none_when_disabled(self, test_domain):
         result = init_telemetry(test_domain)
         assert result is None
@@ -115,7 +91,6 @@ class TestTelemetryDisabled:
         assert meter is not None
 
     def test_shutdown_is_safe_when_never_initialized(self, test_domain):
-        # Should not raise
         shutdown_telemetry(test_domain)
 
     def test_default_config_has_telemetry_disabled(self, test_domain):
@@ -123,14 +98,7 @@ class TestTelemetryDisabled:
         assert telemetry_config.get("enabled") is False
 
 
-# ---------------------------------------------------------------------------
-# Tests: Enabled with in-memory exporters
-# ---------------------------------------------------------------------------
-
-
 class TestTelemetryEnabled:
-    """Telemetry enabled with in-memory exporters for span/metric verification."""
-
     def test_init_creates_tracer_provider(self, test_domain):
         _enable_telemetry(test_domain)
         tracer_provider, _, _ = _init_with_in_memory(test_domain)
@@ -167,7 +135,6 @@ class TestTelemetryEnabled:
 
         metrics_data = metric_reader.get_metrics_data()
         assert metrics_data is not None
-        # Verify we have at least one resource metric with our counter
         resource_metrics = metrics_data.resource_metrics
         assert len(resource_metrics) > 0
 
@@ -188,18 +155,10 @@ class TestTelemetryEnabled:
         _init_with_in_memory(test_domain)
 
         shutdown_telemetry(test_domain)
-        # Second call should not raise
         shutdown_telemetry(test_domain)
 
 
-# ---------------------------------------------------------------------------
-# Tests: Configuration parsing
-# ---------------------------------------------------------------------------
-
-
 class TestTelemetryConfig:
-    """Verify telemetry configuration is correctly parsed."""
-
     def test_default_exporter_is_otlp(self, test_domain):
         telemetry_config = test_domain.config.get("telemetry", {})
         assert telemetry_config.get("exporter") == "otlp"
@@ -258,14 +217,7 @@ class TestTelemetryConfig:
         assert telemetry_config.get("resource_attributes") == {}
 
 
-# ---------------------------------------------------------------------------
-# Tests: Domain integration (tracer/meter properties)
-# ---------------------------------------------------------------------------
-
-
 class TestDomainIntegration:
-    """Verify Domain.tracer and Domain.meter properties."""
-
     def test_domain_tracer_property_returns_tracer(self, test_domain):
         _enable_telemetry(test_domain)
         _init_with_in_memory(test_domain)
@@ -281,41 +233,29 @@ class TestDomainIntegration:
         assert meter is not None
 
     def test_domain_tracer_property_noop_when_disabled(self, test_domain):
-        # Telemetry disabled by default
+        # Telemetry is off by default.
         tracer = test_domain.tracer
         assert tracer is not None
-        # Should support the span context manager protocol without error
         with tracer.start_as_current_span("noop-span"):
             pass
 
     def test_domain_meter_property_noop_when_disabled(self, test_domain):
         meter = test_domain.meter
         assert meter is not None
-        # Should support counter creation without error
         counter = meter.create_counter("noop.counter")
         counter.add(1)
 
     def test_init_attempted_only_once(self, test_domain):
-        """Verify init_telemetry is not called on every property access."""
-        # First access triggers init
         _ = test_domain.tracer
         assert test_domain._otel_init_attempted is True
 
-        # Patch init_telemetry to track if it's called again
         with patch("protean.utils.telemetry.init_telemetry") as mock_init:
             _ = test_domain.tracer
             _ = test_domain.meter
             mock_init.assert_not_called()
 
 
-# ---------------------------------------------------------------------------
-# Tests: No-op fallbacks
-# ---------------------------------------------------------------------------
-
-
 class TestNoOpFallbacks:
-    """Verify the lightweight no-op classes work correctly."""
-
     def test_noop_tracer_start_span(self):
         tracer = _NoOpTracer()
         span = tracer.start_span("test")
@@ -349,14 +289,7 @@ class TestNoOpFallbacks:
         counter.add(-1)
 
 
-# ---------------------------------------------------------------------------
-# Tests: Graceful degradation when OTEL not installed
-# ---------------------------------------------------------------------------
-
-
 class TestOtelNotInstalled:
-    """Verify graceful no-op when opentelemetry packages are missing."""
-
     def test_get_tracer_returns_noop_when_otel_unavailable(self, test_domain):
         with patch("protean.utils.telemetry._OTEL_AVAILABLE", False):
             tracer = get_tracer(test_domain)
@@ -378,13 +311,8 @@ class TestOtelNotInstalled:
             shutdown_telemetry(test_domain)
 
 
-# ---------------------------------------------------------------------------
-# Tests: init_telemetry with real config (console exporter, no network)
-# ---------------------------------------------------------------------------
-
-
 class TestInitTelemetryConsoleExporter:
-    """Test init_telemetry with console exporter (no network dependency)."""
+    """The console exporter needs no network."""
 
     def test_init_with_console_exporter(self, test_domain):
         _enable_telemetry(test_domain, exporter="console")
@@ -394,20 +322,17 @@ class TestInitTelemetryConsoleExporter:
         assert test_domain._otel_tracer_provider is result
         assert test_domain._otel_meter_provider is not None
 
-        # Cleanup
         shutdown_telemetry(test_domain)
 
     def test_init_with_unknown_exporter(self, test_domain):
         _enable_telemetry(test_domain, exporter="unknown_exporter")
         result = init_telemetry(test_domain)
 
-        # Should still create providers, just without exporters
         assert isinstance(result, SDKTracerProvider)
 
         shutdown_telemetry(test_domain)
 
     def test_shutdown_resets_init_sentinel(self, test_domain):
-        """Verify shutdown resets the init sentinel for re-initialization."""
         _enable_telemetry(test_domain, exporter="console")
         init_telemetry(test_domain)
         assert test_domain._otel_init_attempted is True
@@ -416,12 +341,10 @@ class TestInitTelemetryConsoleExporter:
         assert test_domain._otel_init_attempted is False
 
 
+# ``str()`` of an exception group gives only its message and a count. A span
+# description or a trace field holds a failure as one string, so ``str()`` would
+# leave the reader with no cause. ``describe_exception`` names every member.
 class TestDescribeException:
-    """``str()`` of an exception group names its own message and a count, and
-    drops every member. Anywhere a failure is recorded as a single string (a
-    span description, a trace field) that would leave the reader with a count
-    and no cause, so ``describe_exception`` flattens instead."""
-
     def test_a_plain_exception_is_named_with_its_type(self):
         assert describe_exception(ValueError("bad input")) == "ValueError: bad input"
 
@@ -433,7 +356,6 @@ class TestDescribeException:
 
         described = describe_exception(group)
 
-        # The member messages are exactly what `str(group)` throws away.
         assert "warehouse unreachable" in described
         assert "sku" in described
         assert "2 handler methods failed" in described
@@ -449,10 +371,9 @@ class TestDescribeException:
         assert "shallow" in described
 
 
+# Without OpenTelemetry, the no-op shim sets the status. The status has to carry
+# the same flattened description as with OpenTelemetry.
 class TestSetSpanErrorWithoutOtel:
-    """Without OpenTelemetry installed the status is set through the no-op
-    shim, and it must carry the same flattened description as the real one."""
-
     def test_the_description_names_every_member_of_a_group(self):
         recorded = {}
 
@@ -473,11 +394,9 @@ class TestSetSpanErrorWithoutOtel:
         assert "bad sku" in recorded["description"]
 
 
+# ``describe_exception`` runs on paths that already handle a failure. A user
+# exception with a broken ``__str__`` must not replace the failure being reported.
 class TestDescribeExceptionNeverRaises:
-    """It runs on paths that are already handling a failure, so a user
-    exception with a broken ``__str__`` must not replace the one being
-    reported."""
-
     def test_an_unprintable_exception_is_described_not_raised(self):
         class Unprintable(Exception):
             def __str__(self):
@@ -508,8 +427,9 @@ class TestDescribeExceptionNeverRaises:
         assert "nested too deeply" in described
 
     def test_a_very_wide_group_stops_rendering_once_it_has_enough(self):
-        """Bounded output, and bounded work: the members past the budget are
-        never rendered, so an erroring path does not pay for all of them."""
+        # The output and the work are both bounded. ``describe_exception`` never
+        # renders the members past the budget, so the work on a failing path
+        # stays bounded.
         group = ExceptionGroup(
             "many failed", [ValueError("x" * 200) for _ in range(40)]
         )
@@ -518,12 +438,11 @@ class TestDescribeExceptionNeverRaises:
 
         assert "<truncated>" in described
         assert len(described) <= _DESCRIBE_MAX_LENGTH + 20
-        # Only the members inside the budget were rendered at all.
         assert described.count("ValueError") < 40
 
     def test_a_group_with_a_huge_message_is_capped_too(self):
-        """The group branch has to go through the same cap: its own message can
-        be arbitrarily long even when it has one short member."""
+        # A group's own message can be any length even with one short member, so
+        # the group branch goes through the same cap.
         group = ExceptionGroup("m" * 5000, [ValueError("y")])
 
         assert len(describe_exception(group)) <= _DESCRIBE_MAX_LENGTH + 20

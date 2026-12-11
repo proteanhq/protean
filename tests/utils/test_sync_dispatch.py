@@ -1,4 +1,5 @@
-"""Unit tests for the breadth-first synchronous dispatch helper (ADR-0016)."""
+# Synchronous dispatch runs breadth-first. An architecture decision record
+# (ADR-0016) records this order.
 
 import logging
 
@@ -28,14 +29,11 @@ def test_drain_processes_enqueued_pairs_in_fifo_order(test_domain):
         drain_sync_dispatch()
 
         assert seen == ["a", "b"]
-        # A clean drain leaves no residual chain state.
         assert getattr(g, "_sync_dispatch_queue", None) is None
         assert getattr(g, "_sync_dispatch_draining", False) is False
 
 
 def test_nested_drain_is_a_noop_outer_drain_runs_everything(test_domain):
-    """A handler that enqueues and asks to drain does NOT run the new event
-    re-entrantly; the outermost drain picks it up after the handler returns."""
     with test_domain.domain_context():
         order = []
 
@@ -49,13 +47,13 @@ def test_nested_drain_is_a_noop_outer_drain_runs_everything(test_domain):
             def _handle(cls, event):
                 order.append(("outer-start", event))
                 enqueue_sync_dispatch("nested", Inner)
-                drain_sync_dispatch()  # nested → must be a no-op
+                drain_sync_dispatch()
                 order.append(("outer-end", event))
 
         enqueue_sync_dispatch("first", Outer)
         drain_sync_dispatch()
 
-        # Inner runs only AFTER Outer fully returns — breadth-first, not nested.
+        # Dispatch is breadth-first, so ``Inner`` runs after ``Outer`` returns.
         assert order == [
             ("outer-start", "first"),
             ("outer-end", "first"),
@@ -76,14 +74,11 @@ def test_captures_and_restores_message_in_context(test_domain):
         enqueue_sync_dispatch("e", Handler)
         drain_sync_dispatch()
 
-        # The handler saw the context captured at enqueue time...
         assert seen == ["root"]
-        # ...and the caller's context is intact afterwards.
         assert g.get("message_in_context") == "root"
 
 
 def test_message_in_context_restored_after_handler_error(test_domain):
-    """A handler raising mid-drain must not corrupt the caller's context."""
     with test_domain.domain_context():
         g.message_in_context = "root"
 
@@ -111,16 +106,11 @@ def test_queue_and_flag_cleared_after_error(test_domain):
         with pytest.raises(RuntimeError, match="boom"):
             drain_sync_dispatch()
 
-        # Later work starts from a clean slate.
         assert getattr(g, "_sync_dispatch_queue", None) is None
         assert getattr(g, "_sync_dispatch_draining", False) is False
 
 
 def test_dispatch_events_sync_fans_out_every_pair_and_drains(test_domain):
-    """The public entry point enqueues one (event, handler) pair per handler that
-    ``handlers_for`` resolves, then drains once. So a caller never enqueues or
-    drains by hand: every handler runs, event by event and in handler order, and
-    a single drain leaves no residual chain state."""
     with test_domain.domain_context():
         seen = []
 
@@ -138,20 +128,18 @@ def test_dispatch_events_sync_fans_out_every_pair_and_drains(test_domain):
 
         dispatch_events_sync(["a", "b"], lambda event: handlers[event])
 
-        # Every (event, handler) pair ran, event-major and in handler order.
+        # Pairs run event by event, and in handler order within an event.
         assert seen == [("h1", "a"), ("h2", "a"), ("h1", "b")]
         assert getattr(g, "_sync_dispatch_queue", None) is None
         assert getattr(g, "_sync_dispatch_draining", False) is False
 
 
 def test_none_context_is_removed_not_stored_as_none(test_domain):
-    """A captured context of ``None`` means 'no message in context': the drain
-    removes the key for the handler's scope rather than setting it to ``None``,
-    matching the command processor / engine save-restore convention. Storing
-    ``None`` would leave a spurious key that a downstream ``x in g`` check treats
-    as a real (empty) context."""
+    # A captured context of ``None`` means no message is in context. The drain
+    # removes the key for the handler's scope, as the command processor and the
+    # engine do when they save and restore it. A later ``x in g`` check would
+    # treat a key set to ``None`` as a real, empty context.
     with test_domain.domain_context():
-        # No message_in_context is set: the key is absent on g.
         g.pop("message_in_context", None)
         sentinel = object()
         during = []
@@ -161,26 +149,22 @@ def test_none_context_is_removed_not_stored_as_none(test_domain):
             def _handle(cls, event):
                 during.append(g.get("message_in_context", sentinel))
 
-        enqueue_sync_dispatch("e", Handler)  # captures a context of None
+        enqueue_sync_dispatch("e", Handler)  # Captures a context of ``None``.
         drain_sync_dispatch()
 
-        # The handler ran with the key genuinely absent, not present-as-None
-        # (get() with a default distinguishes the two).
+        # The handler reads the key with a sentinel default, so ``during`` shows
+        # whether the key was absent or set to ``None``.
         assert during == [sentinel]
-        # And it is still absent afterwards.
         assert "message_in_context" not in g
 
 
-# --- Sibling handler-class failure isolation (ADR-0031) -------------------------
-#
-# Each (event, handler_cls) pair is an independent reaction. A failing class must
-# not abort the drain and discard the classes queued behind it — the guarantee
-# async already has, brought to sync.
+# Each (event, handler class) pair is an independent reaction, as an
+# architecture decision record (ADR-0031) states. A failing class does not stop
+# the drain. It does not discard the classes queued behind it either. Async
+# processing gives the same guarantee.
 
 
 def test_a_failing_class_no_longer_skips_the_classes_behind_it(test_domain):
-    """The first class raising used to abort the drain and throw away the rest.
-    Now every class runs and the failures surface together as a group."""
     with test_domain.domain_context():
         ran = []
 
@@ -207,23 +191,18 @@ def test_a_failing_class_no_longer_skips_the_classes_behind_it(test_domain):
         with pytest.raises(ExceptionGroup) as exc_info:
             drain_sync_dispatch()
 
-        # Every class ran, in order — none skipped by the earlier failure.
         assert ran == ["A", "B", "C"]
-        # Both failures are carried, the successful class contributes none.
         members = [type(e).__name__ for e in exc_info.value.exceptions]
         assert members == ["RuntimeError", "ValueError"]
-        # The operator-facing group message names how many classes failed.
+        # An operator reads this message, so the test pins its exact text.
         assert (
             exc_info.value.message == "Synchronous dispatch: 2 handler classes failed"
         )
-        # A clean drain even after a group is raised.
         assert getattr(g, "_sync_dispatch_queue", None) is None
         assert getattr(g, "_sync_dispatch_draining", False) is False
 
 
 def test_a_single_class_failure_keeps_its_own_type(test_domain):
-    """A lone failure propagates as itself rather than wrapped in a one-member
-    group — and the class queued behind the failing one still runs."""
     with test_domain.domain_context():
         ran = []
 
@@ -243,15 +222,13 @@ def test_a_single_class_failure_keeps_its_own_type(test_domain):
         with pytest.raises(KeyError, match="solo"):
             drain_sync_dispatch()
 
-        # The sibling behind the failing class still ran, and the failure kept
-        # its own type rather than becoming a one-member group.
         assert ran == ["solo", "fine"]
 
 
 def test_expected_version_error_is_collected_like_any_failure(test_domain, caplog):
-    """An ExpectedVersionError does not end the drain. The drain runs after the
-    enclosing commit has saved its writes, so the conflict is collected with the
-    other failures and every class behind it still runs."""
+    # The enclosing commit has already saved its writes when the drain runs. The
+    # drain therefore collects a conflict with the other failures. Every class
+    # behind the conflict still runs.
     with test_domain.domain_context():
         ran = []
 
@@ -283,7 +260,7 @@ def test_expected_version_error_is_collected_like_any_failure(test_domain, caplo
         members = exc_info.value.exceptions
         assert [type(e) for e in members] == [RuntimeError, ExpectedVersionError]
         assert str(members[1]) == "stale"
-        # Nothing was discarded, so there is no note and no discarded-failures log.
+        # The drain discarded nothing, so it adds no note and writes no discard log.
         assert getattr(members[1], "__notes__", []) == []
         assert "sync_dispatch.sibling_failures_discarded" not in caplog.text
         assert getattr(g, "_sync_dispatch_queue", None) is None
@@ -291,8 +268,6 @@ def test_expected_version_error_is_collected_like_any_failure(test_domain, caplo
 
 
 def test_a_lone_expected_version_error_keeps_its_own_type(test_domain):
-    """A conflict that is the only failure propagates as itself, like any other
-    lone failure, and the class behind it still runs."""
     with test_domain.domain_context():
         ran = []
 
@@ -317,9 +292,8 @@ def test_a_lone_expected_version_error_keeps_its_own_type(test_domain):
 
 
 def test_base_exception_ends_the_drain_at_once(test_domain, caplog):
-    """A BaseException that is not an Exception — an interrupt — is never
-    collected: it stops the drain immediately and carries the discarded
-    failures, so nothing swallows the interrupt."""
+    # The drain never collects an interrupt, so no code swallows it. The
+    # interrupt carries the failures collected before it.
     with test_domain.domain_context():
         ran = []
 
@@ -368,10 +342,9 @@ class _Interrupt(KeyboardInterrupt):
 
 
 def test_a_discarded_failure_with_a_broken_str_does_not_break_the_drain(test_domain):
-    """End-to-end robustness: a collected failure whose ``__str__`` raises does not
-    stop an interrupt from propagating as itself. (``describe_exception`` renders
-    the broken member as ``<unprintable>``, so this exercises the note path without
-    tripping the guard around ``add_note``, which is covered separately below.)"""
+    # ``describe_exception`` renders the broken failure as ``<unprintable>``, so
+    # this test reaches the note path without the guard around ``add_note``. The
+    # next test covers that guard.
     with test_domain.domain_context():
 
         class Nasty(Exception):
@@ -390,8 +363,6 @@ def test_a_discarded_failure_with_a_broken_str_does_not_break_the_drain(test_dom
 
         enqueue_sync_dispatch("e", A)
         enqueue_sync_dispatch("e", Stop)
-        # The interrupt still propagates as itself, unharmed by the broken
-        # __str__ on the discarded failure.
         with pytest.raises(_Interrupt, match="stop") as exc_info:
             drain_sync_dispatch()
 
@@ -400,11 +371,9 @@ def test_a_discarded_failure_with_a_broken_str_does_not_break_the_drain(test_dom
 
 
 def test_a_failing_add_note_does_not_replace_the_propagating_exception(test_domain):
-    """The note-attach is best-effort: if ``add_note`` on the propagating exception
-    raises (here because its ``__notes__`` is not a list) the guard logs that at
-    debug level, and the original interrupt still leaves the drain. Without the
-    guard, ``add_note``'s ``TypeError`` would replace it and swallow the
-    interrupt."""
+    # The drain adds the note on a best-effort basis. When ``add_note`` raises,
+    # the guard logs the error at debug level. Without the guard, the
+    # ``TypeError`` would replace the interrupt, and the interrupt would be lost.
     with test_domain.domain_context():
 
         class A:
@@ -416,7 +385,8 @@ def test_a_failing_add_note_does_not_replace_the_propagating_exception(test_doma
             @classmethod
             def _handle(cls, event):
                 exc = _Interrupt("stop")
-                # A non-list __notes__ makes exc.add_note(...) raise TypeError.
+                # A ``__notes__`` that is not a list makes ``add_note`` raise
+                # ``TypeError``.
                 exc.__notes__ = "not a list"
                 raise exc
 
@@ -429,9 +399,6 @@ def test_a_failing_add_note_does_not_replace_the_propagating_exception(test_doma
 def test_reactions_enqueued_by_a_committed_class_still_drain_after_a_sibling_fails(
     test_domain,
 ):
-    """A class that succeeds and enqueues its own reaction, next to a sibling that
-    fails: the reaction must still run. Independence means the failure isolates,
-    not that the queue is abandoned."""
     with test_domain.domain_context():
         ran = []
 
@@ -445,7 +412,9 @@ def test_reactions_enqueued_by_a_committed_class_still_drain_after_a_sibling_fai
             def _handle(cls, event):
                 ran.append(("succeeds", event))
                 enqueue_sync_dispatch("nested", Downstream)
-                drain_sync_dispatch()  # nested — a no-op, outer drain runs it
+                # This nested drain does nothing. The outer drain runs
+                # ``Downstream``.
+                drain_sync_dispatch()
 
         class Fails:
             @classmethod
@@ -466,10 +435,9 @@ def test_reactions_enqueued_by_a_committed_class_still_drain_after_a_sibling_fai
 
 
 def test_a_failing_class_that_enqueued_a_reaction_still_lets_it_drain(test_domain):
-    """The reverse of the previous test: a class enqueues a reaction and *then*
-    raises. Under the old abort-on-first-failure drain that reaction never ran;
-    now it does, which is the "side effect a failure used to suppress" case the
-    changelog warns about."""
+    # This test reverses
+    # ``test_reactions_enqueued_by_a_committed_class_still_drain_after_a_sibling_fails``.
+    # Here the class enqueues a reaction and then raises.
     with test_domain.domain_context():
         ran = []
 
@@ -483,22 +451,22 @@ def test_a_failing_class_that_enqueued_a_reaction_still_lets_it_drain(test_domai
             def _handle(cls, event):
                 ran.append(("fails", event))
                 enqueue_sync_dispatch("nested", Downstream)
-                drain_sync_dispatch()  # nested — a no-op, outer drain runs it
+                # This nested drain does nothing. The outer drain runs
+                # ``Downstream``.
+                drain_sync_dispatch()
                 raise RuntimeError("boom")
 
         enqueue_sync_dispatch("first", FailsAfterEnqueue)
         with pytest.raises(RuntimeError, match="boom"):
             drain_sync_dispatch()
 
-        # The reaction it enqueued before failing still ran.
         assert ran == [("fails", "first"), ("downstream", "nested")]
 
 
 def test_a_multi_method_class_contributes_a_nested_sub_group(test_domain):
-    """A handler class whose own dispatch raises an ``ExceptionGroup`` (several of
-    its ``@handle`` methods failed) is collected as one member, so a second
-    failing class produces a group nested one level deep. ``except*`` recurses
-    into it; a one-level walk of ``.exceptions`` would stop at the sub-group."""
+    # The drain collects a class's own ``ExceptionGroup`` as one member, so the
+    # result nests one level deep. ``except*`` reaches the nested members. A
+    # one-level walk of ``.exceptions`` stops at the sub-group.
     with test_domain.domain_context():
 
         class MultiMethod:
@@ -523,7 +491,6 @@ def test_a_multi_method_class_contributes_a_nested_sub_group(test_domain):
             "ExceptionGroup",
             "ValueError",
         ]
-        # The first member is the class's own group, kept intact (nested).
         assert isinstance(outer.exceptions[0], ExceptionGroup)
         assert [type(m).__name__ for m in outer.exceptions[0].exceptions] == [
             "KeyError",
@@ -532,9 +499,6 @@ def test_a_multi_method_class_contributes_a_nested_sub_group(test_domain):
 
 
 def test_failures_across_different_events_collect_into_one_group(test_domain):
-    """The ``failures`` list is scoped to the whole drain, not reset per event, so
-    a class failing on one event and another failing on a different event land in
-    a single group."""
     with test_domain.domain_context():
 
         class AFails:
@@ -559,9 +523,9 @@ def test_failures_across_different_events_collect_into_one_group(test_domain):
 
 
 def test_no_discarded_log_on_the_normal_group_path(test_domain, caplog):
-    """The discarded-failures ERROR log fires only when a carve-out ends the
-    drain early. On the ordinary path, where the collected failures ARE raised in
-    the group, nothing was discarded, so it must not fire."""
+    # The drain writes the discard log only when an uncollected exception ends
+    # the drain early. On this path the group carries every collected
+    # failure, so the drain discarded nothing.
     with test_domain.domain_context():
 
         class A:
@@ -576,8 +540,8 @@ def test_no_discarded_log_on_the_normal_group_path(test_domain, caplog):
 
         enqueue_sync_dispatch("e", A)
         enqueue_sync_dispatch("e", B)
-        # Capture from DEBUG up, so the negative assertion holds even if a
-        # regression emitted the discard record at a lower level than ERROR.
+        # The capture starts at DEBUG, so the check also fails when a regression
+        # writes the discard record below ERROR.
         with caplog.at_level(logging.DEBUG):
             with pytest.raises(ExceptionGroup):
                 drain_sync_dispatch()

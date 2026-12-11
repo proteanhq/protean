@@ -1,12 +1,11 @@
-"""Opportunity detectors for `protean upgrade-check --opportunities`.
+"""Most cases run the AST helpers of the `protean upgrade-check --opportunities` detectors over short snippets.
 
-The detectors read the domain's source, so most cases drive the AST helpers over
-representative snippets rather than standing up a domain per case, mirroring
-`test_uow_upgrade_checks.py`. The near-miss cases matter as much as the positive
-ones: a detector that fires on correct code is one people learn to ignore.
+The detectors read the domain's source, so a snippet needs no domain, as in
+`test_uow_upgrade_checks.py`. People learn to ignore a detector that fires on correct code, so the near-miss cases
+matter as much as the positive ones.
 
-The end-to-end walk (SourceProvider over a real package, determinism, and the
-CHECK_FAILED isolation) is exercised against a real domain on disk at the bottom.
+The tests at the bottom run the end-to-end walk against a real domain on disk:
+SourceProvider over a real package, determinism, and the CHECK_FAILED isolation.
 """
 
 from __future__ import annotations
@@ -38,8 +37,10 @@ def trees(src: str) -> list[tuple[str, ast.Module]]:
 
 
 class _StubDomain:
-    """Stands in for a Domain in the detector unit tests, which drive detectors
-    on in-memory source. Only ``config`` is read."""
+    """Stand in for a Domain in detector tests that run on in-memory source.
+
+    The detectors read only ``config``.
+    """
 
     def __init__(self, config=None):
         self.config = config if config is not None else {}
@@ -61,8 +62,7 @@ class TestVersionParsing:
         assert parse_version("0.15.0rc1") == (0, 15, 0)
 
     def test_ordering_is_numeric_not_lexical(self):
-        # A lexical compare would put "0.9.0" above "0.16.0"; a tuple compare
-        # does not.
+        # A lexical compare would put "0.9.0" above "0.16.0".
         assert parse_version("0.9.0") < parse_version("0.16.0")
 
 
@@ -158,14 +158,15 @@ class TestCustomMiddlewareDetector:
         assert len(_detect_custom_middleware(trees(src), OWNS_ALL, NO_DEFAULTS)) == 1
 
     def test_adding_domain_context_middleware_is_not_flagged(self):
-        # The framework's own middleware is the answer, not an opportunity.
+        # The detector recommends DomainContextMiddleware, the framework's own
+        # middleware.
         src = "def wire(app):\n    app.add_middleware(DomainContextMiddleware)\n"
         assert _detect_custom_middleware(trees(src), OWNS_ALL, NO_DEFAULTS) == []
 
     def test_standard_framework_middlewares_are_not_flagged(self):
-        # CORS/gzip/etc. are the ASGI stack's own middlewares, not hand-rolled
-        # capability. DomainContextMiddleware does not replace them, so
-        # registering one is correct code and must stay silent.
+        # CORS, gzip and the like are the ASGI stack's own middlewares.
+        # DomainContextMiddleware does not replace them, so registering one is
+        # correct code and must stay silent.
         src = (
             "def wire(app):\n"
             "    app.add_middleware(CORSMiddleware)\n"
@@ -250,13 +251,13 @@ class TestQueueStatusDetector:
         assert _detect_queue_status(trees(src), OWNS_ALL, NO_DEFAULTS) == []
 
     def test_non_string_choice_members_are_skipped(self):
-        # A non-string member in the choices list is skipped; the string queue
-        # tokens still drive the match.
+        # The detector skips a non-string member in the choices list. The string
+        # queue tokens still produce the match.
         src = "class Job:\n    status = String(choices=['pending', 'processing', 3])\n"
         assert len(_detect_queue_status(trees(src), OWNS_ALL, NO_DEFAULTS)) == 1
 
     def test_single_queue_token_is_not_enough(self):
-        # One overlapping token is too loose; a match needs at least two.
+        # A match needs at least two overlapping tokens, because one is too loose.
         src = "class User:\n    status = String(choices=['pending', 'approved'])\n"
         assert _detect_queue_status(trees(src), OWNS_ALL, NO_DEFAULTS) == []
 
@@ -335,14 +336,14 @@ class TestDefaultSanitizeDetector:
         assert self._findings(body) == []
 
     def test_text_choices_field_is_not_flagged(self):
-        # The choices carve-out applies to Text too, not just String.
+        # A choices field is exempt for Text as well as String.
         body = "class Post:\n    kind = Text(choices=['draft', 'published'])\n"
         assert self._findings(body) == []
 
     def test_kwargs_splat_is_not_flagged(self):
-        # `String(**opts)` hides its keywords from a static scan; `sanitize` or
-        # `choices` could be inside, so the site is skipped rather than reported
-        # as a false positive.
+        # `String(**opts)` hides its keywords from a static scan, and `sanitize`
+        # or `choices` could be inside. The detector skips the site to avoid a
+        # false positive.
         assert self._findings("class User:\n    name = String(**opts)\n") == []
 
     def test_kwargs_splat_alongside_explicit_kwargs_is_not_flagged(self):
@@ -362,8 +363,6 @@ class TestDefaultSanitizeDetector:
         body = "class User:\n    name: String(max_length=50)\n"
         assert len(self._findings(body)) == 1
 
-    # -- Resolving what `String`/`Text` actually name -----------------------
-
     def test_module_qualified_call_is_flagged(self):
         # `fields.String(...)` reaches the same factory through the module path.
         src = (
@@ -382,7 +381,7 @@ class TestDefaultSanitizeDetector:
         assert len(_detect_default_sanitize(trees(src), self.OWNS, NO_DEFAULTS)) == 1
 
     def test_aliased_import_is_flagged(self):
-        # `String as StringField` is still a Protean field declaration; matching
+        # `String as StringField` is still a Protean field declaration. A match
         # on the trailing name alone would miss it.
         src = (
             "from protean.fields import String as StringField\n"
@@ -453,8 +452,6 @@ class TestDefaultSanitizeDetector:
         src = "import sqlalchemy\nclass UserTable:\n    name = sqlalchemy.String(50)\n"
         assert _detect_default_sanitize(trees(src), self.OWNS, NO_DEFAULTS) == []
 
-    # -- Imports that are not bare top-level statements ----------------------
-
     def test_a_guarded_import_still_binds(self):
         # A `try:`/`except ImportError:` around an import is a common shape, and
         # skipping it dropped the module's fields from the checklist silently.
@@ -471,10 +468,9 @@ class TestDefaultSanitizeDetector:
         assert "m:6" in findings[0].detail
 
     def test_an_import_with_a_fallback_assignment_is_not_resolved(self):
-        # A fallback that rebinds the name (`String = None`) leaves the scan
-        # unable to say which binding wins, so it stops claiming the name is
-        # Protean's. Conservative: it under-reports rather than reporting a call
-        # that may not be a field at all.
+        # A fallback such as `String = None` rebinds the name. The scan cannot tell
+        # which binding wins, so it stops treating the name as Protean's. The scan
+        # under-reports here, because the call may not be a field at all.
         src = (
             "try:\n"
             "    from protean.fields import String\n"
@@ -527,8 +523,6 @@ class TestDefaultSanitizeDetector:
         )
         assert _detect_default_sanitize(trees(src), self.OWNS, NO_DEFAULTS) == []
 
-    # -- Scopes opened by expressions ----------------------------------------
-
     def test_a_lambda_parameter_shadows_the_factory(self):
         src = "from protean.fields import String\nmake = lambda String: String()\n"
         assert _detect_default_sanitize(trees(src), self.OWNS, NO_DEFAULTS) == []
@@ -559,8 +553,6 @@ class TestDefaultSanitizeDetector:
             "specs = {k: String() for k, String in pairs}\n"
         )
         assert _detect_default_sanitize(trees(src), self.OWNS, NO_DEFAULTS) == []
-
-    # -- Names rebound by something other than an import ---------------------
 
     def test_a_reassigned_name_is_no_longer_the_factory(self):
         # `String = make_factory()` rebinds the name, so the later call is not
@@ -647,11 +639,9 @@ class TestDefaultSanitizeDetector:
         )
         assert _detect_default_sanitize(trees(src), self.OWNS, NO_DEFAULTS) == []
 
-    # -- Attribute chains the scan cannot resolve ----------------------------
-
     def test_a_call_rooted_attribute_chain_is_not_flagged(self):
-        # `get_fields().String(...)` has a call, not a name, at the root of the
-        # chain, so there is no import binding to resolve it against.
+        # `get_fields().String(...)` has a call at the root of the chain. The scan
+        # has no import binding for that root.
         src = (
             "from protean import fields\n"
             "class User:\n"
@@ -666,8 +656,8 @@ class TestDefaultSanitizeDetector:
         assert _detect_default_sanitize(trees(src), self.OWNS, NO_DEFAULTS) == []
 
     def test_a_container_with_a_plain_type_argument_is_handled(self):
-        # `List(int)` passes a name, not a call, so there is no inner spec to
-        # hold back.
+        # `List(int)` passes a type name with no call, so the detector finds no
+        # inner field spec in it.
         src = (
             "from protean.fields import List, String\n"
             "class Post:\n"
@@ -677,8 +667,6 @@ class TestDefaultSanitizeDetector:
         findings = _detect_default_sanitize(trees(src), self.OWNS, NO_DEFAULTS)
         assert len(findings) == 1
         assert "m:4" in findings[0].detail
-
-    # -- Lexical scope --------------------------------------------------------
 
     def test_a_helper_local_import_does_not_shadow_the_module(self):
         # The reported failure: a helper that imports SQLAlchemy's String must
@@ -754,15 +742,13 @@ class TestDefaultSanitizeDetector:
         )
         assert _detect_default_sanitize(trees(src), self.OWNS, NO_DEFAULTS) == []
 
-    # -- Explicit opt-ins passed positionally --------------------------------
-
     def test_positional_sanitize_on_text_is_not_flagged(self):
         # `sanitize` is the first positional parameter of `Text`, so `Text(True)`
-        # is an explicit opt-in, not a field relying on the old default.
+        # is an explicit opt-in.
         assert self._findings("class Post:\n    body = Text(True)\n") == []
 
     def test_positional_sanitize_on_string_is_not_flagged(self):
-        # `String(max_length, min_length, sanitize)` — the third positional slot.
+        # `sanitize` is the third positional parameter of `String`.
         body = "class User:\n    name = String(255, None, True)\n"
         assert self._findings(body) == []
 
@@ -770,8 +756,6 @@ class TestDefaultSanitizeDetector:
         # Two positional arguments stop before the `sanitize` slot, so the field
         # still left it unset.
         assert len(self._findings("class User:\n    name = String(255, 2)\n")) == 1
-
-    # -- Container content specs ---------------------------------------------
 
     def test_string_inside_a_list_content_spec_is_not_flagged(self):
         # `List` reads the inner spec's type and choices and never attaches its
@@ -850,18 +834,17 @@ class TestDefaultSanitizeDetector:
         )
         assert len(_detect_default_sanitize(trees(src), self.OWNS, NO_DEFAULTS)) == 1
 
-    # -- The domain's own default --------------------------------------------
-
     def test_domain_default_true_suppresses_the_finding(self):
         # With `[field_defaults] sanitize = true` the domain already opted every
-        # unset field back into the old behavior, so nothing changed for them.
+        # unset field into sanitizing. The 0.18.0 default leaves those fields as
+        # they were.
         domain = _StubDomain({"field_defaults": {"sanitize": True}})
         body = "class User:\n    name = String(max_length=50)\n"
         assert self._findings(body, domain=domain) == []
 
     def test_domain_default_true_as_a_string_suppresses_the_finding(self):
-        # Env-var interpolation yields strings; they are read the same way the
-        # field layer reads them.
+        # Env-var interpolation yields strings, and the detector reads them the
+        # same way the field layer does.
         domain = _StubDomain({"field_defaults": {"sanitize": "true"}})
         body = "class User:\n    name = String(max_length=50)\n"
         assert self._findings(body, domain=domain) == []
@@ -872,10 +855,11 @@ class TestDefaultSanitizeDetector:
         assert len(self._findings(body, domain=domain)) == 1
 
     def test_a_malformed_domain_default_raises_rather_than_guessing(self):
-        # A config mutated to a non-mapping must not be read as "sanitize is
-        # off". The detector cannot tell whether these sites need migrating
-        # without knowing the default, so it raises; `run_opportunity_checks`
-        # turns that into a CHECK_FAILED that says the report is incomplete.
+        # The detector must not treat a `field_defaults` value that is not a
+        # mapping as "sanitize is off".
+        # The detector cannot tell whether these sites need migrating without the
+        # default, so it raises. `run_opportunity_checks` turns the error into a
+        # CHECK_FAILED that says the report is incomplete.
         domain = _StubDomain({"field_defaults": False})
         body = "class User:\n    name = String(max_length=50)\n"
         with pytest.raises(TypeError):
@@ -886,8 +870,6 @@ class TestDefaultSanitizeDetector:
         body = "class User:\n    name = String(max_length=50)\n"
         with pytest.raises(ConfigurationError):
             self._findings(body, domain=domain)
-
-    # -- `None` means unset, not declared ------------------------------------
 
     def test_explicit_sanitize_none_is_still_flagged(self):
         # `FieldSpec` reads `sanitize=None` exactly as it reads an absent
@@ -908,11 +890,9 @@ class TestDefaultSanitizeDetector:
         )
 
     def test_an_unreadable_sanitize_expression_is_skipped(self):
-        # A name the scan cannot resolve could be either value, so the site is
-        # skipped rather than reported as a false positive.
+        # The scan cannot resolve `FLAG`, which could hold either value. The detector
+        # skips the site to avoid a false positive.
         assert self._findings("class User:\n    name = String(sanitize=FLAG)\n") == []
-
-    # -- Star imports ---------------------------------------------------------
 
     def test_a_star_import_still_resolves_the_factories(self):
         # `from protean.fields import *` binds `String`/`Text` under their own
@@ -924,8 +904,6 @@ class TestDefaultSanitizeDetector:
     def test_a_star_import_from_elsewhere_does_not_bind(self):
         src = "from sqlalchemy import *\nclass User:\n    name = String()\n"
         assert _detect_default_sanitize(trees(src), self.OWNS, NO_DEFAULTS) == []
-
-    # -- The report is a checklist -------------------------------------------
 
     def test_every_site_is_listed_not_summarised(self):
         # More than ten sites: the detail is the migration checklist, so a site
@@ -946,8 +924,8 @@ class TestVersionGate:
     )
 
     def test_pinned_below_the_release_suppresses_the_finding(self):
-        # The query API arrived in 0.16.0; a domain pinned to 0.15.0 does not own
-        # it yet, so there is nothing to claim.
+        # The query API arrived in 0.16.0. A domain pinned to 0.15.0 predates it,
+        # so the detector reports nothing.
         assert (
             _detect_raw_sql(trees(self._SRC), parse_version("0.15.0"), NO_DEFAULTS)
             == []
@@ -991,7 +969,7 @@ class TestVersionGate:
     )
 
     def test_sanitize_gate_suppresses_below_its_release(self):
-        # The sanitize-default flip shipped in 0.18.0; a domain pinned to 0.17.0
+        # The `sanitize` default became False in 0.18.0. A domain pinned to 0.17.0
         # still has the old default, so there is nothing to migrate yet.
         findings = _detect_default_sanitize(
             trees(self._SANITIZE_SRC), parse_version("0.17.0"), NO_DEFAULTS

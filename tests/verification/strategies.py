@@ -1,18 +1,12 @@
-"""Domain models, Hypothesis strategies, and settings backing the correctness
-property suite (:issue:`#1251`).
+"""Define the domain models, Hypothesis strategies and settings for the property tests.
 
-The suite machine-checks guarantees the framework claims, over randomized
-histories rather than single reproductions:
+The suite checks guarantees the framework claims over randomized histories:
 
-* **Replay** — reconstructing an event-sourced aggregate from its stream matches
-  an *independent* fold of that stream (``expected_state`` below), so a wrong
-  ``@apply`` handler is caught rather than compared against itself. See
-  ``test_replay_determinism``.
-* **Checkpoint never skips a committed event** — see ``test_checkpoint_no_skip``,
-  a stateful model rather than a ``@given`` over these aggregate models.
-
-These models run against their own ``verification_domain`` (activated once per
-module by ``conftest.py``), so every test module here is ``no_test_domain``.
+* Replay: ``from_events`` rebuilds the state that ``expected_state`` computes
+  independently. A wrong ``@apply`` handler then fails against a different
+  implementation. See ``test_replay_determinism``.
+* No skip: a checkpoint never skips a committed event. ``test_checkpoint_no_skip``
+  checks this with a stateful model.
 """
 
 from __future__ import annotations
@@ -32,9 +26,9 @@ from protean.server import Engine
 from protean.utils import Processing, fqn
 from protean.utils.mixins import handle
 
-# A property test builds and folds many aggregates per example, which has
-# variable latency; a wall-clock deadline would flake under CI load. Ordering /
-# correctness are what the properties assert, never timing.
+# A property test builds and folds many aggregates per example, so its latency
+# varies. A wall-clock deadline would then fail at random under CI load. The
+# properties assert ordering and correctness and never timing.
 property_settings = settings(
     deadline=None,
     max_examples=200,
@@ -58,8 +52,10 @@ class Renamed(BaseEvent):
 
 
 class Counter(BaseAggregate):
-    """An event-sourced aggregate whose whole state is a fold of its events, so
-    a replayed stream and a live-built instance are directly comparable."""
+    """A named count whose state changes only through its events.
+
+    A replayed stream and a live-built instance are therefore directly comparable.
+    """
 
     name = String(max_length=50)
     value = Integer(default=0)
@@ -92,9 +88,11 @@ class Counter(BaseAggregate):
 
 
 class AllEvents(BaseEventHandler):
-    """An ``$all`` subscriber — the cross-category shape whose checkpointing the
-    no-skip property exercises. The handler body is irrelevant; the property
-    drives ``_gap_safe_batch`` and the cursor, not the handler."""
+    """A handler that subscribes to ``$all``, the stream of every category.
+
+    ``test_checkpoint_no_skip`` checks its checkpoint. The property calls
+    ``_gap_safe_batch`` and moves the cursor itself, so the handler never runs.
+    """
 
     @handle(Created)
     def on_created(self, event: Created) -> None:
@@ -112,22 +110,22 @@ verification_domain.init(traverse=False)
 
 
 def build_all_subscription():
-    """A fresh ``$all`` ``EventStoreSubscription`` from the verification domain.
+    """Return a fresh ``$all`` ``EventStoreSubscription`` from the verification domain.
 
-    ``_gap_safe_batch`` is pure over ``current_position`` / ``_gap_first_seen`` /
-    ``_gap_watermark`` and never touches the store, so the checkpoint property can
-    drive it directly without the async engine loop.
+    ``_gap_safe_batch`` depends only on ``current_position``, ``_gap_first_seen``
+    and ``_gap_watermark``. It never touches the store, so the checkpoint property
+    calls it without the async engine loop.
     """
     with verification_domain.domain_context():
         engine = Engine(verification_domain, test_mode=True)
     return engine._subscriptions[fqn(AllEvents)]
 
 
-# Printable ASCII minus the three characters ``String`` HTML-escapes (``& < >``).
-# Escaping is length-changing (``&`` -> ``&amp;``), so an escapable char near the
-# 50-char limit would overflow ``max_length`` on assignment — an orthogonal
-# String-sanitizer concern, not a replay-determinism one. Excluding them keeps
-# sanitization a no-op so this strategy exercises replay, not field validation.
+# ``String`` HTML-escapes ``& < >``, and escaping changes the length (``&``
+# becomes ``&amp;``). Near the 50-character limit, an escaped character would
+# make the value longer than ``max_length``, and assignment would fail. That
+# failure belongs to the sanitizer tests. Without the three characters,
+# sanitization changes nothing. This strategy then tests replay alone.
 _names = st.text(
     alphabet=st.characters(
         min_codepoint=32, max_codepoint=126, exclude_characters="&<>"
@@ -139,8 +137,11 @@ _names = st.text(
 
 @st.composite
 def counter_histories(draw: st.DrawFn) -> list[BaseEvent]:
-    """A valid Counter history: a ``Created`` followed by any number of
-    ``Incremented`` / ``Renamed`` events, all sharing one id."""
+    """Draw a valid Counter history with one id.
+
+    The history is a ``Created`` followed by any number of ``Incremented`` and
+    ``Renamed`` events.
+    """
     counter_id = str(uuid4())
     events: list[BaseEvent] = [Created(counter_id=counter_id, name=draw(_names))]
     for _ in range(draw(st.integers(min_value=0, max_value=12))):
@@ -154,11 +155,12 @@ def counter_histories(draw: st.DrawFn) -> list[BaseEvent]:
 
 
 def expected_state(events: list[BaseEvent]) -> dict:
-    """A pure-Python fold of a Counter history — the replay oracle.
+    """Return the state a Counter history should produce, computed in plain Python.
 
-    Deliberately independent of ``Counter``'s ``@apply`` handlers: ``from_events``
-    is compared against *this*, not against another path through the same
-    handlers, so a broken handler (e.g. a rename dropped) is caught.
+    The computation is independent of the ``@apply`` handlers on ``Counter``.
+    Tests compare ``from_events`` against this result. A broken handler then fails
+    the test. Examples are a dropped rename, a mis-signed increment and an event
+    applied out of order.
     """
     name = ""
     value = 0
@@ -167,14 +169,17 @@ def expected_state(events: list[BaseEvent]) -> dict:
             name, value = event.name, 0
         elif isinstance(event, Incremented):
             value += event.by
-        else:  # Renamed — histories hold only these three event types
+        else:
+            # Histories hold only three event types, so this one is ``Renamed``.
             name = event.name
     return {"name": name, "value": value}
 
 
 def live_build(events: list[BaseEvent]) -> Counter:
-    """Build a Counter through its command methods (create, then increment /
-    rename) — the path a user's code drives, distinct from ``from_events``."""
+    """Build a Counter through ``create``, then ``increment`` and ``rename``.
+
+    User code builds a Counter this way, while replay uses ``from_events``.
+    """
     created = events[0]
     counter = Counter.create(counter_id=created.counter_id, name=created.name)
     for event in events[1:]:
@@ -186,8 +191,10 @@ def live_build(events: list[BaseEvent]) -> Counter:
 
 
 def message_at(global_position: int):
-    """A minimal stand-in carrying only the attribute the subscription's
-    gap-safe read inspects (``metadata.event_store.global_position``)."""
+    """Return a stand-in message with only ``metadata.event_store.global_position``.
+
+    ``_gap_safe_batch`` reads only that attribute.
+    """
     return SimpleNamespace(
         metadata=SimpleNamespace(
             event_store=SimpleNamespace(global_position=global_position)

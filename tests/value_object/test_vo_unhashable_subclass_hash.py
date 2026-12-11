@@ -1,5 +1,3 @@
-"""``hash()`` names the value object and the field that holds an unhashable value."""
-
 from datetime import date, datetime, time, timedelta
 from uuid import UUID
 

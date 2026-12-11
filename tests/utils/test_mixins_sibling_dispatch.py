@@ -1,16 +1,8 @@
-"""Sibling handler methods are independent reactions and must not cancel each other.
-
-An event handler or projector can register several methods for one event. Each
-runs in its own ``UnitOfWork``, so they are already transactionally independent.
-They used to share a fate anyway: ``_dispatch_handlers`` let the first exception
-propagate, so the remaining methods never ran, and since ``_handlers`` is a
-``set`` the skipped ones were arbitrary.
-
-Tests that dispatch through ``_handle`` assert order-independently, because the
-registry is a ``set`` and the order is deliberately unspecified (ADR-0031). A few
-call ``_dispatch_handlers`` with an explicit list so they can pin what runs after
-a failure; each of those says why in its own docstring.
-"""
+# The handler registry is a ``set``, and an architecture decision record
+# (ADR-0031) leaves its order unspecified. Tests that dispatch through
+# ``_handle`` therefore assert in any order. Some tests call
+# ``_dispatch_handlers`` with an explicit list. The list fixes which methods run
+# after a failure.
 
 import logging
 
@@ -133,7 +125,7 @@ class MixedInterrupt(BaseEventHandler):
 
 
 class Unprintable(Exception):
-    """A failure whose ``__str__`` blows up, like a detached ORM row."""
+    """Failure whose ``__str__`` raises, as a detached ORM row's can."""
 
     def __str__(self) -> str:
         raise RuntimeError("str exploded")
@@ -169,7 +161,6 @@ class SummaryProjector(BaseProjector):
 
 @pytest.fixture(autouse=True)
 def registered_domain(test_domain):
-    """Register the elements and give every test a clean ``ran`` log."""
     ran.clear()
     test_domain.register(Order)
     test_domain.register(Placed, part_of=Order)
@@ -191,14 +182,10 @@ def registered_domain(test_domain):
 
 class TestSiblingsAllRun:
     def test_a_failing_method_does_not_skip_the_ones_after_it(self):
-        """Dispatch order is pinned here on purpose.
-
-        Going through ``_handle`` would read ``_handlers``, which is a ``set``,
-        so the failing method could land last and every sibling would run
-        anyway. Handing ``_dispatch_handlers`` an ordered sequence with the
-        failure first means a dispatcher that stops on the first exception can
-        never reach the ones after it.
-        """
+        # Through ``_handle`` the failing method could run last. Every sibling
+        # would then run, even under a dispatcher that stops on the first
+        # exception. With the failure first in an ordered list, that dispatcher
+        # never reaches the methods after it.
         ordered = [OneSiblingFails.beta, OneSiblingFails.alpha, OneSiblingFails.gamma]
 
         with pytest.raises(OneFailed):
@@ -218,9 +205,9 @@ class TestSiblingsAllRun:
         assert sorted(ran) == ["alpha", "beta"]
 
     def test_a_projector_isolates_its_siblings_too(self):
-        """Order pinned for the same reason as the event-handler case: through
-        ``_handle`` the failing method lands first only about half the time, so
-        the scenario itself, not just the assertion, has to be deterministic."""
+        # Through ``_handle`` the failing method runs first only about half the
+        # time. The ordered list makes the scenario deterministic as well as the
+        # assertion.
         ordered = [SummaryProjector.alpha, SummaryProjector.beta]
 
         with pytest.raises(OneFailed):
@@ -231,8 +218,8 @@ class TestSiblingsAllRun:
 
 class TestHowFailuresSurface:
     def test_a_single_failure_propagates_unchanged(self):
-        """The exception type is preserved, so a ``handle_error`` override that
-        matches on it keeps working, and so does the engine's ``except``."""
+        # A ``handle_error`` override and the engine's ``except`` match on the
+        # exception type, so dispatch has to raise the original type.
         with pytest.raises(OneFailed) as exc_info:
             OneSiblingFails._handle(Placed(order_id="1"))
 
@@ -249,8 +236,8 @@ class TestHowFailuresSurface:
             "alpha could not do its part",
             "beta could not do its part either",
         }
-        # The message has to name the handler and the event, because the group
-        # is what an operator sees in the engine's failure log.
+        # The message names the handler and the event, because an operator sees
+        # the group in the engine's failure log.
         assert "TwoSiblingsFail" in str(group)
         assert "Placed" in str(group)
         assert "2 handler methods failed" in str(group)
@@ -259,9 +246,9 @@ class TestHowFailuresSurface:
 class TestVersionConflictsAreNotCollected:
     """A version conflict ends dispatch of one handler class's methods.
 
-    Under async processing the conflict dooms the message: it is redelivered
-    and every sibling method runs again, so the conflict propagates as itself
-    instead of being collected.
+    Under async processing the engine redelivers a message that hit a conflict,
+    and every sibling method runs again. The conflict therefore propagates on
+    its own, outside an exception group.
     """
 
     def test_a_conflict_is_not_grouped_with_another_conflict(self):
@@ -276,29 +263,25 @@ class TestVersionConflictsAreNotCollected:
         with pytest.raises(ExpectedVersionError) as exc_info:
             MixedFailures._dispatch_handlers(ordered, Placed(order_id="1"))
 
-        # The collected failure must travel with the conflict; this path skips
-        # `handle_error` the same way the interrupt path does.
+        # This path skips ``handle_error``, as the interrupt path does, so
+        # dispatch adds the collected failure to the conflict's notes.
         notes = getattr(exc_info.value, "__notes__", [])
         assert notes and "plain could not do its part" in notes[0]
 
-        # The plain failure ran first and was collected; the conflict still
-        # comes out as itself instead of being bundled with it. `conflicting`
-        # appears more than once because the version-retry loop inside
-        # ``@handle`` re-runs that method before giving up.
+        # The version-retry loop inside ``@handle`` re-runs ``conflicting`` until
+        # it reaches its retry limit. ``conflicting`` can therefore appear more
+        # than once.
         assert ran[0] == "plain"
         assert set(ran) == {"plain", "conflicting"}
 
 
 class TestBaseExceptionsStopDispatch:
     def test_a_base_exception_stops_dispatch_instead_of_being_collected(self):
-        """Order is pinned so this can actually fail.
-
-        Going through ``_handle`` would prove nothing: a lone collected
-        ``KeyboardInterrupt`` is re-raised by the single-failure path, so
-        widening the ``except`` to ``BaseException`` would still satisfy
-        ``pytest.raises``. Putting the raising method first and asserting the
-        second never ran is what pins "dispatch stopped".
-        """
+        # Through ``_handle`` this test could not fail. The single-failure path
+        # re-raises a lone collected ``KeyboardInterrupt``, so an ``except``
+        # widened to ``BaseException`` would still pass ``pytest.raises``. The
+        # raising method runs first. ``beta`` runs only when dispatch goes on
+        # after the interrupt.
         ordered = [
             SiblingRaisesBaseException.alpha,
             SiblingRaisesBaseException.beta,
@@ -310,9 +293,9 @@ class TestBaseExceptionsStopDispatch:
         assert ran == ["alpha"]
 
     def test_failures_collected_before_it_are_not_lost(self):
-        """The engine catches ``Exception``, so on this path ``handle_error``
-        never runs. Anything already collected has to travel with the
-        interrupt or nothing reports it at all."""
+        # The engine catches ``Exception``, so ``handle_error`` never runs on
+        # this path. Dispatch adds each failure collected before the interrupt to
+        # the interrupt's notes, or no code would report it.
         ordered = [MixedInterrupt.plain, MixedInterrupt.interrupting]
 
         with pytest.raises(KeyboardInterrupt) as exc_info:
@@ -324,9 +307,10 @@ class TestBaseExceptionsStopDispatch:
         assert "MixedInterrupt" in notes[0]
 
     def test_an_unprintable_failure_does_not_replace_the_interrupt(self):
-        """Annotating is best-effort. A collected failure whose ``__str__``
-        raises must not become the exception that leaves dispatch, or an
-        interrupt gets swallowed and the engine keeps running."""
+        # Dispatch adds the notes on a best-effort basis. When a collected
+        # failure's ``__str__`` raises, dispatch still raises the interrupt. If
+        # the ``__str__`` error replaced the interrupt, the engine would keep
+        # running.
         ordered = [
             UnprintableThenInterrupt.unprintable,
             UnprintableThenInterrupt.interrupting,
@@ -337,8 +321,11 @@ class TestBaseExceptionsStopDispatch:
 
 
 class TestTheDiscardedFailureNoteIsBounded:
-    """A handler can register many methods for one event, so the note must not
-    grow with the failure count on a path that is already failing."""
+    """The note has a length limit, because this path is already failing.
+
+    A handler can register many methods for one event, so the note's length must
+    not grow with the number of failures.
+    """
 
     def test_many_long_failures_still_produce_a_bounded_note(self):
         from protean.utils.telemetry import _DESCRIBE_MAX_LENGTH

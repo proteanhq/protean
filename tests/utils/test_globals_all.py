@@ -1,7 +1,3 @@
-"""`protean.utils.globals.__all__` narrows the module's star-export to the
-three request-scoped proxies, keeping the lookup helpers and context stacks
-internal."""
-
 EXPECTED = {"current_domain", "current_uow", "g"}
 
 
@@ -18,16 +14,16 @@ def test_all_lists_only_the_public_proxies():
 
 
 def test_star_import_binds_exactly_the_public_proxies():
-    # RHS is the independently-derived surface, not `set(__all__)`: dropping a
-    # proxy from `__all__` would then break `import *` and fail here too.
+    # A comparison with `set(__all__)` would still pass after a proxy left
+    # `__all__`.
     assert _star_import() == EXPECTED
 
 
 def test_incidental_imports_are_not_exported():
-    # Non-underscore module-level names (imports and the module logger) that
-    # `import *` would pull in without an explicit `__all__`. Underscore names
-    # (`_find_domain`, the context stacks) are excluded by `import *` regardless,
-    # so asserting on them would prove nothing — these do.
+    # Without an explicit `__all__`, `import *` would bind these module-level
+    # imports and the module logger. `import *` skips underscore names such as
+    # `_find_domain` even without `__all__`. An assertion on them would prove
+    # nothing.
     exported = _star_import()
     assert "logging" not in exported
     assert "warnings" not in exported

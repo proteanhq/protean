@@ -1,6 +1,6 @@
-"""A stale write on an event-sourced aggregate must fail with
-``ExpectedVersionError`` and leave the event store (and the outbox, when it is
-on) as the winner left them.
+"""A stale write on an event-sourced aggregate raises ``ExpectedVersionError``.
+
+The stale write leaves the event store and any outbox as the winner left them.
 
 Outbox rows carry the event's message id, keyed on the stream and version, so a
 stale writer's rows reuse the winner's ids. The commit appends to the event
@@ -8,8 +8,8 @@ store before it saves the outbox rows, so the append reports the conflict
 first.
 
 Aggregate enrichers never run on outbox rows, so a raising enricher does not
-fail the commit. An outbox save that fails after the append does not fail the
-commit: the stored event is the command's success.
+fail the commit. A failed outbox save after the append does not fail the commit.
+The stored event already records the command's success.
 """
 
 import threading
@@ -69,8 +69,7 @@ class Renamed(BaseEvent):
 
 
 class Wallet(BaseAggregate):
-    """A state-based aggregate, so its stale write is caught by the relational
-    version guard and not by the event store."""
+    """A state-based aggregate, so the relational version guard catches its stale write before the event store."""
 
     name = String(max_length=50)
 
@@ -103,8 +102,7 @@ def _make_domain(databases=None, event_store=None, external_brokers=None, outbox
 
 @pytest.fixture
 def make_domain(request, tmp_path):
-    """Yield a factory that builds a domain on the backend named by the param,
-    enters its context, and creates the outbox table."""
+    """Yield a factory that builds a domain on the param's backend, enters its context and creates the tables."""
     backend = request.param
     contexts = []
 
@@ -133,9 +131,10 @@ def make_domain(request, tmp_path):
         contexts.append((domain, ctx))
         if backend != "memory":
             provider = provider_adapter(domain, "default")
+            # Reading ``_dao`` registers the outbox and wallet tables on the metadata.
             if outbox:
-                domain._get_outbox_repo("default")._dao  # register the outbox table
-            domain.repository_for(Wallet)._dao  # and the wallet table
+                domain._get_outbox_repo("default")._dao
+            domain.repository_for(Wallet)._dao
             provider._metadata.drop_all(provider._engine)
             provider._metadata.create_all(provider._engine)
         return domain
@@ -177,7 +176,6 @@ def _stream(domain, account_id):
 
 
 def _open_and_load_twice(domain):
-    """Open an account, commit it, and load two copies of it."""
     account_id = str(uuid4())
     with UnitOfWork():
         domain.repository_for(Account).add(Account.open(account_id))
@@ -212,9 +210,9 @@ class TestStaleWriteWithOutbox:
         _commit_deposits(domain, winner, 10)
         outbox_before = _outbox_ids(domain)
         stream_before = _stream(domain, winner.account_id)
-        assert len(stream_before) == 2  # Opened + the winner's Deposited
+        # Opened, then the winner's Deposited.
+        assert len(stream_before) == 2
 
-        # The winner's rows are in the outbox before the loser commits.
         winner_id = stream_before[-1].metadata.headers.id
         assert (winner_id, "default") in outbox_before
         if external_brokers:
@@ -223,7 +221,6 @@ class TestStaleWriteWithOutbox:
         with pytest.raises(ExpectedVersionError):
             _commit_deposits(domain, loser, *stale_amounts)
 
-        # The loser added no outbox rows and did not change the stream.
         assert _outbox_ids(domain) == outbox_before
         stream_after = _stream(domain, winner.account_id)
         assert [m.metadata.headers.id for m in stream_after] == [
@@ -257,7 +254,6 @@ class TestStaleWriteWithOutbox:
         assert _outbox_ids(domain) == expected
 
     def test_bad_partition_key_appends_no_event(self, make_domain):
-        """A partition key rejected on commit fails before the event-store append."""
         domain = make_domain()
         account, _ = _open_and_load_twice(domain)
         stream_before = _stream(domain, account.account_id)
@@ -274,8 +270,8 @@ class TestStaleWriteWithOutbox:
         assert _outbox_ids(domain) == outbox_before
 
     def test_raising_enricher_does_not_run_on_outbox_rows(self, make_domain):
-        """Enrichers skip the event-sourced aggregate and its outbox rows, so a
-        raising enricher leaves the commit to write both."""
+        # Enrichers skip the event-sourced aggregate and its outbox rows, so the
+        # commit writes both.
         domain = make_domain()
         account, _ = _open_and_load_twice(domain)
         stream_before = _stream(domain, account.account_id)
@@ -294,8 +290,8 @@ class TestStaleWriteWithOutbox:
     def test_outbox_save_value_error_after_the_append_does_not_fail_the_commit(
         self, make_domain, monkeypatch
     ):
-        """A ValueError from an outbox save after the append is logged, so no
-        retry runs the command again. Reconciliation rebuilds the lost row."""
+        # The commit logs the error, so no retry runs the command again.
+        # Reconciliation rebuilds the lost row.
         domain = make_domain()
         account, _ = _open_and_load_twice(domain)
         stream_before = _stream(domain, account.account_id)
@@ -321,8 +317,8 @@ class TestStaleWriteWithOutbox:
     def test_outbox_rows_are_saved_inside_the_unit_of_work(
         self, make_domain, monkeypatch
     ):
-        """Every outbox insert runs while the committing unit of work is the
-        active context, so the rows enlist in its sessions and commit with it."""
+        # Each insert runs with the committing Unit of Work active, so the rows
+        # enlist in its sessions and commit with it.
         domain = make_domain(external_brokers=["ext"])
         account, _ = _open_and_load_twice(domain)
 
@@ -346,9 +342,8 @@ class TestStaleWriteWithOutbox:
         assert all(seen is uow for seen in seen_uows)
 
     def test_stale_state_based_write_appends_no_event(self, make_domain):
-        """A state-based write that goes stale between its ``add`` and its
-        commit fails on the relational version guard before its event is
-        appended, even when the winner raised no event."""
+        # The write goes stale after ``add``. It fails on the relational version
+        # guard even when the winner raised no event.
         domain = make_domain()
         repo = domain.repository_for(Wallet)
         wallet = Wallet(name="start")

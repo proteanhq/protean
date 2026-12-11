@@ -1,8 +1,9 @@
-"""Tests for the optional-dependency message builder (ADR-0029)."""
-
 import pytest
 
 from protean.utils.dependencies import missing_dependency_message
+
+# The ADR on the runtime dependency boundary and feature extras (ADR-0029)
+# defines the extras that `missing_dependency_message` names.
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -12,8 +13,8 @@ def test_message_names_the_package_extra_and_feature():
 
     assert "copier" in msg
     assert "'protean new'" in msg
-    # The literal install command must survive intact, including the bracketed
-    # extra, which is what the caller pastes into a terminal.
+    # The caller pastes this install command, with its bracketed extra, into a
+    # terminal.
     assert 'pip install "protean[scaffold]"' in msg
 
 
