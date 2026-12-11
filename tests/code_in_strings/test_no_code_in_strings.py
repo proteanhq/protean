@@ -54,8 +54,8 @@ _MANIFEST_INPUT = (
     "ast, and never imports it"
 )
 _ADD_PLAN_INPUT = (
-    "parse-only: plan_add_slice reads the domain name from domain.py with ast, "
-    "and never imports it"
+    "parse-only: plan_add_slice reads the name of the variable bound to "
+    "Domain(...) from domain.py with ast, and never imports it"
 )
 _MYPY_INPUT = (
     "parse-only: mypy.api type-checks the module to exercise the plugin, and "
