@@ -179,14 +179,18 @@ database on the duplicate model.
 | **Category** | `usage` |
 | **Level** | `error` |
 | **Exception** | `IncorrectUsageError` |
-| **Raised by** | `Domain.repository_for`, `Domain.view_for`, `Domain.connection_for`, `Domain.create_snapshot`, `Domain.create_snapshots` |
+| **Raised by** | `Domain.repository_for`, `Domain.view_for`, `Domain.connection_for`, `Domain.create_snapshot`, `Domain.create_snapshots`, building an element instance, dispatching to a handler or process manager |
 
 **Why.** A runtime accessor resolves the element it is given against the registry; an
 unregistered element, or a name string instead of the class, has no entry to
-resolve.
+resolve. Building an aggregate, entity, value object, command, event, query,
+projection or process manager that no domain holds raises this code too. So does
+building or dispatching to a class that a domain registered after `init()`, until
+the next `init()`.
 
 **Fix.** Register the element with the domain first. Then pass the registered
-element class to the accessor.
+element class to the accessor. For a class registered after `init()`, call `init()`
+again.
 
 ### USAGE_ENRICHER_NOT_CALLABLE { #usage-enricher-not-callable }
 

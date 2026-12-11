@@ -112,9 +112,9 @@ class ElementResolver:
     def register_shared_value_objects(self) -> None:
         """Register each value object outside every folder that a field names by class.
 
-        Such a value object has no ``part_of``. Registration writes nothing
-        domain-specific on it, so every domain that names it registers the one
-        class (ADR-0051 decision 7). A string target never reaches it.
+        Such a value object has no ``part_of``. Every domain that names it
+        registers the one class (ADR-0051 decision 7). A string target never
+        reaches it.
         """
         while True:
             # A stale class bound to a field before its name was redefined

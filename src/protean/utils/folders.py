@@ -3,7 +3,8 @@
 A domain's folder is the folder of its domain file and every subfolder at any
 depth. A subfolder that holds its own config file starts another domain's
 folder. ``__pycache__``, a folder whose name starts with ``.``, a folder that
-holds ``pyvenv.cfg`` and a symlinked folder lie outside every folder.
+holds ``pyvenv.cfg``, a migrations folder and a symlinked folder lie outside
+every folder. A migrations folder holds ``alembic.ini`` or ``script.py.mako``.
 """
 
 import functools
@@ -19,6 +20,11 @@ if TYPE_CHECKING:
     from protean.domain import Domain
 
 CONFIG_FILES = ("domain.toml", ".domain.toml", "pyproject.toml")
+
+# A folder that holds one of these files belongs to a tool, and its modules are
+# no domain's: a virtual environment, or an Alembic migrations folder, whose
+# revision files would fail to import without Alembic installed.
+TOOL_MARKERS = ("pyvenv.cfg", "alembic.ini", "script.py.mako")
 
 # The resolved folder of each domain that has claimed one, in claim order.
 _claims: dict[Path, "Domain"] = {}
@@ -36,7 +42,7 @@ def is_skipped(path: Path) -> bool:
         name == "__pycache__"
         or name.startswith(".")
         or path.is_symlink()
-        or (path / "pyvenv.cfg").is_file()
+        or any((path / marker).is_file() for marker in TOOL_MARKERS)
     )
 
 

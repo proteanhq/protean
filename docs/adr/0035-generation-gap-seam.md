@@ -2,6 +2,8 @@
 
 **Status:** Accepted
 
+> Superseded in part by [ADR-0051](0051-declare-an-element-with-a-class-statement.md): `add` writes the generated base as `class <Name>Base(BaseAggregate, abstract=True)`.
+
 **Date:** August 2026
 
 ## Context
@@ -37,10 +39,11 @@ Generation Gap pattern) and mark every planned file with who owns it.**
 
 The aggregate slice plans two files instead of one:
 
-- **`aggregate_base.py`, generated.** A plain, undecorated `BaseAggregate`
-  subclass, `class <Name>Base(BaseAggregate)`, carrying the structure (the fields)
-  and the wiring (the `create` factory that raises the created event). `add` owns
-  this file and refreshes it on every re-run.
+- **`aggregate_base.py`, generated.** An undecorated abstract `BaseAggregate`
+  subclass, `class <Name>Base(BaseAggregate, abstract=True)`, carrying the
+  structure (the fields) and the wiring (the `create` factory that raises the
+  created event). `add` owns this file and refreshes it on every re-run.
+  ADR-0051 added `abstract=True`, so the base registers in no domain.
 
 - **`aggregate.py`, hand-owned.** The decorated subclass,
   `@domain.aggregate class <Name>(<Name>Base)`. This subclass is the registered

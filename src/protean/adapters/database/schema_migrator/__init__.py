@@ -262,13 +262,12 @@ def run_migrations() -> None:
             ``migration_provider``. Another thread is running migrations. In a
             check, the database is not at the latest migration.
     """
-    # Domain traversal imports every module beside the domain file and in its
-    # immediate subfolders, so a ``migrations/`` folder next to ``domain.py``
-    # has its ``env.py`` imported while the domain loads. That happens outside
-    # any Alembic run when a Protean command loads the domain, and inside a
-    # run of another provider's folder (``migrations/analytics/``) when this
-    # function loads it. Neither import may start a run, and the first must
-    # not import Alembic.
+    # Domain traversal skips a folder that holds ``alembic.ini`` or
+    # ``script.py.mako``. An ``env.py`` in a folder with neither file is still
+    # imported while the domain loads: outside any Alembic run when a Protean
+    # command loads the domain, and inside a run of another provider's folder
+    # when this function loads it. Neither import may start a run, and the
+    # first must not import Alembic.
     global _running_thread
     context: Any = sys.modules.get("alembic.context")
     # Alembic sets ``context.config`` only while it runs ``env.py``.

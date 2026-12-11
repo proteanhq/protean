@@ -55,7 +55,8 @@ Here `shop.init()` registers `Order`. A subfolder that holds a `domain.toml`,
 `Invoice` belongs to `billing` alone.
 
 The traversal skips `__pycache__`, every folder whose name starts with a dot,
-every folder that holds `pyvenv.cfg` and every symlinked folder. A class in a
+every folder that holds `pyvenv.cfg` and every symlinked folder. It also skips a
+migrations folder, which holds `alembic.ini` or `script.py.mako`. A class in a
 skipped folder lies outside every domain's folder.
 
 A folder belongs to one domain. When a second domain calls `init()` on a folder
@@ -66,28 +67,35 @@ a decorator, `domain=` or `register()`.
 
 These rules apply once a domain holds its folder:
 
-- A class in the folder that names another domain, through `domain=`, a
-  `part_of` class or a concrete parent class, raises `IncorrectUsageError`. The
+- A class in the folder that names another domain raises
+  `IncorrectUsageError`. It names the domain through `domain=`, a parent class,
+  or a class it passes as `part_of`, `projector_for` or `event_type`. The
   message names both domains.
-- A class statement inside a function in the folder raises
-  `IncorrectUsageError` after `init()`. Declare element classes at module level.
+- After `init()`, a class statement in the folder raises `IncorrectUsageError`.
+  This covers a class inside a function and a class in a module that first
+  loads after `init()`. An abstract class and a class that names the folder's
+  domain are exempt. Declare element classes at module level, in modules that
+  `init()` imports.
 - A class that you register with `register()` after `init()` waits for the next
   `init()`. Until then, building it or dispatching a message to it raises
   `IncorrectUsageError`.
-- Building a concrete element class that no domain holds raises
+- Building a concrete aggregate, entity, value object, command, event, query,
+  projection or process manager that no domain holds raises
   `IncorrectUsageError`. The message lists the folders that live domains hold.
   A shared value object and an event mapped with `register_external_event()`
   build with no domain.
-- An abstract class (`abstract=True`) registers in no domain. Use one as a base
-  that subclasses share.
+- A class statement with `abstract=True` registers the class in no domain. Use
+  one as a base that subclasses share.
 
 Domains share only value objects and events. A value object outside every
 domain's folder with no `part_of` serves each domain whose elements name its
 class in a field. Each of those domains registers it at `init()`. An event with
-no `part_of` needs a mapping from `register_external_event()`, or `init()`
-raises `IncorrectUsageError`. When a domain's traversal first imports a concrete
-class of any other kind from outside every folder, `init()` raises
-`ConfigurationError`.
+no `part_of` needs a mapping from `register_external_event()`. Without one,
+`init()` raises `IncorrectUsageError` for such an event in the domain's folder.
+When a domain's traversal first imports an unmapped event or any other concrete
+class with no domain, `init()` checks the class's module. A module outside
+every domain's folder makes `init()` raise `ConfigurationError`. A module below
+the domain file's folder never does, even in a skipped folder.
 
 ## Explicit registration
 

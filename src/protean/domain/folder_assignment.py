@@ -30,7 +30,8 @@ def claim_and_assign(domain: Domain) -> None:
         IncorrectUsageError: When the folder overlaps another live domain's
             folder, or when another live domain holds a class in the folder.
         ConfigurationError: When the traversal created a concrete class with no
-            domain outside the folder.
+            domain whose module lies outside the domain's root folder and
+            outside every other live domain's folder.
     """
     root = domain._root_dir()
     if not root.is_dir():

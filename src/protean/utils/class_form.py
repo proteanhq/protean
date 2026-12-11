@@ -363,11 +363,15 @@ def is_exempt_from_holding(cls: type) -> bool:
 
 
 def check_held(cls: type) -> None:
-    """Raise when *cls* is a concrete class no initialised domain holds.
+    """Raise when *cls* needs a domain and has none, or waits for ``init()``.
+
+    A shared value object, a mapped external event and a class the framework
+    built for its own use need no domain.
 
     Raises:
-        IncorrectUsageError: When no domain holds *cls*, or when its domain
-            registered it after ``init()`` and has not run ``init()`` since.
+        IncorrectUsageError: When no domain holds *cls* and it is none of
+            those, or when its domain registered it after ``init()`` and has
+            not run ``init()`` since.
     """
     own = cls.__dict__
     if own.get(HELD_BY) is not None and own.get(PENDING_INIT) is None:

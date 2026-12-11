@@ -622,7 +622,9 @@ class Domain:
 
         With ``traverse`` on, the domain claims its folder: the folder of the
         domain file and every subfolder, up to a subfolder that holds its own
-        ``domain.toml``, ``.domain.toml`` or ``pyproject.toml``. ``init``
+        ``domain.toml``, ``.domain.toml`` or ``pyproject.toml``. The folder
+        leaves out the folders that ``protean.utils.folders.is_skipped``
+        names, such as ``__pycache__`` and a virtual environment. ``init``
         registers each concrete element class with no domain whose module
         lies in that folder. ``close()`` releases the claim.
 

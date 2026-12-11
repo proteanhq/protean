@@ -1,3 +1,5 @@
+import pytest
+
 from protean.core.aggregate import BaseAggregate
 from protean.fields import String
 
@@ -5,6 +7,11 @@ from protean.fields import String
 class User(BaseAggregate):
     email: String(max_length=255, required=True, unique=True)
     password: String(max_length=3026)
+
+
+@pytest.fixture(autouse=True)
+def register_elements(test_domain):
+    test_domain.register(User)
 
 
 def test_memory_dao_repr(test_domain):

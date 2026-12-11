@@ -43,6 +43,20 @@ pytestmark = pytest.mark.no_test_domain
 TREES = Path(__file__).resolve().parents[1] / "support" / "folder_trees"
 
 
+@pytest.fixture(autouse=True)
+def no_other_claims() -> Iterator[None]:
+    """Hide the claims of domains that other test modules hold open.
+
+    A docs test module can initialize a domain at import, and its claim lasts
+    the whole session on that worker.
+    """
+    before = dict(folders._claims)
+    folders._claims.clear()
+    yield
+    folders._claims.clear()
+    folders._claims.update(before)
+
+
 class Trees:
     """Copies trees into ``tmp_path`` and builds domains that the test closes."""
 
@@ -393,6 +407,28 @@ class TestSkippedFolders:
         shop.init()
 
         assert trees.module("fa_shop.orders").Order in _records(shop)
+
+    @pytest.mark.parametrize("marker", ["alembic.ini", "script.py.mako"])
+    def test_traversal_imports_no_module_in_a_migrations_folder(self, trees, marker):
+        trees.copy("skips")
+        shop_dir = trees.root / "fa_shop"
+        self._plant(shop_dir / "migrations" / "versions", "raises.py")
+        (shop_dir / "migrations" / marker).touch()
+        shop = trees.domain("fa_shop", "Shop")
+
+        shop.init()
+
+        assert trees.module("fa_shop.orders").Order in _records(shop)
+
+    def test_traversal_imports_a_migrations_folder_with_no_alembic_file(self, trees):
+        trees.copy("skips")
+        self._plant(trees.root / "fa_shop" / "migrations" / "versions", "raises.py")
+        shop = trees.domain("fa_shop", "Shop")
+
+        with pytest.raises(
+            RuntimeError, match="A module in a skipped folder was imported"
+        ):
+            shop.init()
 
     def test_a_class_in_a_skipped_folder_imported_after_init_stays_out(self, trees):
         trees.copy("skips")
