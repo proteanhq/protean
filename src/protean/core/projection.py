@@ -600,7 +600,8 @@ def _check_sort_field(projection_cls: type[BaseProjection], entry: str) -> None:
             f"neither a field nor an attribute of the projection."
         )
 
-    if _is_container_field(target):
+    # An attribute of a value object field holds the value object's own field.
+    if _is_container_field(getattr(target, "field_obj", target)):
         raise IncorrectUsageError(
             f"`order_by` on projection '{name}' names '{entry}', a list or dict "
             f"field, which has no sort order."

@@ -45,6 +45,17 @@ class CustomerView(BaseProjection):
     address = ValueObject("Address")
 
 
+class Profile(BaseValueObject):
+    tags = List(String())
+    data = Dict()
+
+
+class ProfileView(BaseProjection):
+    key = Identifier(identifier=True)
+    profile = ValueObject(Profile)
+    addresses = List(content_type=ValueObject(Address))
+
+
 def _ns(queryset):
     return [item.n for item in queryset.all().items]
 
@@ -194,6 +205,17 @@ class TestValidation:
     @pytest.mark.parametrize("option", [("tags",), ("-data",)])
     def test_a_list_or_dict_field_raises(self, test_domain, option):
         test_domain.register(Tagged, order_by=option)
+
+        with pytest.raises(IncorrectUsageError, match="a list or dict field"):
+            test_domain.init(traverse=False)
+
+    @pytest.mark.parametrize(
+        "option", [("profile_tags",), ("-profile_data",), ("addresses",)]
+    )
+    def test_a_value_object_list_or_dict_attribute_raises(self, test_domain, option):
+        test_domain.register(Address)
+        test_domain.register(Profile)
+        test_domain.register(ProfileView, order_by=option)
 
         with pytest.raises(IncorrectUsageError, match="a list or dict field"):
             test_domain.init(traverse=False)
