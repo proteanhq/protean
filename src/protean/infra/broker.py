@@ -6,9 +6,7 @@ import time
 from collections import defaultdict
 from collections.abc import Callable, Iterator, Sequence
 from datetime import datetime
-from typing import TYPE_CHECKING, Any, TypeVar, cast
-
-from typing_extensions import override
+from typing import TYPE_CHECKING, Any, TypeVar, cast, override
 
 from protean.core.subscriber import BaseSubscriber
 from protean.exceptions import ConfigurationError, NotSupportedError, ValidationError

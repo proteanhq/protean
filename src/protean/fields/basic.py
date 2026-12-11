@@ -2,9 +2,7 @@
 
 import datetime
 from collections.abc import Callable
-from typing import Any, ClassVar, cast
-
-from typing_extensions import override
+from typing import Any, ClassVar, cast, override
 
 from protean._deprecation import warn_from_registry
 from protean.exceptions import ValidationError

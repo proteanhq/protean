@@ -8,10 +8,8 @@ from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from datetime import UTC, date, datetime
 from threading import RLock
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, cast, override
 from uuid import UUID
-
-from typing_extensions import override
 
 from protean.core.database_model import BaseDatabaseModel
 from protean.core.index import Index

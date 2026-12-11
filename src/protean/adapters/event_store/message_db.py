@@ -4,13 +4,12 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, cast, override
 from urllib.parse import parse_qsl, urlparse
 
 import psycopg2
 from message_db.client import MessageDB
 from message_db.connection import ConnectionPool
-from typing_extensions import override
 
 from protean.exceptions import ConfigurationError, ExpectedVersionError
 from protean.port.event_store import (

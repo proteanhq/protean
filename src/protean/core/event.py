@@ -1,10 +1,9 @@
 """The event base class and the factory that registers an event."""
 
 import logging
-from typing import TYPE_CHECKING, Any, ClassVar, Self, TypeVar, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Self, cast, override
 
 from pydantic import ValidationError as PydanticValidationError
-from typing_extensions import override
 
 from protean.exceptions import (
     ConfigurationError,
@@ -235,10 +234,7 @@ def _raised_domain_fields(existing_domain: DomainMeta | None) -> dict[str, Any]:
     }
 
 
-_T = TypeVar("_T")
-
-
-def domain_event_factory(element_cls: type[_T], domain: Any, **opts: Any) -> type[_T]:
+def domain_event_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> type[T]:
     """Build an event class from ``element_cls`` and the decorator options."""
     base_cls = BaseEvent
 
@@ -246,7 +242,7 @@ def domain_event_factory(element_cls: type[_T], domain: Any, **opts: Any) -> typ
 
     # ``_derive_element_class`` returns a ``BaseEvent`` subclass. The cast
     # shows ``meta_`` to the type checkers. The function returns
-    # ``element_cls`` to keep the ``_T`` return type.
+    # ``element_cls`` to keep the ``T`` return type.
     event_cls = cast("type[BaseEvent]", element_cls)
 
     if not event_cls.meta_.part_of and not event_cls.meta_.abstract:

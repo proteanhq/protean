@@ -4,10 +4,8 @@ import copy
 import threading
 from collections.abc import Iterable, Iterator, Mapping
 from itertools import islice
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, override
 from uuid import uuid4
-
-from typing_extensions import override
 
 from protean.exceptions import ExpectedVersionError, NotSupportedError
 from protean.infra.registry import event_stores

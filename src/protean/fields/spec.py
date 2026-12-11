@@ -23,6 +23,7 @@ from typing import (
     final,
     get_args,
     get_origin,
+    override,
 )
 from uuid import uuid4
 
@@ -30,7 +31,6 @@ from pydantic import AfterValidator, BeforeValidator
 from pydantic import Field as PydanticField
 from pydantic.fields import FieldInfo
 from pydantic_core import PydanticCustomError
-from typing_extensions import override
 
 from protean.exceptions import ConfigurationError, IncorrectUsageError
 from protean.exceptions import ValidationError as ProteanValidationError
