@@ -11,6 +11,7 @@ from jsonschema import ValidationError, validate
 from typer.testing import CliRunner
 
 from protean.cli import app
+from protean.cli import result as result_module
 from protean.cli.result import (
     ENVELOPE_VERSION,
     EXIT_FAILURE,
@@ -19,6 +20,7 @@ from protean.cli.result import (
     build_envelope,
     describe_exception,
     load_envelope_schema,
+    print_error,
     stdout_to_stderr,
 )
 
@@ -71,6 +73,21 @@ class TestDescribeException:
 
     def test_names_only_the_type_when_str_raises(self):
         assert describe_exception(_UnprintableError()) == "_UnprintableError"
+
+
+class TestPrintError:
+    def test_keeps_a_long_message_on_one_line(self, capsys, monkeypatch):
+        # The suite sets ``COLUMNS=1000``, so narrow the console to make rich
+        # wrap a line that ``soft_wrap`` does not protect.
+        monkeypatch.setattr(result_module._ERR_CONSOLE, "_width", 40)
+        message = ("the domain failed to load " * 5).strip()
+        assert len(message) > 40
+
+        print_error(message)
+
+        captured = capsys.readouterr()
+        assert captured.err == f"Error: {message}\n"
+        assert captured.out == ""
 
 
 class TestEnvelopeHelpers:

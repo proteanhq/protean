@@ -105,28 +105,40 @@ class TestLoadDomainIr:
             load_domain_ir("no_such_ir_utils_module.py")
         assert (
             "Error loading Protean domain: Could not import 'no_such_ir_utils_module'."
-            in _one_line(capsys.readouterr().out)
+            in _one_line(capsys.readouterr().err)
         )
 
     def test_init_error_aborts(self, domain_dir, capsys):
         path = domain_dir("ir_utils_init_fails_domain", _INIT_FAILS_DOMAIN)
         with pytest.raises(Abort):
             load_domain_ir(path)
-        out = _one_line(capsys.readouterr().out)
-        assert "Error initialising Protean domain:" in out
-        assert "Unresolved references" in out
+        captured = capsys.readouterr()
+        err = _one_line(captured.err)
+        assert "Error initialising Protean domain:" in err
+        assert "Unresolved references" in err
+        assert captured.out == ""
 
 
 class TestUsageExit:
-    """``usage_exit=True`` reports a load failure on stderr and exits 2;
-    the default keeps the stdout line and the exit-1 ``Abort``."""
+    """``usage_exit=True`` reports a load failure on stderr and exits 2.
+    The default also reports on stderr, and exits 1 through ``Abort``."""
 
-    def test_default_prints_to_stdout_and_aborts(self, tmp_path, capsys):
+    def test_default_prints_to_stderr_and_aborts(self, tmp_path, capsys):
         with pytest.raises(Abort):
             load_ir_file(str(tmp_path / "missing.json"))
         captured = capsys.readouterr()
-        assert "file not found or not a regular file" in captured.out
-        assert captured.err == ""
+        assert "Error: file not found or not a regular file" in _one_line(captured.err)
+        assert captured.out == ""
+
+    def test_default_domain_error_prints_to_stderr_and_aborts(self, domain_dir, capsys):
+        path = domain_dir("ir_utils_default_import_raises", _IMPORT_RAISES_DOMAIN)
+        with pytest.raises(Abort):
+            load_domain_ir(path)
+        captured = capsys.readouterr()
+        assert "Error: Error loading Protean domain: RuntimeError: boom at import" in (
+            _one_line(captured.err)
+        )
+        assert captured.out == ""
 
     def test_missing_file_exits_2_on_stderr(self, tmp_path, capsys):
         with pytest.raises(Exit) as exc_info:
@@ -199,7 +211,7 @@ class TestUsageExit:
         with pytest.raises(Abort):
             load_domain_ir(path)
         assert "Error loading Protean domain: SyntaxError:" in (
-            _one_line(capsys.readouterr().out)
+            _one_line(capsys.readouterr().err)
         )
 
     def test_non_utf8_file_exits_2_on_stderr(self, tmp_path, capsys):

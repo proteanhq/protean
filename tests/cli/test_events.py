@@ -1687,8 +1687,8 @@ class TestEventsCatalog:
         )
         # Only the ``--json`` path exits 2 on a load failure.
         assert result.exit_code == 1
-        assert '"status": "error"' not in result.stdout
-        assert not result.stdout.strip().startswith("{")
+        assert result.stdout == ""
+        assert "Error loading Protean domain" in " ".join(result.stderr.split())
 
     def test_json_stdout_clean_when_domain_logs(self, tmp_path: Path, monkeypatch):
         marker = "LEAKY_CATALOG_LOG_1394"

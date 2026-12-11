@@ -1,4 +1,4 @@
-"""IR loaders for the ``ir`` and ``docs`` commands, from a domain or a JSON file."""
+"""IR loaders for the ``ir``, ``schema``, ``events`` and ``docs`` commands, from a domain or a JSON file."""
 
 from __future__ import annotations
 
@@ -7,12 +7,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, NoReturn, cast
 
 import typer
-from rich import print
-from rich.markup import escape
 
 from protean.cli.result import (
     describe_exception,
     emit_usage_error,
+    print_error,
     stdout_to_stderr,
 )
 from protean.exceptions import NoDomainException
@@ -37,17 +36,17 @@ def _abort_load(
     Under ``as_json``, write the shared ``status="error"`` envelope to stdout
     and exit 2, so stdout holds one JSON object. Under ``usage_exit`` alone,
     write a red line to stderr, write nothing to stdout, and exit 2. Otherwise,
-    write a red line to stdout and raise ``typer.Abort``, which exits 1.
+    write a red line to stderr, write nothing to stdout, and raise
+    ``typer.Abort``, which exits 1.
     """
-    if usage_exit and not as_json:
-        # No log call here: unconfigured logging writes to stdout, and this
-        # path promises a clean stdout with the error on stderr alone.
-        emit_usage_error(as_json=False, message=f"Error: {message}")
-    logger.error(message)
     if as_json:
+        logger.error(message)
         emit_usage_error(as_json=True, message=message)
-    # Escape the message so a literal ``[lint]`` is not read as a markup tag.
-    print(f"[red]Error:[/red] {escape(message)}")
+    # No log call on the paths below: these paths must leave stdout empty, and
+    # a log call here writes to stdout when logging is not yet configured.
+    if usage_exit:
+        emit_usage_error(as_json=False, message=f"Error: {message}")
+    print_error(message)
     raise typer.Abort() from exc
 
 
@@ -58,8 +57,8 @@ def load_domain(
 
     On failure, report the error and exit. Under ``as_json``, the error
     envelope goes to stdout and the exit code is 2. Under ``usage_exit``, the
-    message goes to stderr and the exit code is 2. Otherwise, raise
-    ``typer.Abort``.
+    message goes to stderr and the exit code is 2. Otherwise, the message
+    goes to stderr and the exit code is 1.
     """
     try:
         with stdout_to_stderr():

@@ -323,10 +323,9 @@ missing/unreadable/non-object `--ir` file) as the error envelope
 (`status="error"`, the message under `data.error`) on stdout and exits `2`.
 Stdout then holds exactly one object, so a `| jq` pipe can still parse it.
 
-Without `--json` the two error kinds differ, as they did before this change. A
-usage error (neither `--domain` nor `--ir`, or both) prints to stderr and exits
-`2`. A load error (unloadable domain, unreadable `--ir` file) prints to stdout
-and exits `1`.
+Without `--json`, both error kinds print to stderr and leave stdout empty. A
+usage error (neither `--domain` nor `--ir`, or both) exits `2`. A load error
+(unloadable domain, unreadable `--ir` file) exits `1`.
 
 Together with `protean schema generate --format all` (which emits the matching versioned `.protean/schemas/` tree in JSON, Avro,
 and Protobuf) the catalog forms a **local schema-registry on-ramp**: exactly
