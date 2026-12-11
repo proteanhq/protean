@@ -17,13 +17,16 @@ from typing import Any
 import pytest
 
 from protean.core.aggregate import BaseAggregate
+from protean.core.application_service import BaseApplicationService
 from protean.core.command import BaseCommand
+from protean.core.domain_service import BaseDomainService
 from protean.core.entity import BaseEntity
 from protean.core.event import BaseEvent
 from protean.core.event_handler import BaseEventHandler
 from protean.core.process_manager import BaseProcessManager
 from protean.core.projection import BaseProjection
 from protean.core.query import BaseQuery
+from protean.core.subscriber import BaseSubscriber
 from protean.core.value_object import BaseValueObject
 from protean.domain import Domain
 from protean.exceptions import (
@@ -34,6 +37,7 @@ from protean.exceptions import (
 from protean.fields import Identifier, String
 from protean.ir.diagnostics import DiagnosticCode
 from protean.utils import folders
+from protean.utils.consume_idempotency import dispatch_to_subscriber
 from protean.utils.eventing import Message
 from protean.utils.mixins import handle
 from tests.support.folder_trees import links
@@ -128,8 +132,13 @@ class TestAssignment:
 
         assert [item.sku for item in loaded.items] == ["A1"]
 
-    def test_a_nested_config_file_starts_another_domain_s_folder(self, trees):
+    @pytest.mark.parametrize(
+        "config", ["domain.toml", ".domain.toml", "pyproject.toml"]
+    )
+    def test_a_nested_config_file_starts_another_domain_s_folder(self, trees, config):
         trees.copy("nested")
+        billing_dir = trees.root / "fa_shop" / "billing"
+        (billing_dir / "domain.toml").rename(billing_dir / config)
         shop = trees.domain("fa_shop", "Shop")
         billing = trees.domain("fa_shop/billing", "Billing")
 
@@ -174,11 +183,13 @@ class TestAssignment:
         shop = trees.domain("fa_shop", "Shop")
         # A class that ``exec()`` builds names a module with no file, as here.
         free_cls = type("Free", (BaseAggregate,), {"__module__": "fa_no_file"})
-        shop.register(free_cls)
+        other = trees.domain("elsewhere", "Other")
+        other.register(free_cls)
 
         shop.init()
 
-        assert free_cls in _records(shop)
+        assert free_cls in _records(other)
+        assert free_cls not in _records(shop)
 
     def test_a_module_imported_under_another_name_runs_once(self, trees):
         trees.copy("dual")
@@ -201,6 +212,17 @@ class TestAssignment:
         assert marked_cls not in _records(shop)
         with shop.domain_context():
             assert marked_cls(name="Built").name == "Built"
+
+    def test_a_traversal_that_initialises_another_domain_completes(self, trees):
+        trees.copy("nested_init")
+        shop = trees.domain("fa_shop", "Shop")
+
+        shop.init()
+
+        inner = links.domains["inner"]
+        trees.domains.append(inner)
+        assert trees.module("fa_shop.orders").Order in _records(shop)
+        assert trees.module("fa_inner.invoice").Invoice in _records(inner)
 
 
 class TestClaims:
@@ -281,6 +303,32 @@ class TestClaims:
         assert any("claims no folder" in r.getMessage() for r in caplog.records)
         trees.domain("fa_shop", "Shop").init()
 
+    def test_a_failed_init_releases_the_folder_and_a_retry_raises(self, trees):
+        trees.copy("importer")
+        shop = trees.domain("fa_shop", "Shop")
+
+        with pytest.raises(ConfigurationError):
+            shop.init()
+        assert folders.claimed_folders() == []
+
+        with pytest.raises(ConfigurationError) as exc:
+            shop.init()
+        assert "AuditHandler" in str(exc.value)
+
+    def test_a_config_file_added_after_a_claim_starts_a_new_folder(self, trees):
+        trees.copy("nested")
+        billing_dir = trees.root / "fa_shop" / "billing"
+        (billing_dir / "domain.toml").unlink()
+        (billing_dir / "invoice.py").unlink()
+        trees.domain("fa_shop", "Shop").init()
+        assert folders.domain_of_file(str(billing_dir / "__init__.py")) is not None
+
+        (billing_dir / "domain.toml").touch()
+        billing = trees.domain("fa_shop/billing", "Billing")
+        billing.init()
+
+        assert folders.domain_of_file(str(billing_dir / "__init__.py")) is billing
+
 
 class TestConflicts:
     @pytest.fixture
@@ -315,9 +363,19 @@ class TestConflicts:
         assert "domain `Other`" in _message(exc)
         assert "domain `Shop`" in _message(exc)
 
-    def test_a_part_of_class_in_another_domain_raises(self, trees, other):
-        class OtherOrder(BaseAggregate, domain=other):
-            name = String()
+    @pytest.mark.parametrize("held_by", ["keyword", "register"])
+    def test_a_part_of_class_in_another_domain_raises(self, trees, other, held_by):
+        if held_by == "keyword":
+
+            class OtherOrder(BaseAggregate, domain=other):
+                name = String()
+
+        else:
+
+            class OtherOrder(BaseAggregate):
+                name = String()
+
+            other.register(OtherOrder)
 
         links.classes["OtherOrder"] = OtherOrder
         trees.copy("conflict")
@@ -327,7 +385,9 @@ class TestConflicts:
         with pytest.raises(IncorrectUsageError) as exc:
             trees.domain("fa_shop", "Shop").init()
 
-        assert "`Placed` gets domain `Other`" in _message(exc)
+        assert "`Placed`" in _message(exc)
+        assert "domain `Other`" in _message(exc)
+        assert "folder of domain `Shop`" in _message(exc)
 
     @pytest.mark.parametrize("abstract", [False, True])
     def test_a_parent_class_in_another_domain_raises(self, trees, other, abstract):
@@ -344,6 +404,25 @@ class TestConflicts:
 
         assert "`SpecialOrder` gets domain `Other`" in _message(exc)
         assert "folder of domain `Shop`" in _message(exc)
+
+    def test_a_parent_class_another_domain_registered_raises(self, trees, other):
+        class OtherBase(BaseAggregate):
+            name = String()
+
+        other.register(OtherBase)
+        links.classes["OtherBase"] = OtherBase
+        trees.copy("conflict")
+        (trees.root / "fa_shop" / "orders.py").unlink()
+        (trees.root / "fa_shop" / "placed.py").unlink()
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            trees.domain("fa_shop", "Shop").init()
+
+        assert _message(exc) == (
+            "`SpecialOrder` gets domain `Other` from its base class `OtherBase` "
+            "and lies in the folder of domain `Shop`. An element belongs to one "
+            "domain."
+        )
 
     def test_a_class_statement_after_init_raises(self, trees):
         trees.copy("factory")
@@ -378,14 +457,31 @@ class TestEndOfInitCheck:
             trees.domain("fa_shop", "Shop").init()
 
         assert "AuditHandler" in str(exc.value)
+        assert "with `abstract=True`" in str(exc.value)
 
-    def test_the_same_handler_left_unimported_leaves_init_alone(self, trees):
+    def test_the_same_handler_imported_before_init_leaves_init_alone(self, trees):
         trees.copy("importer")
-        quiet = trees.domain("fa_quiet", "Quiet")
+        handler_cls = trees.module("fa_outside.audit_handler").AuditHandler
+        shop = trees.domain("fa_shop", "Shop")
 
-        quiet.init()
+        shop.init()
 
-        assert "fa_outside.audit_handler" not in sys.modules
+        assert handler_cls not in _records(shop)
+
+    def test_a_class_in_a_skipped_folder_that_traversal_imports_is_left_alone(
+        self, trees
+    ):
+        trees.copy("skipped_import")
+        venv_dir = trees.root / "fa_shop" / "venv"
+        venv_dir.mkdir()
+        shutil.copy(TREES / "skips" / "plain_aggregate.py", venv_dir / "mod.py")
+        (venv_dir / "pyvenv.cfg").touch()
+        shop = trees.domain("fa_shop", "Shop")
+
+        shop.init()
+
+        assert trees.module("fa_shop.venv.mod").Stray not in _records(shop)
+        assert trees.module("fa_shop.orders").Order in _records(shop)
 
 
 class TestSkippedFolders:
@@ -444,6 +540,19 @@ class TestSkippedFolders:
         ]
 
         assert not set(strays) & _records(shop)
+
+    def test_a_class_in_a_symlinked_folder_imported_after_init_stays_out(self, trees):
+        trees.copy("skips")
+        shop = trees.domain("fa_shop", "Shop")
+        shop.init()
+        self._plant(trees.root / "fa_shop" / "real", "plain_aggregate.py")
+        linked = trees.root / "fa_shop" / "linked"
+        linked.symlink_to(trees.root / "fa_shop" / "real")
+
+        stray_cls = _import_file("fa_linked_mod", linked / "mod.py").Stray
+
+        assert folders.domain_of_file(str(linked / "mod.py")) is None
+        assert stray_cls not in _records(shop)
 
 
 def _import_file(name: str, path: Path) -> Any:
@@ -511,6 +620,21 @@ class TestLateRegistration:
                 recorder_cls._handle(event)
 
         assert "`Recorder` was registered in domain `Late`" in _message(exc)
+        assert seen == []
+
+    def test_a_subscriber_registered_after_init_raises_on_dispatch(self, domain):
+        seen: list[dict[str, Any]] = []
+
+        class Inbox(BaseSubscriber):
+            def __call__(self, payload: dict[str, Any]) -> None:
+                seen.append(payload)
+
+        domain.register(Inbox, stream="inbox")
+
+        with domain.domain_context(), pytest.raises(IncorrectUsageError) as exc:
+            dispatch_to_subscriber(Inbox, {"data": {}})
+
+        assert "`Inbox` was registered in domain `Late`" in _message(exc)
         assert seen == []
 
     def test_a_second_init_wires_the_late_classes(self, domain):
@@ -612,6 +736,52 @@ class TestBuildingAnUnheldClass:
                 f"folder, or register it with `domain.register({cls.__name__})`."
             )
 
+    def test_each_service_kind_raises(self, trees):
+        class Pricing(BaseDomainService):
+            pass
+
+        class Checkout(BaseApplicationService):
+            pass
+
+        for cls in (Pricing, Checkout):
+            context = trees.domain("elsewhere", "Context").domain_context()
+            with context, pytest.raises(IncorrectUsageError) as exc:
+                cls()
+            assert exc.value.code == DiagnosticCode.USAGE_ELEMENT_NOT_REGISTERED
+            assert f"`{cls.__name__}` is not registered" in _message(exc)
+
+    @pytest.mark.parametrize("route", ["_create_new", "from_events"])
+    def test_an_event_sourced_aggregate_raises_on_replay(self, route):
+        class Account(BaseAggregate, event_sourced=True):
+            name = String()
+
+        builds = {
+            "_create_new": Account._create_new,
+            "from_events": lambda: Account.from_events([object()]),
+        }
+        with pytest.raises(IncorrectUsageError) as exc:
+            builds[route]()
+
+        assert exc.value.code == DiagnosticCode.USAGE_ELEMENT_NOT_REGISTERED
+
+    def test_model_construct_raises_for_a_projection_and_a_process_manager(self):
+        classes = self._unheld_classes()[5:]
+        assert [cls.__name__ for cls, _ in classes] == ["Summary", "Fulfilment"]
+
+        for cls, values in classes:
+            with pytest.raises(IncorrectUsageError) as exc:
+                cls.model_construct(**values)
+            assert exc.value.code == DiagnosticCode.USAGE_ELEMENT_NOT_REGISTERED
+
+    def test_a_value_object_with_part_of_raises(self):
+        class Price(BaseValueObject, part_of="Order"):
+            amount = String()
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            Price(amount="5")
+
+        assert exc.value.code == DiagnosticCode.USAGE_ELEMENT_NOT_REGISTERED
+
     def test_the_message_lists_each_claimed_folder(self, trees):
         trees.copy("nested")
         shop = trees.domain("fa_shop", "Shop")
@@ -683,6 +853,18 @@ class TestExternalEvents:
         with shop.domain_context():
             assert isinstance(message.to_domain_object(), copy_cls)
 
+    def test_a_copy_mapped_by_a_closed_domain_raises_on_build(self, trees):
+        trees.copy("external")
+        copy_cls = trees.module("fa_shop.copies").OrderShipped
+        other = trees.domain("elsewhere", "Other")
+        other.register_external_event(copy_cls, self.TYPE)
+        other.close()
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            copy_cls(order_id="o1")
+
+        assert exc.value.code == DiagnosticCode.USAGE_ELEMENT_NOT_REGISTERED
+
     def test_an_unmapped_copy_raises_at_init(self, trees):
         trees.copy("external")
 
@@ -738,6 +920,18 @@ class TestSharedClasses:
 
         assert "Order.price" in str(exc.value)
         assert "Money" in str(exc.value)
+
+    def test_a_value_object_in_another_domain_s_folder_is_not_shared(self, trees):
+        trees.copy("shared_owned")
+        shop = trees.domain("fa_shop", "Shop")
+        billing = trees.domain("fa_billing", "Billing")
+        shop.init()
+
+        billing.init()
+
+        money_cls = trees.module("fa_shop.money").Money
+        assert money_cls in _records(shop)
+        assert money_cls not in _records(billing)
 
 
 class TestGenerics:

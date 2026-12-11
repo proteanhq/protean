@@ -190,7 +190,7 @@ class ElementIndex:
 
         The result includes a class in a helper module that registers no element.
         The provider decides what the walk covers: the domain root's directory and
-        its immediate subdirectories, minus modules that do not parse. The result
+        its subdirectories at every depth, minus modules that do not parse. The result
         leaves out a class resolved on demand for an element outside the package,
         so it depends on the package alone.
         """

@@ -52,7 +52,10 @@ def holds_config(path: Path) -> bool:
 
 
 def directories_in(root: Path) -> list[str]:
-    """Return *root* and every folder below it that lies in its folder, sorted."""
+    """Return *root* and every folder below it that lies in its folder.
+
+    The walk goes depth first and sorts the names in each folder.
+    """
     directories = [str(root)]
     # Sorted, so modules load, and enrichers register, in the same order on
     # every filesystem.
@@ -67,7 +70,7 @@ def directories_in(root: Path) -> list[str]:
 def contains(root: Path, directory: Path) -> bool:
     """Return whether the folder rooted at *root* holds folder *directory*.
 
-    Both paths are resolved. A skipped folder or a folder with a config file
+    *root* is resolved. A skipped folder or a folder with a config file
     between them puts *directory* outside.
     """
     try:
@@ -83,8 +86,15 @@ def contains(root: Path, directory: Path) -> bool:
 
 
 @functools.lru_cache(maxsize=4096)
-def _resolved_dir(file: str) -> Path:
-    return Path(file).resolve().parent
+def _real(path: Path) -> Path:
+    return path.resolve()
+
+
+def _clear_caches() -> None:
+    # A folder can gain a config file or a link while the process runs, and a
+    # claim or a release reads the tree again.
+    contains.cache_clear()
+    _real.cache_clear()
 
 
 def module_file(module_name: str) -> str | None:
@@ -95,13 +105,23 @@ def module_file(module_name: str) -> str | None:
 
 
 def domain_of_file(file: str | None) -> "Domain | None":
-    """Return the live domain whose folder holds *file*, or ``None``."""
+    """Return the live domain whose folder holds *file*, or ``None``.
+
+    The nearest folder above *file* that resolves to a claimed folder decides.
+    A symlinked folder between the two puts *file* outside, as the traversal
+    follows no symlinked folder.
+    """
     if file is None or not _claims:
         return None
-    directory = _resolved_dir(file)
-    for root, domain in _claims.items():
-        if contains(root, directory):
-            return domain
+    directory = Path(os.path.abspath(file)).parent
+    for ancestor in (directory, *directory.parents):
+        root = _real(ancestor)
+        domain = _claims.get(root)
+        if domain is not None:
+            # The names below ``ancestor`` are the names below ``root``, so
+            # ``contains`` sees each link as a link.
+            inner = root.joinpath(*directory.relative_to(ancestor).parts)
+            return domain if contains(root, inner) else None
     return None
 
 
@@ -133,13 +153,20 @@ def claim(domain: "Domain", root: Path) -> None:
         IncorrectUsageError: When *root* overlaps the folder of another live
             domain. The message names that domain.
     """
+    _clear_caches()
     for other_root, other in _claims.items():
         if other is domain:
             continue
         if contains(other_root, root) or contains(root, other_root):
+            # A module imported again builds a second domain of the same name.
+            holder = (
+                f"another domain named `{other.name}`"
+                if other.name == domain.name
+                else f"domain `{other.name}`"
+            )
             raise IncorrectUsageError(
                 f"Domain `{domain.name}` cannot claim folder `{root}`, because "
-                f"domain `{other.name}` holds folder `{other_root}`. A folder "
+                f"{holder} holds folder `{other_root}`. A folder "
                 f"belongs to one domain. Close domain `{other.name}` first, or "
                 f"start a domain's own folder with a `domain.toml` file."
             )
@@ -151,6 +178,7 @@ def release(domain: "Domain") -> None:
     """Remove the folder claim of *domain*, if it holds one."""
     for root in [root for root, held in _claims.items() if held is domain]:
         del _claims[root]
+    _clear_caches()
 
 
 def claimed_folders() -> list[tuple[Path, "Domain"]]:

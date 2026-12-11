@@ -20,7 +20,9 @@ class TestApplicationServiceInitialization:
         with pytest.raises(NotSupportedError):
             BaseApplicationService()
 
-    def test_that_application_service_can_be_instantiated(self):
+    def test_that_application_service_can_be_instantiated(self, test_domain):
+        test_domain.register(DummyAggregate)
+        test_domain.register(DummyApplicationService, part_of=DummyAggregate)
         service = DummyApplicationService()
         assert service is not None
 

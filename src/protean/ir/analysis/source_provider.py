@@ -10,14 +10,12 @@ from importlib.util import find_spec
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from protean.utils import folders
+
 if TYPE_CHECKING:
     from protean.domain import Domain
 
 logger = logging.getLogger(__name__)
-
-# A subdirectory carrying one of these is a domain of its own, so it is not
-# part of this domain's source. Same list ``Domain._traverse`` uses.
-_DOMAIN_MARKER_FILES = ("domain.toml", ".domain.toml", "pyproject.toml")
 
 
 class SourceProvider:
@@ -154,10 +152,11 @@ class SourceProvider:
         """Return the module names in the domain's package, sorted.
 
         The package is the directory at the domain's ``root_path`` (or the
-        directory holding it, when ``root_path`` is a file) plus its immediate
-        subdirectories. A ``__pycache__`` subdirectory is left out, and so is a
-        subdirectory holding its own ``domain.toml``, ``.domain.toml`` or
-        ``pyproject.toml``, because that is a separate domain. Module names
+        directory holding it, when ``root_path`` is a file) plus its
+        subdirectories at every depth. The walk leaves out the folders that
+        ``Domain.init()`` skips, and a subdirectory holding its own
+        ``domain.toml``, ``.domain.toml`` or ``pyproject.toml``, because that is
+        a separate domain. Module names
         start from the root directory's name. A relative ``root_path`` resolves
         against the working directory. An empty or missing ``root_path`` gives
         an empty tuple.
@@ -244,21 +243,29 @@ def _package_root_dir(root_path: Path) -> Path:
 def _package_directories(root_dir: Path) -> list[Path] | None:
     """Return the root directory and the subdirectories that belong to the domain.
 
-    A subdirectory holding a domain marker file is another domain's package and
-    is left out. The result is ``None`` when the root directory cannot be listed.
+    The walk takes every depth and leaves out the folders ``Domain.init()``
+    leaves out: a skipped folder, and a folder with its own config file, which
+    is another domain's package. The result is ``None`` when the root directory
+    cannot be listed.
     """
-    directories = [root_dir]
+    return _walk(root_dir)
+
+
+def _walk(directory: Path) -> list[Path] | None:
     try:
-        entries = sorted(os.listdir(root_dir))
+        entries = sorted(os.listdir(directory))
     except OSError:
         return None
+    directories = [directory]
     for name in entries:
-        subdirectory = root_dir / name
-        if name == "__pycache__" or not subdirectory.is_dir():
-            continue
-        if any((subdirectory / f).is_file() for f in _DOMAIN_MARKER_FILES):
-            continue
-        directories.append(subdirectory)
+        subdirectory = directory / name
+        if (
+            subdirectory.is_dir()
+            and not folders.is_skipped(subdirectory)
+            and not folders.holds_config(subdirectory)
+        ):
+            # A folder that vanished after its parent was listed adds nothing.
+            directories.extend(_walk(subdirectory) or [])
     return directories
 
 

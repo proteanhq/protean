@@ -1471,9 +1471,10 @@ def _render_init(name: str) -> str:
 def _render_aggregate_base(
     name: str, slug: str, aggregate: SliceElement, event: SliceElement
 ) -> str:
-    # The generated base class is an undecorated ``BaseAggregate`` subclass.
-    # Importing it during discovery registers no element. Only the decorated subclass
-    # in ``aggregate.py`` registers. A re-run of ``add`` refreshes this file.
+    # The generated base class is an undecorated ``BaseAggregate`` subclass with
+    # ``abstract=True``, so ``init()`` registers nothing for it when discovery
+    # imports it. Only the decorated subclass in ``aggregate.py`` registers. A
+    # re-run of ``add`` refreshes this file.
     agg_fields = aggregate.fields
     ordered_agg = _ordered_names(agg_fields, slug)
 

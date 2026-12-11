@@ -16,6 +16,7 @@ from protean.exceptions import (
     NotSupportedError,
 )
 from protean.utils import DomainObjects, _check_part_of_kind, _derive_element_class
+from protean.utils.class_form import check_held
 from protean.utils.container import Element, OptionsMixin
 
 if TYPE_CHECKING:
@@ -73,6 +74,8 @@ class BaseApplicationService(Element, OptionsMixin):
     def __new__(cls, *args: Any, **kwargs: Any) -> Self:
         if cls is BaseApplicationService:
             raise NotSupportedError("BaseApplicationService cannot be instantiated")
+        if not cls.meta_.abstract:
+            check_held(cls)
         # `object.__new__` takes only the class. Forwarding the caller's
         # arguments raises `TypeError: object.__new__() takes exactly one
         # argument` for any application service that defines `__init__`, and

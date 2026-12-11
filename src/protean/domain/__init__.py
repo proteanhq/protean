@@ -379,6 +379,9 @@ class Domain:
         # The classes registered after ``init()``, which wait for the next one.
         self._pending_init: list[type] = []
 
+        # The classes a failed ``init()`` imported, checked again at the next.
+        self._unchecked_classes: list[type] = []
+
         self._closed = False
 
         self._idempotency_store: IdempotencyStore | None = None
@@ -626,20 +629,30 @@ class Domain:
         leaves out the folders that ``protean.utils.folders.is_skipped``
         names, such as ``__pycache__`` and a virtual environment. ``init``
         registers each concrete element class with no domain whose module
-        lies in that folder. ``close()`` releases the claim.
+        lies in that folder. ``close()`` releases the claim. So does an
+        ``init`` that raises while it imports the folder's modules, registers
+        their classes or checks the classes it created.
 
         Args:
             traverse: Import every module in the domain file's folder and its
-                subfolders, so their elements register. With ``False``, an
-                element registers only when your code imports its module, so
-                import subscribers and event handlers where the domain runs.
+                subfolders, so their elements register. With ``False``, the
+                domain claims no folder. A class then registers only through
+                ``domain=``, a decorator or ``register()``, when your code
+                imports its module, so import subscribers and event handlers
+                where the domain runs.
 
         Raises:
             IncorrectUsageError: When the folder overlaps the folder of another
                 domain that has not closed, or when that domain holds a class
-                in this folder.
-            ConfigurationError: When an imported module creates an element
-                class with no domain outside every domain's folder.
+                in this folder. A class statement that the traversal runs
+                raises it when the class gets another domain from ``domain=``,
+                a base class or a linked class. ``init`` raises it for an event
+                with no ``part_of`` that no ``register_external_event()`` call
+                mapped.
+            ConfigurationError: When an imported module creates a concrete
+                element class with no domain outside the domain's root folder.
+                A value object with no ``part_of``, a mapped external event, an
+                abstract class and a parametrized generic are exempt.
         """
         self._init(traverse)
 
@@ -938,7 +951,8 @@ class Domain:
         the adapter.
 
         Another domain can then claim the folder. A later ``init()`` of this
-        domain claims it again. The classes the domain holds stay registered.
+        domain claims it again, and raises when another domain claimed it in
+        between. The classes the domain holds stay registered.
         """
         folders.release(self)
         self._folder_assigned = False

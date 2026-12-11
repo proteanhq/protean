@@ -54,7 +54,7 @@ HELD_BY = "__protean_held_by__"
 # waits for the next ``init()`` of that domain.
 PENDING_INIT = "__protean_pending_init__"
 
-# Set on an event class that a domain mapped with ``register_external_event()``.
+# The domain that mapped an event class with ``register_external_event()``.
 EXTERNAL_EVENT = "__protean_external_event__"
 
 # Every concrete class a class statement created with no domain, in creation
@@ -287,7 +287,7 @@ def prepare_element_class(cls: "type[OptionsMixin]", kwargs: dict[str, Any]) -> 
     setattr(cls, CLASS_KEYWORDS, keywords)
     setattr(cls, CLASS_DOMAIN, resolved)
     if not own.get(FRAMEWORK_BUILT):
-        _apply_folder_rules(cls, resolved, abstract=bool(keywords.get("abstract")))
+        _apply_folder_rules(cls, resolved, keywords)
     if (
         resolved is not None
         and not keywords.get("abstract")
@@ -298,24 +298,25 @@ def prepare_element_class(cls: "type[OptionsMixin]", kwargs: dict[str, Any]) -> 
         setattr(cls, _PENDING_REGISTRATION, True)
 
 
-def _apply_folder_rules(cls: type, resolved: "Domain | None", abstract: bool) -> None:
+def _apply_folder_rules(
+    cls: type, resolved: "Domain | None", keywords: dict[str, Any]
+) -> None:
     """Apply the folder rules of ADR-0051 to *cls* as it is created.
 
     Raises:
-        IncorrectUsageError: When the class statement gives *cls* a domain other
-            than the one whose folder holds it, or when it runs in the folder of
-            a domain that has already initialised.
+        IncorrectUsageError: When the class statement, a base class or a linked
+            class gives *cls* a domain other than the one whose folder holds
+            it, or when the class statement runs in the folder of a domain
+            that has already initialised.
     """
     folder_domain = folders.domain_of_class(cls)
     if resolved is not None:
         if folder_domain is not None and folder_domain is not resolved:
-            raise IncorrectUsageError(
-                f"`{cls.__name__}` gets domain `{resolved.name}` from its class "
-                f"statement and lies in the folder of domain "
-                f"`{folder_domain.name}`. An element belongs to one domain."
-            )
+            _refuse_two_domains(cls, "its class statement", resolved, folder_domain)
         return
-    if abstract:
+    if folder_domain is not None:
+        _refuse_held_links(cls, keywords, folder_domain)
+    if keywords.get("abstract"):
         return
     if folder_domain is not None and folder_domain._folder_assigned:
         raise IncorrectUsageError(
@@ -326,6 +327,39 @@ def _apply_folder_rules(cls: type, resolved: "Domain | None", abstract: bool) ->
     _folder_candidates[cls] = None
     for collected in _collectors:
         collected.append(cls)
+
+
+def _refuse_two_domains(
+    cls: type, source: str, domain: "Domain", folder_domain: "Domain"
+) -> None:
+    raise IncorrectUsageError(
+        f"`{cls.__name__}` gets domain `{domain.name}` from {source} and lies "
+        f"in the folder of domain `{folder_domain.name}`. An element belongs "
+        f"to one domain."
+    )
+
+
+# Domains share these kinds, so the domain that holds one names no domain for
+# a class that links to it.
+_SHARED_KINDS = ("VALUE_OBJECT", "EVENT")
+
+
+def _refuse_held_links(
+    cls: type, keywords: dict[str, Any], folder_domain: "Domain"
+) -> None:
+    """Raise when a base or linked class of *cls* is held by another live domain."""
+    holders = [(f"its base class `{base.__name__}`", base) for base in cls.__bases__]
+    holders.extend(
+        (f"its `{keyword}` class `{linked.__name__}`", linked)
+        for keyword, linked in _linked_classes(keywords)
+    )
+    for source, holder in holders:
+        held_by = holder.__dict__.get(HELD_BY)
+        if held_by is None or held_by is folder_domain or held_by._closed:
+            continue
+        kind = getattr(getattr(holder, "element_type", None), "name", None)
+        if kind not in _SHARED_KINDS:
+            _refuse_two_domains(cls, source, held_by, folder_domain)
 
 
 def folder_candidates() -> list[type]:
@@ -341,18 +375,26 @@ def collect_created() -> Iterator[list[type]]:
     try:
         yield collected
     finally:
-        _collectors.remove(collected)
+        # A traversal can start another domain's traversal, and two empty
+        # lists compare equal, so the list is removed by identity.
+        for index, item in enumerate(_collectors):
+            if item is collected:
+                del _collectors[index]
+                break
 
 
 def is_exempt_from_holding(cls: type) -> bool:
     """Return whether *cls* may build with no domain.
 
-    A class the framework builds for its own use, an event a domain mapped
-    with ``register_external_event()`` and a value object outside every folder
-    with no ``part_of`` build with no domain.
+    A class the framework builds for its own use, an event that a domain
+    which has not closed mapped with ``register_external_event()``, and a value
+    object outside every folder with no ``part_of`` build with no domain.
     """
     own = cls.__dict__
-    if own.get(FRAMEWORK_BUILT) or own.get(EXTERNAL_EVENT):
+    if own.get(FRAMEWORK_BUILT):
+        return True
+    mapped_by = own.get(EXTERNAL_EVENT)
+    if mapped_by is not None and not mapped_by._closed:
         return True
     element_type = getattr(cls, "element_type", None)
     return (

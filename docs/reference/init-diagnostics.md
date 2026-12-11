@@ -184,9 +184,9 @@ database on the duplicate model.
 **Why.** A runtime accessor resolves the element it is given against the registry; an
 unregistered element, or a name string instead of the class, has no entry to
 resolve. Building an aggregate, entity, value object, command, event, query,
-projection or process manager that no domain holds raises this code too. So does
-building or dispatching to a class that a domain registered after `init()`, until
-the next `init()`.
+projection, process manager, domain service or application service that no domain
+holds raises this code too. So does building or dispatching to a class that a
+domain registered after `init()`, until the next `init()`.
 
 **Fix.** Register the element with the domain first. Then pass the registered
 element class to the accessor. For a class registered after `init()`, call `init()`

@@ -45,11 +45,21 @@ def claim_and_assign(domain: Domain) -> None:
 
     folders.claim(domain, root.resolve())
     domain._folder_assigned = False
-    with collect_created() as created:
-        domain._traverse()
-    _assign(domain)
+    try:
+        with collect_created() as created:
+            domain._traverse()
+        # A retry after a failed ``init()`` imports no module twice, so the
+        # classes the failed traversal created are checked again.
+        domain._unchecked_classes.extend(created)
+        _assign(domain)
+        check_created_classes(domain, domain._unchecked_classes)
+    except Exception:
+        # A failed ``init()`` leaves the folder free, so a fix and a retry, or
+        # another domain, can claim it.
+        folders.release(domain)
+        raise
+    domain._unchecked_classes = []
     domain._folder_assigned = True
-    check_created_classes(domain, created)
 
 
 def _assign(domain: Domain) -> None:

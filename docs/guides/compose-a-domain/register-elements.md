@@ -57,7 +57,9 @@ Here `shop.init()` registers `Order`. A subfolder that holds a `domain.toml`,
 The traversal skips `__pycache__`, every folder whose name starts with a dot,
 every folder that holds `pyvenv.cfg` and every symlinked folder. It also skips a
 migrations folder, which holds `alembic.ini` or `script.py.mako`. A class in a
-skipped folder lies outside every domain's folder.
+skipped folder lies outside every domain's folder for each rule in the list
+below. The `ConfigurationError` check at the end of `init()` leaves the class
+alone when the skipped folder lies below the domain file's folder.
 
 A folder belongs to one domain. When a second domain calls `init()` on a folder
 that overlaps a folder another live domain holds, `init()` raises
@@ -69,8 +71,10 @@ These rules apply once a domain holds its folder:
 
 - A class in the folder that names another domain raises
   `IncorrectUsageError`. It names the domain through `domain=`, a parent class,
-  or a class it passes as `part_of`, `projector_for` or `event_type`. The
-  message names both domains.
+  or a class it passes as `part_of`, `projector_for` or `event_type`. A parent
+  class or a linked class declared with `domain=` names that domain. One that a
+  domain registered with a decorator or `register()` names that domain, unless
+  it is a value object or an event. The message names both domains.
 - `init()` raises `IncorrectUsageError` for a class in the folder that another
   live domain registered with `register()` or a decorator.
 - After `init()`, a class statement in the folder raises `IncorrectUsageError`.
@@ -79,11 +83,12 @@ These rules apply once a domain holds its folder:
   domain are exempt. Declare element classes at module level, in modules that
   `init()` imports.
 - A class that you register with `register()` after `init()` waits for the next
-  `init()`. Until then, building it or dispatching a message to it raises
-  `IncorrectUsageError`.
+  `init()`. Until then, building it raises `IncorrectUsageError`. A handler or
+  subscriber of that kind raises it when it receives a message.
 - Building a concrete aggregate, entity, value object, command, event, query,
-  projection or process manager that no domain holds raises
-  `IncorrectUsageError`. The message lists the folders that live domains hold.
+  projection, process manager, domain service or application service that no
+  domain holds raises `IncorrectUsageError`. Rebuilding an event-sourced
+  aggregate from its events raises it too. The message lists the folders that live domains hold.
   A shared value object and an event mapped with `register_external_event()`
   build with no domain.
 - A class statement with `abstract=True` registers the class in no domain. Use
@@ -96,10 +101,10 @@ no `part_of` needs a mapping from `register_external_event()`. Without one,
 `init()` raises `IncorrectUsageError` for such an event in the domain's folder.
 When a domain's traversal first imports an unmapped event or any other concrete
 class with no domain, `init()` checks the class's module. A module outside
-every domain's folder makes `init()` raise `ConfigurationError`. A module below
-the domain file's folder never does, even in a skipped folder. The check
-resolves symlinks, so a module in a symlinked folder counts as lying in the
-folder the link points to.
+every domain's folder makes `init()` raise `ConfigurationError`. Give a base
+class that two domains share `abstract=True`, so the check leaves it alone. A
+module below the domain file's folder never makes `init()` raise, even in a
+skipped folder.
 
 ## Explicit registration
 

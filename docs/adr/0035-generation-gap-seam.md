@@ -59,9 +59,9 @@ inherits from a `BaseAggregate` subclass. `@domain.aggregate` sees a class that
 is already a `BaseAggregate` and registers it in place. It skips the flattening
 rebuild it applies to a bare class. pydantic collects the base's fields through
 the normal MRO. The aggregate factory collects `@invariant` methods by walking
-the subclass MRO, so an invariant declared in the subclass fires. The
-undecorated base registers nothing on its own, so discovery importing it during
-traversal is harmless.
+the subclass MRO, so an invariant declared in the subclass fires. The base
+carries `abstract=True`, so `init()` registers nothing for it when discovery
+imports it during traversal.
 
 `add` records the seam in the plan itself, so the applier needs no naming
 convention. Each `CreateFileOperation` carries an `ownership` field:

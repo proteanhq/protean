@@ -260,8 +260,8 @@ class TypeManager:
 
         self.events_and_commands[type_string] = event_cls
         event_cls.__type__ = type_string
-        # The class builds with no domain that holds it.
-        setattr(event_cls, EXTERNAL_EVENT, True)
+        # The class builds with no domain that holds it while this domain is open.
+        setattr(event_cls, EXTERNAL_EVENT, self._domain)
 
     def generate_fact_event_classes(self) -> None:
         """Register a fact event class for each aggregate with ``fact_events`` on."""

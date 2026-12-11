@@ -30,6 +30,7 @@ def test_that_base_domain_service_class_cannot_be_instantiated():
 def test_that_domain_service_can_be_instantiated(test_domain):
     test_domain.register(Aggregate1)
     test_domain.register(Aggregate2)
+    test_domain.register(perform_something, part_of=[Aggregate1, Aggregate2])
     service = perform_something(Aggregate1(), Aggregate2())
     assert service is not None
 

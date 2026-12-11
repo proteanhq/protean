@@ -740,11 +740,10 @@ def check_created_classes(domain: Domain, created: list[type]) -> None:
     """Raise for each concrete class with no domain that the traversal created.
 
     The check covers the domain's own classes only (ADR-0051 decision 4). A
-    class in the domain's root folder or below it, which the folder rules put
-    in this domain, in another domain or in no domain, is left alone. So is a
-    class in another live domain's folder. A value object with no ``part_of``,
-    a mapped external event and a class the framework built for its own use
-    build with no domain.
+    class in the domain's root folder or below it is left alone, including one
+    in a skipped folder or in a subfolder with its own config file. A value
+    object with no ``part_of``, a mapped external event and a class the
+    framework built for its own use build with no domain.
 
     Raises:
         ConfigurationError: Naming each such class.
@@ -755,22 +754,21 @@ def check_created_classes(domain: Domain, created: list[type]) -> None:
         for cls in created
         if cls.__dict__.get(HELD_BY) is None
         and not is_exempt_from_holding(cls)
-        and not _in_some_folder(cls, root)
+        and not _under_root(cls, root)
     ]
     if names:
         raise ConfigurationError(
             f"Domain `{domain.name}` imported {', '.join(names)} while it loaded "
             f"its folder `{root}`. Each class lies outside every domain folder "
-            f"and belongs to no domain. Move it into the folder, or register it "
-            f"with `domain.register()`."
+            f"and belongs to no domain. Move it into the folder, register it "
+            f"with `domain.register()`, or declare a base class that domains "
+            f"share with `abstract=True`."
         )
 
 
-def _in_some_folder(cls: type, root: Path) -> bool:
+def _under_root(cls: type, root: Path) -> bool:
     file = folders.module_file(cls.__module__)
     if file is None:
         return False
     directory = Path(file).resolve().parent
-    if directory == root or root in directory.parents:
-        return True
-    return folders.domain_of_file(file) is not None
+    return directory == root or root in directory.parents

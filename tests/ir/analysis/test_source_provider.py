@@ -275,12 +275,27 @@ class TestEnumeration:
 
         assert not [m for m in _provider_for(root).modules() if ".child" in m]
 
-    def test_only_immediate_subdirectories_are_walked(self, tmp_path):
+    def test_subdirectories_at_every_depth_are_walked(self, tmp_path):
         root = _build_package(tmp_path, "depthpkg")
         _write(root / "sub" / "deeper" / "__init__.py")
         _write(root / "sub" / "deeper" / "leaf.py", "VALUE = 4\n")
 
-        assert not [m for m in _provider_for(root).modules() if "deeper" in m]
+        assert "depthpkg.sub.deeper.leaf" in _provider_for(root).modules()
+
+    @pytest.mark.parametrize(
+        ("folder", "marker"),
+        [("__pycache__", None), (".hidden", None), ("venv", "pyvenv.cfg")],
+    )
+    def test_a_folder_init_skips_is_not_walked(self, tmp_path, folder, marker):
+        root = _build_package(tmp_path, f"skip{folder.strip('._')}pkg")
+        _write(root / "sub" / folder / "mod.py", "VALUE = 5\n")
+        if marker is not None:
+            _write(root / "sub" / folder / marker, "")
+
+        modules = _provider_for(root).modules()
+
+        assert f"{root.name}.sub.thing" in modules
+        assert not [m for m in modules if m.endswith(".mod")]
 
     def test_root_path_given_as_a_file_enumerates_its_directory(self, tmp_path):
         """The ``root_path=__file__`` idiom resolves to the containing package."""
