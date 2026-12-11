@@ -387,28 +387,7 @@ class TestSetAggregateClusterOptions:
         assert Post.meta_.database == "default"
         assert Comment.meta_.database == "default"
 
-    def test_entity_provider_set_by_propagation_when_missing(self, test_domain):
-        class Warehouse(BaseAggregate):
-            name: String(max_length=100)
-
-        class Shelf(BaseEntity):
-            label: String(max_length=50)
-
-        test_domain.register(Warehouse)
-        test_domain.register(Shelf, part_of=Warehouse)
-
-        # The test removes the attribute by hand to reproduce an entity that has
-        # no provider when propagation runs.
-        if hasattr(Shelf.meta_, "database"):
-            delattr(Shelf.meta_, "database")
-
-        test_domain.init(traverse=False)
-
-        assert Shelf.meta_.database == Warehouse.meta_.database
-
-    def test_entity_registered_with_matching_provider_passes_validation(
-        self, test_domain
-    ):
+    def test_entity_takes_the_database_of_its_aggregate(self, test_domain):
         class Warehouse(BaseAggregate):
             name: String(max_length=100)
 
@@ -416,7 +395,7 @@ class TestSetAggregateClusterOptions:
             label: String(max_length=50)
 
         test_domain.register(Warehouse, database="custom_db")
-        test_domain.register(Shelf, part_of=Warehouse, database="custom_db")
+        test_domain.register(Shelf, part_of=Warehouse)
         test_domain.init(traverse=False)
 
         assert Warehouse.meta_.database == "custom_db"

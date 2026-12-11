@@ -13,7 +13,7 @@ from typing_extensions import override
 from protean.core.repository import BaseRepository, repository_factory
 from protean.exceptions import ConfigurationError
 from protean.infra.registry import databases as database_registry
-from protean.port.database import BaseDatabase
+from protean.port.database import BaseDatabase, element_database
 from protean.utils import DomainObjects, _fully_qualified_name
 from protean.utils.class_form import FRAMEWORK_BUILT
 
@@ -206,9 +206,9 @@ class Databases(collections.abc.MutableMapping[str, BaseDatabase]):
     def validate_identity_capacity(self) -> None:
         """Refuse an identity a SQL provider cannot store.
 
-        Checks every aggregate, entity and projection whose provider is a
-        SQLAlchemy provider. Models are built lazily, so without this check the
-        first repository call would report the problem. ``Domain.init()`` runs
+        Checks every concrete aggregate, entity and projection whose provider
+        is a SQLAlchemy provider. Models are built lazily, so without this
+        check the first repository call would report the problem. ``Domain.init()`` runs
         the check to report it earlier.
 
         Raises:
@@ -228,7 +228,12 @@ class Databases(collections.abc.MutableMapping[str, BaseDatabase]):
         registry = self.domain.registry
         for records in (registry.aggregates, registry.entities, registry.projections):
             for record in records.values():
-                provider = providers.get(record.cls.meta_.database)
+                # An abstract class builds no model, and an abstract entity
+                # has no aggregate to take a database from.
+                if record.cls.meta_.abstract:
+                    continue
+                database = element_database(record.cls)
+                provider = providers.get(database) if database else None
                 if isinstance(provider, SADatabase):
                     _refuse_unstorable_identity(record.cls, provider)
 
@@ -302,12 +307,13 @@ class Databases(collections.abc.MutableMapping[str, BaseDatabase]):
 
         Raises:
             ConfigurationError: The provider that ``part_of`` names is not
-                configured.
+                configured, or ``element_database`` refuses its ``part_of``
+                chain.
         """
         if self._databases is None:
             self._initialize()
 
-        provider_name = part_of.meta_.database
+        provider_name = element_database(part_of)
         assert self._databases is not None
 
         if provider_name not in self._databases:

@@ -6,7 +6,7 @@ import inspect
 import logging
 import threading
 from collections import defaultdict
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from enum import Enum
 from functools import partial
@@ -328,10 +328,12 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
     | ``part_of`` | ``type`` or ``str`` | Required | The aggregate this entity belongs to, or the parent entity for a nested entity, as the class or its name. |
     | ``auto_add_id_field`` | ``bool`` | ``True`` | Whether Protean adds an ``id`` identity field when no field sets ``identifier=True``. |
     | ``indexes`` | ``tuple`` of ``Index`` | ``()`` | Indexes the persistence layer creates for the entity's table. |
-    | ``database`` | ``str`` | ``"default"`` | The ``[databases.*]`` entry that persists the entity. A value other than the aggregate's ``database`` makes ``domain.init()`` raise ``IncorrectUsageError``. |
     | ``schema_name`` | ``str`` | Class name in snake case | The table or collection name in the database. |
     | ``limit`` | ``int`` | ``100`` | The number of records a query returns when it sets no limit. ``None`` or a negative value removes the limit. |
     | ``suppress_checks`` | ``tuple`` of ``str`` | ``()`` | Diagnostic codes that ``protean check`` does not report for this entity. |
+
+    An entity takes no ``database`` option. ``domain.init()`` sets
+    ``meta_.database`` on a concrete entity to its aggregate's ``database``.
 
     Args:
         *args: Dicts of field values. Keyword arguments override their values.
@@ -351,7 +353,6 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
             auto_add_id_field: bool = True,
             indexes: "tuple[Index, ...]" = (),
             part_of: type | str | None = None,
-            database: str = "default",
             schema_name: str | None = None,
             limit: int | None = 100,
             suppress_checks: tuple[str, ...] = (),
@@ -440,7 +441,6 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         ("auto_add_id_field", True),
         ("indexes", ()),
         ("part_of", None),
-        ("database", "default"),
         (
             "schema_name",
             DerivedDefault(lambda cls: inflection.underscore(cls.__name__)),
@@ -448,8 +448,6 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         ("limit", 100),
         ("suppress_checks", ()),
     ]
-
-    _renamed_options: ClassVar[Mapping[str, str]] = {"provider": "database"}
 
     @classmethod
     def _resolve_fieldspecs(cls) -> None:

@@ -219,7 +219,6 @@ class DomainValidator:
         self._validate_event_sourced_entity_unique_fields()
         self._validate_unique_command_handlers()
         self._validate_unique_query_handlers()
-        self._validate_entity_providers()
         self._validate_database_types()
         self._validate_projector_associations()
         self._validate_query_associations()
@@ -251,7 +250,6 @@ class DomainValidator:
             self._validate_event_sourced_entity_unique_fields,
             self._validate_unique_command_handlers,
             self._validate_unique_query_handlers,
-            self._validate_entity_providers,
             self._validate_database_types,
             self._validate_projector_associations,
             self._validate_query_associations,
@@ -433,21 +431,6 @@ class DomainValidator:
                 f"Queries cannot be handled by multiple handlers: "
                 f"{', '.join(duplicates)}"
             )
-
-    def _validate_entity_providers(self) -> None:
-        registry = self._domain.registry
-        for entity in registry._elements[DomainObjects.ENTITY.value].values():
-            # An abstract entity names no aggregate, so it has no cluster.
-            if entity.cls.meta_.abstract:
-                continue
-            if (
-                entity.cls.meta_.aggregate_cluster.meta_.database
-                != entity.cls.meta_.database
-            ):
-                raise IncorrectUsageError(
-                    f"Entity `{entity.cls.__name__}` has a different database "
-                    f"than its aggregate `{entity.cls.meta_.aggregate_cluster.__name__}`"
-                )
 
     def _validate_projector_associations(self) -> None:
         registry = self._domain.registry

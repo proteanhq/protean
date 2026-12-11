@@ -12,6 +12,7 @@ from typing_extensions import override
 
 from protean.exceptions import ConfigurationError, NotSupportedError
 from protean.port.health import PoolStats
+from protean.utils import DomainObjects
 from protean.utils.query import RegisterLookupMixin
 
 if TYPE_CHECKING:
@@ -399,6 +400,44 @@ class RawQueryDatabasePort(DatabasePort, Protocol):
         """Run `query` on the provider's connection and return the result unchanged."""
 
 
+def element_database(element_cls: type[Any]) -> str | None:
+    """Return the name of the database that persists ``element_cls``.
+
+    An entity uses its aggregate's database. It returns ``None`` when
+    ``element_cls`` names no database, such as a cache-backed projection, an
+    abstract entity, or an event.
+
+    Raises:
+        ConfigurationError: The ``part_of`` chain of an entity loops back on
+            itself, or reaches a string that ``domain.init()`` has not resolved
+            to a class yet.
+    """
+    # ``domain.init()`` copies the aggregate's ``database`` onto each concrete
+    # entity, so an entity looked up before ``init()`` reads it from its
+    # aggregate.
+    owner: Any = element_cls
+    seen: set[type[Any]] = set()
+    while not hasattr(owner.meta_, "database"):
+        if getattr(owner, "element_type", None) != DomainObjects.ENTITY:
+            return None
+        if owner in seen:
+            raise ConfigurationError(
+                f"The `part_of` chain of `{element_cls.__name__}` loops back "
+                "on itself; an entity chain must end at an aggregate"
+            )
+        seen.add(owner)
+        owner = getattr(owner.meta_, "part_of", None)
+        if isinstance(owner, str):
+            raise ConfigurationError(
+                f"`{element_cls.__name__}` takes its database from `{owner}`, "
+                "which is not resolved to a class yet; call `domain.init()` first"
+            )
+        if not isinstance(owner, type):
+            return None
+    database: str | None = owner.meta_.database
+    return database
+
+
 class BaseDatabase(RegisterLookupMixin, DatabasePort):
     """The base class of the built-in database providers.
 
@@ -476,12 +515,14 @@ class BaseDatabase(RegisterLookupMixin, DatabasePort):
         - **Elements owned by a different provider**: In multi-provider domains,
           each provider materializes only the elements configured to it.
 
-        Call it after ``domain.init()``, which sets
+        The provider match works before ``domain.init()``. The event-sourced
+        check for an entity needs ``domain.init()``, which sets
         ``meta_.aggregate_cluster``.
 
         Raises:
             ConfigurationError: ``element_cls`` names a provider that is not
-                configured.
+                configured, or ``element_database`` refuses its ``part_of``
+                chain.
         """
         meta = element_cls.meta_
 
@@ -492,7 +533,7 @@ class BaseDatabase(RegisterLookupMixin, DatabasePort):
         if getattr(cluster.meta_, "is_event_sourced", False):
             return False
 
-        provider_name = getattr(meta, "database", None)
+        provider_name = element_database(element_cls)
         if provider_name is None:
             return False
 

@@ -1,7 +1,7 @@
 """A renamed element option raises ``ConfigurationError`` naming its replacement.
 
-Aggregates, entities, projections and subscribers took ``provider`` and now
-take ``database``. Repositories and database models took ``database`` and now
+Aggregates, projections and subscribers took ``provider`` and now take
+``database``. Repositories and database models took ``database`` and now
 take ``database_type``.
 """
 
@@ -9,7 +9,6 @@ import pytest
 
 from protean.core.aggregate import BaseAggregate
 from protean.core.database_model import BaseDatabaseModel
-from protean.core.entity import BaseEntity
 from protean.core.projection import BaseProjection
 from protean.core.repository import BaseRepository
 from protean.core.subscriber import BaseSubscriber
@@ -19,10 +18,6 @@ from protean.fields import Identifier, String
 
 class Order(BaseAggregate):
     name = String()
-
-
-class LineItem(BaseEntity):
-    sku = String()
 
 
 class OrderSummary(BaseProjection):
@@ -46,11 +41,10 @@ class OrderModel(BaseDatabaseModel):
     "element_cls, opts",
     [
         (Order, {}),
-        (LineItem, {"part_of": Order}),
         (OrderSummary, {}),
         (PaymentSubscriber, {"stream": "payments"}),
     ],
-    ids=["aggregate", "entity", "projection", "subscriber"],
+    ids=["aggregate", "projection", "subscriber"],
 )
 def test_provider_option_names_database(test_domain, element_cls, opts):
     with pytest.raises(ConfigurationError) as exc:

@@ -64,6 +64,10 @@ class LineItem(Entity, part_off=Order):  # E: [call-arg]
     sku = String()
 
 
+class StoredItem(Entity, part_of=Order, database="other"):  # E: [call-arg]
+    sku = String()
+
+
 class PlaceOrder(Command, part_off=Order):  # E: [call-arg]
     order_id = String()
 

@@ -191,8 +191,8 @@ class TestValidateEventSourcedAggregates:
             test_domain.init(traverse=False)
 
 
-class TestValidateEntityProviders:
-    def test_matching_providers_passes(self, test_domain):
+class TestEntityDatabase:
+    def test_entity_takes_the_aggregate_database(self, test_domain):
         class Dept(BaseAggregate):
             name: String()
             dean = HasOne("Dean")
@@ -201,34 +201,10 @@ class TestValidateEntityProviders:
             name: String()
 
         test_domain.register(Dept, database="primary")
-        test_domain.register(Dean, part_of=Dept, database="primary")
+        test_domain.register(Dean, part_of=Dept)
         test_domain.init(traverse=False)
 
-    def test_mismatched_providers_raises_error(self, test_domain):
-        class Dept(BaseAggregate):
-            name: String()
-            dean = HasOne("Dean")
-
-        class Dean(BaseEntity):
-            name: String()
-
-        test_domain.register(Dept, database="primary")
-        test_domain.register(Dean, part_of=Dept, database="secondary")
-
-        with pytest.raises(IncorrectUsageError, match="different database"):
-            test_domain.init(traverse=False)
-
-    def test_default_providers_pass(self, test_domain):
-        class Company(BaseAggregate):
-            name: String()
-            office = HasOne("Office")
-
-        class Office(BaseEntity):
-            location: String()
-
-        test_domain.register(Company)
-        test_domain.register(Office, part_of=Company)
-        test_domain.init(traverse=False)
+        assert Dean.meta_.database == "primary"
 
 
 class TestValidateProjectorAssociations:

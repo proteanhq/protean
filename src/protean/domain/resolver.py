@@ -506,15 +506,14 @@ class ElementResolver:
                 element.cls.meta_.aggregate_cluster = _cluster_root(element.cls)
 
     def set_aggregate_cluster_options(self) -> None:
-        """Give each entity its cluster's ``database`` when it sets none of its own."""
+        """Give each concrete entity its aggregate cluster's ``database``."""
         registry = self._domain._domain_registry
         for element in registry._elements[DomainObjects.ENTITY.value].values():
             if element.cls.meta_.abstract:
                 continue
-            if not hasattr(element.cls.meta_, "database"):
-                element.cls.meta_.database = (
-                    element.cls.meta_.aggregate_cluster.meta_.database
-                )
+            element.cls.meta_.database = (
+                element.cls.meta_.aggregate_cluster.meta_.database
+            )
 
 
 def _ambiguous_matches(exc: ConfigurationError) -> list[str] | None:
