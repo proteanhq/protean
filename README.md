@@ -140,7 +140,7 @@ for the full contract.
 
 ## Quality
 
-Every commit runs the in-memory core suite across 5 Python versions and all 7 backing services on the newest stable Python; the full adapter matrix across every version runs nightly.
+Every commit runs the in-memory core suite on Python 3.12, 3.13 and 3.14, and all 7 backing services on the newest stable Python. The full adapter matrix runs nightly on those versions and the 3.15 prerelease.
 
 | Metric | Value |
 |---|---|
