@@ -399,6 +399,34 @@ class RawQueryDatabasePort(DatabasePort, Protocol):
         """Run `query` on the provider's connection and return the result unchanged."""
 
 
+def element_database(element_cls: type[Any]) -> str | None:
+    """Return the name of the database that persists ``element_cls``.
+
+    It returns ``None`` when ``element_cls`` names no database, such as a
+    cache-backed projection or an entity with no resolved ``part_of``.
+
+    Raises:
+        ConfigurationError: The ``part_of`` chain of an entity loops back on
+            itself.
+    """
+    # ``domain.init()`` copies the aggregate's ``database`` onto each entity,
+    # so an entity looked up before ``init()`` reads it from its aggregate.
+    owner: Any = element_cls
+    seen: set[type[Any]] = set()
+    while not hasattr(owner.meta_, "database"):
+        if owner in seen:
+            raise ConfigurationError(
+                f"The `part_of` chain of `{element_cls.__name__}` loops back "
+                "on itself; an entity chain must end at an aggregate"
+            )
+        seen.add(owner)
+        owner = getattr(owner.meta_, "part_of", None)
+        if not isinstance(owner, type):
+            return None
+    database: str | None = owner.meta_.database
+    return database
+
+
 class BaseDatabase(RegisterLookupMixin, DatabasePort):
     """The base class of the built-in database providers.
 
@@ -492,7 +520,7 @@ class BaseDatabase(RegisterLookupMixin, DatabasePort):
         if getattr(cluster.meta_, "is_event_sourced", False):
             return False
 
-        provider_name = getattr(meta, "database", None)
+        provider_name = element_database(element_cls)
         if provider_name is None:
             return False
 

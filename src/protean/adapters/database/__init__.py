@@ -13,7 +13,7 @@ from typing_extensions import override
 from protean.core.repository import BaseRepository, repository_factory
 from protean.exceptions import ConfigurationError
 from protean.infra.registry import databases as database_registry
-from protean.port.database import BaseDatabase
+from protean.port.database import BaseDatabase, element_database
 from protean.utils import DomainObjects, _fully_qualified_name
 from protean.utils.class_form import FRAMEWORK_BUILT
 
@@ -50,26 +50,6 @@ def _without_password(uri: Any) -> str:
         return f"{scheme}://{location}"
     username, password = userinfo.groups()
     return f"{scheme}://{username}{':***' if password is not None else ''}@{location}"
-
-
-def _database_name(element_cls: type[Any]) -> str:
-    """Return the name of the database that persists ``element_cls``."""
-    # ``domain.init()`` copies the aggregate's ``database`` onto each entity,
-    # so an entity looked up before ``init()`` reads it from its aggregate.
-    owner: Any = element_cls
-    seen: set[type[Any]] = set()
-    while owner.element_type == DomainObjects.ENTITY and not hasattr(
-        owner.meta_, "database"
-    ):
-        if owner in seen:
-            raise ConfigurationError(
-                f"The `part_of` chain of `{element_cls.__name__}` loops back "
-                "on itself; an entity chain must end at an aggregate"
-            )
-        seen.add(owner)
-        owner = owner.meta_.part_of
-    database: str = owner.meta_.database
-    return database
 
 
 def _known_database_types() -> set[str]:
@@ -226,9 +206,9 @@ class Databases(collections.abc.MutableMapping[str, BaseDatabase]):
     def validate_identity_capacity(self) -> None:
         """Refuse an identity a SQL provider cannot store.
 
-        Checks every aggregate, entity and projection whose provider is a
-        SQLAlchemy provider. Models are built lazily, so without this check the
-        first repository call would report the problem. ``Domain.init()`` runs
+        Checks every concrete aggregate, entity and projection whose provider
+        is a SQLAlchemy provider. Models are built lazily, so without this
+        check the first repository call would report the problem. ``Domain.init()`` runs
         the check to report it earlier.
 
         Raises:
@@ -331,7 +311,7 @@ class Databases(collections.abc.MutableMapping[str, BaseDatabase]):
         if self._databases is None:
             self._initialize()
 
-        provider_name = _database_name(part_of)
+        provider_name = element_database(part_of)
         assert self._databases is not None
 
         if provider_name not in self._databases:

@@ -103,6 +103,36 @@ class TestEntityUsesTheAggregateDatabase:
         )
 
 
+class TestProviderOwnsAnEntityBeforeInit:
+    @pytest.fixture(autouse=True)
+    def register_elements(self, test_domain):
+        test_domain.config["databases"]["other"] = {"provider": "memory"}
+        test_domain.databases._initialize()
+
+        @test_domain.aggregate(database="other")
+        class Order:
+            items = HasMany("Item")
+
+        @test_domain.entity(part_of=Order)
+        class Item:
+            name: String()
+
+        self.item_cls = Item
+
+    def test_the_aggregate_provider_owns_the_entity(self, test_domain):
+        assert test_domain.databases["other"].owns(self.item_cls) is True
+
+    def test_another_provider_does_not_own_the_entity(self, test_domain):
+        assert test_domain.databases["default"].owns(self.item_cls) is False
+
+    def test_no_provider_owns_an_entity_with_an_unresolved_part_of(self, test_domain):
+        @test_domain.entity(part_of="Missing")
+        class Orphan:
+            name: String()
+
+        assert test_domain.databases["default"].owns(Orphan) is False
+
+
 class TestEntityRefusesTheDatabaseOption:
     @pytest.fixture(autouse=True)
     def register_aggregate(self, test_domain):
