@@ -4,8 +4,16 @@ import pytest
 
 from protean import atomic_change
 from protean.core.aggregate import apply
-from protean.exceptions import ValidationError
-from protean.fields import DateTime, Float, HasMany, Identifier, Status, String
+from protean.exceptions import IncorrectUsageError, ValidationError
+from protean.fields import (
+    DateTime,
+    Float,
+    HasMany,
+    Identifier,
+    Status,
+    String,
+    ValueObject,
+)
 
 
 class OrderStatus(Enum):
@@ -479,9 +487,84 @@ class TestCanTransitionTo:
         assert order.can_transition_to("status", OrderStatus.PLACED) is True
         assert order.can_transition_to("status", OrderStatus.SHIPPED) is False
 
-    def test_nonexistent_field_returns_true(self):
+    def test_unknown_field_raises(self):
         order = self.Order()
-        assert order.can_transition_to("nonexistent", "foo") is True
+        with pytest.raises(IncorrectUsageError) as exc:
+            order.can_transition_to("statsu", OrderStatus.SHIPPED)
+        assert str(exc.value) == "Order has no field `statsu`"
+
+    def test_method_name_raises(self):
+        order = self.Order()
+        with pytest.raises(IncorrectUsageError) as exc:
+            order.can_transition_to("to_dict", "x")
+        assert str(exc.value) == "Order has no field `to_dict`"
+
+    def test_optional_plain_field_returns_true(self, test_domain):
+        @test_domain.aggregate
+        class Memo:
+            note: str | None = None
+
+        test_domain.init(traverse=False)
+
+        assert Memo().can_transition_to("note", "x") is True
+
+    def test_value_object_field_returns_true(self, test_domain):
+        @test_domain.value_object
+        class Address:
+            city = String()
+
+        @test_domain.aggregate
+        class Customer:
+            address = ValueObject(Address)
+
+        test_domain.init(traverse=False)
+
+        customer = Customer()
+        assert customer.can_transition_to("address", None) is True
+        with pytest.raises(IncorrectUsageError) as exc:
+            customer.can_transition_to("address_city", None)
+        assert str(exc.value) == "Customer has no field `address_city`"
+
+
+class TestCanTransitionToOnChildEntity:
+    @pytest.fixture(autouse=True)
+    def register_elements(self, test_domain):
+        @test_domain.aggregate
+        class Order:
+            items = HasMany("LineItem")
+
+        @test_domain.entity(part_of=Order)
+        class LineItem:
+            status = Status(OrderStatus, default="DRAFT", transitions=TRANSITIONS)
+
+        self.Order = Order
+        self.LineItem = LineItem
+        test_domain.init(traverse=False)
+
+    def test_child_entity_unknown_field_raises(self):
+        item = self.LineItem()
+        with pytest.raises(IncorrectUsageError) as exc:
+            item.can_transition_to("missing", OrderStatus.PLACED)
+        assert str(exc.value) == "LineItem has no field `missing`"
+
+    def test_child_entity_status_field_still_checks(self):
+        item = self.LineItem()
+        assert item.can_transition_to("status", OrderStatus.PLACED) is True
+        assert item.can_transition_to("status", OrderStatus.SHIPPED) is False
+
+    def test_association_field_returns_true(self):
+        order = self.Order()
+        assert order.can_transition_to("items", []) is True
+
+    def test_reference_field_returns_true(self):
+        item = self.LineItem()
+        assert item.can_transition_to("order", None) is True
+
+    def test_reference_shadow_attribute_raises(self):
+        item = self.LineItem()
+        with pytest.raises(IncorrectUsageError) as exc:
+            item.can_transition_to("order_id", None)
+        assert str(exc.value) == "LineItem has no field `order_id`"
 
 
 class TestStatusOnEntity:
