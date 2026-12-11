@@ -61,19 +61,12 @@ domain.config["identity_type"] = {identity_type!r}
 domain.config["databases"].update({databases!r})
 """
 
-# The model the add-field flow starts from.
-PRODUCT = """
-@domain.aggregate
-class Product:
-    name = String(max_length=50)
-"""
+MODELS = Path(__file__).parent / "migration_models"
 
-PRODUCT_WITH_PRICE = """
-@domain.aggregate
-class Product:
-    name = String(max_length=50)
-    price = Integer()
-"""
+# The model the add-field flow starts from.
+PRODUCT = (MODELS / "product.py").read_text(encoding="utf-8")
+
+PRODUCT_WITH_PRICE = (MODELS / "product_with_price.py").read_text(encoding="utf-8")
 
 
 def no_change_model(dialect: str) -> str:

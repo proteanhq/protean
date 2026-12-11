@@ -12,10 +12,8 @@ string when a test writes it to a file, passes it to ``exec`` or hands it to
 helper functions that write or run one of their parameters. The guard does not
 follow a string through a loop variable or a container.
 
-``snapshot.txt`` lists the code strings that were on ``main`` when the guard was
-added. A new string fails the guard, and a converted string must leave the
-snapshot, so the list only shrinks. ``EXEMPT`` holds strings that stay strings on purpose, each with its
-reason.
+A code string fails the guard unless ``EXEMPT`` or ``EXEMPT_FILES`` covers it.
+``EXEMPT`` holds strings that stay strings on purpose, each with its reason.
 
 ``EXEMPT_FILES`` exempts a whole file, with its reason. A file qualifies when a
 static analyser only parses each code string the file writes, and the file never
@@ -37,7 +35,6 @@ import pytest
 HERE = Path(__file__).resolve().parent
 TESTS = HERE.parent
 REPO_ROOT = TESTS.parent
-SNAPSHOT = HERE / "snapshot.txt"
 
 _COVERAGE_GUARD_INPUT = (
     "parse-only: the docs coverage guard reads it with ast to find which "
@@ -52,11 +49,25 @@ _FIELD_CHECK_INPUT = (
     "never run it"
 )
 
+_MANIFEST_INPUT = (
+    "parse-only: reconcile_manifest reads the domain name from domain.py with "
+    "ast, and never imports it"
+)
+_ADD_PLAN_INPUT = (
+    "parse-only: plan_add_slice reads the domain name from domain.py with ast, "
+    "and never imports it"
+)
+_MYPY_INPUT = (
+    "parse-only: mypy.api type-checks the module to exercise the plugin, and "
+    "nothing imports or runs it"
+)
+
 # A string stays a string only when a test parses it and never runs it, or when
 # it is broken on purpose. Each EXEMPT reason starts with one of these.
 _EXEMPT_REASONS = ("parse-only: ", "broken on purpose: ")
 
-# Strings that stay strings on purpose, keyed like the snapshot, with the reason.
+# Strings that stay strings on purpose, keyed ``path::key`` as _Module names
+# them, with the reason.
 EXEMPT: dict[str, str] = {
     "tests/cli/test_domain_loading.py::TestLocateDomain"
     ".test_import_error_inside_module_raises_no_domain_exception#1": (
@@ -98,6 +109,38 @@ EXEMPT: dict[str, str] = {
     "test_a_reference_to_another_aggregate_is_reported#1": _FIELD_CHECK_INPUT,
     "tests/dx/test_foundation_skill_fields.py::"
     "test_a_reference_to_the_entitys_parent_is_accepted#1": _FIELD_CHECK_INPUT,
+    "tests/ext/test_mypy_plugin_strict.py::_CHILDREN_MODULE": _MYPY_INPUT,
+    "tests/ext/test_mypy_plugin_strict.py::_PARENTS_MODULE": _MYPY_INPUT,
+    "tests/scaffold/test_add_plan.py::_write_project#1": _ADD_PLAN_INPUT,
+    "tests/scaffold/test_add_plan.py::"
+    "test_resolves_annotated_and_attribute_form_domain_construction#1": _ADD_PLAN_INPUT,
+    "tests/scaffold/test_manifest.py::"
+    "test_non_literal_domain_name_reads_as_drift_against_stored_literal#1": _MANIFEST_INPUT,
+    "tests/scaffold/test_manifest.py::"
+    "test_reconcile_derives_domain_name_from_annotated_assignment#1": _MANIFEST_INPUT,
+    "tests/scaffold/test_manifest.py::"
+    "test_reconcile_derives_domain_name_from_attribute_call#1": _MANIFEST_INPUT,
+    "tests/scaffold/test_manifest.py::"
+    "test_reconcile_ignores_domain_call_nested_in_a_function#1": _MANIFEST_INPUT,
+    "tests/scaffold/test_manifest.py::"
+    "test_reconcile_ignores_domain_call_on_computed_callable#1": _MANIFEST_INPUT,
+    "tests/scaffold/test_manifest.py::"
+    "test_reconcile_non_literal_domain_name_is_underivable#1": _MANIFEST_INPUT,
+    "tests/scaffold/test_manifest.py::"
+    "test_reconcile_prefers_module_level_domain_over_nested_one#1": _MANIFEST_INPUT,
+    "tests/scaffold/test_manifest.py::"
+    "test_reconcile_skips_calls_that_are_not_domain#1": _MANIFEST_INPUT,
+    "tests/scaffold/test_manifest.py::"
+    "test_reconcile_skips_domain_keyword_that_is_not_name#1": _MANIFEST_INPUT,
+    "tests/scaffold/test_manifest.py::"
+    "test_reconcile_takes_the_first_of_two_module_level_domains#1": _MANIFEST_INPUT,
+    "tests/scaffold/test_slice_generator.py::"
+    "test_default_fragment_reproduces_plan_add_slice#1": _ADD_PLAN_INPUT,
+    "tests/test_provider_access_goes_through_helper.py::"
+    "test_guard_reports_path_line_and_member:source": (
+        "parse-only: find_violations reads it with ast to find provider access, "
+        "and never runs it"
+    ),
 }
 
 # Files whose code strings stay strings, keyed by path, with the reason.
@@ -426,15 +469,12 @@ def _path(key: str) -> str:
 
 def _unlisted(
     found: frozenset[str],
-    snapshot: set[str],
     exempt: Mapping[str, str],
     exempt_files: Mapping[str, str],
 ) -> list[str]:
-    """Return the sorted keys in ``found`` that no list or exemption covers."""
+    """Return the sorted keys in ``found`` that no exemption covers."""
     return sorted(
-        key
-        for key in found - snapshot - exempt.keys()
-        if _path(key) not in exempt_files
+        key for key in found - exempt.keys() if _path(key) not in exempt_files
     )
 
 
@@ -447,15 +487,10 @@ def _stale_file_exemptions(
 
 
 def _covered_twice(
-    snapshot: set[str], exempt: Mapping[str, str], exempt_files: Mapping[str, str]
+    exempt: Mapping[str, str], exempt_files: Mapping[str, str]
 ) -> list[str]:
-    """Return the sorted snapshot entries and EXEMPT keys whose file is exempt."""
-    return sorted(key for key in snapshot | exempt.keys() if _path(key) in exempt_files)
-
-
-def _snapshot() -> set[str]:
-    lines = SNAPSHOT.read_text().splitlines()
-    return {line for line in lines if line and not line.startswith("#")}
+    """Return the sorted EXEMPT keys whose file is exempt."""
+    return sorted(key for key in exempt if _path(key) in exempt_files)
 
 
 WHERE_CODE_GOES = """
@@ -472,11 +507,10 @@ the whole file only parses the code it writes, each with its reason."""
 
 def _check_no_new(
     found: frozenset[str],
-    snapshot: set[str],
     exempt: Mapping[str, str],
     exempt_files: Mapping[str, str],
 ) -> None:
-    new = _unlisted(found, snapshot, exempt, exempt_files)
+    new = _unlisted(found, exempt, exempt_files)
     assert not new, (
         "These tests run Python code kept in a string, which ruff and mypy never "
         "check:\n  " + "\n  ".join(new) + WHERE_CODE_GOES
@@ -494,25 +528,17 @@ def _check_file_exemptions(
 
 
 def _check_not_covered_twice(
-    snapshot: set[str], exempt: Mapping[str, str], exempt_files: Mapping[str, str]
+    exempt: Mapping[str, str], exempt_files: Mapping[str, str]
 ) -> None:
-    twice = _covered_twice(snapshot, exempt, exempt_files)
+    twice = _covered_twice(exempt, exempt_files)
     assert not twice, (
-        "Remove these snapshot entries and EXEMPT keys, whose file is in "
-        "EXEMPT_FILES:\n  " + "\n  ".join(twice)
+        "Remove these EXEMPT keys, whose file is in EXEMPT_FILES:\n  "
+        + "\n  ".join(twice)
     )
 
 
 def test_no_new_test_runs_code_from_a_string() -> None:
-    _check_no_new(_run_code_strings(), _snapshot(), EXEMPT, EXEMPT_FILES)
-
-
-def test_the_snapshot_lists_only_strings_that_remain() -> None:
-    stale = sorted(_snapshot() - _run_code_strings())
-    assert not stale, (
-        "These snapshot entries no longer match a code string. Remove them from "
-        "tests/code_in_strings/snapshot.txt:\n  " + "\n  ".join(stale)
-    )
+    _check_no_new(_run_code_strings(), EXEMPT, EXEMPT_FILES)
 
 
 def test_every_exemption_matches_a_code_string() -> None:
@@ -532,8 +558,8 @@ def test_every_file_exemption_matches_a_code_string() -> None:
     _check_file_exemptions(_run_code_strings(), EXEMPT_FILES)
 
 
-def test_no_entry_or_exemption_names_a_string_in_an_exempt_file() -> None:
-    _check_not_covered_twice(_snapshot(), EXEMPT, EXEMPT_FILES)
+def test_no_exemption_names_a_string_in_an_exempt_file() -> None:
+    _check_not_covered_twice(EXEMPT, EXEMPT_FILES)
 
 
 HELPER_BY_KEYWORD = '''
@@ -676,24 +702,23 @@ def test_a_use_reads_only_the_bindings_before_it() -> None:
 
 def test_an_exempt_file_hides_its_code_strings() -> None:
     found = _scan({"t.py": SINKS})
-    assert _unlisted(found, set(), {}, {"t.py": "reason"}) == []
+    assert _unlisted(found, {}, {"t.py": "reason"}) == []
 
 
 @pytest.mark.parametrize("exempt_path", ["t.py.bak", "t", "t.p"])
 def test_a_file_exemption_covers_only_its_own_path(exempt_path: str) -> None:
     found = _scan({"t.py": SINKS})
-    assert _unlisted(found, set(), {}, {exempt_path: "reason"}) == [
+    assert _unlisted(found, {}, {exempt_path: "reason"}) == [
         "t.py::SRC",
         "t.py::test_python_c#1",
         "t.py::test_python_c_by_keyword#1",
     ]
 
 
-def test_a_string_in_the_snapshot_or_exempt_is_not_new() -> None:
+def test_an_exempt_string_is_not_new() -> None:
     found = _scan({"t.py": SINKS, "u.py": SINKS})
-    snapshot = {"t.py::SRC"}
-    exempt = {"t.py::test_python_c#1": "reason"}
-    assert _unlisted(found, snapshot, exempt, {"u.py": "reason"}) == [
+    exempt = {"t.py::SRC": "reason", "t.py::test_python_c#1": "reason"}
+    assert _unlisted(found, exempt, {"u.py": "reason"}) == [
         "t.py::test_python_c_by_keyword#1"
     ]
 
@@ -701,7 +726,7 @@ def test_a_string_in_the_snapshot_or_exempt_is_not_new() -> None:
 def test_a_new_string_fails_the_guard_and_says_where_code_goes() -> None:
     found = _scan({"t.py": SINKS})
     with pytest.raises(AssertionError) as failure:
-        _check_no_new(found, set(), {}, {})
+        _check_no_new(found, {}, {})
     message = " ".join(str(failure.value).split())
     assert "t.py::test_python_c#1" in message
     assert (
@@ -725,19 +750,22 @@ def test_a_file_exemption_with_a_code_string_passes_the_guard() -> None:
     _check_file_exemptions(_scan({"t.py": SINKS}), {"t.py": "reason"})
 
 
-def test_an_entry_or_exemption_in_an_exempt_file_fails_the_guard() -> None:
-    snapshot = {"t.py::SRC", "u.py::SRC"}
-    exempt = {"t.py::test_exec#1": "reason"}
-    assert _covered_twice(snapshot, exempt, {"t.py": "reason"}) == [
+def test_an_exemption_in_an_exempt_file_fails_the_guard() -> None:
+    exempt = {
+        "t.py::SRC": "reason",
+        "t.py::test_exec#1": "reason",
+        "u.py::SRC": "reason",
+    }
+    assert _covered_twice(exempt, {"t.py": "reason"}) == [
         "t.py::SRC",
         "t.py::test_exec#1",
     ]
     with pytest.raises(AssertionError, match="t.py::SRC"):
-        _check_not_covered_twice(snapshot, exempt, {"t.py": "reason"})
+        _check_not_covered_twice(exempt, {"t.py": "reason"})
 
 
-def test_an_entry_outside_exempt_files_passes_the_guard() -> None:
-    _check_not_covered_twice({"u.py::SRC"}, {}, {"t.py": "reason"})
+def test_an_exemption_outside_exempt_files_passes_the_guard() -> None:
+    _check_not_covered_twice({"u.py::SRC": "reason"}, {"t.py": "reason"})
 
 
 def test_a_file_exemption_with_a_code_string_is_not_stale() -> None:

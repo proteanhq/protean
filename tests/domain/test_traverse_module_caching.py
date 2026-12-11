@@ -1,18 +1,19 @@
 import importlib.util
+import shutil
 import sys
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from protean.domain import Domain
+
+MODULES = Path(__file__).parent / "traverse_modules"
 
 
 # ``_traverse()`` registers a module in sys.modules before running it. Two
 # modules that import each other then define their classes once.
 class TestTraverseModuleCaching:
     def test_module_registered_in_sys_modules_before_execution(self, tmp_path):
-        domain_file = tmp_path / "domain_file.py"
-        domain_file.write_text(
-            "from protean import Domain\ndomain = Domain(__file__)\n"
-        )
+        shutil.copyfile(MODULES / "file_domain.py", tmp_path / "domain_file.py")
 
         module_file = tmp_path / "elements.py"
         module_file.write_text("# Simple module\nVALUE = 42\n")
@@ -61,10 +62,7 @@ class TestTraverseModuleCaching:
             ), "Module should be registered in sys.modules before exec_module runs"
 
     def test_module_not_executed_twice(self, tmp_path):
-        domain_file = tmp_path / "domain_file.py"
-        domain_file.write_text(
-            "from protean import Domain\ndomain = Domain(__file__)\n"
-        )
+        shutil.copyfile(MODULES / "file_domain.py", tmp_path / "domain_file.py")
 
         module_file = tmp_path / "counter.py"
         module_file.write_text("LOAD_COUNT = 0\nLOAD_COUNT += 1\n")

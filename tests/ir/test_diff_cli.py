@@ -2673,17 +2673,9 @@ def _module_file(tmp_path, source):
     return str(path)
 
 
-_BROKEN_INIT_SOURCE = """
-from protean import Domain
-from protean.fields import HasMany
-
-domain = Domain(name="BrokenInit")
-
-
-@domain.aggregate
-class Order:
-    lines = HasMany("NoSuchEntity")
-"""
+_BROKEN_INIT_SOURCE = (
+    Path(__file__).parent / "domain_sources" / "broken_init_domain.py"
+).read_text(encoding="utf-8")
 
 
 def _raw_file(tmp_path, content, name="raw.json"):

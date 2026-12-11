@@ -7,6 +7,7 @@ the loader, which is the path these tables used to be dropped on.
 
 import json
 import textwrap
+from pathlib import Path
 
 import pytest
 from typer.testing import CliRunner
@@ -205,43 +206,12 @@ class TestTablesDefaultToEmpty:
 
 # An aggregate whose only finding is an info-level EVENT_WITHOUT_DATA. Under the
 # default ``[lint].level = "warn"`` that finding does not fail the run; under
-# ``level = "info"`` it does.
-_INFO_ONLY_DOMAIN = """
-from protean import Domain
-from protean.fields import String
-from protean.utils.mixins import handle
-
-domain = Domain(name="{name}")
-
-
-@domain.aggregate
-class Order:
-    name = String(max_length=100)
-
-
-@domain.command(part_of=Order)
-class PlaceOrder:
-    name = String(required=True)
-
-
-@domain.event(part_of=Order)
-class OrderNudged:
-    pass
-
-
-@domain.command_handler(part_of=Order)
-class OrderHandler:
-    @handle(PlaceOrder)
-    def place(self, command):
-        pass
-
-
-@domain.event_handler(part_of=Order)
-class OrderEventHandler:
-    @handle(OrderNudged)
-    def on_nudged(self, event):
-        pass
-"""
+# ``level = "info"`` it does. The ``{name}`` placeholder is filled in with
+# ``.format()`` so each test gets a domain module name sys.modules has not
+# cached from an earlier test.
+_INFO_ONLY_DOMAIN = (
+    Path(__file__).parent / "domains" / "info_only_domain.py"
+).read_text(encoding="utf-8")
 
 
 @pytest.mark.no_test_domain

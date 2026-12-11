@@ -34,6 +34,7 @@ from tests.shared import MESSAGE_DB_URI, POSTGRES_URI, REDIS_URI
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PLUGIN = Path(__file__).parent / "conftest.py"
 REGISTER_TEST_ADAPTERS = Path(__file__).parent / "register_test_adapters.py"
+PLUGIN_SUITES = Path(__file__).parent / "plugin_suites"
 
 DATABASE_SUITE = """
 import pytest
@@ -116,11 +117,6 @@ def test_ungated(adapter):
     assert type(adapter).__name__ == "MemoryEventStore"
 """
 
-OUTSIDE_SUITE = """
-def test_outside():
-    pass
-"""
-
 
 @pytest.fixture
 def suite(tmp_path: Path) -> Path:
@@ -128,7 +124,7 @@ def suite(tmp_path: Path) -> Path:
     root.mkdir()
     (root / "__init__.py").write_text("")
     shutil.copy(PLUGIN, root / "conftest.py")
-    (root / "test_meta.py").write_text("def test_meta():\n    pass\n")
+    shutil.copyfile(PLUGIN_SUITES / "meta_suite.py", root / "test_meta.py")
     for port, source in (
         ("database", DATABASE_SUITE),
         ("broker", BROKER_SUITE),
@@ -140,7 +136,9 @@ def suite(tmp_path: Path) -> Path:
         (root / port / f"test_{port}.py").write_text(source)
 
     (tmp_path / "outside").mkdir()
-    (tmp_path / "outside" / "test_outside.py").write_text(OUTSIDE_SUITE)
+    shutil.copyfile(
+        PLUGIN_SUITES / "outside_suite.py", tmp_path / "outside" / "test_outside.py"
+    )
     (tmp_path / "pytest.ini").write_text("[pytest]\naddopts = --strict-markers\n")
     return tmp_path
 
@@ -466,10 +464,9 @@ class TestAdapterOption:
 
 class TestAdapterConfigOption:
     def test_merges_over_the_built_in_row(self, suite):
-        (suite / "conformance" / "cache" / "test_cache.py").write_text(
-            "def test_config(adapter_config):\n"
-            "    assert adapter_config == "
-            "{'provider': 'memory', 'TTL': 5, 'extra': True}\n"
+        shutil.copyfile(
+            PLUGIN_SUITES / "cache_config_suite.py",
+            suite / "conformance" / "cache" / "test_cache.py",
         )
 
         result = run(

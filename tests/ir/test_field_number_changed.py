@@ -10,6 +10,7 @@ numbers.
 from __future__ import annotations
 
 import json
+import shutil
 import sys
 from pathlib import Path
 from typing import Any
@@ -550,24 +551,7 @@ class TestIrDiffRename:
         )
 
 
-_SHOP_SOURCE = """
-from protean import Domain
-from protean.fields import Identifier, Integer, String
-
-domain = Domain(name="Shop")
-
-
-@domain.aggregate
-class Order:
-    name = String()
-
-
-@domain.event(part_of=Order, version=1)
-class Placed:
-    aaa = String()
-    order_id = Identifier()
-    qty = Integer()
-"""
+_SHOP_SOURCE = Path(__file__).parent / "domain_sources" / "field_renumber_shop.py"
 
 
 class TestHook:
@@ -575,7 +559,7 @@ class TestHook:
     def _repo(self, tmp_path, monkeypatch, isolated_git):
         # HEAD holds Placed without ``aaa``; shop.py adds it, sorting first.
         commit_ir(tmp_path, _build(order_id=Identifier(), qty=Integer()))
-        (tmp_path / "shop.py").write_text(_SHOP_SOURCE, encoding="utf-8")
+        shutil.copyfile(_SHOP_SOURCE, tmp_path / "shop.py")
         monkeypatch.chdir(tmp_path)
         monkeypatch.syspath_prepend(str(tmp_path))
         monkeypatch.delitem(sys.modules, "shop", raising=False)

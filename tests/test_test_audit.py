@@ -13,6 +13,7 @@ import importlib.util
 import itertools
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tomllib
@@ -264,55 +265,7 @@ class TestAnalyseCoverage:
         )
 
 
-_HELPER = """\
-def one():
-    return 1
-
-
-def two():
-    return 2
-
-
-def three():
-    return 3
-
-
-def four():
-    return 4
-"""
-
-_TESTS = """\
-import subprocess
-import sys
-
-from hypothesis import given, settings, strategies as st
-
-import helper
-
-
-@pytest.fixture
-def test_value():
-    return helper.one()
-
-
-def test_plain(test_value):
-    assert test_value == 1
-
-
-@settings(max_examples=2, database=None)
-@given(st.integers())
-def test_given(_x):
-    helper.two()
-
-
-class TestBox:
-    def test_method(self):
-        helper.three()
-
-
-def test_child():
-    subprocess.run([sys.executable, "-c", "import helper; helper.four()"], check=True)
-"""
+_CONTEXT_PROJECT = Path(__file__).parent / "audit_context_project"
 
 
 class TestContextHook:
@@ -328,10 +281,12 @@ class TestContextHook:
         # helper lines it ran.
         lib = tmp_path / "lib"
         lib.mkdir()
-        (lib / "helper.py").write_text(_HELPER, encoding="utf-8")
-        (tmp_path / "test_x.py").write_text(
-            "import pytest\n" + _TESTS, encoding="utf-8"
-        )
+        for source, target in (
+            ("audit_helper.py", lib / "helper.py"),
+            ("audit_tests.py", tmp_path / "test_x.py"),
+            ("audit_child.py", tmp_path / "child.py"),
+        ):
+            shutil.copyfile(_CONTEXT_PROJECT / source, target)
         (tmp_path / "pytest.ini").write_text("[pytest]\n", encoding="utf-8")
         data_file = tmp_path / "out" / ".coverage"
         data_file.parent.mkdir()

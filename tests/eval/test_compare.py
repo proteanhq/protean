@@ -5,6 +5,7 @@ The other tests build their own transcript.
 
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 from typing import Any
 
@@ -32,6 +33,8 @@ from tests.eval.transcript import (
 from tests.eval.workspace import Workspace
 
 pytestmark = pytest.mark.no_test_domain
+
+DOMAINS = Path(__file__).parent / "domains"
 
 
 def _require_committed_place_order(root: Path, version: str) -> None:
@@ -276,7 +279,7 @@ def _lay_out_package(root: Path, package: str) -> Path:
     """
     domain_file = root / "src" / package / "domain.py"
     domain_file.parent.mkdir(parents=True, exist_ok=True)
-    domain_file.write_text("from protean import Domain\n", encoding="utf-8")
+    shutil.copyfile(DOMAINS / "sample_domain.py", domain_file)
     return root
 
 

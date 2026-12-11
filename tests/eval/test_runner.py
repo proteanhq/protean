@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import dataclasses
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -44,56 +45,14 @@ from tests.eval.workspace import Workspace, WorkspaceError
 
 pytestmark = pytest.mark.no_test_domain
 
+DOMAINS = Path(__file__).parent / "domains"
+
 # Verify passes on this single-file slice. Its one write path clears the
 # command-handler warning.
-GREEN_DOMAIN = """\
-from protean import Domain, current_domain, handle, invariant
-from protean.exceptions import ValidationError
-from protean.fields import String
-
-domain = Domain(name="Store")
-
-
-@domain.aggregate
-class Order:
-    customer_name = String(max_length=100, required=True)
-    status = String(max_length=20, default="PLACED")
-
-    @classmethod
-    def place(cls, customer_name: str) -> "Order":
-        return cls(customer_name=customer_name)
-
-    @invariant.post
-    def customer_name_is_present(self) -> None:
-        if not self.customer_name:
-            raise ValidationError({"customer_name": ["Customer name is required"]})
-
-
-@domain.command(part_of=Order)
-class PlaceOrder:
-    customer_name = String(max_length=100, required=True)
-
-
-@domain.command_handler(part_of=Order)
-class OrderCommandHandler:
-    @handle(PlaceOrder)
-    def place_order(self, command: PlaceOrder) -> None:
-        order = Order.place(customer_name=command.customer_name)
-        current_domain.repository_for(Order).add(order)
-"""
+GREEN_DOMAIN = (DOMAINS / "green_domain.py").read_text(encoding="utf-8")
 
 # protean check gates on the missing-command-handler warning, so verify fails.
-ANEMIC_DOMAIN = """\
-from protean import Domain
-from protean.fields import String
-
-domain = Domain(name="Store")
-
-
-@domain.aggregate
-class Order:
-    customer_name = String(max_length=100, required=True)
-"""
+ANEMIC_DOMAIN = (DOMAINS / "anemic_domain.py").read_text(encoding="utf-8")
 
 
 class TestWorkspace:
@@ -427,7 +386,10 @@ class TestRunVerify:
         self, tmp_path: Path
     ) -> None:
         workspace = Workspace(tmp_path)
-        workspace.write("domain.py", "import nosuchmodule_for_the_eval_harness\n")
+        workspace.write(
+            "domain.py",
+            (DOMAINS / "broken_import_domain.py").read_text(encoding="utf-8"),
+        )
 
         result = run_verify(workspace.root)
 
@@ -602,18 +564,13 @@ class TestRunVerify:
 
 class TestDomainDiscovery:
     def test_root_domain_uses_default_discovery(self, tmp_path: Path) -> None:
-        (tmp_path / "domain.py").write_text(
-            "from protean import Domain\n", encoding="utf-8"
-        )
+        shutil.copyfile(DOMAINS / "sample_domain.py", tmp_path / "domain.py")
         assert discover_domain_arg(tmp_path) is None
 
     def test_src_layout_is_addressed_by_path(self, tmp_path: Path) -> None:
         package = tmp_path / "src" / "store"
         package.mkdir(parents=True)
-        (package / "domain.py").write_text(
-            "from protean import Domain\n\nstore = Domain(name='Store')\n",
-            encoding="utf-8",
-        )
+        shutil.copyfile(DOMAINS / "sample_domain.py", package / "domain.py")
         assert discover_domain_arg(tmp_path) == "src/store/domain.py"
 
     def test_no_domain_uses_default_discovery(self, tmp_path: Path) -> None:
@@ -623,20 +580,14 @@ class TestDomainDiscovery:
         for name in ("store", "billing"):
             package = tmp_path / "src" / name
             package.mkdir(parents=True)
-            (package / "domain.py").write_text(
-                f"from protean import Domain\n\n{name} = Domain(name='{name}')\n",
-                encoding="utf-8",
-            )
+            shutil.copyfile(DOMAINS / "sample_domain.py", package / "domain.py")
         assert discover_domain_arg(tmp_path) is None
 
     def test_a_src_layout_imports_under_its_package(self, tmp_path: Path) -> None:
         """The scorer strips this package before reading the bounded-context segment."""
         package = tmp_path / "src" / "store"
         package.mkdir(parents=True)
-        (package / "domain.py").write_text(
-            "from protean import Domain\n\nstore = Domain(name='Store')\n",
-            encoding="utf-8",
-        )
+        shutil.copyfile(DOMAINS / "sample_domain.py", package / "domain.py")
         assert discover_import_package(tmp_path) == "store"
 
     def test_a_root_domain_project_has_no_import_package(self, tmp_path: Path) -> None:
@@ -644,9 +595,7 @@ class TestDomainDiscovery:
 
         Its top-level directories are then modules.
         """
-        (tmp_path / "domain.py").write_text(
-            "from protean import Domain\n", encoding="utf-8"
-        )
+        shutil.copyfile(DOMAINS / "sample_domain.py", tmp_path / "domain.py")
         assert discover_import_package(tmp_path) == ""
 
     def test_an_undiscoverable_layout_has_no_import_package(
