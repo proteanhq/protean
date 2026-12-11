@@ -44,6 +44,7 @@ from protean.mcp import mcp_registration
 pytestmark = pytest.mark.no_test_domain
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
+RUNNERS = Path(__file__).parent / "runners"
 
 
 def _h1_lines(text: str) -> list[str]:
@@ -130,21 +131,11 @@ def test_mcp_json_managed_file_shape() -> None:
 
 def test_mcp_registration_imports_without_the_mcp_extra() -> None:
     """Every ``dx install`` runs the renderer, so its registration source imports without the ``mcp`` SDK."""
-    code = (
-        "import sys, importlib.abc\n"
-        "class Block(importlib.abc.MetaPathFinder):\n"
-        "    def find_spec(self, name, path, target=None):\n"
-        "        if name == 'mcp' or name.startswith('mcp.'):\n"
-        "            raise ImportError('mcp extra blocked for this test')\n"
-        "        return None\n"
-        "sys.meta_path.insert(0, Block())\n"
-        "from protean.mcp import mcp_registration\n"
-        "assert mcp_registration() == {'command': 'protean', 'args': ['mcp']}\n"
-        "assert 'mcp' not in sys.modules\n"
-        "print('sdk-free-ok')\n"
-    )
     result = subprocess.run(
-        [sys.executable, "-c", code], capture_output=True, text=True, check=False
+        [sys.executable, str(RUNNERS / "mcp_registration_without_sdk.py")],
+        capture_output=True,
+        text=True,
+        check=False,
     )
     assert result.returncode == 0, result.stderr
     assert "sdk-free-ok" in result.stdout

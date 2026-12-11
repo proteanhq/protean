@@ -76,42 +76,8 @@ def _independent_asset_count() -> int:
 
 ASSETS = _discover_assets()
 
-# The runner writes its report to a file, because the framework's start-up
-# logging on stderr would corrupt a report on a stream. It runs every example
-# before it exits, so one run names every broken example.
-_RUNNER = """
-import json
-import pathlib
-import runpy
-import sys
-
-from protean.domain import Domain
-
-skills_root = pathlib.Path(sys.argv[1])
-report_path = pathlib.Path(sys.argv[2])
-assets = sorted(
-    p
-    for p in skills_root.glob("*/assets/*.py")
-    if p.name not in ("__init__.py", "conftest.py")
-)
-failures = []
-for index, path in enumerate(assets):
-    try:
-        namespace = runpy.run_path(str(path), run_name="_dx_example_%d_" % index)
-        domains = [v for v in namespace.values() if isinstance(v, Domain)]
-        if not domains:
-            raise RuntimeError("example defines no Domain")
-        for domain in domains:
-            domain.init(traverse=False)
-            if not domain.registry.elements:
-                raise RuntimeError("example domain registers no elements")
-    except Exception as exc:  # report the failure, then keep going
-        failures.append(
-            "%s: %s: %s" % (path.relative_to(skills_root), type(exc).__name__, exc)
-        )
-report_path.write_text(json.dumps({"count": len(assets), "failures": failures}))
-sys.exit(1 if failures else 0)
-"""
+# The script the child interpreter runs.
+RUNNER = Path(__file__).parent / "runners/init_examples.py"
 
 
 def test_example_discovery_is_not_vacuous():
@@ -125,7 +91,7 @@ def test_example_discovery_is_not_vacuous():
 def test_every_example_builds_and_initializes(tmp_path):
     report_path = tmp_path / "report.json"
     result = subprocess.run(
-        [sys.executable, "-c", _RUNNER, str(SKILLS_ROOT), str(report_path)],
+        [sys.executable, str(RUNNER), str(SKILLS_ROOT), str(report_path)],
         capture_output=True,
         text=True,
         timeout=300,

@@ -1,7 +1,6 @@
 import signal
 import subprocess
 import sys
-import textwrap
 import threading
 from pathlib import Path
 
@@ -14,23 +13,12 @@ pytestmark = pytest.mark.no_test_domain
 
 EXAMPLE_PATH = Path(__file__).parents[4] / "docs_src/guides/server/index/001.py"
 
-_SERVE = textwrap.dedent(
-    """
-    import importlib.util, sys
-    spec = importlib.util.spec_from_file_location("example", sys.argv[1])
-    example = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(example)
-    example.domain.init(traverse=False)
-    with example.domain.domain_context():
-        example.place_order("ord-1")
-        getattr(example, sys.argv[2])()
-    """
-)
+SERVE = Path(__file__).parent / "serve_example.py"
 
 
 def _serve_until_handled_then_signal(function_name, sig):
     process = subprocess.Popen(
-        [sys.executable, "-c", _SERVE, str(EXAMPLE_PATH), function_name],
+        [sys.executable, str(SERVE), str(EXAMPLE_PATH), function_name],
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,

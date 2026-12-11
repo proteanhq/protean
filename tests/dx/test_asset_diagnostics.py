@@ -83,64 +83,10 @@ def discover_assets(skills_root: Path) -> list[Path]:
     )
 
 
-# The child-interpreter runner. argv[1] is the skills root, argv[2] a JSON list
-# of asset paths, argv[3] the report path. For each asset it records the codes
-# ``Domain.check`` returns at level warning or error, ``IR_BUILD_FAILED`` when
-# the IR does not build, or the exception that stopped it. It writes a file,
-# not a stream, so start-up logging on stderr cannot corrupt the report.
-_RUNNER = """
-import importlib.util
-import json
-import pathlib
-import sys
-
-from protean.domain import Domain
-
-skills_root = pathlib.Path(sys.argv[1])
-assets = [pathlib.Path(p) for p in json.loads(sys.argv[2])]
-report_path = pathlib.Path(sys.argv[3])
-codes = {}
-crashes = {}
-ir_failures = {}
-for index, path in enumerate(assets):
-    label = path.relative_to(skills_root).as_posix()
-    name = "_dx_check_%d_" % index
-    try:
-        # A file-backed module that stays in ``sys.modules`` while it is
-        # checked: rules that read an element's source resolve its module
-        # with ``find_spec``, which finds nothing once the module is gone.
-        spec = importlib.util.spec_from_file_location(name, path)
-        module = importlib.util.module_from_spec(spec)
-        sys.modules[name] = module
-        spec.loader.exec_module(module)
-        namespace = vars(module)
-        domains = {id(v): v for v in namespace.values() if isinstance(v, Domain)}
-        if not domains:
-            raise RuntimeError("asset defines no Domain")
-        found = set()
-        for domain in domains.values():
-            report = domain.check(traverse=False)
-            for entry in report["errors"]:
-                if entry["element"] == "to_ir":
-                    found.add("IR_BUILD_FAILED")
-                    ir_failures[label] = entry["message"].removeprefix(
-                        "Could not build the IR: "
-                    )
-                else:
-                    found.add(entry["code"])
-            found.update(
-                entry["code"]
-                for entry in report["diagnostics"]
-                if entry.get("level") in ("warning", "error")
-            )
-        codes[label] = sorted(found)
-    except Exception as exc:  # report the asset, then keep going
-        crashes[label] = "%s: %s" % (type(exc).__name__, exc)
-    finally:
-        sys.modules.pop(name, None)
-report = {"codes": codes, "crashes": crashes, "ir_failures": ir_failures}
-report_path.write_text(json.dumps(report))
-"""
+# The script the child interpreter runs.
+RUNNER = Path(__file__).parent / "runners/check_assets.py"
+# Assets that the tests below copy into a temporary skills tree.
+DIAGNOSTIC_ASSETS = Path(__file__).parent / "diagnostic_assets"
 
 
 def collect_codes(skills_root: Path, assets: list[Path], tmp_path: Path) -> dict:
@@ -161,8 +107,7 @@ def collect_codes(skills_root: Path, assets: list[Path], tmp_path: Path) -> dict
             # No bytecode: the assets load as file-backed modules, and a
             # ``__pycache__`` beside them would land in the shipped pack.
             "-B",
-            "-c",
-            _RUNNER,
+            str(RUNNER),
             str(skills_root),
             json.dumps([str(path) for path in assets]),
             str(report_path),
@@ -237,46 +182,13 @@ def test_every_asset_passes_check_or_is_allowlisted(tmp_path):
     assert problems == [], "asset check findings:\n" + "\n".join(problems)
 
 
-_FOREIGN_EVENT_ASSET = """
-from protean import Domain, handle
-from protean.fields import Identifier, String
+_FOREIGN_EVENT_ASSET = (DIAGNOSTIC_ASSETS / "foreign_event.py").read_text(
+    encoding="utf-8"
+)
 
-domain = Domain(name="Foreign")
-
-
-@domain.aggregate
-class Order:
-    name = String()
-
-
-@domain.event(part_of=Order)
-class OrderPlaced:
-    order_id = Identifier()
-
-
-@domain.aggregate
-class Inventory:
-    sku = String()
-
-
-@domain.event_handler(part_of=Inventory)
-class InventoryHandler:
-    @handle(OrderPlaced)
-    def on_placed(self, event):
-        pass
-"""
-
-_COMPLETENESS_ONLY_ASSET = """
-from protean import Domain
-from protean.fields import String
-
-domain = Domain(name="Lonely")
-
-
-@domain.aggregate
-class Order:
-    name = String()
-"""
+_COMPLETENESS_ONLY_ASSET = (DIAGNOSTIC_ASSETS / "completeness_only.py").read_text(
+    encoding="utf-8"
+)
 
 
 def _write_asset(root: Path, name: str, source: str) -> Path:
@@ -303,23 +215,9 @@ def test_an_unlisted_warning_fails_and_names_asset_and_code(tmp_path):
     ]
 
 
-_UNINDEXED_FILTER_ASSET = """
-from protean import Domain
-from protean.fields import String
-
-domain = Domain(name="Unindexed")
-
-
-@domain.aggregate
-class Customer:
-    email = String()
-
-
-@domain.repository(part_of=Customer)
-class CustomerRepository:
-    def by_email(self, email):
-        return self._dao.query.filter(email=email).all()
-"""
+_UNINDEXED_FILTER_ASSET = (DIAGNOSTIC_ASSETS / "unindexed_filter.py").read_text(
+    encoding="utf-8"
+)
 
 
 def test_a_warning_read_from_source_is_reported(tmp_path):
@@ -399,36 +297,9 @@ def test_an_asset_that_raises_is_reported(tmp_path):
     ]
 
 
-_DUPLICATE_HANDLER_ASSET = """
-from protean import Domain, handle
-from protean.fields import Identifier, String
-
-domain = Domain(name="Duplicate")
-
-
-@domain.aggregate
-class Order:
-    name = String()
-
-
-@domain.command(part_of=Order)
-class PlaceOrder:
-    order_id = Identifier()
-
-
-@domain.command_handler(part_of=Order)
-class FirstHandler:
-    @handle(PlaceOrder)
-    def place(self, command):
-        pass
-
-
-@domain.command_handler(part_of=Order)
-class SecondHandler:
-    @handle(PlaceOrder)
-    def place(self, command):
-        pass
-"""
+_DUPLICATE_HANDLER_ASSET = (DIAGNOSTIC_ASSETS / "duplicate_handler.py").read_text(
+    encoding="utf-8"
+)
 
 
 def test_a_validation_error_is_reported(tmp_path):
@@ -442,22 +313,7 @@ def test_a_validation_error_is_reported(tmp_path):
     ]
 
 
-_IR_FAILURE_ASSET = """
-from protean import Domain
-from protean.fields import String
-
-domain = Domain(name="Unbuildable")
-
-
-@domain.aggregate
-class Order:
-    name = String()
-
-
-@domain.domain_service(part_of=["Order", "Order"])
-class Pricing:
-    pass
-"""
+_IR_FAILURE_ASSET = (DIAGNOSTIC_ASSETS / "ir_failure.py").read_text(encoding="utf-8")
 
 
 def test_an_ir_build_failure_is_reported(tmp_path):

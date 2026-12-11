@@ -4,11 +4,16 @@ Everything those checks find then comes from the auto-registered plugin. The
 repository's ``pyproject.toml`` adds nothing.
 """
 
+import shutil
+from pathlib import Path
+
 import pytest
 
 from tests.docs.support import outcome_counts, run_example_tests
 
 pytestmark = pytest.mark.no_test_domain
+
+PLUGIN_CHECKS = Path(__file__).parent / "plugin_checks"
 
 
 def test_the_opt_in_examples_pass():
@@ -63,13 +68,14 @@ def test_the_plugin_registers_the_documented_markers(bare_root):
     ],
 )
 def test_the_protean_env_option_sets_protean_env(tmp_path, args, env, expected):
-    (tmp_path / "test_env.py").write_text(
-        "import os\n\n\n"
-        "def test_env():\n"
-        f"    assert os.environ['PROTEAN_ENV'] == {expected!r}\n"
-    )
+    shutil.copy(PLUGIN_CHECKS / "test_env.py", tmp_path)
 
-    result = run_example_tests("test_env.py", args=args, env=env, root=tmp_path)
+    result = run_example_tests(
+        "test_env.py",
+        args=args,
+        env={**env, "EXPECTED_PROTEAN_ENV": expected},
+        root=tmp_path,
+    )
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert outcome_counts(result) == {"passed": 1}

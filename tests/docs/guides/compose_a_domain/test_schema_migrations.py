@@ -27,6 +27,8 @@ PAGE = DOCS / "guides/compose-a-domain/schema-migrations.md"
 PAGE_PATH = "guides/compose-a-domain/schema-migrations.md"
 TEXT = PAGE.read_text(encoding="utf-8")
 TWO_PROVIDERS = "guides/compose-a-domain/schema-migrations/two_providers.toml"
+NEW_FIELD_MODELS = Path(__file__).parent / "new_field_models"
+DAILY_SALES = (NEW_FIELD_MODELS / "daily_sales.py").read_text(encoding="utf-8")
 
 _BASH_FENCE = re.compile(r"^(?P<indent>[ \t]*)```bash[ \t]*$")
 _INLINE_COMMAND = re.compile(r"`(protean [^`]+)`")
@@ -277,13 +279,7 @@ def test_second_provider_commands_run_in_order(tmp_path, monkeypatch):
         monkeypatch,
         {"default": sqlite_db("shop.db"), "reporting": sqlite_db("reporting.db")},
     )
-    project.write(
-        """
-@domain.aggregate(database="reporting")
-class DailySales:
-    total = Integer()
-"""
-    )
+    project.write(DAILY_SALES)
 
     for args in commands:
         assert args is not None
@@ -311,14 +307,7 @@ def test_two_providers_on_one_database_overwrite_the_revision(tmp_path, monkeypa
         monkeypatch,
         {"default": sqlite_db("shop.db"), "reporting": sqlite_db("shop.db")},
     )
-    project.write(
-        PRODUCT
-        + """
-@domain.aggregate(database="reporting")
-class DailySales:
-    total = Integer()
-"""
-    )
+    project.write(PRODUCT + DAILY_SALES)
     project.run_ok("init")
     project.run_ok("migrate", "-m", "create product")
     project.run_ok("upgrade")
@@ -475,7 +464,6 @@ def test_page_links_to_the_guide(page):
     assert re.search(r"\]\(([^)\s]*/)?schema-migrations\.md[)#]", text)
 
 
-NEW_FIELD_MODELS = Path(__file__).parent / "new_field_models"
 PRODUCT_WITH_REQUIRED_PRICE = (NEW_FIELD_MODELS / "required_price.py").read_text(
     encoding="utf-8"
 )

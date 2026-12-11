@@ -1,4 +1,5 @@
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -17,6 +18,8 @@ from tests.docs.support import (
 )
 
 pytestmark = pytest.mark.no_test_domain
+
+SUPPORT_CHECKS = Path(__file__).parent / "support_checks"
 
 
 def test_module_name_is_built_from_the_path():
@@ -54,13 +57,14 @@ def test_a_failing_example_is_not_left_in_sys_modules(tmp_path):
     assert module_name_for("broken.py") not in sys.modules
 
 
-def _example(tmp_path, source):
-    (tmp_path / "test_example.py").write_text(source)
+def _example(tmp_path, name):
+    """Copy ``support_checks/<name>`` to ``tmp_path`` and return its new name."""
+    shutil.copy(SUPPORT_CHECKS / name, tmp_path / "test_example.py")
     return "test_example.py"
 
 
 def test_a_passing_example_exits_zero_and_reports_its_count(tmp_path):
-    path = _example(tmp_path, "def test_one():\n    assert 1 + 1 == 2\n")
+    path = _example(tmp_path, "one_passing.py")
 
     result = run_example_tests(path, root=tmp_path)
 
@@ -69,10 +73,7 @@ def test_a_passing_example_exits_zero_and_reports_its_count(tmp_path):
 
 
 def test_a_failing_example_names_the_failing_test(tmp_path):
-    path = _example(
-        tmp_path,
-        "def test_good():\n    pass\n\n\ndef test_bad():\n    assert 1 == 2\n",
-    )
+    path = _example(tmp_path, "one_failing.py")
 
     result = run_example_tests(path, root=tmp_path)
 
@@ -83,7 +84,7 @@ def test_a_failing_example_names_the_failing_test(tmp_path):
 
 
 def test_an_example_without_tests_exits_five(tmp_path):
-    path = _example(tmp_path, "x = 1\n")
+    path = _example(tmp_path, "no_tests.py")
 
     result = run_example_tests(path, root=tmp_path)
 
@@ -91,11 +92,7 @@ def test_an_example_without_tests_exits_five(tmp_path):
 
 
 def test_env_reaches_the_child(tmp_path):
-    path = _example(
-        tmp_path,
-        "import os\n\n\ndef test_env():\n"
-        "    assert os.environ['DOCS_EXAMPLE_FLAG'] == 'on'\n",
-    )
+    path = _example(tmp_path, "reads_env_flag.py")
 
     result = run_example_tests(path, root=tmp_path, env={"DOCS_EXAMPLE_FLAG": "on"})
 
@@ -103,11 +100,8 @@ def test_env_reaches_the_child(tmp_path):
 
 
 def test_the_example_root_is_importable_in_the_child(tmp_path):
-    (tmp_path / "helper.py").write_text("VALUE = 42\n")
-    path = _example(
-        tmp_path,
-        "from helper import VALUE\n\n\ndef test_v():\n    assert VALUE == 42\n",
-    )
+    (tmp_path / "support_check_helper.py").write_text("VALUE = 42\n")
+    path = _example(tmp_path, "imports_from_root.py")
 
     result = run_example_tests(path, root=tmp_path)
 
@@ -115,13 +109,10 @@ def test_the_example_root_is_importable_in_the_child(tmp_path):
 
 
 def test_a_package_parent_is_importable_in_the_child(tmp_path):
-    package = tmp_path / "guides" / "shared" / "shop"
+    package = tmp_path / "guides" / "shared" / "support_check_shop"
     package.mkdir(parents=True)
-    (package / "__init__.py").write_text("NAME = 'shop'\n")
-    path = _example(
-        tmp_path,
-        "from shop import NAME\n\n\ndef test_name():\n    assert NAME == 'shop'\n",
-    )
+    (package / "__init__.py").write_text("NAME = 'support_check_shop'\n")
+    path = _example(tmp_path, "imports_package.py")
 
     result = run_example_tests(path, root=tmp_path)
 
@@ -135,10 +126,7 @@ def test_the_repo_pytest_config_does_not_apply(tmp_path):
     (tmp_path / "pyproject.toml").write_text(
         '[tool.pytest.ini_options]\naddopts = "--doctest-modules"\n'
     )
-    path = _example(
-        tmp_path,
-        '"""\n>>> 1 + 1\n3\n"""\n\n\ndef test_one():\n    pass\n',
-    )
+    path = _example(tmp_path, "failing_doctest.py")
 
     result = run_example_tests(path, root=tmp_path)
 
@@ -147,12 +135,7 @@ def test_the_repo_pytest_config_does_not_apply(tmp_path):
 
 
 def test_files_the_example_writes_land_outside_the_repo(tmp_path):
-    path = _example(
-        tmp_path,
-        "from pathlib import Path\n\n\ndef test_write():\n"
-        "    Path('docs_example_output.txt').write_text('x')\n"
-        "    print('cwd=' + str(Path.cwd()))\n",
-    )
+    path = _example(tmp_path, "writes_a_file.py")
 
     result = run_example_tests(path, root=tmp_path, args=["-s"])
 
@@ -171,13 +154,7 @@ def test_pytest_settings_in_the_parent_env_do_not_reach_the_child(
 ):
     monkeypatch.setenv("PYTEST_ADDOPTS", "-W error")
     monkeypatch.setenv("PROTEAN_ENV", "docs-parent")
-    path = _example(
-        tmp_path,
-        "import os\nimport warnings\n\n\ndef test_env():\n"
-        "    warnings.warn('harmless')\n"
-        "    assert 'PYTEST_ADDOPTS' not in os.environ\n"
-        "    assert os.environ.get('PROTEAN_ENV') != 'docs-parent'\n",
-    )
+    path = _example(tmp_path, "checks_parent_env.py")
 
     result = run_example_tests(path, root=tmp_path)
 
@@ -186,11 +163,7 @@ def test_pytest_settings_in_the_parent_env_do_not_reach_the_child(
 
 
 def test_env_can_pass_a_pytest_setting_on(tmp_path):
-    path = _example(
-        tmp_path,
-        "import os\n\n\ndef test_env():\n"
-        "    assert os.environ['PROTEAN_ENV'] == 'chosen'\n",
-    )
+    path = _example(tmp_path, "reads_chosen_env.py")
 
     result = run_example_tests(path, root=tmp_path, env={"PROTEAN_ENV": "chosen"})
 
@@ -199,7 +172,7 @@ def test_env_can_pass_a_pytest_setting_on(tmp_path):
 
 def test_a_run_that_times_out_reports_its_output(tmp_path, monkeypatch):
     monkeypatch.setattr(support, "EXAMPLE_TESTS_TIMEOUT", 2)
-    path = _example(tmp_path, "def test_slow():\n    pass\n")
+    path = _example(tmp_path, "slow.py")
     timeouts = []
 
     def time_out(command, *, timeout, **kwargs):

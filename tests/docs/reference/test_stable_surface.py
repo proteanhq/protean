@@ -1,4 +1,6 @@
+import runpy
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 
@@ -8,19 +10,9 @@ from tests.docs.support import load_example
 
 pytestmark = pytest.mark.no_test_domain
 
-POSTPONED_ASSIGNMENT_STYLE = """
-from __future__ import annotations
-
-from protean import Domain
-from protean.fields import DateTime
-
-domain = Domain(name="Ordering")
-
-
-@domain.aggregate
-class Order:
-    placed_at = DateTime(required=True)
-"""
+POSTPONED_ASSIGNMENT_STYLE = (
+    Path(__file__).parent / "stable_surface_checks/postponed_assignment_style.py"
+)
 
 
 @pytest.fixture
@@ -50,8 +42,9 @@ def test_assignment_style_works_under_postponed_annotations():
     # The annotation style breaks under postponed annotations (PEP 563), so
     # stable-surface.md tells a module with ``from __future__ import
     # annotations`` to use the assignment style.
-    namespace: dict = {"__name__": "postponed_assignment_style"}
-    exec(compile(POSTPONED_ASSIGNMENT_STYLE, "postponed.py", "exec"), namespace)
+    namespace = runpy.run_path(
+        str(POSTPONED_ASSIGNMENT_STYLE), run_name="postponed_assignment_style"
+    )
     domain, order_cls = namespace["domain"], namespace["Order"]
     domain.init(traverse=False)
 
