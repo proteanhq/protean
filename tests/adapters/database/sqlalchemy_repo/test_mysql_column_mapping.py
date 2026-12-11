@@ -26,17 +26,20 @@ from protean.adapters.database.sqlalchemy import (
     _MYSQL_DEFAULT_COLLATION,
     _MYSQL_DIALECTS,
     GUID,
+    MssqlDatabase,
     MysqlDatabase,
     PostgresqlDatabase,
     SqliteDatabase,
     UTCDateTime,
     _check_mysql_index_key_widths,
+    _database_type_for_dialect,
     _mysql_table_kwargs,
     render_index_ddl,
 )
 from protean.core.aggregate import BaseAggregate
 from protean.core.database_model import BaseDatabaseModel
 from protean.core.entity import BaseEntity
+from protean.core.index import RENDERED_INDEX_DIALECTS
 from protean.core.value_object import BaseValueObject
 from protean.exceptions import ConfigurationError, IncorrectUsageError
 from protean.fields import (
@@ -56,6 +59,7 @@ from protean.fields import (
 from protean.fields import Decimal as ProteanDecimal
 from protean.fields.embedded import ValueObject as VOField
 from protean.port.database import DatabaseCapabilities
+from protean.utils.globals import _domain_context_stack
 from tests.shared import MARIADB_URI, MYSQL_URI, POSTGRES_URI
 
 pytestmark = pytest.mark.no_test_domain
@@ -1264,3 +1268,67 @@ class TestPortableStatementPaths:
 class TestRepositoryBinding:
     def test_mysql_declares_its_database_type(self):
         assert MysqlDatabase.database_type == "mysql"
+
+
+class Subscriber(BaseAggregate):
+    email: String(max_length=100)
+
+
+class TestRenderedTableName:
+    @pytest.mark.parametrize(
+        "dialect_name",
+        ["mysql", "mariadb"],
+        ids=["mysql-dialect", "mariadb-dialect"],
+    )
+    def test_both_dialects_read_the_model_registered_for_mysql(self, dialect_name):
+        domain = host_domain([])
+        domain.register(Subscriber, indexes=[Index("email")])
+
+        class SubscriberModel(BaseDatabaseModel):
+            pass
+
+        domain.register(
+            SubscriberModel,
+            part_of=Subscriber,
+            schema_name="crm_subscribers",
+            database_type="mysql",
+        )
+        domain.init(traverse=False)
+
+        with domain.domain_context():
+            assert render_index_ddl(Subscriber, dialect_name) == [
+                "CREATE INDEX ix_crm_subscribers_email ON crm_subscribers (email)"
+            ]
+
+
+def test_render_with_no_domain_context_uses_the_entity_name():
+    domain = host_domain([])
+    domain.register(Subscriber, indexes=[Index("email")])
+
+    class SubscriberModel(BaseDatabaseModel):
+        pass
+
+    domain.register(
+        SubscriberModel,
+        part_of=Subscriber,
+        schema_name="crm_subscribers",
+        database_type="mysql",
+    )
+    domain.init(traverse=False)
+
+    assert _domain_context_stack.top is None
+    assert render_index_ddl(Subscriber, "mysql") == [
+        "CREATE INDEX ix_subscriber_email ON subscriber (email)"
+    ]
+
+
+@pytest.mark.parametrize(
+    "dialect_name", sorted(RENDERED_INDEX_DIALECTS), ids=lambda d: f"{d}-dialect"
+)
+def test_every_rendered_dialect_maps_to_a_database_type(dialect_name):
+    assert _database_type_for_dialect(dialect_name) in {
+        MssqlDatabase.database_type,
+        MysqlDatabase.database_type,
+        PostgresqlDatabase.database_type,
+        SqliteDatabase.database_type,
+    }

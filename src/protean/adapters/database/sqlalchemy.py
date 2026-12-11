@@ -1365,12 +1365,23 @@ def _owns_schema_through_a_custom_model(
     MariaDB has no database type of its own, so a model for either server is
     registered under ``mysql``.
     """
+    return _registered_database_model(entity_cls, database_type) is not None
+
+
+def _registered_database_model(
+    entity_cls: typing.Any, database_type: str
+) -> typing.Any | None:
+    """Return the database model registered for ``entity_cls`` and ``database_type``.
+
+    A model registered with no database type counts for every provider. Returns
+    ``None`` when no domain context is active or no model matches.
+    """
     if _domain_context_stack.top is None:
-        return False
+        return None
     registered = current_domain._database_models.get(
         _fully_qualified_name(entity_cls), {}
     )
-    return bool(registered.get(database_type) or registered.get(None))
+    return registered.get(database_type) or registered.get(None)
 
 
 # InnoDB sizes an index key part by the column's storage width, and applies the
@@ -1956,6 +1967,30 @@ def _build_sa_indexes(
     )
 
 
+def _database_type_for_dialect(dialect_name: str) -> str:
+    """Return the provider database type that renders ``dialect_name``.
+
+    MariaDB has no database type of its own, so it maps to ``mysql``.
+    """
+    return {
+        "mysql": MysqlDatabase.database_type,
+        "mariadb": MysqlDatabase.database_type,
+        "mssql": MssqlDatabase.database_type,
+        "postgresql": PostgresqlDatabase.database_type,
+        "sqlite": SqliteDatabase.database_type,
+    }[dialect_name]
+
+
+def _index_ddl_table_name(entity_cls: typing.Any, dialect_name: str) -> str:
+    """Return the table that ``render_index_ddl`` names for ``dialect_name``."""
+    model_cls = _registered_database_model(
+        entity_cls, _database_type_for_dialect(dialect_name)
+    )
+    if model_cls is not None:
+        return str(model_cls.derive_schema_name())
+    return str(entity_cls.meta_.schema_name or entity_cls.derive_schema_name())
+
+
 def render_index_ddl(entity_cls: typing.Any, dialect_name: str) -> list[str]:
     """Render an entity's index declarations to ``CREATE INDEX`` DDL strings.
 
@@ -1963,6 +1998,12 @@ def render_index_ddl(entity_cls: typing.Any, dialect_name: str) -> list[str]:
     dialects it needs an active domain context, because the type of an
     identifier or association column can follow the domain's
     ``identity_type``. ``write_index_ddl`` pushes one.
+
+    In an active domain context, the table name comes from the database model
+    registered for the dialect's database type, or a model registered with no
+    database type. The model's ``schema_name`` names the table and the default
+    index names. With no context, or no such model, the table name is the
+    entity's schema name.
 
     Returns:
         One statement per declared index for ``dialect_name``, including the
@@ -1995,7 +2036,7 @@ def render_index_ddl(entity_cls: typing.Any, dialect_name: str) -> list[str]:
         _check_mssql_index_key_columns(declared, entity_cls)
 
     attr_for = _attribute_map(entity_cls)
-    table_name = entity_cls.meta_.schema_name or entity_cls.derive_schema_name()
+    table_name = _index_ddl_table_name(entity_cls, dialect_name)
 
     referenced: set[str] = set()
     for index in declared:
@@ -2682,7 +2723,7 @@ class SADAO(
         self.provider = provider
         self.entity_cls = entity_cls
         self.database_model_cls = database_model_cls
-        self.schema_name = entity_cls.meta_.schema_name
+        self.schema_name = database_model_cls.derive_schema_name()
 
     @override
     def __repr__(self) -> str:

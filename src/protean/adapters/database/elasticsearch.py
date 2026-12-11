@@ -555,7 +555,7 @@ class ElasticsearchDAO(DAOPort, BoundedDeletePort):
         self.provider = provider
         self.entity_cls = entity_cls
         self.database_model_cls = database_model_cls
-        self.schema_name = entity_cls.meta_.schema_name
+        self.schema_name = database_model_cls.derive_schema_name()
 
     @override
     def __repr__(self) -> str:
@@ -841,7 +841,7 @@ class ElasticsearchDAO(DAOPort, BoundedDeletePort):
 
             # ``Search.delete`` leaves the index unrefreshed. The refresh lets
             # the next batch see the deletion.
-            index = Index(name=self.entity_cls.meta_.schema_name, using=conn)
+            index = Index(name=self.database_model_cls._index._name, using=conn)
             index.refresh()
         except Exception as exc:
             logger.exception("repository.elasticsearch.delete_top_failed")
@@ -867,7 +867,7 @@ class ElasticsearchDAO(DAOPort, BoundedDeletePort):
 
             # ``Search.delete`` leaves the index unrefreshed. The refresh hides
             # the deleted documents from a later read.
-            index = Index(name=self.entity_cls.meta_.schema_name, using=conn)
+            index = Index(name=self.database_model_cls._index._name, using=conn)
             index.refresh()
         except Exception as exc:
             logger.exception("repository.elasticsearch.delete_all_failed")
@@ -1083,6 +1083,16 @@ class ESDatabase(BaseDatabase, DatabasePort):
             return self._database_model_classes[cache_key]
 
         if issubclass(database_model_cls, ElasticsearchModel):
+            if database_model_cls._index._name is None:
+                # A subclass with no inner ``Index`` shares its base's unnamed
+                # index, and a search on an unnamed index reads every index.
+                options = _custom_index_options(
+                    database_model_cls, schema_name, self.config
+                )
+                index = Index(name=options["name"])
+                index.settings(**options.get("settings", {}))
+                index.document(database_model_cls)
+                database_model_cls._index = index
             return database_model_cls
         else:
             custom_attrs = {

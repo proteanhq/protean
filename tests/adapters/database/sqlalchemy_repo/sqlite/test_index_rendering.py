@@ -11,6 +11,7 @@ from protean.adapters.database.sqlalchemy import (
     render_index_ddl,
 )
 from protean.core.aggregate import BaseAggregate
+from protean.core.database_model import BaseDatabaseModel
 from protean.core.index import RENDERED_INDEX_DIALECTS
 from protean.exceptions import IncorrectUsageError
 from protean.fields import Integer, String
@@ -277,3 +278,65 @@ class TestPartialIndexPredicate:
             ddl = "\n".join(render_index_ddl(IndexedJob, "sqlite"))
         assert "INCLUDE" not in ddl
         assert any("does not support" in r.message for r in caplog.records)
+
+
+class Customer(BaseAggregate):
+    email = String(max_length=100)
+
+
+def register_customer_model(domain, **opts):
+    class CustomerModel(BaseDatabaseModel):
+        pass
+
+    domain.register(CustomerModel, part_of=Customer, **opts)
+
+
+@pytest.mark.sqlite
+class TestRenderUsesTheDatabaseModelTable:
+    def test_the_model_schema_name_names_the_table_and_index(self, test_domain):
+        test_domain.register(Customer, indexes=[Index("email")])
+        register_customer_model(test_domain, schema_name="crm_customers")
+        test_domain.init(traverse=False)
+
+        assert render_index_ddl(Customer, "sqlite") == [
+            "CREATE INDEX ix_crm_customers_email ON crm_customers (email)"
+        ]
+
+    def test_the_live_index_matches_the_rendered_one(self, test_domain):
+        test_domain.register(Customer, indexes=[Index("email")])
+        register_customer_model(test_domain, schema_name="crm_customers")
+        test_domain.init(traverse=False)
+        [statement] = render_index_ddl(Customer, "sqlite")
+        rendered_name = statement.split()[2]
+        dao = test_domain.repository_for(Customer)._dao
+        provider = provider_adapter(test_domain, "default")
+        provider.create_schema()
+        try:
+            assert dao.has_table() is True
+            indexes = inspect(provider._engine).get_indexes("crm_customers")
+        finally:
+            provider.drop_schema()
+
+        assert [index["name"] for index in indexes] == [rendered_name]
+
+    def test_an_aggregate_with_no_model_renders_against_its_own_name(self, test_domain):
+        test_domain.register(Customer, indexes=[Index("email")])
+        test_domain.init(traverse=False)
+
+        assert render_index_ddl(Customer, "sqlite") == [
+            "CREATE INDEX ix_customer_email ON customer (email)"
+        ]
+
+    def test_a_model_for_another_database_type_is_ignored(self, test_domain):
+        test_domain.register(Customer, indexes=[Index("email")])
+        register_customer_model(
+            test_domain, schema_name="crm_customers", database_type="postgresql"
+        )
+        test_domain.init(traverse=False)
+
+        assert render_index_ddl(Customer, "sqlite") == [
+            "CREATE INDEX ix_customer_email ON customer (email)"
+        ]
+        assert render_index_ddl(Customer, "postgresql") == [
+            "CREATE INDEX ix_crm_customers_email ON crm_customers (email)"
+        ]
