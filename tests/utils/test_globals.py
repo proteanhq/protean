@@ -22,7 +22,7 @@ from protean.utils.globals import (
     g,
 )
 
-_CHILD_CHECKS = Path(__file__).parent / "globals_child_checks"
+_CHILD_CHECKS = Path(__file__).parent / "project_checks"
 
 
 @pytest.fixture

@@ -5,14 +5,28 @@ fails only at run time, in the child process that runs it. The output of that
 process is then the only error message. The
 failure message says where to put the code instead.
 
-The guard looks at every string constant under ``tests/`` that parses as a
-Python module with a top-level ``import``, ``def`` or ``class``. It reports the
-string when a test writes it to a file, passes it to ``exec`` or hands it to
-``python -c``. It follows a string through a name bound to it and through
-helper functions that write or run one of their parameters. The guard does not
-follow a string through a loop variable or a container.
+The guard looks at every string constant under ``tests/`` that spans more than
+one line and parses as a Python module with a top-level ``import``, ``def`` or
+``class``. It reports the string when a test writes it to a file, passes it to
+``exec`` or hands it to ``python -c``. It follows a string through a name bound
+to the string constant and through helper functions that write or run one of
+their parameters.
 
-A code string fails the guard unless ``EXEMPT`` or ``EXEMPT_FILES`` covers it.
+The guard misses a code string that reaches a file or a run in any other way:
+
+- through a loop variable or a container
+- through an attribute, such as ``self.SOURCE``
+- through a helper that a fixture returns
+- through ``-c`` passed inside ``*args``
+- through a name bound to another name, a function's return value or ``+``
+  concatenation
+- as a template whose placeholders stop ``ast.parse``
+
+``tests/conformance/test_plugin.py`` and ``tests/support/migrations.py`` run
+code strings in these ways.
+
+A code string that the guard finds fails it unless ``EXEMPT`` or
+``EXEMPT_FILES`` covers it.
 ``EXEMPT`` holds strings that stay strings on purpose, each with its reason.
 
 ``EXEMPT_FILES`` exempts a whole file, with its reason. A file qualifies when a
@@ -497,7 +511,7 @@ WHERE_CODE_GOES = """
 Write the code as a .py file instead:
   - A module the child imports goes next to the test.
   - Tests or a project that a child pytest session runs go in a project_checks/
-    folder next to the test, copied in with run_tests_in from
+    or asset_checks/ folder next to the test, copied in with run_tests_in from
     tests/support/project_tests.py.
   - An example under docs_src/ runs through run_example_tests from
     tests/docs/support.py.

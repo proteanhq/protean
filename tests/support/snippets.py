@@ -524,8 +524,8 @@ def _run_child(work: Path, attempt: int, job: dict) -> _ChildExit:
     job_path = work / f"job-{attempt}.json"
     job_path.write_text(json.dumps(job), encoding="utf-8")
     # Run the copy in the scratch folder. The prelude's Domain then takes that
-    # folder as its root and finds no ``domain.toml`` above it, and the folder
-    # is first on the child's ``sys.path``.
+    # folder as its root and finds no ``domain.toml`` above it. The folder is
+    # on the child's ``sys.path``, after any folders the caller passes.
     runner = work / _RUNNER.name
     shutil.copyfile(_RUNNER, runner)
     # Each file may use the hard limit for its blocks and again for its

@@ -34,7 +34,7 @@ from tests.shared import MESSAGE_DB_URI, POSTGRES_URI, REDIS_URI
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PLUGIN = Path(__file__).parent / "conftest.py"
 REGISTER_TEST_ADAPTERS = Path(__file__).parent / "register_test_adapters.py"
-PLUGIN_SUITES = Path(__file__).parent / "plugin_suites"
+PROJECT_CHECKS = Path(__file__).parent / "project_checks"
 
 DATABASE_SUITE = """
 import pytest
@@ -124,7 +124,7 @@ def suite(tmp_path: Path) -> Path:
     root.mkdir()
     (root / "__init__.py").write_text("")
     shutil.copy(PLUGIN, root / "conftest.py")
-    shutil.copyfile(PLUGIN_SUITES / "meta_suite.py", root / "test_meta.py")
+    shutil.copyfile(PROJECT_CHECKS / "meta_suite.py", root / "test_meta.py")
     for port, source in (
         ("database", DATABASE_SUITE),
         ("broker", BROKER_SUITE),
@@ -137,7 +137,7 @@ def suite(tmp_path: Path) -> Path:
 
     (tmp_path / "outside").mkdir()
     shutil.copyfile(
-        PLUGIN_SUITES / "outside_suite.py", tmp_path / "outside" / "test_outside.py"
+        PROJECT_CHECKS / "outside_suite.py", tmp_path / "outside" / "test_outside.py"
     )
     (tmp_path / "pytest.ini").write_text("[pytest]\naddopts = --strict-markers\n")
     return tmp_path
@@ -465,7 +465,7 @@ class TestAdapterOption:
 class TestAdapterConfigOption:
     def test_merges_over_the_built_in_row(self, suite):
         shutil.copyfile(
-            PLUGIN_SUITES / "cache_config_suite.py",
+            PROJECT_CHECKS / "cache_config_suite.py",
             suite / "conformance" / "cache" / "test_cache.py",
         )
 

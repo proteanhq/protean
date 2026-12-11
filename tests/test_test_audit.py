@@ -265,7 +265,7 @@ class TestAnalyseCoverage:
         )
 
 
-_CONTEXT_PROJECT = Path(__file__).parent / "audit_context_project"
+_CONTEXT_PROJECT = Path(__file__).parent / "project_checks"
 
 
 class TestContextHook:
