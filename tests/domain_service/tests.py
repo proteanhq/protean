@@ -49,6 +49,7 @@ def test_that_domain_service_needs_to_be_associated_with_at_least_2_aggregates(
 def test_that_domain_service_is_a_callable_class(test_domain):
     test_domain.register(Aggregate1)
     test_domain.register(Aggregate2)
+    test_domain.register(perform_something, part_of=[Aggregate1, Aggregate2])
     assert callable(perform_something(Aggregate1(), Aggregate2()))
 
 

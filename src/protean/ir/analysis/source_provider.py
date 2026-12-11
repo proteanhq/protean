@@ -78,16 +78,17 @@ class SourceProvider:
         self._origins: dict[str, str | None] = {}
         self._package: tuple[tuple[str, Path], ...] | None = None
         self._module_names: tuple[str, ...] | None = None
+        self._paths: dict[str, Path] | None = None
 
     def tree(self, module_name: str) -> ast.Module | None:
         """Return the parsed source of ``module_name``, or ``None``.
 
-        ``importlib.util.find_spec`` resolves the module. This method is therefore
-        the entry point for a registered element's ``__module__``, which need not
-        live under the domain's ``root_path``. The package walk
-        (:meth:`iter_trees`) may have cached a tree for the name already. The
-        method then skips the resolution and returns the walked, on-disk tree as
-        is, because the walk shares this cache and takes priority over it.
+        A module in the domain's package (:meth:`modules`) is parsed from the
+        file the walk found, as :meth:`iter_trees` parses it, so the walk takes
+        priority over name resolution. ``importlib.util.find_spec`` resolves any
+        other module. This method is therefore the entry point for a registered
+        element's ``__module__``, which need not live under the domain's
+        ``root_path``.
 
         ``None`` covers every reason source is unavailable: the module does not
         resolve, resolving it raised, it has no file origin (built-in, frozen,
@@ -97,6 +98,10 @@ class SourceProvider:
         """
         if module_name in self._trees:
             return self._trees[module_name]
+
+        path = self._package_paths().get(module_name)
+        if path is not None:
+            return self._tree_at(module_name, path)
 
         origin = self._resolve(module_name)
         tree = self._parse(origin) if origin is not None else None
@@ -199,6 +204,11 @@ class SourceProvider:
         self._origins[module_name] = origin
         self._trees[module_name] = tree
         return tree
+
+    def _package_paths(self) -> dict[str, Path]:
+        if self._paths is None:
+            self._paths = dict(self._walk())
+        return self._paths
 
     def _walk(self) -> tuple[tuple[str, Path], ...]:
         if self._package is None:

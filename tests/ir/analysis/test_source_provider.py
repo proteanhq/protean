@@ -145,6 +145,7 @@ class TestFailOpen:
             def read_bytes(self):
                 raise TypeError("not a readable path")
 
+        provider.modules()
         monkeypatch.setattr(source_provider_module, "Path", BrokenPath)
 
         with pytest.raises(TypeError, match="not a readable path"):

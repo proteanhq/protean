@@ -54,11 +54,12 @@ HELD_BY = "__protean_held_by__"
 # waits for the next ``init()`` of that domain.
 PENDING_INIT = "__protean_pending_init__"
 
-# The domain that mapped an event class with ``register_external_event()``.
+# The domains that mapped an event class with ``register_external_event()``.
 EXTERNAL_EVENT = "__protean_external_event__"
 
-# Every concrete class a class statement created with no domain, in creation
-# order. Folder assignment at ``init()`` reads it.
+# Every concrete class a class statement created with no domain, or with a
+# domain outside every claimed folder, in creation order. Folder assignment at
+# ``init()`` reads it.
 _folder_candidates: "weakref.WeakKeyDictionary[type, None]" = (
     weakref.WeakKeyDictionary()
 )
@@ -316,6 +317,9 @@ def _apply_folder_rules(
     if resolved is not None:
         if folder_domain is not None and folder_domain is not resolved:
             _refuse_two_domains(cls, "its class statement", resolved, folder_domain)
+        elif folder_domain is None and not keywords.get("abstract"):
+            # A domain that claims the folder later checks the class at ``init()``.
+            _folder_candidates[cls] = None
         return
     if folder_domain is not None:
         _refuse_held_links(cls, keywords, folder_domain)
@@ -369,8 +373,26 @@ def _refuse_held_links(
 
 
 def folder_candidates() -> list[type]:
-    """Return every concrete class a class statement created with no domain."""
+    """Return every concrete class folder assignment checks at ``init()``."""
     return list(_folder_candidates.keys())
+
+
+def refuse_other_owners(cls: type, folder_domain: "Domain") -> None:
+    """Raise when *cls* gets a domain other than *folder_domain*.
+
+    Folder assignment applies the creation-time rules again, to a class created
+    before *folder_domain* claimed the folder that holds it.
+
+    Raises:
+        IncorrectUsageError: When the class statement names another domain, or
+            when another live domain holds a base or linked class of a class
+            with no domain.
+    """
+    declared = cls.__dict__.get(CLASS_DOMAIN)
+    if declared is None:
+        _refuse_held_links(cls, cls.__dict__.get(CLASS_KEYWORDS, {}), folder_domain)
+    elif declared is not folder_domain:
+        _refuse_two_domains(cls, "its class statement", declared, folder_domain)
 
 
 @contextmanager
@@ -399,8 +421,7 @@ def is_exempt_from_holding(cls: type) -> bool:
     own = cls.__dict__
     if own.get(FRAMEWORK_BUILT):
         return True
-    mapped_by = own.get(EXTERNAL_EVENT)
-    if mapped_by is not None and not mapped_by._closed:
+    if any(not domain._closed for domain in own.get(EXTERNAL_EVENT, ())):
         return True
     element_type = getattr(cls, "element_type", None)
     return (

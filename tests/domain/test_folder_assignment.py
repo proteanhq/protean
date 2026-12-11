@@ -315,6 +315,19 @@ class TestClaims:
             shop.init()
         assert "AuditHandler" in str(exc.value)
 
+    def test_a_retry_after_a_failed_import_checks_the_classes_imported_before_it(
+        self, trees
+    ):
+        trees.copy("failed_import")
+        shop = trees.domain("fa_shop", "Shop")
+
+        with pytest.raises(RuntimeError):
+            shop.init()
+
+        with pytest.raises(ConfigurationError) as exc:
+            shop.init()
+        assert "AuditHandler" in str(exc.value)
+
     def test_a_config_file_added_after_a_claim_starts_a_new_folder(self, trees):
         trees.copy("nested")
         billing_dir = trees.root / "fa_shop" / "billing"
@@ -423,6 +436,54 @@ class TestConflicts:
             "and lies in the folder of domain `Shop`. An element belongs to one "
             "domain."
         )
+
+    def test_a_domain_keyword_imported_before_the_claim_raises_at_init(
+        self, trees, other
+    ):
+        trees.copy("conflict")
+        (trees.root / "fa_shop" / "placed.py").unlink()
+        (trees.root / "fa_shop" / "special_order.py").unlink()
+        trees.module("fa_shop.orders")
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            trees.domain("fa_shop", "Shop").init()
+
+        assert _message(exc) == (
+            "`Order` gets domain `Other` from its class statement and lies in "
+            "the folder of domain `Shop`. An element belongs to one domain."
+        )
+
+    def test_a_parent_class_imported_before_the_claim_raises_at_init(
+        self, trees, other
+    ):
+        class OtherBase(BaseAggregate):
+            name = String()
+
+        other.register(OtherBase)
+        links.classes["OtherBase"] = OtherBase
+        trees.copy("conflict")
+        (trees.root / "fa_shop" / "orders.py").unlink()
+        (trees.root / "fa_shop" / "placed.py").unlink()
+        trees.module("fa_shop.special_order")
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            trees.domain("fa_shop", "Shop").init()
+
+        assert "`SpecialOrder` gets domain `Other` from its base class" in (
+            _message(exc)
+        )
+
+    def test_a_domain_keyword_for_the_claiming_domain_registers(self, trees):
+        trees.copy("conflict")
+        shop = trees.domain("fa_shop", "Shop")
+        links.domains["other"] = shop
+        order_cls = trees.module("fa_shop.orders").Order
+        (trees.root / "fa_shop" / "placed.py").unlink()
+        (trees.root / "fa_shop" / "special_order.py").unlink()
+
+        shop.init()
+
+        assert order_cls in _records(shop)
 
     def test_a_class_statement_after_init_raises(self, trees):
         trees.copy("factory")
@@ -669,6 +730,19 @@ class TestLateRegistration:
 
         assert seen == ["o1"]
 
+    def test_a_late_class_of_a_closed_domain_builds_in_its_new_domain(
+        self, domain, trees
+    ):
+        audit_cls, _, _ = self._late_classes(domain)
+        domain.close()
+        billing = trees.domain("elsewhere_too", "Billing")
+
+        billing.register(audit_cls)
+        billing.init(traverse=False)
+
+        with billing.domain_context():
+            assert audit_cls(name="Moved").name == "Moved"
+
     def test_late_registration_gives_the_same_domain(self, trees):
         class Order(BaseAggregate):
             name = String()
@@ -879,6 +953,18 @@ class TestExternalEvents:
             copy_cls(order_id="o1")
 
         assert exc.value.code == DiagnosticCode.USAGE_ELEMENT_NOT_REGISTERED
+
+    def test_a_copy_builds_while_one_domain_that_mapped_it_is_open(self, trees):
+        trees.copy("external")
+        copy_cls = trees.module("fa_shop.copies").OrderShipped
+        first = trees.domain("elsewhere", "First")
+        second = trees.domain("elsewhere_too", "Second")
+        first.register_external_event(copy_cls, self.TYPE)
+        second.register_external_event(copy_cls, self.TYPE)
+        second.register_external_event(copy_cls, self.TYPE)
+        second.close()
+
+        assert copy_cls(order_id="o1").order_id == "o1"
 
     def test_an_unmapped_copy_raises_at_init(self, trees):
         trees.copy("external")

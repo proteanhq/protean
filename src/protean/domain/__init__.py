@@ -1174,6 +1174,11 @@ class Domain:
     def _hold(self, element_cls: type, *, wait: bool) -> None:
         """Record that this domain holds ``element_cls``."""
         setattr(element_cls, HELD_BY, self)
+        # A class that a closed domain registered after its ``init()`` now
+        # waits for this domain's ``init()`` alone.
+        pending = element_cls.__dict__.get(PENDING_INIT)
+        if pending is not None and pending is not self:
+            delattr(element_cls, PENDING_INIT)
         if wait and self._validated and not self._preparing:
             setattr(element_cls, PENDING_INIT, self)
             self._pending_init.append(element_cls)

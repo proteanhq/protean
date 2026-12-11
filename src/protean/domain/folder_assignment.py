@@ -12,6 +12,7 @@ from protean.utils.class_form import (
     HELD_BY,
     collect_created,
     folder_candidates,
+    refuse_other_owners,
 )
 
 if TYPE_CHECKING:
@@ -47,10 +48,12 @@ def claim_and_assign(domain: Domain) -> None:
     domain._folder_assigned = False
     try:
         with collect_created() as created:
-            domain._traverse()
-        # A retry after a failed ``init()`` imports no module twice, so the
-        # classes the failed traversal created are checked again.
-        domain._unchecked_classes.extend(created)
+            try:
+                domain._traverse()
+            finally:
+                # A retry after a failed ``init()`` imports no module twice, so
+                # the classes the failed traversal created are checked again.
+                domain._unchecked_classes.extend(created)
         _assign(domain)
         check_created_classes(domain, domain._unchecked_classes)
     except Exception:
@@ -63,11 +66,18 @@ def claim_and_assign(domain: Domain) -> None:
 
 
 def _assign(domain: Domain) -> None:
-    """Register each class with no domain whose module file lies in the folder."""
+    """Register each class with no domain whose module file lies in the folder.
+
+    Raises:
+        IncorrectUsageError: When a class in the folder gets another domain
+            from its class statement, a base class, a linked class or a
+            registration.
+    """
     mapped = {id(cls) for cls in domain._events_and_commands.values()}
     for cls in folder_candidates():
         if folders.domain_of_class(cls) is not domain:
             continue
+        refuse_other_owners(cls, domain)
         holder = cls.__dict__.get(HELD_BY)
         if holder is domain:
             continue
