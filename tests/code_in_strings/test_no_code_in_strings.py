@@ -5,8 +5,8 @@ fails only at run time, in the child process that runs it. The output of that
 process is then the only error message. The
 failure message says where to put the code instead.
 
-The guard looks at every string constant under ``tests/`` that spans more than
-one line and parses as a Python module with a top-level ``import``, ``def`` or
+The guard looks at every string constant under ``tests/`` that holds a newline
+and parses as a Python module with a top-level ``import``, ``def`` or
 ``class``. It reports the string when a test writes it to a file, passes it to
 ``exec`` or hands it to ``python -c``. It follows a string through a name bound
 to the string constant and through helper functions that write or run one of
@@ -21,6 +21,7 @@ The guard misses a code string that reaches a file or a run in any other way:
 - through a name bound to another name, a function's return value or ``+``
   concatenation
 - as a template whose placeholders stop ``ast.parse``
+- as a string with no newline
 
 ``tests/conformance/test_plugin.py`` and ``tests/support/migrations.py`` run
 code strings in these ways.
