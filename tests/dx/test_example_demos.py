@@ -63,82 +63,8 @@ SERVED_BY_UVICORN = [
     {"is_fastapi": True, "options": {"host": "127.0.0.1", "port": 8000}}
 ]
 
-_RUNNER = """
-import ast
-import json
-import pathlib
-import sys
-import types
-
-import uvicorn
-from fastapi import FastAPI
-
-skills_root = pathlib.Path(sys.argv[1])
-report_path = pathlib.Path(sys.argv[2])
-demos = json.loads(sys.argv[3])
-
-served = []
-uvicorn.run = lambda app, **options: served.append((app, options))
-
-
-def instrument(tree):
-    # Mark each try statement in the demo block so the run records whether a
-    # handler ran and whether the body finished without raising.
-    tries = {}
-    for node in tree.body:
-        if not (
-            isinstance(node, ast.If)
-            and ast.unparse(node.test) == "__name__ == '__main__'"
-        ):
-            continue
-        for found in ast.walk(node):
-            if not (isinstance(found, ast.Try) and found.handlers):
-                continue
-            line = found.lineno
-            handlers = "".join(ast.unparse(handler) for handler in found.handlers)
-            tries[line] = "Unexpected error" not in handlers
-            for handler in found.handlers:
-                handler.body[:0] = ast.parse("__demo_raised__.add(%d)" % line).body
-            found.orelse[:0] = ast.parse("__demo_finished__.add(%d)" % line).body
-    return ast.fix_missing_locations(tree), tries
-
-
-results = {}
-for relative in demos:
-    path = skills_root / relative
-    tree, tries = instrument(ast.parse(path.read_text(encoding="utf-8")))
-    module = types.ModuleType("__main__")
-    module.__file__ = str(path)
-    raised, finished = set(), set()
-    module.__dict__.update(__demo_raised__=raised, __demo_finished__=finished)
-    before = len(served)
-    # The demo runs as the __main__ module, as it does under runpy.
-    saved_main = sys.modules["__main__"]
-    sys.modules["__main__"] = module
-    try:
-        exec(compile(tree, str(path), "exec"), module.__dict__)
-        error = None
-    except BaseException as exc:  # report the failure, then keep going
-        error = "%s: %s" % (type(exc).__name__, exc)
-    finally:
-        sys.modules["__main__"] = saved_main
-    results[relative] = {
-        "error": error,
-        "tries": {
-            str(line): {
-                "expects_error": expects_error,
-                "raised": line in raised,
-                "finished": line in finished,
-            }
-            for line, expects_error in tries.items()
-        },
-        "served": [
-            {"is_fastapi": isinstance(app, FastAPI), "options": options}
-            for app, options in served[before:]
-        ],
-    }
-report_path.write_text(json.dumps(results))
-"""
+# The script the child interpreter runs.
+RUNNER = Path(__file__).parent / "runners/run_demos.py"
 
 
 @pytest.fixture(scope="module")
@@ -147,8 +73,7 @@ def report(tmp_path_factory) -> dict[str, dict]:
     result = subprocess.run(
         [
             sys.executable,
-            "-c",
-            _RUNNER,
+            str(RUNNER),
             str(SKILLS_ROOT),
             str(report_path),
             json.dumps(sorted(DEMOS)),

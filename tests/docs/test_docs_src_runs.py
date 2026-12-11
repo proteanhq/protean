@@ -171,114 +171,10 @@ def _independent_example_count(root: Path) -> int:
     return total
 
 
-# _RUNNER is the script the child interpreter runs. It runs each example in its
-# own folder under the working folder. Then it initializes every domain the
-# example defines. A package example runs as one: the runner imports the package
-# and each of its modules, then initializes the package's domains. The runner
-# runs all examples before reporting, so one run names every broken file. Before
-# each example, it rewrites the report with that example under "running". A
-# child that dies mid-run then still names its file. It writes the report to a
-# file, not a stream, so the framework's own logging cannot corrupt it.
-_RUNNER = """
-import importlib
-import json
-import os
-import pathlib
-import runpy
-import signal
-import sys
-
-spec = json.loads(pathlib.Path(sys.argv[1]).read_text())
-root = pathlib.Path(spec["root"])
-timeout = spec["timeout"]
-# Examples import each other by their path under docs_src, as the test suite's
-# conftest allows, so the child puts the root on sys.path the same way. A
-# docs_src package such as bookshelf is imported by its folder name, so each
-# package's parent folder goes on sys.path too.
-sys.path.insert(0, str(root))
-for init in sorted(root.rglob("__init__.py")):
-    sys.path.insert(0, str(init.parent.parent))
-
-from protean.domain import Domain
-
-
-class ExampleTimeout(BaseException):
-    pass
-
-
-def on_alarm(signum, frame):
-    raise ExampleTimeout("did not finish within %d seconds" % timeout)
-
-
-signal.signal(signal.SIGALRM, on_alarm)
-
-
-def run_package(folder):
-    namespaces = [vars(importlib.import_module(folder.name))]
-    for module_file in sorted(folder.glob("*.py")):
-        if module_file.name != "__init__.py":
-            module = importlib.import_module(folder.name + "." + module_file.stem)
-            namespaces.append(vars(module))
-    return namespaces
-
-
-def run_example(example, index):
-    path = root / example
-    if path.is_dir():
-        namespaces = run_package(path)
-    else:
-        namespaces = [runpy.run_path(str(path), run_name="_docs_src_example_%d_" % index)]
-    domains = {}
-    for namespace in namespaces:
-        for value in namespace.values():
-            if isinstance(value, Domain):
-                domains[id(value)] = value
-    for domain in domains.values():
-        domain.init(traverse=False)
-
-
-def class_names(exc):
-    return [cls.__name__ for cls in type(exc).__mro__]
-
-
-workspace = pathlib.Path(spec["workdir"]) / "examples"
-report = pathlib.Path(spec["report"])
-failures = []
-for index, example in enumerate(spec["examples"]):
-    report.write_text(
-        json.dumps({"count": index, "failures": failures, "running": example})
-    )
-    workdir = workspace / str(index)
-    workdir.mkdir(parents=True)
-    os.chdir(workdir)
-    raised = None
-    signal.alarm(timeout)
-    try:
-        run_example(example, index)
-    except BaseException as exc:  # report the failure, then keep going
-        raised = exc
-    finally:
-        signal.alarm(0)
-
-    expected = spec["expected"].get(example)
-    if expected is None:
-        if raised is not None:
-            failures.append(
-                "%s: %s: %s" % (example, type(raised).__name__, raised)
-            )
-    elif raised is None:
-        failures.append("%s: expected %s, but it raised nothing" % (example, expected))
-    elif expected not in class_names(raised):
-        failures.append(
-            "%s: expected %s, but it raised %s: %s"
-            % (example, expected, type(raised).__name__, raised)
-        )
-
-report.write_text(
-    json.dumps({"count": len(spec["examples"]), "failures": failures})
-)
-sys.exit(1 if failures else 0)
-"""
+# The script the child interpreter runs.
+RUNNER = Path(__file__).parent / "runners/docs_src_examples.py"
+# Example files that the runner tests copy into a temporary docs_src folder.
+RUNNER_CHECKS = Path(__file__).parent / "runner_checks"
 
 
 def run_examples(
@@ -313,7 +209,7 @@ def run_examples(
     )
     try:
         result = subprocess.run(
-            [sys.executable, "-c", _RUNNER, str(spec_path)],
+            [sys.executable, str(RUNNER), str(spec_path)],
             capture_output=True,
             text=True,
             check=False,
@@ -464,17 +360,12 @@ def _write(root: Path, path: str, source: str) -> None:
     target.write_text(source)
 
 
-_GOOD = """
-from protean import Domain
-from protean.fields import String
-
-domain = Domain(name="Good")
+def _copy(root: Path, name: str, path: str | None = None) -> None:
+    """Copy ``runner_checks/<name>`` to ``path`` under ``root``, or to ``name``."""
+    _write(root, path or name, (RUNNER_CHECKS / name).read_text(encoding="utf-8"))
 
 
-@domain.aggregate
-class Thing:
-    name: String()
-"""
+_GOOD = (RUNNER_CHECKS / "good.py").read_text(encoding="utf-8")
 
 # The aggregate names a child entity that does not exist. Registering it
 # succeeds. Only initializing the domain fails, when Protean resolves the
@@ -536,7 +427,7 @@ class TestRunner:
     def test_a_file_that_kills_the_runner_names_itself(self, corpus):
         root, workdir = corpus
         _write(root, "good.py", _GOOD)
-        _write(root, "exits.py", "import os\nos._exit(3)\n")
+        _copy(root, "exits.py")
 
         with pytest.raises(AssertionError, match="exit 3.*while running exits.py"):
             run_examples(root, ["good.py", "exits.py"], {}, workdir)
@@ -590,7 +481,7 @@ class TestRunner:
 
     def test_a_blocking_example_names_itself(self, corpus):
         root, workdir = corpus
-        _write(root, "blocks.py", "import time\ntime.sleep(3600)\n")
+        _copy(root, "blocks.py")
 
         report = run_examples(root, ["blocks.py"], {}, workdir, timeout=1)
 
@@ -600,12 +491,7 @@ class TestRunner:
 
     def test_an_expected_exception_that_is_raised_passes(self, corpus):
         root, workdir = corpus
-        _write(
-            root,
-            "shows_error.py",
-            "from protean.exceptions import ConfigurationError\n"
-            "raise ConfigurationError('no database')\n",
-        )
+        _copy(root, "shows_error.py")
 
         report = run_examples(
             root, ["shows_error.py"], {"shows_error.py": "ConfigurationError"}, workdir
@@ -662,11 +548,7 @@ class TestRunner:
 
     def test_a_package_runs_as_one_example(self, corpus):
         root, workdir = corpus
-        _write(
-            root,
-            "app/shop/__init__.py",
-            "from protean import Domain\n\ndomain = Domain(name='Shop')\n",
-        )
+        _copy(root, "shop_package.py", "app/shop/__init__.py")
         _write(
             root,
             "app/shop/handlers.py",

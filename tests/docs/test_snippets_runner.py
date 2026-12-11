@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import re
+import shutil
 import signal
 import time
 from pathlib import Path
@@ -26,17 +27,7 @@ from tests.support.snippets import (
 
 pytestmark = pytest.mark.no_test_domain
 
-SECTIONED = (
-    "import os\n"
-    "# --8<-- [start:model]\n"
-    "@domain.aggregate\n"
-    "class Order:\n"
-    "    name = String()\n"
-    "# --8<-- [end:model]\n"
-    "# --8<-- [start:other]\n"
-    "VALUE = 2\n"
-    "# --8<-- [end:other]\n"
-)
+SNIPPET_CHECKS = Path(__file__).parent / "snippet_checks"
 
 
 @pytest.fixture
@@ -45,7 +36,7 @@ def bases(tmp_path: Path) -> tuple[Path, Path]:
     second = tmp_path / "examples"
     first.mkdir()
     second.mkdir()
-    (first / "shop.py").write_text(SECTIONED, encoding="utf-8")
+    shutil.copy(SNIPPET_CHECKS / "shop.py", first)
     (second / "extra.py").write_text("EXTRA = 1\n", encoding="utf-8")
     return first, second
 
@@ -198,17 +189,20 @@ def test_a_named_section_includes_its_lines_without_markers(bases):
 
 def test_a_whole_file_include_drops_the_section_markers(bases):
     assert read_include("shop.py", bases) == (
-        "import os\n@domain.aggregate\nclass Order:\n    name = String()\nVALUE = 2"
+        "from protean import Domain\nfrom protean.fields import String\n\n"
+        'domain: Domain = globals()["domain"]\n\n\n'
+        "@domain.aggregate\nclass Order:\n    name = String()\n\n\nVALUE = 2"
     )
 
 
 def test_a_line_range_counts_from_one_and_drops_the_section_markers(bases):
-    # Lines 5 to 8 hold the field, the end and start markers, and VALUE.
-    assert read_include("shop.py:5:8", bases) == "    name = String()\nVALUE = 2"
+    # Lines 10 to 15 hold the field, the end marker, two blank lines, the
+    # start marker and VALUE.
+    assert read_include("shop.py:10:15", bases) == "    name = String()\n\n\nVALUE = 2"
 
 
 def test_a_line_range_past_the_end_stops_at_the_last_line(bases):
-    assert read_include("shop.py:8:40", bases) == "VALUE = 2"
+    assert read_include("shop.py:15:40", bases) == "VALUE = 2"
 
 
 def test_the_second_base_path_is_searched(bases):
@@ -228,11 +222,11 @@ def test_the_second_base_path_is_searched(bases):
         ),
         (
             "shop.py:20:30",
-            "include 'shop.py:20:30' asks for lines 20 to 30, but shop.py has 9 lines",
+            "include 'shop.py:20:30' asks for lines 20 to 30, but shop.py has 16 lines",
         ),
         (
             "shop.py:0:2",
-            "include 'shop.py:0:2' asks for lines 0 to 2, but shop.py has 9 lines",
+            "include 'shop.py:0:2' asks for lines 0 to 2, but shop.py has 16 lines",
         ),
         ("../outside.py", "no file '../outside.py' under docs_src, examples"),
     ],
@@ -285,14 +279,7 @@ def test_included_lines_take_the_include_lines_indent(bases):
 
 
 def test_an_indented_section_inside_a_class_keeps_both_indents(bases):
-    (bases[0] / "methods.py").write_text(
-        "class Real:\n"
-        "    # --8<-- [start:m]\n"
-        "    def size(self):\n"
-        "        return 1\n"
-        "    # --8<-- [end:m]\n",
-        encoding="utf-8",
-    )
+    shutil.copy(SNIPPET_CHECKS / "methods.py", bases[0])
     expand = include_expander(bases)
     block = Block(
         line=3, source='class Box:\n    --8<-- "methods.py:m"\n', fragment=False
@@ -303,14 +290,7 @@ def test_an_indented_section_inside_a_class_keeps_both_indents(bases):
 
 
 def test_a_block_of_only_an_indented_section_is_not_dedented(tmp_path, bases):
-    (bases[0] / "methods.py").write_text(
-        "class Real:\n"
-        "    # --8<-- [start:m]\n"
-        "    def size(self):\n"
-        "        return 1\n"
-        "    # --8<-- [end:m]\n",
-        encoding="utf-8",
-    )
+    shutil.copy(SNIPPET_CHECKS / "methods.py", bases[0])
     expand = include_expander(bases)
     block = Block(line=2, source='--8<-- "methods.py:m"\n', fragment=False)
     assert expand(block).source == "    def size(self):\n        return 1\n"

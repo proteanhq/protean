@@ -39,6 +39,19 @@ TESTS = HERE.parent
 REPO_ROOT = TESTS.parent
 SNAPSHOT = HERE / "snapshot.txt"
 
+_COVERAGE_GUARD_INPUT = (
+    "parse-only: the docs coverage guard reads it with ast to find which "
+    "docs_src files a test loads, and never runs it"
+)
+_INCLUDE_GUARD_INPUT = (
+    "parse-only: the include guard reads it as text and with ast to find which "
+    "package modules a page includes, and never runs it"
+)
+_FIELD_CHECK_INPUT = (
+    "parse-only: the money and reference field checks read it with ast, and "
+    "never run it"
+)
+
 # Strings that stay strings on purpose, keyed like the snapshot, with the reason.
 EXEMPT: dict[str, str] = {
     "tests/cli/test_domain_loading.py::TestLocateDomain"
@@ -46,6 +59,41 @@ EXEMPT: dict[str, str] = {
         "broken on purpose: it imports a module that does not exist, so "
         "locate_domain raises NoDomainException"
     ),
+    "tests/docs/test_docs_src_is_tested.py::"
+    "TestCoverageGuard.test_a_from_import_of_a_package_module_loads_it#1": _COVERAGE_GUARD_INPUT,
+    "tests/docs/test_docs_src_is_tested.py::"
+    "TestCoverageGuard.test_a_run_example_tests_call_loads_conftests_above_and_their_imports#1": _COVERAGE_GUARD_INPUT,
+    "tests/docs/test_docs_src_is_tested.py::"
+    "TestCoverageGuard.test_a_run_example_tests_call_loads_conftests_above_and_their_imports#2": _COVERAGE_GUARD_INPUT,
+    "tests/docs/test_docs_src_is_tested.py::"
+    "TestCoverageGuard.test_an_import_of_a_missing_subfolder_module_loads_only_the_package#1": _COVERAGE_GUARD_INPUT,
+    "tests/docs/test_docs_src_is_tested.py::"
+    "TestCoverageGuard.test_an_import_of_a_module_in_a_plain_subfolder_loads_it#1": _COVERAGE_GUARD_INPUT,
+    "tests/docs/test_docs_src_is_tested.py::"
+    "TestCoverageGuard.test_importing_only_the_package_does_not_load_its_modules#1": _COVERAGE_GUARD_INPUT,
+    "tests/docs/test_docs_src_is_tested.py::"
+    "TestCoverageGuard.test_load_example_calls_and_package_imports_count#1": _COVERAGE_GUARD_INPUT,
+    "tests/docs/test_docs_src_runs.py::"
+    "TestIncludeGuard.test_importing_only_the_package_does_not_cover_its_modules#1": _INCLUDE_GUARD_INPUT,
+    "tests/docs/test_docs_src_runs.py::"
+    "TestIncludeGuard.test_package_modules_are_named_when_no_included_file_imports_them#1": _INCLUDE_GUARD_INPUT,
+    "tests/docs/test_docs_src_runs.py::"
+    "TestIncludeGuard.test_package_modules_count_through_a_chapter_that_imports_them#1": _INCLUDE_GUARD_INPUT,
+    "tests/dx/test_foundation_skill_fields.py::"
+    "test_a_decimal_without_precision_and_scale_is_reported#1": _FIELD_CHECK_INPUT,
+    "tests/dx/test_foundation_skill_fields.py::"
+    "test_a_float_deposit_in_any_skill_is_reported#1": _FIELD_CHECK_INPUT,
+    "tests/dx/test_foundation_skill_fields.py::test_a_float_price_is_reported#1": _FIELD_CHECK_INPUT,
+    "tests/dx/test_foundation_skill_fields.py::"
+    "test_a_float_that_is_not_money_is_not_reported#1": _FIELD_CHECK_INPUT,
+    "tests/dx/test_foundation_skill_fields.py::"
+    "test_a_fragment_reference_is_skipped#1": _FIELD_CHECK_INPUT,
+    "tests/dx/test_foundation_skill_fields.py::"
+    "test_a_reference_on_an_aggregate_is_reported#1": _FIELD_CHECK_INPUT,
+    "tests/dx/test_foundation_skill_fields.py::"
+    "test_a_reference_to_another_aggregate_is_reported#1": _FIELD_CHECK_INPUT,
+    "tests/dx/test_foundation_skill_fields.py::"
+    "test_a_reference_to_the_entitys_parent_is_accepted#1": _FIELD_CHECK_INPUT,
 }
 
 # Files whose code strings stay strings, keyed by path, with the reason.

@@ -46,6 +46,7 @@ SCAFFOLDS = sorted(ASSETS_DIR.glob("scaffold_*.py"))
 CONFTEST = ASSETS_DIR / "conftest.py"
 SKILL_MD = ASSETS_DIR.parent / "SKILL.md"
 TESTS_MARKER = "# --- Tests ---"
+SCAFFOLD_CHECKS = Path(__file__).parent / "scaffold_checks"
 
 # Variables that would make the child run under a configuration other than the
 # framework default.
@@ -185,9 +186,12 @@ def run_in_project(scaffold: Path, workdir: Path) -> Outcome:
     tests_dir = workdir / "tests"
     tests_dir.mkdir()
     (tests_dir / "conftest.py").write_text(step7_conftest(), encoding="utf-8")
-    names = ", ".join(project_names_used(domain_part, tests_part))
+    names = project_names_used(domain_part, tests_part)
+    imports = ast.ImportFrom(
+        module="myapp", names=[ast.alias(name) for name in names], level=0
+    )
     (tests_dir / f"{module}.py").write_text(
-        f"from myapp import {names}\n" + tests_part, encoding="utf-8"
+        ast.unparse(imports) + "\n" + tests_part, encoding="utf-8"
     )
     return _run_pytest(workdir, tests_dir, module)
 
@@ -290,22 +294,18 @@ def test_the_event_driven_scaffold_needs_the_conftest_sync_setting(tmp_path):
     ]
 
 
-def _synthetic(tmp_path: Path, source: str) -> tuple[Path, Path]:
+def _synthetic(tmp_path: Path, name: str) -> tuple[Path, Path]:
+    """Copy ``scaffold_checks/<name>`` to a scaffold and make a folder to run it."""
     scaffold = tmp_path / "source" / "scaffold_synthetic.py"
     scaffold.parent.mkdir()
-    scaffold.write_text(source, encoding="utf-8")
+    shutil.copy(SCAFFOLD_CHECKS / name, scaffold)
     workdir = tmp_path / "run"
     workdir.mkdir()
     return scaffold, workdir
 
 
 def test_a_failing_scaffold_test_is_reported(tmp_path):
-    scaffold, workdir = _synthetic(
-        tmp_path,
-        "from protean import Domain\n\ndomain = Domain()\n\n\n"
-        "def test_passes():\n    assert True\n\n\n"
-        "def test_fails():\n    assert 1 == 2\n",
-    )
+    scaffold, workdir = _synthetic(tmp_path, "failing_test.py")
     outcome = run_scaffold(scaffold, CONFTEST, workdir)
     assert problems_for(scaffold, outcome) == [
         "pytest exited 1",
@@ -315,9 +315,7 @@ def test_a_failing_scaffold_test_is_reported(tmp_path):
 
 
 def test_a_scaffold_with_no_tests_is_reported(tmp_path):
-    scaffold, workdir = _synthetic(
-        tmp_path, "from protean import Domain\n\ndomain = Domain()\n"
-    )
+    scaffold, workdir = _synthetic(tmp_path, "no_tests.py")
     outcome = run_scaffold(scaffold, CONFTEST, workdir)
     assert problems_for(scaffold, outcome) == [
         "scaffold_synthetic.py defines no test_ functions",
@@ -339,14 +337,7 @@ def test_declared_tests_reads_module_and_class_level_tests():
 def test_an_uncollected_test_is_reported_even_when_the_count_matches(tmp_path):
     # Two passes from one parametrized test must not stand in for a class
     # pytest skips because it defines __init__.
-    scaffold, workdir = _synthetic(
-        tmp_path,
-        "import pytest\nfrom protean import Domain\n\ndomain = Domain()\n\n\n"
-        "@pytest.mark.parametrize('n', [1, 2])\n"
-        "def test_param(n):\n    assert n\n\n\n"
-        "class TestB:\n    def __init__(self):\n        pass\n\n"
-        "    def test_b(self):\n        assert True\n",
-    )
+    scaffold, workdir = _synthetic(tmp_path, "uncollected_test.py")
     outcome = run_scaffold(scaffold, CONFTEST, workdir)
     assert outcome.passed == {"test_param"}
     assert problems_for(scaffold, outcome) == ["did not pass: TestB.test_b"]

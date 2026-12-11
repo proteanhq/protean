@@ -544,24 +544,8 @@ def test_the_any_audit_on_the_page_keys_on_the_event_id(page: str) -> None:
 
 
 # Runs in a child interpreter so the assets' registrations stay out of this
-# process. Prints, for each asset, every registered event handler class name
-# and the name of the aggregate it is part of.
-_LIST_EVENT_HANDLERS = """
-import json, runpy, sys
-from protean.domain import Domain
-
-found = {}
-for index, path in enumerate(sys.argv[1:]):
-    ns = runpy.run_path(path, run_name=f"_handoff_scan_{index}_")
-    found[path] = [
-        (record.cls.__name__, getattr(part_of, "__name__", part_of))
-        for value in ns.values()
-        if isinstance(value, Domain)
-        for record in value.registry.event_handlers.values()
-        for part_of in [record.cls.meta_.part_of]
-    ]
-print(json.dumps(found))
-"""
+# process.
+LIST_EVENT_HANDLERS = Path(__file__).parent / "runners/list_event_handlers.py"
 
 
 def _reaches_another_aggregate(
@@ -658,7 +642,7 @@ def _assets_handing_off() -> list[str]:
         if path.name not in ("__init__.py", "conftest.py")
     )
     result = subprocess.run(
-        [sys.executable, "-c", _LIST_EVENT_HANDLERS, *map(str, paths)],
+        [sys.executable, str(LIST_EVENT_HANDLERS), *map(str, paths)],
         capture_output=True,
         text=True,
         check=True,
