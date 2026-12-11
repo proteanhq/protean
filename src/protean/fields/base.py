@@ -3,9 +3,7 @@
 import enum
 from abc import ABCMeta, abstractmethod
 from collections.abc import Callable, Iterable, Mapping
-from typing import Any, ClassVar
-
-from typing_extensions import override
+from typing import Any, ClassVar, override
 
 from protean import exceptions
 from protean.fields.mixins import FieldDescriptorMixin

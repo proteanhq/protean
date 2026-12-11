@@ -7,9 +7,7 @@ import time
 from collections.abc import Iterator, Mapping
 from fnmatch import fnmatchcase
 from threading import RLock
-from typing import TYPE_CHECKING, Any
-
-from typing_extensions import override
+from typing import TYPE_CHECKING, Any, override
 
 from protean.infra.registry import caches
 from protean.port.cache import (

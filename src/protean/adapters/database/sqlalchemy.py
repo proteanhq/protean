@@ -20,7 +20,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import UTC
 from datetime import date as _date
 from datetime import datetime as _datetime
-from typing import TYPE_CHECKING, ClassVar
+from typing import TYPE_CHECKING, ClassVar, override
 
 import sqlalchemy.dialects.postgresql as psql
 from sqlalchemy import (
@@ -60,7 +60,6 @@ from sqlalchemy.pool import QueuePool
 from sqlalchemy.schema import CreateIndex
 from sqlalchemy.sql.elements import Grouping
 from sqlalchemy.types import CHAR, TypeDecorator
-from typing_extensions import override
 
 from protean.core.database_model import BaseDatabaseModel
 from protean.core.index import RENDERED_INDEX_DIALECTS, RawIndex

@@ -4,10 +4,9 @@ import json
 import logging
 import math
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, override
 
 import redis
-from typing_extensions import override
 
 from protean.port.cache import (
     CacheCapabilities,

@@ -14,10 +14,8 @@ from datetime import date, datetime
 from decimal import Decimal
 from enum import Enum
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, cast, override
 from uuid import UUID
-
-from typing_extensions import override
 
 from protean._deprecation import warn_from_registry
 from protean.core.process_manager import (

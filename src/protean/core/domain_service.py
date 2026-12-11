@@ -5,9 +5,7 @@ import logging
 from collections import defaultdict
 from collections.abc import Callable
 from functools import wraps
-from typing import TYPE_CHECKING, Any, ClassVar, Self, TypeVar, cast
-
-from typing_extensions import override
+from typing import TYPE_CHECKING, Any, ClassVar, Self, cast, override
 
 from protean.core.aggregate import BaseAggregate
 from protean.core.entity import _invariant_code
@@ -160,10 +158,7 @@ def _make_invariant_wrapper(
     return wrapped_call
 
 
-_T = TypeVar("_T")
-
-
-def wrap_methods_with_invariant_calls(cls: type[_T]) -> type[_T]:
+def wrap_methods_with_invariant_calls[T](cls: type[T]) -> type[T]:
     """Wrap each public method of ``cls``, and ``__call__``, with invariant checks.
 
     The wrapper runs the pre invariants before the original method and the
@@ -186,7 +181,9 @@ def wrap_methods_with_invariant_calls(cls: type[_T]) -> type[_T]:
     return cls
 
 
-def domain_service_factory(element_cls: type[_T], domain: Any, **opts: Any) -> type[_T]:
+def domain_service_factory[T](
+    element_cls: type[T], domain: Any, **opts: Any
+) -> type[T]:
     """Build a domain service class from ``element_cls`` and the decorator options.
 
     The returned class records its ``@invariant`` methods and runs them around

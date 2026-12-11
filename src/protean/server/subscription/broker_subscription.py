@@ -6,9 +6,7 @@ import os
 import secrets
 import socket
 import time
-from typing import TYPE_CHECKING, Any
-
-from typing_extensions import override
+from typing import TYPE_CHECKING, Any, override
 
 from protean.core.subscriber import BaseSubscriber
 from protean.infra.broker import Broker

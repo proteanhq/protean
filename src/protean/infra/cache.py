@@ -7,9 +7,7 @@ stores projections in it.
 import logging
 import math
 from collections.abc import Iterator, MutableMapping
-from typing import TYPE_CHECKING, Any, cast
-
-from typing_extensions import override
+from typing import TYPE_CHECKING, Any, cast, override
 
 from protean.exceptions import (
     ConfigurationError,

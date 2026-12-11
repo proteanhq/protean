@@ -1,8 +1,6 @@
 """The projector base class, the factory that registers a projector, and ``on``."""
 
-from typing import TYPE_CHECKING, Any, ClassVar, Self, TypeVar, cast
-
-from typing_extensions import override
+from typing import TYPE_CHECKING, Any, ClassVar, Self, cast, override
 
 from protean.exceptions import IncorrectUsageError, NotSupportedError
 from protean.utils import DomainObjects, _derive_element_class
@@ -128,10 +126,9 @@ class BaseProjector(Element, HandlerMixin, OptionsMixin):
         return super().__new__(cls)
 
 
-_T = TypeVar("_T", bound=OptionsMixin)
-
-
-def projector_factory(element_cls: type[_T], domain: Any, **opts: Any) -> type[_T]:
+def projector_factory[T: OptionsMixin](
+    element_cls: type[T], domain: Any, **opts: Any
+) -> type[T]:
     """Build a projector class from ``element_cls`` and the decorator options.
 
     A stream category without ``::`` gets the domain's prefix.

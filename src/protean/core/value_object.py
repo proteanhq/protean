@@ -12,8 +12,8 @@ from typing import (
     ClassVar,
     ForwardRef,
     Self,
-    TypeVar,
     cast,
+    override,
 )
 
 from pydantic import BaseModel, ConfigDict
@@ -21,7 +21,6 @@ from pydantic import Field as PydanticField
 from pydantic import ValidationError as PydanticValidationError
 from pydantic.fields import FieldInfo
 from pydantic_core import PydanticUndefined
-from typing_extensions import override
 
 from protean.exceptions import (
     IncorrectUsageError,
@@ -608,10 +607,7 @@ class BaseValueObject(
         )
 
 
-_T = TypeVar("_T")
-
-
-def value_object_factory(element_cls: type[_T], domain: Any, **opts: Any) -> type[_T]:
+def value_object_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> type[T]:
     """Build a value object class from ``element_cls`` and the decorator options.
 
     The returned class records its ``@invariant`` methods.
@@ -640,9 +636,9 @@ def value_object_factory(element_cls: type[_T], domain: Any, **opts: Any) -> typ
     return element_cls
 
 
-def _resolved_target(
-    entity_cls: type[Any], key: str, field: Any, target: str | type[_T]
-) -> type[_T]:
+def _resolved_target[T](
+    entity_cls: type[Any], key: str, field: Any, target: str | type[T]
+) -> type[T]:
     """Return ``target``, or raise ``IncorrectUsageError`` while it is a name string."""
     # A projection can run before ``domain.init()`` replaces a string target
     # with its class: a ``value_object_from_entity()`` call at import time, or

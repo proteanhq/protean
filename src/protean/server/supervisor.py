@@ -13,9 +13,7 @@ import sys
 import time
 from multiprocessing.process import BaseProcess
 from types import FrameType
-from typing import Any, Optional
-
-from typing_extensions import override
+from typing import Any, Optional, override
 
 from protean._deprecation import warn_from_registry
 from protean.exceptions import NoDomainException

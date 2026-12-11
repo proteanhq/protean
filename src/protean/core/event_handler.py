@@ -1,9 +1,7 @@
 """The event handler base class and the factory that registers an event handler."""
 
 import logging
-from typing import TYPE_CHECKING, Any, ClassVar, Self, TypeVar, cast
-
-from typing_extensions import override
+from typing import TYPE_CHECKING, Any, ClassVar, Self, cast, override
 
 from protean.exceptions import IncorrectUsageError, NotSupportedError
 from protean.utils import DomainObjects, _check_part_of_kind, _derive_element_class
@@ -146,16 +144,15 @@ class BaseEventHandler(Element, HandlerMixin, OptionsMixin):
     ]
 
 
-_T = TypeVar("_T", bound=OptionsMixin)
-
-
 def _in_domain(category: str | None, domain: Any) -> str | None:
     if category and category != "$all" and "::" not in category:
         return f"{domain.normalized_name}::{category}"
     return category
 
 
-def event_handler_factory(element_cls: type[_T], domain: Any, **opts: Any) -> type[_T]:
+def event_handler_factory[T: OptionsMixin](
+    element_cls: type[T], domain: Any, **opts: Any
+) -> type[T]:
     """Build an event handler class from ``element_cls`` and the decorator options.
 
     A ``stream_category`` or ``source_stream`` without ``::`` gets the domain's

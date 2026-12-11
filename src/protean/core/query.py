@@ -3,11 +3,11 @@
 import contextlib
 import inspect
 import json
-from typing import TYPE_CHECKING, Any, ClassVar, Generic, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Generic, cast, override
 
 from pydantic import BaseModel, ConfigDict
 from pydantic import ValidationError as PydanticValidationError
-from typing_extensions import TypeVar, override
+from typing_extensions import TypeVar
 
 from protean.exceptions import (
     IncorrectUsageError,
@@ -259,17 +259,14 @@ class BaseQuery(
         return self.payload.copy()
 
 
-_T = TypeVar("_T")
-
-
-def query_factory(element_cls: type[_T], domain: Any, **opts: Any) -> type[_T]:
+def query_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> type[T]:
     """Build a query class from ``element_cls`` and the decorator options."""
     base_cls = BaseQuery
 
     element_cls = _derive_element_class(element_cls, base_cls, **opts)
 
     # The cast exposes ``meta_`` to type checkers. The function returns
-    # ``element_cls`` to keep the unbounded ``_T`` return type.
+    # ``element_cls`` to keep the unbounded ``T`` return type.
     query_cls = cast("type[BaseQuery[Any]]", element_cls)
 
     if not query_cls.meta_.part_of and not query_cls.meta_.abstract:

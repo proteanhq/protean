@@ -9,14 +9,13 @@ from typing import (
     ClassVar,
     Optional,
     Self,
-    TypeVar,
     Union,
     cast,
+    override,
 )
 
 from pydantic import BaseModel, ConfigDict, PrivateAttr, ValidationError
 from pydantic_core import PydanticUndefined, to_jsonable_python
-from typing_extensions import override
 
 from protean.core.event import BaseEvent
 from protean.core.unit_of_work import UnitOfWork
@@ -634,12 +633,9 @@ class BaseProcessManager(
         current_domain.event_store.append(transition_event)
 
 
-_T = TypeVar("_T", bound=OptionsMixin)
-
-
-def process_manager_factory(
-    element_cls: type[_T], domain: Any, **opts: Any
-) -> type[_T]:
+def process_manager_factory[T: OptionsMixin](
+    element_cls: type[T], domain: Any, **opts: Any
+) -> type[T]:
     """Build a process manager class from ``element_cls`` and the decorator options."""
     element_cls = _derive_element_class(element_cls, BaseProcessManager, **opts)
     cast("type[BaseProcessManager]", element_cls)._stream_categories_from_aggregates = (

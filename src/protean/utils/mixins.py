@@ -7,9 +7,7 @@ import sys
 import time
 from collections.abc import Callable, Collection
 from datetime import timedelta
-from typing import Any, ClassVar, TypeVar, cast
-
-from typing_extensions import override
+from typing import Any, ClassVar, TypeVar, cast, override
 
 from protean.core.command import BaseCommand
 from protean.core.event import BaseEvent

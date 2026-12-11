@@ -12,13 +12,12 @@ import sys
 import warnings
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from enum import Enum
-from typing import Annotated, Any, Literal, final, get_args, get_origin
+from typing import Annotated, Any, Literal, final, get_args, get_origin, override
 from uuid import uuid4
 
 from pydantic import AfterValidator, BeforeValidator
 from pydantic import Field as PydanticField
 from pydantic_core import PydanticCustomError
-from typing_extensions import override
 
 from protean.exceptions import ConfigurationError
 from protean.exceptions import ValidationError as ProteanValidationError

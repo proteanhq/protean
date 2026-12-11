@@ -19,10 +19,10 @@ from typing import (
     Any,
     ClassVar,
     Protocol,
-    TypeVar,
     cast,
     get_args,
     get_origin,
+    override,
     runtime_checkable,
 )
 from uuid import UUID, uuid4
@@ -31,7 +31,6 @@ from pydantic import AfterValidator, BaseModel, BeforeValidator
 from pydantic import Field as PydanticField
 from pydantic.fields import FieldInfo
 from pydantic_core import TzInfo
-from typing_extensions import override
 
 from protean._deprecation import warn_from_registry
 from protean.exceptions import ConfigurationError, IncorrectUsageError
@@ -603,8 +602,6 @@ def _track_id_field(cls: type) -> None:
         setattr(cls, _ID_FIELD_NAME, id_fields[0].field_name)
 
 
-_T = TypeVar("_T")
-
 # The string spellings of a boolean config flag. Config env-var interpolation
 # yields only strings, so ``sanitize = "${SANITIZE|false}"`` with the variable
 # unset arrives as the string ``"false"``. A plain ``bool(...)`` reads that string
@@ -697,9 +694,9 @@ def _check_element_options(base_cls: type[OptionsMixin], opts: dict[str, Any]) -
         )
 
 
-def _rebuild_on_base(
-    element_cls: type[_T], base_cls: type[OptionsMixin], opts: dict[str, Any]
-) -> type[_T]:
+def _rebuild_on_base[T](
+    element_cls: type[T], base_cls: type[OptionsMixin], opts: dict[str, Any]
+) -> type[T]:
     """Return a copy of *element_cls* with *base_cls* as its only base.
 
     The copy carries a ``meta_`` built from *opts*.
@@ -723,9 +720,7 @@ def _rebuild_on_base(
         if issubclass(base_cls, BaseModel):
             _prepare_pydantic_namespace(new_dict, base_cls, opts)
 
-        element_cls = cast(
-            "type[_T]", type(element_cls.__name__, (base_cls,), new_dict)
-        )
+        element_cls = cast("type[T]", type(element_cls.__name__, (base_cls,), new_dict))
 
         _rebind_class_cells(element_cls, original_cls)
     except BaseException as exc:
@@ -794,11 +789,11 @@ def _finalize_element_meta(
         _track_id_field(element_with_meta)
 
 
-def _derive_element_class(
-    element_cls: type[_T],
+def _derive_element_class[T](
+    element_cls: type[T],
     base_cls: type[OptionsMixin],
     **opts: Any,
-) -> type[_T]:
+) -> type[T]:
     # Extract and normalize the universal `deprecated` option before
     # checking against element-specific known options.
     raw_deprecated = opts.pop("deprecated", None)
@@ -899,10 +894,9 @@ def _generate_identity(
     return id_value
 
 
-_ElementT = TypeVar("_ElementT", bound="Element")
-
-
-def clone_class(cls: type[_ElementT], new_name: str) -> type[_ElementT]:
+def clone_class[ElementT: "Element"](
+    cls: type[ElementT], new_name: str
+) -> type[ElementT]:
     """Return a copy of ``cls`` with a new name.
 
     The copy has the same attributes, methods and metaclass as ``cls``.
@@ -929,7 +923,7 @@ def clone_class(cls: type[_ElementT], new_name: str) -> type[_ElementT]:
         pydantic_metaclass = cast(type, type(cls))
         new_cls = pydantic_metaclass(new_name, (cls,), {"__annotations__": {}})
         new_cls.__qualname__ = new_name
-        return cast("type[_ElementT]", new_cls)
+        return cast("type[ElementT]", new_cls)
 
     # Create the new class with the metaclass of ``cls``, so a custom
     # metaclass keeps its behavior on the copy.
@@ -940,7 +934,7 @@ def clone_class(cls: type[_ElementT], new_name: str) -> type[_ElementT]:
 
     _rebind_class_cells(new_cls, cls)
 
-    return cast("type[_ElementT]", new_cls)
+    return cast("type[ElementT]", new_cls)
 
 
 def _check_clone_arguments(cls: Any, new_name: Any) -> None:

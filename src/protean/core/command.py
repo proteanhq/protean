@@ -1,9 +1,8 @@
 """The command base class and the factory that registers a command."""
 
-from typing import TYPE_CHECKING, Any, ClassVar, Self, TypeVar, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Self, cast, override
 
 from pydantic import ValidationError as PydanticValidationError
-from typing_extensions import override
 
 from protean._deprecation import external_stacklevel, warn_from_registry
 from protean.exceptions import (
@@ -240,10 +239,7 @@ def _enriched_domain_fields(existing_domain: DomainMeta | None) -> dict[str, Any
     }
 
 
-_T = TypeVar("_T")
-
-
-def command_factory(element_cls: type[_T], domain: Any, **opts: Any) -> type[_T]:
+def command_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> type[T]:
     """Build a command class from ``element_cls`` and the decorator options.
 
     A deprecated option in ``opts`` raises a deprecation warning and is dropped.
@@ -274,7 +270,7 @@ def command_factory(element_cls: type[_T], domain: Any, **opts: Any) -> type[_T]
     element_cls._deprecated_options = tuple(deprecated_used)  # type: ignore[attr-defined]
 
     # The cast exposes ``meta_`` to type checkers. The function returns
-    # ``element_cls`` to keep the unbounded ``_T`` return type.
+    # ``element_cls`` to keep the unbounded ``T`` return type.
     command_cls = cast("type[BaseCommand]", element_cls)
 
     if not command_cls.meta_.part_of and not command_cls.meta_.abstract:

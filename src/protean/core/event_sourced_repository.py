@@ -2,9 +2,7 @@
 
 import logging
 from datetime import datetime
-from typing import TYPE_CHECKING, Any, ClassVar, Self, TypeVar, cast
-
-from typing_extensions import override
+from typing import TYPE_CHECKING, Any, ClassVar, Self, cast, override
 
 from protean.core.aggregate import BaseAggregate, _reject_save_inside_atomic_change
 from protean.core.unit_of_work import UnitOfWork
@@ -284,12 +282,9 @@ class BaseEventSourcedRepository(Element, OptionsMixin):
         return aggregate
 
 
-_T = TypeVar("_T")
-
-
-def event_sourced_repository_factory(
-    element_cls: type[_T], domain: Any, **opts: Any
-) -> type[_T]:
+def event_sourced_repository_factory[T](
+    element_cls: type[T], domain: Any, **opts: Any
+) -> type[T]:
     """Build an event-sourced repository class from ``element_cls`` and the decorator options."""
     element_cls = _derive_element_class(element_cls, BaseEventSourcedRepository, **opts)
 

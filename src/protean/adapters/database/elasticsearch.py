@@ -12,6 +12,7 @@ from collections.abc import Sequence
 from datetime import date as _date
 from datetime import datetime as _datetime
 from typing import Any as _Any
+from typing import override
 from uuid import UUID
 
 from elasticsearch import Elasticsearch
@@ -42,7 +43,6 @@ from elasticsearch.dsl import (
 )
 from elasticsearch.dsl._sync.document import IndexMeta
 from elasticsearch.exceptions import ConflictError, NotFoundError
-from typing_extensions import override
 
 from protean.core.database_model import BaseDatabaseModel
 from protean.core.queryset import Record, ResultSet

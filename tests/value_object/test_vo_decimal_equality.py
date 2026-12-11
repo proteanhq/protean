@@ -14,7 +14,6 @@ from pydantic import (
     model_validator,
 )
 from pydantic import Field as PydanticField
-from typing_extensions import TypeAliasType
 
 from protean.core.value_object import (
     BaseValueObject,
@@ -210,7 +209,7 @@ class Card(BaseValueObject):
 OMITTED = object()
 
 # Pydantic resolves this alias through a definition that refers to itself.
-NoneAlias = TypeAliasType("NoneAlias", "NoneAlias | None")
+type NoneAlias = NoneAlias | None
 
 
 # The space ``__hash__`` decides over, one row per cell. A field is hashed by

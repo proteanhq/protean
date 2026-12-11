@@ -5,9 +5,7 @@ from __future__ import annotations
 import functools
 import logging
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Any, ClassVar, Self, TypeVar
-
-from typing_extensions import override
+from typing import TYPE_CHECKING, Any, ClassVar, Self, override
 
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import (
@@ -86,12 +84,9 @@ class BaseApplicationService(Element, OptionsMixin):
     ]
 
 
-_T = TypeVar("_T", bound=BaseApplicationService)
-
-
-def application_service_factory(
-    element_cls: type[_T], domain: Any, **opts: Any
-) -> type[_T]:
+def application_service_factory[T: BaseApplicationService](
+    element_cls: type[T], domain: Any, **opts: Any
+) -> type[T]:
     """Build an application service class from ``element_cls`` and the decorator options."""
     element_cls = _derive_element_class(element_cls, BaseApplicationService, **opts)
 
