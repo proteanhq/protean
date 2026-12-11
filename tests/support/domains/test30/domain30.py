@@ -1,8 +1,8 @@
-"""Test domain with a malformed (duplicate) upcaster chain.
+"""A domain with a malformed upcaster chain: two upcasters for one step.
 
-Two upcasters target the same event + from_version, so the chain build raises
-``ConfigurationError``. ``protean check`` must report this as a structured
-error (exit 1), not crash with a traceback.
+Both upcasters target the same event and from_version, so the chain build raises
+``ConfigurationError``. ``protean check`` must report it as a structured error
+(exit 1) and must not crash with a traceback.
 """
 
 from protean import Domain

@@ -1,10 +1,3 @@
-"""Tests for the EventLog collection class.
-
-EventLog is a pure Python wrapper around a list of events with Pythonic
-access patterns: ``in``, ``[]``, ``len``, iteration, ``.get()``,
-``.of_type()``, and ``.types``.
-"""
-
 import pytest
 
 from protean.core.aggregate import BaseAggregate
@@ -13,9 +6,6 @@ from protean.fields import Float, Identifier, String
 from protean.testing import EventLog
 
 
-# ---------------------------------------------------------------------------
-# Domain elements needed to instantiate events
-# ---------------------------------------------------------------------------
 class Shipment(BaseAggregate):
     shipment_id = Identifier(identifier=True)
     customer = String()
@@ -39,9 +29,6 @@ class OrderShipped(BaseEvent):
     order_id = Identifier()
 
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Shipment)
@@ -82,9 +69,6 @@ def multi_log(placed_event, confirmed_event, payment_event):
     return EventLog([placed_event, confirmed_event, payment_event])
 
 
-# ---------------------------------------------------------------------------
-# Tests: Empty EventLog
-# ---------------------------------------------------------------------------
 class TestEmptyEventLog:
     def test_len_is_zero(self, empty_log):
         assert len(empty_log) == 0
@@ -120,9 +104,6 @@ class TestEmptyEventLog:
         assert repr(empty_log) == "EventLog([])"
 
 
-# ---------------------------------------------------------------------------
-# Tests: Single-event EventLog
-# ---------------------------------------------------------------------------
 class TestSingleEventLog:
     def test_len_is_one(self, single_log):
         assert len(single_log) == 1
@@ -164,9 +145,6 @@ class TestSingleEventLog:
         assert repr(single_log) == "EventLog(['OrderPlaced'])"
 
 
-# ---------------------------------------------------------------------------
-# Tests: Multi-event EventLog
-# ---------------------------------------------------------------------------
 class TestMultiEventLog:
     def test_len(self, multi_log):
         assert len(multi_log) == 3
@@ -197,7 +175,6 @@ class TestMultiEventLog:
         assert multi_log.get(OrderConfirmed) is confirmed_event
 
     def test_of_type_returns_all_matches(self):
-        """When multiple events of the same type exist, of_type returns all."""
         e1 = PaymentReceived(order_id="order-1", amount=50.0)
         e2 = PaymentReceived(order_id="order-1", amount=25.0)
         e3 = OrderPlaced(order_id="order-1", customer="Bob")
@@ -224,9 +201,6 @@ class TestMultiEventLog:
         )
 
 
-# ---------------------------------------------------------------------------
-# Tests: Event attribute access
-# ---------------------------------------------------------------------------
 class TestEventAttributeAccess:
     def test_access_event_fields_via_getitem(self):
         event = PaymentReceived(order_id="order-42", amount=123.45)
@@ -248,9 +222,6 @@ class TestEventAttributeAccess:
         assert log[0].customer == "Charlie"
 
 
-# ---------------------------------------------------------------------------
-# Tests: Truthiness (__bool__)
-# ---------------------------------------------------------------------------
 class TestEventLogBool:
     def test_empty_log_is_falsy(self, empty_log):
         assert not empty_log
@@ -265,9 +236,6 @@ class TestEventLogBool:
         assert bool(multi_log) is True
 
 
-# ---------------------------------------------------------------------------
-# Tests: .first and .last properties
-# ---------------------------------------------------------------------------
 class TestEventLogFirstLast:
     def test_first_on_empty_log(self, empty_log):
         assert empty_log.first is None

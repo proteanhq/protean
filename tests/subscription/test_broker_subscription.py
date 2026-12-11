@@ -81,7 +81,6 @@ async def wait_until(predicate, timeout: float = 2.0) -> None:
 
 
 async def test_poll_stops_after_the_subscription_shuts_down(recording_subscription):
-    """``poll()`` returns once ``shutdown()`` asks the subscription to stop."""
     poll_task = asyncio.create_task(recording_subscription.poll())
     await wait_until(lambda: recording_subscription.last_idle_tick_started is not None)
 
@@ -92,7 +91,6 @@ async def test_poll_stops_after_the_subscription_shuts_down(recording_subscripti
 
 
 async def test_poll_stops_when_the_engine_shuts_down(engine, recording_subscription):
-    """``poll()`` returns once the engine is shutting down."""
     poll_task = asyncio.create_task(recording_subscription.poll())
     await wait_until(lambda: recording_subscription.last_idle_tick_started is not None)
 
@@ -103,8 +101,7 @@ async def test_poll_stops_when_the_engine_shuts_down(engine, recording_subscript
 async def test_poll_in_test_mode_delivers_a_message_published_after_it_started(
     engine, broker
 ):
-    """In test mode the poll loop ignores a long ``tick_interval`` and picks up
-    a message published after its first empty tick."""
+    """In test mode the poll loop ignores a long ``tick_interval``."""
     subscription = BrokerSubscription(
         engine, broker, "test_stream", RecordingSubscriber, tick_interval=60
     )
@@ -120,7 +117,6 @@ async def test_poll_in_test_mode_delivers_a_message_published_after_it_started(
 
 
 async def test_tick_on_an_empty_stream_delivers_nothing(recording_subscription):
-    """``tick()`` returns False and calls no subscriber when the stream is empty."""
     had_work = await recording_subscription.tick()
 
     assert had_work is False
@@ -130,7 +126,6 @@ async def test_tick_on_an_empty_stream_delivers_nothing(recording_subscription):
 async def test_tick_delivers_each_published_message_to_the_subscriber(
     broker, recording_subscription
 ):
-    """``tick()`` hands every waiting message to the subscriber, in order."""
     broker.publish("test_stream", {"data": "test1"})
     broker.publish("test_stream", {"data": "test2"})
 
@@ -141,8 +136,6 @@ async def test_tick_delivers_each_published_message_to_the_subscriber(
 
 
 async def test_tick_acknowledges_delivered_messages(broker, recording_subscription):
-    """A message that ``tick()`` delivered is acknowledged, so it is neither
-    left in flight nor delivered again."""
     broker.publish("test_stream", {"data": "test1"})
     await recording_subscription.tick()
 
@@ -157,12 +150,8 @@ async def test_tick_acknowledges_delivered_messages(broker, recording_subscripti
 async def test_process_batch_warns_when_the_broker_refuses_a_nack(
     failing_subscription, caplog
 ):
-    """When the broker refuses to NACK a failed message, ``process_batch()``
-    logs a warning and counts no success.
-
-    The inline broker accepts the first NACK of a message and refuses a second
-    NACK while the message waits for redelivery.
-    """
+    # The inline broker accepts the first NACK of a message and refuses a second
+    # NACK while the message waits for redelivery.
     failing_subscription.broker.publish("fail_stream", {"data": "test"})
     [message] = await failing_subscription.get_next_batch_of_messages()
     identifier = message[0]
@@ -184,11 +173,7 @@ async def test_process_batch_warns_when_the_broker_refuses_a_nack(
 async def test_process_batch_does_not_count_a_message_the_broker_refuses_to_ack(
     recording_subscription, caplog
 ):
-    """When the broker refuses to acknowledge a handled message,
-    ``process_batch()`` logs a warning and does not count it as a success.
-
-    The inline broker accepts the first ACK of a message and refuses a second.
-    """
+    # The inline broker accepts the first ACK of a message and refuses a second.
     recording_subscription.broker.publish("test_stream", {"data": "test"})
     [message] = await recording_subscription.get_next_batch_of_messages()
     identifier = message[0]

@@ -1,8 +1,9 @@
 """Each subscription poll loop counts the batch it is working on as in flight.
 
 ``POST /drainz`` reports ``drained`` from the engine's count of batches in
-flight. Each test stands in a batch step that records ``batches_drained`` while
-it runs, then checks the count is back to zero once the loop ends.
+flight. Each test replaces the batch step with one that records
+``batches_drained`` while it runs. The test then checks that the count is back
+to zero once the loop ends.
 """
 
 import pytest
@@ -39,8 +40,6 @@ def register_elements(test_domain):
 
 
 def _record_drained_then_stop(subscription, seen):
-    """A ``process_batch`` that records the engine's drained report and stops."""
-
     async def process_batch(messages, stream=None):
         seen.append(subscription.engine.batches_drained)
         subscription.keep_going = False

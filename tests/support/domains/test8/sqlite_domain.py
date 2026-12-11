@@ -1,5 +1,6 @@
-"""Dummy Domain file to test domain loading with config
-for further testing, like docker file generation
+"""A domain configured for an in-memory SQLite database.
+
+It serves tests that load a domain with config, such as Dockerfile generation.
 """
 
 from protean.domain import Domain

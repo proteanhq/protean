@@ -1,12 +1,3 @@
-"""Tests for the ``process_and_wait`` / ``drain`` integration-test helpers.
-
-Exercises the full command runtime path in both synchronous and
-asynchronous processing modes:
-
-    command -> handler -> aggregate -> UoW commit -> outbox
-            -> engine -> broker -> subscription -> projector -> read model
-"""
-
 from uuid import uuid4
 
 import pytest
@@ -24,9 +15,6 @@ from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
 
 
-# ---------------------------------------------------------------------------
-# Domain elements
-# ---------------------------------------------------------------------------
 class OrderPlaced(BaseEvent):
     order_id = Identifier(required=True)
     customer = String(required=True)
@@ -82,9 +70,6 @@ class OrderSummaryProjector(BaseProjector):
         )
 
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Order)
@@ -110,7 +95,6 @@ def async_mode(test_domain):
 
 
 def summary_exists(order_id: str) -> bool:
-    """Read-model readiness predicate for ``until=`` drains."""
     try:
         current_domain.repository_for(OrderSummary).get(order_id)
         return True
@@ -118,9 +102,6 @@ def summary_exists(order_id: str) -> bool:
         return False
 
 
-# ---------------------------------------------------------------------------
-# process_and_wait — synchronous mode (default test_domain config)
-# ---------------------------------------------------------------------------
 class TestProcessAndWaitSync:
     def test_returns_process_result(self, order_id):
         outcome = process_and_wait(
@@ -188,12 +169,6 @@ class TestProcessAndWaitSync:
         assert OrderPlaced not in outcome.events
 
     def test_events_are_scoped_to_this_command(self):
-        """Each call captures only its own correlation chain, not the whole store.
-
-        Guards the correlation filter in ``_events_for_correlation``: a second
-        command's events must not bleed into the first's ``ProcessResult`` (and
-        vice versa), even though both are in the same event store.
-        """
         first_id, second_id = str(uuid4()), str(uuid4())
 
         first = process_and_wait(
@@ -209,9 +184,6 @@ class TestProcessAndWaitSync:
         assert second.events[OrderPlaced].order_id == second_id
 
 
-# ---------------------------------------------------------------------------
-# process_and_wait — asynchronous mode (engine-drained)
-# ---------------------------------------------------------------------------
 @pytest.mark.usefixtures("async_mode")
 class TestProcessAndWaitAsync:
     def test_same_body_drains_engine(self, order_id):
@@ -219,15 +191,13 @@ class TestProcessAndWaitAsync:
             PlaceOrder(order_id=order_id, customer="Alice", amount=99.99)
         )
 
-        # Command result is the enqueue (store) position in async mode
+        # In async mode the result is the store position of the enqueued command.
         assert isinstance(outcome.result, int)
         assert outcome.error is None
 
-        # Events fired are still captured from the correlation chain
         assert OrderPlaced in outcome.events
         assert outcome.events[OrderPlaced].order_id == order_id
 
-        # Read model is updated after the engine drains
         summary = current_domain.repository_for(OrderSummary).get(order_id)
         assert summary.customer == "Alice"
 
@@ -240,36 +210,22 @@ class TestProcessAndWaitAsync:
         assert OrderPlaced in outcome.events
 
     def test_async_handler_failure_is_not_surfaced(self, order_id):
-        """Submission succeeds; the async handler error is absorbed by the engine.
-
-        The amount check lives inside the handler, so it fails only once the
-        engine runs the command. ``process_and_wait`` reports submission
-        success (``error is None``) and captures no events / read model —
-        the negative counterpart to ``succeeded`` reflecting the async path.
-        """
+        # The amount check runs inside the handler, so it fails only when the engine
+        # runs the command.
         outcome = process_and_wait(
             PlaceOrder(order_id=order_id, customer="Alice", amount=-5.0)
         )
 
-        # Submission itself succeeded — the failure happens later, in the engine
         assert outcome.succeeded
         assert outcome.error is None
 
-        # No event was raised and no read model was written
         assert OrderPlaced not in outcome.events
         assert not summary_exists(order_id)
 
 
-# ---------------------------------------------------------------------------
-# process_and_wait — mixed processing modes
-# ---------------------------------------------------------------------------
+# Each combination of sync and async modes is a separate entry point. Config keys
+# must reach every entry point.
 class TestProcessAndWaitMixedMode:
-    """Sync command handling with async event processing (and the reverse).
-
-    A new config combination is a distinct entry point (config keys must reach
-    every entry point), so both crossed modes are exercised.
-    """
-
     def test_sync_command_async_events(self, test_domain, order_id):
         test_domain.config["command_processing"] = "sync"
         test_domain.config["event_processing"] = "async"
@@ -278,11 +234,11 @@ class TestProcessAndWaitMixedMode:
             PlaceOrder(order_id=order_id, customer="Alice", amount=99.99)
         )
 
-        # Sync command handler ran inline and returned the aggregate id
+        # The sync command handler returns the aggregate id.
         assert outcome.result == order_id
         assert OrderPlaced in outcome.events
 
-        # Projector runs asynchronously — drained before returning
+        # process_and_wait runs the async projector before it returns.
         summary = current_domain.repository_for(OrderSummary).get(order_id)
         assert summary.customer == "Alice"
 
@@ -294,21 +250,17 @@ class TestProcessAndWaitMixedMode:
             PlaceOrder(order_id=order_id, customer="Alice", amount=99.99)
         )
 
-        # Async command → enqueue position; engine drains the handler
+        # An async command returns its store position.
         assert isinstance(outcome.result, int)
         assert OrderPlaced in outcome.events
         summary = current_domain.repository_for(OrderSummary).get(order_id)
         assert summary.customer == "Alice"
 
 
-# ---------------------------------------------------------------------------
-# process_and_wait — real Redis broker (acceptance: "test (Redis)")
-# ---------------------------------------------------------------------------
 @pytest.mark.redis
 @pytest.mark.usefixtures("async_mode")
 class TestProcessAndWaitRedis:
     def test_same_body_drains_real_redis_broker(self, order_id):
-        """The unchanged helper drives the full path over a real Redis stream."""
         outcome = process_and_wait(
             PlaceOrder(order_id=order_id, customer="Alice", amount=99.99),
             until=lambda: summary_exists(order_id),
@@ -322,9 +274,6 @@ class TestProcessAndWaitRedis:
         assert summary.customer == "Alice"
 
 
-# ---------------------------------------------------------------------------
-# drain — bounded engine loop
-# ---------------------------------------------------------------------------
 @pytest.mark.usefixtures("async_mode")
 class TestDrain:
     def test_drains_pending_work(self, order_id):
@@ -348,12 +297,6 @@ class TestDrain:
         assert summary_exists(order_id)
 
     def test_until_is_consulted_each_cycle_and_controls_stop(self):
-        """The predicate is called every cycle and its return value stops the loop.
-
-        A predicate that stays falsey for the first pass and flips truthy on
-        the second forces exactly two cycles — proving ``until`` is both
-        consulted and authoritative (not ignored, not short-circuited to one).
-        """
         calls = []
 
         def flip_on_second() -> bool:
@@ -374,8 +317,8 @@ class TestDrain:
         with pytest.warns(UserWarning, match="exhausted max_cycles=3"):
             cycles = drain(until=never, max_cycles=3)
         assert cycles == 3
-        # Predicate consulted once per pass — proves the engine looped 3×,
-        # not that the function merely echoed its argument.
+        # One predicate call per cycle shows that the engine ran three cycles.
+        # `drain` could return 3 without running three cycles.
         assert len(calls) == 3
 
     def test_no_warning_when_until_satisfied(self, order_id, recwarn):

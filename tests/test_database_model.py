@@ -38,7 +38,6 @@ class TestDatabaseModelInitialization:
         test_domain.register(Person)
         test_domain.register(PersonModel, part_of=Person)
 
-        # Check that model is registered with domain
         assert (
             _fully_qualified_name(PersonModel) in test_domain.registry.database_models
         )

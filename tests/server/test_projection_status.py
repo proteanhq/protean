@@ -1,9 +1,3 @@
-"""Tests for projection staleness monitoring (``projection_status``).
-
-Exercises the collector against a real in-memory domain (registry walking, position
-reading, lag/staleness aggregation, row counting) plus unit tests for the helpers.
-"""
-
 from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
@@ -28,10 +22,6 @@ from protean.server.subscription_status import (
     _extract_position_time,
 )
 from protean.utils import fqn
-
-# ---------------------------------------------------------------------------
-# Test elements
-# ---------------------------------------------------------------------------
 
 
 class User(BaseAggregate):
@@ -66,17 +56,11 @@ def register_elements(test_domain):
     test_domain.init(traverse=False)
 
 
-# ---------------------------------------------------------------------------
-# Helpers to drive event-store state
-# ---------------------------------------------------------------------------
-
-
 def _stream_category() -> str:
     return BalancesProjector.meta_.stream_categories[0]
 
 
 def _write_events(store, n: int) -> int:
-    """Append ``n`` events to the projector's category; return the head position."""
     category = _stream_category()
     for i in range(n):
         # Events live in per-aggregate streams (``category-<id>``) that the
@@ -86,7 +70,7 @@ def _write_events(store, n: int) -> int:
 
 
 def _write_position(store, position: int, *, when: str | None = None) -> None:
-    """Simulate the projector having processed up to ``position`` at time ``when``."""
+    """Record that the projector processed up to ``position`` at time ``when``."""
     when = when or datetime.now(UTC).isoformat()
     position_stream = f"position-{fqn(BalancesProjector)}-{_stream_category()}"
     store.write_message(
@@ -103,17 +87,12 @@ def _seed_rows(test_domain, n: int) -> None:
         repo.add(Balances(user_id=str(i), name=f"U{i}", balance=float(i)))
 
 
-# ---------------------------------------------------------------------------
-# collect_projection_statuses — real domain
-# ---------------------------------------------------------------------------
-
-
 class TestCollectProjectionStatuses:
     def test_lagging_projection_reports_staleness_lag_and_rows(self, test_domain):
         with test_domain.domain_context():
             store = test_domain.event_store._adapter
             head = _write_events(store, 5)
-            _write_position(store, 2)  # processed up to 2, behind head
+            _write_position(store, 2)
             _seed_rows(test_domain, 3)
 
             statuses = collect_projection_statuses(test_domain)
@@ -134,7 +113,7 @@ class TestCollectProjectionStatuses:
         with test_domain.domain_context():
             store = test_domain.event_store._adapter
             head = _write_events(store, 4)
-            _write_position(store, head)  # fully caught up
+            _write_position(store, head)
 
             statuses = collect_projection_statuses(test_domain)
 
@@ -144,10 +123,9 @@ class TestCollectProjectionStatuses:
         assert status.staleness_seconds == 0.0
 
     def test_never_updated_projection_is_lagging_with_null_staleness(self, test_domain):
-        """Events exist but the projector never wrote a position."""
         with test_domain.domain_context():
             store = test_domain.event_store._adapter
-            _write_events(store, 3)  # no position written
+            _write_events(store, 3)
 
             statuses = collect_projection_statuses(test_domain)
 
@@ -158,7 +136,7 @@ class TestCollectProjectionStatuses:
         assert status.staleness_seconds is None
 
     def test_no_events_is_unknown(self, test_domain):
-        """No events at all → head is -1 → lag and staleness unknown."""
+        # With no events the head is -1, so lag and staleness are unknown.
         with test_domain.domain_context():
             statuses = collect_projection_statuses(test_domain)
 
@@ -189,11 +167,6 @@ class TestCollectProjectionStatuses:
         assert all(s.row_count is None for s in statuses)
 
 
-# ---------------------------------------------------------------------------
-# _parse_time
-# ---------------------------------------------------------------------------
-
-
 class TestParseTime:
     @pytest.mark.parametrize("value", [None, "", "not-a-timestamp"])
     def test_missing_or_unparseable_returns_none(self, value):
@@ -202,9 +175,9 @@ class TestParseTime:
     @pytest.mark.parametrize(
         "value",
         [
-            "2026-06-27T10:00:00+00:00",  # aware offset is kept
-            "2026-06-27T10:00:00",  # naive is assumed UTC
-            "2026-06-27T10:00:00Z",  # Z suffix is UTC
+            "2026-06-27T10:00:00+00:00",  # The UTC offset in the timestamp is kept.
+            "2026-06-27T10:00:00",  # A timestamp with no offset is read as UTC.
+            "2026-06-27T10:00:00Z",  # A Z suffix means UTC.
         ],
     )
     def test_parses_to_utc(self, value):
@@ -212,10 +185,6 @@ class TestParseTime:
         assert result is not None
         assert result.tzinfo == UTC
 
-
-# ---------------------------------------------------------------------------
-# _extract_position_time
-# ---------------------------------------------------------------------------
 
 _DT = datetime(2026, 5, 5, 12, 0, 0, tzinfo=UTC)
 
@@ -259,11 +228,6 @@ class TestExtractPositionTime:
     )
     def test_extracts_time(self, message, expected):
         assert _extract_position_time(message) == expected
-
-
-# ---------------------------------------------------------------------------
-# _feeder_statuses / _row_count: which projectors feed a projection, and row counts
-# ---------------------------------------------------------------------------
 
 
 class Audit(BaseProjection):
@@ -313,11 +277,6 @@ class TestRowCount:
         test_domain.register(CachedBalances, cache="default")
 
         assert _row_count(test_domain, CachedBalances) is None
-
-
-# ---------------------------------------------------------------------------
-# _aggregate — pure aggregation with controlled "now"
-# ---------------------------------------------------------------------------
 
 
 _NOW = datetime(2026, 6, 27, 12, 0, 0, tzinfo=UTC)
@@ -371,17 +330,12 @@ class TestAggregate:
         assert result.last_updated is None
 
     def test_future_timestamp_clamps_staleness_to_zero(self):
-        # Clock skew: position timestamp ahead of "now" must not go negative.
+        # Clock skew can put the position time ahead of "now".
         future = (_NOW + timedelta(seconds=30)).isoformat()
         result = _aggregate(
             Balances, [_feeder(5, future)], ["BalancesProjector"], _NOW, 0
         )
         assert result.staleness_seconds == 0.0
-
-
-# ---------------------------------------------------------------------------
-# Staleness metric wiring (observatory/metrics)
-# ---------------------------------------------------------------------------
 
 
 class TestStalenessMetric:
@@ -399,7 +353,7 @@ class TestStalenessMetric:
         with test_domain.domain_context():
             store = test_domain.event_store._adapter
             head = _write_events(store, 4)
-            _write_position(store, head)  # caught up -> staleness 0.0
+            _write_position(store, head)
 
         text = _hand_rolled_metrics([test_domain])
         assert "protean_projection_staleness_seconds" in text
@@ -425,7 +379,8 @@ class TestStalenessMetric:
     def test_hand_rolled_skips_projection_without_staleness(self, test_domain):
         from protean.server.observatory.metrics import _hand_rolled_metrics
 
-        # No events -> staleness is None -> data line skipped, HELP still emitted.
+        # With no events the staleness is None, so the output skips the data line
+        # and keeps the HELP line.
         text = _hand_rolled_metrics([test_domain])
         assert "# HELP protean_projection_staleness_seconds" in text
         assert "protean_projection_staleness_seconds{domain=" not in text

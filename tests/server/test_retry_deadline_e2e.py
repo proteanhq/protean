@@ -1,16 +1,9 @@
-"""End-to-end: a deadline-stopped retry behaves like an exhausted retry.
+"""A retry stopped by the command deadline takes the same error path as an exhausted retry.
 
-The transient-retry loop stops (and re-raises) when the next attempt would
-start past the command deadline. This drives a deadline-bearing command
-through the real ``Engine`` to confirm the re-raise routes through the normal
-error path:
-
-- the handler runs exactly once (no retry sleeps past the deadline),
-- ``handle_error`` is invoked (it is not a silent skip), and
-- ``handle_message`` returns ``False`` — the exact gate that prevents a false
-  idempotent ``record_success`` (see ``event_store_subscription`` line that
-  records only ``if is_successful``), so the command is eligible for redelivery
-  rather than being marked done.
+The retry loop re-raises when the next attempt would start past the deadline.
+The event store subscription records an idempotent success only when
+``handle_message`` returns True. A False result keeps the command eligible for
+redelivery.
 """
 
 import time
@@ -57,7 +50,7 @@ class FlakyHandler(BaseCommandHandler):
 def elements(test_domain):
     test_domain.register(Order, event_sourced=True)
     test_domain.register(Submit, part_of=Order)
-    # Retry enabled with an enormous backoff so any retry would breach a
+    # Retries are on, and the 3600-second backoff below puts any retry past a
     # near-future deadline.
     test_domain.register(FlakyHandler, part_of=Order, retries=3, backoff="fixed")
     test_domain.init(traverse=False)
@@ -74,17 +67,12 @@ def reset():
 
 @pytest.fixture(autouse=True)
 def no_retry_sleep(monkeypatch):
-    """Fail fast instead of hanging if a backoff sleep is ever attempted.
+    """Make a backoff sleep in the retry loop raise.
 
-    The deadline guard must stop the retry loop *before* any backoff sleep. With
-    ``base_delay_seconds = 3600`` a real sleep would hang the suite for an hour,
-    so make the retry's ``time.sleep`` raise: a guard regression then fails
-    immediately with a clear message instead of timing out the run.
-
-    The patch is scoped to the ``time`` symbol *inside* ``protean.utils.mixins``
-    (via a proxy that overrides only ``sleep`` and delegates everything else to
-    the real module), so an unrelated ``time.sleep`` elsewhere in the engine is
-    unaffected and cannot trip this assertion.
+    A regression in the deadline guard would make the retry loop sleep for the
+    3600-second backoff and hang the suite for an hour. The proxy replaces
+    ``sleep`` only on the ``time`` module in ``protean.utils.mixins``. A
+    ``time.sleep`` elsewhere in the engine still runs.
     """
 
     def _fail(seconds: float) -> None:
@@ -112,18 +100,14 @@ def _message_with_deadline(test_domain, deadline):
 
 @pytest.mark.asyncio
 async def test_deadline_stopped_retry_routes_through_error_path(test_domain):
-    # Deadline is a couple of seconds out, so the first attempt runs; the
-    # 3600s backoff would push any retry well past it, so the loop stops.
+    # The first attempt starts before this deadline, and any retry would start
+    # after it.
     near = datetime.now(UTC) + timedelta(seconds=2)
     message = _message_with_deadline(test_domain, near)
 
     engine = Engine(domain=test_domain, test_mode=True)
     result = await engine.handle_message(FlakyHandler, message)
 
-    # Ran exactly once — no retry slept past the deadline.
     assert attempts == 1
-    # The failure routed through the normal error path, not a silent skip...
     assert errors_handled == 1
-    # ...and `handle_message` reported failure, so the command is never
-    # recorded as an idempotent success (eligible for redelivery).
     assert result is False

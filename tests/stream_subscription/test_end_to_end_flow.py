@@ -1,4 +1,4 @@
-"""End-to-end tests for StreamSubscription with real Redis broker."""
+"""End-to-end tests for StreamSubscription against a real Redis broker."""
 
 import asyncio
 from uuid import uuid4
@@ -70,13 +70,11 @@ class Notification(BaseAggregate):
         self.sent_count += 1
 
 
-# Event and Command Handlers
 class WelcomeEmailHandler(BaseEventHandler):
-    """Handles UserRegistered event and sends welcome email command."""
+    """Send a SendWelcomeEmail command when a user registers."""
 
     @handle(UserRegistered)
     def send_welcome(self, event: UserRegistered):
-        # Simulate sending a command
         current_domain.process(
             SendWelcomeEmail(
                 email=event.email,
@@ -86,11 +84,10 @@ class WelcomeEmailHandler(BaseEventHandler):
 
 
 class NotificationCommandHandler(BaseCommandHandler):
-    """Handles notification commands."""
+    """Store a sent notification for each SendWelcomeEmail command."""
 
     @handle(SendWelcomeEmail)
     def handle_send_welcome(self, command: SendWelcomeEmail):
-        # Create and save notification
         notification = Notification.create(
             user_email=command.email,
             message=f"Welcome {command.name}!",
@@ -99,7 +96,6 @@ class NotificationCommandHandler(BaseCommandHandler):
         current_domain.repository_for(Notification).add(notification)
 
 
-# Create a handler that always fails
 class AlwaysFailingHandler(BaseEventHandler):
     @handle(UserRegistered)
     def process(self, event):
@@ -113,28 +109,22 @@ class FailingHandler(BaseEventHandler):
         if failed_count < 2:
             failed_count += 1
             raise Exception("Simulated failure")
-        # Success on third attempt
 
 
 @pytest.mark.redis
 class TestEndToEndFlow:
     @pytest.fixture(autouse=True)
     def setup(self, test_domain):
-        """Setup test domain with stream subscriptions."""
-        # Configure server to use stream subscriptions
         test_domain.config["server"]["default_subscription_type"] = "stream"
 
-        # Register aggregates
         test_domain.register(User)
         test_domain.register(Notification)
 
-        # Register events and commands
         test_domain.register(UserRegistered, part_of=User)
         test_domain.register(AlwaysFailingHandler, part_of=User)
         test_domain.register(FailingHandler, part_of=User)
         test_domain.register(SendWelcomeEmail, part_of=Notification)
 
-        # Register handlers
         test_domain.register(WelcomeEmailHandler, part_of=User)
         test_domain.register(NotificationCommandHandler, part_of=Notification)
 
@@ -142,18 +132,13 @@ class TestEndToEndFlow:
 
     @pytest.mark.asyncio
     async def test_stream_subscription_in_engine(self, test_domain):
-        """Test that Engine correctly uses StreamSubscription based on config."""
-        # Verify configuration
         assert test_domain.config["server"]["default_subscription_type"] == "stream"
 
-        # Create engine
         engine = Engine(test_domain, test_mode=True)
 
-        # Check that StreamSubscription was used (not EventStoreSubscription)
         for subscription in engine._subscriptions.values():
             assert isinstance(subscription, StreamSubscription)
 
-        # Verify subscription configuration matches domain config
         server_config = test_domain.config["server"]
         stream_config = server_config["stream_subscription"]
         for subscription in engine._subscriptions.values():
@@ -168,38 +153,31 @@ class TestEndToEndFlow:
             assert subscription.enable_dlq == stream_config["enable_dlq"]
 
     def test_event_to_command_subscriptions_registered(self, test_domain):
-        """Test that engine registers both event and command subscriptions."""
         engine = Engine(test_domain, test_mode=True)
 
-        # Event handlers use FQN as key
         assert fqn(WelcomeEmailHandler) in engine._subscriptions
 
-        # Command handlers are grouped by CommandDispatcher under
-        # "commands:{stream_category}" key
+        # A CommandDispatcher groups the command handlers under a
+        # "commands:{stream_category}" key.
         command_keys = [k for k in engine._subscriptions if k.startswith("commands:")]
         assert len(command_keys) > 0
 
     @pytest.mark.asyncio
     async def test_multiple_consumers_same_group(self, test_domain):
-        """Test that multiple consumers in same group share work."""
-        # Start two engines (simulating two server instances)
+        # Two engines stand in for two server instances.
         engine1 = Engine(test_domain, test_mode=True)
         engine2 = Engine(test_domain, test_mode=True)
 
-        # Both engines should have the same handlers
         handler_name = fqn(WelcomeEmailHandler)
         subscription1 = engine1._subscriptions[handler_name]
         subscription2 = engine2._subscriptions[handler_name]
 
-        # Initialize both subscriptions
         await subscription1.initialize()
         await subscription2.initialize()
 
-        # Verify they have same consumer group but different consumer names
         assert subscription1.consumer_group == subscription2.consumer_group
         assert subscription1.consumer_name != subscription2.consumer_name
 
-        # Publish multiple messages directly to stream
         broker = test_domain.brokers["default"]
         messages = []
         for i in range(10):
@@ -221,36 +199,31 @@ class TestEndToEndFlow:
             msg_id = broker.publish("email", message)
             messages.append((msg_id, message))
 
-        # Both consumers read messages
         batch1 = await subscription1.get_next_batch_of_messages()
         batch2 = await subscription2.get_next_batch_of_messages()
 
-        # Verify messages were distributed (not duplicated)
         ids1 = {msg[0] for msg in batch1}
         ids2 = {msg[0] for msg in batch2}
-        assert len(ids1.intersection(ids2)) == 0  # No overlap
-        assert len(batch1) + len(batch2) <= 10  # Total not more than published
+        assert len(ids1.intersection(ids2)) == 0
+        assert len(batch1) + len(batch2) <= 10
 
     @pytest.mark.asyncio
     async def test_retry_mechanism(self, test_domain):
-        """Test that failed messages are retried."""
         engine = Engine(test_domain, test_mode=True)
 
         handler = test_domain.registry.event_handlers[fqn(FailingHandler)].cls
 
-        # Create subscription with short retry delay and blocking timeout
         subscription = StreamSubscription(
             engine,
             "test",
             handler,
             max_retries=3,
             retry_delay_seconds=0.001,
-            blocking_timeout_ms=100,  # Short timeout for testing
+            blocking_timeout_ms=100,
         )
 
         await subscription.initialize()
 
-        # Publish a test message
         broker = test_domain.brokers["default"]
         user = User.register(
             email="test@example.com",
@@ -260,24 +233,20 @@ class TestEndToEndFlow:
         message = Message.from_domain_object(user._events[0])
         broker.publish("test", message.to_dict())
 
-        # Process with retries
         for _attempt in range(3):
             messages = await subscription.get_next_batch_of_messages()
             if messages:
                 await subscription.process_batch(messages)
-                await asyncio.sleep(0.001)  # Wait for retry delay
+                await asyncio.sleep(0.001)  # Wait out the retry delay.
 
-        # Verify message was eventually processed
-        assert failed_count == 2  # Failed twice, succeeded on third
+        assert failed_count == 2  # Two failures, then the third attempt succeeds.
 
     @pytest.mark.asyncio
     async def test_dlq_for_permanently_failed_messages(self, test_domain):
-        """Test that permanently failed messages go to DLQ."""
         engine = Engine(test_domain, test_mode=True)
 
         handler = test_domain.registry.event_handlers[fqn(AlwaysFailingHandler)].cls
 
-        # Create subscription with DLQ enabled and short blocking timeout
         subscription = StreamSubscription(
             engine,
             "failing",
@@ -285,12 +254,11 @@ class TestEndToEndFlow:
             max_retries=2,
             retry_delay_seconds=0.001,
             enable_dlq=True,
-            blocking_timeout_ms=100,  # Short timeout for testing
+            blocking_timeout_ms=100,
         )
 
         await subscription.initialize()
 
-        # Publish a message
         broker = test_domain.brokers["default"]
         message = {
             "data": {"email": "fail@example.com", "name": "Fail"},
@@ -306,18 +274,15 @@ class TestEndToEndFlow:
         }
         broker.publish("failing", message)
 
-        # Process message (will fail and retry)
         for _ in range(3):
             messages = await subscription.get_next_batch_of_messages()
             if messages:
                 await subscription.process_batch(messages)
                 await asyncio.sleep(0.001)
 
-        # Check DLQ stream
         dlq_messages = broker.read("failing:dlq", "dlq-reader", 10)
         assert len(dlq_messages) > 0
 
-        # Verify DLQ message has metadata
         dlq_msg = dlq_messages[0][1]
         assert "_dlq_metadata" in dlq_msg
         assert dlq_msg["_dlq_metadata"]["original_stream"] == "failing"

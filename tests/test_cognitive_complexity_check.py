@@ -1,8 +1,7 @@
-"""complexipy fails a function over the cognitive complexity limit.
+"""Fail a function over the cognitive complexity limit with complexipy.
 
-``[tool.complexipy]`` in ``pyproject.toml`` sets the limit and the paths, and
-``complexipy-snapshot.json`` lists the functions that were over the limit when
-the check arrived. CI and pre-commit run complexipy over those paths.
+``complexipy-snapshot.json`` lists the functions that were already over the
+limit when the project added the check. CI and pre-commit run complexipy over the configured paths.
 
 Each test runs complexipy in a temporary folder with a copy of the project's
 config. A passing run rewrites the snapshot, so a run inside the repository
@@ -43,7 +42,7 @@ def _complexipy(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
 
 
 def _function_at(complexity: int) -> str:
-    """Source of a function whose cognitive complexity is ``complexity``.
+    """Return the source of a function whose cognitive complexity is ``complexity``.
 
     Each ``if`` at the top level of the function adds one.
     """
@@ -132,7 +131,7 @@ class TestTheLimit:
 class TestTheSnapshot:
     @pytest.fixture
     def project(self, tmp_path: Path) -> Path:
-        """A project whose snapshot lists one function over the limit."""
+        """Return a project whose snapshot lists one function over the limit."""
         project = _project_with(tmp_path, _function_at(LIMIT + 2))
         created = _complexipy(project, "--snapshot-create")
         assert created.returncode == 0, created.stdout + created.stderr

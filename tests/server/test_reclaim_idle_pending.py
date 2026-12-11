@@ -183,7 +183,6 @@ class TestStreamSubscription:
         assert _pending_by_consumer(domain, category, second.consumer_group) == {}
 
     async def test_leaves_entries_younger_than_the_threshold(self, domain):
-        """Negative: a live consumer's fresh entries stay with it."""
         category = Shipment.meta_.stream_category
         domain.config["server"]["reclaim_idle_seconds"] = 60
         first = _stream_subscription(domain)
@@ -200,8 +199,8 @@ class TestStreamSubscription:
         }
 
     async def test_a_claimed_message_keeps_its_earlier_deliveries(self, domain):
-        """One earlier delivery plus one failure here reaches max_retries=2,
-        so the message goes to the dead-letter stream instead of a retry."""
+        # One earlier delivery plus one failure here reaches max_retries=2, so the
+        # message goes to the dead-letter stream instead of a retry.
         category = Shipment.meta_.stream_category
         first = _stream_subscription(domain, max_retries=2)
         await _start(first)
@@ -262,8 +261,8 @@ class TestStoppedWorkerStates:
         assert _pending_by_consumer(domain, category, second.consumer_group) == {}
 
     async def test_restarts_count_only_the_failed_attempts(self, domain):
-        """Three workers each fail the message once and stop. With
-        max_retries=4 the third failure is still a retry, not a dead letter."""
+        # Three workers each fail the message once and stop. With max_retries=4 the
+        # third failure is still a retry.
         category = Shipment.meta_.stream_category
         _publish(domain, category, "flaky")
         failing_labels.add("flaky")
@@ -374,8 +373,8 @@ class TestShutdownMidBatch:
 
         assert batch.cancelled()
         assert time.monotonic() - started < 2
-        # "a" was acked; "b" was handled but cancelled before its ack, and
-        # "c" was never reached. Both stay pending for a later start to claim.
+        # "a" was acked. "b" was handled but cancelled before its ack. "c" was never
+        # reached. Both stay pending for a later start to claim.
         assert handled == ["a", "b"]
         assert _pending_on(client, category, sub.consumer_group) == {
             sub.consumer_name: 2
@@ -404,10 +403,10 @@ class TestBrokerSubscription:
         assert _pending_by_consumer(domain, "labels", second.subscriber_name) == {}
 
     async def test_restart_counts_only_the_failed_attempts(self, domain):
-        """A lone message fails once, then the worker stops. A read that
-        returns fewer entries than asked for must not deliver the same entry
-        twice, or the restarted worker counts two failed attempts and the
-        second failure dead-letters the message with max_retries=3."""
+        # A lone message fails once, then the worker stops. A read that returns
+        # fewer entries than asked for must not deliver the same entry twice.
+        # Otherwise the restarted worker counts two failed attempts, and the second
+        # failure dead-letters the message with max_retries=3.
         broker = domain.brokers["default"]
         engine = Engine(domain, test_mode=True)
         broker.publish("labels", {"label": "flaky"})
@@ -448,7 +447,6 @@ class TestBrokerReclaim:
         assert _pending_by_consumer(domain, "bulk", "group") == {"new": 250}
 
     def test_a_claim_does_not_count_as_a_delivery(self, domain):
-        """A worker that claims and stops before reading adds no delivery."""
         broker = domain.brokers["default"]._adapter
         broker.create_group("again", "group")
         broker.redis_instance.xadd("again", {"i": "1"})
@@ -469,8 +467,8 @@ class TestBrokerReclaim:
         assert broker.reclaim_idle_pending("orphan", "group", "new", 10) == {}
 
     def test_group_deleted_after_caching_claims_nothing_and_recreates_it(self, domain):
-        """A group removed behind the broker's group cache makes the claim fail
-        with NOGROUP. The claim returns nothing and creates the group again."""
+        # The test deletes the group in Redis while the broker's group cache still
+        # lists it, so the claim fails with NOGROUP.
         broker = domain.brokers["default"]._adapter
         broker.create_group("dropped", "group")
         broker.redis_instance.xadd("dropped", {"i": "1"})
@@ -484,7 +482,6 @@ class TestBrokerReclaim:
         ] == ["group"]
 
     def test_other_claim_errors_are_raised(self, domain):
-        """Negative: a claim error other than NOGROUP reaches the caller."""
         broker = domain.brokers["default"]._adapter
         broker.redis_instance.set("not-a-stream", "x")
 
@@ -492,9 +489,9 @@ class TestBrokerReclaim:
             broker.reclaim_idle_pending("not-a-stream", "group", "new", 10)
 
     def test_error_after_a_claimed_page_returns_that_pages_counts(self, domain, caplog):
-        """A broker error on the second page stops the scan. The entries the
-        first page claimed keep their delivery counts: each page reads its
-        counts in the same call that claims it."""
+        # A broker error on the second page stops the scan. The entries that the
+        # first page claimed keep their delivery counts. Each page reads its counts
+        # in the same call that claims it.
         broker = domain.brokers["default"]._adapter
         broker.create_group("partial", "group")
         for i in range(150):
@@ -539,8 +536,8 @@ class TestBrokerReclaim:
 
 
 async def test_claiming_first_lets_cleanup_remove_the_stopped_consumer(domain):
-    """The stale-consumer cleanup skips a consumer with pending entries. The
-    claim empties the stopped consumer first, so the same start removes it."""
+    # The stale-consumer cleanup skips a consumer with pending entries. The claim
+    # empties the stopped consumer first, so the same start removes it.
     category = Shipment.meta_.stream_category
     first = _stream_subscription(domain)
     await _start(first)
@@ -634,8 +631,8 @@ class TestTrimAfterRestart:
         assert _pending_by_consumer(domain, category, group) == {}
 
     async def test_fast_restart_keeps_the_entries_it_skipped(self, domain):
-        """The stopped worker's entries are too young to claim, so the new
-        worker reads past them. They stay pending, and the trim keeps them."""
+        # The stopped worker's entries are too young to claim, so the new worker
+        # reads past them. They stay pending, and the trim keeps them.
         category = Shipment.meta_.stream_category
         domain.config["server"]["reclaim_idle_seconds"] = 60
         labels = [str(i) for i in range(1000)]

@@ -8,12 +8,10 @@ def test_flatten_messages_from_dict():
 
 
 def test_flatten_messages_from_string():
-    # A bare string is wrapped into a single-element list.
     assert _flatten_messages("boom") == ["boom"]
 
 
 def test_flatten_messages_from_list():
-    # A list of messages is returned as a new list.
     result = _flatten_messages(["a", "b"])
 
     assert result == ["a", "b"]

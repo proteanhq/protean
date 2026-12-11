@@ -1,13 +1,8 @@
-"""
-Doc-coverage gate: every public ``@domain.*`` element type must be documented.
+"""Check that every element type has a building-block concept page or an API reference page.
 
-For each member of ``DomainObjects`` this asserts there is either a building-block
-concept page (``docs/concepts/building-blocks/<plural>.md``) or an API reference page
-(``docs/api/<singular>.md``). Known gaps live in ``ALLOWLIST`` with a reason, so a NEW
-undocumented element fails CI while existing gaps stay visible and get burned down.
-
-This is the framework-side complement to the skills repo's element→skill drift guard:
-it keeps Protean's own docs in sync with the element types it ships.
+``ALLOWLIST`` holds the known gaps, each with a reason. A new element type with no
+page fails CI. The skills repository runs a matching check from each element
+type to its skill.
 """
 
 from pathlib import Path
@@ -18,8 +13,7 @@ _ROOT = Path(__file__).resolve().parents[1]
 _BUILDING_BLOCKS = _ROOT / "docs" / "concepts" / "building-blocks"
 _API = _ROOT / "docs" / "api"
 
-# Element types currently/intentionally without a dedicated building-block or API page,
-# each with its reason. Burn these down (write the page, drop the entry) over time.
+# The maintainer removes an entry once its element type has a page.
 ALLOWLIST = {
     "EVENT_SOURCED_REPOSITORY": "Covered in the event-sourcing / repositories docs; "
     "no standalone page.",
@@ -29,12 +23,10 @@ ALLOWLIST = {
 
 
 def _kebab(element: DomainObjects) -> str:
-    """AGGREGATE -> aggregate, COMMAND_HANDLER -> command-handler."""
     return element.name.lower().replace("_", "-")
 
 
 def _plural(singular: str) -> str:
-    """Naive pluralization matching the building-blocks filenames (y -> ies)."""
     return singular[:-1] + "ies" if singular.endswith("y") else singular + "s"
 
 
@@ -61,7 +53,6 @@ def test_every_element_type_is_documented_or_allowlisted():
 
 
 def test_allowlist_entries_are_current_elements():
-    """Keep the allowlist honest: drop entries for renamed/removed element types."""
     valid = {e.name for e in DomainObjects}
     stale = sorted(name for name in ALLOWLIST if name not in valid)
     assert not stale, (

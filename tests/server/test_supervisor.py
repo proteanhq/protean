@@ -1,9 +1,7 @@
-"""Tests for the multi-worker Supervisor.
+"""The spawn context and the worker processes are mocks, because the Supervisor spawns child processes.
 
-The Supervisor spawns child processes, so these tests replace the spawn
-context and the worker processes with mocks. Everything else, including the
-project config, the log queue listener, the monitor loop and the signal
-handlers, is real.
+The project config, the log queue listener, the monitor loop and the signal
+handlers stay real.
 """
 
 import itertools
@@ -64,16 +62,14 @@ def project_config(tmp_path, monkeypatch):
 
 
 def _window(value: str) -> str:
-    """A ``domain.toml`` whose ``[server].drain_timeout`` is the TOML literal *value*."""
     return f"[server]\ndrain_timeout = {value}\n"
 
 
 @pytest.fixture
 def domain_module(tmp_path, monkeypatch):
-    """Write a Python module the worker can load; return its file path.
+    """Return a function that writes a loadable worker module and returns its path.
 
-    Each module gets a unique name, so a module imported by an earlier test
-    is never returned from ``sys.modules``.
+    Each module gets a unique name, so ``sys.modules`` holds no earlier copy of it.
     """
     monkeypatch.delenv("PROTEAN_DOMAIN", raising=False)
     monkeypatch.setattr(sys, "path", list(sys.path))
@@ -94,8 +90,7 @@ def domain_module(tmp_path, monkeypatch):
 
 @pytest.fixture
 def engine_calls(monkeypatch):
-    """Record the arguments the worker builds each Engine with, and each
-    ``run()`` call, while the real Engine does the work."""
+    """Record each Engine the worker builds and each ``run()`` call, and let the real Engine run."""
     calls: list[tuple[str, object]] = []
     real_init = Engine.__init__
     real_run = Engine.run
@@ -121,7 +116,6 @@ def _domain_source(config: dict | None = None) -> str:
 
 
 def _exited_worker(name: str = "worker-0", pid: int = 12345, exitcode: int = 0):
-    """A worker process that has already exited."""
     worker = MagicMock()
     worker.is_alive.return_value = False
     worker.pid = pid
@@ -131,7 +125,7 @@ def _exited_worker(name: str = "worker-0", pid: int = 12345, exitcode: int = 0):
 
 
 def _stuck_worker():
-    """A worker that stays alive through the graceful join."""
+    """Return a worker that stays alive through the graceful join."""
     worker = MagicMock()
     worker.is_alive.return_value = True
     worker.pid = 12345
@@ -141,11 +135,11 @@ def _stuck_worker():
 
 
 def _spawn_context(on_spawn=None) -> MagicMock:
-    """A spawn context whose workers exit as soon as they start.
+    """Return a spawn context whose workers exit as soon as they start.
 
     The log queue is a real in-process queue, so the supervisor runs a real
-    ``QueueListener`` on it. *on_spawn* runs as each worker is created, and
-    ``ctx.spawned`` lists the workers created.
+    ``QueueListener`` on it. ``on_spawn`` runs as each worker is created.
+    ``ctx.spawned`` lists the created workers.
     """
     ctx = MagicMock()
     ctx.Queue.side_effect = queue.Queue
@@ -163,7 +157,7 @@ def _spawn_context(on_spawn=None) -> MagicMock:
 
 
 def _run(supervisor: Supervisor, ctx: MagicMock | None = None) -> MagicMock:
-    """Run *supervisor* on a spawn context of exiting workers; return the context.
+    """Run ``supervisor`` on a spawn context of exiting workers and return the context.
 
     ``time.sleep`` is patched so the monitor loop does not wait between polls.
     """
@@ -226,7 +220,6 @@ class TestSupervisorSignalHandling:
             assert signal.getsignal(sig) == supervisor._handle_signal
 
     def test_handle_signal_is_idempotent(self, caplog):
-        """The first signal starts the shutdown; a second one is ignored."""
         supervisor = Supervisor(domain_path="d", num_workers=1)
         supervisor.workers = [_exited_worker()]
 
@@ -243,8 +236,8 @@ class TestSupervisorSignalHandling:
 class TestSupervisorShutdownWorkers:
     @pytest.mark.parametrize("kill_error", [None, ProcessLookupError])
     def test_sends_sigterm_to_living_workers(self, kill_error):
-        """Each living worker gets SIGTERM. A worker that already exited
-        (``ProcessLookupError``) does not stop the shutdown."""
+        # ``ProcessLookupError`` means the worker already exited. The shutdown
+        # continues.
         supervisor = Supervisor(domain_path="d", num_workers=2)
         worker1 = _stuck_worker()
         worker2 = _stuck_worker()
@@ -260,7 +253,6 @@ class TestSupervisorShutdownWorkers:
         assert supervisor.workers == []
 
     def test_skips_dead_workers(self):
-        """Workers that are already dead are not sent signals."""
         supervisor = Supervisor(domain_path="d", num_workers=1)
         supervisor.workers = [_exited_worker()]
 
@@ -270,12 +262,9 @@ class TestSupervisorShutdownWorkers:
 
 
 class TestSupervisorTerminationBudget:
-    """The shutdown budget follows the workers' configured drain window.
-
-    Each worker's Engine waits ``[server].drain_timeout`` for in-flight
-    handlers, so a flat 30-second budget would kill a worker mid-drain
-    whenever that window is longer.
-    """
+    # Each worker's Engine waits ``[server].drain_timeout`` for in-flight handlers. A
+    # flat 30-second budget would kill a worker mid-drain whenever that window is
+    # longer.
 
     @pytest.mark.parametrize(
         "config, budget",
@@ -320,9 +309,7 @@ class TestSupervisorTerminationBudget:
     def test_waits_the_drain_window_plus_margin_before_sigkill(
         self, project_config, caplog
     ):
-        """With drain_timeout = 45 the worker gets 45 + margin seconds to exit
-        before it is killed, and the warning names that budget. Without a
-        budget bound by run(), the config is read at shutdown."""
+        # Without a budget bound by ``run()``, the supervisor reads the config at shutdown.
         supervisor = Supervisor(
             domain_path=project_config(_window("45")), num_workers=1
         )
@@ -348,8 +335,7 @@ class TestSupervisorTerminationBudget:
     def test_default_or_invalid_window_still_waits_thirty_seconds(
         self, project_config, window, bound
     ):
-        """The default window of 10, or an invalid one, keeps the 30-second
-        wait, whether the budget was bound in run() or is read at shutdown."""
+        # The wait stays 30 seconds whether ``run()`` bound the budget or shutdown reads it.
         supervisor = Supervisor(
             domain_path=project_config(_window(window)), num_workers=1
         )
@@ -368,8 +354,6 @@ class TestSupervisorTerminationBudget:
         worker.kill.assert_called_once()
 
     def test_run_binds_the_budget_before_spawning(self, project_config):
-        """run() binds the budget from the config the workers will read, before
-        the first worker starts."""
         supervisor = Supervisor(
             domain_path=project_config(_window("45")), num_workers=1
         )
@@ -385,8 +369,7 @@ class TestSupervisorTerminationBudget:
         assert budgets_at_spawn == [50.0]
 
     def test_bound_budget_ignores_a_later_config_change(self, project_config):
-        """A config edit after the workers spawned does not shorten the join
-        for workers still draining on the window they read at startup."""
+        # Workers still drain on the window they read at startup.
         supervisor = Supervisor(domain_path=project_config(_window("2")), num_workers=1)
         supervisor._shutdown_timeout = 50.0
         worker = _stuck_worker()
@@ -402,9 +385,6 @@ class TestSupervisorTerminationBudget:
 
 
 class TestSupervisorReadsTheWorkersConfigFile:
-    """The budget comes from the ``domain.toml`` the worker reads, found from
-    the domain path the Supervisor was given."""
-
     @pytest.fixture(autouse=True)
     def _clear_env(self, monkeypatch):
         monkeypatch.delenv("DOMAIN_ROOT_PATH", raising=False)
@@ -412,9 +392,7 @@ class TestSupervisorReadsTheWorkersConfigFile:
 
     @pytest.fixture
     def project(self, tmp_path, monkeypatch):
-        """A scaffold-shaped project: ``src/shop/domain.py`` next to a
-        ``domain.toml`` with a 45-second drain window, run from the project
-        root, whose ``pyproject.toml`` has no Protean settings."""
+        """Return the package of a scaffold-shaped project run from its root."""
         (tmp_path / "pyproject.toml").write_text('[project]\nname = "shop"\n')
         package = tmp_path / "src" / "shop"
         package.mkdir(parents=True)
@@ -442,9 +420,9 @@ class TestSupervisorReadsTheWorkersConfigFile:
     def test_dotted_module_on_the_import_path_finds_its_domain_toml(
         self, project, monkeypatch
     ):
-        """With ``src`` on ``PYTHONPATH``, ``shop.domain`` imports
-        ``src/shop/domain.py``. The budget comes from ``src/shop/domain.toml``,
-        not the root ``pyproject.toml``."""
+        # With ``src`` on ``PYTHONPATH``, ``shop.domain`` imports ``src/shop/domain.py``.
+        # The supervisor reads the budget from ``src/shop/domain.toml`` and skips the
+        # root ``pyproject.toml``.
         monkeypatch.syspath_prepend(str(project.parent))
         supervisor = Supervisor(domain_path="shop.domain:domain", num_workers=1)
         worker = _stuck_worker()
@@ -460,8 +438,8 @@ class TestSupervisorReadsTheWorkersConfigFile:
 
 
 class TestJoinWithin:
-    """``Process.join`` overflows above about 2,147,483 seconds, so a longer
-    budget is waited out in bounded joins that add up to the whole window."""
+    # ``Process.join`` overflows above about 2,147,483 seconds, so a longer budget is
+    # split into bounded joins.
 
     def test_short_timeout_is_one_join(self):
         process = _stuck_worker()
@@ -491,8 +469,6 @@ class TestSupervisorSignalDuringSpawn:
     def test_signal_during_spawn_stops_spawning_and_stops_started_workers(
         self, project_config
     ):
-        """A signal that lands while workers are spawning stops the loop, and
-        the worker started before it is sent SIGTERM rather than left running."""
         supervisor = Supervisor(
             domain_path=project_config(_window("10")), num_workers=3
         )
@@ -519,8 +495,6 @@ class TestSupervisorSignalDuringSpawn:
 
 
 class TestConfigSearchRoot:
-    """Where the parent process looks for the ``domain.toml`` its workers read."""
-
     @pytest.fixture(autouse=True)
     def _clear_env(self, monkeypatch):
         monkeypatch.delenv("DOMAIN_ROOT_PATH", raising=False)
@@ -534,8 +508,8 @@ class TestConfigSearchRoot:
         assert _config_search_root("my.domain") == os.path.realpath(str(tmp_path))
 
     def test_working_directory_wins_over_the_import_path(self, tmp_path, monkeypatch):
-        """``derive_domain`` puts the working directory first on ``sys.path``,
-        so a ``shop`` package there shadows one elsewhere on the path."""
+        # ``derive_domain`` puts the working directory first on ``sys.path``, so its
+        # ``shop`` shadows the other.
         for root in ("cwd", "lib"):
             package = tmp_path / root / "shop"
             package.mkdir(parents=True)
@@ -570,8 +544,8 @@ class TestConfigSearchRoot:
     def test_dot_uses_the_domain_folder_under_src(
         self, tmp_path, monkeypatch, domain_path
     ):
-        """For ".", the worker loads `src/<package>/domain.py` and reads the
-        `domain.toml` beside it, so the parent reads the same file."""
+        # For ".", the worker loads ``src/<package>/domain.py``, so the parent reads the
+        # ``domain.toml`` beside it.
         package = tmp_path / "src" / "shop"
         package.mkdir(parents=True)
         (package / "__init__.py").write_text("")
@@ -583,8 +557,8 @@ class TestConfigSearchRoot:
         assert _configured_drain_window(domain_path) == 77.0
 
     def test_dot_resolves_a_symlinked_package_under_src(self, tmp_path, monkeypatch):
-        """For a `src/<package>` symlink, the worker's Domain uses the target
-        folder, so the parent reads the `domain.toml` above the target."""
+        # The worker's Domain uses the symlink target, so the parent reads the
+        # ``domain.toml`` above the target.
         target = tmp_path / "libs" / "shop"
         target.mkdir(parents=True)
         (target / "__init__.py").write_text("")
@@ -608,7 +582,8 @@ class TestConfigSearchRoot:
     def test_dot_with_more_than_one_domain_under_src_uses_the_working_directory(
         self, tmp_path, monkeypatch
     ):
-        """The worker reports the ambiguous lookup; the parent does not fail."""
+        # The worker reports the ambiguous lookup, so the parent continues without an
+        # error.
         for name in ("a", "b"):
             package = tmp_path / "src" / name
             package.mkdir(parents=True)
@@ -629,8 +604,6 @@ class TestSupervisorMonitor:
         ids=["clean-exit", "crash"],
     )
     def test_monitor_reaps_exited_worker(self, caplog, exitcode, exit_code, message):
-        """The monitor removes an exited worker. A non-zero exit code sets the
-        supervisor's exit code to 1."""
         supervisor = Supervisor(domain_path="d", num_workers=1)
         supervisor.workers = [_exited_worker(exitcode=exitcode)]
 
@@ -645,7 +618,6 @@ class TestSupervisorMonitor:
         assert message in [r.getMessage() for r in caplog.records]
 
     def test_monitor_handles_keyboard_interrupt(self, caplog):
-        """Monitor catches KeyboardInterrupt and shuts the workers down."""
         supervisor = Supervisor(domain_path="d", num_workers=1)
         worker = _exited_worker()
         worker.is_alive.side_effect = itertools.chain(
@@ -666,7 +638,6 @@ class TestSupervisorMonitor:
 
 class TestSupervisorMonitorEdgeCases:
     def test_monitor_exits_when_shutting_down_flag_set(self):
-        """Monitor loop stops when _shutting_down is True."""
         supervisor = Supervisor(domain_path="d", num_workers=1)
         supervisor._shutting_down = True
 
@@ -676,22 +647,18 @@ class TestSupervisorMonitorEdgeCases:
         mock_worker.pid = 12345
         supervisor.workers = [mock_worker]
 
-        # Monitor should exit immediately because _shutting_down is True
         supervisor._monitor()
 
-        # Worker should be joined during final cleanup
         mock_worker.join.assert_called_once_with(timeout=5)
         assert len(supervisor.workers) == 0
 
     def test_monitor_final_cleanup_joins_remaining_workers(self):
-        """After the main loop, monitor joins any remaining workers."""
         supervisor = Supervisor(domain_path="d", num_workers=1)
 
         call_count = [0]
 
         def alive_then_dead():
             call_count[0] += 1
-            # First call in the loop: worker is alive; subsequent calls: dead
             return call_count[0] <= 1
 
         mock_worker = MagicMock()
@@ -702,7 +669,7 @@ class TestSupervisorMonitorEdgeCases:
 
         supervisor.workers = [mock_worker]
 
-        # Trigger shutdown after one iteration via sleep side-effect
+        # The first sleep ends the loop after one pass.
         def set_shutdown(*args):
             supervisor._shutting_down = True
 
@@ -733,9 +700,6 @@ class _RecordingWorker:
 
 class TestSupervisorMonitorOrder:
     def test_monitor_checks_joins_and_reports_each_worker_in_order(self, caplog):
-        """Each pass checks each worker in list order and joins, removes and
-        reports it if it has exited, then sleeps. The loop ends once no worker
-        is left."""
         steps: list[str] = []
         steady = _RecordingWorker("steady", [True, False], 0, steps)
         crashed = _RecordingWorker("crashed", [False], 3, steps)
@@ -775,8 +739,6 @@ class TestSupervisorMonitorOrder:
 
 class TestSupervisorRun:
     def test_run_spawns_workers_and_monitors(self):
-        """run() installs the signal handlers, spawns and starts every worker,
-        and monitors them until they exit."""
         supervisor = Supervisor(domain_path="d", num_workers=2)
 
         ctx = _run(supervisor)
@@ -789,8 +751,7 @@ class TestSupervisorRun:
             assert signal.getsignal(sig) == supervisor._handle_signal
 
     def test_run_passes_correct_args_to_worker_entry(self):
-        """run() passes correct arguments to _worker_entry. A single worker
-        logs directly, so no log queue or listener is created."""
+        # A single worker logs directly, so the supervisor creates no log queue or listener.
         supervisor = Supervisor(
             domain_path="my.domain",
             num_workers=1,
@@ -813,9 +774,8 @@ class TestSupervisorRun:
 
 
 class TestSupervisorEventStoreGuard:
-    """The Supervisor is a documented programmatic entry point, so it enforces
-    the single-writer boundary itself (defense-in-depth) rather than relying on
-    the CLI guard."""
+    # The Supervisor is a documented programmatic entry point, so it repeats the CLI's
+    # single-writer guard as defense-in-depth.
 
     @pytest.fixture(autouse=True)
     def reset_path(self):
@@ -829,7 +789,6 @@ class TestSupervisorEventStoreGuard:
         os.chdir(cwd)
 
     def test_run_refuses_event_store_domain(self):
-        """run() raises before spawning when the domain has event-store subs."""
         change_working_directory_to("test31")
 
         supervisor = Supervisor(domain_path="event_store_domain.py", num_workers=2)
@@ -838,11 +797,9 @@ class TestSupervisorEventStoreGuard:
             with pytest.raises(ConfigurationError, match="event-store"):
                 supervisor.run()
 
-            # Guard fires before any worker machinery is set up.
             mock_get_context.assert_not_called()
 
     def test_run_names_offending_handler(self):
-        """The raised error names the offending handler and the override."""
         change_working_directory_to("test31")
 
         supervisor = Supervisor(domain_path="event_store_domain.py", num_workers=2)
@@ -866,8 +823,6 @@ class TestSupervisorEventStoreGuard:
     def test_run_spawns_workers_when_the_guard_passes(
         self, domain_path, num_workers, acknowledge
     ):
-        """The guard lets the start proceed when the risk is acknowledged, when
-        every handler resolves to a stream subscription, and for one worker."""
         change_working_directory_to("test31")
 
         supervisor = Supervisor(
@@ -892,10 +847,7 @@ class TestSupervisorEventStoreGuard:
     def test_guard_defers_a_domain_it_cannot_load_to_the_workers(
         self, domain_module, caplog, source
     ):
-        """A domain that cannot be imported, raises at import, or fails in
-        ``init()`` (for example, an unknown database) does not crash the
-        parent before any worker spawns. Each worker re-derives the domain and
-        reports the failure."""
+        # Each worker re-derives the domain and reports the failure.
         domain_path = "does.not.exist" if source is None else domain_module(source)
         supervisor = Supervisor(domain_path=domain_path, num_workers=2)
 
@@ -910,7 +862,6 @@ class TestSupervisorEventStoreGuard:
         assert len(skipped) == 1
 
     def test_guard_tolerates_domain_less_module(self, tmp_path, monkeypatch, caplog):
-        """When no domain is found, the guard leaves it for the worker to report."""
         monkeypatch.chdir(tmp_path)
         monkeypatch.delenv("PROTEAN_DOMAIN", raising=False)
         monkeypatch.delitem(sys.modules, "domain", raising=False)
@@ -919,6 +870,7 @@ class TestSupervisorEventStoreGuard:
         with caplog.at_level(logging.DEBUG, logger="protean.server.supervisor"):
             supervisor._guard_event_store_single_writer()
 
+        # The guard returns early. Each worker fails on the missing domain when it starts.
         assert caplog.records == []
 
 
@@ -944,8 +896,7 @@ pathlib.Path(__file__).with_suffix(".json").write_text(
 
 
 def _probe(domain_module, target=_worker_entry, args=None, kwargs=None) -> dict:
-    """Run the worker entry on a probe module; return the root logger state
-    when the worker loaded the domain.
+    """Run the worker entry on a probe module and return the root logger state at domain load.
 
     The probe has no domain, so the worker exits with code 1 right after.
     """
@@ -957,7 +908,6 @@ def _probe(domain_module, target=_worker_entry, args=None, kwargs=None) -> dict:
 
 
 def _renders_json(state: dict) -> bool:
-    """True when a root handler rendered the probe record as JSON."""
     for line in state["lines"]:
         try:
             if json.loads(line).get("event") == "probe-line":
@@ -974,8 +924,8 @@ def _redaction_keys() -> list[set[str]]:
 
 class TestWorkerEntry:
     def test_worker_entry_success(self, domain_module, engine_calls):
-        """_worker_entry loads and initializes the domain, applies its logging
-        table, and runs the engine to a clean exit."""
+        # The worker loads the domain, applies its logging table and runs the engine to a
+        # clean exit.
         path = domain_module(_domain_source({"logging": {"redact": ["secret"]}}))
 
         with pytest.raises(SystemExit, match="0"):
@@ -988,7 +938,6 @@ class TestWorkerEntry:
         assert "secret" in keys[0]
 
     def test_worker_entry_domain_derivation_failure(self, tmp_path, monkeypatch):
-        """_worker_entry exits with code 1 when no domain is found."""
         monkeypatch.chdir(tmp_path)
         monkeypatch.delenv("PROTEAN_DOMAIN", raising=False)
         monkeypatch.delitem(sys.modules, "domain", raising=False)
@@ -1075,8 +1024,6 @@ class TestWorkerEntryBootstrapLevel:
 
 
 class TestWorkerEntryLoggingFlags:
-    """The worker applies the CLI logging flags the way the parent does."""
-
     def test_log_level_overrides_logging_table_and_keeps_redaction(self, domain_module):
         path = domain_module(
             _domain_source({"logging": {"level": "INFO", "redact": ["secret"]}})
@@ -1099,8 +1046,7 @@ class TestWorkerEntryLoggingFlags:
         ids=["format-alone", "level-and-format"],
     )
     def test_log_format_overrides_the_logging_table(self, domain_module, flags, level):
-        """``log_format`` switches the domain's logging to JSON. A ``log_level``
-        given with it overrides the table's level too."""
+        # A ``log_level`` given with ``log_format`` overrides the table's level too.
         path = domain_module(_domain_source({"logging": {"level": "INFO"}}))
 
         with pytest.raises(SystemExit, match="0"):
@@ -1131,8 +1077,8 @@ class TestWorkerEntryLoggingFlags:
         assert _redaction_keys() == []
 
     def test_empty_log_config_is_rejected_by_dict_config(self, domain_module):
-        """An empty ``log_config`` has no ``version`` key, so ``dictConfig``
-        rejects it before the worker loads the domain."""
+        # ``dictConfig`` needs a ``version`` key, and it rejects the config before the
+        # domain loads.
         path = domain_module(_domain_source())
 
         with pytest.raises(ValueError, match="version"):
@@ -1156,8 +1102,8 @@ class TestWorkerEntryLoggingFlags:
         assert handlers[0].queue is log_queue
 
     def test_engine_is_built_without_debug(self, domain_module, engine_calls):
-        """``log_level="DEBUG"`` sets the logging level only. The engine is not
-        built in debug mode, so its own logger keeps its level unset."""
+        # ``log_level="DEBUG"`` sets the logging level only, so the engine logger keeps
+        # its level unset.
         engine_logger = logging.getLogger("protean.server.engine")
         assert engine_logger.level == logging.NOTSET
         path = domain_module(_domain_source())
@@ -1219,7 +1165,6 @@ class TestLoggingArgumentValidation:
     def test_logging_arguments_are_normalised(
         self, log_level, log_format, expected_level, expected_format
     ):
-        """The level is upper-cased, and empty values count as not given."""
         supervisor = Supervisor(
             domain_path="d", num_workers=1, log_level=log_level, log_format=log_format
         )

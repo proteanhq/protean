@@ -159,8 +159,6 @@ class TestBatchesInFlight:
         assert engine.batches_drained is True
 
     def test_broker_subscription_poll_counts_its_tick(self, test_domain):
-        """The base poll loop counts a tick of a subscription that pauses on
-        drain as a batch in flight."""
         engine = Engine(test_domain, test_mode=True)
         subscription = _subscription(engine, retry_delay_seconds=0)
         seen: list[bool] = []
@@ -180,8 +178,7 @@ class TestBatchesInFlight:
     def test_poll_of_a_loop_that_keeps_running_on_drain_is_not_counted(
         self, test_domain
     ):
-        """Negative: the outbox keeps running through a drain, so its ticks
-        must not hold the engine's drained report at false."""
+        """The subscription with ``pauses_on_drain`` off models the outbox, which keeps running through a drain."""
         engine = Engine(test_domain, test_mode=True)
         subscription = _subscription(engine, retry_delay_seconds=0)
         subscription.pauses_on_drain = False
@@ -215,8 +212,10 @@ class TestReclaimIdleSetting:
     def test_threshold_in_milliseconds_rounds_up(
         self, test_domain, seconds, milliseconds
     ):
-        """A positive threshold under a millisecond never becomes 0 ms, which
-        would claim entries a running consumer read moments ago."""
+        """A positive threshold under a millisecond rounds up to at least 1 ms.
+
+        A 0 ms threshold would claim entries a running consumer read moments ago.
+        """
         test_domain.config["server"]["reclaim_idle_seconds"] = seconds
         assert Engine(test_domain, test_mode=True).reclaim_idle_ms == milliseconds
 

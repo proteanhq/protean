@@ -1,16 +1,14 @@
-"""Guard tests for suite descriptor hermeticity.
+"""Check that the autouse fixtures in ``tests/conftest.py`` close event loops and test clients.
 
-The autouse fixtures in ``tests/conftest.py`` track every event loop and every
-Starlette/FastAPI ``TestClient`` created during a test and close them at
-teardown, so file descriptors do not accumulate across the ~11k-test suite
-(which otherwise exhausts the process limit: ``OSError: Too many open files``).
+The fixtures track each event loop and each Starlette or FastAPI ``TestClient``
+that a test creates. They close them at teardown. Without them, the suite keeps
+opening file descriptors until it raises ``OSError: Too many open files``.
 
-Teardown reclamation is only observable *after* a test finishes, so each guard
-is a pair: the first test records a resource it created, and the second asserts
-that the intervening autouse teardown closed it. The suite runs single-process
-and in definition order (no ``pytest-xdist``), so the ordering is reliable. If
-the trackers are removed, the second test of each pair fails — that is what
-makes these guards non-vacuous.
+Teardown runs only after a test finishes, so each check is a pair of tests. The
+first test records a resource it created. The second asserts that the teardown
+between them closed it. The suite runs in one process and in definition order,
+with no ``pytest-xdist``, so the first test of a pair always runs first. Without the trackers, the second test of each pair
+fails.
 """
 
 import asyncio
@@ -18,14 +16,13 @@ from typing import Any
 
 import pytest
 
-# Cross-test stash: the recording test drops a resource here; the checking test
-# reads it back and asserts the autouse teardown closed it.
+# The recording test stores a resource here, and the checking test reads it back.
 _stash: dict[str, Any] = {}
 
 
 class TestEventLoopReclamation:
     def test_loop_created_in_a_test_is_open(self) -> None:
-        # Created via the patched asyncio.new_event_loop, so it is tracked.
+        # ``tests/conftest.py`` patches asyncio.new_event_loop to track each loop it returns.
         loop = asyncio.new_event_loop()
         _stash["loop"] = loop
         assert not loop.is_closed()

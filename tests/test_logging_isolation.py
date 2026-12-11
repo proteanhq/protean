@@ -1,5 +1,3 @@
-"""Tests for the logging snapshot that isolates each test's logging setup."""
-
 import logging
 from uuid import uuid4
 

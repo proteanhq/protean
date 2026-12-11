@@ -1,16 +1,10 @@
-"""Every ``kind="lint"`` diagnostic code has an entry in the published catalog.
+"""Check that every ``kind="lint"`` diagnostic code has an entry in the published catalog.
 
-`docs/reference/fitness-functions.md` is hand-maintained, so a rule can reach
-the registry without reaching the reference. That is what happened to
-`ADAPTER_CALL_IN_DOMAIN`, `UNINDEXED_FILTER_PATH`, and `LOW_POOL_SIZE`. Two of
-them already had deep-dive pages under `docs/concepts/protean-check/rules/`,
-and the catalog still listed neither.
-
-The catalog is the documented public surface for `protean check`, so a lint
-code missing from it is a code an operator cannot look up. The ``kind="raise"``
-codes are carried on exceptions, not emitted by `protean check`, so they live in
-`docs/reference/init-diagnostics.md` instead and are guarded by
-`tests/test_init_diagnostics_are_documented.py`.
+Maintainers write `docs/reference/fitness-functions.md` by hand, so a rule can
+reach the registry and miss the catalog. An operator looks up a `protean check`
+code in that catalog. Exceptions carry the ``kind="raise"`` codes, and
+`docs/reference/init-diagnostics.md` lists them.
+`tests/test_init_diagnostics_are_documented.py` checks that page.
 """
 
 from __future__ import annotations
@@ -30,13 +24,10 @@ pytestmark = pytest.mark.no_test_domain
 
 
 def _lint_codes() -> set[str]:
-    """The ``kind="lint"`` codes — the ones `protean check` emits and this
-    catalog documents. ``kind="raise"`` codes are documented elsewhere."""
     return {code.value for code in REGISTRY if REGISTRY[code].kind == "lint"}
 
 
 def _catalogued() -> set[str]:
-    """Codes carrying an `### CODE_NAME` heading in the catalog."""
     return set(
         re.findall(
             r"^###\s+([A-Z][A-Z_0-9]*)",

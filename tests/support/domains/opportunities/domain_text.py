@@ -1,8 +1,8 @@
-"""A domain that hand-rolls raw SQL, for the --opportunities CLI tests.
+"""A domain that writes raw SQL, for the --opportunities CLI tests.
 
-It reaches for ``sqlalchemy.text(...)`` in two places, which the query API has
-covered since 0.16.0. The functions are never called; only their source is read
-by the opportunity detector.
+It calls ``sqlalchemy.text(...)`` in two places that the query API covers. The
+opportunity detector reads only the source of these functions. No test calls
+them.
 """
 
 from sqlalchemy import text

@@ -1,18 +1,3 @@
-"""Tests for OpenTelemetry span instrumentation on server subscriptions
-and outbox processor.
-
-Verifies that:
-- ``Engine.handle_message()`` emits a ``protean.engine.handle_message`` span
-  with correct attributes (handler name, message type, stream, worker_id,
-  subscription_type).
-- ``OutboxProcessor.process_batch()`` emits a ``protean.outbox.process`` span
-  per batch with batch_size and successful_count.
-- ``OutboxProcessor._process_single_message()`` emits a
-  ``protean.outbox.publish`` span per message.
-- Error scenarios record exceptions and set ERROR status on spans.
-- Spans are not emitted when telemetry is not enabled.
-"""
-
 from unittest.mock import Mock
 from uuid import uuid4
 
@@ -42,10 +27,6 @@ from protean.utils.eventing import (
 )
 from protean.utils.mixins import handle
 from protean.utils.outbox import Outbox
-
-# ---------------------------------------------------------------------------
-# Domain elements for testing
-# ---------------------------------------------------------------------------
 
 
 class Registered(BaseEvent):
@@ -107,13 +88,7 @@ class DummyEvent(BaseEvent):
     count = Integer(required=True)
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-
 def _init_telemetry_in_memory(domain):
-    """Set up in-memory OTEL exporters on the domain for testing."""
     resource = Resource.create({"service.name": domain.normalized_name})
 
     span_exporter = InMemorySpanExporter()
@@ -131,7 +106,6 @@ def _init_telemetry_in_memory(domain):
 
 
 def _make_event_message(test_domain) -> Message:
-    """Helper to create a valid event Message."""
     identifier = str(uuid4())
     user = User(
         id=identifier,
@@ -151,7 +125,6 @@ def _make_event_message(test_domain) -> Message:
 
 
 def _make_command_message(test_domain) -> Message:
-    """Helper to create a valid command Message."""
     identifier = str(uuid4())
     command = Register(user_id=identifier, email="test@example.com")
     enriched = test_domain._enrich_command(command, True)
@@ -159,7 +132,6 @@ def _make_command_message(test_domain) -> Message:
 
 
 def _persist_outbox_messages(domain, count: int = 3) -> list[Outbox]:
-    """Create test outbox messages in the outbox repo."""
     outbox_repo = domain._get_outbox_repo("default")
 
     messages = []
@@ -186,7 +158,7 @@ def _persist_outbox_messages(domain, count: int = 3) -> list[Outbox]:
 def _persist_outbox_messages_uniform(
     domain, count: int = 2, causation_id: str | None = None
 ) -> list[Outbox]:
-    """Create outbox messages sharing the same correlation/causation IDs."""
+    """Create outbox messages that share one correlation ID and one causation ID."""
     outbox_repo = domain._get_outbox_repo("default")
 
     messages = []
@@ -213,11 +185,6 @@ def _persist_outbox_messages_uniform(
     return messages
 
 
-# ---------------------------------------------------------------------------
-# Tests: Engine.handle_message() span
-# ---------------------------------------------------------------------------
-
-
 def _engine_span(span_exporter):
     return next(
         s
@@ -227,8 +194,6 @@ def _engine_span(span_exporter):
 
 
 class TestEngineHandleMessageSpan:
-    """Engine.handle_message() emits ``protean.engine.handle_message``."""
-
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(User, event_sourced=True)
@@ -276,7 +241,6 @@ class TestEngineHandleMessageSpan:
     async def test_handler_execute_is_child_of_engine_span(
         self, test_domain, span_exporter
     ):
-        """handler.execute is a child of engine.handle_message, in one trace."""
         engine = Engine(domain=test_domain, test_mode=True)
         message = _make_event_message(test_domain)
 
@@ -308,14 +272,7 @@ class TestEngineHandleMessageSpan:
         assert "Handler exploded" in exception_events[0].attributes["exception.message"]
 
 
-# ---------------------------------------------------------------------------
-# Tests: Engine.handle_message() without telemetry
-# ---------------------------------------------------------------------------
-
-
 class TestEngineHandleMessageWithoutTelemetry:
-    """handle_message works correctly when telemetry is not enabled."""
-
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(User, event_sourced=True)
@@ -335,11 +292,6 @@ class TestEngineHandleMessageWithoutTelemetry:
 
         result = await engine.handle_message(handler_cls, message)
         assert result is expected
-
-
-# ---------------------------------------------------------------------------
-# Tests: OutboxProcessor spans
-# ---------------------------------------------------------------------------
 
 
 @pytest.fixture()
@@ -370,8 +322,6 @@ def _outbox_spans(span_exporter, name):
 
 @pytest.mark.database
 class TestOutboxProcessBatchSpan:
-    """OutboxProcessor.process_batch() emits ``protean.outbox.process``."""
-
     @pytest.fixture()
     def span_exporter(self, outbox_domain):
         return _init_telemetry_in_memory(outbox_domain)
@@ -380,7 +330,6 @@ class TestOutboxProcessBatchSpan:
     async def test_process_span_attributes_with_mixed_correlation_ids(
         self, outbox_domain, span_exporter
     ):
-        """Batch span omits correlation_id when messages have different ones."""
         _persist_outbox_messages(outbox_domain, count=2)
 
         await _process_one_batch(await _new_processor(outbox_domain))
@@ -396,7 +345,6 @@ class TestOutboxProcessBatchSpan:
     async def test_process_span_has_uniform_correlation_id(
         self, outbox_domain, span_exporter
     ):
-        """Batch span sets correlation_id when all messages share the same one."""
         _persist_outbox_messages_uniform(outbox_domain, count=2)
 
         await _process_one_batch(await _new_processor(outbox_domain))
@@ -408,7 +356,6 @@ class TestOutboxProcessBatchSpan:
     async def test_process_span_has_uniform_causation_id(
         self, outbox_domain, span_exporter
     ):
-        """Batch span sets causation_id when all messages share the same one."""
         _persist_outbox_messages_uniform(
             outbox_domain, count=2, causation_id="shared-cause-id"
         )
@@ -421,8 +368,6 @@ class TestOutboxProcessBatchSpan:
 
 @pytest.mark.database
 class TestOutboxPublishSpan:
-    """OutboxProcessor._process_single_message() emits ``protean.outbox.publish``."""
-
     @pytest.fixture()
     def span_exporter(self, outbox_domain):
         return _init_telemetry_in_memory(outbox_domain)
@@ -460,7 +405,6 @@ class TestOutboxPublishSpan:
         _persist_outbox_messages(outbox_domain, count=1)
         processor = await _new_processor(outbox_domain)
 
-        # Make broker publish fail
         monkeypatch.setattr(
             processor.broker,
             "publish",
@@ -479,8 +423,6 @@ class TestOutboxPublishSpan:
 
 @pytest.mark.database
 class TestOutboxProcessorWithoutTelemetry:
-    """OutboxProcessor works correctly when telemetry is not enabled."""
-
     @pytest.mark.asyncio
     async def test_process_batch_works_without_telemetry(self, outbox_domain):
         _persist_outbox_messages(outbox_domain, count=2)

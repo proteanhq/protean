@@ -1,4 +1,4 @@
-"""Shared utilities for tests"""
+"""Helpers, service ports and connection URIs that tests share."""
 
 import contextlib
 import os
@@ -20,20 +20,20 @@ from protean.domain import Domain
 def provider_adapter(domain: Domain, name: str = "default") -> Any:
     """Return the database adapter registered under ``name`` on ``domain``.
 
-    Tests that read or assign adapter members (``_engine``, ``_metadata``,
-    ``dao_for`` and the like) take the adapter from here, so a change in how the
-    domain holds its providers edits this one function.
+    Tests read or assign members such as ``_engine``, ``_metadata`` or
+    ``dao_for`` on the adapter this function returns. If the domain changes how
+    it holds its providers, only this function needs an edit.
     """
     return domain.databases[name]
 
 
 class FrozenClock:
-    """A :class:`protean.utils.Clock` pinned to a fixed instant.
+    """A :class:`protean.utils.Clock` that holds one fixed instant.
 
-    Assign it to ``domain.clock`` to make deadline, lock, and retry-backoff
-    boundaries deterministic — every ``now()`` returns the same instant until
-    :meth:`advance` moves it forward. This exercises the injectable clock seam
-    the same way production code does, with no monkeypatching of the module-level
+    Assign it to ``domain.clock`` to make deadline, lock and retry-backoff
+    boundaries deterministic. Every ``now()`` returns the same instant until
+    :meth:`advance` moves it forward. Tests set the clock through the same
+    injection point as production code and never monkeypatch the module-level
     ``datetime``.
     """
 
@@ -44,19 +44,16 @@ class FrozenClock:
         return self._instant
 
     def advance(self, delta: timedelta) -> None:
-        """Move the frozen instant forward by ``delta``."""
         self._instant += delta
 
 
-# ---------------------------------------------------------------------------
-# Service ports for Protean's Docker development environment
-#
-# Non-standard ports (5-prefix) avoid clashing with other projects that use
-# default ports on the same machine. When changing these, also update:
+# Service ports for Protean's Docker development environment. Other projects on
+# the same machine use the default ports. These ports differ, so the two sets
+# never clash. A port change also goes into these files,
+# because a static config file cannot import a Python constant:
 #   - docker-compose.yml
 #   - .github/workflows/ci.yml
-#   - tests/**/domain.toml  (static config files cannot import Python constants)
-# ---------------------------------------------------------------------------
+#   - tests/**/domain.toml
 POSTGRES_PORT = 55432
 MESSAGE_DB_PORT = 55433
 REDIS_PORT = 56379
@@ -65,7 +62,6 @@ MSSQL_PORT = 51433
 MYSQL_PORT = 53306
 MARIADB_PORT = 53307
 
-# Pre-built connection URIs
 POSTGRES_URI = f"postgresql://postgres:postgres@localhost:{POSTGRES_PORT}/postgres"
 POSTGRES_PSYCOPG2_URI = (
     f"postgresql+psycopg2://postgres:postgres@localhost:{POSTGRES_PORT}/postgres"
@@ -83,38 +79,35 @@ ELASTICSEARCH_URI: dict = {"hosts": [f"localhost:{ELASTICSEARCH_PORT}"]}
 
 
 def reset_message_db() -> None:
-    """Truncate the shared Message-DB store used by every ``message_db`` test.
+    """Truncate the Message-DB store that every ``message_db`` test shares.
 
-    All Message-DB tests run against one Postgres ``message-db`` database, so the
-    global ``$all`` stream tail and per-stream version counters are process-wide
-    state. Truncating clears both, so a test that reads the ``$all`` tail sees
-    only its own writes regardless of what ran before it. Delegates to the
-    adapter's own :func:`_truncate_message_store`, so there is one copy of the
-    reset recipe.
+    All Message-DB tests use one Postgres ``message-db`` database. The whole
+    process therefore shares the global ``$all`` stream tail and the per-stream
+    version counters. This function calls the adapter's
+    :func:`_truncate_message_store`, which clears both. A test that reads the
+    ``$all`` tail then sees only its own writes.
     """
-    # ``protean.adapters.event_store.message_db`` pulls in ``psycopg2`` and the
-    # message-db client, optional deps present only in the Message-DB test
-    # environment. Import it locally so importing this module never requires
-    # them — this runs only for ``message_db``-marked tests.
+    # ``protean.adapters.event_store.message_db`` imports ``psycopg2`` and the
+    # message-db client, optional dependencies present only in the Message-DB
+    # test environment. A local import lets this module load without them. Only
+    # ``message_db``-marked tests call this function.
     from protean.adapters.event_store.message_db import _truncate_message_store
 
     _truncate_message_store(MESSAGE_DB_URI)
 
 
 def initialize_domain(name="Tests", root_path=None):
-    """Initialize a Protean Domain with configuration from a file"""
+    """Initialize a Protean Domain with configuration from a file."""
     domain = Domain(name=name, root_path=root_path)
 
-    # We initialize and load default configuration into the domain here
-    #   so that test cases that don't need explicit domain setup can
-    #   still function.
+    # ``_initialize`` loads the default configuration for tests that skip
+    # explicit domain setup.
     domain._initialize()
 
     return domain
 
 
 def assert_str_is_uuid(value: str) -> None:
-    """Assert that a string is a valid UUID"""
     try:
         UUID(value)
     except ValueError:
@@ -122,7 +115,6 @@ def assert_str_is_uuid(value: str) -> None:
 
 
 def assert_int_is_uuid(value: int) -> None:
-    """Assert that an integer is a valid UUID"""
     try:
         UUID(int=value)
     except ValueError:
@@ -131,12 +123,11 @@ def assert_int_is_uuid(value: int) -> None:
 
 @contextlib.contextmanager
 def isolated_filesystem() -> Iterator[str]:
-    """Create a temporary directory and chdir into it for the duration.
+    """Create a temporary directory and chdir into it until the context exits.
 
-    Replaces Click's ``CliRunner.isolated_filesystem`` context manager, which
-    Typer 0.26 dropped when its test runner stopped subclassing Click's
-    ``CliRunner``. The current working directory is restored and the temporary
-    directory removed on exit.
+    Typer's test runner does not subclass Click's ``CliRunner``. Typer's runner
+    therefore lacks ``isolated_filesystem``. On exit, the helper restores the
+    working directory and removes the temporary directory.
     """
     cwd = os.getcwd()
     temp_dir = tempfile.mkdtemp()
@@ -148,10 +139,8 @@ def isolated_filesystem() -> Iterator[str]:
         try:
             shutil.rmtree(temp_dir)
         except OSError:
-            # An entry may have been made read-only during the test; make the
-            # tree writable and retry once so cleanup is reliable rather than
-            # silently skipped. A genuine failure then surfaces instead of being
-            # swallowed.
+            # A test may have made an entry read-only. A failure on the retry still
+            # raises.
             for root, dirs, files in os.walk(temp_dir):
                 for name in (*dirs, *files):
                     with contextlib.suppress(OSError):
@@ -160,10 +149,9 @@ def isolated_filesystem() -> Iterator[str]:
 
 
 def change_working_directory_to(path):
-    """Change working directory to a specific test directory
-    and add it to the Python path so that the test can import.
+    """Chdir into ``support/domains/<path>`` and put it on ``sys.path``.
 
-    The test directory is expected to be in `support/domains`.
+    The test can then import the modules in that directory.
     """
     test_path = (Path(__file__) / ".." / "support" / "domains" / path).resolve()
 
@@ -173,20 +161,19 @@ def change_working_directory_to(path):
 
 @contextlib.contextmanager
 def module_unavailable(*names: str, reload: tuple[str, ...] = ()) -> Iterator[None]:
-    """Simulate optional packages being uninstalled, then restore them.
+    """Simulate uninstalled optional packages in ``sys.modules``, then restore it on exit.
 
-    Each name in ``names`` (and its submodules) is removed from ``sys.modules``
-    and the top-level name is set to ``None``. A subsequent ``import <name>`` then
-    raises ``ModuleNotFoundError`` and ``importlib.util.find_spec(name)`` returns
-    ``None``: the same type and spec result an uninstalled package produces (the
-    error message differs, reading "None in sys.modules"), which is what the
-    dependency guards key off. Names in ``reload`` are only evicted (not set to
-    ``None``) so they re-execute on next import; use this for a Protean package
-    that lazily imports an absent extra, so its ``__init__`` runs again and hits
-    the missing import.
+    The helper removes each name in ``names`` and its submodules from
+    ``sys.modules``. It then sets each top-level name to ``None``. An
+    ``import <name>`` then raises ``ModuleNotFoundError`` and
+    ``importlib.util.find_spec(name)`` returns ``None``. An uninstalled package
+    gives the same exception type and spec result. The dependency guards check
+    those two values. Only the error message differs: it reads
+    "None in sys.modules".
 
-    Exercises the "optional dependency is missing" paths without touching the
-    real environment; the original module table is restored on exit.
+    Names in ``reload`` only leave ``sys.modules``, so they run again on the
+    next import. When a Protean package lazily imports an absent extra, pass it
+    in ``reload``. Its ``__init__`` then runs again and hits the missing import.
     """
     to_clear = {
         key
@@ -208,16 +195,12 @@ def module_unavailable(*names: str, reload: tuple[str, ...] = ()) -> Iterator[No
 
 def has_key_or_attr(obj, name):
     try:
-        return name in obj  # Works if obj is dict-like
+        return name in obj
     except TypeError:
         return hasattr(obj, name)
 
 
 def get_value_from_key_or_attr(obj, name, default=None):
-    """
-    Retrieve a value from a dict or object by name.
-    Returns `default` if key/attribute is missing.
-    """
     if isinstance(obj, dict):
         return obj.get(name, default)
     return getattr(obj, name, default)

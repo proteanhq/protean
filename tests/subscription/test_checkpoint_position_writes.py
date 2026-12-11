@@ -1,13 +1,11 @@
-"""Position-write decisions in the event-store subscription checkpoint path.
-
-``update_read_position`` persists the durable checkpoint only once the configured
-interval is reached; ``update_current_position_to_store`` persists only when the
-store is actually behind the in-memory cursor. The gap-safety and read-position
-suites exercise these indirectly through ``tick``; here they are pinned directly
-so a wrong comparison or off-by-one on the checkpoint cadence is caught (an
-under-persisting checkpoint replays more work after a crash, an over-persisting
-one writes a redundant record every tick).
-"""
+# ``update_read_position`` persists the durable checkpoint only once the
+# configured interval is reached. ``update_current_position_to_store`` persists
+# only when the store is behind the in-memory cursor. The gap-safety and
+# read-position suites reach these methods through ``tick``. These tests call
+# them directly to catch a wrong comparison or an off-by-one error in the
+# checkpoint interval. A checkpoint that persists too rarely replays more work
+# after a crash. One that persists too often writes a redundant record every
+# tick.
 
 import pytest
 
@@ -55,8 +53,7 @@ def subscription(test_domain):
 async def test_read_position_persists_exactly_at_the_interval(
     subscription, monkeypatch
 ):
-    """The durable write fires on the tick that *reaches* the interval, not one
-    before or after, and the counter resets afterwards."""
+    # The write runs neither one tick before nor one tick after the interval.
     sub = subscription
     sub.position_update_interval = 3
     sub.current_position = -1
@@ -67,23 +64,23 @@ async def test_read_position_persists_exactly_at_the_interval(
 
     async def record_write(position):
         written.append(position)
-        # Delegate to the real writer so the counter reset it performs is exercised.
+        # The test checks the counter reset that the real writer performs.
         return await original_write(position)
 
     monkeypatch.setattr(sub, "write_position", record_write)
 
-    # Two consumed positions: still below the interval, nothing persisted yet.
+    # Two consumed positions stay below the interval, so nothing is persisted yet.
     assert await sub.update_read_position(10) == 10
     assert await sub.update_read_position(11) == 11
     assert sub.current_position == 11  # cursor advances on every call
     assert written == []
 
-    # The third consumed position reaches the interval → persist, at that position.
+    # The third consumed position reaches the interval and is persisted.
     assert await sub.update_read_position(12) == 12
     assert written == [12]
 
-    # Counter reset by the write: the next two are again below the interval, the
-    # third crosses it again.
+    # The write reset the counter. The next two positions stay below the interval,
+    # and the third reaches it again.
     await sub.update_read_position(13)
     await sub.update_read_position(14)
     assert written == [12]
@@ -95,9 +92,6 @@ async def test_read_position_persists_exactly_at_the_interval(
 async def test_current_position_persisted_only_when_store_is_behind(
     subscription, monkeypatch
 ):
-    """``update_current_position_to_store`` writes only when the store's last
-    written position is strictly behind the cursor, and returns that last written
-    position (not the cursor)."""
     sub = subscription
     sub.current_position = 5
 
@@ -109,8 +103,8 @@ async def test_current_position_persisted_only_when_store_is_behind(
 
     monkeypatch.setattr(sub, "write_position", record_write)
 
-    # Store already at the cursor (5 == 5): nothing to write; the last written
-    # position (5) is returned.
+    # The store is already at the cursor (5 == 5), so nothing is written and the
+    # last written position (5) is returned.
     async def at_5():
         return 5
 
@@ -118,8 +112,8 @@ async def test_current_position_persisted_only_when_store_is_behind(
     assert await sub.update_current_position_to_store() == 5
     assert written == []
 
-    # Store behind the cursor (3 < 5): persist the cursor, still returning the
-    # last written position (3), not the cursor.
+    # The store is behind the cursor (3 < 5), so the cursor is persisted. The
+    # method still returns the last written position (3).
     async def at_3():
         return 3
 

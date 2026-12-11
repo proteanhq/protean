@@ -1,4 +1,4 @@
-"""Dummy Domain file to test auto loading of `subdomain` attribute"""
+"""A domain in a `subdomain` attribute, which the loader finds by that name."""
 
 from protean.domain import Domain
 

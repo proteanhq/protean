@@ -1,10 +1,9 @@
-"""Test domain module that raises on import.
+"""A domain module that raises ``RuntimeError`` on import.
 
-Raising a plain ``RuntimeError`` at module scope reaches ``__import__`` as
-that ``RuntimeError``, not the ``ImportError`` that ``locate_domain`` wraps in
-``NoDomainException``. Tests of ``verify``, ``check`` and the shared CLI
-loader use it to exercise the paths that catch any other exception from
-domain discovery.
+The ``RuntimeError`` reaches ``__import__`` unchanged. ``locate_domain`` wraps
+only an ``ImportError`` in ``NoDomainException``. The ``verify``, ``check``
+and shared CLI loader tests use it for the branch that catches any other
+exception from domain discovery.
 """
 
 raise RuntimeError("domain40 intentionally fails to import")

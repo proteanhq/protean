@@ -1,20 +1,3 @@
-"""Tests for per-subscription OTEL metrics instrumentation.
-
-Verifies that:
-- ``StreamSubscription.process_batch()`` increments
-  ``protean.subscription.messages_processed`` and records
-  ``protean.subscription.processing_duration``.
-- ``StreamSubscription._retry_message()`` increments
-  ``protean.subscription.retries``.
-- ``StreamSubscription.move_to_dlq()`` increments
-  ``protean.subscription.dlq_routed``.
-- ``BrokerSubscription`` has the same instrumentation.
-- Engine observable gauges (``protean.engine.up``,
-  ``protean.engine.uptime_seconds``, ``protean.engine.active_subscriptions``)
-  report correct values.
-- All metrics are no-op when OTEL is not configured.
-"""
-
 from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 from uuid import uuid4
@@ -50,10 +33,6 @@ from protean.utils.telemetry import (
     _DOMAIN_METRICS_KEY,
     get_domain_metrics,
 )
-
-# ---------------------------------------------------------------------------
-# Domain elements for testing
-# ---------------------------------------------------------------------------
 
 
 class Registered(BaseEvent):
@@ -94,16 +73,7 @@ class FailingSubscriber(BaseSubscriber):
         raise Exception("Subscriber failed")
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-
 def _init_telemetry_in_memory(domain):
-    """Set up in-memory OTEL exporters on the domain for testing.
-
-    Returns (span_exporter, metric_reader) for inspecting captured data.
-    """
     resource = Resource.create({"service.name": domain.normalized_name})
 
     span_exporter = InMemorySpanExporter()
@@ -121,7 +91,6 @@ def _init_telemetry_in_memory(domain):
 
 
 def _get_metric(metric_reader, name: str):
-    """Find a metric by name from the InMemoryMetricReader."""
     data = metric_reader.get_metrics_data()
     for resource_metric in data.resource_metrics:
         for scope_metric in resource_metric.scope_metrics:
@@ -132,7 +101,6 @@ def _get_metric(metric_reader, name: str):
 
 
 def _get_metric_data_points(metric_reader, name: str) -> list:
-    """Get all data points for a metric by name."""
     metric = _get_metric(metric_reader, name)
     if metric is None:
         return []
@@ -140,7 +108,6 @@ def _get_metric_data_points(metric_reader, name: str) -> list:
 
 
 def _make_event_message(test_domain) -> Message:
-    """Helper to create a valid event Message."""
     identifier = str(uuid4())
     user = User(id=identifier, email="test@example.com", name="Test")
     user.raise_(Registered(id=identifier, email="test@example.com", name="Test"))
@@ -148,7 +115,6 @@ def _make_event_message(test_domain) -> Message:
 
 
 def _make_stream_subscription(test_domain, handler_cls=UserEventHandler, **overrides):
-    """Create a StreamSubscription on a real Engine for the handler."""
     engine = Engine(test_domain, test_mode=True)
     sub = StreamSubscription(
         engine=engine,
@@ -178,7 +144,6 @@ async def _deliver_events(sub, count: int = 1) -> list:
 
 
 def _make_broker_subscription(test_domain, subscriber_cls, **overrides):
-    """Create an Engine and return the BrokerSubscription for the subscriber."""
     engine = Engine(test_domain, test_mode=True)
     sub = engine._broker_subscriptions[fqn(subscriber_cls)]
     for key, value in overrides.items():
@@ -194,16 +159,7 @@ async def _deliver_payload(sub) -> list:
     return batch
 
 
-# ---------------------------------------------------------------------------
-# StreamSubscription metric tests
-# ---------------------------------------------------------------------------
-
-
 class TestStreamSubscriptionMessagesProcessed:
-    """StreamSubscription.process_batch() increments
-    ``protean.subscription.messages_processed`` and records
-    ``protean.subscription.processing_duration`` on success and failure."""
-
     @pytest.fixture(autouse=True)
     def setup(self, test_domain):
         test_domain.config["event_processing"] = Processing.ASYNC.value
@@ -267,9 +223,6 @@ class TestStreamSubscriptionMessagesProcessed:
 
 
 class TestStreamSubscriptionRetries:
-    """StreamSubscription._retry_message() increments
-    ``protean.subscription.retries``."""
-
     @pytest.fixture(autouse=True)
     def setup(self, test_domain):
         test_domain.config["event_processing"] = Processing.ASYNC.value
@@ -311,9 +264,6 @@ class TestStreamSubscriptionRetries:
 
 
 class TestStreamSubscriptionDLQRouted:
-    """StreamSubscription.move_to_dlq() increments
-    ``protean.subscription.dlq_routed``."""
-
     @pytest.fixture(autouse=True)
     def setup(self, test_domain):
         test_domain.config["event_processing"] = Processing.ASYNC.value
@@ -355,17 +305,7 @@ class TestStreamSubscriptionDLQRouted:
         assert len(sub.broker.read(sub.dlq_stream, "dlq-check", 10)) == 1
 
 
-# ---------------------------------------------------------------------------
-# BrokerSubscription metric tests
-# ---------------------------------------------------------------------------
-
-
 class TestBrokerSubscriptionMessagesProcessed:
-    """BrokerSubscription.process_batch() increments
-    ``protean.subscription.messages_processed``, records
-    ``protean.subscription.processing_duration`` and, on failure,
-    ``protean.subscription.retries``."""
-
     @pytest.fixture(autouse=True)
     def setup(self, test_domain):
         test_domain.config["message_processing"] = Processing.ASYNC.value
@@ -436,9 +376,6 @@ class TestBrokerSubscriptionMessagesProcessed:
 
 
 class TestBrokerSubscriptionDLQRouted:
-    """BrokerSubscription._move_to_dlq() increments
-    ``protean.subscription.dlq_routed``."""
-
     @pytest.fixture(autouse=True)
     def setup(self, test_domain):
         test_domain.config["message_processing"] = Processing.ASYNC.value
@@ -477,15 +414,7 @@ class TestBrokerSubscriptionDLQRouted:
         assert len(sub.broker.read(sub.dlq_stream, "dlq-check", 10)) == 1
 
 
-# ---------------------------------------------------------------------------
-# Engine observable gauge tests
-# ---------------------------------------------------------------------------
-
-
 class TestEngineObservableGauges:
-    """Engine registers ``protean.engine.up``, ``protean.engine.uptime_seconds``,
-    and ``protean.engine.active_subscriptions`` observable gauges."""
-
     @pytest.fixture(autouse=True)
     def setup(self, test_domain):
         test_domain.config["event_processing"] = Processing.ASYNC.value
@@ -505,11 +434,13 @@ class TestEngineObservableGauges:
         self, test_domain, telemetry
     ):
         metric_reader = telemetry
-        # Engine creation registers the gauges as a side effect
+        # Creating the engine registers the gauges.
         engine = Engine(test_domain, test_mode=True)
 
         expected_count = len(engine._subscriptions) + len(engine._broker_subscriptions)
-        assert expected_count > 0  # Ensure we have subscriptions to count
+        # The engine needs subscriptions, or the active_subscriptions assertion
+        # compares 0 with 0.
+        assert expected_count > 0
 
         up = _get_metric_data_points(metric_reader, "protean.engine.up")
         assert len(up) >= 1
@@ -535,14 +466,7 @@ class TestEngineObservableGauges:
         assert points[0].value == 0
 
 
-# ---------------------------------------------------------------------------
-# DomainMetrics instrument tests
-# ---------------------------------------------------------------------------
-
-
 class TestSubscriptionMetricsInDomainMetrics:
-    """DomainMetrics contains the subscription instruments."""
-
     @pytest.fixture()
     def telemetry(self, test_domain):
         _, metric_reader = _init_telemetry_in_memory(test_domain)
@@ -564,7 +488,6 @@ class TestSubscriptionMetricsInDomainMetrics:
         metrics.subscription_dlq_routed.add(1, attrs)
         metrics.subscription_processing_duration.record(0.5, attrs)
 
-        # Verify data points were recorded
         for name in [
             "protean.subscription.messages_processed",
             "protean.subscription.retries",
@@ -573,11 +496,6 @@ class TestSubscriptionMetricsInDomainMetrics:
         ]:
             points = _get_metric_data_points(metric_reader, name)
             assert len(points) >= 1, f"No data points for {name}"
-
-
-# ---------------------------------------------------------------------------
-# Subscription lag-seconds gauge (infrastructure gauge + hand-rolled fallback)
-# ---------------------------------------------------------------------------
 
 
 class LagProjection(BaseProjection):
@@ -613,8 +531,6 @@ def _seed_lagging(test_domain, seconds_behind: int = 120) -> None:
 
 
 class TestSubscriptionLagSecondsGauge:
-    """``protean.subscription.lag_seconds`` emits through both metric paths."""
-
     @pytest.fixture(autouse=True)
     def _elements(self, test_domain):
         test_domain.register(User)
@@ -634,10 +550,9 @@ class TestSubscriptionLagSecondsGauge:
     def test_gauge_emits_seconds_behind_on_scrape(self, test_domain):
         """The OTel gauge is registered and reports the projector's seconds behind.
 
-        The real store stamps the position record at write time, so seconds-behind
-        is measured against the collection clock. Advancing that clock 300s past
-        the write makes the reported value a controlled, non-trivial number rather
-        than the sub-millisecond gap of a just-written record.
+        The store stamps the position record at write time. The test moves the
+        collection clock 300 seconds past that time, so the gauge reports a known
+        value. A just-written record would give a gap under a millisecond.
         """
         _seed_lagging(test_domain)
         _, metric_reader = _init_telemetry_in_memory(test_domain)
@@ -648,26 +563,25 @@ class TestSubscriptionLagSecondsGauge:
         with patch.object(test_domain.clock, "now", return_value=future):
             metric = _get_metric(metric_reader, "protean.subscription.lag_seconds")
             assert metric is not None
-            # The gauge is registered with an explicit unit so scrapers label it
-            # as seconds; that is the reason it gets its own registration.
+            # The shared gauge loop sets no unit, so this gauge has its own
+            # registration with an explicit unit. Scrapers then label it as
+            # seconds.
             assert metric.unit == "s"
 
             points = list(metric.data.data_points)
             point = next(
                 p for p in points if p.attributes.get("handler") == "LagProjector"
             )
-        # The store stamps the position at write time (~now), and the clock is
-        # advanced 300s past it, so the elapsed-time branch reports ~300s (not the
-        # caught-up 0.0 short-circuit).
+        # A caught-up subscription reports 0.0. A value near 300 comes only from
+        # the elapsed-time branch.
         assert point.value == pytest.approx(300, abs=30)
 
     def test_hand_rolled_fallback_emits_seconds_behind(self, test_domain):
         """The hand-rolled text carries the seconds-behind value for the projector."""
         _seed_lagging(test_domain)
 
-        # The store stamps the position at write time; advance the clock 300s past
-        # it so the emitted value is a controlled, non-trivial number rather than
-        # the sub-millisecond gap of a just-written record.
+        # The store stamps the position at write time, so moving the clock 300
+        # seconds past it gives a known value.
         future = datetime.now(UTC) + timedelta(seconds=300)
         with patch.object(test_domain.clock, "now", return_value=future):
             text = _hand_rolled_metrics([test_domain])
@@ -677,7 +591,6 @@ class TestSubscriptionLagSecondsGauge:
         assert "protean_subscription_lag_seconds{" in text
         assert 'handler="LagProjector"' in text
 
-        # The emitted value is the real elapsed gap, not a placeholder.
         line = next(
             ln
             for ln in text.splitlines()
@@ -690,10 +603,10 @@ class TestSubscriptionLagSecondsGauge:
     def test_gauge_skips_seconds_when_none(self, test_domain):
         """A status whose ``lag_seconds`` is None emits no OTel data point.
 
-        The count-based lag path already guards this; the seconds gauge must not
-        report a data point (which would read as ``0.0``) when the value is
-        unavailable. A projector that has never written a position trails head
-        by a real message count, but has no timestamp to measure seconds from.
+        A scraper would read a data point as ``0.0``. The count-based lag gauge
+        and this gauge both call ``_subscription_observations``, which skips a
+        None value. A projector with no written position trails head by a real
+        message count. It has no timestamp to measure seconds from.
         """
         with test_domain.domain_context():
             store = test_domain.event_store._adapter
@@ -713,8 +626,7 @@ class TestSubscriptionLagSecondsGauge:
         )
 
         assert not any(p.attributes.get("handler") == "LagProjector" for p in points)
-        # The count-based lag still reports, proving the status was collected and
-        # only the None seconds were skipped.
+        # The status was collected, and only the None seconds were skipped.
         assert any(
             p.attributes.get("handler") == "LagProjector" and p.value > 0
             for p in lag_points

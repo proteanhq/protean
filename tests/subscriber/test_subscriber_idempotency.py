@@ -87,8 +87,8 @@ class RecordingErrors(BaseSubscriber):
 
 @pytest.fixture(autouse=True)
 def _reset_state(test_domain):
-    # The markers and receipts live in the memory provider, whatever database
-    # the run targets: these tests are about delivery, not storage adapters.
+    # The tests store the markers and receipts in the memory provider for every
+    # database the run targets. They cover delivery only.
     test_domain.config["databases"]["default"] = {"provider": "memory"}
     for cls in (RecordReceipt, AuditReceipt, SaveThenFail, RecordingErrors):
         cls.calls = []

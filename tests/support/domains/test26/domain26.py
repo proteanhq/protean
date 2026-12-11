@@ -1,6 +1,6 @@
-"""Test domain with a structural error (identity strategy misconfiguration).
+"""A domain with a structural error: a misconfigured identity strategy.
 
-Used by CLI tests to exercise error exit code and error display in rich output.
+CLI tests use it for the error exit code and the error display in rich output.
 """
 
 from protean import Domain

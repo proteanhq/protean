@@ -11,11 +11,9 @@ from protean.utils import Processing
 from protean.utils.eventing import Message
 from protean.utils.mixins import handle
 
-# Counter for tracking method calls
 error_handler_counter = 0
 
 
-# Reset counter before each test
 @pytest.fixture(autouse=True)
 def reset_counters():
     global error_handler_counter
@@ -38,13 +36,11 @@ class User(BaseAggregate):
         self.name = event.name
 
 
-# Test Event Handlers
 class ErrorHandlerEventHandler(BaseEventHandler):
-    """Event handler with a handle_error method that succeeds"""
+    """Raises on every event."""
 
     @handle(Registered)
     def process_registered(self, event):
-        # Always throw an exception in the handler
         raise Exception("Intentional test exception")
 
     @classmethod
@@ -53,12 +49,10 @@ class ErrorHandlerEventHandler(BaseEventHandler):
         error_handler_counter += 1
 
 
-# Subscriber classes
 class ErrorHandlerSubscriber(BaseSubscriber):
-    """Subscriber with a handle_error method that succeeds"""
+    """Raises on every message."""
 
     def __call__(self, data):
-        # Always throw an exception
         raise Exception("Intentional test exception")
 
     @classmethod
@@ -69,7 +63,6 @@ class ErrorHandlerSubscriber(BaseSubscriber):
 
 @pytest.fixture
 def test_domain_setup(test_domain):
-    # Set up the domain with our test classes
     test_domain.config["event_processing"] = Processing.ASYNC.value
 
     test_domain.register(User, event_sourced=True)
@@ -83,12 +76,6 @@ def test_domain_setup(test_domain):
 
 @pytest.mark.asyncio
 async def test_handle_message_during_shutdown_still_runs(test_domain_setup):
-    """handle_message is not gated on shutting_down: a message already read
-    into a batch runs, and its handler's failure goes to handle_error.
-
-    A shutdown that cuts the batch short does so by cancelling the task once
-    drain_timeout runs out, not by failing the remaining messages here.
-    """
     engine = Engine(domain=test_domain_setup, test_mode=True)
 
     user_id = "test-id-shutdown"
@@ -98,6 +85,8 @@ async def test_handle_message_during_shutdown_still_runs(test_domain_setup):
     )
     message = Message.from_domain_object(user._events[-1])
 
+    # Shutdown stops a batch only by cancelling its task when drain_timeout
+    # runs out. tests/server/test_shutdown_in_flight_batch.py covers that path.
     engine.shutting_down = True
 
     await engine.handle_message(ErrorHandlerEventHandler, message)
@@ -109,13 +98,6 @@ async def test_handle_message_during_shutdown_still_runs(test_domain_setup):
 
 @pytest.mark.asyncio
 async def test_handle_message_while_draining_still_runs(test_domain_setup):
-    """handle_message is NOT gated on draining: an in-flight message runs.
-
-    Like shutting_down, draining must let already-dispatched work finish, so
-    the handler is invoked (here it raises and its handle_error runs, bumping the
-    counter). If draining rejected at the guard, the handler would never run and
-    the counter would stay 0.
-    """
     engine = Engine(domain=test_domain_setup, test_mode=True)
     engine.draining = True
 

@@ -1,18 +1,11 @@
-"""The release bump must not rewrite anything but the version.
+"""Check that the release bump rewrites only version references.
 
 `.bumpversion.toml` sets a global `search = "{current_version}"` with
-`regex = false`, so for any file that does not override it, *every* occurrence of
-the current version string is replaced. That is exactly right for a file whose
-only matches are version references, and a trap for one that mentions the same
-number for another reason.
-
-It sprang once: `pyproject.toml` pinned `"typer>=0.16.0"`, and cutting 0.17.0
-rewrote it to `"typer>=0.17.0"`. A third-party floor ratcheting once per release,
-inside the tagged commit, with nothing to notice.
-
-Anchoring the files that need it fixes today. This stops tomorrow: a match that
-is a dependency on something other than Protean itself fails here, so the file
-gets an anchor before the release rather than after.
+`regex = false`. A file with no `search` of its own inherits it. In that file the
+bump replaces every occurrence of the current version string. That includes a
+mention of the same number for another reason, such as a third-party dependency
+floor. This test fails on a match that pins a package other than Protean. The
+maintainer then gives the file its own anchor before the release.
 """
 
 from __future__ import annotations
@@ -35,7 +28,7 @@ def bump_config() -> dict:
 
 
 def _unanchored_files(config: dict) -> list[dict]:
-    """Entries that inherit the global replace-every-match search."""
+    """Return the file entries that inherit the global search, which replaces every match."""
     return [entry for entry in config.get("files", []) if "search" not in entry]
 
 
@@ -55,7 +48,6 @@ class TestTheBumpOnlyTouchesVersions:
     def test_an_unanchored_file_has_no_third_party_pin_on_this_version(
         self, bump_config
     ):
-        """The check that would have caught `typer>=0.16.0`."""
         version = re.escape(bump_config["current_version"])
         # `name>=VERSION` / `name==VERSION`, where the name is not protean itself.
         dependency = re.compile(

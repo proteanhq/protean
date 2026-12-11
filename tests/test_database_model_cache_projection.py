@@ -1,10 +1,3 @@
-"""A projection stored in a cache takes no database model.
-
-A class target raises at registration when the projection is already
-registered with a cache, and otherwise at ``domain.init()``. A string target
-raises at ``domain.init()``, when the name resolves.
-"""
-
 import pytest
 
 from protean.core.aggregate import BaseAggregate

@@ -1,16 +1,3 @@
-"""Tests for connection pool and backpressure OTEL metrics.
-
-Verifies that:
-- A provider without a connection pool reports ``health().pool`` as ``None``.
-- ``SADatabase.health()`` reads live pool counters from the engine.
-- Observable gauges for DB pool metrics produce correct measurements.
-- Observable gauges for broker pool metrics produce correct measurements.
-- Backpressure gauges (outbox, subscription lag/pending) use the correct
-  OTEL-style names and share the collection helper.
-- The hand-rolled metrics fallback includes pool and backpressure metrics.
-- Everything is no-op when OTEL is not configured.
-"""
-
 from datetime import UTC, datetime
 from unittest.mock import patch
 
@@ -39,13 +26,8 @@ from protean.utils.mixins import handle
 from protean.utils.outbox import Outbox
 from tests.shared import provider_adapter
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
 
 def _init_telemetry_in_memory(domain):
-    """Set up in-memory OTEL metric reader on the domain for testing."""
     resource = Resource.create({"service.name": domain.normalized_name})
     metric_reader = InMemoryMetricReader()
     meter_provider = SDKMeterProvider(resource=resource, metric_readers=[metric_reader])
@@ -57,7 +39,6 @@ def _init_telemetry_in_memory(domain):
 
 
 def _get_metric(metric_reader, name: str):
-    """Find a metric by name from the InMemoryMetricReader."""
     data = metric_reader.get_metrics_data()
     for resource_metric in data.resource_metrics:
         for scope_metric in resource_metric.scope_metrics:
@@ -68,7 +49,6 @@ def _get_metric(metric_reader, name: str):
 
 
 def _get_metric_data_points(metric_reader, name: str) -> list:
-    """Get all data points for a metric by name."""
     metric = _get_metric(metric_reader, name)
     if metric is None:
         return []
@@ -79,7 +59,6 @@ _GAUGES_KEY = "_otel_infra_gauges_registered"
 
 
 def _clean_gauges(domain):
-    """Remove gauge registration sentinel from domain."""
     if hasattr(domain, _GAUGES_KEY):
         delattr(domain, _GAUGES_KEY)
 
@@ -93,7 +72,7 @@ def _clear_scrape_cache():
 
 @pytest.fixture
 def sqlite_domain(tmp_path):
-    """A domain whose default database is a file-backed SQLite provider.
+    """Yield a domain whose default database is a file-backed SQLite provider.
 
     SQLAlchemy gives a file database a ``QueuePool``, so the provider reports
     real pool counters.
@@ -145,7 +124,6 @@ class UnreachableRedisClient(redis.Redis):
 
 
 def _attach_redis(monkeypatch, domain, client) -> None:
-    """Give the domain's default broker a Redis client stand-in."""
     with domain.domain_context():
         broker = domain.brokers.get("default")
     monkeypatch.setattr(broker._adapter, "get_connection", lambda: client)
@@ -166,7 +144,7 @@ class OrderEventHandler(BaseEventHandler):
 
 
 def _outbox_domain(rows: dict[str, int]) -> Domain:
-    """A domain with the outbox enabled and ``rows`` outbox rows per status."""
+    """Return a domain with the outbox enabled and ``rows`` outbox rows per status."""
     domain = Domain(name="Backpressure")
     domain.config["enable_outbox"] = True
     domain.config["server"] = {"default_subscription_type": "stream"}
@@ -204,30 +182,15 @@ def _outbox_domain(rows: dict[str, int]) -> Domain:
     return domain
 
 
-# ---------------------------------------------------------------------------
-# MemoryDatabase.health() tests
-# ---------------------------------------------------------------------------
-
-
 class TestMemoryDatabaseHealth:
-    """The memory provider has no connection pool to report."""
-
     def test_memory_provider_reports_no_pool(self, test_domain):
         provider = test_domain.databases["default"]
 
         assert provider.health().pool is None
 
 
-# ---------------------------------------------------------------------------
-# SADatabase.health() tests
-# ---------------------------------------------------------------------------
-
-
 class TestSADatabaseHealth:
-    """SADatabase.health() reads pool counters from the SQLAlchemy engine."""
-
     def test_returns_pool_counters(self, sqlite_domain):
-        """health().pool holds size, checked_out, overflow, checked_in."""
         with sqlite_domain.domain_context():
             provider = provider_adapter(sqlite_domain, "default")
             pool = provider._engine.pool
@@ -246,7 +209,6 @@ class TestSADatabaseHealth:
 
     @pytest.mark.parametrize("remove", [False, True], ids=["none", "missing"])
     def test_reports_no_pool_without_engine(self, sqlite_domain, remove):
-        """health().pool is None when _engine is None or does not exist."""
         with sqlite_domain.domain_context():
             provider = provider_adapter(sqlite_domain, "default")
         engine = provider._engine
@@ -260,7 +222,6 @@ class TestSADatabaseHealth:
         provider._engine = engine
 
     def test_reports_no_pool_for_pool_without_counters(self, sqlite_domain):
-        """health().pool is None for a pool that exposes no counters."""
         from sqlalchemy import create_engine
         from sqlalchemy.pool import NullPool
 
@@ -275,8 +236,8 @@ class TestSADatabaseHealth:
             provider._engine = engine
 
     def test_reports_no_pool_for_in_memory_sqlite(self, sqlite_domain):
-        """An in-memory SQLite engine uses ``SingletonThreadPool``, whose
-        ``size`` is an int attribute, and health().pool is None for it."""
+        # In-memory SQLite uses ``SingletonThreadPool``. Its ``size`` is an int
+        # attribute instead of a counter method, so ``health().pool`` is None.
         from sqlalchemy import create_engine
         from sqlalchemy.pool import SingletonThreadPool
 
@@ -292,14 +253,7 @@ class TestSADatabaseHealth:
             provider._engine = engine
 
 
-# ---------------------------------------------------------------------------
-# Shared collection helper tests
-# ---------------------------------------------------------------------------
-
-
 class TestCollectPoolStats:
-    """_collect_pool_stats extracts pool data from all domain providers."""
-
     def test_collects_from_provider_with_stats(self, sqlite_domain):
         result = _collect_pool_stats([sqlite_domain])
 
@@ -341,8 +295,6 @@ class TestCollectPoolStats:
 
 
 class TestCollectBrokerPoolStats:
-    """_collect_broker_pool_stats reads Redis connection pool state."""
-
     def test_collects_active_connections(self, test_domain, monkeypatch):
         _attach_redis(
             monkeypatch,
@@ -354,7 +306,7 @@ class TestCollectBrokerPoolStats:
         assert len(result) == 1
         name, active, available, max_conn = result[0]
         assert name == "default"
-        assert active == 3  # 5 created - 2 available
+        assert active == 3
         assert available == 2
         assert max_conn == 10
 
@@ -368,8 +320,6 @@ class TestCollectBrokerPoolStats:
 
 
 class TestCollectSubscriptionStatuses:
-    """_collect_subscription_statuses gathers subscription data from all domains."""
-
     def test_collects_statuses(self):
         domain = _outbox_domain({"pending": 3, "failed": 1})
 
@@ -393,14 +343,7 @@ class TestCollectSubscriptionStatuses:
         assert result == []
 
 
-# ---------------------------------------------------------------------------
-# OTEL observable gauge tests
-# ---------------------------------------------------------------------------
-
-
 class TestDBPoolOTELGauges:
-    """DB pool observable gauges produce measurements with correct attributes."""
-
     def test_pool_gauges_produce_measurements(self, sqlite_domain):
         metric_reader = _init_telemetry_in_memory(sqlite_domain)
         _register_infrastructure_gauges([sqlite_domain])
@@ -467,8 +410,6 @@ class TestDBPoolOTELGauges:
 
 
 class TestBrokerPoolOTELGauges:
-    """Broker pool observable gauge produces active connection measurements."""
-
     def test_broker_pool_gauge_produces_measurement(self, test_domain, monkeypatch):
         metric_reader = _init_telemetry_in_memory(test_domain)
         _clean_gauges(test_domain)
@@ -491,8 +432,6 @@ class TestBrokerPoolOTELGauges:
 
 
 class TestBackpressureOTELGauges:
-    """Backpressure gauges use OTEL-style names."""
-
     def test_outbox_gauge_produces_pending_total(self, test_domain):
         metric_reader = _init_telemetry_in_memory(test_domain)
         _clean_gauges(test_domain)
@@ -500,8 +439,8 @@ class TestBackpressureOTELGauges:
         _register_infrastructure_gauges([test_domain])
 
         points = _get_metric_data_points(metric_reader, "protean.outbox.pending_count")
-        # test_domain with memory adapters: count_by_status returns {}
-        # pending_total = 0
+        # The memory adapters' ``count_by_status`` returns an empty dict, so the
+        # pending total is 0.
         assert len(points) >= 1
         assert points[0].value == 0
         assert dict(points[0].attributes)["domain"] == "Test"
@@ -522,13 +461,14 @@ class TestBackpressureOTELGauges:
             return points[0]
 
         lag = _value("protean.subscription.consumer_lag")
-        assert lag.value == 7  # pending + processing
+        assert lag.value == 7  # Pending plus processing.
         attrs = dict(lag.attributes)
         assert attrs["handler"] == "OutboxProcessor"
         assert attrs["stream"] == "default → default"
 
         assert _value("protean.subscription.pending_messages").value == 5
-        assert _value("protean_subscription_dlq_depth").value == 7  # failed + abandoned
+        # Failed plus abandoned.
+        assert _value("protean_subscription_dlq_depth").value == 7
         # The status is "lagging", which is not "ok".
         assert _value("protean_subscription_status").value == 0
 
@@ -536,8 +476,6 @@ class TestBackpressureOTELGauges:
 
 
 class TestGaugeRegistrationGuard:
-    """Infrastructure gauges are only registered once per domain."""
-
     def test_double_registration_is_idempotent(self, test_domain):
         _init_telemetry_in_memory(test_domain)
         _clean_gauges(test_domain)
@@ -545,14 +483,12 @@ class TestGaugeRegistrationGuard:
         _register_infrastructure_gauges([test_domain])
         assert getattr(test_domain, _GAUGES_KEY, False) is True
 
-        # Second call should be a no-op (doesn't raise)
         _register_infrastructure_gauges([test_domain])
         assert getattr(test_domain, _GAUGES_KEY, False) is True
 
         _clean_gauges(test_domain)
 
     def test_skips_when_no_telemetry_init(self, test_domain):
-        # Domain without telemetry init
         _register_infrastructure_gauges([test_domain])
         assert getattr(test_domain, _GAUGES_KEY, False) is False
 
@@ -560,14 +496,7 @@ class TestGaugeRegistrationGuard:
         _register_infrastructure_gauges([])
 
 
-# ---------------------------------------------------------------------------
-# Hand-rolled metrics fallback tests
-# ---------------------------------------------------------------------------
-
-
 class TestHandRolledPoolMetrics:
-    """Hand-rolled fallback includes pool and broker pool metrics."""
-
     def test_includes_db_pool_metrics(self, sqlite_domain):
         output = _hand_rolled_metrics([sqlite_domain])
 
@@ -598,7 +527,7 @@ class TestHandRolledPoolMetrics:
         output = _hand_rolled_metrics([domain])
 
         assert "protean_outbox_pending_count" in output
-        # pending_count reflects only the "pending" status, not all statuses
+        # The pending count covers only the "pending" status.
         assert 'protean_outbox_pending_count{domain="Backpressure"} 5' in output
         # The memory provider and inline broker have no pools to report.
         assert "protean_db_pool_size" not in output
@@ -621,15 +550,12 @@ class TestHandRolledPoolMetrics:
         ):
             output = _hand_rolled_metrics([test_domain])
 
-        # Should still have outbox metrics
+        # A failed pool query leaves the outbox metrics in place.
         assert "protean_outbox_pending_count" in output
 
     def test_subscription_lag_none_omits_lag_line(self, test_domain):
-        """When lag is None, the consumer_lag line is omitted.
-
-        An event handler whose stream category has no events yet has no head
-        position, so its lag is unknown.
-        """
+        # The handler's stream category has no events yet. It has no head position,
+        # so its lag is unknown.
         test_domain.register(Order)
         test_domain.register(OrderPlaced, part_of=Order)
         test_domain.register(OrderEventHandler, part_of=Order)
@@ -641,7 +567,6 @@ class TestHandRolledPoolMetrics:
 
         output = _hand_rolled_metrics([test_domain])
 
-        # pending_messages is present but consumer_lag value line is absent
         assert "protean_subscription_pending_messages" in output
         lines = output.split("\n")
         lag_data_lines = [

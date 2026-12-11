@@ -1,7 +1,3 @@
-"""The helpers that build message metadata and record events are module-level
-functions, so a user subclass that defines a method of the same name does not
-replace them."""
-
 from uuid import uuid4
 
 import pytest
@@ -11,6 +7,8 @@ from protean.core.command import BaseCommand
 from protean.core.event import BaseEvent
 from protean.fields import Identifier, String
 
+# Protean builds message metadata and records events with module-level helpers of
+# these names. A subclass method with the same name never runs in their place.
 _SHADOWED = (
     "_next_event_identity",
     "_recorded_event_headers",

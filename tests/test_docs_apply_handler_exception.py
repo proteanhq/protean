@@ -1,15 +1,15 @@
-"""The docs must name the right exception for a missing `@apply` handler.
+"""Check that the docs name `IncorrectUsageError` for a missing `@apply` handler.
 
 An event-sourced aggregate raises `IncorrectUsageError` ("No @apply handler
-registered for event ...") when it raises or replays an event that has no
-`@apply` handler. Several pages once said `NotImplementedError` instead. The
-behavior itself is covered in
-`tests/event_sourced_aggregates/test_raise_apply_integration.py`.
+registered for event ...") for an event with no `@apply` handler. It raises the
+error both when it raises the event and when it replays it.
+`tests/event_sourced_aggregates/test_raise_apply_integration.py` tests that
+behaviour.
 
-The guard reads each page one section at a time (heading to heading, code
-fences skipped). In a section that talks about `@apply` handlers, any sentence
-or table row that names `NotImplementedError` without also naming
-`IncorrectUsageError` is flagged.
+The guard reads each page one section at a time, from heading to heading. It
+skips code fences. In a section that mentions `@apply` handlers, it flags a
+sentence or table row that names `NotImplementedError` without
+`IncorrectUsageError`.
 """
 
 from __future__ import annotations
@@ -119,8 +119,8 @@ def _pages() -> list[Path]:
     return sorted(DOCS.rglob("*.md")) + sorted(DX_PACK.rglob("*.md"))
 
 
-# The shape of `docs/concepts/internals/event-sourcing.md` before the fix: the
-# handler is named in the heading and a list, and the claim sits lines later.
+# This text is an earlier version of `docs/concepts/internals/event-sourcing.md`.
+# The heading and a list name the handler. The wrong exception appears lines later.
 _INTERNALS_PAGE = """\
 ### `_apply_handler(event)`
 

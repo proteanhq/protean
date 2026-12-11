@@ -1,22 +1,3 @@
-"""Tests for W3C TraceParent ↔ OpenTelemetry context propagation.
-
-Verifies that:
-- ``extract_context_from_traceparent()`` converts a Protean ``TraceParent``
-  into an OTEL ``Context`` whose trace/span IDs match the header.
-- ``inject_traceparent_from_context()`` captures the current OTEL span
-  context as a ``TraceParent`` value object.
-- ``Engine.handle_message()`` uses an incoming ``traceparent`` header as
-  the parent of its processing span.
-- ``CommandProcessor.process()`` uses an incoming ``traceparent`` header as
-  the parent of its processing span.
-- ``CommandProcessor.enrich()`` injects the current span context as
-  ``traceparent`` into command headers.
-- Events raised during handler execution carry the active span's
-  ``traceparent`` forward.
-- Round-trip: command with external trace → processing → events carry same
-  ``trace_id`` with new ``parent_id``.
-"""
-
 from uuid import uuid4
 
 import pytest
@@ -48,10 +29,6 @@ from protean.utils.telemetry import (
     extract_context_from_traceparent,
     inject_traceparent_from_context,
 )
-
-# ---------------------------------------------------------------------------
-# Domain elements for testing
-# ---------------------------------------------------------------------------
 
 
 class User(BaseAggregate):
@@ -90,16 +67,10 @@ class UserCommandHandler(BaseCommandHandler):
 class UserEventHandler(BaseEventHandler):
     @handle(UserRegistered)
     def on_registered(self, event: UserRegistered):
-        pass  # Just consume the event
-
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
+        pass
 
 
 def _init_telemetry_in_memory(domain):
-    """Set up in-memory OTEL exporters on the domain for testing."""
     resource = Resource.create({"service.name": domain.normalized_name})
 
     span_exporter = InMemorySpanExporter()
@@ -116,15 +87,9 @@ def _init_telemetry_in_memory(domain):
     return span_exporter
 
 
-# A known W3C traceparent header for testing
 EXTERNAL_TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736"
 EXTERNAL_SPAN_ID = "00f067aa0ba902b7"
 EXTERNAL_TRACEPARENT = f"00-{EXTERNAL_TRACE_ID}-{EXTERNAL_SPAN_ID}-01"
-
-
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
 
 
 @pytest.fixture(autouse=True)
@@ -139,18 +104,10 @@ def register_elements(test_domain):
 
 @pytest.fixture()
 def span_exporter(test_domain):
-    """Enable in-memory OTEL and return the span exporter."""
     return _init_telemetry_in_memory(test_domain)
 
 
-# ---------------------------------------------------------------------------
-# Tests: Helper functions
-# ---------------------------------------------------------------------------
-
-
 class TestExtractContextFromTraceparent:
-    """extract_context_from_traceparent() converts TraceParent → OTEL Context."""
-
     def test_returns_none_when_traceparent_is_none(self):
         assert extract_context_from_traceparent(None) is None
 
@@ -167,23 +124,13 @@ class TestExtractContextFromTraceparent:
 
 
 class TestInjectTraceparentFromContext:
-    """inject_traceparent_from_context() captures current span as TraceParent."""
-
     def test_returns_none_without_active_span(self):
-        # When no SDK tracer provider is set up, there's no active span
-        # so inject should return None
+        # No SDK tracer provider is set up, so no span is active.
         result = inject_traceparent_from_context()
         assert result is None
 
 
-# ---------------------------------------------------------------------------
-# Tests: CommandProcessor.process() context extraction
-# ---------------------------------------------------------------------------
-
-
 class TestCommandProcessContextExtraction:
-    """CommandProcessor.process() uses incoming traceparent as parent context."""
-
     def test_process_span_is_child_of_incoming_traceparent(
         self, test_domain, span_exporter
     ):
@@ -200,9 +147,7 @@ class TestCommandProcessContextExtraction:
         spans = span_exporter.get_finished_spans()
         process_span = next(s for s in spans if s.name == "protean.command.process")
 
-        # The process span must share the external trace_id
         assert f"{process_span.context.trace_id:032x}" == EXTERNAL_TRACE_ID
-        # Its parent must be the external span_id
         assert process_span.parent is not None
         assert f"{process_span.parent.span_id:016x}" == EXTERNAL_SPAN_ID
 
@@ -218,18 +163,10 @@ class TestCommandProcessContextExtraction:
         spans = span_exporter.get_finished_spans()
         process_span = next(s for s in spans if s.name == "protean.command.process")
 
-        # Without an incoming traceparent, the process span is a root span
         assert process_span.parent is None
 
 
-# ---------------------------------------------------------------------------
-# Tests: CommandProcessor.enrich() context injection
-# ---------------------------------------------------------------------------
-
-
 class TestCommandEnrichContextInjection:
-    """CommandProcessor.enrich() injects current span as traceparent."""
-
     def test_enriched_command_traceparent_matches_enrich_span(
         self, test_domain, span_exporter
     ):
@@ -245,8 +182,6 @@ class TestCommandEnrichContextInjection:
         tp = enriched._metadata.headers.traceparent
         assert tp is not None
 
-        # The traceparent's trace_id and parent_id should match the enrich
-        # span that was active when the headers were created.
         spans = span_exporter.get_finished_spans()
         enrich_span = next(s for s in spans if s.name == "protean.command.enrich")
         assert tp.trace_id == f"{enrich_span.context.trace_id:032x}"
@@ -254,14 +189,7 @@ class TestCommandEnrichContextInjection:
         assert tp.sampled is True
 
 
-# ---------------------------------------------------------------------------
-# Tests: Event traceparent injection
-# ---------------------------------------------------------------------------
-
-
 class TestEventTraceparentInjection:
-    """Events raised during handler execution carry active span's traceparent."""
-
     def test_event_carries_traceparent_from_processing_span(
         self, test_domain, span_exporter
     ):
@@ -274,11 +202,9 @@ class TestEventTraceparentInjection:
 
         test_domain.process(command, asynchronous=False)
 
-        # Read the event from the event store
         stream = f"{User.meta_.stream_category}-{uid}"
         events = test_domain.event_store.read(stream)
 
-        # Find the UserRegistered event
         user_registered = [
             e for e in events if e.metadata.headers.type == UserRegistered.__type__
         ]
@@ -291,14 +217,7 @@ class TestEventTraceparentInjection:
         assert tp.parent_id is not None
 
 
-# ---------------------------------------------------------------------------
-# Tests: Round-trip trace propagation
-# ---------------------------------------------------------------------------
-
-
 class TestRoundTripTracePropagation:
-    """Command with external trace → processing → events carry same trace_id."""
-
     def test_events_share_trace_id_with_new_parent_id(self, test_domain, span_exporter):
         tp = TraceParent.build(EXTERNAL_TRACEPARENT)
         uid = str(uuid4())
@@ -311,7 +230,6 @@ class TestRoundTripTracePropagation:
 
         test_domain.process(command, asynchronous=False)
 
-        # Read event from event store
         stream = f"{User.meta_.stream_category}-{uid}"
         events = test_domain.event_store.read(stream)
 
@@ -322,13 +240,10 @@ class TestRoundTripTracePropagation:
 
         event_tp = user_registered[0].metadata.headers.traceparent
         assert event_tp is not None
-        # The event must carry the same trace_id as the incoming command
         assert event_tp.trace_id == EXTERNAL_TRACE_ID
-        # The event's parent_id should be a child span, not the original external span
         assert event_tp.parent_id != EXTERNAL_SPAN_ID
 
     def test_full_span_tree_connectivity(self, test_domain, span_exporter):
-        """Verify the span tree: external → process → enrich + handler."""
         tp = TraceParent.build(EXTERNAL_TRACEPARENT)
         uid = str(uuid4())
         command = RegisterUser(
@@ -343,35 +258,24 @@ class TestRoundTripTracePropagation:
         spans = span_exporter.get_finished_spans()
         span_map = {s.name: s for s in spans}
 
-        # All spans must share the same trace_id (the external one)
         for s in spans:
             assert f"{s.context.trace_id:032x}" == EXTERNAL_TRACE_ID, (
                 f"Span '{s.name}' has wrong trace_id"
             )
 
-        # process is child of external
         process_span = span_map["protean.command.process"]
         assert f"{process_span.parent.span_id:016x}" == EXTERNAL_SPAN_ID
 
-        # enrich is child of process
         enrich_span = span_map["protean.command.enrich"]
         assert enrich_span.parent.span_id == process_span.context.span_id
 
 
-# ---------------------------------------------------------------------------
-# Tests: Engine.handle_message() context extraction
-# ---------------------------------------------------------------------------
-
-
 class TestEngineHandleMessageContextExtraction:
-    """Engine.handle_message() uses incoming traceparent as parent context."""
-
     @pytest.fixture()
     def engine(self, test_domain, span_exporter):
         return Engine(domain=test_domain, test_mode=True)
 
     def _make_event_message_with_traceparent(self, test_domain):
-        """Create an event Message with an external traceparent."""
         uid = str(uuid4())
         tp = TraceParent.build(EXTERNAL_TRACEPARENT)
         user = User(user_id=uid, name="Test", email="test@example.com")
@@ -401,7 +305,6 @@ class TestEngineHandleMessageContextExtraction:
             s for s in spans if s.name == "protean.engine.handle_message"
         )
 
-        # The handle_message span must be a child of the external trace
         assert f"{handle_span.context.trace_id:032x}" == EXTERNAL_TRACE_ID
         assert handle_span.parent is not None
         assert f"{handle_span.parent.span_id:016x}" == EXTERNAL_SPAN_ID
@@ -422,18 +325,10 @@ class TestEngineHandleMessageContextExtraction:
             s for s in spans if s.name == "protean.engine.handle_message"
         )
 
-        # Without traceparent, the span is a root span
         assert handle_span.parent is None
 
 
-# ---------------------------------------------------------------------------
-# Tests: No-op behavior when OTEL is disabled
-# ---------------------------------------------------------------------------
-
-
 class TestNoOpBehavior:
-    """Propagation helpers degrade gracefully when OTEL is not available."""
-
     def test_extract_without_otel_returns_none(self, monkeypatch):
         import protean.utils.telemetry as tel_mod
 

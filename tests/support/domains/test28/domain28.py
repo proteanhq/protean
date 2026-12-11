@@ -1,11 +1,11 @@
-"""Test domain with a deprecated element (only INFO-level diagnostics).
+"""A domain with a deprecated element and only info-level diagnostics.
 
-- DEPRECATED_ELEMENT (info): ``Order`` is marked ``deprecated``
-- Has a command handler so AGGREGATE_WITHOUT_COMMAND_HANDLER doesn't fire
-- Command is handled so UNUSED_COMMAND doesn't fire
+- DEPRECATED_ELEMENT (info): ``Order`` is marked ``deprecated``.
+- The command handler keeps AGGREGATE_WITHOUT_COMMAND_HANDLER from firing.
+- The handled command keeps UNUSED_COMMAND from firing.
 
-Used by ``tests/cli/test_check.py`` to assert the deprecated-element diagnostic
-surfaces end-to-end through ``protean check``.
+``tests/cli/test_check.py`` uses it to show that ``protean check`` reports the
+deprecated-element diagnostic.
 """
 
 from protean import Domain

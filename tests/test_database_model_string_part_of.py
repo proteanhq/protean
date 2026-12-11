@@ -1,10 +1,3 @@
-"""A database model can name its target by string.
-
-The string resolves at ``domain.init()``. The field check and the
-duplicate check then run against the resolved target, with the same errors
-a class target raises at registration.
-"""
-
 import pytest
 
 from protean.core.aggregate import BaseAggregate
@@ -106,7 +99,7 @@ class TestStringTargetErrors:
     def test_an_extra_field_fails_at_init_with_the_class_form_message(
         self, test_domain
     ):
-        # Registration succeeds: the target is not known yet.
+        # The target is not known yet, so registration succeeds.
         test_domain.register(BogusOrderModel, part_of="Order")
         test_domain.register(Order)
         test_domain.register(LineItem, part_of=Order)

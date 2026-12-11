@@ -1,16 +1,3 @@
-"""A declared break must reach the migration guide.
-
-The 0.17.0 release audit found 23 behaviour changes documented nowhere a user
-would look. The most diagnostic case was the `/readyz` response-shape change: it
-was correctly identified as breaking and correctly written up in its changelog
-fragment, and still never reached the migration guide, because that handoff was
-manual and nothing checked it.
-
-These tests make the handoff a build failure instead of a habit. A fragment that
-declares a break must name the migration section that tells a user what to do,
-and that section must actually exist.
-"""
-
 from __future__ import annotations
 
 import re
@@ -31,18 +18,17 @@ VALID_CATEGORIES = {
     "security",
 }
 
-# A fragment *declares* a break with one of these, not by mentioning the word in
-# passing ("breaking `set_ttl` into two methods" is prose, not a declaration).
+# A fragment declares a break with one of these markers. A passing mention of
+# the word, as in "breaking `set_ttl` into two methods", declares nothing.
 _DECLARES_BREAK = re.compile(
     r"^\*\*Breaking\b|\*\*Breaking-change classification", re.MULTILINE
 )
 _MIGRATION_LINK = re.compile(r"\*\*Migration:\*\*\s*\[[^\]]+\]\(([^)]+)\)")
 
-# Phrases that describe a break whether or not the author called it one. Code
-# that "now raises" where it used to succeed is a break, and the fragment saying
-# so in prose while filing under `fixed` is exactly how the 0.17.0 audit found
-# seven of them. This list is deliberately about *newly refusing* work: "now
-# accepts" or "now reports" are not breaks and are not listed.
+# These phrases describe a break even when the author did not call it one. Code
+# that raises on an input it used to accept is a break. A fragment filed under
+# `fixed` can still describe one. The list covers only work that is newly
+# refused, so a phrase about accepting or reporting something stays out.
 _SOUNDS_LIKE_A_BREAK = re.compile(
     r"\bnow (raises|rejects|fails|refuses|errors|stops|requires)\b"
     r"|\bno longer (accepts|works|starts|runs|stops|skips)\b",
@@ -59,24 +45,22 @@ def _fragments() -> list[Path]:
 
 
 def _anchors(text: str) -> set[str]:
-    """Every anchor mkdocs will publish for the headings in a document.
+    """Return every anchor mkdocs publishes for the headings in a document.
 
-    Repeated headings are the reason this counts rather than collecting a set of
-    slugs. The guides use one "Who is affected" per change, four of them in
-    v0-16 alone, and mkdocs disambiguates by appending `_1`, `_2` and so on
-    (python-markdown's `toc`, an underscore; GitHub's own renderer uses a hyphen,
-    which is not the scheme the published links resolve against). Collapsing
-    them would reject `#who-is-affected_3` as a broken link when it is the only
-    way to reach the fourth section.
+    The guides repeat a "Who is affected" heading for each change. mkdocs
+    appends `_1`, `_2` and so on to each repeat, with the underscore of
+    python-markdown's `toc`. GitHub's renderer uses a hyphen, and the published
+    links do not resolve against it. A set of slugs would collapse the repeats.
+    It would then reject `#who-is-affected_3` as a broken link. That anchor is
+    the only way to reach the fourth section.
     """
     anchors: set[str] = set()
     fence: str | None = None
     for line in text.splitlines():
-        # A `#` inside a fenced block is a shell prompt or a Python comment, not
-        # a heading. The guides are full of them, and counting one is wrong
-        # twice over: it invents an anchor mkdocs never publishes, so a link to
-        # it passes, and if its slug matches a real heading it steals the base
-        # name and pushes the real section to `_1`.
+        # A `#` inside a fenced block starts a shell prompt or a Python comment.
+        # Counting it as a heading invents an anchor mkdocs never publishes, so
+        # a link to it passes. When its slug matches a real heading, it also
+        # takes the base name and pushes the real section to `_1`.
         stripped = line.lstrip()
         if fence is None:
             if stripped.startswith(("```", "~~~")):
@@ -90,14 +74,13 @@ def _anchors(text: str) -> set[str]:
         if not line.startswith("#"):
             continue
         title = line.lstrip("#").strip()
-        # These two lines are `markdown.extensions.toc.slugify` with the
-        # default `-` separator, in its order: strip the punctuation, then
-        # trim, then lower, then collapse each run of hyphens and spaces into
-        # one separator. It collapses but does not trim that separator, so a
-        # heading naming a CLI flag (`--dialects`) publishes `-dialects`.
-        # Writing the steps in another order, or trimming the boundary hyphen,
-        # made this model disagree with the published page and pass links
-        # that 404.
+        # The two lines below copy `markdown.extensions.toc.slugify` with the
+        # default `-` separator. They keep its order: strip the punctuation,
+        # trim, lower, then collapse each run of hyphens and spaces into one
+        # separator. The separator is never trimmed, so a heading naming a CLI
+        # flag (`--dialects`) publishes `-dialects`. With another order, or
+        # with the boundary hyphen trimmed, these slugs differ from the
+        # published anchors, and the link test passes links that return 404.
         slug = re.sub(r"[^\w\s-]", "", title).strip().lower()
         slug = re.sub(r"[-\s]+", "-", slug)
         candidate, repeat = slug, 0
@@ -109,10 +92,11 @@ def _anchors(text: str) -> set[str]:
 
 
 def _naming_problem(name: str) -> str | None:
-    """What is wrong with a fragment's filename, or `None` if nothing is.
+    """Return what is wrong with a fragment's filename, or `None` when nothing is.
 
-    A slug is allowed for a change with no issue (the Apache-2.0 relicense
-    landed direct to main); everything else names its issue.
+    A slug stem is allowed for a change with no issue, such as the Apache-2.0
+    relicense, which was committed directly to main. Every other fragment names
+    its issue.
     """
     parts = name.split(".")
     if len(parts) != 3:
@@ -127,11 +111,11 @@ def _naming_problem(name: str) -> str | None:
 
 @pytest.fixture(scope="module")
 def fragments() -> list[Path]:
-    """Every queued fragment, which is legitimately none.
+    """Return every queued fragment, which may be none.
 
-    `changes/` is emptied when a release is assembled, so an empty list is the
-    normal state immediately after a cut, not a broken glob. Asserting
-    non-empty here turned the first commit after 0.17.0's assembly red.
+    Assembling a release empties `changes/`, so an empty list is the normal
+    state right after a release. An assertion that the list is non-empty would
+    fail the first commit after each assembly.
     """
     return _fragments()
 
@@ -143,7 +127,7 @@ def guide() -> str:
 
 class TestFragmentNaming:
     def test_every_fragment_is_named_for_an_issue_and_category(self, fragments):
-        """`<issue>.<category>.md`, per changes/README.md."""
+        # `changes/README.md` defines the naming convention.
         bad = [
             problem
             for p in fragments
@@ -159,21 +143,21 @@ class TestFragmentNaming:
         ["752.added.md", "plain-voice.changed.md", "license.changed.md"],
     )
     def test_a_slug_is_as_valid_a_stem_as_an_issue_number(self, name):
-        """The sweep above only sees the files that happen to be queued.
+        """Accept both stem forms whatever `changes/` holds.
 
-        A fragment named for a slug was once deleted as malformed, on the
-        reading that only an issue number is a real name. Both forms are real,
-        so pin that here rather than leaving it to whatever is in `changes/`.
+        The naming test sees only the fragments queued at the time. An earlier
+        cleanup deleted a slug-named fragment as malformed. The cleanup treated
+        only an issue number as a valid stem.
         """
         assert _naming_problem(name) is None
 
     @pytest.mark.parametrize(
         "name",
         [
-            "PlainVoice.changed.md",  # a stem has to be lowercase
-            "plain_voice.changed.md",  # and hyphenated, not underscored
-            "752.md",  # a category is not optional
-            "752.improved.md",  # and has to be one we assemble
+            "PlainVoice.changed.md",  # A stem is lowercase.
+            "plain_voice.changed.md",  # A stem joins words with hyphens.
+            "752.md",  # A category is required.
+            "752.improved.md",  # The category is outside VALID_CATEGORIES.
         ],
     )
     def test_a_name_outside_the_convention_is_caught(self, name):
@@ -181,8 +165,6 @@ class TestFragmentNaming:
 
 
 class TestDeclaredBreaksReachTheMigrationGuide:
-    """The rule that would have caught the `/readyz` miss."""
-
     def test_every_declared_break_links_to_a_migration_section(self, fragments):
         missing = [
             p.name
@@ -199,7 +181,6 @@ class TestDeclaredBreaksReachTheMigrationGuide:
         )
 
     def test_every_migration_link_resolves_to_a_real_section(self, fragments):
-        """A pointer at a section that does not exist is worse than none."""
         guides = {
             p.name: _anchors(p.read_text(encoding="utf-8"))
             for p in MIGRATION_DIR.glob("v0-*.md")
@@ -233,24 +214,26 @@ class TestDeclaredBreaksReachTheMigrationGuide:
 
 
 class TestTheAuditedBreaksAreCovered:
-    """Pin the specific changes the 0.17.0 audit found undocumented.
+    """Pin each change the release audit found missing from the migration guide.
 
-    Named individually because each was missed once already, and a generic
-    "the guide is long enough" assertion would not have caught any of them.
+    Each was missed once. A check on the guide's length would catch none of
+    them.
     """
 
     @pytest.mark.parametrize(
         "topic",
         [
-            "sanitiz",  # length bounds checked after sanitization
-            "retention_maxlen",  # trimming on by default, can drop unread
-            "circuit_breaker_threshold",  # breaker on by default
-            "checks.subscriptions",  # /readyz response shape
-            "ExpectedVersionError",  # OCC now actually conflicts
-            "ObjectNotFoundError",  # update() on a non-persisted entity
-            "gap_timeout_seconds",  # $all subscriptions wait at gaps
-            "target_broker",  # outbox NOT NULL
-            "elasticsearch_dsl",  # dependency floor drop
+            "sanitiz",  # Length bounds apply after sanitization.
+            "retention_maxlen",  # Trimming is on by default and can drop unread.
+            "circuit_breaker_threshold",  # The breaker is on by default.
+            "checks.subscriptions",  # The `/readyz` response shape changed.
+            # Optimistic concurrency control raises on a version conflict.
+            "ExpectedVersionError",
+            "ObjectNotFoundError",  # `update()` on a non-persisted entity.
+            # Subscriptions to `$all` wait at gaps in global positions.
+            "gap_timeout_seconds",
+            "target_broker",  # The outbox column is NOT NULL.
+            "elasticsearch_dsl",  # `import elasticsearch_dsl` fails after the upgrade.
         ],
     )
     def test_guide_covers(self, guide, topic):
@@ -261,8 +244,6 @@ class TestTheAuditedBreaksAreCovered:
 
 
 class TestAnchorsMatchWhatMkdocsPublishes:
-    """The link checker is only as good as its model of mkdocs' anchors."""
-
     def test_repeated_headings_get_the_underscore_suffix(self):
         anchors = _anchors(
             "## Who is affected\n## Who is affected\n## Who is affected\n"
@@ -274,13 +255,12 @@ class TestAnchorsMatchWhatMkdocsPublishes:
         }
 
     def test_underscores_in_a_heading_survive(self):
-        """`retention_maxlen` is a config key, and the slug keeps the underscore."""
         assert "retention_maxlen-trims-streams" in _anchors(
             "## retention_maxlen trims streams\n"
         )
 
     def test_every_guides_repeated_headings_are_reachable(self):
-        """v0-16 has four "Who is affected" sections; all four need an anchor."""
+        """Read v0-16, which repeats the "Who is affected" heading."""
         guide = (MIGRATION_DIR / "v0-16.md").read_text(encoding="utf-8")
         headings = [line for line in guide.splitlines() if line.startswith("#")]
         assert len(_anchors(guide)) == len(headings), (
@@ -289,7 +269,6 @@ class TestAnchorsMatchWhatMkdocsPublishes:
         )
 
     def test_a_hash_inside_a_fenced_block_is_not_a_heading(self):
-        """The guides are full of `# comment` lines in code samples."""
         anchors = _anchors(
             "## Real heading\n"
             "```python\n"
@@ -302,11 +281,6 @@ class TestAnchorsMatchWhatMkdocsPublishes:
         assert anchors == {"real-heading"}
 
     def test_a_code_comment_cannot_steal_a_real_heading_s_anchor(self):
-        """The damage is not only a false anchor.
-
-        A phantom sharing a real heading's slug takes the base name, pushing the
-        real section to `_1` and breaking every link that pointed at it.
-        """
         anchors = _anchors("```bash\n# Before\n```\n## Before\n## Before\n")
         assert anchors == {"before", "before_1"}
 
@@ -330,16 +304,19 @@ class TestAnchorsMatchWhatMkdocsPublishes:
         ],
     )
     def test_a_heading_slugs_the_way_the_page_publishes_it(self, heading, expected):
-        """A leading hyphen is the one that bit: python-markdown collapses a run
-        of hyphens but does not trim it, so `## --dialects` publishes
-        `#-dialects`. Trimming it here rejected that valid link and accepted a
-        broken one."""
+        """`_anchors` returns the anchor python-markdown publishes for each heading.
+
+        python-markdown collapses a run of hyphens and never trims it, so
+        `## --dialects` publishes `#-dialects`.
+        """
         assert _anchors(heading) == {expected}
 
     def test_the_slug_model_agrees_with_python_markdown(self):
-        """The two lines in `_anchors` are a copy of python-markdown's own
-        `slugify`. This is the differential that catches the copy drifting,
-        upstream or here."""
+        """Compare `_anchors` with python-markdown's own `slugify`.
+
+        Two lines in `_anchors` repeat the code of `slugify`. This test fails
+        when one of the two changes and the other does not.
+        """
         slugify = pytest.importorskip("markdown.extensions.toc").slugify
 
         titles = [
@@ -358,12 +335,13 @@ class TestAnchorsMatchWhatMkdocsPublishes:
             assert _anchors(f"## {title}") == {slugify(title, "-")}, title
 
     def test_the_computed_anchors_match_the_published_ones(self):
-        """Checked against a real `mkdocs build` when this was written.
+        """Check each guide's anchor count against its heading lines.
 
-        `_anchors()` is a model of what mkdocs does, and a model that drifts
-        makes this whole file lie in one direction or the other. Every guide
-        matched exactly: 18, 18 and 20 anchors. Counting per guide is the cheap
-        proxy that catches a drift without building the site in the test suite.
+        `_anchors()` copies the anchor rules of mkdocs. When the copy differs
+        from mkdocs, the link tests in this file pass broken links or fail valid
+        ones. A real `mkdocs build` matched each guide's anchors exactly when
+        this test was written. This test compares counts per guide, so it needs
+        no site build in the test suite.
         """
         counts = {
             p.name: len(_anchors(p.read_text(encoding="utf-8")))
@@ -385,12 +363,12 @@ class TestAnchorsMatchWhatMkdocsPublishes:
 
 
 class TestFragmentLinksSurviveAssembly:
-    """A fragment's links end up in the repository-root `CHANGELOG.md`.
+    """Assembly copies fragment links into the repository-root `CHANGELOG.md`.
 
-    A path relative to `docs/` resolves there against the repository root, so
-    `reference/adapters/database/mysql.md` points at a directory that does not
-    exist. It reads fine in the fragment and 404s in the changelog, on GitHub
-    and on PyPI alike. Two fragments had one.
+    A path relative to `docs/` resolves there against the repository root.
+    `reference/adapters/database/mysql.md` then points at a directory that does
+    not exist. The link works in the fragment. In the changelog, on GitHub and
+    on PyPI, it returns 404.
     """
 
     def test_every_link_is_absolute_or_an_anchor(self, fragments):
@@ -408,19 +386,7 @@ class TestFragmentLinksSurviveAssembly:
 
 
 class TestABreakCannotHideInProse:
-    """The guard above only fires on fragments that *declare* a break.
-
-    That is the smaller half of the problem. A fragment can describe a break
-    perfectly well in prose, file itself under `fixed`, and sail past, which is
-    how the 0.17.0 audit found seven Tier-2 breaks reading as safe. It happened
-    again on #1304: config that was silently ignored started failing start-up,
-    and the fragment mentioned the new error without ever calling it breaking.
-
-    So this looks for the *description* rather than the declaration. If a
-    fragment says something now raises or no longer works, it has to either
-    declare the break or point at the migration section, whichever the author
-    prefers, but not neither.
-    """
+    """Require a declaration or a migration link for a break described in prose."""
 
     def test_a_fragment_describing_a_refusal_declares_it(self, fragments):
         undeclared = []
@@ -442,20 +408,24 @@ class TestABreakCannotHideInProse:
         )
 
     def test_the_phrase_list_catches_the_case_that_got_through(self):
-        """Guard the guard, using the wording that actually slipped past."""
+        """Match the wording of a break that a fragment never declared.
+
+        Config that was silently ignored began failing start-up. Its fragment
+        mentioned the new error and never called it breaking (#1304).
+        """
         assert _SOUNDS_LIKE_A_BREAK.search(
             "a bool there now raises a ConfigurationError"
         )
         assert _SOUNDS_LIKE_A_BREAK.search("the old shape no longer works")
-        # A heading naming a CLI flag: the anchor carries one hyphen, not three.
+        # The space and the two hyphens before a CLI flag become one hyphen.
         assert _anchors("## `protean new --pretend` is now `--dry-run`") == {
             "protean-new-pretend-is-now-dry-run"
         }
-        # A break can read as something ceasing to prevent, not ceasing to work.
+        # A break can also read as a check that no longer prevents something.
         assert _SOUNDS_LIKE_A_BREAK.search(
             "a failing method no longer stops its siblings"
         )
-        # Not breaks: gaining an ability, or reporting something differently.
+        # The pattern skips a fragment that adds an ability or changes a report.
         assert not _SOUNDS_LIKE_A_BREAK.search("`set_ttl` now accepts a string")
         assert not _SOUNDS_LIKE_A_BREAK.search(
             "the probe now reports per-partition lag"

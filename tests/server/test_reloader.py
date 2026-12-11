@@ -50,12 +50,11 @@ def project_config(tmp_path, monkeypatch):
 
 
 def _window(value: str) -> str:
-    """A ``domain.toml`` whose ``[server].drain_timeout`` is the TOML literal *value*."""
+    """Return ``domain.toml`` text whose ``drain_timeout`` is the TOML literal *value*."""
     return f"[server]\ndrain_timeout = {value}\n"
 
 
 def _exited_process(exitcode: int = 0) -> MagicMock:
-    """A worker process that has already exited."""
     process = MagicMock()
     process.is_alive.return_value = False
     process.pid = 1234
@@ -64,7 +63,7 @@ def _exited_process(exitcode: int = 0) -> MagicMock:
 
 
 def _stopping_process() -> MagicMock:
-    """A worker that is alive until it is joined."""
+    """Return a worker that stays alive until it is joined."""
     process = MagicMock()
     # ``is_alive`` reports True before the join (to trigger SIGTERM) and
     # False after, so the kill fallback does not fire.
@@ -75,7 +74,7 @@ def _stopping_process() -> MagicMock:
 
 
 def _spawn_context() -> MagicMock:
-    """A spawn context whose workers exit as soon as they are stopped."""
+    """Return a spawn context whose workers exit as soon as they are stopped."""
     ctx = MagicMock()
     ctx.Process.side_effect = lambda **kwargs: _exited_process()
     return ctx
@@ -153,8 +152,8 @@ class TestReloaderProcessLifecycle:
 
     @pytest.mark.parametrize("kill_error", [None, ProcessLookupError])
     def test_stop_process_sends_sigterm_and_joins(self, kill_error):
-        """The worker gets SIGTERM and is joined. A worker that already exited
-        (``ProcessLookupError``) does not stop the shutdown."""
+        # A worker that already exited raises ``ProcessLookupError``, and the
+        # shutdown still completes.
         reloader = Reloader(domain_path="my.domain")
         mock_process = _stopping_process()
         reloader.process = mock_process
@@ -264,17 +263,17 @@ class TestReloaderTerminationBudget:
     def test_budget_is_the_window_plus_margin_never_below_the_default(
         self, project_config, config, budget
     ):
-        """A short window does not shorten the budget below 10 seconds, and
-        values the Engine rejects do not stretch or shrink it. A config that
-        does not read here falls back too; the worker surfaces the real error.
-        A config with no window gets the Engine's default 10-second window."""
+        # A short window never shortens the budget below 10 seconds. A value the
+        # Engine rejects falls back to the default. A config that does not parse
+        # falls back as well. The worker reports the real error. A config
+        # with no window gets the Engine's default window of 10 seconds.
         reloader = Reloader(domain_path=project_config(config))
 
         assert reloader._termination_timeout() == budget
 
     def test_budget_refreshes_between_worker_generations(self, project_config):
-        """A domain.toml change between restarts binds the new window to the
-        replacement worker, not the value read when the reloader started."""
+        # A domain.toml change between restarts gives the replacement worker the
+        # new window. The window read at reloader start no longer applies.
         reloader = Reloader(domain_path=project_config(_window("20")))
         reloader._ctx = MagicMock()
 
@@ -286,8 +285,9 @@ class TestReloaderTerminationBudget:
         assert reloader._stop_timeout == 40 + _DRAIN_MARGIN_SECONDS
 
     def test_stop_process_joins_for_the_bound_budget(self):
-        """The join uses the budget bound when the worker started, so a 20s
-        drain is not cut at 10 and a later config edit cannot shorten it."""
+        # ``_start_process`` sets ``_stop_timeout``. ``_stop_process`` joins for that
+        # many seconds.
+        # A 20s drain is not cut at 10s, and a later config edit cannot shorten it.
         reloader = Reloader(domain_path="my.domain")
         reloader._stop_timeout = 20 + _DRAIN_MARGIN_SECONDS
         mock_process = _stopping_process()
@@ -301,8 +301,8 @@ class TestReloaderTerminationBudget:
 
 
 class TestReloaderConfigSearchRoot:
-    """Where the reloader parent looks for the project config, so its join
-    budget is sized from the same ``domain.toml`` the worker reads."""
+    # The reloader parent sizes its join budget from a ``domain.toml``. It has to
+    # look in the same directory as the worker, so both read the same file.
 
     @pytest.fixture(autouse=True)
     def _clear_env(self, monkeypatch):
@@ -310,8 +310,8 @@ class TestReloaderConfigSearchRoot:
         monkeypatch.delenv("PROTEAN_DOMAIN", raising=False)
 
     def test_domain_file_path_resolves_to_its_directory(self, tmp_path):
-        """A file-path domain reads config from the file's directory, matching
-        the worker's ``Domain.root_path`` even when the CWD differs."""
+        # The search root matches the worker's ``Domain.root_path``, even when the
+        # working directory differs.
         domain_file = tmp_path / "domain.py"
         domain_file.write_text("domain = object()\n")
         reloader = Reloader(domain_path=str(domain_file))
@@ -331,16 +331,15 @@ class TestReloaderConfigSearchRoot:
         assert reloader._config_search_root() == os.path.realpath(str(tmp_path))
 
     def test_domain_root_path_env_wins(self, tmp_path, monkeypatch):
-        """``DOMAIN_ROOT_PATH`` overrides, exactly as the worker's Domain honours
-        it."""
+        # The worker's Domain honours ``DOMAIN_ROOT_PATH`` the same way.
         monkeypatch.setenv("DOMAIN_ROOT_PATH", str(tmp_path))
         reloader = Reloader(domain_path="some/other/domain.py")
         assert reloader._config_search_root() == str(tmp_path)
 
     def test_dotted_module_resolves_under_cwd(self, tmp_path, monkeypatch):
-        """``src.shop.domain`` is the scaffolded Dockerfile's ``--domain``. It
-        resolves to ``src/shop`` under the working directory, where the
-        scaffold puts ``domain.toml``."""
+        # ``src.shop.domain`` is the ``--domain`` in the scaffolded Dockerfile. It
+        # resolves to ``src/shop`` under the working directory, where the scaffold
+        # puts ``domain.toml``.
         package = tmp_path / "src" / "shop"
         package.mkdir(parents=True)
         (package / "domain.py").write_text("domain = object()\n")
@@ -349,9 +348,7 @@ class TestReloaderConfigSearchRoot:
         assert reloader._config_search_root() == os.path.realpath(package)
 
     def test_unresolvable_dotted_module_falls_back_to_cwd(self):
-        """A dotted module with no matching file under the working directory
-        uses the working directory, where ``domain.toml`` conventionally
-        lives."""
+        # A project usually keeps ``domain.toml`` in the working directory.
         reloader = Reloader(domain_path="my.package.domain")
         assert reloader._config_search_root() == os.getcwd()
 
@@ -376,7 +373,6 @@ class TestReloaderSignalHandling:
             assert signal.getsignal(sig) == reloader._handle_signal
 
     def test_handle_signal_is_idempotent(self, caplog):
-        """The first signal requests the exit; a second one is ignored."""
         reloader = Reloader(domain_path="my.domain")
 
         with caplog.at_level(logging.INFO, logger="protean.server.reloader"):
@@ -407,8 +403,6 @@ def _run(reloader: Reloader, changes=None, watch_side_effect=None) -> MagicMock:
 
 class TestReloaderRun:
     def test_run_starts_the_worker_and_watches_the_reload_dirs(self, tmp_path):
-        """run() installs the signal handlers, starts the worker, watches the
-        reload dirs with Protean's ignore list, and stops the worker on exit."""
         reloader = Reloader(domain_path="my.domain", reload_dirs=[tmp_path])
         captured = {}
 
@@ -505,7 +499,6 @@ class TestDisplayPath:
 
 
 def _spawned_kwargs(reloader: Reloader) -> dict[str, object]:
-    """Start the reloader's worker on a mocked spawn context; return its kwargs."""
     reloader._ctx = MagicMock()
     reloader._ctx.Process.return_value.pid = 1
     reloader._start_process()

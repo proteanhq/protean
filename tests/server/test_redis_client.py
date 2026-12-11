@@ -1,5 +1,3 @@
-"""Tests for ``redis_client``, which finds the Redis client behind a broker."""
-
 import sys
 
 import pytest
@@ -49,7 +47,8 @@ def test_get_connection_errors_are_raised():
 
 
 def test_without_the_redis_package_there_is_no_client(monkeypatch):
-    """With ``redis`` not installed the broker's connection is never asked for."""
+    # The adapter raises on ``get_connection``. A None result therefore shows that
+    # ``redis_client`` never called it.
     monkeypatch.setitem(sys.modules, "redis", None)
     broker = Broker(_FailingConnectionAdapter())  # type: ignore[arg-type]
 

@@ -1,9 +1,9 @@
-"""Test domain with a structural error *and* ``[lint].level = "error"``.
+"""A domain with a structural error and ``[lint].level = "error"``.
 
-Confirms the error floor is an invariant: even when the operator opts out of
-warning gating (``level = "error"``), a structural error still exits 1. Same
-error as test26 (identity strategy misconfiguration), but with the level set so
-the interaction is actually exercised.
+``level = "error"`` turns off warning gating. A structural error still exits
+1. The error is a misconfigured identity strategy, as in
+``tests/support/domains/test26``. This domain also sets the level, so the test
+covers both settings together.
 """
 
 from protean import Domain

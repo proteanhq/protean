@@ -1,18 +1,20 @@
 """Gap-safe checkpointing for a ``$all`` (cross-category) subscription.
 
-``global_position`` is a store-wide sequence assigned when a row is inserted and
-made visible when its transaction commits. Within a category, writes are
-serialized (a per-category lock), so a category's own values also become visible
-in ascending order. Across categories they can commit out of order — a lower
-position committing after a higher one — so a ``$all`` subscription that advances
-past the highest position seen would silently skip the late-committing lower one. The subscription
-holds at the first gap (a low-watermark), and abandons a gap that stays unfilled
-longer than ``gap_timeout_seconds`` (a rolled-back append leaves a permanent
-hole). These tests exercise the low-watermark directly (``_gap_safe_batch``) and
-end-to-end through ``tick`` with a simulated gapped read. The real cross-category
-out-of-order commit that produces a gap is a property of a concurrent Postgres
-``bigserial`` store, not the (single-threaded) memory store, so it is simulated
-here by controlling the read; that store behaviour was confirmed separately.
+The store assigns ``global_position``, a store-wide sequence, when it inserts a
+row. The row becomes visible when its transaction commits. A per-category lock
+serializes the writes within a category, so a category's own positions also
+become visible in ascending order. Across categories, a lower position can
+commit after a higher one. If a ``$all`` subscription advanced past the highest
+position seen, it would skip the lower one without a warning.
+
+The subscription holds at the first gap, its low-watermark. A rolled-back append
+leaves a permanent hole. The subscription therefore abandons a gap that stays
+unfilled longer than ``gap_timeout_seconds``. Some tests call
+``_gap_safe_batch`` directly. Others run ``tick`` end to end on a simulated
+gapped read. A real out-of-order commit across categories comes from a
+concurrent Postgres ``bigserial`` store. The single-threaded memory store cannot
+produce one, so the tests simulate the gap by controlling the read. The Postgres
+behaviour was confirmed outside this suite.
 """
 
 import logging
@@ -64,7 +66,7 @@ def all_subscription(test_domain):
 
 
 def _msg(global_position: int):
-    """A minimal stand-in carrying only the attribute ``_gap_safe_batch`` reads."""
+    """Return a stand-in that carries only the attribute ``_gap_safe_batch`` reads."""
     return SimpleNamespace(
         metadata=SimpleNamespace(
             event_store=SimpleNamespace(global_position=global_position)
@@ -89,8 +91,8 @@ class TestGapSafeBatch:
     def test_fresh_subscription_does_not_treat_position_zero_as_a_gap(
         self, all_subscription
     ):
-        """global_position is 1-based, so a fresh subscription (current == -1)
-        must consume position 1, not stall waiting for a phantom position 0."""
+        # ``global_position`` starts at 1. Waiting for a position 0 would stall a
+        # fresh subscription.
         sub = all_subscription
         assert sub.current_position == -1
 
@@ -119,10 +121,9 @@ class TestGapSafeBatch:
         sub = all_subscription
         sub.current_position = 0
 
-        # Position 2 is missing (uncommitted); 3 has committed above it.
+        # Position 2 has not committed yet, and 3 has committed above it.
         out = sub._gap_safe_batch([_msg(1), _msg(3)])
 
-        # Only the contiguous prefix (1) is released; 3 is held behind the gap.
         assert _positions(out) == [1]
         assert 2 in sub._gap_first_seen
 
@@ -130,7 +131,7 @@ class TestGapSafeBatch:
         sub = all_subscription
         sub.current_position = 0
 
-        sub._gap_safe_batch([_msg(1), _msg(3)])  # hold; record gap at 2
+        sub._gap_safe_batch([_msg(1), _msg(3)])  # Holds and records the gap at 2.
         sub.current_position = 1  # 1 was processed
 
         out = sub._gap_safe_batch([_msg(2), _msg(3)])  # 2 has now committed
@@ -155,14 +156,14 @@ class TestGapSafeBatch:
     def test_abandoned_hole_sets_watermark_past_itself_without_a_message(
         self, all_subscription
     ):
-        """A hole abandoned below a still-held gap sets the watermark past itself
-        even though no message accompanies it — ``tick`` then advances the cursor,
-        so the subscription does not re-read and re-abandon it every tick (a stall
-        on a rolled-back multi-event append)."""
+        # No message comes with the abandoned hole, so ``tick`` advances the
+        # cursor from the watermark. Otherwise the subscription would read the
+        # hole again and abandon it again on every tick. A rolled-back
+        # multi-event append would then stall the subscription.
         sub = all_subscription
         sub.current_position = 1
         sub.gap_timeout_seconds = 5
-        # Hole 2 timed out; hole 3 not yet; position 4 present.
+        # Hole 2 timed out, hole 3 has not, and position 4 is present.
         sub._gap_first_seen = {2: time.monotonic() - 10}
 
         out = sub._gap_safe_batch([_msg(4)])
@@ -186,8 +187,7 @@ class TestGapSafeBatch:
         assert sub._gap_first_seen == {}
 
     def test_held_gap_timer_is_not_reset_across_ticks(self, all_subscription):
-        """A gap that stays open ages monotonically — its first-seen time is not
-        reset each tick, so it does time out after gap_timeout_seconds."""
+        """A held gap keeps its first-seen time across ticks, so it times out after ``gap_timeout_seconds``."""
         sub = all_subscription
         sub.current_position = 0
 
@@ -202,7 +202,7 @@ class TestGapSafeBatch:
         sub = all_subscription
         sub.current_position = 0
         sub.gap_timeout_seconds = 60
-        # Gap at 2 seen just now — nowhere near the timeout.
+        # The gap at 2 was first seen just now, well inside the timeout.
         sub._gap_first_seen = {2: time.monotonic()}
 
         out = sub._gap_safe_batch([_msg(1), _msg(3)])
@@ -228,10 +228,12 @@ def _abandon_warnings(caplog):
 
 
 class TestGapSafeBatchWithSnapshots:
-    """A snapshot row takes a ``global_position`` but the read drops it, so the
-    gap walk is told where the snapshots sat and counts those positions as
-    present. Without that, a ``$all`` subscription waits ``gap_timeout_seconds``
-    at every snapshot and then logs it as an abandoned gap."""
+    """A snapshot row takes a ``global_position``, and the read drops the row.
+
+    The gap walk receives the snapshot positions and counts them as present.
+    Otherwise a ``$all`` subscription waits ``gap_timeout_seconds`` at every
+    snapshot and then logs it as an abandoned gap.
+    """
 
     def test_snapshot_inside_the_batch_is_not_a_gap(self, all_subscription, caplog):
         sub = all_subscription
@@ -263,7 +265,7 @@ class TestGapSafeBatchWithSnapshots:
 
         out = sub._gap_safe_batch([], snapshot_positions=[3])
 
-        # 1 and 2 are not committed yet: the snapshot at 3 must not carry the
+        # 1 and 2 have not committed yet, so the snapshot at 3 cannot carry the
         # cursor past them.
         assert out == []
         assert sub._gap_watermark == 0
@@ -296,7 +298,7 @@ class TestGapSafeBatchWithSnapshots:
 
         out = sub._gap_safe_batch([_msg(1), _msg(4)], snapshot_positions=[2])
 
-        # 2 is a snapshot, 3 is missing: hold at 3 with 4 behind it.
+        # 2 is a snapshot and 3 is missing, so the batch holds at 3 with 4 behind it.
         assert _positions(out) == [1]
         assert sub._gap_watermark == 2
         assert 3 in sub._gap_first_seen
@@ -332,9 +334,11 @@ class TestGapSafeBatchWithSnapshots:
 
 
 class TestGapSafeBatchTracing:
-    """``_gap_safe_batch`` emits its raw observed advance to the checkpoint trace
-    recorder when a capture is active (for spec-conformance checking, #1384), and
-    nothing at all when it is not — the shipped path's return value is unchanged.
+    """During a capture, ``_gap_safe_batch`` reports its raw advance to the trace recorder.
+
+    The conformance check against ``specs/CheckpointTrace.tla`` reads that
+    record. With no capture active, the batch records nothing. Its return value
+    is the same in both cases.
     """
 
     def test_records_the_stranded_hold(self, all_subscription):
@@ -348,9 +352,9 @@ class TestGapSafeBatchTracing:
         assert events == [{"cursor": 0, "present": [1, 3], "abandoned": [], "safe": 1}]
 
     def test_records_the_entry_cursor_when_it_is_non_zero(self, all_subscription):
-        # The recorded ``cursor`` is the watermark the batch started from, not a
-        # hardcoded 0: start above the sequence floor and confirm it is carried
-        # through, so the ``cursor=entry_cursor`` binding is exercised off zero.
+        # The recorded ``cursor`` is the watermark the batch started from. The test
+        # starts above the sequence floor, so it checks the ``cursor=entry_cursor``
+        # binding with a value other than 0.
         sub = all_subscription
         sub.current_position = 5
 
@@ -364,11 +368,11 @@ class TestGapSafeBatchTracing:
         assert sorted(events[0]["present"]) == [6, 8]
 
     def test_records_a_fresh_subscription_hold_at_the_0_floor(self, all_subscription):
-        # A fresh subscription starts both watermarks at -1. If its first batch
-        # strands the frontier (position 1 is still an open gap), ``cursor`` and
-        # ``safe`` are both -1 in the code; the recorded event clamps them to 0 so
-        # the converter (which floors watermarks at 0, and whose replay starts the
-        # cursor at 0) accepts a real first-batch capture instead of rejecting it.
+        # A fresh subscription starts both watermarks at -1. When position 1 is
+        # still an open gap in its first batch, ``cursor`` and ``safe`` are both -1
+        # in the code. ``_gap_safe_batch`` clamps both to 0 in the recorded
+        # event. The converter floors watermarks at 0 and starts its replay
+        # cursor at 0, so it then accepts a real first-batch capture.
         sub = all_subscription
         assert sub.current_position == -1  # fresh, nothing processed yet
 
@@ -427,7 +431,7 @@ class TestGapSafeBatchTracing:
             checkpoint_trace, "record", lambda **kwargs: calls.append(kwargs)
         )
 
-        # No capture in progress, so the emit is gated off and record never fires.
+        # With no capture in progress, the batch skips the emit and ``record`` never runs.
         out = sub._gap_safe_batch([_msg(1), _msg(3)])
 
         assert _positions(out) == [1]  # return value unchanged, record never fired
@@ -436,8 +440,6 @@ class TestGapSafeBatchTracing:
 
 @pytest.mark.asyncio
 async def test_get_next_batch_applies_gap_safety_for_all(all_subscription, monkeypatch):
-    """``get_next_batch_of_messages`` routes a ``$all`` read through the
-    low-watermark, so a gapped read is held at the gap."""
     sub = all_subscription
     sub.current_position = 0
 
@@ -457,12 +459,14 @@ async def test_get_next_batch_applies_gap_safety_for_all(all_subscription, monke
 async def test_get_next_batch_does_not_gate_a_single_category(
     all_subscription, monkeypatch
 ):
-    """Only ``$all`` is gated. A single category is gapless by construction — the
-    store assigns global_position in commit order within a category (MessageDB's
-    per-category advisory write lock; the single-threaded memory store) — so its
-    reads never carry a gap and must not be gated. The gapped ``[1, 3]`` below is
-    an artificial input purely to prove the gate: a real category read cannot
-    produce it."""
+    """Only a ``$all`` read goes through the low-watermark.
+
+    Within a category, the store assigns ``global_position`` in commit order.
+    MessageDB holds a per-category advisory write lock. The memory store is
+    single-threaded. A category read therefore never carries a gap. The gapped
+    ``[1, 3]`` input exists only to show that the gap logic stays off: a real
+    category read cannot produce it.
+    """
     sub = all_subscription
     sub.stream_category = "thing"  # a specific category, not $all
     sub.current_position = 0
@@ -483,16 +487,11 @@ async def test_get_next_batch_does_not_gate_a_single_category(
 async def test_tick_holds_at_gap_then_resumes_in_order(
     all_subscription, test_domain, monkeypatch
 ):
-    """End-to-end through ``tick``: with a lower global_position missing from the
-    read (a concurrent out-of-order commit), the subscription processes only up
-    to the gap and holds; once the gap commits it processes the rest in order,
-    never skipping the late-committing lower position.
-
-    The gap is simulated by controlling what the store read returns (the memory
-    store assigns global_position contiguously, so it cannot produce a real
-    cross-category gap — that behaviour is a property of a concurrent Postgres
-    ``bigserial`` store, confirmed separately). The events themselves are real.
-    """
+    # The test simulates the gap by controlling what the store read returns. The
+    # memory store assigns ``global_position`` contiguously, so it cannot produce
+    # a real gap across categories. A concurrent Postgres ``bigserial`` store
+    # produces such a gap, as confirmed outside this suite. The events themselves
+    # are real.
     sub = all_subscription
 
     # Three real events at global_positions 1, 2, 3.
@@ -503,8 +502,8 @@ async def test_tick_holds_at_gap_then_resumes_in_order(
     events = test_domain.event_store.read("$all")
     assert [e.metadata.event_store.global_position for e in events] == [1, 2, 3]
 
-    # Record every position the subscription consumes (advances past), which is
-    # the gap-safety observable regardless of sync/async dispatch.
+    # The test records each position the subscription advances past. That record
+    # shows gap safety under both sync and async dispatch.
     consumed: list[int] = []
     original_update = sub.update_read_position
 
@@ -514,7 +513,7 @@ async def test_tick_holds_at_gap_then_resumes_in_order(
 
     monkeypatch.setattr(sub, "update_read_position", record)
 
-    # Tick 1: position 2 has not committed yet — read returns [1, 3].
+    # On tick 1, position 2 has not committed yet, so the read returns [1, 3].
     monkeypatch.setattr(
         sub.event_store,
         "_read_with_snapshot_positions",
@@ -522,10 +521,11 @@ async def test_tick_holds_at_gap_then_resumes_in_order(
     )
     await sub.tick()
 
-    assert consumed == [1]  # held behind the gap at 2; 3 not consumed
+    # The subscription holds position 3 behind the gap at position 2.
+    assert consumed == [1]
     assert sub.current_position == 1
 
-    # Tick 2: position 2 has now committed — read returns [2, 3].
+    # On tick 2, position 2 has committed, so the read returns [2, 3].
     monkeypatch.setattr(
         sub.event_store,
         "_read_with_snapshot_positions",
@@ -541,8 +541,8 @@ async def test_tick_holds_at_gap_then_resumes_in_order(
 async def test_durable_position_is_not_written_past_a_gap(
     all_subscription, test_domain, monkeypatch
 ):
-    """Crash-safety: the durable checkpoint must not advance past an unfilled gap,
-    so a resume re-reads from before it rather than skipping the late commit."""
+    # After a crash, the subscription resumes from before the gap and reads the
+    # late commit.
     sub = all_subscription
     sub.position_update_interval = 1  # persist on every consumed position
 
@@ -552,7 +552,7 @@ async def test_durable_position_is_not_written_past_a_gap(
         test_domain.event_store.append(thing._events[-1])
     events = test_domain.event_store.read("$all")
 
-    # Position 2 is missing — the subscription processes 1 and holds.
+    # Position 2 is missing, so the subscription processes 1 and holds.
     monkeypatch.setattr(
         sub.event_store,
         "_read_with_snapshot_positions",
@@ -560,7 +560,7 @@ async def test_durable_position_is_not_written_past_a_gap(
     )
     await sub.tick()
 
-    # Durable position is 1 (before the gap), not 3.
+    # The durable position is 1, below the gap.
     assert await sub.fetch_last_position() == 1
 
 
@@ -568,9 +568,8 @@ async def test_durable_position_is_not_written_past_a_gap(
 async def test_tick_steps_over_an_abandoned_gap_with_no_message(
     all_subscription, monkeypatch
 ):
-    """An abandoned hole with no message below the next held gap advances the
-    cursor through ``tick`` (the returned batch is empty, so ``process_batch``
-    cannot) — this is what breaks the stall on a rolled-back multi-event append."""
+    # The returned batch is empty, so ``process_batch`` cannot advance the cursor.
+    # A rolled-back multi-event append would otherwise stall the subscription.
     sub = all_subscription
     sub.current_position = 1
     sub.gap_timeout_seconds = 5
@@ -592,9 +591,8 @@ async def test_tick_steps_over_an_abandoned_gap_with_no_message(
 async def test_tick_does_not_advance_past_unprocessed_messages_on_interruption(
     all_subscription, test_domain, monkeypatch
 ):
-    """Crash-safety: if ``process_batch`` is interrupted mid-batch, the cursor must
-    stay at the last position actually processed — never jump to the watermark —
-    so the unprocessed tail is re-read, not skipped."""
+    # The cursor never jumps to the watermark, so the next tick reads the
+    # unprocessed tail again.
     sub = all_subscription
 
     thing = Thing(id="t1", name="thing")
@@ -609,8 +607,8 @@ async def test_tick_does_not_advance_past_unprocessed_messages_on_interruption(
         lambda *a, **k: (list(events), []),
     )
 
-    # Fail the second position update, simulating a transient write/Redis error
-    # partway through the batch.
+    # A failure on the second position update stands in for a transient write
+    # or Redis error partway through the batch.
     original = sub.update_read_position
     seen: list[int] = []
 
@@ -625,8 +623,8 @@ async def test_tick_does_not_advance_past_unprocessed_messages_on_interruption(
     with pytest.raises(RuntimeError):
         await sub.tick()
 
-    # Only position 1 was fully processed; the cursor did not jump to the
-    # watermark (3), so positions 2 and 3 will be re-read on the next tick.
+    # Only position 1 was fully processed. The cursor stays below the watermark
+    # (3), so the next tick reads positions 2 and 3 again.
     assert sub.current_position == 1
 
 
@@ -634,10 +632,8 @@ async def test_tick_does_not_advance_past_unprocessed_messages_on_interruption(
 async def test_tick_steps_over_a_real_snapshot_without_waiting(
     all_subscription, test_domain, caplog, monkeypatch
 ):
-    """End-to-end on the memory store with no read patched: a snapshot row
-    written between two events takes a ``global_position`` in ``$all``. One
-    ``tick`` consumes both events and moves past the snapshot, with no hold and
-    no "Abandoning gap" warning."""
+    # The test runs on the memory store with no read patched. The snapshot row
+    # takes a ``global_position`` in ``$all``.
     sub = all_subscription
     store = test_domain.event_store
 
@@ -681,9 +677,8 @@ async def test_tick_steps_over_a_real_snapshot_without_waiting(
 async def test_tick_past_only_snapshot_rows_counts_as_activity(
     all_subscription, test_domain
 ):
-    """A read that holds nothing but snapshot rows moves the cursor. The tick
-    reports work and resets the idle wait, so the subscription reads the rows
-    after them at once instead of backing off."""
+    # The tick resets the idle wait, so the subscription reads the next rows at
+    # once and skips the backoff.
     sub = all_subscription
     sub.messages_per_tick = 2
     store = test_domain.event_store
@@ -728,8 +723,6 @@ async def test_tick_held_at_a_gap_counts_as_idle(all_subscription, monkeypatch):
 async def test_tick_past_messages_the_origin_filter_drops_counts_as_activity(
     all_subscription, test_domain
 ):
-    """On ``$all``, the cursor moves past messages the ``origin_stream`` filter
-    drops, so the tick reports work and resets the idle wait."""
     sub = all_subscription
     sub.origin_stream = "no-such-stream"
     store = test_domain.event_store

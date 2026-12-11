@@ -1,20 +1,3 @@
-"""Tests for OpenTelemetry span instrumentation on command processing,
-handler dispatch, and query dispatch.
-
-Verifies that:
-- ``CommandProcessor.process()`` emits a ``protean.command.process`` span
-  with the correct attributes (command type, id, stream, correlation_id).
-- ``CommandProcessor.enrich()`` emits a child ``protean.command.enrich``
-  span nested under the process span.
-- ``HandlerMixin._handle()`` emits a ``protean.handler.execute`` span
-  with handler name, type, and correlation/causation IDs.
-- ``UnitOfWork.commit()`` emits a ``protean.uow.commit`` span with
-  correlation_id.
-- ``QueryProcessor.dispatch()`` emits a ``protean.query.dispatch`` span.
-- Errors in handlers record exceptions and set ERROR status on spans.
-- Parent-child span relationships are correct.
-"""
-
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -41,10 +24,6 @@ from protean.fields import Float, Identifier, String
 from protean.utils.eventing import Message
 from protean.utils.globals import current_domain, g
 from protean.utils.mixins import handle, read
-
-# ---------------------------------------------------------------------------
-# Domain elements for testing
-# ---------------------------------------------------------------------------
 
 
 class Account(BaseAggregate):
@@ -102,7 +81,6 @@ class OrderSummaryQueryHandler(BaseQueryHandler):
         ]
 
 
-# Event-sourced aggregate elements for testing
 class WalletOpened(BaseEvent):
     wallet_id = Identifier(identifier=True)
     owner = String(required=True)
@@ -160,13 +138,7 @@ class AccountWithEventHandler(BaseCommandHandler):
         return {"opened": command.account_id}
 
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
-
-
 def _init_telemetry_in_memory(domain):
-    """Set up in-memory OTEL exporters on the domain for testing."""
     service_name = domain.normalized_name
     resource = Resource.create({"service.name": service_name})
 
@@ -207,7 +179,6 @@ def register_elements(test_domain):
 
 @pytest.fixture()
 def span_exporter(test_domain):
-    """Enable in-memory OTEL and return the span exporter."""
     return _init_telemetry_in_memory(test_domain)
 
 
@@ -223,14 +194,7 @@ def _span(spans, name):
     return next(s for s in spans if s.name == name)
 
 
-# ---------------------------------------------------------------------------
-# Tests: Command processing spans
-# ---------------------------------------------------------------------------
-
-
 class TestCommandProcessSpan:
-    """CommandProcessor.process() emits ``protean.command.process``."""
-
     def test_process_span_carries_command_attributes(self, test_domain, span_exporter):
         acct_id = str(uuid4())
         test_domain.process(
@@ -247,14 +211,7 @@ class TestCommandProcessSpan:
         assert process_span.attributes["protean.correlation_id"] != ""
 
 
-# ---------------------------------------------------------------------------
-# Tests: Enrich child span
-# ---------------------------------------------------------------------------
-
-
 class TestCommandEnrichSpan:
-    """CommandProcessor.enrich() emits a child ``protean.command.enrich``."""
-
     def test_enrich_span_is_child_of_process_with_command_type(
         self, test_domain, span_exporter
     ):
@@ -303,7 +260,7 @@ class _DictIdempotencyStore:
 
 
 class TestCommandProcessSpanScope:
-    """The checks that end ``process`` early still run inside its span."""
+    # The checks that end ``process`` early still run inside its span.
 
     def test_unregistered_command_is_rejected_inside_the_process_span(self):
         other_domain = Domain(name="Other")
@@ -348,14 +305,7 @@ class TestCommandProcessSpanScope:
         assert span_names == ["protean.command.process"]
 
 
-# ---------------------------------------------------------------------------
-# Tests: Handler execution span
-# ---------------------------------------------------------------------------
-
-
 class TestHandlerExecuteSpan:
-    """HandlerMixin._handle() emits ``protean.handler.execute``."""
-
     def test_handler_span_is_child_of_process_with_handler_attributes(
         self, test_domain, span_exporter
     ):
@@ -373,14 +323,7 @@ class TestHandlerExecuteSpan:
         assert handler_span.parent.span_id == process_span.context.span_id
 
 
-# ---------------------------------------------------------------------------
-# Tests: Error spans
-# ---------------------------------------------------------------------------
-
-
 class TestErrorSpans:
-    """Errors in handlers record exceptions and set ERROR status on spans."""
-
     @pytest.mark.parametrize(
         "span_name", ["protean.command.process", "protean.handler.execute"]
     )
@@ -403,14 +346,7 @@ class TestErrorSpans:
         assert "handler exploded" in exception_events[0].attributes["exception.message"]
 
 
-# ---------------------------------------------------------------------------
-# Tests: Query dispatch spans
-# ---------------------------------------------------------------------------
-
-
 class TestQueryDispatchSpan:
-    """QueryProcessor.dispatch() emits ``protean.query.dispatch``."""
-
     def test_query_dispatch_span_wraps_query_handler_span(
         self, test_domain, span_exporter
     ):
@@ -431,14 +367,7 @@ class TestQueryDispatchSpan:
         assert handler_span.parent.span_id == query_span.context.span_id
 
 
-# ---------------------------------------------------------------------------
-# Tests: No-op when telemetry not enabled
-# ---------------------------------------------------------------------------
-
-
 class TestNoOpWhenDisabled:
-    """When telemetry is not enabled, processing should work without spans."""
-
     def test_failing_handler_propagates_without_telemetry(self, test_domain):
         with pytest.raises(RuntimeError, match="handler exploded"):
             test_domain.process(
@@ -447,14 +376,7 @@ class TestNoOpWhenDisabled:
             )
 
 
-# ---------------------------------------------------------------------------
-# Tests: UnitOfWork commit span
-# ---------------------------------------------------------------------------
-
-
 class TestUoWCommitSpan:
-    """UnitOfWork.commit() emits ``protean.uow.commit``."""
-
     def test_uow_commit_span_has_counts_and_shares_handler_trace(
         self, test_domain, span_exporter
     ):
@@ -472,13 +394,9 @@ class TestUoWCommitSpan:
 
 
 class TestUoWCommitSpanOnError:
-    """UoW commit span records errors when commit fails."""
-
     def test_uow_commit_span_records_error_on_failure(
         self, test_domain, span_exporter, monkeypatch
     ):
-        """Force a commit failure during event store append and verify
-        the UoW commit span is marked ERROR with an exception event."""
         store = test_domain.event_store._adapter
         original_write = store.write_message
         call_count = 0
@@ -503,8 +421,7 @@ class TestUoWCommitSpanOnError:
         uow_spans = [s for s in spans if s.name == "protean.uow.commit"]
         assert len(uow_spans) >= 1
 
-        # Find the UoW commit span that recorded the error
-        # (there may be an earlier internal UoW span from the memory adapter)
+        # The in-memory adapter can add an earlier UoW commit span.
         error_spans = [s for s in uow_spans if s.status.status_code == StatusCode.ERROR]
         assert len(error_spans) == 1
 
@@ -514,14 +431,7 @@ class TestUoWCommitSpanOnError:
         assert "event store exploded" in exception_event.attributes["exception.message"]
 
 
-# ---------------------------------------------------------------------------
-# Tests: Repository spans
-# ---------------------------------------------------------------------------
-
-
 class TestRepositoryAddSpan:
-    """BaseRepository.add() emits ``protean.repository.add``."""
-
     def test_repository_add_span_is_child_of_handler(self, test_domain, span_exporter):
         _process_open_account(test_domain)
 
@@ -540,8 +450,6 @@ class TestRepositoryAddSpan:
 
 
 class TestRepositoryGetSpan:
-    """BaseRepository.get() emits ``protean.repository.get``."""
-
     def test_repository_get_span_has_aggregate_type_and_provider(
         self, test_domain, span_exporter
     ):
@@ -559,14 +467,7 @@ class TestRepositoryGetSpan:
         assert "protean.provider" in get_span.attributes
 
 
-# ---------------------------------------------------------------------------
-# Tests: Event store append span
-# ---------------------------------------------------------------------------
-
-
 class TestEventStoreAppendSpan:
-    """EventStore.append() emits ``protean.event_store.append``."""
-
     def test_event_store_append_span_attributes_and_trace(
         self, test_domain, span_exporter
     ):
@@ -579,21 +480,12 @@ class TestEventStoreAppendSpan:
         assert append_span.attributes["protean.event_store.stream"] != ""
         assert "protean.event_store.message_type" in append_span.attributes
         assert "protean.event_store.position" in append_span.attributes
-        # event_store.append is part of the same trace
         assert append_span.parent is not None
         assert append_span.context.trace_id == process_span.context.trace_id
 
 
-# ---------------------------------------------------------------------------
-# Tests: Full span tree
-# ---------------------------------------------------------------------------
-
-
 class TestSpanTree:
-    """Verify the full span tree during command processing."""
-
     def test_full_span_tree_with_infrastructure(self, test_domain, span_exporter):
-        """process → enrich + handler.execute → repository.add + uow.commit → event_store.append."""
         _process_open_account(test_domain)
 
         spans = span_exporter.get_finished_spans()
@@ -608,10 +500,8 @@ class TestSpanTree:
             "protean.event_store.append",
         } <= span_names
 
-        # All spans share the same trace ID
         assert len({s.context.trace_id for s in spans}) == 1
 
-        # Enrich and handler are children of process
         process_span = _span(spans, "protean.command.process")
         assert (
             _span(spans, "protean.command.enrich").parent.span_id
@@ -641,11 +531,6 @@ class TestSpanTree:
         assert len({s.context.trace_id for s in spans}) == 1
 
 
-# ---------------------------------------------------------------------------
-# Tests: Event-sourced repository spans
-# ---------------------------------------------------------------------------
-
-
 def _event_sourced_span(spans, name):
     return next(
         s
@@ -660,8 +545,6 @@ def _event_store_adapter_name(domain) -> str:
 
 
 class TestEventSourcedRepositoryAddSpan:
-    """BaseEventSourcedRepository.add() emits ``protean.repository.add``."""
-
     def test_es_repository_add_span_attributes(self, test_domain, span_exporter):
         test_domain.process(
             OpenWallet(wallet_id=str(uuid4()), owner="Alice"),
@@ -678,8 +561,6 @@ class TestEventSourcedRepositoryAddSpan:
 
 
 class TestEventSourcedRepositoryGetSpan:
-    """BaseEventSourcedRepository.get() emits ``protean.repository.get``."""
-
     def test_es_repository_get_span_attributes(self, test_domain, span_exporter):
         wallet_id = str(uuid4())
         test_domain.process(
@@ -700,8 +581,6 @@ class TestEventSourcedRepositoryGetSpan:
 
 
 class TestEventSourcedRepositoryGetOrNoneSpan:
-    """BaseEventSourcedRepository.get_or_none() emits ``protean.repository.get_or_none``."""
-
     def test_hit_emits_one_span_and_no_get_span(self, test_domain, span_exporter):
         wallet_id = str(uuid4())
         test_domain.process(
@@ -755,19 +634,12 @@ class TestEventSourcedRepositoryGetOrNoneSpan:
         assert get_or_none_spans[0].status.status_code == StatusCode.ERROR
 
 
-# ---------------------------------------------------------------------------
-# Tests: Correlation/causation IDs on handler.execute and uow.commit spans
-# ---------------------------------------------------------------------------
-
-
 def _correlated_uow_span(spans):
-    """Return the UoW commit span that has protean.correlation_id.
+    """Return the first UoW commit span that carries ``protean.correlation_id``.
 
-    There may be multiple UoW commit spans during command processing
-    (e.g. one for event store command append, one for handler-level
-    persistence). The handler-level UoW commit runs while
-    g.message_in_context is set and therefore carries the correlation_id
-    (and causation_id when present) attributes.
+    Command processing can record more than one UoW commit span. One span records the
+    command append. Another records the handler's changes. The handler-level commit
+    runs while ``g.message_in_context`` is set. That commit carries the correlation ID.
     """
     correlated = [
         s
@@ -781,9 +653,6 @@ def _correlated_uow_span(spans):
 
 
 class TestSpanCorrelationAttributes:
-    """``protean.handler.execute`` and ``protean.uow.commit`` carry
-    correlation_id and causation_id."""
-
     def test_explicit_correlation_id_on_handler_and_uow_spans(
         self, test_domain, span_exporter
     ):
@@ -800,9 +669,7 @@ class TestSpanCorrelationAttributes:
     def test_root_command_spans_share_generated_correlation_and_omit_causation(
         self, test_domain, span_exporter
     ):
-        """Without an explicit correlation_id, an auto-generated one appears on
-        every span; a root command has no causation chain, so causation_id is
-        absent."""
+        # A root command has no causation chain, so no span carries a causation ID.
         _process_open_account(test_domain)
 
         spans = span_exporter.get_finished_spans()
@@ -818,8 +685,8 @@ class TestSpanCorrelationAttributes:
             assert "protean.causation_id" not in span.attributes
 
     def test_causation_id_from_parent_message_context(self, test_domain, span_exporter):
-        """When a command is processed while a parent message is in context (as
-        if dispatched from an event handler), both spans carry causation_id."""
+        # The engine sets ``g.message_in_context`` around an event handler call. The
+        # test sets it the same way, as if an event handler dispatched the command.
         wallet = Wallet.open(wallet_id=str(uuid4()), owner="Alice")
         parent = Message.from_domain_object(wallet._events[0])
         parent_msg_id = parent.metadata.headers.id

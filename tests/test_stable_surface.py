@@ -1,10 +1,9 @@
-"""The stable-surface page is normative, so it must match the shipped code.
+"""Check that `docs/reference/stable-surface.md` matches the shipped exports.
 
-`docs/reference/stable-surface.md` enumerates every public export and assigns it
-a compatibility tier. A page like that is worse than useless once it drifts: it
-would promise stability for a name that no longer exists, or stay silent about
-one that does. These tests fail the build when the page and `__all__` disagree,
-so a new export cannot ship without being classified.
+The page lists every public export with its compatibility tier. When the page and
+`__all__` disagree, the page can list a removed name as Stable. It can also leave
+out a name the code exports. The tests fail the build when the page and `__all__` disagree, so
+a new export cannot ship without a tier.
 """
 
 from __future__ import annotations
@@ -58,8 +57,8 @@ def _index() -> dict[tuple[str, str], str]:
         export, module, tier = match.groups()
         key = (module, export)
         if key in entries:
-            # Left alone, the second row would silently win, so the page could
-            # list one export under two tiers and still pass every check below.
+            # Without this check, the second row would win, and the page could list
+            # one export under two tiers and pass every check below.
             pytest.fail(
                 f"`{export}` is listed twice for {module} in the export index "
                 f"(as {entries[key]} and {tier}). Each export gets one row."
@@ -78,9 +77,9 @@ class TestExportIndexIsParseable:
         assert PAGE.is_file(), f"{PAGE} is missing"
 
     def test_index_covers_the_whole_shipped_surface(self, index):
-        # Guards against a formatting change silently reducing every comparison
-        # below to an empty-set-equals-empty-set tautology. Derived from what is
-        # actually shipped, so it stays meaningful if the surface shrinks.
+        # A formatting change could empty every set below, and each comparison would
+        # still pass. The expected count comes from the shipped code, so the check
+        # holds if the surface shrinks.
         expected = sum(len(module.__all__) for module in MODULES.values())
         assert expected > 0
         assert len(index) == expected
@@ -89,7 +88,6 @@ class TestExportIndexIsParseable:
 class TestIndexMatchesShippedExports:
     @pytest.mark.parametrize("module_name", sorted(MODULES))
     def test_index_matches_dunder_all(self, index, module_name):
-        """Every exported name is classified, and nothing extra is listed."""
         documented = {export for module, export in index if module == module_name}
         shipped = set(MODULES[module_name].__all__)
 
@@ -112,19 +110,14 @@ class TestIndexMatchesShippedExports:
         assert not unknown, f"Unknown tier(s) in the export index: {sorted(unknown)}"
 
     def test_custom_field_factory_is_stable(self, index):
-        """`Custom` ships Stable, the tier this issue's decision ratified.
-
-        `Custom` lives in `protean.fields`, so `test_top_level_exports_are_all_stable`
-        (which guards only the top-level `protean` module) never reaches it, and the
-        parametrized tier check only asserts a recognized tier. Without this, a
-        demotion to Provisional would keep the suite green.
-        """
+        # `Custom` is in `protean.fields`. test_top_level_exports_are_all_stable checks
+        # only the top-level `protean` module. The parametrized tier check asserts
+        # only a recognised tier. Without this test, a move to Provisional would pass.
         assert index.get(("protean.fields", "Custom")) == "Stable", (
             "`Custom` must be classified Stable in the export index."
         )
 
     def test_top_level_exports_are_all_stable(self, index):
-        """`protean.__all__` is the headline surface: it is Stable by definition."""
         not_stable = {
             export
             for (module, export), tier in index.items()
@@ -136,9 +129,8 @@ class TestIndexMatchesShippedExports:
         )
 
 
-# The compatibility promise, stated once. Every page that quotes it must quote
-# it exactly: a contract that is paraphrased differently in three places is a
-# contract nobody can cite.
+# The compatibility promise. Every page quotes it word for word, so a reader can
+# cite one sentence.
 CONTRACT = "Code that runs warning-free on 1.N runs unmodified on 1.N+1."
 
 CONTRACT_PAGES = (
@@ -152,7 +144,6 @@ CONTRACT_PAGES = (
 class TestPageStatesTheContract:
     @pytest.mark.parametrize("path", CONTRACT_PAGES, ids=lambda p: p.name)
     def test_contract_sentence_appears_verbatim(self, path):
-        """Every page stating the contract must state the same sentence."""
         assert path.is_file(), f"{path} is missing"
         normalised = " ".join(path.read_text(encoding="utf-8").split())
         assert CONTRACT in normalised, (

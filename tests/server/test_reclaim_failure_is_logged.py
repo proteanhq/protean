@@ -45,8 +45,6 @@ def register_elements(test_domain):
 
 @pytest.fixture
 def attempted(test_domain, monkeypatch) -> list[tuple[str, str | None, int]]:
-    """Make the broker's claim raise; return the streams, consumers and
-    thresholds it was called with."""
     calls: list[tuple[str, str | None, int]] = []
 
     def _raise(stream, group_name, consumer_name, min_idle_ms):

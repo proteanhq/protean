@@ -1,14 +1,3 @@
-"""Tests for multi-worker log queue plumbing.
-
-Verifies that:
-- When ``num_workers > 1``, the supervisor creates a multiprocessing queue
-  and starts a ``QueueListener`` on it.
-- Each worker's root logger is configured with exactly one ``QueueHandler``
-  as its sole handler.
-- The listener is stopped during supervisor shutdown.
-- ``num_workers == 1`` stays on direct handlers, with no queue.
-"""
-
 import logging
 import logging.handlers
 import multiprocessing
@@ -36,7 +25,6 @@ def _restore_signal_handlers():
 
 
 def _exited_worker(**kwargs) -> MagicMock:
-    """A worker process that has already exited."""
     worker = MagicMock()
     worker.is_alive.return_value = False
     worker.pid = 1
@@ -46,7 +34,6 @@ def _exited_worker(**kwargs) -> MagicMock:
 
 
 def _run(supervisor: Supervisor, ctx: MagicMock) -> None:
-    """Run *supervisor* on the spawn context *ctx*, without waiting between polls."""
     with (
         patch("multiprocessing.get_context", return_value=ctx),
         patch("time.sleep"),
@@ -55,8 +42,6 @@ def _run(supervisor: Supervisor, ctx: MagicMock) -> None:
 
 
 class TestBuildQueueListener:
-    """``_build_queue_listener`` wires the supervisor's handlers into the listener."""
-
     def test_uses_root_logger_handlers(self):
         root = logging.getLogger()
         saved = list(root.handlers)
@@ -89,8 +74,6 @@ class TestBuildQueueListener:
 
 
 class TestInstallWorkerLogQueue:
-    """``_install_worker_log_queue`` replaces root handlers with a single QueueHandler."""
-
     def test_installs_single_queue_handler_and_closes_previous_handlers(self, tmp_path):
         root = logging.getLogger()
         saved = list(root.handlers)
@@ -119,8 +102,6 @@ class TestInstallWorkerLogQueue:
 
 
 class TestSupervisorLogQueueLifecycle:
-    """End-to-end: the Supervisor spins up and tears down the listener."""
-
     def test_multi_worker_creates_queue_and_listener(self):
         supervisor = Supervisor(domain_path="d", num_workers=2, test_mode=True)
         at_spawn = []
@@ -148,13 +129,11 @@ class TestSupervisorLogQueueLifecycle:
         assert listener._thread is None
         assert supervisor._queue_listener is None
 
-        # Every Process constructed receives the queue in its args.
         assert ctx.Process.call_count == 2
         for call in ctx.Process.call_args_list:
             assert call.kwargs["args"][-1] is log_queue
 
     def test_listener_stop_failure_is_swallowed(self, caplog):
-        """A broken listener must not mask supervisor exit."""
         supervisor = Supervisor(domain_path="d", num_workers=2, test_mode=True)
 
         ctx = MagicMock()
@@ -171,7 +150,7 @@ class TestSupervisorLogQueueLifecycle:
             ),
             caplog.at_level(logging.WARNING, logger="protean.server.supervisor"),
         ):
-            _run(supervisor, ctx)  # must not raise
+            _run(supervisor, ctx)
 
         mock_listener.stop.assert_called_once()
         assert supervisor.exit_code == 0
@@ -181,8 +160,6 @@ class TestSupervisorLogQueueLifecycle:
 
 
 class TestQueueListenerDrainsRecords:
-    """The listener drains queued records into the underlying handlers."""
-
     def test_records_on_queue_are_processed_by_handlers(self):
         captured: list[logging.LogRecord] = []
 
@@ -198,7 +175,7 @@ class TestQueueListenerDrainsRecords:
         )
         listener.start()
         try:
-            # Simulate a worker emitting through its QueueHandler
+            # Workers send their records through a QueueHandler.
             qh = logging.handlers.QueueHandler(q)
             record = logging.LogRecord(
                 name="protean.server.worker-0",

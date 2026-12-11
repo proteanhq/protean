@@ -1,9 +1,4 @@
-"""OTel scrape tests for the projection staleness gauge.
-
-Verifies that ``protean.projection.staleness_seconds`` is registered and emits
-observations when the metrics are scraped with telemetry enabled. Mirrors
-``test_subscription_otel_metrics.py``.
-"""
+# These tests follow the pattern of ``test_subscription_otel_metrics.py``.
 
 import logging
 from datetime import UTC, datetime
@@ -65,7 +60,7 @@ def register_elements(test_domain):
     test_domain.register(Balances)
     test_domain.register(BalancesProjector, projector_for=Balances, aggregates=[User])
     # Tokens has no position written, so its staleness is None and the gauge
-    # reports no point for it, while Balances reports one.
+    # reports no point for it. The gauge reports one point for Balances.
     test_domain.register(Tokens)
     test_domain.register(TokensProjector, projector_for=Tokens, aggregates=[User])
     test_domain.init(traverse=False)
@@ -79,7 +74,6 @@ def clear_scrape_cache():
 
 
 def _init_telemetry_in_memory(domain):
-    """Attach an in-memory OTel meter provider to the domain."""
     resource = Resource.create({"service.name": domain.normalized_name})
     metric_reader = InMemoryMetricReader()
     meter_provider = SDKMeterProvider(resource=resource, metric_readers=[metric_reader])
@@ -114,7 +108,6 @@ def _seed_caught_up(test_domain):
 
 
 def test_staleness_gauge_emits_on_scrape(test_domain):
-    """Scraping with telemetry on runs the gauge callback and yields the metric."""
     _seed_caught_up(test_domain)
     metric_reader = _init_telemetry_in_memory(test_domain)
 
@@ -125,15 +118,15 @@ def test_staleness_gauge_emits_on_scrape(test_domain):
 
     points = list(metric.data.data_points)
     assert [p.attributes.get("projection") for p in points] == ["Balances"]
-    # Caught-up projection reports zero staleness.
+    # The seeded projection is caught up, so its staleness is zero.
     assert points[0].value == 0
 
 
 def test_staleness_gauge_skips_projections_with_no_source_events(test_domain, caplog):
-    """A projection whose source stream is empty has no lag and reports no
-    staleness point. The gauge callback skips it, so the OTel SDK logs no
-    callback failure."""
     metric_reader = _init_telemetry_in_memory(test_domain)
+
+    # A projection with an empty source stream has no lag. The gauge callback
+    # skips that projection, so the OTel SDK logs no callback failure.
 
     with caplog.at_level(logging.WARNING):
         _register_infrastructure_gauges([test_domain])

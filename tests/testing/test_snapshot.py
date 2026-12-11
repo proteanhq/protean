@@ -1,9 +1,3 @@
-"""Tests for ``assert_snapshot`` in ``protean.testing``.
-
-Exercises the snapshot testing helper across domain objects, plain dicts,
-and the ``--update-snapshots`` regeneration flow.
-"""
-
 import json
 import shutil
 from datetime import date, datetime
@@ -25,15 +19,9 @@ from protean.testing import (
     assert_snapshot,
 )
 
-# ---------------------------------------------------------------------------
-# Snapshot directory for *this* test module
-# ---------------------------------------------------------------------------
 SNAPSHOT_DIR = Path(__file__).parent / "__snapshots__" / "test_snapshot"
 
 
-# ---------------------------------------------------------------------------
-# Domain elements used in tests
-# ---------------------------------------------------------------------------
 class Address(BaseValueObject):
     street = String()
     city = String()
@@ -52,9 +40,6 @@ class Invoice(BaseAggregate):
     billing_address = ValueObject(Address)
 
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Address)
@@ -65,7 +50,6 @@ def register_elements(test_domain):
 
 @pytest.fixture(autouse=True)
 def clean_snapshots():
-    """Remove snapshot dir and reset update flag for isolation."""
     import protean.testing as testing_mod
 
     if SNAPSHOT_DIR.exists():
@@ -78,14 +62,7 @@ def clean_snapshots():
         shutil.rmtree(SNAPSHOT_DIR)
 
 
-# ---------------------------------------------------------------------------
-# Tests
-# ---------------------------------------------------------------------------
-
-
 class TestAssertSnapshotCreation:
-    """First-run behaviour — snapshots are created automatically."""
-
     def test_creates_snapshot_file_on_first_run(self):
         data = {"name": "Alice", "balance": 100}
         assert_snapshot(data, "simple_dict")
@@ -116,13 +93,10 @@ class TestAssertSnapshotCreation:
 
 
 class TestAssertSnapshotMatching:
-    """Second-run behaviour — snapshots are compared."""
-
     def test_passes_when_snapshot_matches(self):
         data = {"name": "Bob", "score": 42}
-        # First run creates
+        # The first call writes the snapshot. The second call compares against it.
         assert_snapshot(data, "match_test")
-        # Second run compares — should pass
         assert_snapshot(data, "match_test")
 
     def test_fails_on_mismatch(self):
@@ -145,8 +119,6 @@ class TestAssertSnapshotMatching:
 
 
 class TestAssertSnapshotExclude:
-    """The ``exclude`` parameter strips volatile fields."""
-
     def test_exclude_single_field(self):
         data = {"id": "volatile-123", "name": "Alice"}
         assert_snapshot(data, "exclude_single", exclude=["id"])
@@ -168,23 +140,19 @@ class TestAssertSnapshotExclude:
 
     def test_exclude_nonexistent_field_is_ignored(self):
         data = {"name": "Carol"}
-        # Should not raise
         assert_snapshot(data, "exclude_missing", exclude=["nonexistent"])
 
 
 class TestAssertSnapshotUpdateMode:
-    """The ``--update-snapshots`` flag regenerates snapshots."""
-
     def test_update_overwrites_existing(self):
         import protean.testing as testing_mod
 
         assert_snapshot({"v": 1}, "update_overwrite")
 
-        # Manually enable update mode
+        # The --update-snapshots flag sets this module flag.
         original = testing_mod._update_snapshots
         testing_mod._update_snapshots = True
         try:
-            # This should overwrite, not raise
             assert_snapshot({"v": 2}, "update_overwrite")
         finally:
             testing_mod._update_snapshots = original
@@ -195,8 +163,6 @@ class TestAssertSnapshotUpdateMode:
 
 
 class TestAssertSnapshotDomainObjects:
-    """Snapshot testing with various domain object types."""
-
     def test_aggregate_with_value_object(self):
         invoice = Invoice(
             customer_id="c1",
@@ -204,7 +170,6 @@ class TestAssertSnapshotDomainObjects:
         )
         assert_snapshot(invoice, "aggregate_with_vo", exclude=["id", "items"])
 
-        # Second call should match
         invoice2 = Invoice(
             customer_id="c1",
             billing_address=Address(street="123 Main St", city="Springfield"),
@@ -234,11 +199,8 @@ class TestAssertSnapshotDomainObjects:
 
 
 class TestAssertSnapshotEdgeCases:
-    """Edge cases and error handling."""
-
     def test_empty_dict(self):
         assert_snapshot({}, "empty_dict")
-        # Second call should match
         assert_snapshot({}, "empty_dict")
 
     def test_path_traversal_name_rejected(self):
@@ -258,12 +220,10 @@ class TestAssertSnapshotEdgeCases:
             assert_snapshot(42, "int_input")
 
     def test_sorted_keys_for_determinism(self):
-        """Dicts with different insertion order produce the same snapshot."""
         assert_snapshot({"b": 2, "a": 1}, "sorted_keys")
 
         snapshot_file = SNAPSHOT_DIR / "sorted_keys.json"
         content = snapshot_file.read_text("utf-8")
-        # "a" should come before "b" in the JSON
         assert content.index('"a"') < content.index('"b"')
 
     def test_snapshot_json_is_pretty_printed(self):
@@ -271,7 +231,6 @@ class TestAssertSnapshotEdgeCases:
 
         snapshot_file = SNAPSHOT_DIR / "pretty_print.json"
         content = snapshot_file.read_text("utf-8")
-        # Pretty-printed JSON has newlines and indentation
         assert "\n" in content
         assert "  " in content
 
@@ -289,8 +248,6 @@ class TestAssertSnapshotEdgeCases:
 
 
 class TestSnapshotJsonDefault:
-    """Tests for ``_snapshot_json_default`` serializer."""
-
     def test_datetime_serialized(self):
         dt = datetime(2024, 1, 15, 10, 30, 0)
         assert _snapshot_json_default(dt) == "2024-01-15T10:30:00"
@@ -320,7 +277,6 @@ class TestSnapshotJsonDefault:
             _snapshot_json_default(object())
 
     def test_datetime_in_snapshot(self):
-        """datetime values round-trip correctly through assert_snapshot."""
         data = {"created": datetime(2024, 1, 15, 10, 30, 0)}
         assert_snapshot(data, "with_datetime")
 
@@ -329,7 +285,6 @@ class TestSnapshotJsonDefault:
         assert stored["created"] == "2024-01-15T10:30:00"
 
     def test_uuid_in_snapshot(self):
-        """UUID values round-trip correctly through assert_snapshot."""
         uid = UUID("12345678-1234-5678-1234-567812345678")
         data = {"id": uid}
         assert_snapshot(data, "with_uuid")
@@ -340,16 +295,11 @@ class TestSnapshotJsonDefault:
 
 
 class TestSnapshotDirForCaller:
-    """Tests for ``_snapshot_dir_for_caller`` fallback paths."""
-
     def test_finds_test_file_in_stack(self):
-        """Normal case — should resolve to this test file's snapshot dir."""
         result = _snapshot_dir_for_caller()
         assert result == SNAPSHOT_DIR
 
     def test_fallback_when_no_test_file_in_stack(self):
-        """When no test_* file is in the stack, falls back to first non-testing.py frame."""
-        # Mock inspect.stack to return frames without any test_* files
         fake_frame = type(
             "FrameInfo",
             (),

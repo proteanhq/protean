@@ -1,14 +1,9 @@
-"""The `protean.testing` reference page must list everything the module exports.
+"""Check that the `protean.testing` reference page lists everything the module exports.
 
-The page used an mkdocstrings `members:` allowlist naming three of the twelve
-names in `__all__`, so nine public test helpers, including `drain` and
-`process_and_wait`, rendered nowhere. An allowlist is the right call here, since
-it controls the order and grouping, but it is a second list that has to be kept
-in step with the first, and nothing was keeping it.
-
-This is the same shape as `tests/test_stable_surface.py`: a documented surface
-that claims to be complete has to be checked against the code, or the claim
-decays on the next export.
+The page uses an mkdocstrings `members:` allowlist, which sets the order and the
+grouping. The allowlist is a second list beside `__all__`. A name missing from
+the allowlist renders nowhere. `tests/test_stable_surface.py` runs the same kind of
+check on the stable-surface page.
 """
 
 from __future__ import annotations
@@ -20,15 +15,14 @@ import pytest
 
 import protean.testing
 
-# These read a markdown file and static metadata. Nothing here needs a domain,
-# so skip the autouse fixture that builds one per test.
+# The tests read only a markdown file and static metadata, so they skip the domain fixture.
 pytestmark = pytest.mark.no_test_domain
 
 PAGE = Path(__file__).resolve().parents[1] / "docs" / "api" / "testing.md"
 
 
 def _documented_members() -> list[str]:
-    """Every name listed under a `members:` block on the page."""
+    """Return every name listed under a `members:` block on the page."""
     assert PAGE.is_file(), f"{PAGE} is missing"
     members: list[str] = []
     in_block = False
@@ -63,7 +57,7 @@ class TestTheTestingPageMatchesTheModule:
         )
 
     def test_the_page_documents_nothing_that_is_not_exported(self):
-        """A stale entry makes mkdocstrings fail the strict build later."""
+        # A stale entry makes mkdocstrings fail the strict build.
         extra = sorted(set(_documented_members()) - set(protean.testing.__all__))
         assert not extra, (
             "docs/api/testing.md lists names `protean.testing` does not export: "

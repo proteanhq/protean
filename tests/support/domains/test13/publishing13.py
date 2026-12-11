@@ -1,6 +1,6 @@
-"""This test file initializes the domain object without an explicit name.
+"""A domain created without a name.
 
-The test is to check if the name is initialized to the module containing the domain file.
+The domain takes the name of the module that holds it.
 """
 
 from protean.domain import Domain

@@ -62,7 +62,6 @@ class TestCommandInitialization:
         }
 
     def test_command_missing_required_fields_raises_validation_error(self):
-        """Missing required fields should raise ValidationError, not InvalidDataError."""
         with pytest.raises(ValidationError) as exc:
             UserRegistrationCommand(
                 username="john.doe",
@@ -109,8 +108,7 @@ class TestCommandProperties:
             email="john.doe@gmail.com", username="john.doe", password="secret1!"
         )
 
-        # The commands themselves will not be equal because their metadata, like
-        #   timestamp, can differ. But their payloads should be equal
+        # The metadata, such as the timestamp, can differ, so only the payloads are equal.
         assert command1.payload == command2.payload
 
     def test_that_commands_are_immutable(self):

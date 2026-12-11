@@ -1,12 +1,4 @@
-"""Integration tests for StreamSubscription with real broker and engine.
-
-This module tests complete end-to-end workflows including:
-- Real Redis broker integration
-- Engine lifecycle management
-- Event publishing and consumption
-- Multi-handler scenarios
-- Concurrent processing
-"""
+"""Integration tests for StreamSubscription with a real Redis broker and engine."""
 
 import asyncio
 from uuid import uuid4
@@ -25,9 +17,8 @@ from protean.server.subscription.stream_subscription import StreamSubscription
 from protean.utils.eventing import Message
 
 
-# Test Domain Models
 class Account(BaseAggregate):
-    """Account aggregate for integration tests."""
+    """A bank account that takes deposits and can be deactivated."""
 
     account_id: Identifier(identifier=True)
     email: String()
@@ -65,14 +56,14 @@ class Account(BaseAggregate):
 
 
 class AccountCreated(BaseEvent):
-    """Event raised when an account is created."""
+    """A new account opened with its holder's email address."""
 
     account_id: Identifier(required=True)
     email: String()
 
 
 class MoneyDeposited(BaseEvent):
-    """Event raised when money is deposited."""
+    """A deposit raised the balance of an active account."""
 
     account_id: Identifier(required=True)
     amount: Integer()
@@ -81,28 +72,27 @@ class MoneyDeposited(BaseEvent):
 
 
 class AccountDeactivated(BaseEvent):
-    """Event raised when an account is deactivated."""
+    """An active account was closed to further deposits."""
 
     account_id: Identifier(required=True)
 
 
 class SendWelcomeEmail(BaseCommand):
-    """Command to send welcome email."""
+    """Send a welcome email to the holder of a new account."""
 
     account_id: Identifier(required=True)
     email: String()
 
 
 class UpdateAccountStatus(BaseCommand):
-    """Command to update account status."""
+    """Activate or deactivate an account."""
 
     account_id: Identifier(required=True)
     is_active: Boolean()
 
 
-# Test Handlers
 class AccountNotificationHandler(BaseEventHandler):
-    """Handler for account notification events."""
+    """Notify the account holder of a new account or a deposit."""
 
     notifications_sent = []
     should_fail = False
@@ -132,7 +122,7 @@ class AccountNotificationHandler(BaseEventHandler):
 
 
 class AccountAuditHandler(BaseEventHandler):
-    """Handler for account audit logging."""
+    """Record an audit entry for each account event."""
 
     audit_logs = []
 
@@ -164,7 +154,7 @@ class AccountAuditHandler(BaseEventHandler):
 
 
 class EmailCommandHandler(BaseCommandHandler):
-    """Handler for email commands."""
+    """Send the welcome email for a new account."""
 
     emails_sent = []
     should_fail = False
@@ -185,8 +175,6 @@ class EmailCommandHandler(BaseCommandHandler):
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    """Register domain elements for integration tests."""
-    # Register domain elements
     test_domain.register(Account)
     test_domain.register(AccountCreated, part_of=Account)
     test_domain.register(MoneyDeposited, part_of=Account)
@@ -201,22 +189,18 @@ def register_elements(test_domain):
 
 @pytest.fixture
 def engine(test_domain):
-    """Create test engine."""
     with test_domain.domain_context():
         return Engine(test_domain, test_mode=True)
 
 
 @pytest.fixture(autouse=True)
 def reset_handler_state():
-    """Reset handler state before each test."""
-    # Reset all handler class variables
     AccountNotificationHandler.notifications_sent = []
     AccountNotificationHandler.should_fail = False
     AccountAuditHandler.audit_logs = []
     EmailCommandHandler.emails_sent = []
     EmailCommandHandler.should_fail = False
     yield
-    # Clean up after test
     AccountNotificationHandler.notifications_sent = []
     AccountNotificationHandler.should_fail = False
     AccountAuditHandler.audit_logs = []
@@ -224,15 +208,12 @@ def reset_handler_state():
     EmailCommandHandler.should_fail = False
 
 
-# Test Single Handler Integration
 @pytest.mark.redis
 async def test_complete_event_processing_workflow(test_domain, engine):
-    """Test complete workflow from aggregate to handler."""
     with test_domain.domain_context():
-        # Use unique stream name to avoid conflicts
+        # A unique stream name keeps messages from other tests out of this stream.
         stream_name = f"account_notifications_{uuid4().hex[:8]}"
 
-        # Set up engine and subscription
         subscription = StreamSubscription(
             engine=engine,
             stream_category=stream_name,
@@ -240,17 +221,15 @@ async def test_complete_event_processing_workflow(test_domain, engine):
             blocking_timeout_ms=100,
         )
 
-        # Create account and capture events before they're cleared
         account = Account.create_account("test@example.com")
 
-        # Capture events before adding to repository (which clears them)
+        # ``repository.add`` clears ``_events``, so copy them first.
         events_to_publish = list(account._events)
         assert len(events_to_publish) > 0, "No events generated"
 
-        # Now save the account (this clears _events)
         test_domain.repository_for(Account).add(account)
 
-        # Manually publish the captured events (simulating outbox processor)
+        # The test publishes the events itself, in place of the outbox processor.
         for event in events_to_publish:
             message = Message.from_domain_object(event)
             msg_id = test_domain.brokers.get("default").publish(
@@ -258,17 +237,14 @@ async def test_complete_event_processing_workflow(test_domain, engine):
             )
             assert msg_id, "Failed to publish message"
 
-        # Initialize subscription AFTER publishing messages
         await subscription.initialize()
 
-        # Process messages
         messages = await subscription.get_next_batch_of_messages()
         assert messages, "No messages retrieved from broker"
 
         result = await subscription.process_batch(messages)
         assert result > 0, f"No messages processed successfully. Result: {result}"
 
-        # Verify handler processed the event
         assert len(AccountNotificationHandler.notifications_sent) == 1
         notification = AccountNotificationHandler.notifications_sent[0]
         assert notification["type"] == "welcome"
@@ -276,16 +252,13 @@ async def test_complete_event_processing_workflow(test_domain, engine):
         assert notification["email"] == "test@example.com"
 
 
-# Test Multi Handler Integration
 @pytest.mark.redis
 async def test_multiple_handlers_same_event(test_domain, engine):
-    """Test that multiple handlers can process the same event."""
     with test_domain.domain_context():
-        # Use unique stream names
+        # Unique stream names keep messages from other tests out of these streams.
         notif_stream = f"account_notifications_{uuid4().hex[:8]}"
         audit_stream = f"account_audit_{uuid4().hex[:8]}"
 
-        # Set up engine and subscriptions
         notification_subscription = StreamSubscription(
             engine=engine,
             stream_category=notif_stream,
@@ -303,24 +276,20 @@ async def test_multiple_handlers_same_event(test_domain, engine):
         await notification_subscription.initialize()
         await audit_subscription.initialize()
 
-        # Create account with events
         account = Account.create_account("multi@example.com")
         account.deposit(100)
 
-        # Capture events before they're cleared
+        # ``repository.add`` clears ``_events``, so copy them first.
         events_to_publish = list(account._events)
 
-        # Save account (clears events)
         test_domain.repository_for(Account).add(account)
 
-        # Publish events to both streams
         broker = test_domain.brokers.get("default")
         for event in events_to_publish:
             message = Message.from_domain_object(event)
             broker.publish(notif_stream, message.to_dict())
             broker.publish(audit_stream, message.to_dict())
 
-        # Process messages for both subscriptions
         notification_messages = (
             await notification_subscription.get_next_batch_of_messages()
         )
@@ -332,13 +301,12 @@ async def test_multiple_handlers_same_event(test_domain, engine):
         if audit_messages:
             await audit_subscription.process_batch(audit_messages)
 
-        # Verify both handlers processed events
         assert (
             len(AccountNotificationHandler.notifications_sent) == 2
-        )  # welcome + deposit
-        assert len(AccountAuditHandler.audit_logs) == 2  # creation + deposit
+        )  # A welcome and a deposit notification.
+        # A creation and a deposit entry.
+        assert len(AccountAuditHandler.audit_logs) == 2
 
-        # Verify correct event types
         notification_types = [
             n["type"] for n in AccountNotificationHandler.notifications_sent
         ]
@@ -350,22 +318,21 @@ async def test_multiple_handlers_same_event(test_domain, engine):
         assert "money_deposited" in audit_actions
 
 
-# Test Failure Recovery Integration
 @pytest.mark.redis
 async def test_handler_failure_with_retry_and_dlq(test_domain, engine):
-    """Test complete failure, retry, and DLQ workflow."""
     with test_domain.domain_context():
-        # Use unique stream name
+        # A unique stream name keeps messages from other tests out of this stream.
         stream_name = f"account_notifications_{uuid4().hex[:8]}"
 
-        # Set up failing handler
-        AccountNotificationHandler.should_fail = True  # Make it fail
+        AccountNotificationHandler.should_fail = True
 
         subscription = StreamSubscription(
             engine=engine,
             stream_category=stream_name,
             handler=AccountNotificationHandler,
-            max_retries=1,  # Reduce to 1 so it moves to DLQ faster
+            # One retry lets the message reach the DLQ within the single
+            # ``process_batch`` call below.
+            max_retries=1,
             retry_delay_seconds=0.001,
             enable_dlq=True,
             blocking_timeout_ms=100,
@@ -373,7 +340,6 @@ async def test_handler_failure_with_retry_and_dlq(test_domain, engine):
 
         await subscription.initialize()
 
-        # Track DLQ messages
         dlq_messages = []
         original_publish = subscription.broker.publish
 
@@ -384,10 +350,9 @@ async def test_handler_failure_with_retry_and_dlq(test_domain, engine):
 
         subscription.broker.publish = track_dlq
 
-        # Create and publish failing event
         account = Account.create_account("fail@example.com")
 
-        # Capture events before clearing
+        # ``repository.add`` clears ``_events``, so copy them first.
         events_to_publish = list(account._events)
         test_domain.repository_for(Account).add(account)
 
@@ -396,30 +361,24 @@ async def test_handler_failure_with_retry_and_dlq(test_domain, engine):
             message = Message.from_domain_object(event)
             broker.publish(stream_name, message.to_dict())
 
-        # Process messages - should fail and retry
         messages = await subscription.get_next_batch_of_messages()
         assert messages, "Should have messages to process"
 
-        # Process batch will automatically handle the failures and move to DLQ after max_retries
         result = await subscription.process_batch(messages)
-        assert result == 0  # No successful processing due to handler failure
+        assert result == 0
 
         # The message should have been moved to DLQ after exhausting retries
         # (max_retries=2, so after 2 attempts it goes to DLQ)
         # The process_batch already handles the retry logic internally
 
-        # Verify DLQ operation
         assert len(dlq_messages) >= 1, "Should have at least one message in DLQ"
         assert dlq_messages[0][0] == f"{stream_name}:dlq"
         assert "_dlq_metadata" in dlq_messages[0][1]
 
 
-# Test Concurrent Processing
 @pytest.mark.redis
 async def test_concurrent_subscription_processing(test_domain, engine):
-    """Test multiple subscriptions processing concurrently."""
     with test_domain.domain_context():
-        # Create multiple subscriptions for different streams with unique names
         stream_names = [f"stream_{i}_{uuid4().hex[:8]}" for i in range(3)]
         subscriptions = []
         for stream_name in stream_names:
@@ -432,11 +391,10 @@ async def test_concurrent_subscription_processing(test_domain, engine):
             await subscription.initialize()
             subscriptions.append(subscription)
 
-        # Publish messages to each stream
         broker = test_domain.brokers.get("default")
         for i, stream_name in enumerate(stream_names):
             account = Account.create_account(f"test{i}@example.com")
-            # Capture events before clearing
+            # ``repository.add`` clears ``_events``, so copy them first.
             events_to_publish = list(account._events)
             test_domain.repository_for(Account).add(account)
 
@@ -444,7 +402,6 @@ async def test_concurrent_subscription_processing(test_domain, engine):
                 message = Message.from_domain_object(event)
                 broker.publish(stream_name, message.to_dict())
 
-        # Process messages concurrently
         tasks = []
         for subscription in subscriptions:
             messages = await subscription.get_next_batch_of_messages()
@@ -452,8 +409,6 @@ async def test_concurrent_subscription_processing(test_domain, engine):
                 task = asyncio.create_task(subscription.process_batch(messages))
                 tasks.append(task)
 
-        # Wait for all processing to complete
         results = await asyncio.gather(*tasks)
 
-        # Verify all subscriptions processed their messages
         assert all(result > 0 for result in results)

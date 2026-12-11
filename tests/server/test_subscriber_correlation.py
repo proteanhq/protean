@@ -1,15 +1,3 @@
-"""Tests for correlation_id bridging from external broker messages to subscribers.
-
-Verifies that:
-1. External message with correlation_id in metadata -> subscriber-triggered
-   commands inherit it.
-2. External message with no correlation_id -> auto-generated, consistent
-   within the subscriber call.
-3. causation_id on subscriber-triggered commands = stub message's headers.id.
-4. Multiple domain.process() calls in one subscriber handler share the
-   same correlation_id.
-"""
-
 from uuid import uuid4
 
 import pytest
@@ -31,11 +19,7 @@ from tests.tracing.elements import (
 )
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 def _register_and_init(test_domain, subscriber_cls, stream: str = "external_orders"):
-    """Register domain elements needed for the subscriber correlation tests."""
     test_domain.register(Order, event_sourced=True)
     test_domain.register(OrderPlaced, part_of=Order)
     test_domain.register(OrderConfirmed, part_of=Order)
@@ -61,7 +45,7 @@ def _read_events(test_domain, order_id: str) -> list[Message]:
 def _external_message_with_correlation(
     order_id: str, customer: str, amount: float, correlation_id: str
 ) -> dict:
-    """Build a dict resembling Protean's external message format."""
+    """Build a message dict in Protean's external message format."""
     return {
         "data": {
             "order_id": order_id,
@@ -79,7 +63,7 @@ def _external_message_with_correlation(
 def _external_message_without_correlation(
     order_id: str, customer: str, amount: float
 ) -> dict:
-    """Build a plain dict with no Protean metadata (foreign system message)."""
+    """Build a plain dict with no Protean metadata, as a foreign system sends it."""
     return {
         "order_id": order_id,
         "customer": customer,
@@ -87,16 +71,14 @@ def _external_message_without_correlation(
     }
 
 
-# ---------------------------------------------------------------------------
-# Subscribers
-# ---------------------------------------------------------------------------
 class PlaceOrderSubscriber(BaseSubscriber):
-    """Subscriber that places an order from an external broker message."""
+    """Places an order from an external broker message."""
 
     def __call__(self, data: dict) -> None:
         from protean.utils.globals import current_domain
 
-        # Handle both Protean external format and plain dicts
+        # Protean's external format nests the payload under "data". A foreign
+        # message is the payload itself.
         payload = data.get("data", data)
         current_domain.process(
             PlaceOrder(
@@ -109,7 +91,7 @@ class PlaceOrderSubscriber(BaseSubscriber):
 
 
 class MultiCommandSubscriber(BaseSubscriber):
-    """Subscriber that dispatches multiple commands from a single message."""
+    """Places and confirms an order from one external broker message."""
 
     def __call__(self, data: dict) -> None:
         from protean.utils.globals import current_domain
@@ -129,12 +111,11 @@ class MultiCommandSubscriber(BaseSubscriber):
         )
 
 
-# Store captured correlation IDs from g.message_in_context
 _captured: list[dict] = []
 
 
 class CorrelationCapturingSubscriber(BaseSubscriber):
-    """Subscriber that captures the correlation_id from message context."""
+    """Records the correlation id and message id of the message in context."""
 
     def __call__(self, data: dict) -> None:
         ctx = g.get("message_in_context")
@@ -153,18 +134,12 @@ def clear_captured():
     _captured.clear()
 
 
-# ---------------------------------------------------------------------------
-# Tests: External message WITH correlation_id
-# ---------------------------------------------------------------------------
 class TestExternalCorrelationIdBridging:
     @pytest.mark.asyncio
     @pytest.mark.eventstore
     async def test_correlation_id_from_external_message_flows_to_command_and_events(
         self, test_domain
     ):
-        """External message with correlation_id -> the subscriber-triggered
-        command and its events inherit it, and the command's causation_id is
-        the broker-assigned message id."""
         _register_and_init(test_domain, PlaceOrderSubscriber)
         engine = Engine(domain=test_domain, test_mode=True)
 
@@ -195,8 +170,6 @@ class TestExternalCorrelationIdBridging:
 
     @pytest.mark.asyncio
     async def test_correlation_id_set_on_stub_message_context(self, test_domain):
-        """The stub message in g.message_in_context carries the extracted
-        correlation_id."""
         _register_and_init(test_domain, CorrelationCapturingSubscriber)
         engine = Engine(domain=test_domain, test_mode=True)
 
@@ -216,14 +189,9 @@ class TestExternalCorrelationIdBridging:
         assert _captured[0]["correlation_id"] == ext_corr_id
 
 
-# ---------------------------------------------------------------------------
-# Tests: External message WITHOUT correlation_id
-# ---------------------------------------------------------------------------
 class TestAutoGeneratedCorrelationIdForBrokerMessages:
     @pytest.mark.asyncio
     async def test_auto_generated_ids_differ_across_messages(self, test_domain):
-        """Each broker message without correlation_id gets a unique, non-empty
-        auto-generated ID on the stub message context."""
         _register_and_init(test_domain, CorrelationCapturingSubscriber)
         engine = Engine(domain=test_domain, test_mode=True)
 
@@ -246,15 +214,10 @@ class TestAutoGeneratedCorrelationIdForBrokerMessages:
         assert len(corr_ids) == 3, "Each message should get a unique correlation_id"
 
 
-# ---------------------------------------------------------------------------
-# Tests: Multiple domain.process() calls in one subscriber
-# ---------------------------------------------------------------------------
 class TestMultipleProcessCallsShareCorrelation:
     @pytest.mark.asyncio
     @pytest.mark.eventstore
     async def test_multiple_commands_share_correlation_id(self, test_domain):
-        """Multiple domain.process() calls within a single subscriber handler
-        all inherit the same correlation_id from the broker message."""
         _register_and_init(test_domain, MultiCommandSubscriber)
         engine = Engine(domain=test_domain, test_mode=True)
 
@@ -272,12 +235,10 @@ class TestMultipleProcessCallsShareCorrelation:
         )
         assert result is True
 
-        # Both the PlaceOrder and ConfirmOrder commands should share correlation
         place_commands = _read_commands(test_domain, order_id)
         assert len(place_commands) >= 1
         assert place_commands[0].metadata.domain.correlation_id == ext_corr_id
 
-        # Events from both commands should also share correlation
         events = _read_events(test_domain, order_id)
         assert len(events) >= 2
         for evt in events:
@@ -286,8 +247,6 @@ class TestMultipleProcessCallsShareCorrelation:
     @pytest.mark.asyncio
     @pytest.mark.eventstore
     async def test_multiple_commands_auto_gen_share_same_correlation(self, test_domain):
-        """Multiple domain.process() calls without explicit correlation_id
-        all share the same auto-generated correlation_id."""
         _register_and_init(test_domain, MultiCommandSubscriber)
         engine = Engine(domain=test_domain, test_mode=True)
 
@@ -301,7 +260,6 @@ class TestMultipleProcessCallsShareCorrelation:
             stream="external_orders",
         )
 
-        # Both commands should share the same auto-generated correlation_id
         place_commands = _read_commands(test_domain, order_id)
         assert len(place_commands) >= 1
         auto_corr_id = place_commands[0].metadata.domain.correlation_id
@@ -314,12 +272,7 @@ class TestMultipleProcessCallsShareCorrelation:
             assert evt.metadata.domain.correlation_id == auto_corr_id
 
 
-# ---------------------------------------------------------------------------
-# Tests: _extract_correlation_id helper
-# ---------------------------------------------------------------------------
 class TestExtractCorrelationIdHelper:
-    """Unit tests for the _extract_correlation_id helper function."""
-
     @pytest.mark.parametrize(
         "msg, expected",
         [
@@ -400,7 +353,6 @@ class TestExtractCorrelationIdHelper:
         ],
     )
     def test_generates_new_when_no_usable_id(self, msg):
-        """With no usable correlation id, a new non-blank string is generated."""
         result = _extract_correlation_id(msg)
         assert isinstance(result, str)
         assert result.strip() != ""

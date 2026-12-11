@@ -1,13 +1,9 @@
-"""The published changelog page must match `CHANGELOG.md`.
+"""Fail when the committed changelog page and feed differ from `CHANGELOG.md`.
 
-`docs/changelog.md` and `docs/changelog.xml` are generated from `CHANGELOG.md`
-by `scripts/build_changelog_page.py` and committed, the same way the `llms.txt`
-snapshot and the canonical IR baseline are. Committing the output keeps the page
-readable in the repo and on GitHub, and makes a stale page a test failure rather
-than something a reader notices after it ships.
-
-Editing `CHANGELOG.md` without regenerating is the whole failure mode here, so
-that is what these tests catch.
+`scripts/build_changelog_page.py` generates `docs/changelog.md` and
+`docs/changelog.xml` from `CHANGELOG.md`. The repo commits both files, so the page
+stays readable on GitHub. These tests catch an edit to
+`CHANGELOG.md` that nobody regenerated.
 """
 
 from __future__ import annotations
@@ -54,7 +50,6 @@ def test_feed_matches_changelog(rendered: tuple[str, str, int]) -> None:
 
 
 def test_every_shown_release_reaches_the_page(rendered: tuple[str, str, int]) -> None:
-    """A release newer than the cutoff is on the page, with its own anchor."""
     page, _, _ = rendered
     for release in shown(parse(SOURCE.read_text())):
         assert f"#{release.anchor}" in page, (
@@ -64,11 +59,8 @@ def test_every_shown_release_reaches_the_page(rendered: tuple[str, str, int]) ->
 
 
 def test_versions_are_the_only_headings(rendered: tuple[str, str, int]) -> None:
-    """The right-rail table of contents is the version picker.
-
-    It only works as one while nothing else on the page is an `h2`, so group
-    names are rendered as styled paragraphs rather than headings.
-    """
+    # The right-rail table of contents is the version picker. Any other `h2` on the
+    # page would appear in it, so group names render as styled paragraphs.
     page, _, _ = rendered
     headings = [line for line in page.split("\n") if line.startswith(("## ", "### "))]
     assert all(line.startswith("## ") for line in headings), headings
@@ -79,12 +71,10 @@ def test_versions_are_the_only_headings(rendered: tuple[str, str, int]) -> None:
 
 
 def test_no_link_is_left_relative_to_the_repo_root() -> None:
-    """`CHANGELOG.md` links in-repo files from the root; the page is in `docs/`.
-
-    An unrewritten `docs/...` link resolves one level too deep and 404s. The
-    strict build does not catch it, because it only validates links to local
-    files and these can be absolute URLs.
-    """
+    # `CHANGELOG.md` links repo files from the root, and the page is in `docs/`. An
+    # unchanged `docs/...` link points one level too deep and returns 404. The strict
+    # build checks only links to local files. These links can be absolute URLs, so
+    # the strict build misses them.
     assert "](docs/" not in PAGE.read_text()
 
 
@@ -95,7 +85,6 @@ def test_release_candidate_sorts_below_its_release() -> None:
 
 
 def test_older_releases_stay_off_the_page(rendered: tuple[str, str, int]) -> None:
-    """The record stays whole in `CHANGELOG.md`; the page carries the recent part."""
     page, _, _ = rendered
     cutoff = sort_key(OLDEST_SHOWN)
     older = [

@@ -1,10 +1,10 @@
-"""Test domain whose event handler uses a stream subscription.
+"""A domain whose event handler reads through a stream subscription.
 
-The counterpart to ``event_store_domain.py``: this domain has a real handler
-that resolves to a (multi-worker-safe) stream subscription, so ``protean server
---workers N>1`` and ``Supervisor(num_workers=N)`` must start normally against it.
-It exercises the guard's negative path with a handler that actually resolves to
-``stream``, not merely an empty domain.
+``event_store_domain.py`` is its counterpart. A stream subscription is safe
+with many workers. ``protean server --workers N>1`` and
+``Supervisor(num_workers=N)`` must start normally against this domain. Tests
+use it for the guard's negative path with a handler that resolves to
+``stream``. An empty domain has no handler for the guard to check.
 """
 
 from protean import Domain

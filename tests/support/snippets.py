@@ -1,31 +1,31 @@
 """Run the fenced Python blocks in Markdown files, one namespace per file.
 
-``tests/dx/test_skill_snippets.py`` runs the DX-pack skills through this module,
-and ``tests/docs/test_doc_pages_run.py`` runs the documentation pages.
+``tests/dx/test_skill_snippets.py`` runs the DX-pack skills through this module.
+``tests/docs/test_doc_pages_run.py`` runs the documentation pages through it.
 
 A Python block is a fence opened with ``python`` or ``py``, optionally followed
 by attributes such as ``hl_lines="2"`` or ``title="x.py"``, using backticks or
 tildes. ``pycon``, ``ipython`` and every other language are not Python blocks.
-A block indented under a list item, a tab (``=== "Tab"``) or an admonition has
-its fence indent removed and is then dedented. A fence in any other language
-is skipped through its closing fence, so a fence written inside another fence
-is content of the outer fence and is never a block. Indented code blocks
-without a fence are not read.
+The reader removes the fence indent from a block indented under a list item, a
+tab (``=== "Tab"``) or an admonition, and then dedents the block. The reader
+skips a fence in any other language up to its closing fence. A fence written
+inside another fence is therefore content of the outer fence and is never a
+block. Indented code blocks without a fence are not read.
 
-The blocks of one file run top to bottom in one namespace, because most blocks
-build on an earlier block or name an element a later block defines
-(``part_of="Order"``). The namespace starts with a prelude: ``domain =
-Domain(...)``, the public names from ``protean``, the field types from
-``protean.fields``, and ``__file__`` set to the Markdown file's path. After the
-last block, every ``Domain`` built while the file ran that registered an
-element is initialized with ``init(traverse=False)``, so a forward reference
-must resolve by the end of the file. A reference that is still unresolved there
-fails the file at the ``init`` step. A file that binds its own ``domain``
-replaces the prelude's, and its domain is initialized the same way.
+The blocks of one file run top to bottom in one namespace. Most blocks build on
+an earlier block or name an element a later block defines (``part_of="Order"``).
+The namespace starts with a prelude: ``domain = Domain(...)``, the public names
+from ``protean``, the field types from ``protean.fields``, and ``__file__`` set
+to the Markdown file's path. After the last block, the runner calls
+``init(traverse=False)`` on each ``Domain`` built while the file ran. It skips a
+``Domain`` that registered no element. A forward reference must therefore
+resolve by the end of the file. A reference that is still unresolved there fails
+the file at the ``init`` step. A file that binds its own ``domain`` replaces the prelude's, and
+its domain is initialized the same way.
 
-A block that registers an upcaster under a name an earlier block used for a
-different edge (event, from-version, to-version) fails at that block, because
-the registry would drop the earlier upcaster before init checks the chains.
+A block can register an upcaster under a name that an earlier block used for a
+different edge (event, from-version, to-version). That block fails, because the
+registry would drop the earlier upcaster before init checks the chains.
 
 A block whose first line is ``# fragment`` is not run and does not touch the
 namespace.
@@ -33,33 +33,35 @@ namespace.
 All files run in one child interpreter, each under its own module name and its
 own ``Domain``, so registrations stay out of the test process. The child starts
 in a temporary directory, so a relative path in a block resolves inside it.
-A caller can put folders at the front of the child's ``sys.path``, so a block
-can import a package that lives in one of them.
+A caller can put folders at the front of the child's ``sys.path``. A block can
+then import a package that one of them holds.
 Each file has a timeout, enforced with ``SIGALRM`` where the platform has it.
-Closing what a file left open (a unit of work or a domain context) gets the
-same timeout again, because a rollback or a teardown callback can hang. A file
-whose blocks, or whose closing, are still running at twice the timeout (code
-that catches the timeout, or a platform without ``SIGALRM``) stops the child;
-the file is reported as stuck and a new child runs the files after it.
+When the runner closes what a file left open (a unit of work or a domain
+context), it allows the same timeout again. A rollback or a teardown callback can
+hang. A file can still be running at twice the timeout, in its blocks or its
+closing, when its code catches the timeout or the platform has no ``SIGALRM``.
+A watchdog in the child then stops the child. The file is reported as stuck,
+and a new child runs the files after it.
 
-A file that leaves a non-daemon thread running after its closing fails at the
-cleanup step, naming the thread, because that thread would keep the child from
-exiting. A thread counts as the file's when the file's code started it, or when
-a thread the file started started it. A file that already failed at an earlier
-step keeps that failure. After the last file, the child's wait for its
-non-daemon threads and its ``atexit`` handlers get twice the timeout, and a
-child still waiting then is ended. A child that exits with a non-zero code, or
-is killed, after reporting every file fails the run. The one exception is a
-child the shutdown limit ended while a thread that a file of that child left
-running past its cleanup step was still running, since that file has already
-failed. It does not apply
-when a thread is still running at the end whose file passed its cleanup step.
+A file can leave a non-daemon thread running after its closing. That thread
+would keep the child from exiting, so the file fails at the cleanup step, and
+the failure names the thread. A thread counts as the file's when the file's
+code started it. A thread started by such a thread counts too. A file that
+already failed at an earlier step keeps that failure. After the last file, the
+child waits for its non-daemon threads and runs its ``atexit`` handlers for up
+to twice the timeout. A watchdog ends a child still waiting then. A child fails
+the run when it exits with a non-zero code, or is killed, after reporting every
+file. One case is exempt. The shutdown limit ended the child. A thread was
+still running then. A file of that child had left that thread running past its
+cleanup step. That file has already failed. The exemption does not apply
+when, at the end, a thread is still running and that thread's file passed its
+cleanup step.
 
-:func:`include_expander` builds a source transform that replaces
-``--8<-- "<spec>"`` lines with the code they include, the way
-``pymdownx.snippets`` does when it builds the docs. :func:`expand_includes`
-does the same to a whole page. Any other ``--8<--`` line
-in a block is an include form the expander does not know, and fails.
+:func:`include_expander` builds a source transform. The transform replaces
+``--8<-- "<spec>"`` lines with the code they include, as ``pymdownx.snippets``
+does when it builds the docs. :func:`expand_includes` does the same to a whole
+page. Any other ``--8<--`` line in a block is an include form the expander does
+not know, and fails.
 """
 
 from __future__ import annotations
@@ -90,7 +92,8 @@ _FRAGMENT = re.compile(r"^# fragment\b")
 
 @dataclass(frozen=True)
 class Block:
-    line: int  # 1-based line number of the block's first code line
+    # The block's first code line, counted from 1.
+    line: int
     source: str
     fragment: bool
 
@@ -113,8 +116,9 @@ def extract_toml_blocks(text: str) -> list[Block]:
     """Return the fenced TOML blocks in ``text``, in order.
 
     A TOML block is a fence opened with ``toml`` in any case, optionally
-    followed by attributes, with or without a space (``toml{.no-copy}``). Its indentation and ``# fragment`` marker are read as
-    :func:`extract_blocks` reads a Python block's.
+    followed by attributes, with or without a space (``toml{.no-copy}``). Its
+    indentation and ``# fragment`` marker are read as :func:`extract_blocks`
+    reads a Python block's.
     """
     return _extract_fenced(text, _TOML_FENCE)
 
@@ -178,8 +182,6 @@ def make_block(line: int, source: str) -> Block:
     first = source.split("\n", 1)[0].strip()
     return Block(line=line, source=source, fragment=bool(_FRAGMENT.match(first)))
 
-
-# --- Includes ----------------------------------------------------------------
 
 _INCLUDE = re.compile(r'^(?P<indent>[ \t]*)--8<--[ \t]+"(?P<spec>[^"]*)"[ \t]*$')
 # Every line the docs build reads as an include, in any of its forms.
@@ -256,7 +258,7 @@ def read_include(spec: str, bases: Sequence[Path]) -> str:
     """Return the code ``--8<-- "<spec>"`` includes.
 
     ``file`` includes the whole file. ``file:start:end`` includes lines
-    ``start`` to ``end``, counted from 1, both included; an ``end`` past the
+    ``start`` to ``end``, counted from 1, both included. An ``end`` past the
     last line stops at the last line. ``file:name`` includes
     the lines between ``# --8<-- [start:name]`` and ``# --8<-- [end:name]``.
     Section marker lines are left out of every form. Any other form raises
@@ -372,8 +374,6 @@ def parse_problems(
     return problems
 
 
-# --- Running -----------------------------------------------------------------
-
 # A child exits with this code when a file runs past its hard limit.
 _STUCK_EXIT = 86
 # A child exits with this code when its shutdown runs past the hard limit.
@@ -400,8 +400,8 @@ _HELD_EXIT = 88
 # still running that no "lingering" line covers. If a file is still running at
 # the hard limit, a watchdog thread ends the child, and the parent reads which
 # step was running from the report. After the last file, another watchdog ends
-# a thread join or an atexit handler that runs past the hard limit. Writing to a file keeps start-up logging and the blocks' own
-# output out of it.
+# a thread join or an atexit handler that runs past the hard limit. Writing to
+# a file keeps start-up logging and the blocks' own output out of it.
 _RUNNER = """
 import builtins
 import json
@@ -784,9 +784,14 @@ def _job_entry(
 
 
 def _read_report(path: Path) -> tuple[list[dict], dict | None, bool, list[str]]:
-    """Return the finished results in a report, the last step after them,
-    whether a file left a thread running past its cleanup step, and the
-    threads still running after the last file whose file left none there."""
+    """Return the four parts of a child's report that the parent reads.
+
+    - the finished results
+    - the last step after them
+    - whether a file left a thread running past its cleanup step
+    - the threads still running after the last file, from files that left no
+      thread running past their cleanup step
+    """
     results: list[dict] = []
     step = None
     lingering = False
@@ -818,26 +823,26 @@ def run_snippets(
     """Run each file's blocks in a child interpreter and return its results.
 
     Each result is ``{"file", "failure", "not_run"}``, with ``file`` relative
-    to ``root``. ``expand`` transforms each block before it runs; a
+    to ``root``. ``expand`` transforms each block before it runs. A
     :class:`SnippetError` it raises becomes the file's failure, and none of the
     file's blocks run. ``pythonpath`` folders go at the front of the child's
-    ``sys.path`` before the first file runs, so a block can import a package
+    ``sys.path`` before the first file runs. A block can then import a package
     from one of them. A relative folder resolves against the caller's working
     directory, because the child runs in a temporary one.
 
-    A file still running at twice ``timeout``, or one that crashes the child,
-    fails with the step that was running, and a new child runs the files after
-    it. A file that leaves a non-daemon thread running fails at the cleanup
-    step, unless it already failed at an earlier step. The child's wait for
-    its non-daemon threads and its ``atexit`` handlers is ended at twice
-    ``timeout``.
+    A file fails when it is still running at twice ``timeout`` or when it
+    crashes the child. The failure names the step that was running. A new child
+    then runs the files after it. A file fails at the cleanup step when it leaves a
+    non-daemon thread running, unless it already failed at an earlier step. A
+    watchdog ends the child's wait for its non-daemon threads and its
+    ``atexit`` handlers at twice ``timeout``.
 
     Raises :class:`AssertionError` when a child stops outside a file. Also
     raises it when the last child exits with a non-zero code, or is killed,
-    after reporting every file. The one exception is a child the shutdown
-    watchdog ended while a thread that a file of that child left running past
-    its cleanup step was still running, and with no thread still running whose
-    file passed that step.
+    after reporting every file. One case is exempt. The shutdown watchdog ended
+    the child. A thread was still running then. A file of that child had left
+    that thread running past its cleanup step. Every thread still running then
+    came from a file that did not pass that step.
     """
     work = tmp_path / "snippet-run"
     work.mkdir()
@@ -883,7 +888,7 @@ def run_snippets(
 class _ChildExit:
     """How one child interpreter ended."""
 
-    returncode: int | None  # None when the parent killed it
+    returncode: int | None  # None when the parent killed the child.
     stuck: bool
     stopped: str
     stderr: str

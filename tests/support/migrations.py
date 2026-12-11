@@ -77,12 +77,7 @@ class Product:
 
 
 def no_change_model(dialect: str) -> str:
-    """A model with every index kind ``dialect`` supports and custom column types.
-
-    It has a domain-generated identity, a database-assigned identity, a list, a
-    dict, a datetime and a unique field, and a plain, unique, composite, DESC,
-    partial and covering index where the dialect supports each.
-    """
+    """Return a model with each index kind ``dialect`` supports and custom column types."""
     indexes = [
         'Index("name")',
         'Index("sku", unique=True)',
@@ -129,11 +124,7 @@ OTHER_DIALECT_INDEX = "CREATE INDEX ix_product_other ON product (name)"
 
 
 def raw_index_model(dialect: str, with_price_index: bool = False) -> str:
-    """A ``Product`` with a raw index for ``dialect`` and one for another dialect.
-
-    With ``with_price_index``, it has a second raw index for ``dialect``,
-    ``ix_product_raw_price``.
-    """
+    """Return a ``Product`` with raw indexes for ``dialect`` and for another dialect."""
     other = "sqlite" if dialect != "sqlite" else "postgresql"
     indexes = [
         f'Index.from_sql("{dialect}", "{RAW_NAME_INDEX[dialect]}", name="ix_product_raw")',
@@ -152,10 +143,10 @@ class Product:
 
 
 def index_names(url: str, table: str) -> set[str]:
-    """The names of the indexes on ``table``, read from the database catalog.
+    """Return the names of the indexes on ``table``, read from the database catalog.
 
-    SQLite is read from ``sqlite_master``, because SQLAlchemy skips expression
-    indexes when it reflects a SQLite table.
+    SQLAlchemy skips expression indexes when it reflects a SQLite table, so the
+    function reads SQLite from ``sqlite_master``.
     """
     engine = sqlalchemy.create_engine(url)
     try:
@@ -287,7 +278,7 @@ class MigrationsProject:
         try:
             alembic.config.main(argv=list(args))
         except SystemExit as exc:
-            # Alembic's CLI exits on an error; a SystemExit would end pytest.
+            # Alembic's CLI exits on an error, and a SystemExit would end pytest.
             raise AssertionError(f"alembic {list(args)} exited {exc.code}") from exc
         finally:
             self._close_loaded_domain()
@@ -322,7 +313,7 @@ class MigrationsProject:
                 repository.add(product_cls(name=name))
 
     def versions(self) -> list[Path]:
-        """The migration files in ``migrations/versions``, sorted by file name."""
+        """Return the files in ``migrations/versions``, sorted by file name."""
         return sorted((self.root / "migrations" / "versions").glob("*.py"))
 
     def forget_modules(self) -> None:
@@ -379,7 +370,7 @@ def make_project(
     databases: dict[str, Any],
     identity_type: str = "string",
 ) -> MigrationsProject:
-    """A project in ``tmp_path``, which becomes the working folder for the test.
+    """Return a project in ``tmp_path``, which becomes the working folder for the test.
 
     ``monkeypatch`` restores the working folder, the environment and
     ``sys.path`` afterwards.
@@ -440,7 +431,7 @@ def assert_check_matches_at_head(project: MigrationsProject, dialect: str) -> No
 
 
 def columns(url: str, table: str, schema: str | None = None) -> set[str]:
-    """The column names of ``table``, reflected from the database."""
+    """Return the column names of ``table``, reflected from the database."""
     engine = sqlalchemy.create_engine(url)
     try:
         return {
@@ -479,7 +470,7 @@ def _database_name() -> str:
 
 @contextlib.contextmanager
 def fresh_database(server_url: str) -> Iterator[str]:
-    """Create an empty database on the server of ``server_url``; yield its URL.
+    """Create an empty database on the server of ``server_url`` and yield its URL.
 
     The database is dropped afterwards. Works on PostgreSQL, MySQL, MariaDB and
     SQL Server.

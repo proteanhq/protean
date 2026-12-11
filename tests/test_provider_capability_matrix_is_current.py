@@ -1,13 +1,11 @@
-"""The published capability matrix says what each provider declares in code.
+"""Check that the published capability matrix matches what each provider declares in code.
 
-`docs/reference/adapters/database/index.md` is hand-maintained, so a provider
-can register, ship, and run in the test matrix without ever reaching the table.
-MySQL did: the page introduced the provider in its own section while the matrix
-and the entry-point snippet below it still listed five providers.
-
-A reader uses that table to choose a database, so a missing column reads as
-"Protean has no MySQL adapter" and a wrong tick reads as a promise. Both are
-derived here from the providers themselves.
+Maintainers write `docs/reference/adapters/database/index.md` by hand, so a
+provider can register, ship and run in the test matrix and never reach the table.
+A reader uses that table to choose a database. When a database has no column, the
+reader concludes that Protean has no adapter for it. A wrong tick lists a
+capability the provider lacks. The tests derive the columns and the ticks from the providers
+themselves.
 """
 
 from __future__ import annotations
@@ -44,7 +42,7 @@ _COLUMN_FOR_PROVIDER = {
 
 
 def _matrix() -> tuple[list[str], dict[str, list[bool]]]:
-    """The published table as (column headings, {capability: [ticked, ...]})."""
+    """Return the published table as (column headings, {capability: [ticked, ...]})."""
     lines = DOCS.read_text(encoding="utf-8").splitlines()
     start = next(
         i for i, line in enumerate(lines) if "Provider Capability Matrix" in line
@@ -57,7 +55,8 @@ def _matrix() -> tuple[list[str], dict[str, list[bool]]]:
         if header is None:
             header = cells[1:]
             continue
-        if set(cells[0]) <= set(":-—| "):  # the alignment row
+        # A row of only colons, dashes and pipes is the alignment row.
+        if set(cells[0]) <= set(":-—| "):
             continue
         rows[cells[0]] = [bool(cell) for cell in cells[1:]]
 
@@ -77,16 +76,16 @@ def _first_table(lines: list[str]) -> list[str]:
 
 
 def _provider_names() -> set[str]:
-    """Protean's own provider names, from its entry points.
+    """Return Protean's own provider names, from its entry points.
 
-    Read here rather than from ``databases.list()``, which is empty until
-    something triggers plugin discovery. A guard that enumerates an empty set
-    passes on every page, including a blank one.
+    ``databases.list()`` stays empty until a lookup starts plugin discovery. A
+    guard over an empty set passes on every page, including a blank one.
 
-    Scoped to the ``protean`` distribution because ``protean.databases`` is a
-    public extension point. A third-party provider is not something this page
-    documents, and enumerating every installed distribution would fail the
-    guard for whoever has one, after importing their plugin to ask.
+    ``protean.databases`` is a public extension point, and this page documents no
+    third-party provider. The names therefore come from the ``protean``
+    distribution only. A guard over every installed distribution would import a
+    third-party plugin to read its capabilities. It would then fail for every user
+    who has one installed.
     """
     return {
         ep.name
@@ -98,17 +97,16 @@ def _provider_names() -> set[str]:
 
 def _declared(provider_name: str) -> DatabaseCapabilities:
     provider_cls = databases.get(provider_name)
-    # ``capabilities`` is a property on the class; read it off the descriptor so
-    # nothing has to be constructed against a live server.
+    # ``capabilities`` is a property on the class. Reading it off the descriptor
+    # needs no instance connected to a live server.
     return provider_cls.capabilities.fget(provider_cls)  # type: ignore[attr-defined]
 
 
 def _install_a_third_party_provider(tmp_path, monkeypatch):
-    """Put a distribution advertising `protean.databases` on sys.path.
+    """Put a distribution that advertises `protean.databases` on sys.path.
 
-    `protean.databases` is a public extension point, so this is a supported
-    thing for someone to have installed. It must not turn a guard about
-    Protean's own providers red.
+    `protean.databases` is a public extension point, so a user may have such a
+    distribution installed.
     """
     dist = tmp_path / "acme_protean_db-1.0.dist-info"
     dist.mkdir()
@@ -143,8 +141,9 @@ class TestCapabilityMatrix:
 
         for provider_name in sorted(_provider_names()):
             column = _COLUMN_FOR_PROVIDER.get(provider_name, provider_name)
+            # test_every_registered_provider_has_a_column reports a missing column.
             if column not in header:
-                continue  # reported by the test above
+                continue
             index = header.index(column)
             declared = _declared(provider_name)
 
@@ -159,8 +158,7 @@ class TestCapabilityMatrix:
                 )
 
     def test_every_registered_provider_is_in_the_entry_point_snippet(self):
-        """The snippet below the matrix quotes `pyproject.toml`, and drifted the
-        same way."""
+        # The snippet below the matrix quotes `pyproject.toml`.
         page = DOCS.read_text(encoding="utf-8")
         snippet = page.split("### Built-in Entry Points", 1)[1].split("```")[1]
 
@@ -172,9 +170,6 @@ class TestCapabilityMatrix:
     def test_a_third_party_provider_does_not_fail_the_guard(
         self, tmp_path, monkeypatch
     ):
-        """Read across every installed distribution, this page would have to
-        document everyone's adapters, and asking one for its capabilities would
-        import it."""
         _install_a_third_party_provider(tmp_path, monkeypatch)
 
         assert "acmedb" in {

@@ -1,13 +1,9 @@
-"""Every ``kind="raise"`` diagnostic code has an entry in the init-diagnostics
-catalog.
+"""Check that every ``kind="raise"`` diagnostic code has an entry in the init-diagnostics catalog.
 
-`docs/reference/init-diagnostics.md` is hand-maintained, so a coded exception can
-reach the registry without reaching the reference. This guard mirrors
-`tests/test_diagnostic_codes_are_documented.py` (which covers the `kind="lint"`
-codes against the fitness-function catalog) for the raise codes: it derives one
-side from `REGISTRY` and the other by parsing the doc, and asserts both
-directions, so neither an undocumented new code nor a stale doc entry slips
-through.
+Maintainers write `docs/reference/init-diagnostics.md` by hand, so a coded
+exception can reach the registry and miss the catalog.
+`tests/test_diagnostic_codes_are_documented.py` runs the same check for the
+``kind="lint"`` codes against the fitness-function catalog.
 """
 
 from __future__ import annotations
@@ -31,7 +27,6 @@ def _raise_codes() -> set[str]:
 
 
 def _catalogued() -> set[str]:
-    """Codes carrying an `### CODE_NAME` heading in the catalog."""
     return set(
         re.findall(
             r"^###\s+([A-Z][A-Z_0-9]*)",
@@ -46,7 +41,7 @@ class TestInitDiagnosticsAreDocumented:
         assert CATALOG.is_file(), f"{CATALOG} is missing"
 
     def test_there_are_raise_codes_to_document(self):
-        # Guards against a vacuous pass if every code became lint.
+        # With no raise codes, test_every_raise_code_is_catalogued passes on any page.
         assert _raise_codes()
 
     def test_every_raise_code_is_catalogued(self):

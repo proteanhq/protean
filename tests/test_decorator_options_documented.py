@@ -1,8 +1,7 @@
-"""Every decorator option has a row in its class docstring's Meta Options table,
-and the row's Default cell matches the option's default in the code.
+"""Check each decorator option against the Meta Options table in its class docstring.
 
 The table is the one reference for what each decorator accepts. The API pages
-render it, and the decorator reference page and the guides link to it.
+render it. The decorator reference page and the guides link to it.
 """
 
 from __future__ import annotations

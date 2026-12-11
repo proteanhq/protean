@@ -1,10 +1,3 @@
-"""Shared domain elements for tracing tests.
-
-Defines a minimal Order aggregate with commands, events, and command handlers
-to exercise correlation_id and causation_id propagation through the Protean
-command-processing pipeline.
-"""
-
 from protean.core.aggregate import BaseAggregate, apply
 from protean.core.command import BaseCommand
 from protean.core.command_handler import BaseCommandHandler
@@ -18,9 +11,6 @@ from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
 
 
-# ---------------------------------------------------------------------------
-# Events
-# ---------------------------------------------------------------------------
 class OrderPlaced(BaseEvent):
     order_id = Identifier(required=True)
     customer = String(required=True)
@@ -36,9 +26,6 @@ class OrderShipped(BaseEvent):
     tracking_number = String(required=True)
 
 
-# ---------------------------------------------------------------------------
-# Commands
-# ---------------------------------------------------------------------------
 class PlaceOrder(BaseCommand):
     order_id = Identifier(identifier=True)
     customer = String(required=True)
@@ -54,9 +41,6 @@ class ShipOrder(BaseCommand):
     tracking_number = String(required=True)
 
 
-# ---------------------------------------------------------------------------
-# Aggregate
-# ---------------------------------------------------------------------------
 class Order(BaseAggregate):
     order_id = Identifier(identifier=True)
     customer = String(required=True)
@@ -95,9 +79,6 @@ class Order(BaseAggregate):
         self.tracking_number = event.tracking_number
 
 
-# ---------------------------------------------------------------------------
-# Command Handler
-# ---------------------------------------------------------------------------
 class OrderCommandHandler(BaseCommandHandler):
     @handle(PlaceOrder)
     def handle_place(self, command: PlaceOrder) -> str:
@@ -124,13 +105,8 @@ class OrderCommandHandler(BaseCommandHandler):
         repo.add(order)
 
 
-# ---------------------------------------------------------------------------
-# Event Handler (for causation chain testing)
-#
-# When an OrderPlaced event is processed, this handler automatically
-# dispatches a ConfirmOrder command, creating a causal chain:
-#   PlaceOrder -> OrderPlaced -> ConfirmOrder -> OrderConfirmed
-# ---------------------------------------------------------------------------
+# One PlaceOrder yields the causal chain PlaceOrder, OrderPlaced, ConfirmOrder,
+# OrderConfirmed.
 class OrderPlacedAutoConfirmHandler(BaseEventHandler):
     @handle(OrderPlaced)
     def on_order_placed(self, event: OrderPlaced) -> None:
@@ -140,9 +116,6 @@ class OrderPlacedAutoConfirmHandler(BaseEventHandler):
         )
 
 
-# ---------------------------------------------------------------------------
-# Projection and Projector (for end-to-end tracing through projections)
-# ---------------------------------------------------------------------------
 class OrderSummary(BaseProjection):
     order_id = Identifier(identifier=True)
     customer = String()

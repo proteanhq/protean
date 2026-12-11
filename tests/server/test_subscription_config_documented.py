@@ -1,11 +1,3 @@
-"""Every subscription config key must be documented.
-
-A tuning option nobody can find is an option nobody uses. `SubscriptionConfig`
-is the authoritative set of per-subscription settings, so each of its fields has
-to appear in the server configuration reference, and each shipped profile has to
-be named there too. These fail when someone adds a knob and forgets the docs.
-"""
-
 from __future__ import annotations
 
 import dataclasses
@@ -18,8 +10,8 @@ from protean.server.subscription.profiles import (
     SubscriptionConfig,
 )
 
-# These read a markdown file and static metadata. Nothing here needs a domain,
-# so skip the autouse fixture that builds one per test.
+# These tests read a markdown file and static metadata and need no domain, so
+# they skip the autouse fixture that builds one per test.
 pytestmark = pytest.mark.no_test_domain
 
 DOCS = Path(__file__).resolve().parents[2] / "docs"
@@ -74,8 +66,6 @@ class TestProfilesAreDocumented:
 
 
 class TestTuningGuideCoversTheTuningFeatures:
-    """The guide is the entry point for 5.2's features; keep it honest."""
-
     @pytest.mark.parametrize(
         "topic",
         [
@@ -91,20 +81,19 @@ class TestTuningGuideCoversTheTuningFeatures:
 
 
 class TestCustomProfileFieldListIsCurrent:
-    """The documented allowed-field list drifted from `PROFILE_FIELDS`.
+    """The reference's allowed-field list once left out both circuit breaker keys.
 
-    The reference listed 10 of the 12 fields a custom profile may set, omitting
-    both circuit-breaker keys, so a user following it would think those could
-    only be set per handler. The per-field test above did not catch it because
-    the names appear elsewhere on the page; this one reads the actual list.
+    A reader would then think those keys could be set only per handler. The
+    per-field test missed the gap, because the names appear elsewhere on the
+    page. This test reads the list itself.
     """
 
     def test_every_allowed_field_appears_in_the_allowed_list(self, reference_text):
         from protean.server.subscription.profiles import PROFILE_FIELDS
 
-        # `find` rather than `index`: if the page is restructured the useful
-        # failure is "the paragraph moved", not a bare `ValueError` from a
-        # string method several frames down.
+        # On a missing paragraph `find` returns -1, and the assertion below
+        # reports that the paragraph moved. `index` would raise a bare
+        # `ValueError` several frames down.
         start = reference_text.find("**Allowed fields.**")
         assert start != -1, (
             "The reference no longer has an '**Allowed fields.**' paragraph. "

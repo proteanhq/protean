@@ -1,10 +1,8 @@
-"""Tests for subscription lag monitoring.
+"""Subscription lag monitoring against real domains.
 
-Every test builds a real domain and reads the statuses through
-``collect_subscription_statuses``. The core tests use the memory event store,
-the inline broker and the memory database. The Redis tests run against a live
-Redis with the Redis Streams broker as the default broker, and register a
-``sequential_by`` handler to get a partitioned category.
+The core tests use the memory event store, the inline broker and the memory
+database. The Redis tests need a live Redis. They set the Redis Streams broker as
+the default broker. A ``sequential_by`` handler gives them a partitioned category.
 """
 
 from __future__ import annotations
@@ -54,10 +52,6 @@ from tests.shared import REDIS_URI, FrozenClock
 
 STATUS_LOGGER = "protean.server.subscription_status"
 
-# ---------------------------------------------------------------------------
-# Domain elements
-# ---------------------------------------------------------------------------
-
 
 class Order(BaseAggregate):
     client_id = String()
@@ -95,7 +89,7 @@ class OrderNotifier(BaseEventHandler):
 
 
 class OrderMirror(BaseEventHandler):
-    """Registered with ``subscription_type="stream"``."""
+    """Handle placed orders through a broker stream subscription."""
 
     @handle(OrderPlaced)
     def on_placed(self, event: OrderPlaced) -> None:
@@ -103,7 +97,7 @@ class OrderMirror(BaseEventHandler):
 
 
 class OrderSequencer(BaseEventHandler):
-    """Registered with ``sequential_by``."""
+    """Process each client's placed orders in sequence."""
 
     @handle(OrderPlaced)
     def on_placed(self, event: OrderPlaced) -> None:
@@ -176,13 +170,8 @@ def _write_events(store, stream_category: str, count: int) -> None:
 
 
 def _write_checkpoint(store, position_stream: str, position: int) -> None:
-    """Write a ``Read`` position record, the shape a live subscription writes."""
+    """Write the ``Read`` record a live subscription writes."""
     store.write_message(position_stream, "Read", {"position": position})
-
-
-# ---------------------------------------------------------------------------
-# SubscriptionStatus dataclass
-# ---------------------------------------------------------------------------
 
 
 class TestSubscriptionStatusDataclass:
@@ -236,11 +225,6 @@ class TestSubscriptionStatusDataclass:
         assert d["status"] == "unknown"
 
 
-# ---------------------------------------------------------------------------
-# Which subscriptions are reported
-# ---------------------------------------------------------------------------
-
-
 class TestDiscovery:
     def test_empty_domain_reports_nothing(self, test_domain):
         test_domain.init(traverse=False)
@@ -269,7 +253,7 @@ class TestDiscovery:
         assert status.position_stream == f"position-{fqn(OrderNotifier)}-test::audit"
 
     def test_stream_handler_without_a_redis_broker_is_unknown(self, test_domain):
-        """The inline broker has no Redis client, so there is nothing to read."""
+        # The inline broker has no Redis client to read the stream with.
         category = _register_order(test_domain)
         test_domain.register(OrderMirror, part_of=Order, subscription_type="stream")
         test_domain.init(traverse=False)
@@ -285,8 +269,6 @@ class TestDiscovery:
     def test_sequential_by_on_a_non_partitioning_broker_reads_the_base_stream(
         self, test_domain
     ):
-        """``sequential_by`` is a no-op under the inline broker, so the
-        category is not read as partitions."""
         category = _register_order(test_domain)
         test_domain.register(
             OrderSequencer,
@@ -303,8 +285,7 @@ class TestDiscovery:
         assert status.status == "unknown"
 
     def test_a_partitioning_broker_without_a_redis_client_is_unknown(self, test_domain):
-        """The partitions are read through Redis, so a broker that advertises
-        ``STREAM_PARTITIONING`` with no Redis client reads as unknown."""
+        # The status reads partitions through a Redis client.
         category = _register_order(test_domain)
         test_domain.register(
             OrderSequencer,
@@ -331,9 +312,8 @@ class TestDiscovery:
         assert status.status == "unknown"
 
     def test_command_handlers_on_one_stream_share_one_dispatcher(self, test_domain):
-        """The Engine runs one dispatcher per command stream, named
-        ``protean.server.engine.Commands:{stream}``, and the status reads that
-        dispatcher's checkpoint."""
+        # The Engine runs one dispatcher per command stream. The status reads the
+        # checkpoint of that dispatcher.
         _register_order(test_domain)
         test_domain.register(PlaceOrder, part_of=Order)
         test_domain.register(CancelOrder, part_of=Order)
@@ -427,8 +407,7 @@ class TestDiscovery:
 
     @pytest.mark.no_test_domain
     def test_handlers_with_no_stream_category_are_left_out(self, caplog):
-        """A handler whose ``part_of`` never resolved to an aggregate has no
-        stream to read. It is left out, with the reason logged at DEBUG."""
+        """``part_of="Order"`` never resolves to an aggregate here, so the handler has no stream to read."""
         domain = Domain(name="Unresolved")
         domain.register(OrderNotifier, part_of="Order")
         domain.register(PlaceOrderHandler, part_of="Order")
@@ -444,11 +423,6 @@ class TestDiscovery:
         ]
         assert [r.levelno for r in skipped] == [logging.DEBUG, logging.DEBUG]
         assert [type(r.exc_info[1]) for r in skipped] == [ValueError, ValueError]
-
-
-# ---------------------------------------------------------------------------
-# Event-store subscriptions
-# ---------------------------------------------------------------------------
 
 
 class TestEventStoreStatus:
@@ -499,9 +473,7 @@ class TestEventStoreStatus:
         assert status.lag_seconds == 0.0
 
     def test_checkpoint_past_the_head_is_zero_lag(self, test_domain):
-        """A checkpoint past the head is what ``protean recover
-        --reset-beyond-head`` repairs. The status shows it as caught up, not as
-        a negative lag."""
+        # ``protean recover --reset-beyond-head`` repairs a checkpoint past the head.
         _write_events(self.store, self.category, 3)
         _write_checkpoint(self.store, self.position_stream, 10)
 
@@ -513,9 +485,8 @@ class TestEventStoreStatus:
         assert status.status == "ok"
 
     def test_no_checkpoint_counts_the_whole_stream_with_no_seconds(self, test_domain):
-        """A subscription that never wrote a checkpoint counts from -1, so its
-        lag covers the whole stream. With no write time its seconds behind are
-        unknown, not 0."""
+        # A subscription with no checkpoint counts its lag from position -1. It has no
+        # write time, so ``lag_seconds`` is None.
         _write_events(self.store, self.category, 3)
 
         status = _statuses(test_domain)[fqn(OrderNotifier)]
@@ -554,10 +525,11 @@ class TestEventStoreStatus:
         )
 
     def test_reset_targets_the_stream_the_subscription_reads(self, test_domain):
-        """The stream a reset writes to (status.position_stream) is exactly the
-        stream a live EventStoreSubscription loads its checkpoint from. Binds the
-        two independent ``position-...`` derivations so a drift cannot send the
-        reset to a dead stream the engine never reads."""
+        """A reset must write to the checkpoint stream of a live ``EventStoreSubscription``.
+
+        The status and the subscription each build the ``position-...`` name. If the two
+        names differ, a reset writes to a stream the engine never reads.
+        """
         engine = Engine(test_domain, test_mode=True)
         subscription = EventStoreSubscription(engine, self.category, OrderNotifier)
 
@@ -568,8 +540,8 @@ class TestEventStoreStatus:
 
 @pytest.mark.no_test_domain
 def test_event_store_status_is_unknown_when_the_domain_has_no_store():
-    """An uninitialized domain has no event store. The status is unknown but
-    still names the recovery streams, so ``protean recover`` can scan them."""
+    # ``protean recover`` scans the recovery streams, so the status names them even
+    # with no store.
     domain = Domain(name="NoStore")
     domain.register(OrderNotifier, stream_category="order")
 
@@ -586,11 +558,6 @@ def test_event_store_status_is_unknown_when_the_domain_has_no_store():
     )
 
 
-# ---------------------------------------------------------------------------
-# Broker subscribers on a broker with no Redis client
-# ---------------------------------------------------------------------------
-
-
 class TestBrokerStatusWithoutRedis:
     @pytest.fixture(autouse=True)
     def register(self, test_domain):
@@ -599,9 +566,8 @@ class TestBrokerStatusWithoutRedis:
         self.broker = test_domain.brokers["default"]
 
     def test_counts_come_from_broker_consumer_groups(self, test_domain):
-        """The inline broker counts a delivered, unacknowledged message as
-        pending for the consumer group, so the subscriber reads as lagging by
-        that message."""
+        # The inline broker counts a delivered, unacknowledged message as pending for
+        # the group.
         self.broker.publish("partner-feed", {"n": 1})
         self.broker.get_next("partner-feed", fqn(PartnerFeed))
         group = self.broker._consumer_groups()[fqn(PartnerFeed)]
@@ -617,8 +583,6 @@ class TestBrokerStatusWithoutRedis:
         assert status.head_position is None
 
     def test_pending_reported_by_broker_consumer_groups_is_lagging(self, test_domain):
-        """A broker that reports a pending count for the consumer group shows
-        that count as the lag."""
         reply = {
             fqn(PartnerFeed): {
                 "name": fqn(PartnerFeed),
@@ -636,8 +600,7 @@ class TestBrokerStatusWithoutRedis:
         assert status.status == "lagging"
 
     def test_counts_a_broker_leaves_out_are_zero(self, test_domain):
-        """A third-party adapter that leaves out ``pending`` and reports
-        ``consumer_count`` as ``None`` reads as zero, not as unknown."""
+        # A third-party adapter can omit ``pending`` and report ``consumer_count`` as None.
         reply = {fqn(PartnerFeed): {"name": fqn(PartnerFeed), "consumer_count": None}}
 
         with patch.object(self.broker, "_consumer_groups", return_value=reply):
@@ -669,11 +632,6 @@ def test_broker_subscriber_on_an_unconfigured_broker_is_unknown():
     assert status.subscription_type == "broker"
     assert status.stream_category == "partner-feed"
     assert status.status == "unknown"
-
-
-# ---------------------------------------------------------------------------
-# Outbox processors
-# ---------------------------------------------------------------------------
 
 
 def _outbox_domain(*, external_brokers: list[str] | None = None) -> Domain:
@@ -731,8 +689,7 @@ class TestOutboxStatus:
         assert collect_subscription_statuses(domain) == []
 
     def test_one_row_per_provider_an_aggregate_uses(self):
-        """The memory provider holds no aggregate and the unmanaged one runs no
-        processor, so only ``default`` is reported."""
+        """No aggregate uses the memory provider. The unmanaged provider runs no processor."""
         domain = _outbox_domain()
         domain.init(traverse=False)
         with domain.domain_context():
@@ -854,11 +811,6 @@ class TestOutboxStatus:
         assert status.lag is None
 
 
-# ---------------------------------------------------------------------------
-# Redis Streams broker
-# ---------------------------------------------------------------------------
-
-
 def _redis_domain() -> Domain:
     domain = Domain(name="StatusRedis")
     domain.config["brokers"]["default"] = {
@@ -893,8 +845,6 @@ def redis_domain():
 
 
 def _raise_on(real, stream: str, exc: Exception):
-    """A side effect that raises for one stream and passes the rest through."""
-
     def side_effect(name, *args, **kwargs):
         if name == stream:
             raise exc
@@ -923,9 +873,10 @@ def _lose_native_lag(broker, stream: str, group: str) -> None:
 
 
 def _messages_about(caplog, *streams: str) -> list[str]:
-    """The status log lines that name one of ``streams`` exactly. Every other
-    subscription in the domain is probed in the same call and logs about its
-    own stream."""
+    """Return the status log lines that name one of ``streams`` exactly.
+
+    Every other subscription in the domain logs about its own stream in the same call.
+    """
     patterns = [re.compile(rf" {re.escape(stream)}(: |$)") for stream in streams]
     return [
         r.getMessage()
@@ -978,7 +929,7 @@ class TestRedisStreamStatus:
         assert status.status == "ok"
 
     def test_stream_without_the_group_is_unknown(self):
-        """No consumer group means no reading, and that is unknown lag, not 0."""
+        """With no consumer group there is no reading, and a lag of 0 would show a caught-up subscription."""
         self.broker.publish(self.stream, {"n": 1})
 
         status = self._status()
@@ -1071,8 +1022,7 @@ class TestRedisStreamStatus:
     def test_lag_redis_cannot_report_is_counted_after_the_last_delivered_entry(
         self,
     ):
-        """Deleting an entry past the group's last-delivered id makes Redis 7
-        send a nil ``lag``. The entries left after that id are counted."""
+        """Redis 7 sends a nil ``lag`` once an entry past the last-delivered id is deleted."""
         _lose_native_lag(self.broker, self.stream, self.group)
 
         status = self._status()
@@ -1082,8 +1032,7 @@ class TestRedisStreamStatus:
         assert status.status == "lagging"
 
     def test_lag_that_cannot_be_counted_is_unknown_and_logged(self, caplog):
-        """With nothing pending, reading a failed count as 0 would show the
-        subscription as caught up."""
+        """With nothing pending, a failed count read as 0 would show a caught-up subscription."""
         _lose_native_lag(self.broker, self.stream, self.group)
         self.redis.xack(self.stream, self.group, self._status().current_position)
         error = redis.ConnectionError("range gone")
@@ -1102,8 +1051,7 @@ class TestRedisStreamStatus:
         ]
 
     def test_group_fields_read_before_a_failing_field_are_kept(self, caplog):
-        """A ``lag`` value that cannot be decoded leaves pending and the last
-        delivered id as read, and the lag is counted after that id."""
+        """The lag is counted after the last-delivered id when the ``lag`` value cannot be decoded."""
         for n in range(4):
             self.broker.publish(self.stream, {"n": n})
         first_id, _ = self.broker.get_next(self.stream, self.group)
@@ -1248,9 +1196,7 @@ class TestRedisBrokerSubscriberStatus:
 @pytest.mark.redis
 @pytest.mark.no_test_domain
 class TestRedisPartitionedStatus:
-    """``OrderSequencer`` declares ``sequential_by``, so its category is
-    published to one ``{category}:{key}`` stream per key and the status sums
-    the partitions."""
+    """``OrderSequencer`` declares ``sequential_by``, so its category gets one ``{category}:{key}`` stream per key."""
 
     @pytest.fixture(autouse=True)
     def setup(self, redis_domain):
@@ -1344,8 +1290,7 @@ class TestRedisPartitionedStatus:
         assert self._status().dlq_depth == 1
 
     def test_an_unreadable_partition_is_skipped_and_logged(self, caplog):
-        """Partition ``a`` was recorded but its stream does not exist, so Redis
-        rejects the group read. ``b`` is still counted."""
+        """Partition ``a`` was recorded and its stream never created, so Redis rejects the group read."""
         self._publish("a", 0, group_at=None)
         b = self._publish("b", 9)
         self._read(b, "worker-1", 1)
@@ -1374,8 +1319,6 @@ class TestRedisPartitionedStatus:
         assert status.status == "unknown"
 
     def test_another_groups_entries_are_ignored(self):
-        """A partition read only by some other group gives no reading of this
-        group's lag, and that is unknown, not zero."""
         partition = self._publish("a", 3, group_at=None)
         self.redis.xgroup_create(partition, "someone-else", id="0")
         self.redis.xreadgroup("someone-else", "worker-9", {partition: ">"}, count=1)
@@ -1469,10 +1412,7 @@ class TestRedisPartitionedStatus:
         ]
 
     def test_lag_redis_cannot_report_is_counted_per_partition(self):
-        """A group created at an entry in the middle of a partition has no
-        native ``lag`` on Redis 7. That partition's entries after the group's
-        last-delivered id are counted and added to the native lag of the
-        others."""
+        """Redis 7 reports no native ``lag`` for a group created in the middle of partition ``a``."""
         a = self._publish("a", 4, group_at=None)
         second_id = self.redis.xrange(a)[1][0]
         self.redis.xgroup_create(a, self.group, id=second_id)
@@ -1484,8 +1424,7 @@ class TestRedisPartitionedStatus:
         assert status.status == "lagging"
 
     def test_partition_lag_that_cannot_be_counted_adds_nothing(self, caplog):
-        """Partition ``a`` has no native lag and its count fails, so only ``b``
-        is summed. A category whose only partition fails is unknown."""
+        """Partition ``a`` has no native lag and its count fails, so only ``b`` adds to the sum."""
         a = self._publish("a", 4, group_at=None)
         self.redis.xgroup_create(a, self.group, id=self.redis.xrange(a)[1][0])
         error = redis.ConnectionError("range gone")
@@ -1506,9 +1445,7 @@ class TestRedisPartitionedStatus:
         ]
 
     def test_a_group_name_that_is_not_utf8_makes_the_category_unknown(self, caplog):
-        """Another client can name a group with bytes that are not UTF-8. The
-        partition reader cannot decode the name, and the status reports the
-        category as unknown instead of raising."""
+        """Another client can name a group with bytes the partition reader cannot decode as UTF-8."""
         a = self._publish("a", 2)
         self.redis.xgroup_create(a, b"a\xff", id="0")
 
@@ -1529,8 +1466,9 @@ class TestRedisPartitionedStatus:
     def test_an_unpartitioned_category_on_the_same_domain_reads_its_base_stream(
         self,
     ):
-        """Partitioning is decided per category: ``AccountWatcher`` declares no
-        ``sequential_by`` and is read from its base stream."""
+        # The status check treats a category as partitioned only when a handler on it
+        # declares ``sequential_by``. ``AccountWatcher`` declares none, so it reads from
+        # its base stream.
         self._publish("a", 2)
         account_stream = Account.meta_.stream_category
         self.broker.publish(account_stream, {"n": 1})
@@ -1540,11 +1478,6 @@ class TestRedisPartitionedStatus:
 
         assert status.current_position == first_id
         assert status.head_position == "1"
-
-
-# ---------------------------------------------------------------------------
-# reset_checkpoint_to_head
-# ---------------------------------------------------------------------------
 
 
 def _es_status(
@@ -1574,24 +1507,20 @@ def _es_status(
 
 
 def _seed_checkpoint(store, position_stream: str, position: int) -> None:
-    """Write a ``Read`` position record, the shape a live subscription writes."""
+    """Write the ``Read`` record a live subscription writes."""
     store.write_message(position_stream, "Read", {"position": position})
 
 
 class TestResetCheckpointToHead:
     def test_writes_status_head_to_checkpoint_stream(self, test_domain):
-        """The reset writes the head recorded on the status (from verification),
-        readable back from the checkpoint stream, in the same ``Read`` record shape
-        the runtime writes. It uses that recorded head, not a fresh store read, so
-        the live store head deliberately differs here to pin which one is used."""
+        """The reset writes the head the status recorded at verification, with no fresh store read."""
         store = test_domain.event_store._adapter
         with test_domain.domain_context():
-            # Live store head for `order` is 2; the status carries head 7 from
-            # verification. The reset must write 7, not the live 2.
+            # The live head is 2 and the status head is 7, so the written value shows
+            # which head the reset used.
             store.write_message("order-1", "Placed", {"n": 1})
             store.write_message("order-1", "Placed", {"n": 2})
             assert test_domain.event_store.category_head_position("order") == 2
-            # A stale checkpoint sitting well past the head.
             _seed_checkpoint(store, "position-Handler-order", 99)
 
         status = _es_status(
@@ -1607,12 +1536,10 @@ class TestResetCheckpointToHead:
             last = store.get_last_stream_message("position-Handler-order")
         assert last is not None
         assert last["data"]["position"] == 7
-        # Same record type the runtime EventStoreSubscription.write_position writes.
+        # `EventStoreSubscription.write_position` writes the same record type.
         assert last["type"] == "Read"
 
     def test_reset_then_verify_reads_consistent(self, test_domain):
-        """Round-trip: after a reset, the subscription verifies as
-        consistent against the same head."""
         store = test_domain.event_store._adapter
         with test_domain.domain_context():
             store.write_message("order-1", "Placed", {"n": 1})
@@ -1642,8 +1569,7 @@ class TestResetCheckpointToHead:
         assert _verdict(verified) == "consistent"
 
     def test_empty_stream_resets_to_minus_one(self, test_domain):
-        """A restored stream with no events has head ``-1``; the reset writes that,
-        which sends the subscription back to the start of the stream."""
+        """A reset to head ``-1`` makes the subscription read a restored, empty stream from the start."""
         store = test_domain.event_store._adapter
         with test_domain.domain_context():
             head = test_domain.event_store.category_head_position("empty")
@@ -1685,7 +1611,6 @@ class TestResetCheckpointToHead:
 
     @pytest.mark.no_test_domain
     def test_raises_when_store_not_configured(self):
-        """An uninitialized domain has no event store to write to."""
         domain = Domain(name="NoStore")
 
         status = _es_status()
@@ -1694,10 +1619,6 @@ class TestResetCheckpointToHead:
 
 
 class TestPerformResetsScope:
-    """End-to-end scope check on real infrastructure: a reset run touches only
-    the beyond-head checkpoints and leaves at-or-below-head and unknown ones
-    alone."""
-
     def test_only_beyond_head_checkpoint_is_modified(self, test_domain):
         store = test_domain.event_store._adapter
         with test_domain.domain_context():
@@ -1706,8 +1627,6 @@ class TestPerformResetsScope:
             order_head = test_domain.event_store.category_head_position("order")
             payment_head = test_domain.event_store.category_head_position("payment")
 
-            # A healthy checkpoint sitting exactly at head, an unknown one, and a
-            # stale one pointing past head.
             _seed_checkpoint(store, "position-Healthy-payment", payment_head)
             _seed_checkpoint(store, "position-Unknown-order", 3)
             _seed_checkpoint(store, "position-Bad-order", order_head + 5)
@@ -1730,7 +1649,6 @@ class TestPerformResetsScope:
             head_position=str(payment_head),
             position_stream="position-Healthy-payment",
         )
-        # An unknown row: its positions could not be parsed, so it must be skipped.
         unknown = _es_status(
             name="unknown",
             handler_name="Unknown",
@@ -1757,19 +1675,12 @@ class TestPerformResetsScope:
             healthy_after = store.get_last_stream_message("position-Healthy-payment")
             unknown_after = store.get_last_stream_message("position-Unknown-order")
 
-        # The beyond-head checkpoint advanced to head.
         assert bad_after["data"]["position"] == order_head
-        # The healthy and unknown checkpoints got no new record: same
-        # global_position (a stray append would raise it), same value.
+        # A stray append would raise the global position.
         assert healthy_after["global_position"] == healthy_before["global_position"]
         assert healthy_after["data"]["position"] == payment_head
         assert unknown_after["global_position"] == unknown_before["global_position"]
         assert unknown_after["data"]["position"] == 3
-
-
-# ---------------------------------------------------------------------------
-# Recovery-tracking checkpoints
-# ---------------------------------------------------------------------------
 
 
 def _rec_status(
@@ -1802,7 +1713,7 @@ def _rec_status(
 def _seed_recovery_checkpoint(
     store, recovery_stream: str, watermark: int, unresolved: dict, category="order"
 ) -> None:
-    """Write a ``Checkpoint`` record, the shape a live subscription writes."""
+    """Write the ``Checkpoint`` record a live subscription writes."""
     store.write_message(
         recovery_stream,
         "Checkpoint",
@@ -1831,11 +1742,10 @@ def _seed_failed_record(
     stream_name=None,
     stream_position=None,
 ) -> None:
-    """Write a ``Failed``/``Resolved``/``Exhausted`` record to the failed stream.
+    """Write a ``Failed``, ``Resolved`` or ``Exhausted`` record to the failed stream.
 
-    ``stream_name``/``stream_position`` default to ``None`` so the recovery re-read
-    falls back to the category stream at ``position``; pass a specific stream to
-    exercise the specific-stream re-read path.
+    With no ``stream_name``, the recovery re-read falls back to the category stream at
+    ``position``.
     """
     store.write_message(
         failed_stream,
@@ -1866,9 +1776,7 @@ def _seed_failed_record(
 def _seed_event(
     store, stream_name: str, event_type: str, data: dict, category="order"
 ) -> None:
-    """Write a domain event to a specific stream, with the metadata a real event
-    carries so ``store.read`` can deserialize it back (the recovery re-read does).
-    """
+    """Write a domain event with the metadata the recovery re-read needs to deserialize it."""
     store.write_message(
         stream_name,
         event_type,
@@ -1889,10 +1797,8 @@ def _seed_event(
 
 
 class TestReconstructUnresolved:
-    """The shared reconstruction both the runtime rebuild and ``protean recover``
-    call: checkpoint snapshot merged with failed-stream records after the
-    watermark."""
-
+    # ``protean recover`` calls ``reconstruct_unresolved``. The ``protean eventstore``
+    # command also calls ``reconstruct_unresolved`` when it lists failed positions.
     def test_snapshot_only(self, test_domain):
         store = test_domain.event_store._adapter
         with test_domain.domain_context():
@@ -1920,8 +1826,6 @@ class TestReconstructUnresolved:
     def test_failed_stream_after_watermark_is_merged(self, test_domain):
         store = test_domain.event_store._adapter
         with test_domain.domain_context():
-            # Snapshot at watermark 0 with one position; the failed stream adds a
-            # second and a terminal record retires a third.
             _seed_recovery_checkpoint(
                 store,
                 "recovery-checkpoint-Handler-order",
@@ -1948,8 +1852,8 @@ class TestReconstructUnresolved:
                 "failed-Handler-order",
             )
 
-        # 3 stays (snapshot), 9 added (Failed), 8 removed (Resolved). Watermark
-        # advances past the two failed-stream records read (positions 0, 1 -> 2).
+        # 3 stays from the snapshot, Failed adds 9 and Resolved removes 8. The
+        # watermark moves past the two records read at positions 0 and 1.
         assert set(unresolved) == {3, 9}
         assert watermark == 2
 
@@ -1967,14 +1871,11 @@ class TestReconstructUnresolved:
         assert watermark == 1
 
     def test_pages_through_the_whole_stream(self, test_domain):
-        """The failed stream is paged in full, not capped: a record past the first
-        page is still merged, so a long failure history is not silently truncated.
-        """
         store = test_domain.event_store._adapter
         with test_domain.domain_context():
             for pos in (4, 5, 6, 7, 8):
                 _seed_failed_record(store, "failed-Handler-order", "Failed", pos)
-            # A tiny page size forces several pages; every record must still merge.
+            # Five records at a page size of 2 take three pages.
             unresolved, watermark, records_read = reconstruct_unresolved(
                 test_domain.event_store,
                 "recovery-checkpoint-Handler-order",
@@ -1984,27 +1885,22 @@ class TestReconstructUnresolved:
 
         assert set(unresolved) == {4, 5, 6, 7, 8}
         assert records_read == 5
-        # Watermark advances past the last record (per-stream positions 0..4 -> 5).
+        # The five records have positions 0 to 4.
         assert watermark == 5
 
     def test_stale_high_watermark_keeps_snapshot_and_does_not_resurrect(
         self, test_domain
     ):
-        """A restore can leave the checkpoint watermark ahead of the failed stream.
-        Reconstruction is best-effort: it trusts the snapshot and reads only from
-        the stored watermark, so it does not re-read a surviving old failed record
-        below the watermark. That old record's terminal (Resolved/Exhausted) row
-        may have been truncated, so re-reading it would resurrect an already-
-        resolved position. Here a resolved position (5, whose Resolved was rolled
-        back) stays out of the set and the snapshot is returned unchanged."""
-
+        # A restore can leave the watermark ahead of the failed stream. Reconstruction is
+        # best-effort: it keeps the snapshot and reads only from the stored watermark. A
+        # failed record below the watermark may have lost its terminal row in the restore.
+        # If reconstruction re-read that record, it would mark a resolved position
+        # unresolved again.
         store = test_domain.event_store._adapter
         with test_domain.domain_context():
-            # A surviving old Failed(5) row at per-stream position 0. Its Resolved
-            # row was rolled back by the restore, so it is not in the stream.
+            # The restore rolled back the Resolved row that followed this Failed(5).
             _seed_failed_record(store, "failed-Handler-order", "Failed", 5)
-            # The checkpoint watermark (10) is past that tail; its snapshot excludes
-            # 5 (it was resolved before the restore).
+            # Position 5 was resolved before the restore, so the snapshot leaves it out.
             _seed_recovery_checkpoint(
                 store,
                 "recovery-checkpoint-Handler-order",
@@ -2023,23 +1919,18 @@ class TestReconstructUnresolved:
                 "failed-Handler-order",
             )
 
-        # 5 is NOT resurrected (the old survivor below the watermark is not
-        # re-read); the snapshot (99) is returned unchanged.
         assert set(unresolved) == {99}
         assert watermark == 10
         assert records_read == 0
 
     def test_merges_records_after_watermark(self, test_domain):
-        """The normal case: the snapshot is kept and only records after the
-        watermark are merged. A record at or below the watermark is not re-read."""
         store = test_domain.event_store._adapter
         with test_domain.domain_context():
             # Three failed-stream records at per-stream positions 0, 1, 2.
             _seed_failed_record(store, "failed-Handler-order", "Failed", 7)
             _seed_failed_record(store, "failed-Handler-order", "Failed", 8)
             _seed_failed_record(store, "failed-Handler-order", "Failed", 9)
-            # Watermark 2: positions 0, 1 are already accounted for; only the
-            # record at position 2 (global 9) is after it.
+            # Watermark 2 covers positions 0 and 1, so only the record for 9 is after it.
             _seed_recovery_checkpoint(
                 store,
                 "recovery-checkpoint-Handler-order",
@@ -2058,17 +1949,12 @@ class TestReconstructUnresolved:
                 "failed-Handler-order",
             )
 
-        # Snapshot (5) kept; only the record after the watermark (9) merged in;
-        # positions 7, 8 (at/below the watermark) not re-read.
         assert set(unresolved) == {5, 9}
         assert watermark == 3
         assert records_read == 1
 
     def test_float_watermark_is_read_from_zero(self, test_domain):
-        """A corrupt checkpoint with a float watermark is not trusted as a read
-        cursor. Used directly, 1.5 would read from position >= 1.5 and skip the
-        records at positions 0 and 1, returning an incomplete set as if clean.
-        Instead the whole failed stream is re-read from the start."""
+        """Read as a cursor, 1.5 would skip positions 0 and 1 and return an incomplete set as if clean."""
         store = test_domain.event_store._adapter
         with test_domain.domain_context():
             # Two failed records at per-stream positions 0 and 1.
@@ -2086,15 +1972,12 @@ class TestReconstructUnresolved:
                 "failed-Handler-order",
             )
 
-        # Both records are read, not skipped; the watermark is a real int again.
         assert set(unresolved) == {3, 4}
         assert watermark == 2
         assert records_read == 2
 
     def test_bool_watermark_is_read_from_zero(self, test_domain):
-        """``bool`` is an ``int`` subclass, so a ``True`` watermark passes a plain
-        int check yet reads from position >= 1 and skips position 0. It is treated
-        as corrupt and the failed stream is re-read from the start."""
+        """``bool`` is an ``int`` subclass, so a ``True`` watermark passes an int check and would skip position 0."""
         store = test_domain.event_store._adapter
         with test_domain.domain_context():
             # One failed record at per-stream position 0.
@@ -2111,15 +1994,13 @@ class TestReconstructUnresolved:
                 "failed-Handler-order",
             )
 
-        # Position 0 is read, not skipped past by True (== 1).
         assert set(unresolved) == {3}
         assert watermark == 1
         assert records_read == 1
 
 
 class TestCheckpointAheadOfFailedStream:
-    """The shared inconsistency check both the runtime rebuild and the CLI use."""
-
+    # ``protean recover`` runs this check before it rebuilds the unresolved set.
     def test_no_checkpoint_is_not_ahead(self, test_domain):
         assert (
             checkpoint_ahead_of_failed_stream(test_domain.event_store, "rec", "failed")
@@ -2127,9 +2008,9 @@ class TestCheckpointAheadOfFailedStream:
         )
 
     def test_non_integer_watermark_is_not_ahead(self, test_domain):
-        """A corrupt checkpoint whose watermark is not an int is left for the
-        reconstruction to handle, not read as ahead-of-stream (which would compare
-        a string to an int and raise)."""
+        # ``reconstruct_unresolved`` reads the corrupt checkpoint after this check.
+        # The check would raise if it compared a string watermark
+        # with the integer tail.
         store = test_domain.event_store._adapter
         store.write_message("rec", "Checkpoint", {"watermark": "oops"})
         assert (
@@ -2145,7 +2026,6 @@ class TestCollectRecoveryCheckpointStatuses:
         return store.domain.event_store.category_head_position("order")
 
     def test_flags_beyond_head_unresolved_entry(self, test_domain):
-        """An unresolved entry past the head is named as stale."""
         store = test_domain.event_store._adapter
         with test_domain.domain_context():
             head = self._seed_order_head(store)
@@ -2179,17 +2059,16 @@ class TestCollectRecoveryCheckpointStatuses:
         assert findings[0].head_position == head
 
     def test_checkpoint_ahead_of_failed_stream_is_unknown(self, test_domain):
-        """A restore can leave the checkpoint watermark ahead of the failed
-        stream it references. That state cannot be reconstructed reliably (the
-        failed stream reuses positions after the truncation and the snapshot has
-        no resolved-position tombstones), so the subscription is reported
-        ``unknown`` rather than verified. Reset already refuses a non-stale
-        finding, so it never touches an unverifiable checkpoint."""
+        """A restore can leave the watermark ahead of the failed stream, and that state cannot be rebuilt reliably.
+
+        After the truncation the failed stream reuses positions. The snapshot holds no
+        tombstones for resolved positions. Reset refuses any finding that is not stale, so
+        it never writes to this checkpoint.
+        """
         store = test_domain.event_store._adapter
         with test_domain.domain_context():
             head = self._seed_order_head(store)
-            # Watermark 10 sits past the (empty) failed stream's tail (-1): the
-            # checkpoint is ahead of the stream it references.
+            # The failed stream is empty, so its tail is -1 and watermark 10 is ahead.
             _seed_recovery_checkpoint(
                 store,
                 "recovery-checkpoint-Handler-order",
@@ -2212,20 +2091,13 @@ class TestCollectRecoveryCheckpointStatuses:
         assert findings[0].stale_positions == []
 
     def test_ahead_checkpoint_with_surviving_failed_row_is_unknown(self, test_domain):
-        """Copilot's resurrection case, reported honestly. The history was
-        ``Failed(5), Resolved(5)`` (position 5 resolved); a restore kept the
-        checkpoint (watermark past both rows, snapshot excludes 5) but truncated
-        the failed stream to the first row only. Rather than replay ``Failed(5)``
-        and resurrect a resolved position (a duplicate delivery, or a false stale
-        report), the inconsistent state is reported ``unknown``."""
+        """Replaying the surviving ``Failed(5)`` would mark resolved position 5 unresolved, which causes a duplicate delivery or a false stale report."""
         store = test_domain.event_store._adapter
         with test_domain.domain_context():
             head = self._seed_order_head(store)
-            # Only the surviving Failed(5) row (per-stream position 0); its
-            # Resolved(5) row was rolled back.
+            # The restore rolled back the Resolved(5) row that followed this one.
             _seed_failed_record(store, "failed-Handler-order", "Failed", 5)
-            # Checkpoint watermark 2 is past the truncated tail (0); its snapshot
-            # correctly excludes 5.
+            # Watermark 2 is past the truncated tail at 0, and the snapshot leaves out 5.
             _seed_recovery_checkpoint(
                 store,
                 "recovery-checkpoint-Handler-order",
@@ -2239,21 +2111,16 @@ class TestCollectRecoveryCheckpointStatuses:
 
         assert len(findings) == 1
         assert findings[0].verdict == "unknown"
-        # 5 is neither resurrected as unresolved nor falsely reported stale.
         assert findings[0].stale_positions == []
 
     def test_watermark_at_tail_is_not_flagged_unknown(self, test_domain):
-        """A checkpoint whose watermark sits at the failed stream's tail+1 is the
-        normal, consistent case, not an inconsistent restore. It is verified (its
-        stale entry is reported stale), not reported unknown. Guards the ahead-of
-        check against flagging a healthy checkpoint."""
         store = test_domain.event_store._adapter
         with test_domain.domain_context():
             head = self._seed_order_head(store)
-            # Two failed-stream records -> tail per-stream position 1.
             _seed_failed_record(store, "failed-Handler-order", "Failed", 7)
             _seed_failed_record(store, "failed-Handler-order", "Failed", 8)
-            # Watermark 2 == tail(1)+1: consistent, not ahead of the stream.
+            # The two records put the tail at 1. Watermark 2 is one past the tail,
+            # which is the consistent case.
             _seed_recovery_checkpoint(
                 store,
                 "recovery-checkpoint-Handler-order",
@@ -2278,9 +2145,6 @@ class TestCollectRecoveryCheckpointStatuses:
     def test_empty_category_head_minus_one_flags_every_tracked_position(
         self, test_domain
     ):
-        """The maximal rollback leaves an empty category (head ``-1``); every
-        tracked position is then past the head and flagged."""
-
         store = test_domain.event_store._adapter
         with test_domain.domain_context():
             head = test_domain.event_store.category_head_position("order")
@@ -2306,10 +2170,8 @@ class TestCollectRecoveryCheckpointStatuses:
         assert findings[0].stale_positions == [0]
 
     def test_category_entries_with_present_messages_not_flagged(self, test_domain):
-        """Entries re-read through the category stream whose messages are still
-        present are not stale. Both a below-head position (0) and an at-head
-        position resolve here because their category messages exist; staleness is
-        decided by the re-read finding nothing, not by comparing to the head."""
+        # The re-read decides staleness, so a position below or at the head passes when
+        # its message is present.
         store = test_domain.event_store._adapter
         with test_domain.domain_context():
             head = self._seed_order_head(store)
@@ -2338,9 +2200,9 @@ class TestCollectRecoveryCheckpointStatuses:
         assert findings == []
 
     def test_stale_only_in_failed_stream_is_caught(self, test_domain):
-        """A position that began failing after the last checkpoint lives only in
-        the failed stream; reconstruction merges it and the re-read (no specific
-        stream recorded, so the category stream at its position) finds nothing."""
+        # A position that began failing after the last checkpoint is recorded only in the
+        # failed stream. Reconstruction merges it, and the re-read of the category stream
+        # at that position finds nothing.
         store = test_domain.event_store._adapter
         with test_domain.domain_context():
             head = self._seed_order_head(store)
@@ -2357,10 +2219,9 @@ class TestCollectRecoveryCheckpointStatuses:
         assert findings[0].stale_positions == [head + 7]
 
     def test_removed_specific_stream_below_head_is_flagged(self, test_domain):
-        """A failed record points at a specific stream a restore removed, but
-        another aggregate has a later event so the category head stays above it.
-        Comparing the global position to the head would miss it; re-reading the
-        specific stream catches it."""
+        # A restore removed the record's own stream. A later event keeps the category
+        # head above position 1. A comparison with the head would miss the position, and
+        # a re-read of its own stream finds it gone.
         store = test_domain.event_store._adapter
         with test_domain.domain_context():
             head = self._seed_order_head(store)  # order-1 holds events; head == 2
@@ -2388,8 +2249,6 @@ class TestCollectRecoveryCheckpointStatuses:
         assert findings[0].stale_positions == [1]
 
     def test_present_specific_stream_is_not_flagged(self, test_domain):
-        """A tracked position whose specific stream still holds its message is
-        healthy and left unreported, even below the head."""
         store = test_domain.event_store._adapter
         with test_domain.domain_context():
             head = self._seed_order_head(store)  # order-1 holds events at pos 0, 1
@@ -2422,13 +2281,11 @@ class TestCollectRecoveryCheckpointStatuses:
         assert findings == []
 
     def test_scans_when_read_position_head_is_unknown(self, test_domain):
-        """The recovery lane reads the head itself, so it still runs and flags a
-        stale entry when the read-position collection failed and left the status
-        with no head (an unreadable read-position checkpoint must not hide
-        readable recovery tracking)."""
+        # The recovery lane reads the head itself, so an unreadable read-position
+        # checkpoint never hides recovery tracking.
         store = test_domain.event_store._adapter
         with test_domain.domain_context():
-            head = self._seed_order_head(store)  # store is readable
+            head = self._seed_order_head(store)
             _seed_recovery_checkpoint(
                 store,
                 "recovery-checkpoint-Handler-order",
@@ -2451,7 +2308,6 @@ class TestCollectRecoveryCheckpointStatuses:
         assert len(findings) == 1
         assert findings[0].verdict == "stale"
         assert findings[0].stale_positions == [head + 3]
-        # The head was read from the store, not taken from the (unknown) status.
         assert findings[0].head_position == head
 
     @pytest.mark.no_test_domain
@@ -2464,8 +2320,6 @@ class TestCollectRecoveryCheckpointStatuses:
         assert findings == []
 
     def test_no_tracking_returns_no_finding(self, test_domain):
-        """An event-store subscription that never failed a position has no
-        recovery streams to read, so it is not a finding."""
         store = test_domain.event_store._adapter
         with test_domain.domain_context():
             head = self._seed_order_head(store)
@@ -2476,12 +2330,9 @@ class TestCollectRecoveryCheckpointStatuses:
         assert findings == []
 
     def test_store_read_failure_is_reported_unknown(self, test_domain):
-        """A store read that raises is reported as an unverified finding, not
-        crashed and not silently folded into clean."""
         store = test_domain.event_store._adapter
-        # The head read also fails, so it falls back to the status head; a
-        # non-numeric status head (a foreign store) is reported as -1 rather than
-        # crashing the int parse.
+        # The head read fails too, so ``collect_recovery_checkpoint_statuses`` uses
+        # the status head. A non-numeric head from a foreign store reads as -1.
         with (
             patch.object(
                 store, "get_last_stream_message", side_effect=RuntimeError("boom")
@@ -2501,12 +2352,10 @@ class TestCollectRecoveryCheckpointStatuses:
         assert findings[0].head_position == -1
 
     def test_reuses_status_head_and_skips_the_store_read(self, test_domain):
-        """When the read-position collection already recorded a head, the recovery
-        lane reuses it and does not pay a second (potentially expensive) store
-        head read; the stale entry is still reported."""
+        # Reading the store head can be expensive, so the recovery lane reuses the head
+        # the status recorded.
         store = test_domain.event_store._adapter
-        # A checkpoint tracking one position, an empty failed stream, and no
-        # event at that position (message gone -> stale).
+        # No event exists at position 5, so its re-read finds nothing.
         with test_domain.domain_context():
             _seed_recovery_checkpoint(
                 store,
@@ -2521,7 +2370,6 @@ class TestCollectRecoveryCheckpointStatuses:
                 },
             )
 
-        # Would raise if the head were read; the test proves it is not.
         with patch.object(
             test_domain.event_store,
             "category_head_position",
@@ -2534,22 +2382,18 @@ class TestCollectRecoveryCheckpointStatuses:
         assert len(findings) == 1
         assert findings[0].verdict == "stale"
         assert findings[0].stale_positions == [5]
-        # The status head (7) was reused; the store head was never read.
         assert findings[0].head_position == 7
         head_read.assert_not_called()
 
     @pytest.mark.no_test_domain
     def test_store_not_configured_is_reported_unknown(self):
-        """A domain with no event store yields an unverified finding, not silence
-        and not a raise."""
         domain = Domain(name="NoStore")
         findings = collect_recovery_checkpoint_statuses(domain, [_rec_status()])
         assert len(findings) == 1
         assert findings[0].verdict == "unknown"
 
     def test_corrupt_checkpoint_record_is_reported_unknown(self, test_domain):
-        """A restore can leave a checkpoint record whose ``data`` is malformed;
-        the reconstruction raises and the subscription is reported unverified."""
+        # A restore can leave a checkpoint record with malformed ``data``.
         store = test_domain.event_store._adapter
         # ``unresolved`` is a list, so reading its entries as a mapping raises.
         with test_domain.domain_context():
@@ -2564,8 +2408,6 @@ class TestCollectRecoveryCheckpointStatuses:
         assert findings[0].verdict == "unknown"
 
     def test_read_error_on_one_position_keeps_confirmed_stale(self, test_domain):
-        """A re-read that raises for one position must not discard the stale
-        entries already confirmed for the same subscription."""
         store = test_domain.event_store._adapter
         with test_domain.domain_context():
             head = self._seed_order_head(store)
@@ -2594,15 +2436,11 @@ class TestCollectRecoveryCheckpointStatuses:
             test_domain, [_rec_status(head_position=str(head))]
         )
 
-        # 5 (order-removed) is confirmed gone and reported; 6's read raised, so it
-        # is skipped rather than dropping 5.
         assert len(findings) == 1
         assert findings[0].verdict == "stale"
         assert findings[0].stale_positions == [5]
 
     def test_read_error_with_no_confirmed_stale_is_unknown(self, test_domain):
-        """When the only re-read that could run raises and nothing is confirmed
-        stale, the subscription is reported unverified rather than clean."""
         store = test_domain.event_store._adapter
         with test_domain.domain_context():
             head = self._seed_order_head(store)
@@ -2628,12 +2466,9 @@ class TestCollectRecoveryCheckpointStatuses:
         assert findings[0].verdict == "unknown"
 
     def test_malformed_failed_record_is_skipped(self, test_domain):
-        """A failed record missing its position is skipped, not merged as a
-        phantom entry."""
         store = test_domain.event_store._adapter
         with test_domain.domain_context():
             head = self._seed_order_head(store)
-            # A record whose data carries no position at all.
             store.write_message(
                 "failed-Handler-order",
                 "Failed",
@@ -2658,7 +2493,6 @@ class TestCollectRecoveryCheckpointStatuses:
         assert findings == []
 
     def test_collect_does_not_modify_any_stream(self, test_domain):
-        """A verify-only collection never writes to the recovery stream."""
         store = test_domain.event_store._adapter
         with test_domain.domain_context():
             head = self._seed_order_head(store)
@@ -2683,7 +2517,7 @@ class TestCollectRecoveryCheckpointStatuses:
         with test_domain.domain_context():
             after = store.get_last_stream_message("recovery-checkpoint-Handler-order")
 
-        # No new record appended: same global_position, same content.
+        # An appended record would raise the global position.
         assert after["global_position"] == before["global_position"]
         assert after["data"] == before["data"]
 
@@ -2695,10 +2529,8 @@ class TestResetRecoveryCheckpoint:
         return store.domain.event_store.category_head_position("order")
 
     def test_drops_stale_keeps_healthy_and_reverifies_clean(self, test_domain):
-        """Round-trip: the reset drops the entry whose message is gone (head+3, the
-        category re-read finds nothing) and keeps the one whose message is still
-        present (position 1, re-read from its specific stream order-1), and a later
-        collection finds nothing."""
+        # The category re-read finds nothing at head+3, and the re-read of ``order-1``
+        # finds position 1.
         store = test_domain.event_store._adapter
         with test_domain.domain_context():
             head = self._seed_order_head(store)
@@ -2727,17 +2559,13 @@ class TestResetRecoveryCheckpoint:
         cleared = reset_recovery_checkpoint(test_domain, findings[0])
         assert cleared == [head + 3]
 
-        # The healthy entry survived, the stale one is gone.
         with test_domain.domain_context():
             last = store.get_last_stream_message("recovery-checkpoint-Handler-order")
         assert set(last["data"]["unresolved"]) == {"1"}
 
-        # A later collection is clean.
         assert collect_recovery_checkpoint_statuses(test_domain, [status]) == []
 
     def test_reset_holds_when_stale_only_in_failed_stream(self, test_domain):
-        """A stale position present only in the failed stream is cleared and the
-        watermark is advanced past it, so a later collection stays clean."""
         store = test_domain.event_store._adapter
         with test_domain.domain_context():
             head = self._seed_order_head(store)
@@ -2752,8 +2580,8 @@ class TestResetRecoveryCheckpoint:
 
         reset_recovery_checkpoint(test_domain, findings[0])
 
-        # The rewritten checkpoint carries a watermark past the failed record, so
-        # reconstruction no longer re-reads it.
+        # Reconstruction reads only after the watermark, so it skips the cleared
+        # failed record.
         with test_domain.domain_context():
             last = store.get_last_stream_message("recovery-checkpoint-Handler-order")
         assert last["data"]["watermark"] == 1
@@ -2781,9 +2609,7 @@ class TestResetRecoveryCheckpoint:
             reset_recovery_checkpoint(domain, finding)
 
     def test_refuses_to_reset_an_unknown_finding(self, test_domain):
-        """An unknown finding carries an empty snapshot, so resetting it would
-        wipe the subscription's real recovery state. It is refused, and the real
-        checkpoint is left untouched."""
+        """An unknown finding carries an empty snapshot, and a reset would write it over the real recovery state."""
         store = test_domain.event_store._adapter
         with test_domain.domain_context():
             _seed_recovery_checkpoint(
@@ -2814,7 +2640,6 @@ class TestResetRecoveryCheckpoint:
         with pytest.raises(ValueError, match="not 'stale'"):
             reset_recovery_checkpoint(test_domain, finding)
 
-        # The real snapshot was not overwritten with the finding's empty one.
         with test_domain.domain_context():
             after = store.get_last_stream_message("recovery-checkpoint-Handler-order")
         assert after["data"] == before["data"]

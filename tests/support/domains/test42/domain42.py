@@ -1,7 +1,7 @@
-"""Test domain module that raises an exception whose ``__str__`` raises.
+"""A domain module that raises an exception whose ``__str__`` raises.
 
-The CLI loaders format the exception into their error message, so this module
-checks that a message that cannot be rendered still gives a load error.
+The CLI loaders put the exception into their error message. Tests load it and
+expect a load error even though the message cannot render.
 """
 
 

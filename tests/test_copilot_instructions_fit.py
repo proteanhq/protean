@@ -1,10 +1,8 @@
-"""Copilot review instruction files must fit in what Copilot code review reads.
+"""Fail when a Copilot instruction file is longer than Copilot code review reads.
 
 Copilot code review reads only the first 4,000 characters of each custom
-instruction file and ignores the rest without warning. The repository-wide file
-had grown past that, so its last sections never reached a review. Rules that
-apply to part of the tree belong in a path-scoped file under
-`.github/instructions/`, which gets its own 4,000 characters.
+instruction file and ignores the rest without a warning. Each path-scoped file
+under `.github/instructions/` gets its own 4,000 characters.
 """
 
 from __future__ import annotations

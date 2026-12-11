@@ -1,4 +1,4 @@
-"""`scripts/test_audit.py`, the script behind `make test-audit`.
+"""Check the parts of `scripts/test_audit.py`, the script behind `make test-audit`.
 
 The full audit runs the whole core suite several times, so these tests check
 its parts on small inputs: the subset search on hand-built coverage data, the
@@ -40,7 +40,7 @@ OTHER = "/src/protean/other.py"
 def _data(
     tmp_path: Path, arcs: dict[str, dict[str, list[tuple[int, int]]]]
 ) -> CoverageData:
-    """Coverage data with ``arcs[context][file]`` recorded under each context."""
+    """Return coverage data with ``arcs[context][file]`` recorded under each context."""
     data = CoverageData(basename=str(tmp_path / ".coverage"))
     for context, by_file in arcs.items():
         data.set_context(context)
@@ -316,9 +316,12 @@ def test_child():
 
 
 class TestContextHook:
-    """The plugin names each test's context by its function ID, so a
-    Hypothesis test, a fixture whose name starts with ``test`` and a child
-    process all land where the analysis expects."""
+    """The plugin names each test's coverage context by the test's function ID.
+
+    A Hypothesis test records its lines under its own context. A fixture whose name
+    starts with ``test`` records under the empty context, and so does a child
+    process. ``load_arcsets`` drops the empty context.
+    """
 
     def test_a_real_coverage_run_records_one_context_per_test(self, tmp_path):
         # Only the helper folder is measured, so each test's arcs are the
@@ -381,8 +384,8 @@ class TestContextHook:
         assert 6 in (data.lines(helper) or [])
         data.set_query_context("test_x.py::TestBox::test_method")
         assert 10 in (data.lines(helper) or [])
-        # The fixture ran ``one`` and the child process ran ``four``; both
-        # went to the empty context, which the analysis drops.
+        # The fixture ran ``one`` and the child process ran ``four``. Both went to
+        # the empty context, which the analysis drops.
         data.set_query_context("")
         assert {2, 14} <= set(data.lines(helper) or [])
         data.set_query_contexts(None)
@@ -666,7 +669,7 @@ class TestOrderDependence:
 
 
 def _junit(path: Path, cases: list[tuple[str, str, str]]) -> None:
-    """A JUnit file of ``(node ID, time, outcome tag or "")`` cases."""
+    """Write a JUnit file of ``(node ID, time, outcome tag or "")`` cases to ``path``."""
     body = ""
     for nodeid, time, tag in cases:
         classname, name = audit.junit_key(nodeid)
@@ -676,7 +679,7 @@ def _junit(path: Path, cases: list[tuple[str, str, str]]) -> None:
 
 
 class _Runner:
-    """Records each command, and runs ``on_run`` to fake its effect."""
+    """Records each command and runs ``on_run`` to fake its effect."""
 
     def __init__(self, on_run):
         self.calls: list[tuple[list[str], Path | None]] = []
@@ -886,7 +889,7 @@ class TestMain:
 
 
 def _section(markdown: str, heading: str) -> str:
-    """The text under ``heading`` up to the next heading of the same level."""
+    """Return the text under ``heading`` up to the next heading of the same level."""
     level = heading.split(" ", 1)[0]
     rest = markdown.split(heading + "\n", 1)[1]
     for line in rest.splitlines():
@@ -1011,8 +1014,10 @@ def _pytest_command_lists(file: Path) -> list[tuple[int, list[object]]]:
 
 
 class TestChildPytestCommands:
-    """A child pytest that does not read the repo's ``addopts`` passes
-    ``-p no:randomly``, so pytest-randomly does not shuffle it."""
+    """A child pytest that does not read the repo's ``addopts`` passes ``-p no:randomly``.
+
+    Without the flag, pytest-randomly shuffles the child's tests.
+    """
 
     def test_every_child_pytest_command_turns_randomly_off(self):
         commands = [

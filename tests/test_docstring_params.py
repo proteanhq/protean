@@ -1,10 +1,10 @@
-"""Every docstring in ``src/protean`` documents only parameters its signature has.
+"""Check that every docstring in ``src/protean`` documents only parameters its signature has.
 
-Griffe parses each Google-style docstring the way mkdocstrings does for the API
-pages, and warns when an ``Args:`` entry names a parameter the signature lacks.
+Griffe parses each Google-style docstring as mkdocstrings does for the API pages.
+It warns about an ``Args:`` entry that names a parameter the signature lacks.
 The docs build fails on that warning through ``hooks/docstring_params.py``, but
-the docs build runs only on deploy. This test runs the same check on every PR,
-over all of ``src/protean`` instead of only the objects the API pages render.
+the docs build runs only on deploy. This test runs the same check on every PR.
+It covers all of ``src/protean``, beyond the objects the API pages render.
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ def _parse_all(obj: griffe.Object) -> None:
     if obj.docstring is not None:
         obj.docstring.parse("google")
     for member in obj.members.values():
-        # An alias is an import; its target is parsed where it is defined.
+        # An alias is an import. Griffe parses its target where the target is defined.
         if not member.is_alias:
             _parse_all(member)
 

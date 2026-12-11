@@ -1,5 +1,3 @@
-"""A failed stale-consumer cleanup is logged and does not stop startup."""
-
 import logging
 
 import pytest
@@ -51,7 +49,6 @@ def _subscription(test_domain, lanes_enabled: bool = False) -> StreamSubscriptio
 
 
 def _fail_cleanup(test_domain, monkeypatch) -> list[str]:
-    """Make the broker's stale-consumer cleanup raise; return the streams tried."""
     attempted: list[str] = []
 
     def _raise(stream, consumer_group, current_consumer):

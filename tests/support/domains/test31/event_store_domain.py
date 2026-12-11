@@ -1,9 +1,9 @@
-"""Test domain whose event handler uses an event-store subscription.
+"""A domain whose event handler reads through an event-store subscription.
 
-Used to exercise the multi-worker single-writer guard: ``protean server
---workers N>1`` must refuse to start against this domain (its handler reads
-directly from the event store, which has no cluster-wide ownership) unless
-``--allow-event-store-multiworker`` is passed.
+Tests use it for the multi-worker single-writer guard. ``protean server
+--workers N>1`` must refuse to start against this domain unless
+``--allow-event-store-multiworker`` is passed. The handler reads directly from
+the event store, and the event store has no cluster-wide ownership.
 """
 
 from protean import Domain

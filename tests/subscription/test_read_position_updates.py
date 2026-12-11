@@ -122,20 +122,20 @@ async def test_write_position_after_interval(test_domain):
     event = Sent(email=email_address, sent_at=sent_at)
     email.raise_(event)
 
-    # ASSERT Initial state
     last_written_position = await email_event_handler_subscription.fetch_last_position()
-    assert last_written_position == -1  # Default value
+    # -1 means no position has been written.
+    assert last_written_position == -1
 
     test_domain.event_store.append(email._events[0])
 
     await email_event_handler_subscription.tick()
 
-    # ASSERT Positions after reading 1 message
     last_written_position = await email_event_handler_subscription.fetch_last_position()
     assert email_event_handler_subscription.current_position == 1
-    assert last_written_position == -1  # Remains -1 because interval is not reached
+    # One message is below the default position write interval of 10.
+    assert last_written_position == -1
 
-    # Populate 15 messages (5 more than default interval)
+    # Fifteen messages pass the default position write interval of 10.
     for _ in range(15):
         email.raise_(event)
         test_domain.event_store.append(email._events[-1])
@@ -143,22 +143,18 @@ async def test_write_position_after_interval(test_domain):
     await email_event_handler_subscription.tick()
     last_written_position = await email_event_handler_subscription.fetch_last_position()
 
-    # ASSERT Positions after reading all messages (100 per tick now)
-    # Current position should be 16 because we read all 16 messages (1 in the
-    # first tick, 15 in the second) — the category read now pages by
-    # global_position, so nothing is skipped between ticks.
+    # The subscription reads 100 messages per tick, so the second tick reads all
+    # 15. The category read pages by global_position, so no message is skipped
+    # between ticks.
     assert email_event_handler_subscription.current_position == 16
-    assert (
-        last_written_position == 10
-    )  # Position written after 10 messages == the 10th global_position
+    # The write after 10 messages stores the 10th message's global_position.
+    assert last_written_position == 10
 
-    # ASSERT Positions after reading to end of messages
     await email_event_handler_subscription.tick()
     last_written_position = await email_event_handler_subscription.fetch_last_position()
-    assert (
-        email_event_handler_subscription.current_position == 16
-    )  # Already read all messages in previous tick
-    assert last_written_position == 10  # Remains 10 as no new interval reached
+    # The previous tick read every message. No new write interval was reached.
+    assert email_event_handler_subscription.current_position == 16
+    assert last_written_position == 10
 
 
 @pytest.mark.asyncio
@@ -173,7 +169,7 @@ async def test_that_positions_are_not_written_when_already_in_sync(test_domain):
     email = Email(id=str(uuid4()), email=email_address, sent_at=sent_at)
     event = Sent(email=email_address, sent_at=sent_at)
 
-    # Populate 15 messages (5 more than default interval)
+    # Fifteen messages pass the default position write interval of 10.
     for _ in range(15):
         email.raise_(event)
         test_domain.event_store.append(email._events[-1])
@@ -181,116 +177,96 @@ async def test_that_positions_are_not_written_when_already_in_sync(test_domain):
     # Consume messages (By default, 10 messages per tick)
     await email_event_handler_subscription.tick()
 
-    # Fetch the current event store state
-    # After reading 15 messages with batch size 100, we get all messages + position update
     total_messages = len(test_domain.event_store.read("$all"))
-    # We should have 15 events + 1 position update = 16, but since all processed at once,
-    # we might have an additional position update at the end
-    assert total_messages in [16, 17]  # Allow for extra position update
+    # The store holds the 15 events and one position write. The batch may add a
+    # second position write at its end.
+    assert total_messages in [16, 17]
 
-    # Simulating server shutdown
-    # Try to manually update the position to the store
+    # The shutdown path makes this call.
     await email_event_handler_subscription.update_current_position_to_store()
 
-    # Ensure that the event store state did not change significantly
-    #   We might have one more position update if the interval was reached
+    # The call adds one more position write when the write interval was reached.
     new_total = len(test_domain.event_store.read("$all"))
     assert new_total in [total_messages, total_messages + 1]
-    # Ensure last read message is 15 (all messages were processed in one batch)
+    # One batch processed all 15 messages.
     assert await email_event_handler_subscription.fetch_last_position() == 15
 
 
 @pytest.mark.asyncio
 async def test_subscription_poll_exits_when_keep_going_false(test_domain, caplog):
-    """Test that Subscription.poll() exits when keep_going is set to False"""
     engine = Engine(test_domain, test_mode=True)
     subscription = engine._subscriptions[fqn(UserEventHandler)]
 
-    # Mock the tick method to prevent actual processing
     subscription.tick = AsyncMock()
 
-    # Start polling in background
     poll_task = asyncio.create_task(subscription.poll())
 
-    # Let it run briefly
     await asyncio.sleep(0.1)
 
-    # Set keep_going to False to trigger exit
     subscription.keep_going = False
 
-    # Wait for poll to complete
     await asyncio.wait_for(poll_task, timeout=1.0)
 
-    # Verify poll exited
     assert poll_task.done()
 
 
 @pytest.mark.asyncio
 async def test_subscription_poll_exits_when_engine_shutting_down(test_domain, caplog):
-    """Test that Subscription.poll() exits when engine.shutting_down is True"""
     engine = Engine(test_domain, test_mode=True)
     subscription = engine._subscriptions[fqn(UserEventHandler)]
 
-    # Mock the tick method to prevent actual processing
     subscription.tick = AsyncMock()
 
-    # Start polling in background
     poll_task = asyncio.create_task(subscription.poll())
 
-    # Let it run briefly
     await asyncio.sleep(0.1)
 
-    # Set engine.shutting_down to True to trigger exit
     engine.shutting_down = True
 
-    # Wait for poll to complete
     await asyncio.wait_for(poll_task, timeout=1.0)
 
-    # Verify poll exited
     assert poll_task.done()
 
 
 @pytest.mark.asyncio
 async def test_subscription_poll_test_mode_sleep_zero(test_domain):
-    """Test that Subscription.poll() uses asyncio.sleep(0) in test mode"""
     engine = Engine(test_domain, test_mode=True)
     subscription = engine._subscriptions[fqn(UserEventHandler)]
 
-    # Verify the engine is in test mode
     assert engine.test_mode is True
 
-    # Mock tick to return immediately but let it run briefly
     tick_call_count = 0
 
     async def mock_tick():
         nonlocal tick_call_count
         tick_call_count += 1
-        # Stop after enough iterations to hit the sleep line
+        # poll() pauses in test mode after each of the three ticks.
         if tick_call_count >= 3:
             subscription.keep_going = False
-        # Add a tiny delay to let the event loop run
+        # The short sleep yields to the event loop between ticks.
         await asyncio.sleep(0.001)
 
     subscription.tick = mock_tick
 
-    # Start polling and let it run to hit the sleep(0) line
     poll_task = asyncio.create_task(subscription.poll())
 
-    # Wait for poll to complete
     try:
         await asyncio.wait_for(poll_task, timeout=1.0)
     except TimeoutError:
         subscription.keep_going = False
         await asyncio.wait_for(poll_task, timeout=0.5)
 
-    # Verify tick was called multiple times (means the loop ran and hit sleep lines)
     assert tick_call_count >= 3
 
 
 def test_shutdown_writes_the_position_reached_in_the_drain_window(test_domain):
-    """Shutdown starts while a batch is in flight. The batch finishes in the
-    drain window, below the position write interval, and shutdown still writes
-    the position past it, so a restart does not handle the batch again."""
+    """Write the position of a batch that shutdown interrupts.
+
+    Shutdown starts while the batch is in flight. The batch finishes while
+    shutdown drains. The subscription has not reached its position write
+    interval by then. Shutdown still writes the position after the batch, so a
+    restart does not handle the batch again.
+    """
     engine = Engine(test_domain, test_mode=True)
     subscription = engine._subscriptions[fqn(EmailEventHandler)]
 
@@ -327,7 +303,6 @@ def test_shutdown_writes_the_position_reached_in_the_drain_window(test_domain):
 
 
 def test_shutdown_logs_a_position_write_that_fails(test_domain, caplog):
-    """A failed write is logged with the subscriber and shutdown still finishes."""
     engine = Engine(test_domain, test_mode=True)
     subscription = engine._subscriptions[fqn(EmailEventHandler)]
     subscription.update_current_position_to_store = AsyncMock(

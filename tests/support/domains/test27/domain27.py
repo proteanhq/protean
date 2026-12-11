@@ -1,8 +1,8 @@
-"""Test domain with only INFO-level diagnostics (no errors or warnings).
+"""A domain with only info-level diagnostics.
 
-- EVENT_WITHOUT_DATA (info): OrderNudged has no fields
-- Has a command handler so AGGREGATE_WITHOUT_COMMAND_HANDLER doesn't fire
-- Command is handled so UNUSED_COMMAND doesn't fire
+- EVENT_WITHOUT_DATA (info): OrderNudged has no fields.
+- The command handler keeps AGGREGATE_WITHOUT_COMMAND_HANDLER from firing.
+- The handled command keeps UNUSED_COMMAND from firing.
 """
 
 from protean import Domain

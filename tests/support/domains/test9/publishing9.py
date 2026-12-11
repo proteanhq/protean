@@ -1,4 +1,4 @@
-"""A simple dummy domain module with domain elements in the same file"""
+"""A domain module that defines its elements in the same file."""
 
 from datetime import datetime
 

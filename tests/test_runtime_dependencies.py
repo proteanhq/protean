@@ -1,11 +1,9 @@
-"""Guards for the right-sized runtime dependency surface (ADR-0029).
+"""Check the runtime dependency boundary set by the ADR on runtime dependencies (ADR-0029).
 
-The web/observatory stack, the interactive shell, the project scaffolder, and the
-MCP server live behind install extras, not in the lean core. These tests pin that
-boundary so a
-stray eager import or a dependency creeping back into ``[project].dependencies``
-is caught. ``bleach`` intentionally stays in core; ``werkzeug`` was removed in
-favor of stdlib ``contextvars`` (#1375).
+The extras install the web and observatory stack, the interactive shell, the
+project scaffolder and the MCP server. The lean core installs none of them. The tests catch an
+eager import of one of them and a dependency added back to
+``[project].dependencies``. ``bleach`` stays in core on purpose.
 """
 
 import re
@@ -20,8 +18,7 @@ import protean
 
 pytestmark = pytest.mark.no_test_domain
 
-# Distribution name -> the extra that must provide it. None of these may be a
-# core dependency.
+# The extra that provides each distribution. None of them may be a core dependency.
 OPTIONAL_DISTS = {
     "fastapi": "server",
     "uvicorn": "server",
@@ -45,7 +42,6 @@ OPTIONAL_IMPORTS = [
 # The SQLAlchemy extras, each of which installs Alembic for schema migrations.
 SQLALCHEMY_EXTRAS = ("postgresql", "postgresql-psycopg2", "sqlite", "mssql", "mysql")
 
-# Dependencies that must stay in the lean core.
 CORE_MUST_KEEP = {"bleach", "pydantic", "marshmallow", "typer"}
 
 
@@ -111,8 +107,8 @@ def test_convenience_extras_compose_the_feature_extras():
 def _optional_stacks_pulled_by(import_stmt: str) -> str:
     """Return the optional-stack modules `import_stmt` pulls, checked in a subprocess.
 
-    A subprocess gives a clean module table, not one already populated by the
-    test session (which installs every extra).
+    A subprocess starts with a clean module table. The test session has every extra
+    installed and has already imported modules from them.
     """
     code = (
         f"import sys; {import_stmt};"
@@ -130,28 +126,25 @@ def _optional_stacks_pulled_by(import_stmt: str) -> str:
 
 
 def test_import_protean_does_not_pull_optional_stacks():
-    """A bare ``import protean`` must not import any optional feature stack."""
     pulled = _optional_stacks_pulled_by("import protean")
     assert pulled == "", f"import protean pulled optional stacks: {pulled}"
 
 
 def test_loading_the_cli_does_not_pull_optional_stacks():
-    """Loading the CLI must stay lean.
-
-    ``import protean`` never touches ``protean.cli``, so this is a separate
-    guarantee. The CLI package imports every subcommand module at load, so a
-    subcommand regaining a module-top ``import IPython``/``copier``/fastapi would
-    break ``protean --help`` on a lean install while the check above stayed green.
-    """
+    # test_import_protean_does_not_pull_optional_stacks never loads ``protean.cli``,
+    # so it misses an optional import in a CLI subcommand. The CLI package imports every subcommand module at
+    # load. A module-level ``import IPython``, ``copier`` or ``fastapi`` in a
+    # subcommand would break ``protean --help`` on a lean install.
     pulled = _optional_stacks_pulled_by("from protean.cli import app")
     assert pulled == "", f"loading the CLI pulled optional stacks: {pulled}"
 
 
-# Packages that reach an install only as somebody else's transitive dependency.
-# ADR-0029 moved their floors out of core onto every extra whose tree pulls
-# them, and both the ADR and the 0.18 migration guide name those extras. The
-# lists are hand-written, so they go stale the moment an extra is added: the
-# `mysql` extra pulls both and neither document mentioned it.
+# Packages that reach an install only as another package's transitive dependency.
+# The maintainer moved their minimum versions out of core under the runtime
+# dependency decision (ADR-0029).
+# pyproject.toml sets the minimum version on each extra whose dependency tree
+# installs one of them. The ADR and the migration guide both name those extras. Both lists are written by hand, so a new
+# extra makes them stale.
 TRANSITIVE_FLOORS = ("greenlet", "cffi")
 
 ADR_0029 = (
@@ -170,7 +163,6 @@ MIGRATION_V0_18 = (
 
 
 def _extras_declaring(package: str) -> set[str]:
-    """Every extra that pins a floor for ``package``."""
     extras = _pyproject()["project"]["optional-dependencies"]
     return {
         name

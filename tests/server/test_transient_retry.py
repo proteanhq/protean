@@ -1,15 +1,3 @@
-"""Tests for transient-failure auto-retry at the @handle decorator level.
-
-Distinct from version (OCC) retry: the @handle wrapper also retries handlers
-that fail with *transient* infrastructure exceptions (dropped connections,
-timeouts, email-gateway blips) using a configurable backoff strategy, before
-the error reaches the subscription retry/DLQ pipeline.
-
-The policy is opt-in (disabled by default) and configurable domain-wide via
-``server.transient_retry`` or per-handler via
-``@domain.command_handler(retries=..., backoff=..., retry_exceptions=...)``.
-"""
-
 import logging
 from datetime import UTC, datetime, timedelta
 from enum import Enum
@@ -39,10 +27,6 @@ from protean.utils.mixins import (
     handle,
 )
 from protean.utils.telemetry import _DOMAIN_METRICS_KEY, get_domain_metrics
-
-# ---------------------------------------------------------------------------
-# Domain elements shared across tests
-# ---------------------------------------------------------------------------
 
 
 class UserStatus(Enum):
@@ -160,11 +144,6 @@ def retried_points(test_domain):
         delattr(test_domain, _DOMAIN_METRICS_KEY)
 
 
-# ---------------------------------------------------------------------------
-# Configuration tests
-# ---------------------------------------------------------------------------
-
-
 class TestTransientRetryDefaults:
     def test_default_values(self):
         assert _TRANSIENT_RETRY_DEFAULTS["enabled"] is False
@@ -191,7 +170,6 @@ class TestTransientRetryDefaults:
             assert key in section
 
     def test_default_exceptions_resolved_from_dotted_paths(self, test_domain):
-        """The dotted-path strings in domain config resolve to classes."""
         test_domain.config["server"]["transient_retry"]["enabled"] = True
         cfg = _get_transient_retry_config(None)
         assert cfg["exceptions"] == (ConnectionError, TimeoutError, SendError)
@@ -218,8 +196,7 @@ class TestTransientRetryDefaults:
         [("false", 0), ("true", 3)],
     )
     def test_string_enabled_is_read_as_a_bool(self, test_domain, enabled, max_retries):
-        """A string `"false"` (e.g. from env substitution) must NOT enable retry;
-        a string `"true"` does."""
+        # Environment variable substitution can turn the setting into a string.
         test_domain.config["server"]["transient_retry"]["enabled"] = enabled
         cfg = _get_transient_retry_config(None)
         assert cfg["max_retries"] == max_retries
@@ -231,7 +208,6 @@ class TestTransientRetryDefaults:
             _get_transient_retry_config(None)
 
     def test_invalid_exception_path_raises_when_active(self, test_domain):
-        """A bad exception spec is resolved (and rejected) when retries are on."""
         test_domain.config["server"]["transient_retry"]["enabled"] = True
         test_domain.config["server"]["transient_retry"]["exceptions"] = [
             "builtins.NoSuchError"
@@ -240,13 +216,13 @@ class TestTransientRetryDefaults:
             _get_transient_retry_config(None)
 
     def test_invalid_exception_path_ignored_when_disabled(self, test_domain):
-        """Retries are off by default, and exceptions are not resolved when
-        retries are off, so the import cost (and any misconfiguration) is never
-        paid on the disabled path."""
+        # ``_get_transient_retry_config`` resolves no exception paths while retries are
+        # off. A bad path then raises no error. The disabled path also skips the import
+        # of the exception modules.
         test_domain.config["server"]["transient_retry"]["exceptions"] = [
             "builtins.NoSuchError"
         ]
-        cfg = _get_transient_retry_config(None)  # does not raise
+        cfg = _get_transient_retry_config(None)
         assert cfg["max_retries"] == 0
         assert cfg["exceptions"] == (ConnectionError, TimeoutError, SendError)
 
@@ -274,7 +250,6 @@ class TestTransientRetryDefaults:
     def test_falls_back_to_defaults_on_a_value_that_does_not_convert(
         self, test_domain, caplog, setting, reason
     ):
-        """A value that is not a number falls back to (disabled) defaults."""
         test_domain.config["server"]["transient_retry"] = {"enabled": True, **setting}
         with caplog.at_level(logging.WARNING, logger="protean.utils.mixins"):
             cfg = _get_transient_retry_config(None)
@@ -294,8 +269,8 @@ class TestTransientRetryDefaults:
         assert "Invalid [server.transient_retry] config" in caplog.text
 
     def test_an_unexpected_config_error_propagates(self, test_domain):
-        """Only conversion and non-table errors fall back; others surface."""
-
+        # Only a conversion error or a section that is not a table falls back to the
+        # defaults.
         class BrokenTable(dict):
             def get(self, *args, **kwargs):
                 raise RuntimeError("boom")
@@ -357,11 +332,6 @@ class TestBackoffStrategies:
         assert [
             _transient_backoff_delay(strategy, i, base, cap) for i in range(4)
         ] == pytest.approx(delays)
-
-
-# ---------------------------------------------------------------------------
-# Per-handler retry behavior
-# ---------------------------------------------------------------------------
 
 
 class TestTransientRetryBehavior:
@@ -468,8 +438,6 @@ class TestPerHandlerBackoff:
     def test_exhausts_retries_with_the_handler_backoff(
         self, mock_sleep, test_domain, backoff, base, delays
     ):
-        """The handler's backoff sets the delays, and the last error propagates
-        once the retries run out."""
         attempts = 0
 
         class H(BaseCommandHandler):
@@ -490,11 +458,6 @@ class TestPerHandlerBackoff:
         assert attempts == 4
         delays_slept = [c.args[0] for c in mock_sleep.call_args_list]
         assert delays_slept == pytest.approx(delays)
-
-
-# ---------------------------------------------------------------------------
-# Event handlers retry transient errors
-# ---------------------------------------------------------------------------
 
 
 class TestEventHandlerTransientRetry:
@@ -522,15 +485,9 @@ class TestEventHandlerTransientRetry:
         mock_sleep.assert_called_once()
 
 
-# ---------------------------------------------------------------------------
-# Interaction with version (OCC) retry
-# ---------------------------------------------------------------------------
-
-
 class TestVersionAndTransientInteraction:
     @patch("protean.utils.mixins.time.sleep")
     def test_independent_counters(self, mock_sleep, test_domain):
-        """Version and transient retries use separate budgets."""
         attempts = 0
 
         class H(BaseCommandHandler):
@@ -554,8 +511,8 @@ class TestVersionAndTransientInteraction:
 class TestFreshUnitOfWorkPerAttempt:
     @patch("protean.utils.mixins.time.sleep")
     def test_each_attempt_runs_in_a_fresh_unit_of_work(self, mock_sleep, test_domain):
-        """Every retry attempt runs in its own in-progress UnitOfWork, so a
-        failed attempt rolls back cleanly before the next one begins."""
+        # Each attempt needs its own UnitOfWork, so a failed attempt rolls back before
+        # the next one starts.
         from protean.utils.globals import current_uow
 
         seen_uows = []
@@ -580,23 +537,16 @@ class TestFreshUnitOfWorkPerAttempt:
         H._handle(_enrich(test_domain))
 
         assert attempts == 3
-        # Each attempt saw an active UnitOfWork...
         assert in_progress_flags == [True, True, True]
-        # ...and a distinct instance — a fresh UoW per attempt.
         assert seen_uows[0] is not seen_uows[1]
         assert seen_uows[1] is not seen_uows[2]
         assert seen_uows[0] is not seen_uows[2]
 
 
-# ---------------------------------------------------------------------------
-# Metric
-# ---------------------------------------------------------------------------
-
-
 class TestTransientRetryMetric:
     @patch("protean.utils.mixins.time.sleep")
     def test_retry_records_metric(self, mock_sleep, test_domain, retried_points):
-        """Each transient retry adds one to ``protean.handler.retried``."""
+        # Each transient retry adds one to ``protean.handler.retried``.
         recorded = []
 
         class H(BaseCommandHandler):
@@ -624,9 +574,6 @@ class TestTransientRetryMetric:
     def test_exhausted_attempt_is_not_counted_as_a_retry(
         self, mock_sleep, test_domain, retried_points
     ):
-        """When the retries run out, the counter equals the retries that ran,
-        not the attempts."""
-
         class H(BaseCommandHandler):
             @handle(RenameUser)
             def rename(self, command: RenameUser) -> None:
@@ -652,13 +599,6 @@ class TestTransientRetryMetric:
     def test_metric_not_recorded_without_a_retry(
         self, mock_sleep, test_domain, retried_points, error
     ):
-        """Negative path: the counter does NOT fire when no retry happens,
-        even when retries are enabled.
-
-        Guards against the `protean.handler.retried` emission drifting beyond
-        its stated scope (only actual transient retries).
-        """
-
         class H(BaseCommandHandler):
             @handle(RenameUser)
             def rename(self, command: RenameUser) -> None:
@@ -678,26 +618,19 @@ class TestTransientRetryMetric:
 
 
 class TestRecordHandlerRetry:
-    """The metric-recording helper records nothing without a domain, labels a
-    handler with no element type, and never lets a metric failure propagate."""
-
     class _Dummy:
         element_type = None
 
     def test_no_op_without_active_domain(self, test_domain):
-        """Returns quietly when no domain context is active."""
         from protean.utils.globals import _domain_context_stack
 
         ctx = _domain_context_stack.pop()
         try:
-            # Must not raise even though there is no domain to record against.
             _record_handler_retry(self._Dummy(), ConnectionError("x"))
         finally:
             _domain_context_stack.push(ctx)
 
     def test_records_without_element_type(self, test_domain, retried_points, caplog):
-        """A handler with no element type is labelled 'unknown', and a recorded
-        metric logs nothing."""
         caplog.set_level(logging.DEBUG, logger="protean.utils.mixins")
 
         _record_handler_retry(self._Dummy(), ConnectionError("x"))
@@ -713,13 +646,11 @@ class TestRecordHandlerRetry:
         ]
 
     def test_swallows_metric_errors(self, test_domain, caplog):
-        """A failure inside metric recording never propagates, and is logged."""
         caplog.set_level(logging.DEBUG, logger="protean.utils.mixins")
         failing = Mock()
         failing.add = Mock(side_effect=RuntimeError("metrics down"))
         get_domain_metrics(test_domain).handler_retried = failing
 
-        # Must not raise — metrics must never break the retry path.
         _record_handler_retry(self._Dummy(), ConnectionError("x"))
 
         records = [
@@ -733,16 +664,8 @@ class TestRecordHandlerRetry:
         assert str(records[0].exc_info[1]) == "metrics down"
 
 
-# ---------------------------------------------------------------------------
-# Interaction with the command deadline
-#
-# A retrying handler must never sleep into an attempt that would start past
-# the command's deadline — that would execute the handler after its timeout,
-# defeating the deadline contract. The retry loop reads the deadline from the
-# in-context message and stops (re-raises) instead of sleeping past it.
-# ---------------------------------------------------------------------------
-
-
+# A retry that started after the command's deadline would run the handler after
+# its timeout. The retry loop re-raises the error instead of sleeping.
 def _message_with_deadline(test_domain, deadline):
     """Build an in-context message carrying a command ``deadline``."""
     command = RenameUser(user_id=str(uuid4()), name="Jane")
@@ -753,8 +676,6 @@ def _message_with_deadline(test_domain, deadline):
 
 
 class TestDeadlineExceededHelper:
-    """Unit tests for the retry deadline guard."""
-
     @pytest.fixture(autouse=True)
     def _clear_context(self):
         yield
@@ -765,9 +686,8 @@ class TestDeadlineExceededHelper:
         assert _deadline_exceeded_after(10.0) is False
 
     def test_no_domain_context_is_unconstrained(self, test_domain):
-        """Without an active domain context, `g` is unbound; the guard returns
-        False (unconstrained) instead of raising, keeping the retry wrapper
-        robust for handlers invoked outside a domain context."""
+        # Without a domain context, ``g`` is unbound. The guard then returns False and
+        # does not raise. A handler called outside a domain context still retries.
         from protean.utils.globals import _domain_context_stack
 
         ctx = _domain_context_stack.pop()
@@ -817,8 +737,6 @@ class TestRetryRespectsDeadline:
     def test_transient_retry_stops_at_the_deadline(
         self, mock_sleep, test_domain, offset, backoff, base
     ):
-        """An elapsed deadline, or a backoff that would push the next attempt
-        past it, suppresses the transient retry."""
         attempts = 0
 
         class H(BaseCommandHandler):
@@ -838,12 +756,11 @@ class TestRetryRespectsDeadline:
         with pytest.raises(ConnectionError):
             H._handle(_enrich(test_domain))
 
-        assert attempts == 1  # first attempt only — no retry past the deadline
+        assert attempts == 1
         mock_sleep.assert_not_called()
 
     @patch("protean.utils.mixins.time.sleep")
     def test_retry_proceeds_when_deadline_far_future(self, mock_sleep, test_domain):
-        """A far-future deadline does not interfere with normal retries."""
         future = datetime.now(UTC) + timedelta(minutes=5)
         attempts = 0
 
@@ -861,12 +778,11 @@ class TestRetryRespectsDeadline:
         g.message_in_context = _message_with_deadline(test_domain, future)
         H._handle(_enrich(test_domain))
 
-        assert attempts == 2  # retried normally; the guard did not interfere
+        assert attempts == 2
         mock_sleep.assert_called_once()
 
     @patch("protean.utils.mixins.time.sleep")
     def test_version_retry_stops_when_deadline_passed(self, mock_sleep, test_domain):
-        """The version (OCC) retry branch also halts at the deadline."""
         past = datetime.now(UTC) - timedelta(seconds=1)
         attempts = 0
 
@@ -886,11 +802,6 @@ class TestRetryRespectsDeadline:
 
         assert attempts == 1
         mock_sleep.assert_not_called()
-
-
-# ---------------------------------------------------------------------------
-# Nested handlers
-# ---------------------------------------------------------------------------
 
 
 class Account(BaseAggregate):

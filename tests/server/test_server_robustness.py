@@ -22,7 +22,6 @@ from protean.utils.eventing import (
 )
 from protean.utils.mixins import handle
 
-# Global variables to track processing
 event_counter = 0
 command_counter = 0
 broker_message_counter = 0
@@ -30,7 +29,6 @@ error_counter = 0
 error_handler_error_counter = 0
 
 
-# Reset counters between tests
 @pytest.fixture(autouse=True)
 def reset_counters():
     global \
@@ -46,7 +44,7 @@ def reset_counters():
     error_handler_error_counter = 0
 
 
-# Event classes (defined before aggregate so @apply can resolve type hints)
+# @apply resolves the event type hints, so the events come first.
 class Registered(BaseEvent):
     id: Identifier()
     email: String()
@@ -59,7 +57,6 @@ class EmailSent(BaseEvent):
     email: String()
 
 
-# Event-based test classes
 class User(BaseAggregate):
     email: String()
     name: String()
@@ -76,7 +73,6 @@ class User(BaseAggregate):
         pass
 
     def register(self):
-        """Register user and raise event."""
         self.raise_(
             Registered(
                 id=self.id,
@@ -87,11 +83,9 @@ class User(BaseAggregate):
         )
 
     def send_email(self):
-        """Send email and raise event."""
         self.raise_(EmailSent(id=self.id, email=self.email))
 
 
-# Event handlers
 class SuccessfulEventHandler(BaseEventHandler):
     @handle(EmailSent)
     def record_email_sent(self, event: EmailSent) -> None:
@@ -108,7 +102,6 @@ class FailingEventHandler(BaseEventHandler):
 
     @classmethod
     def handle_error(cls, exc, message):
-        # This handler successfully processes errors
         global error_counter
         error_counter += 1
 
@@ -124,11 +117,9 @@ class FailingErrorHandlerEventHandler(BaseEventHandler):
     def handle_error(cls, exc, message):
         global error_handler_error_counter
         error_handler_error_counter += 1
-        # This error handler itself raises an exception
         raise Exception("Error in error handler")
 
 
-# Command-based test classes
 class RegisterUser(BaseCommand):
     email: String()
     name: String()
@@ -160,9 +151,10 @@ class FailingCommandHandler(BaseCommandHandler):
 
 
 class FailRegisterUser(BaseCommand):
-    """Separate command type for the failing-error-handler scenario.
+    """Register a user through the handler whose error handler raises.
 
-    With CommandDispatcher, each command type routes to exactly one handler.
+    Each command type routes to exactly one command handler, so this scenario
+    needs its own command.
     """
 
     email: String()
@@ -181,11 +173,9 @@ class FailingErrorHandlerCommandHandler(BaseCommandHandler):
     def handle_error(cls, exc, message):
         global error_handler_error_counter
         error_handler_error_counter += 1
-        # This error handler itself raises an exception
         raise Exception("Error in error handler")
 
 
-# Broker message subscribers
 class SuccessfulSubscriber(BaseSubscriber):
     def __call__(self, data: dict):
         global broker_message_counter
@@ -214,18 +204,15 @@ class FailingErrorHandlerSubscriber(BaseSubscriber):
     def handle_error(cls, exc, message):
         global error_handler_error_counter
         error_handler_error_counter += 1
-        # This error handler itself raises an exception
         raise Exception("Error in error handler")
 
 
 @pytest.fixture
 def robust_test_domain(test_domain):
-    # Configure domain for async processing
     test_domain.config["event_processing"] = Processing.ASYNC.value
     test_domain.config["message_processing"] = Processing.ASYNC.value
     test_domain.config["command_processing"] = Processing.ASYNC.value
 
-    # Register event-related classes
     test_domain.register(User, event_sourced=True)
     test_domain.register(Registered, part_of=User)
     test_domain.register(EmailSent, part_of=User)
@@ -233,7 +220,6 @@ def robust_test_domain(test_domain):
     test_domain.register(FailingEventHandler, part_of=User)
     test_domain.register(FailingErrorHandlerEventHandler, part_of=User)
 
-    # Register command-related classes
     test_domain.register(RegisterUser, part_of=User)
     test_domain.register(SendEmail, part_of=User)
     test_domain.register(FailRegisterUser, part_of=User)
@@ -241,7 +227,6 @@ def robust_test_domain(test_domain):
     test_domain.register(FailingCommandHandler, part_of=User)
     test_domain.register(FailingErrorHandlerCommandHandler, part_of=User)
 
-    # Register broker subscribers
     test_domain.register(SuccessfulSubscriber, stream="success_stream")
     test_domain.register(FailingSubscriber, stream="failure_stream")
     test_domain.register(
@@ -253,8 +238,6 @@ def robust_test_domain(test_domain):
 
 
 def test_events_continue_processing_after_exceptions(robust_test_domain):
-    """Test that event processing continues even after exceptions"""
-    # Create a user and raise events
     user_id = str(uuid4())
     user = User(
         id=user_id,
@@ -263,7 +246,6 @@ def test_events_continue_processing_after_exceptions(robust_test_domain):
         password_hash="hash",
     )
 
-    # Raise event that will fail
     user.raise_(
         Registered(
             id=user_id,
@@ -273,7 +255,6 @@ def test_events_continue_processing_after_exceptions(robust_test_domain):
         )
     )
 
-    # Raise event that will succeed
     user.raise_(
         EmailSent(
             id=user_id,
@@ -281,34 +262,23 @@ def test_events_continue_processing_after_exceptions(robust_test_domain):
         )
     )
 
-    # Add to repository
     robust_test_domain.repository_for(User).add(user)
 
-    # Create engine with test_mode=True to ensure it processes all messages and then shuts down
     engine = Engine(domain=robust_test_domain, test_mode=True)
-
-    # Run the engine (in test_mode it will automatically shut down after processing all messages)
     engine.run()
 
-    # In test_mode, engine.shutting_down will be True after run() completes
-    # So we don't check that flag but instead verify processing was successful
+    # In test_mode, run() ends with shutting_down set, so the test checks the
+    # counters instead of that flag.
+    assert event_counter >= 1
+    # The failing handler and its error handler each add one to the counter.
+    assert error_counter >= 2
 
-    # Verify events were processed
-    assert event_counter >= 1  # Successfully processed the EmailSent event
-    assert error_counter >= 2  # Counted the error and processed by error handler
-
-    # Verify position was updated by checking messages in the event store
     messages = robust_test_domain.event_store.read("$all")
-    # We should have at least 3 messages:
-    # 1. The Registered event
-    # 2. The EmailSent event
-    # 3. At least one read position update message
+    # Registered, EmailSent and at least one read position message.
     assert len(messages) >= 3
 
 
 def test_failing_error_handlers_dont_crash_engine(robust_test_domain):
-    """Test that the engine continues running even when error handlers fail"""
-    # Create a user and raise an event
     user_id = str(uuid4())
     user = User(
         id=user_id,
@@ -317,7 +287,6 @@ def test_failing_error_handlers_dont_crash_engine(robust_test_domain):
         password_hash="hash",
     )
 
-    # Raise event that will trigger a failing error handler
     user.raise_(
         Registered(
             id=user_id,
@@ -327,51 +296,33 @@ def test_failing_error_handlers_dont_crash_engine(robust_test_domain):
         )
     )
 
-    # Add to repository
     robust_test_domain.repository_for(User).add(user)
 
-    # Run the engine
     engine = Engine(domain=robust_test_domain, test_mode=True)
     engine.run()
 
-    # In test_mode, engine will automatically shut down after processing
-    # So we verify by checking that error handlers were called
-
-    # Verify error handler was called and counted.
-    # Use >= because when the error handler itself fails, the message
-    # position may not be updated, causing re-processing across engine cycles.
-    assert (
-        error_handler_error_counter >= 2
-    )  # Both handler and error handler were called
+    # A failing error handler can leave the position unchanged. The engine then
+    # processes the message again, and the count can pass 2.
+    assert error_handler_error_counter >= 2
 
 
 def test_commands_continue_processing_after_exceptions(robust_test_domain):
-    """Test that command processing continues even after exceptions"""
-    # Create and process failing command
     failing_command = RegisterUser(
         email="john.doe@example.com", name="John Doe", password_hash="hash"
     )
     robust_test_domain.process(failing_command, asynchronous=True)
 
-    # Create and process successful command
     successful_command = SendEmail(email="john.doe@example.com")
     robust_test_domain.process(successful_command, asynchronous=True)
 
-    # Run the engine
     engine = Engine(domain=robust_test_domain, test_mode=True)
     engine.run()
 
-    # In test_mode, engine will automatically shut down after processing
-    # So we verify by checking that commands were processed
-
-    # Verify commands were processed
-    assert command_counter == 1  # Successfully processed the SendEmail command
-    assert error_counter >= 2  # Processed both the error and error handler
+    assert command_counter == 1
+    assert error_counter >= 2
 
 
 def test_broker_messages_continue_processing_after_exceptions(robust_test_domain):
-    """Test that broker message processing continues even after exceptions"""
-    # Publish messages to broker
     robust_test_domain.brokers["default"].publish(
         "failure_stream", {"message": "This will fail"}
     )
@@ -383,32 +334,19 @@ def test_broker_messages_continue_processing_after_exceptions(robust_test_domain
         {"message": "This will fail with error in error handler"},
     )
 
-    # Run the engine
     engine = Engine(domain=robust_test_domain, test_mode=True)
     engine.run()
 
-    # In test_mode, engine will automatically shut down after processing
-    # So we verify by checking that messages were processed
-
-    # Verify broker messages were processed
-    assert (
-        broker_message_counter == 1
-    )  # Successfully processed the success stream message
-    assert error_counter >= 2  # Processed both the error and error handler
-    assert (
-        error_handler_error_counter >= 2
-    )  # Both handler and error handler were called
+    assert broker_message_counter == 1
+    assert error_counter >= 2
+    assert error_handler_error_counter >= 2
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("test_mode", [True, False])
 async def test_event_handler_continues_after_exception(robust_test_domain, test_mode):
-    """A failing event handler, and one whose error handler also fails, neither
-    stop the engine: the next message is still processed, and the engine is not
-    shutting down, with or without test_mode."""
     engine = Engine(domain=robust_test_domain, test_mode=test_mode)
 
-    # Create events
     user_id = str(uuid4())
     user = User(
         id=user_id, email="john.doe@example.com", name="John Doe", password_hash="hash"
@@ -419,21 +357,18 @@ async def test_event_handler_continues_after_exception(robust_test_domain, test_
     user.send_email()
     successful_event = user._events[-1]
 
-    # Create messages from events
     failing_message = Message.from_domain_object(failing_event)
     successful_message = Message.from_domain_object(successful_event)
 
-    # Process failing messages first
     await engine.handle_message(FailingEventHandler, failing_message)
     await engine.handle_message(FailingErrorHandlerEventHandler, failing_message)
 
-    # Process successful message next - this should still work even after the errors
     await engine.handle_message(SuccessfulEventHandler, successful_message)
 
-    # Verify all messages were processed - this confirms error handling worked
-    assert event_counter == 1  # Successfully processed EmailSent event
-    assert error_counter == 2  # Counted both error and error handler
-    assert error_handler_error_counter == 2  # Handler and failing error handler
+    assert event_counter == 1
+    # Each failing handler and its error handler add one to their counter.
+    assert error_counter == 2
+    assert error_handler_error_counter == 2
 
     assert not engine.shutting_down
     assert engine.exit_code == 0
@@ -444,32 +379,23 @@ async def test_event_handler_continues_after_exception(robust_test_domain, test_
 async def test_broker_message_handling_continues_after_exception(
     robust_test_domain, test_mode
 ):
-    """A failing subscriber does not stop the engine: the next broker message is
-    still processed, and the engine is not shutting down, with or without
-    test_mode."""
     engine = Engine(domain=robust_test_domain, test_mode=test_mode)
 
-    # Create broker messages
     failing_message = {"message": "This will fail"}
     successful_message = {"message": "This will succeed"}
 
-    # Process failing message first
     await engine.handle_broker_message(FailingSubscriber, failing_message)
 
-    # Process successful message next - this should still work even after the error
     await engine.handle_broker_message(SuccessfulSubscriber, successful_message)
 
-    # Verify both messages were processed - this confirms error handling worked
-    assert broker_message_counter == 1  # Successfully processed message
-    assert error_counter == 2  # Counted both error and error handler
+    assert broker_message_counter == 1
+    assert error_counter == 2
 
     assert not engine.shutting_down
     assert engine.exit_code == 0
 
 
 def test_mixed_error_scenarios(robust_test_domain):
-    """Test a mix of events, commands, and broker messages with various error scenarios"""
-    # Create user and events
     user_id = str(uuid4())
     user = User(
         id=user_id,
@@ -478,9 +404,8 @@ def test_mixed_error_scenarios(robust_test_domain):
         password_hash="hash",
     )
 
-    # Add failing and successful events
     user.raise_(
-        Registered(  # Will trigger FailingEventHandler
+        Registered(
             id=user_id,
             email="mixed@example.com",
             name="Mixed User",
@@ -488,27 +413,22 @@ def test_mixed_error_scenarios(robust_test_domain):
         )
     )
     user.raise_(
-        EmailSent(  # Will trigger SuccessfulEventHandler
+        EmailSent(
             id=user_id,
             email="mixed@example.com",
         )
     )
 
-    # Add to repository
     robust_test_domain.repository_for(User).add(user)
 
-    # Process failing and successful commands
-    failing_command = RegisterUser(  # Will trigger FailingCommandHandler
+    failing_command = RegisterUser(
         email="mixed@example.com", name="Mixed User", password_hash="hash"
     )
     robust_test_domain.process(failing_command, asynchronous=True)
 
-    successful_command = SendEmail(  # Will trigger SuccessfulCommandHandler
-        email="mixed@example.com"
-    )
+    successful_command = SendEmail(email="mixed@example.com")
     robust_test_domain.process(successful_command, asynchronous=True)
 
-    # Add broker messages
     robust_test_domain.brokers["default"].publish(
         "failure_stream", {"message": "This will fail"}
     )
@@ -520,32 +440,22 @@ def test_mixed_error_scenarios(robust_test_domain):
         {"message": "This will fail with error handler failure"},
     )
 
-    # Run the engine
     engine = Engine(domain=robust_test_domain, test_mode=True)
     engine.run()
 
-    # In test_mode, engine will automatically shut down after processing
-    # So we verify by checking all types of messages were processed
-
-    # Verify all types of messages were processed
-    assert event_counter >= 1  # At least one successful event
-    assert command_counter >= 1  # At least one successful command
-    assert broker_message_counter >= 1  # At least one successful broker message
-    assert error_counter >= 2  # At least one error with successful error handling
-    assert (
-        error_handler_error_counter >= 2
-    )  # At least one error with failing error handling
+    assert event_counter >= 1
+    assert command_counter >= 1
+    assert broker_message_counter >= 1
+    assert error_counter >= 2
+    assert error_handler_error_counter >= 2
 
 
 @pytest.mark.asyncio
 async def test_subscription_with_messages_of_varying_flags(robust_test_domain):
-    """Test that subscription properly handles messages with varying asynchronous flags"""
-    # Set domain to process events synchronously
     robust_test_domain.config["event_processing"] = Processing.SYNC.value
 
     engine = Engine(domain=robust_test_domain, test_mode=True)
 
-    # Create a subscription manually
     subscription = EventStoreSubscription(
         engine,
         "test_category",
@@ -553,16 +463,10 @@ async def test_subscription_with_messages_of_varying_flags(robust_test_domain):
         messages_per_tick=10,
     )
 
-    # Create test messages with different asynchronous flags
     messages = []
 
-    ########
-    # NOTE #
-    ########
-    # This is an extremely cumbersome way of testing this, but this is the only way because
-    #   we need to set `asynchronous` differently for different events. Protean automatically
-    #   gathers `asynchronous` value from the domain, so we have to go under the hood to set
-    #   asynchronous flags in headers differently.
+    # Protean takes the `asynchronous` flag from the domain config, so the test
+    # builds each message's metadata by hand to give the events different flags.
 
     # Create a synchronous message (should be skipped)
     sync_event = EmailSent(id=str(uuid4()), email="sync@example.com")
@@ -599,21 +503,17 @@ async def test_subscription_with_messages_of_varying_flags(robust_test_domain):
 
     messages = robust_test_domain.event_store.read("test_stream")
 
-    # Process the batch directly
     await subscription.process_batch(messages)
 
-    # Verify only the async message was processed
-    assert event_counter == 1  # Only the async message should have been processed
+    assert event_counter == 1
 
 
 @pytest.mark.asyncio
 async def test_subscription_exception_handling_with_position_updates(
     robust_test_domain,
 ):
-    """Test subscription ensures position updates even with exceptions"""
     engine = Engine(domain=robust_test_domain, test_mode=True)
 
-    # Create a subscription
     subscription = EventStoreSubscription(
         engine,
         "test_category",
@@ -621,7 +521,6 @@ async def test_subscription_exception_handling_with_position_updates(
         messages_per_tick=10,
     )
 
-    # Create a test message
     user = User(
         id=str(uuid4()),
         email="test@example.com",
@@ -631,22 +530,15 @@ async def test_subscription_exception_handling_with_position_updates(
     user.register()
     message = Message.from_domain_object(user._events[-1])
 
-    # Set message's global position for tracking
-    # Update metadata with event store position
     metadata_dict = message.metadata.to_dict()
     metadata_dict["event_store"] = EventStoreMeta(position=1, global_position=42)
     message.metadata = Metadata(**metadata_dict)
 
-    # Update the asynchronous flag in the domain metadata
     old_domain_meta = message.metadata.domain
     new_domain_meta = DomainMeta(old_domain_meta.to_dict(), asynchronous=True)
     message.metadata = Metadata(message.metadata.to_dict(), domain=new_domain_meta)
 
-    # Process the batch
     await subscription.process_batch([message])
 
-    # Verify position was updated despite the error
     assert subscription.current_position == 42
-
-    # Verify error was processed
     assert error_counter >= 1

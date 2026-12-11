@@ -1,12 +1,3 @@
-"""Tests for trace context propagation in synchronous mode.
-
-Verifies that in sync mode (asynchronous=False):
-1. ``domain.process()`` -> command handler -> ``aggregate.raise_()`` -> events
-   correctly propagates trace context.
-2. ``g.message_in_context`` is set during handler execution and cleaned up after.
-3. Events raised during handler execution pick up trace IDs from the context.
-"""
-
 from uuid import uuid4
 
 import pytest
@@ -20,9 +11,6 @@ from protean.utils.eventing import Message
 from protean.utils.globals import current_domain, g
 from protean.utils.mixins import handle
 
-# ---------------------------------------------------------------------------
-# Captured context for assertions
-# ---------------------------------------------------------------------------
 _captured_context: dict = {}
 
 
@@ -30,9 +18,6 @@ def _reset_captured():
     _captured_context.clear()
 
 
-# ---------------------------------------------------------------------------
-# Domain elements with context-capturing command handler
-# ---------------------------------------------------------------------------
 class TaskCreated(BaseEvent):
     task_id = Identifier(required=True)
     title = String(required=True)
@@ -77,11 +62,10 @@ class Task(BaseAggregate):
 
 
 class ContextCapturingHandler(BaseCommandHandler):
-    """Command handler that captures ``g.message_in_context`` during execution."""
+    """Records ``g.message_in_context`` while it handles a task command."""
 
     @handle(CreateTask)
     def handle_create(self, command: CreateTask) -> str:
-        # Capture the message_in_context during handler execution
         if hasattr(g, "message_in_context"):
             msg = g.message_in_context
             _captured_context["during_handler"] = {
@@ -100,7 +84,6 @@ class ContextCapturingHandler(BaseCommandHandler):
 
     @handle(CompleteTask)
     def handle_complete(self, command: CompleteTask) -> None:
-        # Capture context during the second command
         if hasattr(g, "message_in_context"):
             msg = g.message_in_context
             _captured_context["during_second_handler"] = {
@@ -116,9 +99,6 @@ class ContextCapturingHandler(BaseCommandHandler):
         repo.add(task)
 
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Task, event_sourced=True)
@@ -142,9 +122,6 @@ def task_id() -> str:
     return str(uuid4())
 
 
-# ---------------------------------------------------------------------------
-# Helper
-# ---------------------------------------------------------------------------
 def _read_events(test_domain, task_id: str) -> list[Message]:
     stream = f"{Task.meta_.stream_category}-{task_id}"
     return test_domain.event_store.read(stream)
@@ -155,13 +132,9 @@ def _read_commands(test_domain, task_id: str) -> list[Message]:
     return test_domain.event_store.read(stream)
 
 
-# ---------------------------------------------------------------------------
-# Tests: g.message_in_context lifecycle
-# ---------------------------------------------------------------------------
 class TestMessageInContextLifecycle:
     @pytest.mark.eventstore
     def test_message_in_context_is_set_during_handler(self, test_domain, task_id):
-        """g.message_in_context is set to the command Message during handler execution."""
         test_domain.process(
             CreateTask(task_id=task_id, title="Test task"),
             asynchronous=False,
@@ -171,7 +144,6 @@ class TestMessageInContextLifecycle:
 
     @pytest.mark.eventstore
     def test_message_in_context_has_correct_type(self, test_domain, task_id):
-        """The message_in_context has the correct message type."""
         test_domain.process(
             CreateTask(task_id=task_id, title="Test task"),
             asynchronous=False,
@@ -182,18 +154,15 @@ class TestMessageInContextLifecycle:
 
     @pytest.mark.eventstore
     def test_message_in_context_cleaned_up_after_processing(self, test_domain, task_id):
-        """g.message_in_context is cleaned up after domain.process() completes."""
         test_domain.process(
             CreateTask(task_id=task_id, title="Test task"),
             asynchronous=False,
         )
 
-        # After domain.process() returns, message_in_context should be removed
         assert not hasattr(g, "message_in_context")
 
     @pytest.mark.eventstore
     def test_message_in_context_contains_correlation_id(self, test_domain, task_id):
-        """The message_in_context has the correlation_id set during handler execution."""
         external_id = "ctx-corr-123"
 
         test_domain.process(
@@ -207,7 +176,6 @@ class TestMessageInContextLifecycle:
 
     @pytest.mark.eventstore
     def test_message_in_context_root_command_no_causation(self, test_domain, task_id):
-        """For a root command, the message_in_context has causation_id = None."""
         test_domain.process(
             CreateTask(task_id=task_id, title="Test task"),
             asynchronous=False,
@@ -217,15 +185,11 @@ class TestMessageInContextLifecycle:
         assert ctx["causation_id"] is None
 
 
-# ---------------------------------------------------------------------------
-# Tests: Trace propagation through the full sync pipeline
-# ---------------------------------------------------------------------------
 class TestSyncPipelinePropagation:
     @pytest.mark.eventstore
     def test_correlation_flows_from_process_to_handler_to_event(
         self, test_domain, task_id
     ):
-        """Correlation ID flows: domain.process() -> command -> handler -> event."""
         external_id = "e2e-corr-abc"
 
         test_domain.process(
@@ -234,34 +198,27 @@ class TestSyncPipelinePropagation:
             correlation_id=external_id,
         )
 
-        # 1. Handler saw the correlation_id
         assert _captured_context["during_handler"]["correlation_id"] == external_id
 
-        # 2. Command in event store has the correlation_id
         cmd_msgs = _read_commands(test_domain, task_id)
         assert cmd_msgs[0].metadata.domain.correlation_id == external_id
 
-        # 3. Event in event store has the same correlation_id
         event_msgs = _read_events(test_domain, task_id)
         assert len(event_msgs) >= 1
         assert event_msgs[0].metadata.domain.correlation_id == external_id
 
     @pytest.mark.eventstore
     def test_causation_flows_from_command_to_event(self, test_domain, task_id):
-        """Causation ID flows: command's headers.id becomes event's causation_id."""
         test_domain.process(
             CreateTask(task_id=task_id, title="Causation test"),
             asynchronous=False,
         )
 
-        # The handler's context headers.id should match the command's ID
         cmd_msgs = _read_commands(test_domain, task_id)
         command_id = cmd_msgs[0].metadata.headers.id
 
-        # Verify the handler saw this as the message ID
         assert _captured_context["during_handler"]["headers_id"] == command_id
 
-        # Verify the event's causation_id matches
         event_msgs = _read_events(test_domain, task_id)
         assert event_msgs[0].metadata.domain.causation_id == command_id
 
@@ -269,8 +226,6 @@ class TestSyncPipelinePropagation:
     def test_auto_generated_correlation_id_flows_through_entire_pipeline(
         self, test_domain, task_id
     ):
-        """When no external correlation_id is provided, the auto-generated one
-        flows consistently through command -> handler -> event."""
         test_domain.process(
             CreateTask(task_id=task_id, title="Auto-corr test"),
             asynchronous=False,
@@ -289,8 +244,6 @@ class TestSyncPipelinePropagation:
     def test_sequential_process_calls_have_independent_contexts(
         self, test_domain, task_id
     ):
-        """Each domain.process() call gets its own message_in_context
-        and correlation_id (when not provided externally)."""
         test_domain.process(
             CreateTask(task_id=task_id, title="First call"),
             asynchronous=False,
@@ -303,21 +256,18 @@ class TestSyncPipelinePropagation:
         )
         second_corr = _captured_context["during_second_handler"]["correlation_id"]
 
-        # Both should have correlation IDs, but they should differ
-        # since each is a separate root call
+        # Each call is a separate root, so each gets its own correlation ID.
         assert first_corr is not None
         assert second_corr is not None
         assert first_corr != second_corr
 
     @pytest.mark.eventstore
     def test_context_cleanup_between_process_calls(self, test_domain, task_id):
-        """g.message_in_context is cleaned up between sequential domain.process() calls."""
         test_domain.process(
             CreateTask(task_id=task_id, title="First"),
             asynchronous=False,
         )
 
-        # After first call completes, context should be clean
         assert not hasattr(g, "message_in_context")
 
         test_domain.process(
@@ -325,5 +275,4 @@ class TestSyncPipelinePropagation:
             asynchronous=False,
         )
 
-        # After second call completes, context should be clean again
         assert not hasattr(g, "message_in_context")

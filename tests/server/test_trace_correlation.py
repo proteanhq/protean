@@ -1,12 +1,3 @@
-"""Tests for correlation_id and causation_id propagation in MessageTrace events.
-
-Verifies that:
-- MessageTrace dataclass includes correlation_id and causation_id fields
-- TraceEmitter.emit() accepts and passes through correlation/causation IDs
-- JSON serialization includes the new fields (None serializes as null)
-- Engine.handle_message() propagates IDs from message metadata to trace events
-"""
-
 import json
 from dataclasses import asdict
 
@@ -59,12 +50,7 @@ def _attach_recording_redis(emitter: TraceEmitter) -> RecordingRedis:
     return redis
 
 
-# --- MessageTrace dataclass tests ---
-
-
 class TestMessageTraceFields:
-    """Verify the MessageTrace dataclass has correlation_id and causation_id."""
-
     @pytest.mark.parametrize(
         "ids, expected",
         [
@@ -93,12 +79,7 @@ class TestMessageTraceFields:
         assert (data["correlation_id"], data["causation_id"]) == expected
 
 
-# --- TraceEmitter tests ---
-
-
 class TestTraceEmitterEmit:
-    """Verify TraceEmitter.emit() accepts and forwards correlation/causation IDs."""
-
     @pytest.mark.parametrize(
         "ids, expected",
         [
@@ -106,7 +87,6 @@ class TestTraceEmitterEmit:
                 {"correlation_id": "corr-123", "causation_id": "cause-456"},
                 ("corr-123", "cause-456"),
             ),
-            # Omitting the IDs results in None.
             ({}, (None, None)),
         ],
     )
@@ -126,9 +106,6 @@ class TestTraceEmitterEmit:
         assert (trace["correlation_id"], trace["causation_id"]) == expected
 
 
-# --- Engine.handle_message integration tests ---
-
-
 class User(BaseAggregate):
     email = String()
     name = String()
@@ -143,7 +120,7 @@ class Registered(BaseEvent):
 class UserEventHandler(BaseEventHandler):
     @handle(Registered)
     def on_registered(self, event: Registered) -> None:
-        pass  # no-op handler for testing traces
+        pass
 
 
 class FailingEventHandler(BaseEventHandler):
@@ -158,8 +135,6 @@ def set_async_processing(test_domain):
 
 
 class TestEngineHandleMessageCorrelation:
-    """Verify Engine.handle_message() passes correlation/causation to emitter."""
-
     @pytest.mark.asyncio
     async def test_handler_started_and_completed_carry_ids(self, test_domain):
         test_domain.register(User)
@@ -171,7 +146,6 @@ class TestEngineHandleMessageCorrelation:
 
         redis = _attach_recording_redis(engine.emitter)
 
-        # Use the actual __type__ that the domain assigned
         event_type = Registered.__type__
 
         message = Message(
@@ -195,7 +169,6 @@ class TestEngineHandleMessageCorrelation:
         assert result is True
         emitted = redis.traces()
 
-        # Verify we got handler.started and handler.completed
         assert len(emitted) >= 2, f"Expected at least 2 traces, got {len(emitted)}"
 
         started = [t for t in emitted if t.get("event") == "handler.started"]
@@ -240,7 +213,7 @@ class TestEngineHandleMessageCorrelation:
         )
 
         result = await engine.handle_message(FailingEventHandler, message)
-        assert result is False  # Handler failed
+        assert result is False
         emitted = redis.traces()
 
         failed = [t for t in emitted if t.get("event") == "handler.failed"]
@@ -262,7 +235,6 @@ class TestEngineHandleMessageCorrelation:
 
         event_type = Registered.__type__
 
-        # Message with domain metadata but no correlation/causation IDs
         message = Message(
             data={"id": "user-3", "email": "c@d.com", "name": "Carol"},
             metadata=Metadata(

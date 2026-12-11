@@ -1,7 +1,8 @@
-"""Test domain with a valid, registered upcaster.
+"""A domain with a valid, registered upcaster.
 
-Used to assert upcasters register through the standard element lifecycle and
-therefore appear in the IR elements index and in ``protean ir show``.
+An upcaster registers through the standard element lifecycle. Tests use this
+domain to show that the upcaster appears in the IR elements index and in
+``protean ir show``.
 """
 
 from protean import Domain

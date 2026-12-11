@@ -1,9 +1,3 @@
-"""Advanced tests for the ``given`` DSL.
-
-Covers event handler processing during seeding, aggregates with
-ValueObject/HasMany fields, and edge cases.
-"""
-
 from uuid import uuid4
 
 import pytest
@@ -22,9 +16,6 @@ from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
 
 
-# ===========================================================================
-# Scenario 1: Event handler fires during seeding
-# ===========================================================================
 class AccountOpened(BaseEvent):
     account_id = Identifier(required=True)
     holder = String(required=True)
@@ -120,7 +111,6 @@ class AccountCommandHandler(BaseCommandHandler):
         repo.add(account)
 
 
-# Transaction counter - tracks how many events the event handler has seen
 transaction_counter: dict[str, int] = {}
 
 
@@ -135,9 +125,6 @@ class AccountEventHandler(BaseEventHandler):
         transaction_counter[event.account_id] += 1
 
 
-# ===========================================================================
-# Scenario 2: Aggregate with ValueObject
-# ===========================================================================
 class Money(BaseValueObject):
     amount = Float(required=True)
     currency = String(default="USD")
@@ -215,9 +202,6 @@ class InvoiceCommandHandler(BaseCommandHandler):
         repo.add(inv)
 
 
-# ===========================================================================
-# Scenario 3: Aggregate with HasMany
-# ===========================================================================
 class CartItem(BaseEntity):
     product = String(required=True)
     qty = Integer(default=1)
@@ -298,12 +282,8 @@ class CartCommandHandler(BaseCommandHandler):
         repo.add(cart)
 
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    # Account
     test_domain.register(Account, event_sourced=True)
     test_domain.register(AccountOpened, part_of=Account)
     test_domain.register(DepositMade, part_of=Account)
@@ -314,7 +294,6 @@ def register_elements(test_domain):
     test_domain.register(AccountCommandHandler, part_of=Account)
     test_domain.register(AccountEventHandler, part_of=Account)
 
-    # Invoice
     test_domain.register(Invoice, event_sourced=True)
     test_domain.register(InvoiceCreated, part_of=Invoice)
     test_domain.register(InvoicePaid, part_of=Invoice)
@@ -322,7 +301,6 @@ def register_elements(test_domain):
     test_domain.register(PayInvoice, part_of=Invoice)
     test_domain.register(InvoiceCommandHandler, part_of=Invoice)
 
-    # Cart
     test_domain.register(Cart, event_sourced=True)
     test_domain.register(CartItem, part_of=Cart)
     test_domain.register(CartCreated, part_of=Cart)
@@ -342,14 +320,10 @@ def clear_counter():
     transaction_counter.clear()
 
 
-# ---------------------------------------------------------------------------
-# Tests: Event handler processing during seed
-# ---------------------------------------------------------------------------
 class TestEventHandlerDuringSeed:
     @pytest.mark.eventstore
     def test_event_handlers_fire_for_seeded_events(self):
-        """Event handlers process seeded events (sync mode),
-        matching what UoW commit does."""
+        # Seeding runs the event handlers in sync mode, as a UoW commit does.
         aid = str(uuid4())
         opened = AccountOpened(account_id=aid, holder="Alice", balance=100.0)
         deposit = DepositMade(account_id=aid, amount=50.0)
@@ -359,14 +333,11 @@ class TestEventHandlerDuringSeed:
         )
 
         assert result.accepted
-        # Event handler should have incremented counter:
-        # 1 for opened + 1 for deposit = 2
+        # One count for AccountOpened and one for DepositMade.
         assert transaction_counter.get(aid) == 2
 
     @pytest.mark.eventstore
     def test_event_handlers_skipped_when_not_sync(self, test_domain):
-        """When event_processing is not 'sync', seeded events
-        do NOT trigger event handlers."""
         original = test_domain.config["event_processing"]
         test_domain.config["event_processing"] = "async"
         try:
@@ -378,19 +349,14 @@ class TestEventHandlerDuringSeed:
             )
 
             assert result.accepted
-            # Event handler should NOT have been called
             assert transaction_counter.get(aid) is None
         finally:
             test_domain.config["event_processing"] = original
 
 
-# ---------------------------------------------------------------------------
-# Tests: Aggregates with ValueObject fields
-# ---------------------------------------------------------------------------
 class TestValueObjectAggregates:
     @pytest.mark.eventstore
     def test_given_seeds_aggregate_with_value_object(self):
-        """given() correctly seeds events for aggregates with VO fields."""
         iid = str(uuid4())
         created = InvoiceCreated(
             invoice_id=iid, total_amount=250.0, total_currency="EUR"
@@ -405,7 +371,6 @@ class TestValueObjectAggregates:
 
     @pytest.mark.eventstore
     def test_create_command_with_value_object(self):
-        """Create command for aggregate with VO fields works."""
         iid = str(uuid4())
         result = given(Invoice).process(
             CreateInvoice(invoice_id=iid, total_amount=100.0, total_currency="USD")
@@ -417,13 +382,9 @@ class TestValueObjectAggregates:
         assert result.paid == "NO"
 
 
-# ---------------------------------------------------------------------------
-# Tests: Aggregates with HasMany fields
-# ---------------------------------------------------------------------------
 class TestHasManyAggregates:
     @pytest.mark.eventstore
     def test_given_seeds_aggregate_with_has_many(self):
-        """given() correctly seeds events that add child entities."""
         cid = str(uuid4())
         created = CartCreated(cart_id=cid, owner="Bob")
         item1 = ItemAddedToCart(cart_id=cid, product="Widget", qty=2)
@@ -438,7 +399,6 @@ class TestHasManyAggregates:
 
     @pytest.mark.eventstore
     def test_add_item_to_seeded_cart(self):
-        """Command that adds a child entity after seeding works."""
         cid = str(uuid4())
         created = CartCreated(cart_id=cid, owner="Charlie")
 
@@ -453,14 +413,9 @@ class TestHasManyAggregates:
         assert ItemAddedToCart in result.events
 
 
-# ---------------------------------------------------------------------------
-# Tests: Multiple given events building state
-# ---------------------------------------------------------------------------
 class TestCumulativeState:
     @pytest.mark.eventstore
     def test_balance_reflects_all_given_events(self):
-        """Aggregate state accumulated over multiple given events
-        is correct before the command runs."""
         aid = str(uuid4())
         opened = AccountOpened(account_id=aid, holder="Dave", balance=100.0)
         dep1 = DepositMade(account_id=aid, amount=50.0)
@@ -476,7 +431,6 @@ class TestCumulativeState:
 
     @pytest.mark.eventstore
     def test_rejection_based_on_cumulative_state(self):
-        """Command rejection depends on state from all given events."""
         aid = str(uuid4())
         opened = AccountOpened(account_id=aid, holder="Eve", balance=50.0)
 
@@ -486,11 +440,11 @@ class TestCumulativeState:
 
         assert result.rejected
         assert "Insufficient funds" in str(result.rejection)
-        assert result.balance == 50.0  # Pre-command state
+        # The rejected withdrawal leaves the opening balance.
+        assert result.balance == 50.0
 
     @pytest.mark.eventstore
     def test_after_builds_on_given(self):
-        """State from .after() is additive to the original given events."""
         aid = str(uuid4())
         opened = AccountOpened(account_id=aid, holder="Frank", balance=200.0)
         deposit = DepositMade(account_id=aid, amount=100.0)
@@ -506,9 +460,6 @@ class TestCumulativeState:
         assert result.balance == 50.0
 
 
-# ---------------------------------------------------------------------------
-# Tests: Edge cases
-# ---------------------------------------------------------------------------
 class TestEdgeCases:
     @pytest.mark.eventstore
     def test_already_cancelled_rejection(self):
@@ -517,7 +468,7 @@ class TestEdgeCases:
         opened = AccountOpened(account_id=aid, holder="Grace", balance=100.0)
         withdrawn = WithdrawalMade(account_id=aid, amount=100.0)
 
-        # Withdraw all, then try to withdraw more
+        # The balance is zero, so any withdrawal fails.
         result = given(Account, opened, withdrawn).process(
             MakeWithdrawal(account_id=aid, amount=1.0)
         )
@@ -526,7 +477,6 @@ class TestEdgeCases:
 
     @pytest.mark.eventstore
     def test_checkout_empty_cart_rejected(self):
-        """Cannot checkout a cart with no items."""
         cid = str(uuid4())
         created = CartCreated(cart_id=cid, owner="Heidi")
 
@@ -537,7 +487,6 @@ class TestEdgeCases:
 
     @pytest.mark.eventstore
     def test_already_paid_invoice_rejected(self):
-        """Cannot pay an already-paid invoice."""
         iid = str(uuid4())
         created = InvoiceCreated(invoice_id=iid, total_amount=100.0)
         paid = InvoicePaid(invoice_id=iid)

@@ -1,11 +1,3 @@
-"""Tests for the combined primary + backfill read in the priority-lanes poll loop.
-
-When the non-blocking primary read comes back empty, ``StreamSubscription.poll()``
-makes one ``read_blocking_streams`` call that waits on both streams. The primary
-entries of the reply are processed first, then the backfill entries, each batch
-with its own stream.
-"""
-
 import asyncio
 
 import pytest
@@ -41,10 +33,11 @@ class ScriptedLanesBroker:
     """Returns fixed replies to the two lanes reads and records each combined read.
 
     These tests need replies the inline broker never gives. The inline broker
-    returns a waiting primary message from the non-blocking primary read, so its
-    combined read never holds primary entries; on Redis they appear when a
-    message lands on the primary stream between the two reads. One test also
-    scripts a ``None`` entry for a stream, which the subscription skips.
+    returns a waiting primary message from the non-blocking primary read. Its
+    combined read therefore never holds primary entries. On Redis, a combined read
+    holds primary entries when a message reaches the primary stream between the
+    two reads. One test also gives a ``None`` entry for a stream, and the
+    subscription skips that entry.
     """
 
     def __init__(self, combined_reply=None, primary_reply=()):
@@ -66,7 +59,7 @@ class ScriptedLanesBroker:
 
 
 def _lanes_subscription(domain, combined_reply, primary_reply=(), **overrides):
-    """A lanes-mode subscription on a ``ScriptedLanesBroker``.
+    """Return a lanes-mode subscription on a ``ScriptedLanesBroker``.
 
     ``process_batch`` records each batch and its stream, and stops the loop
     after the turn.
@@ -103,7 +96,6 @@ class TestCombinedRead:
             ([PRIMARY_MESSAGE], sub.stream_category),
             ([BACKFILL_MESSAGE], sub.backfill_stream),
         ]
-        # Each stream is trimmed after its own batch.
         assert sub.broker.trimmed == [sub.stream_category, sub.backfill_stream]
 
     @pytest.mark.asyncio
@@ -113,8 +105,8 @@ class TestCombinedRead:
     async def test_combined_read_waits_on_both_streams(
         self, lanes_domain, blocking_timeout_ms, expected_timeout_ms
     ):
-        """The combined read waits on both streams for at most one second, and a
-        shorter blocking timeout is passed through unchanged."""
+        # The combined read waits at most one second. The combined read passes a
+        # shorter blocking timeout through unchanged.
         sub = _lanes_subscription(lanes_domain, {}, messages_per_tick=25)
         sub.blocking_timeout_ms = blocking_timeout_ms
 
@@ -148,8 +140,8 @@ class TestCombinedRead:
     async def test_back_to_back_primary_batches_keep_reading_primary(
         self, lanes_domain
     ):
-        """A primary stream that never runs dry is read batch after batch,
-        past the tenth batch, with no combined read in between."""
+        # The primary stream always has a message, so the loop reads it past the
+        # tenth batch.
         sub = _lanes_subscription(lanes_domain, {}, primary_reply=[PRIMARY_MESSAGE])
 
         async def stop_after_eleven(messages, stream=None):
@@ -197,10 +189,10 @@ class TestCombinedRead:
                     await asyncio.sleep(0.01)
         finally:
             task.cancel()
-            await task  # poll() swallows CancelledError and returns
+            await task  # The poll loop catches CancelledError and returns.
 
-        # The standard read took the primary message; the backfill message
-        # was never read, so it is still there to read.
+        # The standard read took the primary message. Nothing read the backfill
+        # message, so it is still there.
         assert _read(sub) == []
         assert len(_read(sub, stream=sub.backfill_stream)) == 1
 

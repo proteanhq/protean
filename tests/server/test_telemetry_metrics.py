@@ -1,18 +1,3 @@
-"""Tests for OpenTelemetry metrics instrumentation on domain operations.
-
-Verifies that:
-- ``CommandProcessor.process()`` increments ``protean.command.processed``
-  counter and records ``protean.command.duration`` histogram.
-- ``HandlerMixin._handle()`` increments ``protean.handler.invocations``
-  counter and records ``protean.handler.duration`` histogram.
-- ``UnitOfWork.commit()`` increments ``protean.uow.commits`` counter and
-  records ``protean.uow.events_per_commit`` histogram.
-- Error paths correctly record status="error" attributes.
-- ``DomainMetrics`` instances are cached per domain and reset on shutdown.
-- The ``/metrics`` endpoint serves OTel-generated Prometheus text when
-  telemetry is enabled, and falls back to hand-rolled text otherwise.
-"""
-
 import builtins
 from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
@@ -75,10 +60,6 @@ from protean.utils.telemetry import (
     init_telemetry,
     shutdown_telemetry,
 )
-
-# ---------------------------------------------------------------------------
-# Domain elements for testing
-# ---------------------------------------------------------------------------
 
 
 class Account(BaseAggregate):
@@ -144,16 +125,7 @@ class AccountWithEventHandler(BaseCommandHandler):
         return {"created": command.account_id}
 
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
-
-
 def _init_telemetry_in_memory(domain):
-    """Set up in-memory OTEL exporters on the domain for testing.
-
-    Returns (span_exporter, metric_reader) for inspecting captured data.
-    """
     service_name = domain.normalized_name
     resource = Resource.create({"service.name": service_name})
 
@@ -187,27 +159,19 @@ def register_elements(test_domain):
 
 @pytest.fixture(autouse=True)
 def _clear_scrape_cache():
-    """Clear the per-scrape metrics cache between tests."""
     _scrape_cache.clear()
 
 
 @pytest.fixture()
 def telemetry(test_domain):
-    """Enable in-memory OTEL and return (span_exporter, metric_reader)."""
     span_exporter, metric_reader = _init_telemetry_in_memory(test_domain)
     yield span_exporter, metric_reader
-    # Clean up cached DomainMetrics so it's fresh for next test
+    # The next test needs a fresh DomainMetrics.
     if hasattr(test_domain, _DOMAIN_METRICS_KEY):
         delattr(test_domain, _DOMAIN_METRICS_KEY)
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-
 def _get_metric(metric_reader, name: str):
-    """Find a metric by name from the InMemoryMetricReader."""
     data = metric_reader.get_metrics_data()
     for resource_metric in data.resource_metrics:
         for scope_metric in resource_metric.scope_metrics:
@@ -218,7 +182,6 @@ def _get_metric(metric_reader, name: str):
 
 
 def _get_metric_data_points(metric_reader, name: str) -> list:
-    """Get all data points for a metric by name."""
     metric = _get_metric(metric_reader, name)
     if metric is None:
         return []
@@ -226,7 +189,6 @@ def _get_metric_data_points(metric_reader, name: str) -> list:
 
 
 def _metric_names(data) -> set[str]:
-    """Return the names of every metric in a metrics snapshot."""
     return {
         metric.name
         for resource_metric in data.resource_metrics
@@ -236,7 +198,6 @@ def _metric_names(data) -> set[str]:
 
 
 def _points_in(data, name: str) -> list:
-    """Return the data points of metric ``name`` in a metrics snapshot."""
     for resource_metric in data.resource_metrics:
         for scope_metric in resource_metric.scope_metrics:
             for metric in scope_metric.metrics:
@@ -246,7 +207,6 @@ def _points_in(data, name: str) -> list:
 
 
 def _register_gauges_and_collect(domain, metric_reader):
-    """Register the infrastructure gauges and return one metrics snapshot."""
     if hasattr(domain, _GAUGES_REGISTERED_KEY):
         delattr(domain, _GAUGES_REGISTERED_KEY)
     _register_infrastructure_gauges([domain])
@@ -270,11 +230,9 @@ def _enqueue_open_account(test_domain) -> None:
 class RedisServer(redis.Redis):
     """Stands in for the Redis server behind a real ``RedisBroker``.
 
-    It answers the commands the broker health check and the Observatory
-    scrape send: PING, INFO, TYPE, XLEN, SCAN, XINFO GROUPS and
-    XINFO CONSUMERS. It subclasses ``redis.Redis`` because the server reads
-    Redis-only views only from a broker whose connection is a Redis client.
-    It does not call the parent constructor, so it opens no connection.
+    The server's Redis views return nothing unless the broker connection is a
+    ``redis.Redis``. This fake subclasses ``redis.Redis`` to pass that check. It
+    skips the parent constructor, so it opens no connection.
     """
 
     def __init__(
@@ -335,14 +293,7 @@ def _fail(*args, **kwargs):
     raise RuntimeError("broker down")
 
 
-# ---------------------------------------------------------------------------
-# Tests: Command, handler and UoW metrics
-# ---------------------------------------------------------------------------
-
-
 class TestCommandMetrics:
-    """Processing a command records command, handler and UoW metrics."""
-
     def test_sync_success_records_command_handler_and_uow_metrics(
         self, test_domain, telemetry
     ):
@@ -424,7 +375,6 @@ class TestCommandMetrics:
     def test_async_path_records_enqueued_status(self, test_domain, telemetry):
         _, metric_reader = telemetry
 
-        # Force async processing so the async path is taken
         test_domain.config["command_processing"] = "async"
 
         test_domain.process(
@@ -495,19 +445,11 @@ class TestCommandMetrics:
 
         points = _get_metric_data_points(metric_reader, "protean.uow.events_per_commit")
         assert len(points) >= 1
-        # At least one commit should have recorded events > 0
         total_events = sum(p.sum for p in points)
         assert total_events >= 1
 
 
-# ---------------------------------------------------------------------------
-# Tests: DomainMetrics caching
-# ---------------------------------------------------------------------------
-
-
 class TestDomainMetricsCaching:
-    """DomainMetrics is cached per domain and cleaned up on shutdown."""
-
     def test_returns_one_cached_instance_of_real_instruments(
         self, test_domain, telemetry
     ):
@@ -546,16 +488,8 @@ class TestDomainMetricsCaching:
         assert m1 is not m2
 
 
-# ---------------------------------------------------------------------------
-# Tests: No-op behavior when telemetry is disabled
-# ---------------------------------------------------------------------------
-
-
 class TestNoOpMetrics:
-    """Metrics instrumentation is no-op when telemetry is not enabled."""
-
     def test_command_succeeds_without_telemetry(self, test_domain):
-        """Commands work fine even without OTel initialized."""
         account_id = str(uuid4())
         result = test_domain.process(
             OpenAccount(account_id=account_id, name="NoTelemetry"),
@@ -564,17 +498,9 @@ class TestNoOpMetrics:
         assert result == {"opened": account_id}
 
 
-# ---------------------------------------------------------------------------
-# Tests: Metrics endpoint and Prometheus text
-# ---------------------------------------------------------------------------
-
-
 class TestMetricsEndpoint:
-    """The /metrics endpoint serves OTel text when telemetry is enabled."""
-
     @pytest.mark.asyncio
     async def test_endpoint_falls_back_to_hand_rolled_text(self, test_domain):
-        """Without telemetry the endpoint serves hand-rolled Prometheus text."""
         endpoint = create_metrics_endpoint([test_domain])
 
         response = await endpoint()
@@ -587,7 +513,6 @@ class TestMetricsEndpoint:
 
     @pytest.mark.asyncio
     async def test_endpoint_serves_otel_text(self, test_domain, telemetry):
-        """Endpoint serves OTel Prometheus text when telemetry is enabled."""
         setattr(test_domain, _PROMETHEUS_READER_KEY, PrometheusMetricReader())
 
         endpoint = create_metrics_endpoint([test_domain])
@@ -621,16 +546,8 @@ class TestMetricsEndpoint:
         assert get_prometheus_text(target) is None
 
 
-# ---------------------------------------------------------------------------
-# Tests: _hand_rolled_metrics
-# ---------------------------------------------------------------------------
-
-
 class TestHandRolledMetrics:
-    """Tests for _hand_rolled_metrics using the real test_domain."""
-
     def test_outbox_and_broker_metrics(self, test_domain, monkeypatch):
-        """Hand-rolled metrics render outbox and Redis broker sections."""
         broker = _use_redis_broker(
             monkeypatch,
             test_domain,
@@ -657,7 +574,6 @@ class TestHandRolledMetrics:
         assert "protean_stream_pending 2" in text
 
     def test_outbox_query_failure_gracefully_handled(self, test_domain, monkeypatch):
-        """Hand-rolled metrics handle outbox query failure."""
         monkeypatch.setattr(test_domain, "_get_outbox_repo", _fail)
 
         text = _hand_rolled_metrics([test_domain])
@@ -665,7 +581,6 @@ class TestHandRolledMetrics:
         assert "# HELP protean_outbox_pending_count" in text
 
     def test_broker_query_failure_gracefully_handled(self, test_domain, monkeypatch):
-        """Hand-rolled metrics handle broker query failure."""
         with test_domain.domain_context():
             broker = test_domain.brokers.get("default")
         monkeypatch.setattr(broker, "health", _fail)
@@ -676,17 +591,8 @@ class TestHandRolledMetrics:
         assert "protean_broker_up" not in text
 
 
-# ---------------------------------------------------------------------------
-# Tests: Subscription metrics in hand-rolled path
-# ---------------------------------------------------------------------------
-
-
 class TestHandRolledSubscriptionMetrics:
-    """Test subscription metrics section in hand-rolled path."""
-
     def test_subscription_status_rendering(self, test_domain):
-        """Each subscription renders pending, DLQ and status lines; only a
-        known lag renders a consumer_lag line."""
         _enqueue_open_account(test_domain)
 
         text = _hand_rolled_metrics([test_domain])
@@ -713,7 +619,6 @@ class TestHandRolledSubscriptionMetrics:
         "error", [ImportError("no module"), RuntimeError("connection lost")]
     )
     def test_subscription_collection_failure_handled(self, test_domain, error):
-        """A failing subscription collection does not stop the scrape."""
         with patch(
             "protean.server.subscription_status.collect_subscription_statuses",
             side_effect=error,
@@ -723,7 +628,6 @@ class TestHandRolledSubscriptionMetrics:
         assert "# HELP protean_outbox_pending_count" in text
 
     def test_subscription_import_failure(self, test_domain):
-        """Outer except catches import failure gracefully."""
         original_import = builtins.__import__
 
         def failing_import(name, *args, **kwargs):
@@ -736,21 +640,11 @@ class TestHandRolledSubscriptionMetrics:
         with patch("builtins.__import__", side_effect=failing_import):
             text = _hand_rolled_metrics([test_domain])
 
-        # Should still produce outbox metrics even when subscription import fails
         assert "# HELP protean_outbox_pending_count" in text
 
 
-# ---------------------------------------------------------------------------
-# Tests: Per-consumer metrics in hand-rolled path
-# ---------------------------------------------------------------------------
-
-
 class TestHandRolledConsumerMetrics:
-    """Tests for per-consumer Redis metrics in the hand-rolled path."""
-
     def test_consumer_metrics_skip_malformed_entries(self, test_domain, monkeypatch):
-        """Valid groups and consumers render; non-dict entries and groups
-        without a name are skipped."""
         _use_redis_broker(
             monkeypatch,
             test_domain,
@@ -777,7 +671,6 @@ class TestHandRolledConsumerMetrics:
         assert 'group="None"' not in text
 
     def test_consumer_metrics_with_bytes_keys(self, test_domain, monkeypatch):
-        """Per-consumer metrics handle bytes keys from Redis."""
         _use_redis_broker(
             monkeypatch,
             test_domain,
@@ -807,8 +700,6 @@ class TestHandRolledConsumerMetrics:
     def test_consumer_metrics_redis_error(
         self, test_domain, monkeypatch, server_kwargs
     ):
-        """A Redis error while reading groups or consumers does not stop the
-        scrape."""
         _use_redis_broker(
             monkeypatch,
             test_domain,
@@ -820,7 +711,6 @@ class TestHandRolledConsumerMetrics:
         assert "# HELP protean_outbox_pending_count" in text
 
     def test_consumer_metrics_get_redis_failure(self, test_domain):
-        """_get_redis failure doesn't crash metrics."""
         with patch(
             "protean.server.observatory.api._get_redis",
             side_effect=RuntimeError("import error"),
@@ -830,20 +720,13 @@ class TestHandRolledConsumerMetrics:
         assert "# HELP protean_outbox_pending_count" in text
 
     def test_no_consumer_metrics_without_redis(self, test_domain):
-        """The inline broker has no Redis connection, so no consumer metrics."""
+        # The inline broker has no Redis connection.
         text = _hand_rolled_metrics([test_domain])
 
         assert "protean_consumer_pending" not in text
 
 
-# ---------------------------------------------------------------------------
-# Tests: ObservableGauge callbacks with telemetry active
-# ---------------------------------------------------------------------------
-
-
 class TestGaugeCallbacks:
-    """Tests for ObservableGauge callback functions."""
-
     def test_gauges_report_outbox_and_inline_broker(self, test_domain, telemetry):
         _, metric_reader = telemetry
 
@@ -951,8 +834,6 @@ class TestGaugeCallbacks:
         assert _points_in(data, "protean.outbox.pending_count") == []
 
     def test_subscription_gauges_report_statuses(self, test_domain, telemetry):
-        """The four subscription gauges are registered, and the lag gauge has no
-        point for a subscription whose lag is None."""
         _, metric_reader = telemetry
         _enqueue_open_account(test_domain)
 
@@ -969,6 +850,7 @@ class TestGaugeCallbacks:
             for p in _points_in(data, "protean.subscription.consumer_lag")
         }
         assert "AccountCommandHandler" in lag_handlers
+        # AccountWithEventHandler's lag is None, so the lag gauge has no point for it.
         assert "AccountWithEventHandler" not in lag_handlers
 
     def test_subscription_gauges_empty_when_collection_raises(
@@ -986,16 +868,8 @@ class TestGaugeCallbacks:
         assert _points_in(data, "protean.subscription.pending_messages") == []
 
 
-# ---------------------------------------------------------------------------
-# Tests: telemetry init and shutdown
-# ---------------------------------------------------------------------------
-
-
 class TestTelemetryInitAndShutdown:
-    """Tests for init_telemetry and shutdown_telemetry internals."""
-
     def test_init_telemetry_disabled(self, test_domain):
-        """init_telemetry returns None when telemetry is disabled."""
         result = init_telemetry(test_domain)
         assert result is None
         assert test_domain._otel_init_attempted is True
@@ -1038,11 +912,9 @@ class TestTelemetryInitAndShutdown:
         assert test_domain._otel_init_attempted is False
 
     def test_build_prometheus_reader_returns_reader(self):
-        """_build_prometheus_reader returns a PrometheusMetricReader."""
         assert isinstance(_build_prometheus_reader(), PrometheusMetricReader)
 
     def test_build_prometheus_reader_import_error(self):
-        """_build_prometheus_reader returns None when package is missing."""
         original_import = builtins.__import__
 
         def fail_prometheus(name, *args, **kwargs):
@@ -1055,7 +927,6 @@ class TestTelemetryInitAndShutdown:
             assert result is None
 
     def test_get_prometheus_text_import_error(self, test_domain):
-        """get_prometheus_text returns None when prometheus_client is missing."""
         setattr(test_domain, _TELEMETRY_INIT_KEY, True)
         setattr(test_domain, _PROMETHEUS_READER_KEY, PrometheusMetricReader())
 
@@ -1071,25 +942,16 @@ class TestTelemetryInitAndShutdown:
             assert result is None
 
 
-# ---------------------------------------------------------------------------
-# Tests: No-op classes when OTEL is unavailable
-# ---------------------------------------------------------------------------
-
-
 class TestNoOpFallbacks:
-    """Tests for no-op classes used when OTEL SDK is not installed."""
-
     @pytest.mark.parametrize(
         "args, attributes", [((42, {"key": "val"}), {"key": "val"}), ((0,), None)]
     )
     def test_noop_observation(self, args, attributes):
-        """_NoOpObservation stores value and attributes."""
         obs = _NoOpObservation(*args)
         assert obs.value == args[0]
         assert obs.attributes == attributes
 
     def test_noop_observable_gauge(self):
-        """_NoOpObservableGauge can be instantiated."""
         assert _NoOpObservableGauge() is not None
 
     @pytest.mark.parametrize(
@@ -1106,31 +968,26 @@ class TestNoOpFallbacks:
         assert isinstance(instrument, expected)
 
     def test_create_observation_returns_otel_observation(self):
-        """create_observation returns real OTel Observation when available."""
         obs = create_observation(42, {"key": "val"})
         assert isinstance(obs, Observation)
 
     def test_create_observation_noop_fallback(self):
-        """create_observation returns _NoOpObservation when OTEL unavailable."""
         with patch("protean.utils.telemetry._OTEL_AVAILABLE", False):
             obs = create_observation(99, {"a": "b"})
             assert isinstance(obs, _NoOpObservation)
             assert obs.value == 99
 
     def test_get_tracer_noop_fallback(self, test_domain):
-        """get_tracer returns _NoOpTracer when OTEL unavailable."""
         with patch("protean.utils.telemetry._OTEL_AVAILABLE", False):
             tracer = get_tracer(test_domain)
             assert isinstance(tracer, _NoOpTracer)
 
     def test_get_meter_noop_fallback(self, test_domain):
-        """get_meter returns _NoOpMeter when OTEL unavailable."""
         with patch("protean.utils.telemetry._OTEL_AVAILABLE", False):
             meter = get_meter(test_domain)
             assert isinstance(meter, _NoOpMeter)
 
     def test_noop_span_context_manager(self):
-        """_NoOpSpan supports context manager protocol."""
         span = _NoOpSpan()
         with span as s:
             assert s is span
@@ -1146,13 +1003,7 @@ class TestNoOpFallbacks:
         assert isinstance(span, _NoOpSpan)
 
 
-# ---------------------------------------------------------------------------
-# Tests: outbox processor metrics
-# ---------------------------------------------------------------------------
-
-
 def _add_outbox_row(domain, created_at: datetime | None = None) -> Outbox:
-    """Store one pending outbox row, optionally with a given ``created_at``."""
     metadata = Metadata(
         headers=MessageHeaders(id="msg-1", type="AccountCreated", stream="test-stream"),
         domain=DomainMeta(stream_category="test-stream"),
@@ -1185,8 +1036,6 @@ async def _process_one_batch(processor: OutboxProcessor) -> int:
 
 
 class TestOutboxProcessorMetrics:
-    """OutboxProcessor records outbox metrics for each row it publishes."""
-
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
         "created_at",
@@ -1229,8 +1078,8 @@ class TestOutboxProcessorMetrics:
     async def test_row_without_created_at_records_no_latency(
         self, test_domain, telemetry, monkeypatch
     ):
-        """The Outbox model always sets ``created_at``, so the processor's
-        guard for a row without one is reached only through a stand-in row."""
+        # The Outbox model always sets ``created_at``, so only a stand-in row reaches the
+        # processor's guard for a row without one.
         _, metric_reader = telemetry
         _add_outbox_row(test_domain)
         processor = await _new_outbox_processor(test_domain)

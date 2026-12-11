@@ -1,11 +1,11 @@
-"""Test domain whose only warning has a domain-scoped (non-class) element.
+"""A domain whose only warning names the domain and no element class.
 
-``OrderPlaced`` is ``published=True`` but the domain configures no external
-brokers, so ``PUBLISHED_NO_EXTERNAL_BROKER`` fires with ``element`` set to the
-domain name — which is not a registered class FQN and therefore does not resolve
-to a source file. Used by ``tests/cli/test_check.py`` to exercise the
-location-less diagnostic path (SARIF ``locations: []`` / annotation with no
-``file=``).
+``OrderPlaced`` is ``published=True``, and the domain configures no external
+broker. ``PUBLISHED_NO_EXTERNAL_BROKER`` is then reported with ``element`` set
+to the domain name. The domain name is not the fully qualified name of a
+registered class, so it resolves to no source file. ``tests/cli/test_check.py``
+uses it for a diagnostic with no location: SARIF ``locations: []`` and an
+annotation with no ``file=``.
 """
 
 from protean import Domain

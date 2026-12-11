@@ -1,10 +1,3 @@
-"""Tests for the reusable deprecation machinery in ``protean._deprecation``.
-
-Covers the warning-class hierarchy, the ``warn_deprecated`` helper, the
-``@deprecated`` decorator, the ``external_stacklevel`` helper, and the
-fail-loud behaviour on an unknown removal version.
-"""
-
 import inspect
 import pathlib
 import re
@@ -30,19 +23,12 @@ from protean._deprecation import (
 
 
 class TestMechanismIsTheSingleDeprecationSource:
-    """Regression guard for the core promise: no deprecation may be
-    hand-rolled with a bare ``DeprecationWarning`` and bypass the mechanism.
-
-    A suite-wide ``filterwarnings = error::DeprecationWarning`` flip is not
-    viable (a stdlib ``re.split`` positional-``maxsplit`` DeprecationWarning
-    already surfaces from ``utils/domain_discovery.py``), so this scans the
-    source instead: ``DeprecationWarning`` must appear only in the mechanism.
-    """
-
     def test_deprecation_warning_referenced_only_in_the_mechanism(self):
-        # Word-boundaried so the legitimate ``ProteanDeprecationWarning``
-        # re-export in ``exceptions.py`` is not mistaken for a bare
-        # ``DeprecationWarning`` category being hand-rolled.
+        # A suite-wide ``filterwarnings = error::DeprecationWarning`` cannot work.
+        # The stdlib ``re.split`` already warns about a positional ``maxsplit`` in
+        # ``utils/domain_discovery.py``. The test scans the source instead.
+        # The word boundaries keep the ``ProteanDeprecationWarning`` re-export in
+        # ``exceptions.py`` from matching.
         bare = re.compile(r"\bDeprecationWarning\b")
         root = pathlib.Path(protean.__file__).parent
         offenders = sorted(
@@ -60,8 +46,7 @@ class TestMechanismIsTheSingleDeprecationSource:
 
 
 class TestWarningHierarchy:
-    """Per-version classes are ``DeprecationWarning`` subclasses so the stdlib
-    default filters and ``-W`` filtering both work."""
+    """Per-version classes subclass ``DeprecationWarning``, so the stdlib default filters and ``-W`` apply to them."""
 
     @pytest.mark.parametrize(
         "cls",
@@ -80,10 +65,10 @@ class TestWarningHierarchy:
         assert issubclass(ProteanDeprecationWarning, DeprecationWarning)
 
     def test_public_category_path_is_the_same_class(self):
-        """`protean.exceptions.ProteanDeprecationWarning` is the documented,
-        stable filter category — it must be the very class the mechanism emits,
-        so `filterwarnings = error::protean.exceptions.ProteanDeprecationWarning`
-        catches every per-version subclass."""
+        # The documented filter category is
+        # `protean.exceptions.ProteanDeprecationWarning`, so
+        # `filterwarnings = error::protean.exceptions.ProteanDeprecationWarning`
+        # has to catch every per-version subclass.
         assert protean.exceptions.ProteanDeprecationWarning is ProteanDeprecationWarning
         assert issubclass(
             RemovedInProtean017Warning, protean.exceptions.ProteanDeprecationWarning
@@ -127,8 +112,7 @@ class TestWarnDeprecated:
         )
 
     def test_stacklevel_attributes_warning_to_the_caller(self):
-        """With ``stacklevel=1`` the warning points at the direct caller — this
-        test's own frame — not at ``warn_deprecated`` internals."""
+        # With ``stacklevel=1`` the direct caller is this test's own frame.
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
             warn_deprecated("thing", removal="0.17.0", stacklevel=1)
@@ -137,17 +121,14 @@ class TestWarnDeprecated:
 
     @pytest.mark.parametrize("removal", ["0.21.0", "0.17", "1.0", "garbage"])
     def test_unknown_removal_version_falls_back_to_base_without_raising(self, removal):
-        """Emitting must never crash the live deprecated path: an unregistered
-        version degrades to the base class instead of raising."""
+        # A deprecated call must keep working, so an unregistered version falls back
+        # to the base class.
         with pytest.warns(ProteanDeprecationWarning) as record:
             warn_deprecated("thing", removal=removal)
-        # Exactly the base class, not a per-version subclass.
         assert record[0].category is ProteanDeprecationWarning
         assert f"Will be removed in v{removal}." in str(record[0].message)
 
     def test_no_removal_omits_the_removal_clause(self):
-        """A deprecation with no scheduled removal (e.g. a deprecated event)
-        uses the base class and drops the "Will be removed" sentence."""
         with pytest.warns(ProteanDeprecationWarning) as record:
             warn_deprecated("Event `OrderPlaced`", alternative="Use `NewOne`.")
         assert record[0].category is ProteanDeprecationWarning
@@ -193,10 +174,8 @@ class TestDeprecatedDecorator:
         )
 
     def test_warning_is_attributed_to_the_call_site_not_internals(self):
-        """The decorator uses the default ``stacklevel`` — the warning must
-        point at the user's call site, not into ``_deprecation.py``'s wrapper.
-        A wrong ``+1`` offset would attribute it to the module internals."""
-
+        # The decorator uses the default ``stacklevel``. A wrong ``+1`` offset would
+        # point the warning into the wrapper in ``_deprecation.py``.
         @deprecated(removal="0.17.0")
         def old_helper():
             return None
@@ -218,7 +197,6 @@ class TestDeprecatedDecorator:
         assert hasattr(documented, "__wrapped__")
 
     def test_decoration_does_not_warn_until_called(self):
-        """Negative path: decorating is silent — the warning fires only on call."""
         with warnings.catch_warnings():
             warnings.simplefilter("error", ProteanDeprecationWarning)
 
@@ -226,12 +204,13 @@ class TestDeprecatedDecorator:
             def never_called():  # pragma: no cover - body intentionally unused
                 return None
 
-            # Reaching here means decoration emitted no ProteanDeprecationWarning.
+            # The error filter turns a warning at decoration into an exception, so
+            # reaching this line proves decoration emitted none.
             assert never_called.__name__ == "never_called"
 
     def test_unknown_removal_version_fails_at_decoration_time(self):
-        """Unlike the inline helper, the decorator can validate eagerly — an
-        unknown version fails at import, before any user code runs."""
+        # The decorator runs at import, so it can raise before any user code runs.
+        # ``warn_deprecated`` runs on the live call path and falls back instead.
         with pytest.raises(ValueError, match="No Protean deprecation warning class"):
 
             @deprecated(removal="9.9.9")
@@ -253,8 +232,6 @@ class TestDeprecatedDecorator:
         assert not hasattr(protean._deprecation, "RemovedInProtean018Warning")
 
     def test_closed_0_18_window_is_no_longer_a_known_version(self):
-        """No warning class exists for 0.18.0, so a new deprecation cannot
-        target it."""
         with pytest.raises(ValueError, match="No Protean deprecation warning class"):
 
             @deprecated(removal="0.18.0")
@@ -365,8 +342,7 @@ _TO_0_20 = (
 
 
 class TestRegistryRemovalVersions:
-    """Every registered deprecation names a release that is actually planned,
-    so no entry may still point at 1.0.0."""
+    """A registered deprecation names a planned release, so no entry points at 1.0.0."""
 
     def test_no_entry_is_scheduled_for_1_0_0(self):
         assert DEPRECATIONS

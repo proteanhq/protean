@@ -111,14 +111,13 @@ async def test_message_filtering_for_event_handlers_with_defined_origin_stream(
     user.raise_(Registered(id=identifier, email="john.doe@gmail.com", name="John Doe"))
     user.raise_(Activated(id=identifier, activated_at=datetime.now(UTC)))
     email.raise_(Sent(email="john.doe@gmail.com", sent_at=datetime.now(UTC)))
-    # Construct 3 dummy messages and modify Sent message to have originated from the user stream
     messages = [
         Message.from_domain_object(user._events[0]),
         Message.from_domain_object(user._events[1]),
         Message.from_domain_object(email._events[0]),
     ]
 
-    # Create a new Metadata with updated origin_stream in domain metadata
+    # The Sent message gets the user stream as its origin stream.
     from protean.utils.eventing import DomainMeta
 
     messages[2].metadata = Metadata(
@@ -134,7 +133,6 @@ async def test_message_filtering_for_event_handlers_with_defined_origin_stream(
         ),
     )
 
-    # Mock `read` method and have it return the 3 messages
     mock_store_read = mock.Mock()
     mock_store_read.return_value = messages
     email_event_handler_subscription.event_store.read = mock_store_read

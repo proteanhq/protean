@@ -1,10 +1,11 @@
-"""Test domain with a diagnostic code that repeats across two elements.
+"""A domain where one diagnostic code is reported for two elements.
 
-Both ``Order`` and ``Invoice`` are bare aggregates with no command handler and
-no invariants, so ``AGGREGATE_WITHOUT_COMMAND_HANDLER`` and
-``AGGREGATE_NO_INVARIANTS`` each fire twice — one per aggregate. Used by
-``tests/cli/test_check.py`` to prove the SARIF/annotation emitters collapse a
-repeated code to a single ``reportingDescriptor`` (first occurrence wins).
+``Order`` and ``Invoice`` are bare aggregates with no command handler and no
+invariants. ``AGGREGATE_WITHOUT_COMMAND_HANDLER`` and
+``AGGREGATE_NO_INVARIANTS`` are each reported once per aggregate.
+``tests/cli/test_check.py`` uses it to show that the SARIF and annotation
+emitters collapse a repeated code to one ``reportingDescriptor``. The
+descriptor comes from the first occurrence.
 """
 
 from protean import Domain

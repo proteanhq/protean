@@ -1,8 +1,6 @@
-"""Tests for ExpectedVersionError auto-retry at the @handle decorator level.
-
-The @handle wrapper catches ExpectedVersionError and retries with exponential
-backoff before propagating to the subscription retry/DLQ pipeline.
-"""
+# The ``@handle`` wrapper retries a handler on ExpectedVersionError with
+# exponential backoff. The wrapper raises the error to the subscription retry and
+# DLQ pipeline only after the retries run out.
 
 import contextlib
 import logging
@@ -32,10 +30,6 @@ from protean.utils.mixins import (
     _get_version_retry_config,
     handle,
 )
-
-# ---------------------------------------------------------------------------
-# Domain elements shared across tests
-# ---------------------------------------------------------------------------
 
 
 class UserStatus(Enum):
@@ -109,12 +103,7 @@ class UserCommandHandler(BaseCommandHandler):
 class UserEventHandler(BaseEventHandler):
     @handle(UserRegistered)
     def on_registered(self, event: UserRegistered) -> None:
-        pass  # Side-effect placeholder
-
-
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
+        pass
 
 
 @pytest.fixture(autouse=True)
@@ -124,15 +113,14 @@ def register_elements(test_domain):
     test_domain.register(UserActivated, part_of=User)
     test_domain.register(UserRenamed, part_of=User)
     test_domain.register(RenameUser, part_of=User)
-    # `UserCommandHandler` is NOT registered here — tests that define
-    # their own `RenameUser` handler would otherwise collide with it.
-    # The one test that needs `UserCommandHandler` registers it itself.
+    # Tests that define their own `RenameUser` handler would collide with
+    # `UserCommandHandler`. The one test that needs `UserCommandHandler`
+    # registers it.
     test_domain.register(UserEventHandler, part_of=User)
     test_domain.init(traverse=False)
 
 
 def _create_user(test_domain) -> str:
-    """Helper to create a user and return the identifier."""
     identifier = str(uuid4())
     with UnitOfWork():
         repo = test_domain.repository_for(User)
@@ -141,14 +129,7 @@ def _create_user(test_domain) -> str:
     return identifier
 
 
-# ---------------------------------------------------------------------------
-# Configuration tests
-# ---------------------------------------------------------------------------
-
-
 class TestVersionRetryDefaults:
-    """Verify default configuration values."""
-
     def test_default_values(self):
         assert _VERSION_RETRY_DEFAULTS["enabled"] is True
         assert _VERSION_RETRY_DEFAULTS["max_retries"] == 3
@@ -170,7 +151,6 @@ class TestVersionRetryDefaults:
         ids=["domain-defaults", "all-keys", "one-key"],
     )
     def test_config_read_from_active_domain(self, test_domain, caplog, overrides):
-        """The active domain's values win; a missing key falls back to its default."""
         if overrides is not None:
             test_domain.config["server"]["version_retry"] = overrides
         caplog.set_level(logging.WARNING, logger="protean.utils.mixins")
@@ -190,7 +170,7 @@ class TestVersionRetryDefaults:
         [
             {"max_retries": "three"},
             {"base_delay_seconds": None},
-            # TOML accepts ``inf``; ``int(inf)`` raises OverflowError
+            # TOML accepts ``inf``, and ``int(inf)`` raises OverflowError.
             {"max_retries": float("inf")},
             "not-a-table",
         ],
@@ -198,7 +178,6 @@ class TestVersionRetryDefaults:
     def test_invalid_config_falls_back_to_defaults_with_warning(
         self, test_domain, caplog, fresh_warnings, bad_config
     ):
-        """A value that cannot be read falls back to defaults and warns."""
         test_domain.config["server"]["version_retry"] = bad_config
         caplog.set_level(logging.WARNING, logger="protean.utils.mixins")
 
@@ -215,13 +194,13 @@ class TestVersionRetryDefaults:
             assert f"version_retry = {bad_config!r}" in message
         else:
             assert "`server.version_retry` is a str, not a table" in message
-        # A conversion failure carries its traceback; a non-table has none
+        # A conversion failure carries its traceback, and a non-table has none.
         assert bool(records[0].exc_info) == isinstance(bad_config, dict)
 
     def test_warning_leaves_the_rest_of_the_server_table_out(
         self, test_domain, caplog, fresh_warnings
     ):
-        """Other `[server]` keys can hold credentials; the warning omits them."""
+        # An operator can store credentials in other `[server]` keys.
         test_domain.config["server"]["admin_token"] = "s3cr3t-token"
         test_domain.config["server"]["version_retry"] = {"max_retries": "three"}
         caplog.set_level(logging.WARNING, logger="protean.utils.mixins")
@@ -234,7 +213,7 @@ class TestVersionRetryDefaults:
         assert "s3cr3t-token" not in caplog.text
 
     def test_invalid_config_warns_once(self, test_domain, caplog, fresh_warnings):
-        """The config is read on every handler call; the warning is not."""
+        # Each handler call reads the config again.
         test_domain.config["server"]["version_retry"] = {"max_retries": "three"}
         caplog.set_level(logging.WARNING, logger="protean.utils.mixins")
 
@@ -246,14 +225,13 @@ class TestVersionRetryDefaults:
 
     @pytest.mark.parametrize("error", [RuntimeError, AttributeError, TypeError])
     def test_unexpected_config_error_propagates(self, test_domain, error):
-        """Only conversion and non-table errors fall back; others surface."""
-
         class BrokenTable(dict):
             def get(self, *args, **kwargs):
                 raise error("config error")
 
         test_domain.config["server"] = BrokenTable()
 
+        # Only a conversion error or a non-table value falls back to the defaults.
         with pytest.raises(error, match="config error"):
             _get_version_retry_config()
 
@@ -272,13 +250,11 @@ class TestVersionRetryDefaults:
         assert "s3cr3t" not in message
 
     def test_config_falls_back_when_no_domain_active(self, test_domain):
-        """Falls back to defaults when no domain context is active."""
         from protean.utils.globals import _domain_context_stack
 
-        # Temporarily pop the domain context to make current_domain falsy
         ctx = _domain_context_stack.pop()
         try:
-            # No "outside of domain context" warning either
+            # The read raises no "outside of domain context" warning either.
             with warnings.catch_warnings():
                 warnings.simplefilter("error")
                 config = _get_version_retry_config()
@@ -287,7 +263,6 @@ class TestVersionRetryDefaults:
             _domain_context_stack.push(ctx)
 
     def test_domain_config_has_version_retry_section(self, test_domain):
-        """The default domain config includes version_retry under server."""
         server_config = test_domain.config.get("server", {})
         vr = server_config.get("version_retry", {})
         assert "enabled" in vr
@@ -296,17 +271,9 @@ class TestVersionRetryDefaults:
         assert "max_delay_seconds" in vr
 
 
-# ---------------------------------------------------------------------------
-# Basic retry behavior tests
-# ---------------------------------------------------------------------------
-
-
 class TestRetryOnVersionError:
-    """Test that @handle retries on ExpectedVersionError."""
-
     @patch("protean.utils.mixins.time.sleep")
     def test_succeeds_on_first_attempt(self, mock_sleep, test_domain, caplog):
-        """No retry and no retry log when the handler succeeds immediately."""
         test_domain.register(UserCommandHandler, part_of=User)
         test_domain.init(traverse=False)
 
@@ -317,7 +284,6 @@ class TestRetryOnVersionError:
         with caplog.at_level(logging.DEBUG, logger="protean.utils.mixins"):
             UserCommandHandler._handle(enriched)
 
-        # Verify the rename happened
         repo = test_domain.repository_for(User)
         user = repo.get(identifier)
         assert user.name == "Jane"
@@ -329,8 +295,6 @@ class TestRetryOnVersionError:
     def test_retries_on_version_error_then_succeeds(
         self, mock_sleep, test_domain, caplog, conflicts
     ):
-        """Each conflict sleeps once, logs the retry, and reruns the handler
-        in a fresh UoW; the final run's return value reaches the caller."""
         attempt_count = 0
 
         class ConflictHandler(BaseCommandHandler):
@@ -355,6 +319,7 @@ class TestRetryOnVersionError:
 
         command = RenameUser(user_id=identifier, name="Jane")
         enriched = test_domain._enrich_command(command, True)
+        # Each rerun runs the handler in a fresh unit of work.
         with caplog.at_level(logging.DEBUG, logger="protean.utils.mixins"):
             result = ConflictHandler._handle(enriched)
 
@@ -382,8 +347,6 @@ class TestRetryOnVersionError:
     def test_other_error_propagates_without_retry(
         self, mock_sleep, test_domain, errors
     ):
-        """An error that is not a version conflict propagates at once, even
-        when it is raised by a retry."""
         attempt_count = 0
 
         class BadHandler(BaseCommandHandler):
@@ -407,14 +370,7 @@ class TestRetryOnVersionError:
         assert attempt_count == len(errors)
 
 
-# ---------------------------------------------------------------------------
-# Disabled retry tests
-# ---------------------------------------------------------------------------
-
-
 class TestRetryDisabled:
-    """Test that retry can be disabled via configuration."""
-
     @pytest.mark.parametrize(
         "key, value",
         [("enabled", False), ("max_retries", 0)],
@@ -424,7 +380,6 @@ class TestRetryDisabled:
     def test_disabled_retry_raises_on_first_conflict(
         self, mock_sleep, test_domain, key, value
     ):
-        """``enabled = false`` or ``max_retries = 0`` bypasses retry entirely."""
         attempt_count = 0
 
         class FailHandler(BaseCommandHandler):
@@ -437,7 +392,7 @@ class TestRetryDisabled:
         test_domain.register(FailHandler, part_of=User)
         test_domain.init(traverse=False)
 
-        # Set config AFTER init to avoid any reset
+        # Set after ``init``, so that ``init`` cannot reset the value.
         test_domain.config["server"]["version_retry"][key] = value
 
         identifier = _create_user(test_domain)
@@ -452,18 +407,11 @@ class TestRetryDisabled:
         mock_sleep.assert_not_called()
 
 
-# ---------------------------------------------------------------------------
-# Backoff timing tests
-# ---------------------------------------------------------------------------
-
-
 class TestExponentialBackoff:
-    """Verify exponential backoff delays and capping."""
-
     @pytest.mark.parametrize(
         "overrides, delays",
         [
-            # Default: 3 retries = 4 total attempts, 3 sleeps
+            # The defaults allow 3 retries: 4 attempts and 3 sleeps.
             ({}, [0.05, 0.1, 0.2]),
             ({"max_retries": 1}, [0.05]),
             (
@@ -485,8 +433,8 @@ class TestExponentialBackoff:
     def test_exhausted_retries_raise_after_backoff_delays(
         self, mock_sleep, test_domain, overrides, delays
     ):
-        """Delays follow 2^attempt * base_delay, never exceed max_delay_seconds,
-        and the last conflict propagates once the retries run out."""
+        # Each delay is ``base_delay_seconds * 2**attempt``, capped at
+        # ``max_delay_seconds``.
         attempt_count = 0
 
         class FailHandler(BaseCommandHandler):
@@ -499,7 +447,7 @@ class TestExponentialBackoff:
         test_domain.register(FailHandler, part_of=User)
         test_domain.init(traverse=False)
 
-        # Set config AFTER init
+        # Set after ``init``, so that ``init`` cannot reset the values.
         test_domain.config["server"]["version_retry"].update(overrides)
 
         identifier = _create_user(test_domain)
@@ -516,17 +464,9 @@ class TestExponentialBackoff:
         )
 
 
-# ---------------------------------------------------------------------------
-# Event handler retry tests
-# ---------------------------------------------------------------------------
-
-
 class TestEventHandlerRetry:
-    """Verify retry works for event handlers, not just command handlers."""
-
     @patch("protean.utils.mixins.time.sleep")
     def test_event_handler_retries_on_version_error(self, mock_sleep, test_domain):
-        """Event handler @handle wrapper retries on version conflict."""
         attempt_count = 0
 
         class RetryEventHandler(BaseEventHandler):
@@ -559,8 +499,10 @@ def outbox(request, test_domain):
 
 
 class TestCommitFailureRetry:
-    """Only a version conflict at commit is retried. Any other failure at
-    commit surfaces after one run of the handler."""
+    """Only a version conflict at commit is retried.
+
+    Any other failure at commit surfaces after one run of the handler.
+    """
 
     @patch("protean.utils.mixins.time.sleep")
     def test_value_error_at_commit_is_not_retried(
@@ -710,7 +652,7 @@ class TestSyncEventHandlerConflict:
             "ExpectedVersionError"
         )
         assert runs == [user_id]
-        # The reaction's own @handle wrapper retried it, the command did not.
+        # The reaction's own @handle wrapper retried it, and the command ran once.
         assert handler_runs == 1 + _VERSION_RETRY_DEFAULTS["max_retries"]
         assert self._stored_types(test_domain, user_id) == ["Test.UserRegistered.v1"]
         assert test_domain.repository_for(User).get(user_id).name == "Jane"
@@ -895,7 +837,7 @@ class TestSyncEventHandlerConflict:
             def on_registered(self, event: UserRegistered) -> None:
                 nonlocal attempts
                 if stale is None or event.user_id == stale.user_id:
-                    return  # setup registers the other user; ignore it
+                    return  # Ignore the setup's registration of the other user.
                 attempts += 1
                 repo = current_domain.repository_for(User)
                 # The first attempt writes a copy loaded before another write
@@ -928,11 +870,6 @@ class TestSyncEventHandlerConflict:
         assert attempts == 2
         assert test_domain.repository_for(User).get(other_id).name == "Reacted"
         assert self._stored_types(test_domain, user_id) == ["Test.UserRegistered.v1"]
-
-
-# ---------------------------------------------------------------------------
-# Nested handlers: retry happens at the outermost handler only
-# ---------------------------------------------------------------------------
 
 
 class Account(BaseAggregate):

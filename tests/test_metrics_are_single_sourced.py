@@ -1,14 +1,9 @@
-"""Only one page may state an exact test count.
+"""Fail when a page other than `docs/community/quality.md` states an exact test count.
 
 `docs/community/quality.md` says it is "the single source of truth for these
-numbers; other pages quote round figures and link here". The policy was written
-down and never enforced, so the count appeared on seven surfaces carrying six
-different values — 7,674 in one badge, 10,386 in another, 10,640 in the source
-of truth, and 10,000+ in two prose claims, while the suite had passed 12,000.
-
-The counts cannot be pinned (every PR adds tests), so this does not assert a
-number. It asserts there is only **one place to change**, which is what makes
-the refresh cheap enough to actually happen: `uv run python scripts/metrics.py`.
+numbers; other pages quote round figures and link here". Every PR adds tests, so
+the guard pins no number. It keeps one page to refresh, with
+`uv run python scripts/metrics.py`.
 """
 
 from __future__ import annotations
@@ -21,9 +16,9 @@ import pytest
 REPO = Path(__file__).resolve().parents[1]
 SOURCE_OF_TRUTH = REPO / "docs" / "community" / "quality.md"
 
-# A precise count of tests: four-or-more digits, comma-grouped or not, near the
-# word "test". Round figures like "12,000+" are the approved form elsewhere and
-# are deliberately not matched.
+# Four or more digits, with or without comma groups, within 40 characters of the
+# word "test". Round figures such as "12,000+" are the approved form on other
+# pages, so the pattern skips them.
 _EXACT_COUNT = re.compile(
     r"(?<![\d.])(\d{1,3},\d{3}|\d{4,})(?!\+)(?![\d.])(?=[^\n]{0,40}?\btest)"
     r"|\btests?\b[^\n]{0,40}?(?<![\d.])(\d{1,3},\d{3}|\d{4,})(?!\+)(?![\d.])",
@@ -39,7 +34,8 @@ def _exact_counts(text: str) -> list[str]:
     hits = []
     for line in text.splitlines():
         if "quality.md" in line or "/community/quality" in line:
-            continue  # a link to the source of truth is the approved form
+            # A link to the source of truth is the approved form.
+            continue
         hits.extend(
             next(g for g in match.groups() if g)
             for match in _EXACT_COUNT.finditer(line)
@@ -71,7 +67,6 @@ class TestOnlyQualityMdCarriesExactCounts:
         )
 
     def test_the_guard_can_tell_the_two_forms_apart(self):
-        """Exact counts are rejected; round figures and links are not."""
         assert _exact_counts("The suite has 12,440 tests.")
         assert _exact_counts("| Tests | 7,674 |")
         assert not _exact_counts("Over 12,000+ tests back every release.")

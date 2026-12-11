@@ -57,7 +57,7 @@ def run_tests_in(
 
     pytest runs from *project*, so it uses the project's own configuration and
     ``conftest.py`` files. *env* adds variables over :func:`project_env`.
-    Returns the finished process; it never raises on a test failure.
+    The caller gets the finished process, also when a test in the child fails.
     """
     target = project / into
     target.mkdir(parents=True, exist_ok=True)
@@ -89,7 +89,6 @@ def run_tests_in(
 
 
 def passed_count(result: subprocess.CompletedProcess[str]) -> int:
-    """Return the number of passed tests in a pytest summary, or 0 when the
-    summary names none."""
+    """Return the passed-test count in a pytest summary, or 0 when it names none."""
     match = re.search(r"\b(\d+) passed\b", result.stdout)
     return int(match.group(1)) if match else 0

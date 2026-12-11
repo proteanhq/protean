@@ -1,17 +1,20 @@
-"""Trace-validation harness for the recovery protocol (:issue:`#1385`).
+"""Trace-validation harness for the recovery protocol.
 
-Three layers, matching the OCC harness (#1382):
+The harness has the same three layers as the OCC trace harness in
+``tests/utils/test_occ_trace.py``:
 
-- the recorder in ``protean.utils.recovery_trace`` — a diagnostic seam, inactive by
-  default, activated by a process-wide :func:`~protean.utils.recovery_trace.capture`;
-- the instrumentation on the real ``EventStoreSubscription`` recovery path, which
-  must emit the spec's transitions when a capture is active and nothing otherwise;
-- the ``specs/recovery_trace.py`` log-to-TLA+ converter, which must reject a log
-  it cannot convert. ``check.sh`` runs the converter only on logs it accepts.
+- The recorder in ``protean.utils.recovery_trace`` records nothing by default.
+  A process-wide :func:`~protean.utils.recovery_trace.capture` turns it on.
+- The instrumentation on the real ``EventStoreSubscription`` recovery path emits
+  the spec's transitions while a capture is active. With no capture, it emits
+  nothing.
+- The ``specs/recovery_trace.py`` converter turns a log into TLA+. The converter
+  rejects a log it cannot convert. ``check.sh`` runs the converter only on logs
+  that the converter accepts.
 
-The three ``check.sh`` outcomes (a real trace accepted, the divergence fixture
-rejected on conformance, the no-crash fixture rejected on coverage) are the machine
-oracle; these tests pin the Python contracts underneath it.
+``check.sh`` decides pass or fail from three outcomes. It accepts a real trace.
+It rejects the divergence fixture on conformance and the no-crash fixture on
+coverage. These tests check the Python contracts that ``check.sh`` relies on.
 """
 
 import importlib.util
@@ -31,10 +34,6 @@ from protean.server.subscription.event_store_subscription import EventStoreSubsc
 from protean.utils import recovery_trace
 from protean.utils.eventing import EventStoreMeta, Message, Metadata
 from protean.utils.mixins import handle
-
-# ──────────────────────────────────────────────────────────────────────
-# Recorder unit tests (pure — no domain, mirroring the occ_trace tests)
-# ──────────────────────────────────────────────────────────────────────
 
 
 @pytest.mark.no_test_domain
@@ -82,8 +81,10 @@ def test_nested_captures_do_not_leak():
 
 
 class _CaptureEndsOnAcquire:
-    """Stands in for the recorder's lock and ends the capture as ``record()``
-    takes it: the order a ``capture()`` exit racing ``record()`` produces."""
+    """Recorder lock stand-in that ends the capture as ``record()`` takes the lock.
+
+    This is the order that a ``capture()`` exit racing ``record()`` produces.
+    """
 
     def __enter__(self) -> None:
         recovery_trace._events = None
@@ -104,11 +105,6 @@ def test_record_drops_the_event_when_the_capture_ends_before_the_lock(monkeypatc
     assert recovery_trace.is_active() is False
 
 
-# ──────────────────────────────────────────────────────────────────────
-# Instrumentation tests (drive the real EventStoreSubscription)
-# ──────────────────────────────────────────────────────────────────────
-
-
 class Registered(BaseEvent):
     id = Identifier()
     email = String()
@@ -125,11 +121,12 @@ class User(BaseAggregate):
         self.name = event.name
 
 
-_fail_budget = 0  # module-level so the handler's failures are controllable per test
+# A module-level budget lets each test set how many times the handler fails.
+_fail_budget = 0
 
 
 class BudgetedHandler(BaseEventHandler):
-    """Fails while a shared budget remains, then succeeds — a transient handler."""
+    """Transient handler: it fails while a shared budget remains, then succeeds."""
 
     @handle(Registered)
     def handle_registered(self, event):
@@ -219,25 +216,22 @@ def _write_event(test_domain, msg: Message) -> None:
 
 @pytest.mark.asyncio
 async def test_failure_emits_fail_record_advance_in_order(register):
-    """A handler failure emits, in order, the fail, the durable record, and the
-    cursor advance for that position — the spec's Fail, Record, Advance."""
     sub = _make_subscription(register, AlwaysFailingHandler)
     msg = _create_message(global_position=1)
 
     with recovery_trace.capture() as events:
         await sub.process_batch([msg])
 
+    # The spec names these transitions Fail, Record and Advance.
     assert [e["action"] for e in events] == ["fail", "record", "advance"]
     assert all(e["position"] == 1 for e in events)
 
 
 @pytest.mark.asyncio
 async def test_recovery_pass_emits_recover_with_delivered_outcome(register):
-    """A recovery pass that resolves a position emits a recover with delivered=True;
-    one that exhausts emits delivered=False."""
     global _fail_budget
 
-    # Transient: fails the first handle, succeeds on the recovery retry → resolved.
+    # A transient fault fails the first handle and passes on the recovery retry.
     _fail_budget = 1
     sub = _make_subscription(register, BudgetedHandler)
     msg = _create_message(global_position=1)
@@ -248,7 +242,6 @@ async def test_recovery_pass_emits_recover_with_delivered_outcome(register):
     recovers = [e for e in events if e["action"] == "recover"]
     assert recovers == [{"action": "recover", "position": 1, "delivered": True}]
 
-    # Permanent, max_retries=0: the first recovery pass exhausts → not delivered.
     sub2 = _make_subscription(register, AlwaysFailingHandler, max_retries=0)
     msg2 = _create_message(global_position=1)
     _write_event(register, msg2)
@@ -261,24 +254,28 @@ async def test_recovery_pass_emits_recover_with_delivered_outcome(register):
 
 @pytest.mark.asyncio
 async def test_crash_resume_redelivers_recorded_failed_position(register):
-    """Dropping and rebuilding the subscription before the durable cursor flushes
-    re-reads the recorded failed position: a second fail lands after the crash while
-    the position is already recorded — the redelivery the coverage check witnesses."""
+    # The test rebuilds the subscription before the durable cursor flushes, so the
+    # new subscription reads the recorded failed position again. The coverage check
+    # looks for this redelivery: a second fail after the crash, on a position
+    # already recorded.
     global _fail_budget
-    _fail_budget = 2  # fail the first read and the crash-resume re-read, then resolve
+    # Fail the first read and the re-read after the crash, then resolve.
+    _fail_budget = 2
 
     msg = _create_message(global_position=1)
     _write_event(register, msg)
 
     with recovery_trace.capture() as events:
         sub = _make_subscription(register, BudgetedHandler)
-        await sub.process_batch([msg])  # fail, record, advance (no durable flush)
+        # A position_update_interval of 100 keeps this batch from a durable flush.
+        await sub.process_batch([msg])
 
         recovery_trace.record(action="crash", position=0)
         sub2 = _make_subscription(register, BudgetedHandler)
         await sub2._rebuild_retry_counts()
-        await sub2.process_batch([msg])  # re-read: fails again (already recorded)
-        await sub2.run_recovery_pass()  # retry succeeds → resolved
+        # The re-read fails again on the recorded position.
+        await sub2.process_batch([msg])
+        await sub2.run_recovery_pass()
 
     actions = [e["action"] for e in events]
     assert actions == [
@@ -300,8 +297,6 @@ async def test_crash_resume_redelivers_recorded_failed_position(register):
 
 @pytest.mark.asyncio
 async def test_successful_batch_emits_only_handle_ok(register):
-    """A fully successful batch emits only handle_ok entries — never a record or an
-    advance-past-a-failure (the boundary-only contract, negative side)."""
     sub = _make_subscription(register, SucceedingHandler)
     messages = [_create_message(global_position=p) for p in (1, 2, 3)]
 
@@ -310,15 +305,16 @@ async def test_successful_batch_emits_only_handle_ok(register):
 
     assert [e["action"] for e in events] == ["handle_ok", "handle_ok", "handle_ok"]
     assert [e["position"] for e in events] == [1, 2, 3]
+    # The trace records only failure boundaries, so a clean batch has no record and
+    # no advance past a failure.
     assert not any(e["action"] in ("fail", "record", "advance") for e in events)
 
 
 @pytest.mark.asyncio
 async def test_flush_emits_after_the_cursor_advance(register):
-    """When the durable cursor flushes during a batch (the interval is reached), the
-    flush emit lands *after* the in-memory advance it checkpoints. That is the order
-    Recovery!Flush requires (cursorDur < cursorMem): a flush before the advance would
-    stall replay, so the emit order, not just the emit, is the contract."""
+    # Recovery!Flush requires cursorDur < cursorMem. The flush emit therefore has to
+    # come after the in-memory advance that it checkpoints. A flush before the
+    # advance would stall replay, so the test checks the order of the emits.
     sub = _make_subscription(register, SucceedingHandler, position_update_interval=1)
     msg = _create_message(global_position=1)
 
@@ -331,10 +327,8 @@ async def test_flush_emits_after_the_cursor_advance(register):
 
 @pytest.mark.asyncio
 async def test_recovery_pass_still_failing_re_records_without_recover(register):
-    """A recovery retry that fails again re-records the position (a bare record) and
-    must NOT emit recover; only the later retry that resolves emits recover. This is
-    the still-failing branch of run_recovery_pass, distinct from resolve and from
-    immediate exhaustion."""
+    # This test covers the still-failing branch of ``run_recovery_pass``. The
+    # resolve and immediate exhaustion branches have their own test.
     global _fail_budget
     # Fail the initial handle and the first recovery retry, then succeed on the next.
     _fail_budget = 2
@@ -343,15 +337,15 @@ async def test_recovery_pass_still_failing_re_records_without_recover(register):
     _write_event(register, msg)
 
     with recovery_trace.capture() as events:
-        await sub.process_batch([msg])  # fail, record, advance
+        await sub.process_batch([msg])
         after_batch = len(events)
-        await sub.run_recovery_pass()  # retry fails again → re-record, no recover
+        await sub.run_recovery_pass()
         first_recovery = [e["action"] for e in events[after_batch:]]
         after_first = len(events)
-        await sub.run_recovery_pass()  # retry succeeds → recover, delivered=True
+        await sub.run_recovery_pass()
         second_recovery = list(events[after_first:])
 
-    assert first_recovery == ["record"]  # re-record only; never a recover here
+    assert first_recovery == ["record"]
     assert second_recovery == [{"action": "recover", "position": 1, "delivered": True}]
 
 
@@ -371,8 +365,8 @@ class _ActiveIdempotencyStore:
 
 @pytest.mark.asyncio
 async def test_idempotent_skip_emits_handle_ok(register, monkeypatch):
-    """A message skipped as already-processed (idempotent) is a non-failed advance:
-    it emits handle_ok and never calls the handler, so no fail is emitted."""
+    # The store reports the message as processed, so the subscription never calls
+    # the failing handler. The skip counts as a handled message.
     sub = _make_subscription(register, AlwaysFailingHandler)
     monkeypatch.setattr(
         sub.engine.domain, "_idempotency_store", _ActiveIdempotencyStore()
@@ -382,15 +376,14 @@ async def test_idempotent_skip_emits_handle_ok(register, monkeypatch):
     with recovery_trace.capture() as events:
         result = await sub.process_batch([msg])
 
-    assert result == 1  # counted as a (skipped) success
+    assert result == 1
     assert [e["action"] for e in events] == ["handle_ok"]
     assert events[0]["position"] == 1
 
 
 @pytest.mark.asyncio
 async def test_recovery_disabled_emits_advance_without_a_record(register):
-    """With recovery disabled, a failed message is intentionally dropped: the log
-    shows the fail and the advance but no durable record between them."""
+    # With recovery disabled, the subscription drops a failed message on purpose.
     sub = _make_subscription(register, AlwaysFailingHandler, enable_recovery=False)
     msg = _create_message(global_position=1)
 
@@ -400,10 +393,6 @@ async def test_recovery_disabled_emits_advance_without_a_record(register):
     assert [e["action"] for e in events] == ["fail", "advance"]
     assert not any(e["action"] == "record" for e in events)
 
-
-# ──────────────────────────────────────────────────────────────────────
-# Converter tests (specs/recovery_trace.py to-tla and its reject branches)
-# ──────────────────────────────────────────────────────────────────────
 
 _SPEC = Path(__file__).resolve().parents[2] / "specs" / "recovery_trace.py"
 _module_spec = importlib.util.spec_from_file_location("specs_recovery_trace", _SPEC)
@@ -418,9 +407,9 @@ def _write(path: Path, events: list[dict]) -> Path:
 
 @pytest.mark.no_test_domain
 def test_valid_log_converts_to_a_runnable_module(tmp_path):
-    # Positions vary and the highest (3) is neither the first nor the last, so NDef
-    # is the max rather than a first/last position that happened to match. Two crashes
-    # pin MaxCrashesDef as a real count, not a constant-folded 1.
+    # The highest position (3) is neither the first nor the last position. Only the
+    # max therefore gives NDef == 3. Two crashes check that MaxCrashesDef counts
+    # the crashes.
     log = _write(
         tmp_path / "log.jsonl",
         [
@@ -443,14 +432,15 @@ def test_valid_log_converts_to_a_runnable_module(tmp_path):
     assert "EXTENDS RecoveryTrace" in text
     assert 'action |-> "fail", pos |-> 3, delivered |-> FALSE' in text
     assert 'action |-> "recover", pos |-> 1, delivered |-> TRUE' in text
-    assert "NDef == 3" in text  # highest message position, not the first or last
-    assert "MaxCrashesDef == 2" in text  # both crash entries counted
+    assert "NDef == 3" in text
+    assert "MaxCrashesDef == 2" in text
 
 
 @pytest.mark.no_test_domain
 def test_crash_count_and_max_position_track_the_log(tmp_path):
-    # A log with no crash floors nothing to 1: MaxCrashesDef is 0. flush/crash carry
-    # the durable cursor, which the model ignores, so they never raise NDef.
+    # A log with no crash gives MaxCrashesDef == 0, with no floor of 1. Flush and
+    # crash entries carry the durable cursor. The model ignores that cursor, so
+    # these entries never raise NDef.
     log = _write(
         tmp_path / "nocrash.jsonl",
         [
@@ -461,14 +451,14 @@ def test_crash_count_and_max_position_track_the_log(tmp_path):
     out = tmp_path / "o.tla"
     assert recovery_trace_script._to_tla(log, out) == 0
     text = out.read_text(encoding="utf-8")
-    assert "NDef == 5" in text  # flush's 9999 does not raise N
+    assert "NDef == 5" in text
     assert "MaxCrashesDef == 0" in text
 
 
 @pytest.mark.no_test_domain
 def test_position_over_the_cap_is_rejected(tmp_path):
-    # An out-of-range position would make TLC enumerate fate over 1..N and hang, so
-    # it is rejected as malformed input rather than converted.
+    # An out-of-range position would make TLC enumerate fate over 1..N and hang.
+    # The converter therefore rejects it as malformed input.
     log = _write(
         tmp_path / "huge.jsonl",
         [{"action": "fail", "position": recovery_trace_script.MAX_POSITION + 1}],
@@ -488,12 +478,13 @@ def test_position_over_the_cap_is_rejected(tmp_path):
     [
         "",
         '{"action": "teleport", "position": 1}\n',
-        # Missing "position" must reject cleanly, not raise a KeyError.
+        # A missing "position" is rejected without a KeyError.
         '{"action": "fail"}\n',
         '{"action": "fail", "position": -1}\n',
         '{"action": "fail", "position": 1.5}\n',
-        # The model reads delivered only on a recover, to pin the retry verdict, so
-        # a recover without a boolean is malformed rather than a defaulted value.
+        # The TLA+ model uses delivered only on a recover entry, to set the retry
+        # verdict. A recover without a boolean is therefore malformed and gets no
+        # default.
         '{"action": "recover", "position": 1}\n',
         '{"action": oops}\n',
         "42\n",
@@ -529,8 +520,10 @@ def test_non_recover_delivered_defaults_to_false(tmp_path):
 
 @pytest.mark.no_test_domain
 def test_witnesses_redelivery_needs_a_post_crash_reread_of_a_recorded_position():
-    """The recorder's anti-vacuity guard: it only reports a witness when a recorded
-    position fails again *after* a crash."""
+    """The recorder's anti-vacuity guard.
+
+    It only reports a witness when a recorded position fails again *after* a crash.
+    """
     witnesses = recovery_trace_script._witnesses_redelivery
 
     # record → crash → fail on the same position: the redelivery window.
@@ -568,8 +561,8 @@ def test_witnesses_redelivery_needs_a_post_crash_reread_of_a_recorded_position()
 
 @pytest.mark.no_test_domain
 def test_converter_reads_the_recorder_schema_fields():
-    # Guard against drift: the converter reads these keys by name off each event, so
-    # a rename in RecoveryEvent must be matched here or the script breaks at runtime.
+    # The converter reads these keys by name from each event. A rename in
+    # RecoveryEvent has to be matched here. Otherwise the script fails at run time.
     from protean.utils.recovery_trace import RecoveryEvent
 
     assert set(RecoveryEvent.__annotations__) == {"action", "position", "delivered"}

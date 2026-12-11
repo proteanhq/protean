@@ -1,8 +1,8 @@
-"""Test domain with a malformed ``[lint].suppressions`` value.
+"""A domain with a malformed ``[lint].suppressions`` value.
 
-The count must be a non-negative integer; a string here would otherwise crash
-the IR build. ``protean check`` must reject it with a clean CLI error (exit 1),
-mirroring the ``[lint].level`` validation.
+Each suppression count must be a non-negative integer. A string count would
+crash the IR build. ``protean check`` must reject it with a clean CLI error
+(exit 1), the same as its check of ``[lint].level``.
 """
 
 from protean import Domain

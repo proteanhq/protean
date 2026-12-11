@@ -1,15 +1,14 @@
-"""Tests that subscription poll loops survive errors without crashing the engine.
+"""Subscription poll loops survive errors without crashing the engine.
 
-The poll loop in BaseSubscription.poll() must catch exceptions from tick()
-(including get_next_batch_of_messages()) so that transient failures — such as
-database connection errors or deserialization issues — don't escape the asyncio
-task and trigger the engine's event loop exception handler, which would shut
-down the entire engine.
+If an exception escapes the poll task, the engine's event loop exception
+handler shuts down the whole engine. Each poll loop therefore catches transient
+failures from ``tick()`` and ``get_next_batch_of_messages()``, such as a lost
+database connection or a deserialization error.
 
-All four subscription types are covered:
-- BaseSubscription (used by BrokerSubscription and OutboxProcessor)
-- StreamSubscription (own poll() override with priority lanes)
-- EventStoreSubscription (own poll() override with recovery passes)
+``BrokerSubscription`` and ``OutboxProcessor`` use ``BaseSubscription.poll()``.
+``StreamSubscription`` overrides ``poll()`` for priority lanes.
+``EventStoreSubscription`` overrides it for recovery passes. Each override needs
+the same resilience as ``BaseSubscription.poll()``, so each has its own tests.
 """
 
 import asyncio
@@ -35,9 +34,6 @@ from protean.utils import Processing
 from protean.utils.mixins import handle
 
 logger = logging.getLogger(__name__)
-
-
-# ---------- Domain elements for engine setup ----------
 
 
 class Registered(BaseEvent):
@@ -79,10 +75,10 @@ class FailOnceEventHandler(BaseEventHandler):
 def _no_backoff_wait():
     """Return from every sleep at once.
 
-    After an error the poll loops back off for 1s, 2s, 4s, ... before the next
-    tick. These tests check that the loop survives the error and what it does
-    next, not how long it waits, so the waits are skipped. Tests that assert
-    the backoff durations patch ``asyncio.sleep`` again to record them.
+    After an error the poll loops back off for 1s, 2s, 4s and so on before the
+    next tick. These tests check that the loop survives the error and what it does
+    next. They skip the waits. Tests that assert the backoff durations patch
+    ``asyncio.sleep`` again to record them.
     """
     real_sleep = asyncio.sleep
 
@@ -103,18 +99,11 @@ def domain_setup(test_domain):
     return test_domain
 
 
-# ---------- Tests ----------
-
-
 class TestBaseSubscriptionPollResilience:
-    """Test that BaseSubscription.poll() catches errors and continues."""
-
     @pytest.mark.asyncio
     async def test_poll_survives_tick_exception(self, domain_setup, caplog):
-        """An exception in tick() should be caught and logged, not crash the loop."""
         engine = Engine(domain=domain_setup, test_mode=True)
 
-        # Create a concrete subscription that raises on tick
         class FailingSubscription(BaseSubscription):
             def __init__(self, engine):
                 super().__init__(engine, messages_per_tick=10, tick_interval=0)
@@ -131,7 +120,6 @@ class TestBaseSubscriptionPollResilience:
                 self.tick_count += 1
                 if self.tick_count <= 2:
                     raise RuntimeError("Simulated database connection error")
-                # After 2 failures, signal to stop
                 self.keep_going = False
 
         sub = FailingSubscription(engine)
@@ -139,12 +127,10 @@ class TestBaseSubscriptionPollResilience:
         with caplog.at_level(logging.ERROR):
             await sub.poll()
 
-        # Verify: poll completed without raising, tick ran 3 times
         assert sub.tick_count == 3
         assert not engine.shutting_down
         assert "Simulated database connection error" in caplog.text
         assert "subscription.error" in caplog.text
-        # Verify attempt counter is tracked via LogRecord extra attributes
         error_records = [
             r for r in caplog.records if "subscription.error" in r.getMessage()
         ]
@@ -154,8 +140,6 @@ class TestBaseSubscriptionPollResilience:
 
     @pytest.mark.asyncio
     async def test_poll_survives_get_next_batch_exception(self, domain_setup, caplog):
-        """An exception in get_next_batch_of_messages() propagates through
-        tick() and should be caught by poll()."""
         engine = Engine(domain=domain_setup, test_mode=True)
 
         class FailingFetchSubscription(BaseSubscription):
@@ -167,7 +151,7 @@ class TestBaseSubscriptionPollResilience:
             async def get_next_batch_of_messages(self):
                 self.fetch_count += 1
                 if self.fetch_count == 1:
-                    # Simulate Pydantic ValidationError during deserialization
+                    # The text matches a Pydantic ValidationError from deserialization.
                     raise ValueError(
                         "1 validation error for Outbox\nid\n  "
                         "Input should be a valid string [type=string_type]"
@@ -189,8 +173,6 @@ class TestBaseSubscriptionPollResilience:
 
     @pytest.mark.asyncio
     async def test_poll_backoff_doubles_caps_and_resets(self, domain_setup):
-        """Consecutive errors double the backoff (1s, 2s, 4s, ...) up to a cap of
-        30 seconds, and a successful tick resets it to 1s."""
         engine = Engine(domain=domain_setup, test_mode=True)
 
         sleep_durations: list[float] = []
@@ -214,7 +196,6 @@ class TestBaseSubscriptionPollResilience:
 
             async def tick(self):
                 self.tick_count += 1
-                # Fail on ticks 1-7, succeed on 8, fail on 9, stop on 10
                 if self.tick_count <= 7 or self.tick_count == 9:
                     raise RuntimeError("persistent error")
                 if self.tick_count >= 10:
@@ -231,7 +212,6 @@ class TestBaseSubscriptionPollResilience:
 
     @pytest.mark.asyncio
     async def test_poll_handles_cancelled_error(self, domain_setup):
-        """CancelledError should break the loop cleanly."""
         engine = Engine(domain=domain_setup, test_mode=True)
 
         class CancelledSubscription(BaseSubscription):
@@ -249,16 +229,11 @@ class TestBaseSubscriptionPollResilience:
                 raise asyncio.CancelledError()
 
         sub = CancelledSubscription(engine)
-        # Should not raise — CancelledError is caught and breaks the loop
         await sub.poll()
         assert not engine.shutting_down
 
 
-# ---------- Helpers for StreamSubscription tests ----------
-
-
 def _make_stream_subscription(domain_setup) -> StreamSubscription:
-    """Create a StreamSubscription on the domain's inline broker."""
     engine = Engine(domain_setup, test_mode=True)
     sub = StreamSubscription(
         engine=engine,
@@ -270,20 +245,10 @@ def _make_stream_subscription(domain_setup) -> StreamSubscription:
 
 
 class TestStreamSubscriptionPollResilience:
-    """Test that StreamSubscription.poll() catches errors and continues.
-
-    StreamSubscription overrides poll() with its own implementation that
-    includes priority lanes logic. It must have the same resilience as
-    BaseSubscription.poll().
-    """
-
     @pytest.mark.asyncio
     async def test_poll_survives_read_errors_with_resetting_backoff(
         self, domain_setup, caplog
     ):
-        """An exception in get_next_batch_of_messages is logged and does not
-        crash the loop. Consecutive errors back off 1s, 2s, 4s, and a successful
-        read resets the backoff to 1s."""
         sub = _make_stream_subscription(domain_setup)
         call_count = 0
         sleep_durations: list[float] = []
@@ -296,7 +261,6 @@ class TestStreamSubscriptionPollResilience:
         async def intermittent_get_next_batch():
             nonlocal call_count
             call_count += 1
-            # Fail on 1-3, succeed on 4, fail on 5, stop on 6
             if call_count <= 3 or call_count == 5:
                 raise ConnectionError("Redis connection lost")
             if call_count >= 6:
@@ -322,7 +286,6 @@ class TestStreamSubscriptionPollResilience:
 
     @pytest.mark.asyncio
     async def test_poll_survives_process_batch_exception(self, domain_setup, caplog):
-        """Exception in process_batch should not crash the loop."""
         sub = _make_stream_subscription(domain_setup)
         call_count = 0
 
@@ -349,7 +312,6 @@ class TestStreamSubscriptionPollResilience:
 
     @pytest.mark.asyncio
     async def test_poll_handles_cancelled_error(self, domain_setup):
-        """CancelledError should break the loop cleanly."""
         sub = _make_stream_subscription(domain_setup)
 
         async def cancel_get_next_batch():
@@ -361,7 +323,6 @@ class TestStreamSubscriptionPollResilience:
 
     @pytest.mark.asyncio
     async def test_poll_survives_error_in_lanes_mode(self, domain_setup, caplog):
-        """Error in priority lanes mode should not crash the loop."""
         sub = _make_stream_subscription(domain_setup)
         sub._lanes_enabled = True
         call_count = 0
@@ -385,19 +346,10 @@ class TestStreamSubscriptionPollResilience:
 
 
 class TestEventStoreSubscriptionPollResilience:
-    """Test that EventStoreSubscription.poll() catches errors and continues.
-
-    EventStoreSubscription overrides poll() to add periodic recovery passes.
-    It must have the same resilience as BaseSubscription.poll().
-    """
-
     @pytest.mark.asyncio
     async def test_poll_survives_tick_errors_with_resetting_backoff(
         self, domain_setup, caplog
     ):
-        """An exception in tick() is logged and does not crash the loop.
-        Consecutive errors back off 1s, 2s, 4s, and a successful tick resets the
-        backoff to 1s."""
         engine = Engine(domain=domain_setup, test_mode=True)
         sub = EventStoreSubscription(
             engine=engine,
@@ -416,7 +368,6 @@ class TestEventStoreSubscriptionPollResilience:
         async def intermittent_tick():
             nonlocal call_count
             call_count += 1
-            # Fail on 1-3, succeed on 4, fail on 5, stop on 6
             if call_count <= 3 or call_count == 5:
                 raise ConnectionError("Event store connection lost")
             if call_count >= 6:
@@ -443,8 +394,6 @@ class TestEventStoreSubscriptionPollResilience:
     async def test_recovery_retries_a_failed_position_in_the_same_poll_iteration(
         self, domain_setup
     ):
-        """A handler failure in the tick records a failed position. The recovery
-        pass that runs after the same tick retries it with success."""
         domain_setup.register(FailOnceEventHandler, part_of=User)
         domain_setup.init(traverse=False)
         fail_once_attempts.clear()
@@ -472,14 +421,13 @@ class TestEventStoreSubscriptionPollResilience:
 
         await sub.poll()
 
-        # One failed attempt in the tick, one successful retry in recovery.
+        # The tick makes one failed attempt. The recovery pass makes one good retry.
         assert fail_once_attempts == [user_id, user_id]
         assert sub._failed_positions == {}
         assert sub.last_work_tick_finished is not None
 
     @pytest.mark.asyncio
     async def test_poll_survives_recovery_exception(self, domain_setup, caplog):
-        """Exception in maybe_run_recovery() should not crash the loop."""
         engine = Engine(domain=domain_setup, test_mode=True)
         sub = EventStoreSubscription(
             engine=engine,
@@ -511,7 +459,6 @@ class TestEventStoreSubscriptionPollResilience:
 
     @pytest.mark.asyncio
     async def test_poll_handles_cancelled_error(self, domain_setup):
-        """CancelledError should break the loop cleanly."""
         engine = Engine(domain=domain_setup, test_mode=True)
         sub = EventStoreSubscription(
             engine=engine,
@@ -530,13 +477,8 @@ class TestEventStoreSubscriptionPollResilience:
 
 
 class TestPollLoopDraining:
-    """Draining stops the poll loop from fetching new batches, but a batch
-    already read runs to completion, and the outbox keeps flushing."""
-
     @pytest.mark.asyncio
     async def test_draining_stops_after_inflight_batch_completes(self, domain_setup):
-        """A batch already read finishes even when draining flips mid-process,
-        and the loop then stops fetching new batches (no in-flight drop)."""
         engine = Engine(domain=domain_setup, test_mode=True)
 
         class DrainingSubscription(BaseSubscription):
@@ -553,8 +495,8 @@ class TestPollLoopDraining:
                 return []
 
             async def process_batch(self, messages):
-                # Simulate POST /drainz landing mid-batch, then finish the
-                # in-flight message. It must not be dropped.
+                # POST /drainz arrives during the batch, and the in-flight message
+                # still finishes.
                 self.engine.draining = True
                 self.messages_completed.extend(messages)
                 return len(messages)
@@ -562,10 +504,7 @@ class TestPollLoopDraining:
         sub = DrainingSubscription(engine)
         await sub.poll()
 
-        # The in-flight message completed ...
         assert sub.messages_completed == ["msg-1"]
-        # ... and the loop stopped fetching once draining flipped: exactly the
-        # one batch was fetched, never a second.
         assert sub.batches_fetched == 1
 
     @pytest.mark.asyncio
@@ -573,10 +512,8 @@ class TestPollLoopDraining:
     async def test_drain_pause_follows_pauses_on_drain(
         self, domain_setup, pauses_on_drain, expected_ticks
     ):
-        """A message subscription (pauses_on_drain default True) does not tick
-        while draining. With pauses_on_drain=False the loop keeps running while
-        draining and only shutdown (keep_going) stops it. The real outbox opts
-        out this way."""
+        # A subscription with ``pauses_on_drain`` runs no tick while draining. Without
+        # it, as on the outbox, the loop runs until ``keep_going`` turns false.
         engine = Engine(domain=domain_setup, test_mode=True)
         engine.draining = True
 
@@ -603,22 +540,19 @@ class TestPollLoopDraining:
         assert sub.ticks == expected_ticks
 
     def test_real_outbox_opts_out_of_drain_pause(self):
-        """The shipped OutboxProcessor sets pauses_on_drain = False."""
         assert OutboxProcessor.pauses_on_drain is False
         assert BaseSubscription.pauses_on_drain is True
 
     @pytest.mark.asyncio
     async def test_lanes_mode_skips_combined_read_once_draining(self, domain_setup):
-        """A drain that lands while the primary read is in flight stops the turn
-        before the combined read, so no new backfill message is pulled in."""
         sub = _make_stream_subscription(domain_setup)
         sub._lanes_enabled = True
         sub.broker.publish(sub.backfill_stream, {"data": "backfill"})
         real_read_primary = sub._read_primary_nonblocking
 
         async def empty_primary_then_drain():
-            # Primary is empty, and POST /drainz lands while this read is in
-            # flight. Nothing is in flight, so the turn must stop here.
+            # The primary lane is empty and POST /drainz arrives during this read.
+            # No message is in flight, so the turn stops here.
             messages = await real_read_primary()
             sub.engine.draining = True
             return messages
@@ -627,14 +561,13 @@ class TestPollLoopDraining:
 
         await sub.poll()
 
-        # The backfill message was never read, so it is still waiting.
         waiting = sub.broker.read(sub.backfill_stream, sub.consumer_group, 10)
         assert [payload["data"] for _, payload in waiting] == ["backfill"]
 
     @pytest.mark.asyncio
     async def test_event_store_skips_recovery_once_draining(self, domain_setup):
-        """A recovery pass dispatches handlers for failed positions, so it is new
-        intake: a drain landing during the tick skips it."""
+        # A recovery pass dispatches handlers for failed positions, so it takes on
+        # new work. A drain during the tick skips it.
         engine = Engine(domain=domain_setup, test_mode=True)
         sub = EventStoreSubscription(
             engine=engine,
@@ -644,25 +577,22 @@ class TestPollLoopDraining:
         )
 
         async def tick_then_drain():
-            # The normal batch finishes, then POST /drainz lands.
+            # POST /drainz arrives after the normal batch finishes.
             engine.draining = True
 
         sub.tick = tick_then_drain
 
         await sub.poll()
 
-        # A recovery pass would have been due (none has run yet), but it was
-        # skipped: the last-recovery time was never set.
+        # A recovery pass was due, because none had run yet. The last recovery time
+        # is still unset, so the loop skipped the pass.
         assert sub.enable_recovery is True
         assert sub._last_recovery_time == 0.0
 
 
 class TestAFailedTickIsNotIdle:
-    """A loop backing off after an error must not count as idle in test mode.
-
-    Each test runs an empty tick (which records idleness), then a failing one,
-    and reads the idle mark at the start of the next tick.
-    """
+    # In each test, the first tick is empty and records idleness. The second tick
+    # fails. The test reads the idle mark when the third tick starts.
 
     @pytest.mark.asyncio
     async def test_base_poll(self, domain_setup):
@@ -795,16 +725,17 @@ def _make_recording_subscription(domain_setup, *, lanes, reads, fail_on=None):
 
 
 class TestStreamSubscriptionPollOrder:
-    """Pin the order of reads, batches, trims and tick records in one poll turn."""
-
     @pytest.mark.asyncio
     async def test_lanes_turn_processes_primary_before_backfill(self, domain_setup):
         sub = _make_recording_subscription(
             domain_setup,
             lanes=True,
             reads=[
-                [("p-1", {})],  # primary has work: processed at once
-                [],  # primary empty: one blocking read on both streams
+                # The primary lane has work, so the turn processes it at once.
+                [("p-1", {})],
+                # The primary lane is empty, so the turn makes one blocking read on
+                # both streams.
+                [],
                 ([("p-2", {})], [("b-1", {})]),
             ],
         )
@@ -874,9 +805,6 @@ class TestStreamSubscriptionPollOrder:
     async def test_error_inside_a_lanes_turn_backs_off_and_resets(
         self, domain_setup, caplog
     ):
-        """A batch that raises in the middle of a lanes turn reaches the poll
-        loop's backoff: two failing turns wait 1s then 2s, and a clean turn
-        resets the count, so the next failure waits 1s again."""
         failing_turn = [[], ([("p-1", {})], [("b-1", {})])]
         sub = _make_recording_subscription(
             domain_setup,
@@ -929,8 +857,6 @@ class TestStreamSubscriptionPollOrder:
 
     @pytest.mark.asyncio
     async def test_turns_yield_after_the_tick_record(self, domain_setup):
-        """A lanes turn that ends on the blocking read and a standard turn that
-        reads nothing each yield to the event loop after recording the tick."""
         lanes = _make_recording_subscription(
             domain_setup, lanes=True, reads=[[], ([("p-1", {})], [])]
         )
@@ -954,9 +880,9 @@ class TestStreamSubscriptionPollOrder:
     async def test_a_failed_backfill_keeps_the_primary_batch_counted(
         self, domain_setup
     ):
-        """The loop yields every 10 batches. A primary batch processed before
-        the backfill batch of the same turn raised counts toward the 10, so the
-        yield comes after nine more primary batches."""
+        # The loop yields every 10 batches. The primary batch before the failed
+        # backfill batch counts toward the 10. The yield therefore comes after nine
+        # more primary batches.
         sub = _make_recording_subscription(
             domain_setup,
             lanes=True,

@@ -97,8 +97,6 @@ def _send_sigterm_and_settle(engine: Engine) -> None:
 
 
 class TestSignalHandling:
-    """Test signal handling functionality across different platforms."""
-
     @patch("platform.system", return_value="Windows")
     def test_windows_cleanup_restores_original_handlers(
         self, mock_platform, test_domain
@@ -159,9 +157,6 @@ class TestSignalHandling:
     def test_windows_signal_handler_callback(
         self, mock_platform, test_domain, original_handlers, caplog
     ):
-        """On Windows the engine installs a handler for each signal with
-        ``signal.signal``. A signal received while the loop runs shuts the
-        engine down, and the shutdown restores the original handlers."""
         engine = Engine(domain=test_domain, test_mode=True)
 
         engine._setup_signal_handlers()
@@ -197,8 +192,6 @@ class TestSignalHandling:
     def test_unavailable_signal_handling(
         self, test_domain, caplog, original_handlers, platform_name
     ):
-        """A signal the platform cannot install is logged and skipped; the
-        others are still installed."""
         engine = Engine(domain=test_domain, debug=True)
         install_signal = signal.signal
 
@@ -239,8 +232,7 @@ class TestSignalHandling:
         ids=["signal", "number", "none"],
     )
     def test_shutdown_logs_the_signal_name(self, test_domain, caplog, sig, name):
-        """Shutdown names a ``Signals`` member by name and anything else by
-        its string form."""
+        """Shutdown names a ``Signals`` member by name and anything else by its string form."""
         engine = Engine(domain=test_domain)
 
         with caplog.at_level(logging.INFO, logger="protean.server.engine"):
@@ -254,8 +246,6 @@ class TestSignalHandling:
     def test_fallback_when_add_signal_handler_not_available(
         self, mock_platform, test_domain, original_handlers, caplog
     ):
-        """A loop without ``add_signal_handler`` falls back to ``signal.signal``
-        even off Windows, and cleanup restores the original handlers."""
         engine = Engine(domain=test_domain, debug=True)
         engine.loop.close()
         engine.loop = _LoopWithoutSignalSupport()
@@ -299,8 +289,6 @@ class TestSignalHandling:
     def test_unix_signal_handler_callback_triggers_shutdown(
         self, mock_platform, test_domain, original_handlers, caplog
     ):
-        """On Unix the engine installs each handler on the loop. A signal
-        received while the loop runs shuts the engine down."""
         engine = Engine(domain=test_domain, test_mode=True)
 
         engine._setup_signal_handlers()

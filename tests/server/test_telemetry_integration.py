@@ -1,18 +1,3 @@
-"""End-to-end integration tests for the unified OTel span hierarchy and
-Observatory trace emission.
-
-Validates:
-- Full span tree from command → handler → UoW → repository → event store,
-  and from engine.handle_message → handler → UoW.
-- Parent-child relationships are correct at every level (no orphaned spans,
-  no duplicate parent relationships).
-- Attributes at each span level are complementary (engine spans carry routing
-  context; handler spans carry type detail; UoW spans carry commit metrics).
-- Observatory traces (via TraceEmitter) are emitted alongside OTel spans
-  and tell a consistent story for the same message lifecycle.
-- Everything works correctly both with OTel enabled and disabled.
-"""
-
 import json
 from uuid import uuid4
 
@@ -35,10 +20,6 @@ from protean.server.tracing import TRACE_STREAM, TraceEmitter
 from protean.utils.eventing import Message
 from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
-
-# ---------------------------------------------------------------------------
-# Domain elements
-# ---------------------------------------------------------------------------
 
 
 class Customer(BaseAggregate):
@@ -91,10 +72,9 @@ class FailingCustomerHandler(BaseCommandHandler):
 class CustomerEventHandler(BaseEventHandler):
     @handle(CustomerRegistered)
     def on_registered(self, event: CustomerRegistered):
-        pass  # Just consume the event
+        pass
 
 
-# Event-sourced variant for testing event store spans
 class WalletCreated(BaseEvent):
     wallet_id = Identifier(identifier=True)
     owner = String(required=True)
@@ -128,13 +108,7 @@ class WalletCommandHandler(BaseCommandHandler):
         return {"created": command.wallet_id}
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-
 def _init_telemetry_in_memory(domain):
-    """Set up in-memory OTEL exporters on the domain for testing."""
     resource = Resource.create({"service.name": domain.normalized_name})
 
     span_exporter = InMemorySpanExporter()
@@ -152,7 +126,6 @@ def _init_telemetry_in_memory(domain):
 
 
 def _make_event_message(domain) -> Message:
-    """Helper to create a valid event Message for engine tests."""
     uid = str(uuid4())
     customer = Customer(
         customer_id=uid,
@@ -170,12 +143,10 @@ def _make_event_message(domain) -> Message:
 
 
 def _span_by_name(spans, name):
-    """Find a span by name from a list of finished spans."""
     return next((s for s in spans if s.name == name), None)
 
 
 def _spans_by_name(spans, name):
-    """Find all spans matching a name."""
     return [s for s in spans if s.name == name]
 
 
@@ -211,11 +182,6 @@ def _record_traces(emitter: TraceEmitter) -> RecordingRedis:
     return redis
 
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
-
-
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Customer)
@@ -234,30 +200,11 @@ def register_elements(test_domain):
 
 @pytest.fixture()
 def span_exporter(test_domain):
-    """Enable in-memory OTEL and return the span exporter."""
     return _init_telemetry_in_memory(test_domain)
 
 
-# ---------------------------------------------------------------------------
-# Tests: Full command processing span tree
-# ---------------------------------------------------------------------------
-
-
 class TestCommandProcessingSpanTree:
-    """Validate the complete span tree for synchronous command processing.
-
-    Expected hierarchy:
-        protean.command.process (root)
-        ├── protean.command.enrich
-        ├── protean.event_store.append (command persist)
-        └── protean.handler.execute
-            └── protean.repository.add
-                └── protean.uow.commit
-                    └── protean.event_store.append (event persist)
-    """
-
     def test_no_orphaned_spans(self, test_domain, span_exporter):
-        """Every span except the root has a parent within the same trace."""
         test_domain.process(
             RegisterCustomer(
                 customer_id=str(uuid4()), name="Grace", email="g@test.com"
@@ -274,7 +221,6 @@ class TestCommandProcessingSpanTree:
                 f"Span '{span.name}' has wrong trace_id"
             )
             if span.parent is not None:
-                # Every non-root span's parent must exist within this trace
                 assert span.parent.span_id in span_ids, (
                     f"Span '{span.name}' has parent span_id not in the span tree"
                 )
@@ -283,22 +229,7 @@ class TestCommandProcessingSpanTree:
                 )
 
 
-# ---------------------------------------------------------------------------
-# Tests: Complementary attributes (no redundancy)
-# ---------------------------------------------------------------------------
-
-
 class TestComplementaryAttributes:
-    """Verify that each span layer adds complementary, not redundant, attributes.
-
-    Design principle:
-    - Engine span: routing context (message ID, type, stream, subscription type)
-    - Handler span: handler identity (name, type)
-    - UoW span: commit metrics (event count, session count)
-    - Repository span: persistence target (aggregate type, provider)
-    - Event store span: storage detail (stream, message type, position)
-    """
-
     def test_event_store_span_attributes(self, test_domain, span_exporter):
         test_domain.process(
             RegisterCustomer(customer_id=str(uuid4()), name="ES", email="e@test.com"),
@@ -309,26 +240,13 @@ class TestComplementaryAttributes:
         append_spans = _spans_by_name(spans, "protean.event_store.append")
         assert len(append_spans) >= 1
 
-        # Event store span provides storage detail
         for append_span in append_spans:
             assert "protean.event_store.stream" in append_span.attributes
             assert "protean.event_store.message_type" in append_span.attributes
             assert "protean.event_store.position" in append_span.attributes
 
 
-# ---------------------------------------------------------------------------
-# Tests: Engine-level span hierarchy
-# ---------------------------------------------------------------------------
-
-
 class TestEngineSpanHierarchy:
-    """Validate span hierarchy when Engine.handle_message() processes events.
-
-    Expected hierarchy:
-        protean.engine.handle_message (root)
-        └── protean.handler.execute
-    """
-
     @pytest.fixture()
     def engine(self, test_domain):
         return Engine(domain=test_domain, test_mode=True)
@@ -337,7 +255,6 @@ class TestEngineSpanHierarchy:
     async def test_engine_handler_span_has_complementary_type(
         self, test_domain, span_exporter, engine
     ):
-        """Handler span adds handler.type which engine span does not have."""
         message = _make_event_message(test_domain)
         await engine.handle_message(CustomerEventHandler, message)
 
@@ -345,20 +262,12 @@ class TestEngineSpanHierarchy:
         engine_span = _span_by_name(spans, "protean.engine.handle_message")
         handler_span = _span_by_name(spans, "protean.handler.execute")
 
-        # Engine span has subscription_type (routing); handler span has handler.type (identity)
         assert "protean.subscription_type" in engine_span.attributes
         assert "protean.handler.type" in handler_span.attributes
         assert handler_span.attributes["protean.handler.type"] == "EVENT_HANDLER"
 
 
-# ---------------------------------------------------------------------------
-# Tests: Error propagation through span tree
-# ---------------------------------------------------------------------------
-
-
 class TestErrorSpanPropagation:
-    """Verify errors are recorded on the correct spans through the hierarchy."""
-
     def test_error_spans_share_trace_id(self, test_domain, span_exporter):
         with pytest.raises(RuntimeError):
             test_domain.process(
@@ -371,23 +280,10 @@ class TestErrorSpanPropagation:
         assert len(trace_ids) == 1
 
 
-# ---------------------------------------------------------------------------
-# Tests: Observatory trace emission alongside OTel spans
-# ---------------------------------------------------------------------------
-
-
 class TestObservatoryTraceAlignment:
-    """Verify that Observatory traces (TraceEmitter) are emitted alongside OTel spans.
-
-    When command processing happens synchronously via domain.process(), the
-    CommandProcessor emits handler.started/completed/failed traces. These must
-    align with the OTel span boundaries.
-    """
-
     def test_observatory_traces_emitted_during_sync_processing(
         self, test_domain, span_exporter
     ):
-        """Both OTel spans and Observatory traces should fire for sync commands."""
         redis = _record_traces(test_domain.trace_emitter)
 
         test_domain.process(
@@ -397,12 +293,10 @@ class TestObservatoryTraceAlignment:
             asynchronous=False,
         )
 
-        # OTel spans should be present
         span_names = {s.name for s in span_exporter.get_finished_spans()}
         assert "protean.command.process" in span_names
         assert "protean.handler.execute" in span_names
 
-        # Observatory traces should also be emitted
         traces = redis.traces()
         trace_events = [t["event"] for t in traces]
         assert "handler.started" in trace_events
@@ -425,7 +319,6 @@ class TestObservatoryTraceAlignment:
                 asynchronous=False,
             )
 
-        # Should have handler.started and handler.failed
         traces = redis.traces()
         trace_events = [t["event"] for t in traces]
         assert "handler.started" in trace_events
@@ -437,8 +330,6 @@ class TestObservatoryTraceAlignment:
 
 
 class TestEngineObservatoryTraceAlignment:
-    """Verify Observatory traces from Engine.handle_message()."""
-
     @pytest.fixture()
     def engine(self, test_domain):
         return Engine(domain=test_domain, test_mode=True)
@@ -447,8 +338,6 @@ class TestEngineObservatoryTraceAlignment:
     async def test_engine_observatory_traces_match_otel_span(
         self, test_domain, span_exporter, engine
     ):
-        """Engine.handle_message() emits both OTel spans and Observatory traces,
-        and both report the same handler name and message ID."""
         message = _make_event_message(test_domain)
         redis = _record_traces(engine.emitter)
 
@@ -469,14 +358,7 @@ class TestEngineObservatoryTraceAlignment:
         assert engine_span.attributes["protean.message.id"] == started["message_id"]
 
 
-# ---------------------------------------------------------------------------
-# Tests: OTel disabled - everything still works
-# ---------------------------------------------------------------------------
-
-
 class TestOTelDisabled:
-    """Verify that all processing works correctly when OTel is not enabled."""
-
     def test_event_sourced_works(self, test_domain):
         wid = str(uuid4())
         result = test_domain.process(
@@ -486,7 +368,6 @@ class TestOTelDisabled:
         assert result == {"created": wid}
 
     def test_observatory_traces_still_emit_without_otel(self, test_domain):
-        """Observatory traces should fire regardless of OTel state."""
         redis = _record_traces(test_domain.trace_emitter)
 
         test_domain.process(

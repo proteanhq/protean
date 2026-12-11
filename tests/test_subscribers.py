@@ -6,9 +6,7 @@ from protean.utils import _fully_qualified_name
 
 
 class NotifySSOSubscriber(BaseSubscriber):
-    """Subscriber that notifies an external SSO system
-    that a new person was added into the system
-    """
+    """Tells an external SSO system about each new person."""
 
     def notify(self, data: dict):
         print("Received data: ", data)

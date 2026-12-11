@@ -26,11 +26,7 @@ def test_pickling_of_exceptions():
 
 
 class TestCodedException:
-    """A raise site may attach a DiagnosticCode; the exception then carries the
-    code, its location, and the registry rationale/fix."""
-
     def test_no_code_leaves_the_diagnostic_attributes_none(self):
-        # Every existing raise passes no code, so nothing changes for it.
         exc = ConfigurationError("plain")
         assert exc.code is None
         assert exc.location is None
@@ -68,7 +64,7 @@ class TestCodedException:
         assert restored.args[0] == "boom"
         assert restored.code == "USAGE_ELEMENT_NOT_REGISTERED"
         assert restored.location == "Domain.repository_for"
-        # rationale/fix recompute from the code, so they survive too.
+        # Unpickling computes the rationale and the fix again from the code.
         assert restored.fix == resolve(DiagnosticCode.USAGE_ELEMENT_NOT_REGISTERED).fix
 
     def test_code_survives_pickling_on_with_message_exceptions(self):
@@ -79,18 +75,17 @@ class TestCodedException:
         )
         restored = pickle.loads(pickle.dumps(exc))
 
-        # The concrete subclass survives, so `except ValidationError` past the
-        # broker still catches it.
+        # A consumer catches the exception from the broker with
+        # `except ValidationError`. That clause matches only the concrete subclass.
         assert type(restored) is ValidationError
         assert restored.messages == {"field": ["bad"]}
         assert restored.code == "CONFIG_ELEMENT_NOT_REGISTERED"
         assert restored.location == "Domain._get_element_by_name"
-        # rationale/fix still resolve after the round-trip.
         assert restored.fix == resolve(DiagnosticCode.CONFIG_ELEMENT_NOT_REGISTERED).fix
 
     def test_an_unknown_code_reads_as_none_rather_than_raising(self):
-        # A code renamed or removed since the exception was pickled still
-        # deserializes and keeps its `code` string; only rationale/fix read None.
+        # A later release can rename or remove a pickled exception's code. The
+        # exception keeps its `code` string, and only the rationale and the fix read None.
         exc = ConfigurationError("boom")
         exc.code = "A_CODE_THIS_VERSION_DOES_NOT_KNOW"
 
@@ -100,8 +95,7 @@ class TestCodedException:
 
     def test_reduce_does_not_serialize_unpicklable_subclass_state(self):
         # DatabaseError.original_exception is often a live driver error that does
-        # not pickle. The old whole-__dict__ state broke pickling here; carrying
-        # only the diagnostic attributes keeps it working, code intact.
+        # not pickle, so the pickled state carries only the diagnostic attributes.
         class Unpicklable:
             def __reduce__(self):
                 raise TypeError("cannot pickle a live driver error")
@@ -117,12 +111,11 @@ class TestCodedException:
         assert restored.args[0] == "db down"
         assert restored.code == "CONFIG_EVENT_STORE_NOT_INITIALIZED"
         assert restored.location == "Domain._require_event_store"
-        # The unpicklable payload is dropped, as it was before codes existed.
         assert restored.original_exception is None
 
     def test_extra_info_is_not_carried_across_pickle(self):
-        # extra_info was dropped on unpickle before codes existed; keep it that
-        # way, so an unpicklable extra_info can never break serialization.
+        # Pickling drops every extra_info, because an unpicklable one would break
+        # serialization.
         exc = IncorrectUsageError(
             "boom",
             extra_info={"anything": "here"},
@@ -135,8 +128,7 @@ class TestCodedException:
 
 
 class TestMultipleCodes:
-    """A single raise may carry several codes (invariants failing together);
-    ``codes`` holds them all, and ``code`` names the single one or ``None``."""
+    """A raise carries several codes when several invariants fail together."""
 
     def test_codes_default_empty_and_code_none(self):
         exc = ConfigurationError("plain")
@@ -160,7 +152,6 @@ class TestMultipleCodes:
         assert exc.codes == ["INVARIANT_POST_FAILED", "INVARIANT_PRE_FAILED"]
 
     def test_codes_are_stored_as_plain_strings(self):
-        # Both a DiagnosticCode member and a bare string normalize to str.
         exc = ValidationError(
             {"f": ["bad"]},
             codes=[DiagnosticCode.INVARIANT_POST_FAILED, "APP_SPECIFIC_CODE"],
@@ -182,20 +173,18 @@ class TestMultipleCodes:
         assert restored.location == "Order"
 
     def test_a_scalar_string_code_is_carried(self):
-        # ``code`` widened to accept a plain string, not only a DiagnosticCode.
         exc = ValidationError({"f": ["bad"]}, code="APP_CODE")
         assert exc.code == "APP_CODE"
         assert exc.codes == ["APP_CODE"]
 
     def test_a_repeated_code_dedupes_so_code_stays_set(self):
-        # Dedup lives in the constructor, so one distinct code keeps ``code`` set.
         exc = ValidationError({"f": ["bad"]}, codes=["A_CODE", "A_CODE"])
         assert exc.codes == ["A_CODE"]
         assert exc.code == "A_CODE"
 
     def test_a_bare_string_passed_as_codes_is_one_code_not_split(self):
-        # ``str`` is itself a Sequence[str]; a lone string must not split into
-        # per-character codes.
+        # A ``str`` is itself a ``Sequence[str]``, so a lone string could split into
+        # one code per character.
         exc = ValidationError({"f": ["bad"]}, codes="APP_CODE")
         assert exc.codes == ["APP_CODE"]
         assert exc.code == "APP_CODE"
@@ -248,15 +237,11 @@ class TestProteanExceptionWithMessage:
         assert str(exception_instance) == "{'error': 'An error occurred'}"
 
     def test_exception_str_with_string_messages(self):
-        # Non-dict ``messages`` (a bare string) exercise the
-        # ``return f"{self.messages}"`` branch of ``__str__``.
         exception_instance = ProteanExceptionWithMessage("some error")
 
         assert str(exception_instance) == "some error"
 
     def test_exception_str_with_list_messages(self):
-        # Non-dict ``messages`` (a list) also flow through the
-        # ``return f"{self.messages}"`` branch of ``__str__``.
         exception_instance = ProteanExceptionWithMessage(["a", "b"])
 
         assert str(exception_instance) == "['a', 'b']"
@@ -297,15 +282,12 @@ class TestProteanExceptionWithMessage:
 
 
 class TestPublicSurface:
-    """`protean.exceptions.__all__` freezes the module's star-export."""
-
     def _star_import(self):
         namespace: dict[str, object] = {}
         exec("from protean.exceptions import *", namespace)
         return {name for name in namespace if not name.startswith("__")}
 
     def _defined_exception_classes(self):
-        # Exception classes *defined in this module* (not imported into it).
         from protean import exceptions
 
         return {
@@ -316,10 +298,6 @@ class TestPublicSurface:
         }
 
     def test_all_reconciles_with_defined_exceptions(self):
-        # The guard that actually catches drift: `__all__` must be exactly the
-        # exception classes defined here plus the re-exported deprecation
-        # category. Adding a `class FooError(ProteanException)` without listing
-        # it, or dropping a public exception from `__all__`, fails here.
         from protean import exceptions
 
         assert set(exceptions.__all__) == self._defined_exception_classes() | {
@@ -327,9 +305,8 @@ class TestPublicSurface:
         }
 
     def test_star_import_binds_exactly_the_public_surface(self):
-        # Not `set(__all__)` on the RHS — that would be tautological. Pin to the
-        # independently-derived surface so a name silently dropped from `__all__`
-        # (and thus from `import *`) is caught here too.
+        # A comparison with `set(__all__)` would always pass. The module's own
+        # exception classes catch a name dropped from `__all__`, and so from `import *`.
         assert self._star_import() == self._defined_exception_classes() | {
             "ProteanDeprecationWarning"
         }
@@ -347,9 +324,8 @@ class TestPublicSurface:
                 assert issubclass(obj, exceptions.ProteanException)
 
     def test_incidental_imports_are_not_exported(self):
-        # `datetime` and `Any` are non-underscore module-level imports that
-        # `import *` would drag in without an explicit `__all__`; their
-        # absence proves the guard actually filters.
+        # `datetime` and `Any` are module-level imports with no leading underscore,
+        # so `import *` would export them if `__all__` did not filter.
         exported = self._star_import()
         assert "datetime" not in exported
         assert "Any" not in exported

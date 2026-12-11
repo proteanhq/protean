@@ -1,10 +1,9 @@
-"""Tests for StreamSubscription error handling — retry, DLQ, traces, priority lanes.
+"""Retry, DLQ, trace and priority lane handling in StreamSubscription.
 
-The retry/DLQ logic only needs the broker interface (ack, nack, publish), so
-these tests run on the domain's inline broker. Each test publishes a message,
-reads it back for the subscription's consumer group, and checks the outcome on
-the broker: an ACKed message is gone, a NACKed one is delivered again on the
-next read, and a dead-lettered one is on the DLQ stream.
+The retry and DLQ logic uses only the broker's ack, nack and publish, so these
+tests run on the domain's inline broker. Each test reads the outcome back from
+the broker: an ACKed message is gone, a NACKed message comes back on the next
+read, and a dead-lettered message is on the DLQ stream.
 """
 
 import logging
@@ -23,8 +22,6 @@ from protean.server.engine import Engine
 from protean.server.subscription.stream_subscription import StreamSubscription
 from protean.utils.eventing import Message
 from tests.server.test_trace_correlation import _attach_recording_redis
-
-# ── Domain elements ─────────────────────────────────────────────────────
 
 
 class StreamTestAggregate(BaseAggregate):
@@ -49,9 +46,6 @@ class AlwaysFailingHandler(BaseEventHandler):
         raise RuntimeError("Always fails")
 
 
-# ── Fixtures ─────────────────────────────────────────────────────────────
-
-
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(StreamTestAggregate)
@@ -63,7 +57,7 @@ def register_elements(test_domain):
 
 @pytest.fixture
 def broker(test_domain, monkeypatch):
-    """The domain's inline broker, set to redeliver a NACKed message at once."""
+    """Return the domain's inline broker, set to redeliver a NACKed message at once."""
     broker = test_domain.brokers["default"]
     monkeypatch.setattr(broker._adapter, "_retry_delay", 0)
     return broker
@@ -77,7 +71,6 @@ def _make_subscription(
     enable_dlq: bool = True,
     lanes_enabled: bool = False,
 ) -> StreamSubscription:
-    """Create a StreamSubscription on the domain's broker."""
     engine = Engine(test_domain, test_mode=True)
 
     if lanes_enabled:
@@ -99,13 +92,11 @@ def _make_subscription(
 
 
 def _read_ids(sub, stream: str | None = None) -> list[str]:
-    """Read every message waiting on ``stream`` for the subscription's group."""
     messages = sub.broker.read(stream or sub.stream_category, sub.consumer_group, 10)
     return [identifier for identifier, _ in messages]
 
 
 def _deliver(sub, payload: dict, stream: str | None = None) -> str:
-    """Publish ``payload`` and read it back as the subscription; return its id."""
     stream = stream or sub.stream_category
     sub.broker.publish(stream, payload)
     [identifier] = _read_ids(sub, stream)
@@ -144,12 +135,7 @@ def _publish_fails(broker, monkeypatch, times: int | None = None) -> None:
     monkeypatch.setattr(broker, "publish", publish)
 
 
-# ── Tests: blocking timeout checked at construction ─────────────────────
-
-
 class TestBlockingTimeoutAtConstruction:
-    """The constructor rejects a non-positive wait however the value reaches it."""
-
     @pytest.mark.parametrize("timeout_ms", [0, -1])
     def test_argument_must_be_positive(self, test_domain, timeout_ms):
         with pytest.raises(ConfigurationError, match="must be positive"):
@@ -179,27 +165,21 @@ class TestBlockingTimeoutAtConstruction:
         assert sub.blocking_timeout_ms == 1
 
 
-# ── Tests: Full retry → DLQ round-trip ──────────────────────────────────
-
-
 class TestRetryToDLQRoundTrip:
-    """Full retry pipeline: fail N times → NACKs → DLQ → ACK."""
-
     @pytest.mark.asyncio
     async def test_full_3_retry_to_dlq(self, test_domain, broker):
-        """Message NACKed 2 times, then moved to DLQ on 3rd failure."""
         sub = _make_subscription(test_domain, AlwaysFailingHandler, max_retries=3)
         payload = {"data": "important"}
         identifier = _deliver(sub, payload)
 
-        # Failures 1 and 2 → NACK, so the message comes back on the next read
+        # Failures 1 and 2 NACK the message, so it comes back on the next read.
         for attempt in (1, 2):
             await sub.handle_failed_message(identifier, payload)
             assert sub.retry_counts[f"test_stream:{identifier}"] == attempt
             assert _dlq(sub, "test_stream:dlq") == []
             assert _read_ids(sub) == [identifier]
 
-        # Failure 3 → DLQ + ACK
+        # Failure 3 moves the message to the DLQ and ACKs it.
         await sub.handle_failed_message(identifier, payload)
         assert sub.retry_counts == {}
         [dlq_msg] = _dlq(sub, "test_stream:dlq")
@@ -211,14 +191,11 @@ class TestRetryToDLQRoundTrip:
         assert dlq_msg["_dlq_metadata"]["consumer"] == sub.consumer_name
         assert _read_ids(sub) == []
         assert _in_flight(sub, "test_stream") == 0
-        # Nothing was published to any stream other than these two.
         assert _streams(sub) == {"test_stream", "test_stream:dlq"}
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("lanes_enabled", [False, True])
     async def test_max_retries_1_single_retry(self, test_domain, broker, lanes_enabled):
-        """With max_retries=1, first failure exhausts immediately, and a primary
-        stream message goes to stream:dlq with or without priority lanes."""
         sub = _make_subscription(
             test_domain,
             AlwaysFailingHandler,
@@ -229,29 +206,23 @@ class TestRetryToDLQRoundTrip:
 
         await sub.handle_failed_message(identifier, {"data": "x"}, stream="test_stream")
 
-        # Immediate DLQ (retry_count=1 >= max_retries=1)
         assert sub.retry_counts == {}
         assert len(_dlq(sub, "test_stream:dlq")) == 1
 
     @pytest.mark.asyncio
     async def test_retry_count_cleared_on_ack(self, test_domain, broker):
-        """Successful ACK clears the retry count for a message."""
         sub = _make_subscription(test_domain, AlwaysFailingHandler, max_retries=5)
         identifier = _deliver(sub, {"data": "x"})
 
-        # One failure → retry count = 1
         await sub.handle_failed_message(identifier, {"data": "x"})
         assert sub.retry_counts[f"test_stream:{identifier}"] == 1
 
-        # Acknowledge the redelivery (simulating success)
+        # A direct ACK stands in for a successful second attempt.
         assert _read_ids(sub) == [identifier]
         assert await sub._acknowledge_message(identifier) is True
 
         assert sub.retry_counts == {}
         assert _read_ids(sub) == []
-
-
-# ── Tests: Retry counts per stream ───────────────────────────────────────
 
 
 class RecordingBroker:
@@ -296,8 +267,7 @@ def _lanes_sub_on_recording_broker(test_domain, max_retries=3, reclaimed=None):
 
 
 class TestRetryCountsPerStream:
-    """An id pending on both the primary and the backfill stream keeps one
-    retry count per stream."""
+    """An id pending on both the primary and the backfill stream keeps one retry count per stream."""
 
     @pytest.mark.asyncio
     async def test_primary_ack_keeps_the_backfill_count(self, test_domain):
@@ -348,7 +318,9 @@ class TestRetryCountsPerStream:
             assert sub.retry_counts == {primary_key: 1, backfill_key: attempt}
             assert sub.broker.published == []
 
-        sub.retry_counts[primary_key] = 2  # a count the DLQ message must not read
+        # The test sets a different primary count to check that the DLQ message
+        # carries the backfill count.
+        sub.retry_counts[primary_key] = 2
         await sub.handle_failed_message(
             SHARED_ID, {"data": "backfill"}, stream=sub.backfill_stream
         )
@@ -367,8 +339,11 @@ class TestRetryCountsPerStream:
 
     @pytest.mark.asyncio
     async def test_dlq_retry_count_reads_this_streams_count(self, test_domain):
-        """With ``max_retries`` above the count, the DLQ message and trace carry
-        the stream's own count, not the fallback."""
+        """The DLQ message and trace carry the stream's own retry count.
+
+        ``max_retries`` is above that count, so a fallback to ``max_retries``
+        would show in the result.
+        """
         sub = _lanes_sub_on_recording_broker(test_domain, max_retries=5)
         redis = _attach_recording_redis(sub.engine.emitter)
         sub.retry_counts[f"{sub.stream_category}:{SHARED_ID}"] = 4
@@ -437,16 +412,9 @@ class TestRetryCountsPerStream:
         assert sub.retry_counts == {}
 
 
-# ── Tests: Priority Lanes DLQ Routing ────────────────────────────────────
-
-
 class TestPriorityLanesDLQ:
-    """Messages from backfill stream route to backfill DLQ."""
-
     @pytest.mark.asyncio
     async def test_backfill_stream_routes_to_backfill_dlq(self, test_domain, broker):
-        """Backfill stream messages go to stream:backfill:dlq, and the DLQ
-        metadata names the backfill stream as the source."""
         sub = _make_subscription(
             test_domain, AlwaysFailingHandler, max_retries=1, lanes_enabled=True
         )
@@ -461,19 +429,14 @@ class TestPriorityLanesDLQ:
         assert dlq_msg["_dlq_metadata"]["original_stream"] == sub.backfill_stream
 
 
-# ── Tests: Trace Events ──────────────────────────────────────────────────
-
-
 class TestTraceEvents:
-    """Verify trace event emission for ack, nack, and DLQ.
+    """Each test gives the engine's trace emitter a Redis stand-in and reads its traces.
 
-    The engine's real trace emitter writes to Redis, so each test gives it a
-    Redis stand-in and reads the traces it recorded.
+    The real trace emitter writes to Redis.
     """
 
     @pytest.mark.asyncio
     async def test_message_nacked_trace_on_retry(self, test_domain, broker):
-        """message.nacked trace emitted when retrying."""
         sub = _make_subscription(test_domain, AlwaysFailingHandler, max_retries=3)
         redis = _attach_recording_redis(sub.engine.emitter)
         identifier = _deliver(sub, {"data": "x"})
@@ -490,7 +453,6 @@ class TestTraceEvents:
 
     @pytest.mark.asyncio
     async def test_message_dlq_trace_on_exhaustion(self, test_domain, broker):
-        """message.dlq trace emitted when moved to DLQ."""
         sub = _make_subscription(test_domain, AlwaysFailingHandler, max_retries=1)
         redis = _attach_recording_redis(sub.engine.emitter)
         identifier = _deliver(sub, {"data": "x"})
@@ -504,7 +466,6 @@ class TestTraceEvents:
 
     @pytest.mark.asyncio
     async def test_message_acked_trace_on_success(self, test_domain, broker):
-        """message.acked trace emitted on successful ACK."""
         sub = _make_subscription(test_domain, SucceedingHandler)
         redis = _attach_recording_redis(sub.engine.emitter)
         msg = Message.from_domain_object(
@@ -520,16 +481,9 @@ class TestTraceEvents:
         assert trace["handler"] == "SucceedingHandler"
 
 
-# ── Tests: Deserialization → DLQ ─────────────────────────────────────────
-
-
 class TestDeserializationDLQ:
-    """Invalid messages go directly to DLQ (no retry)."""
-
     @pytest.mark.asyncio
     async def test_invalid_payload_moves_to_dlq(self, test_domain, broker):
-        """A malformed payload goes straight to the DLQ with its original
-        content, and no retry count is recorded."""
         sub = _make_subscription(test_domain, SucceedingHandler)
         payload = {"corrupt": "data", "extra": 42}
         identifier = _deliver(sub, payload)
@@ -544,19 +498,16 @@ class TestDeserializationDLQ:
         assert sub.retry_counts == {}
 
 
-# ── Tests: DLQ Disabled ──────────────────────────────────────────────────
-
-
 class TestDLQDisabled:
-    """Behavior when enable_dlq=False."""
-
     @pytest.mark.asyncio
     async def test_exhaust_retries_still_acks_when_dlq_disabled(
         self, test_domain, broker
     ):
-        """Even without DLQ, exhausted messages are ACKed to clear pending.
-        move_to_dlq is a no-op that reports success (True), so the caller ACKs
-        the discarded message rather than holding it."""
+        """Without a DLQ, an exhausted message is ACKed to clear it from pending.
+
+        ``move_to_dlq`` does nothing and returns True, so the caller ACKs the
+        discarded message.
+        """
         sub = _make_subscription(
             test_domain, AlwaysFailingHandler, max_retries=1, enable_dlq=False
         )
@@ -565,30 +516,25 @@ class TestDLQDisabled:
         assert await sub.move_to_dlq(identifier, {"data": "x"}) is True
         await sub.handle_failed_message(identifier, {"data": "x"})
 
-        # No DLQ publish, and no publish to any other stream. Checked before
-        # reading the DLQ, because a read registers the stream it reads.
+        # A read registers the stream it reads. This check therefore runs before
+        # the DLQ read.
         assert _streams(sub) == {"test_stream"}
         assert _dlq(sub, "test_stream:dlq") == []
-        # But message was ACKed
         assert _read_ids(sub) == []
         assert _in_flight(sub, "test_stream") == 0
-        # And retry count cleared
         assert sub.retry_counts == {}
 
 
-# ── Tests: DLQ Publish Failure ───────────────────────────────────────────
-
-
 class TestDLQPublishFailure:
-    """A failed DLQ publish holds the message for redelivery (issue #1263)."""
-
     @pytest.mark.asyncio
     async def test_message_reaches_dlq_after_transient_publish_failure(
         self, test_domain, broker, monkeypatch, caplog
     ):
-        """A failed DLQ publish is logged and must NOT ACK the message: it NACKs
-        and keeps the retry count, so the broker redelivers it. Once the DLQ
-        publish succeeds on the redelivery it is moved to the DLQ and ACKed."""
+        """After a failed DLQ publish, the subscription NACKs the message and keeps its retry count.
+
+        The broker then redelivers the message. When the DLQ publish succeeds on
+        the redelivery, the message moves to the DLQ and is ACKed (#1263).
+        """
         sub = _make_subscription(test_domain, AlwaysFailingHandler, max_retries=1)
         identifier = _deliver(sub, {"data": "x"})
         _publish_fails(broker, monkeypatch, times=1)
@@ -598,7 +544,6 @@ class TestDLQPublishFailure:
 
         assert f"Failed to move message {identifier} to DLQ" in caplog.text
         assert f"test_stream:{identifier}" in sub.retry_counts
-        # Held, not acked: the NACK hands it back on the next read.
         assert _read_ids(sub) == [identifier]
 
         await sub.handle_failed_message(identifier, {"data": "x"})
@@ -610,9 +555,12 @@ class TestDLQPublishFailure:
     async def test_dlq_publish_failure_backs_off_before_holding(
         self, test_domain, broker, monkeypatch
     ):
-        """The exhaust-path hold NACK backs off (retry_delay_seconds) first, so a
-        downed DLQ is retried at the retry cadence rather than hammered at poll
-        speed (the stream poll loop re-reads pending with no inter-poll delay)."""
+        """The hold NACK after exhausted retries waits ``retry_delay_seconds`` first.
+
+        The stream poll loop re-reads pending entries with no delay between
+        polls. Without the wait, the subscription would retry an unavailable DLQ
+        at poll speed.
+        """
         sub = _make_subscription(
             test_domain, AlwaysFailingHandler, max_retries=1, retry_delay_seconds=0.25
         )
@@ -631,7 +579,6 @@ class TestDLQPublishFailure:
 
         await sub.handle_failed_message(identifier, {"data": "x"})
 
-        # Backed off before holding, and still held (NACK, no ACK).
         assert 0.25 in sleeps
         assert _read_ids(sub) == [identifier]
 
@@ -639,8 +586,6 @@ class TestDLQPublishFailure:
     async def test_backfill_dlq_publish_failure_holds_on_backfill_stream(
         self, test_domain, broker, monkeypatch
     ):
-        """A failed DLQ publish for a backfill-lane message NACKs on the backfill
-        stream (not the primary), holding it for redelivery."""
         sub = _make_subscription(
             test_domain, AlwaysFailingHandler, max_retries=1, lanes_enabled=True
         )
@@ -658,8 +603,6 @@ class TestDLQPublishFailure:
     async def test_nack_failure_after_dlq_failure_is_logged(
         self, test_domain, broker, monkeypatch, caplog
     ):
-        """If the hold NACK itself fails after a failed DLQ publish, it is logged
-        and the message is still not ACKed."""
         sub = _make_subscription(test_domain, AlwaysFailingHandler, max_retries=1)
         identifier = _deliver(sub, {"data": "x"})
         _publish_fails(broker, monkeypatch)
@@ -675,15 +618,8 @@ class TestDLQPublishFailure:
         )
 
 
-# ── Tests: Configuration ─────────────────────────────────────────────────
-
-
 class TestConfiguration:
-    """Configuration defaults and overrides."""
-
     def test_default_config_values(self, test_domain):
-        """StreamSubscription picks up defaults from config, and the DLQ and
-        backfill stream names follow convention."""
         engine = Engine(test_domain, test_mode=True)
         sub = StreamSubscription(
             engine=engine, stream_category="orders", handler=SucceedingHandler
@@ -696,7 +632,6 @@ class TestConfiguration:
         assert sub.backfill_dlq_stream == "orders:backfill:dlq"
 
     def test_constructor_overrides(self, test_domain):
-        """Explicit constructor args override config."""
         engine = Engine(test_domain, test_mode=True)
         sub = StreamSubscription(
             engine=engine,

@@ -1,9 +1,9 @@
-"""Test domain with a malformed ``[lint]`` value (not a table at all).
+"""A domain whose ``[lint]`` value is a scalar.
 
-``[lint]`` itself must be a table; a scalar here would otherwise crash the
-very first ``[lint]``-scoped config read with a bare ``AttributeError``.
-``protean check`` must reject it with a clean CLI error (exit 1), mirroring
-the ``[lint].suppressions`` validation.
+``[lint]`` must be a TOML table. A scalar here would make the first ``[lint]``
+config read crash with a bare ``AttributeError``. ``protean check`` must reject
+it with a clean CLI error (exit 1), the same as its check of
+``[lint].suppressions``.
 """
 
 from protean import Domain

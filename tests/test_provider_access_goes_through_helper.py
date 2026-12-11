@@ -1,21 +1,21 @@
-"""Tests read database adapter members only through ``provider_adapter``.
+"""Check that tests read database adapter members only through ``provider_adapter``.
 
-``domain.databases[name]`` is moving from the adapter itself to a provider
-service that keeps the adapter behind it. The service has a short list of
-members. A test that reads or assigns anything else on the provider (``_engine``,
-``_metadata``, ``dao_for`` and the like) needs the adapter, so it takes it from
-``tests.shared.provider_adapter``. The helper is then the one line to edit when
-the container changes.
+``domain.databases[name]`` is changing from the adapter itself to a provider
+service that holds the adapter. The service has a short list of members. A test
+that reads or assigns another member (``_engine``, ``_metadata``, ``dao_for`` and
+the like) gets the adapter from ``tests.shared.provider_adapter``. When the
+container changes, a maintainer edits only that helper.
 
-A line-oriented grep cannot check this, because most tests bind the provider to a
+A line-based grep cannot check this, because most tests bind the provider to a
 name first (``provider = test_domain.databases["default"]``) and read members off
-the name. This guard parses every module under ``tests/`` and follows a provider
-bound to a name by assignment (tuple unpacking and aliases included), walrus,
-``with ... as`` or a loop over ``.values()``/``.items()``, into the functions and
-lambdas nested in that scope, and from a fixture into the tests and fixtures that
-take it. A provider handed to a call is flagged too, because the callee may read an
-adapter member the guard cannot see. It does not follow an alias of the container
-itself (``databases = domain.databases``).
+the name. The guard parses every module under ``tests/``. It tracks a provider
+that a statement binds to a name: an assignment (tuple unpacking and aliases
+included), a walrus, ``with ... as`` or a loop over ``.values()``/``.items()``.
+It follows that name into the functions and lambdas nested in the scope. It also
+follows a fixture into the tests and fixtures that take it. A callee may read an
+adapter member the guard cannot see, so the guard flags a provider passed to a
+call. The guard does not follow an alias of the container itself
+(``databases = domain.databases``).
 """
 
 from __future__ import annotations
@@ -30,8 +30,9 @@ pytestmark = pytest.mark.no_test_domain
 
 TESTS_ROOT = Path(__file__).resolve().parent
 
-# The members the provider service keeps, plus ``managed`` and ``owns``, which the
-# framework reads today. Anything else lives on the adapter.
+# The members the provider service keeps, plus ``managed`` and ``owns``. The
+# service does not keep those two, but the framework reads them for now. Every
+# other member belongs to the adapter.
 ALLOWED = frozenset(
     {
         "name",
@@ -62,7 +63,7 @@ def _is_container(node: ast.AST) -> bool:
 
 
 def is_provider_expr(node: ast.AST | None) -> bool:
-    """``<expr>.databases[...]`` or ``<expr>.databases.get(...)``."""
+    """Return whether ``node`` is ``<expr>.databases[...]`` or ``<expr>.databases.get(...)``."""
     if isinstance(node, ast.Subscript):
         return _is_container(node.value)
     if isinstance(node, ast.Call):
@@ -76,7 +77,6 @@ def is_provider_expr(node: ast.AST | None) -> bool:
 
 
 def _is_container_call(node: ast.AST, method: str) -> bool:
-    """``<expr>.databases.<method>()``."""
     return (
         isinstance(node, ast.Call)
         and isinstance(node.func, ast.Attribute)
@@ -86,7 +86,7 @@ def _is_container_call(node: ast.AST, method: str) -> bool:
 
 
 def _scope_nodes(scope: ast.AST) -> Iterator[ast.AST]:
-    """Every node in ``scope`` that does not belong to a nested function or lambda."""
+    """Yield every node in ``scope`` outside the bodies of nested functions and lambdas."""
     stack = list(ast.iter_child_nodes(scope))
     while stack:
         node = stack.pop()
@@ -96,7 +96,7 @@ def _scope_nodes(scope: ast.AST) -> Iterator[ast.AST]:
 
 
 def _bound_pairs(node: ast.AST) -> list[tuple[ast.AST, ast.AST]]:
-    """The ``(target, value)`` pairs an assignment, walrus or ``with`` binds."""
+    """Return the ``(target, value)`` pairs an assignment, walrus or ``with`` binds."""
     if isinstance(node, ast.Assign):
         return [(target, node.value) for target in node.targets]
     if isinstance(node, (ast.AnnAssign, ast.NamedExpr)) and node.value is not None:
@@ -107,7 +107,7 @@ def _bound_pairs(node: ast.AST) -> list[tuple[ast.AST, ast.AST]]:
 
 
 def _pair_names(target: ast.AST, value: ast.AST, tracked: set[str]) -> list[str]:
-    """Names in ``target`` that ``value`` binds to a provider, unpacking tuples."""
+    """Return the names in ``target`` that ``value`` binds to a provider, unpacking tuples."""
     if isinstance(target, ast.Name):
         return [target.id] if _is_provider_value(value, tracked) else []
     if (
@@ -132,7 +132,7 @@ def _assign_names(node: ast.AST, tracked: set[str]) -> list[str]:
 
 
 def _loop_names(node: ast.AST) -> list[str]:
-    """The provider a loop or comprehension binds from ``.values()``/``.items()``."""
+    """Return the provider names a loop or comprehension binds from ``.values()`` or ``.items()``."""
     if not isinstance(node, (ast.For, ast.AsyncFor, ast.comprehension)):
         return []
     target = node.target
@@ -149,9 +149,10 @@ def _loop_names(node: ast.AST) -> list[str]:
 
 
 def _tracked_names(nodes: list[ast.AST], inherited: set[str]) -> set[str]:
-    """Names bound to a provider in ``nodes``, on top of ``inherited``.
+    """Return the names bound to a provider in ``nodes``, added to ``inherited``.
 
-    Repeats until nothing new is found, so ``q = p`` tracks ``q`` once ``p`` is.
+    The search repeats until a pass finds no new name. ``q = p`` then tracks ``q``
+    once ``p`` is tracked.
     """
     tracked = set(inherited)
     while True:
@@ -174,7 +175,7 @@ def _params(scope: ast.AST) -> set[str]:
 
 
 def _fixture_params(scope: ast.AST) -> set[str]:
-    """Parameters pytest fills with fixtures: those without a default, less ``*args`` and ``**kwargs``."""
+    """Return the parameters pytest fills with fixtures: those with no default, except ``*args`` and ``**kwargs``."""
     if not isinstance(scope, _FUNCTIONS):
         return set()
     args = scope.args
@@ -189,7 +190,7 @@ def _fixture_params(scope: ast.AST) -> set[str]:
 
 
 def _local_names(scope: ast.AST, nodes: list[ast.AST]) -> set[str]:
-    """Names ``scope`` binds itself, which hide the same name from an outer scope."""
+    """Return the names ``scope`` binds itself, which hide the same name in an outer scope."""
     stored = {
         node.id
         for node in nodes
@@ -213,7 +214,7 @@ def _is_reflection(func: ast.AST) -> bool:
 
 
 def _reflected_member(call: ast.Call, tracked: set[str]) -> str | None:
-    """The member ``getattr(provider, "<member>")`` and its kin name, if disallowed."""
+    """Return the disallowed member that ``getattr(provider, "<member>")`` or a similar call names."""
     if not _is_reflection(call.func) or len(call.args) < 2:
         return None
     target, member = call.args[0], call.args[1]
@@ -233,7 +234,7 @@ def _callee_name(func: ast.AST) -> str:
 
 
 def _passed_provider(call: ast.Call, tracked: set[str]) -> str | None:
-    """``passed to <callee>`` when a call takes the provider as an argument."""
+    """Return ``passed to <callee>`` when a call takes the provider as an argument."""
     callee = _callee_name(call.func)
     if callee in _SAFE_CALLEES or _is_reflection(call.func):
         return None
@@ -266,7 +267,7 @@ def _is_fixture(func: ast.AST) -> bool:
 
 
 def _fixture_name(func: ast.FunctionDef | ast.AsyncFunctionDef) -> str:
-    """The name a test requests the fixture by: ``name=`` if given, else the function's."""
+    """Return the name a test requests the fixture by: ``name=`` if given, else the function name."""
     for decorator in func.decorator_list:
         if isinstance(decorator, ast.Call):
             for keyword in decorator.keywords:
@@ -276,10 +277,10 @@ def _fixture_name(func: ast.FunctionDef | ast.AsyncFunctionDef) -> str:
 
 
 def _returns_provider(func: ast.AST, inherited: set[str]) -> bool:
-    """A function whose ``return`` or ``yield`` hands back a provider.
+    """Return whether a ``return`` or ``yield`` in ``func`` gives back a provider.
 
-    ``inherited`` names the provider fixtures the function takes as parameters, so
-    a fixture that returns one of them hands back a provider too.
+    ``inherited`` names the provider fixtures the function takes as parameters. A
+    fixture that returns one of them also gives back a provider.
     """
     nodes = list(_scope_nodes(func))
     tracked = _tracked_names(nodes, inherited)
@@ -292,12 +293,12 @@ def _returns_provider(func: ast.AST, inherited: set[str]) -> bool:
 
 
 def _fixture_reach(path: Path) -> Path:
-    """The file or directory whose tests can request a fixture defined in ``path``."""
+    """Return the file or directory whose tests can request a fixture defined in ``path``."""
     return path.parent if path.name == "conftest.py" else path
 
 
 def _shared_reach(first: Path, second: Path) -> Path | None:
-    """The narrower of two reaches when one holds the other, else ``None``."""
+    """Return the narrower of two fixture reaches when one contains the other, else ``None``."""
     if first == second or first in second.parents:
         return second
     if second in first.parents:
@@ -308,10 +309,11 @@ def _shared_reach(first: Path, second: Path) -> Path | None:
 def _provider_reaches(
     func: ast.AST, reach: Path, known: dict[str, list[Path]]
 ) -> list[Path]:
-    """Where ``func``, a fixture visible at ``reach``, hands a test a provider.
+    """Return where ``func``, a fixture visible at ``reach``, hands a test a provider.
 
-    A relayed parameter counts only where the provider fixture it names is visible
-    too, because pytest resolves the parameter from the requesting test's path.
+    A parameter of ``func`` can name another provider fixture. Pytest resolves it
+    from the path of the test that requests it. The parameter counts only where
+    that provider fixture is also visible.
     """
     if _returns_provider(func, set()):
         return [reach]
@@ -329,7 +331,7 @@ def _provider_reaches(
 def _discover_fixtures(
     modules: dict[Path, ast.Module], known: dict[str, list[Path]]
 ) -> dict[str, list[Path]]:
-    """Fixtures that return a provider, given the provider fixtures in ``known``."""
+    """Return the fixtures that return a provider, given the provider fixtures in ``known``."""
     fixtures: dict[str, list[Path]] = {}
     for path, tree in modules.items():
         for node in ast.walk(tree):
@@ -345,10 +347,10 @@ def _discover_fixtures(
 
 
 def provider_fixtures(modules: dict[Path, ast.Module]) -> dict[str, list[Path]]:
-    """Fixtures that hand a test the provider, by name, with where each is visible.
+    """Return each fixture that hands a test the provider, by name, with where it is visible.
 
-    Repeats until nothing new is found, so a fixture that returns another provider
-    fixture counts once that fixture does.
+    The search repeats until a pass finds no new fixture. A fixture that returns
+    another provider fixture then counts once that fixture counts.
     """
     fixtures: dict[str, list[Path]] = {}
     while True:
@@ -361,7 +363,7 @@ def provider_fixtures(modules: dict[Path, ast.Module]) -> dict[str, list[Path]]:
 def _requested_fixtures(
     scope: ast.AST, path: Path, fixtures: dict[str, list[Path]]
 ) -> set[str]:
-    """Provider fixtures a test or fixture in ``path`` takes as parameters."""
+    """Return the provider fixtures a test or fixture in ``path`` takes as parameters."""
     if not isinstance(scope, _FUNCTIONS):
         return set()
     if not (scope.name.startswith("test") or _is_fixture(scope)):
@@ -396,7 +398,7 @@ def _module_violations(
 
 
 def find_violations(modules: dict[Path, str]) -> list[str]:
-    """One ``path:line: member`` per adapter member read off the provider.
+    """Return one ``path:line: member`` line per adapter member read off the provider.
 
     ``member`` is ``passed to <callee>`` when a call takes the provider itself.
     """
@@ -419,7 +421,7 @@ def _test_modules() -> dict[Path, str]:
 
 def test_tests_read_adapter_members_only_through_the_helper():
     modules = _test_modules()
-    # The walk found the test tree, so an empty result means something.
+    # A walk that missed the test tree would find no violations and pass.
     assert len(modules) > 500
 
     violations = find_violations(modules)
