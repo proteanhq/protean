@@ -340,6 +340,9 @@ class Domain:
         self.teardown_domain_context_functions: list[Callable[..., Any]] = []
 
         self._pending_class_resolutions: defaultdict[str, list[Any]] = defaultdict(list)
+        # Pending references whose name matches more than one registered
+        # element, as ``(name, pending entry, matching qualified names)``.
+        self._ambiguous_class_resolutions: list[tuple[str, Any, list[str]]] = []
 
         # Partition-per-key routing map (ADR-0028): stream_category ->
         # partition-key field name. Built by ``HandlerConfigurator`` during
@@ -729,7 +732,9 @@ class Domain:
         Raises:
             ConfigurationError: If the ``[lint]`` table holds a value the IR
                 builder rejects, such as ``rules = 5``. This holds even when
-                validation errors skip the IR build.
+                validation errors skip the IR build. Also when a string
+                reference is unresolved or matches more than one registered
+                element, as in [`init`][protean.domain.Domain.init].
         """
         if traverse and not self._root_dir().is_dir():
             # ``Domain(__name__)`` passes a module name as ``root_path``, which
@@ -1181,14 +1186,19 @@ class Domain:
         ``element`` is a class name or a fully qualified name.
 
         Raises:
-            ConfigurationError: If no element of ``element_types`` has that name.
+            ConfigurationError: If no element of ``element_types`` has that name,
+                or more than one has the class name ``element``. The second
+                error carries code ``CONFIG_AMBIGUOUS_ELEMENT_NAME`` and the
+                matching qualified names in ``extra_info["matches"]``.
         """
         try:
             element_cls: type[Element] = self._get_element_by_name(
                 element_types, element
             ).cls
             return element_cls
-        except ConfigurationError:
+        except ConfigurationError as exc:
+            if exc.code == DiagnosticCode.CONFIG_AMBIGUOUS_ELEMENT_NAME:
+                raise
             fq_element_cls: type[Element] = self._get_element_by_fully_qualified_name(
                 element_types, element
             ).cls
@@ -1223,6 +1233,7 @@ class Domain:
                     },
                     code=DiagnosticCode.CONFIG_AMBIGUOUS_ELEMENT_NAME,
                     location="Domain._get_element_by_name",
+                    extra_info={"matches": [e.qualname for e in matching]},
                 )
             else:
                 raise ConfigurationError(

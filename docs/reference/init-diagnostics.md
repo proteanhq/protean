@@ -61,13 +61,18 @@ Failures resolving configuration or looking up a registered element by name.
 | **Category** | `configuration` |
 | **Level** | `error` |
 | **Exception** | `ConfigurationError` |
-| **Raised by** | `Domain._get_element_by_name` |
+| **Raised by** | `Domain._get_element_by_name`, `DomainValidator.check_unresolved_references` |
 
 **Why.** A short element name that matches more than one registered element cannot be
 resolved to a single element, so the lookup is ambiguous.
 
-**Fix.** Look the element up by its fully qualified name to disambiguate, or rename one
-of the colliding elements.
+`domain.init()` and `domain.check()` raise this code when a string reference names more
+than one registered element. Examples are `HasMany("Line")`, `ValueObject("Geo")`,
+`part_of="Order"` and `projector_for="Board"`. The error lists each such reference and the
+qualified names of its matches.
+
+**Fix.** Use the fully qualified name in the lookup or the string reference, such as
+`HasMany("shop.billing.Line")`, or rename one of the colliding elements.
 
 ### CONFIG_ELEMENT_NOT_REGISTERED { #config-element-not-registered }
 

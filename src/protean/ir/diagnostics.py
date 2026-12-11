@@ -333,8 +333,9 @@ REGISTRY: dict[DiagnosticCode, CodeMeta] = {
             "cannot be resolved to a single element, so the lookup is ambiguous."
         ),
         fix=(
-            "Look the element up by its fully qualified name to disambiguate, or "
-            "rename one of the colliding elements."
+            "Use the fully qualified name in the lookup or the string reference, "
+            'such as `HasMany("shop.billing.Line")`, or rename one of the '
+            "colliding elements."
         ),
     ),
     DiagnosticCode.CONFIG_ELEMENT_NOT_REGISTERED: CodeMeta(

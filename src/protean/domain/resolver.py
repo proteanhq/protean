@@ -6,7 +6,7 @@ import ast
 import builtins
 import logging
 import sys
-from collections.abc import Container, Mapping
+from collections.abc import Callable, Container, Mapping
 from types import UnionType
 from typing import (
     TYPE_CHECKING,
@@ -33,6 +33,7 @@ from protean.core.value_object import BaseValueObject
 from protean.exceptions import ConfigurationError, NotSupportedError
 from protean.fields.embedded import ValueObject as ValueObjectField
 from protean.fields.resolved import ResolvedField
+from protean.ir.diagnostics import DiagnosticCode
 from protean.utils import PART_OF_KINDS, DomainObjects, _check_part_of_kind
 from protean.utils.reflection import _FIELDS
 
@@ -51,7 +52,8 @@ def _resolve_container_value_object(
     class in place of the string, as if the class had been declared first.
 
     Raises:
-        ConfigurationError: No value object is registered under the string.
+        ConfigurationError: No value object is registered under the string,
+            or more than one is.
     """
     # A subclass registered next to its parent records the same descriptor, and
     # the parent's entry may have resolved it already.
@@ -110,9 +112,9 @@ class ElementResolver:
         object rebuilds after it.
 
         A ``ValueObject("<name>")`` field takes the value object the registry
-        holds under that name or fully qualified name. When the registry does
-        not hold exactly one, the field keeps the class that Pydantic found
-        while it built the class, and that class must be a value object.
+        holds under that name or fully qualified name. When the registry holds
+        none, the field keeps the class that Pydantic found while it built the
+        class, and that class must be a value object.
 
         Pydantic resolves a string annotation. A name that the defining
         function or module already holds resolves while Python defines the
@@ -122,7 +124,10 @@ class ElementResolver:
 
         A name that stays unresolved is recorded in
         ``_pending_class_resolutions`` for each field that holds it, and
-        ``DomainValidator`` reports it.
+        ``DomainValidator`` reports it. A ``ValueObject("<name>")`` field whose
+        name more than one registered value object has is recorded in
+        ``_ambiguous_class_resolutions``, even when Pydantic found one of
+        those classes.
 
         Raises:
             ConfigurationError: A value object stays incomplete for a reason
@@ -135,6 +140,7 @@ class ElementResolver:
             record.cls for record in self._domain.registry.value_objects.values()
         ]
         namespace = _unique_names(registered)
+        self._forget_ambiguities(lambda entry: entry[0] == "ValueObjectName")
 
         # Every name binds before any class rebuilds, because rebuilding a
         # class also builds the schema of each value object it embeds.
@@ -148,7 +154,7 @@ class ElementResolver:
         # read again because a bound name adds an embedding.
         rebuilt: set[type[BaseValueObject]] = set()
         for cls in _value_object_classes(self._domain):
-            bound, unbound = bindings[cls]
+            bound, unbound, ambiguous = bindings[cls]
             force = bound or any(
                 embedded in rebuilt for embedded in _embedded_value_objects(cls)
             )
@@ -156,13 +162,31 @@ class ElementResolver:
                 cls, namespace, unbound, force
             ):
                 rebuilt.add(cls)
-            for fname in unbound:
-                if not _value_object_name_resolved(cls, fname):
-                    name = cls.__value_object_names__[fname][0]
-                    self._add_pending(name, ("ValueObjectName", (fname, cls)))
+            self._record_unbound_names(cls, unbound, ambiguous)
 
         if rebuilt:
             _rebuild_elements_embedding(self._domain, rebuilt)
+
+    def _record_unbound_names(
+        self,
+        cls: type[BaseValueObject],
+        unbound: list[str],
+        ambiguous: Mapping[str, list[str]],
+    ) -> None:
+        """Record each field in ``unbound`` that holds no value object as pending.
+
+        Each field in ``ambiguous`` is recorded with its matching qualified
+        names, whether or not it holds a value object.
+        """
+        for fname in unbound:
+            name = cls.__value_object_names__[fname][0]
+            entry = ("ValueObjectName", (fname, cls))
+            if fname in ambiguous:
+                # The class Pydantic found in the defining module can be one of
+                # the matches, and that still picks one match silently.
+                self._record_ambiguity(name, entry, ambiguous[fname])
+            if not _value_object_name_resolved(cls, fname):
+                self._add_pending(name, entry)
 
     def _rebuild_value_object(
         self,
@@ -199,26 +223,31 @@ class ElementResolver:
 
     def _bind_value_object_names(
         self, cls: type[BaseValueObject]
-    ) -> tuple[bool, list[str]]:
+    ) -> tuple[bool, list[str], dict[str, list[str]]]:
         """Bind each ``ValueObject("<name>")`` field of ``cls`` to the registry's class.
 
         Returns:
-            Whether any field was bound, and the fields whose name the
-            registry does not hold exactly once.
+            Whether any field was bound, the fields whose name the registry
+            does not hold exactly once, and for each of those fields whose name
+            the registry holds more than once, the matching qualified names.
         """
         unbound: list[str] = []
+        ambiguous: dict[str, list[str]] = {}
         bound = False
         for fname, (name, _required) in cls.__value_object_names__.items():
             try:
                 vo_cls = self._domain.fetch_element_cls_from_registry(
                     name, (DomainObjects.VALUE_OBJECT,)
                 )
-            except ConfigurationError:
+            except ConfigurationError as exc:
                 unbound.append(fname)
+                matches = _ambiguous_matches(exc)
+                if matches is not None:
+                    ambiguous[fname] = matches
             else:
                 cls._bind_value_object_name(fname, vo_cls)
                 bound = True
-        return bound, unbound
+        return bound, unbound, ambiguous
 
     def _record_unresolved_annotations(
         self,
@@ -268,6 +297,21 @@ class ElementResolver:
         if entry not in entries:
             entries.append(entry)
 
+    def _record_ambiguity(
+        self, name: str, entry: tuple[str, Any], matches: list[str]
+    ) -> None:
+        self._domain._ambiguous_class_resolutions.append((name, entry, matches))
+
+    def _forget_ambiguities(self, owned: Callable[[tuple[str, Any]], bool]) -> None:
+        # Each pass records its ambiguities again, so a second ``init()`` or a
+        # ``check()`` before ``init()`` neither repeats one nor keeps one whose
+        # name has since resolved.
+        self._domain._ambiguous_class_resolutions[:] = [
+            record
+            for record in self._domain._ambiguous_class_resolutions
+            if not owned(record[1])
+        ]
+
     def resolve_references(self) -> None:
         """Resolve the domain's pending string references to classes.
 
@@ -275,8 +319,11 @@ class ElementResolver:
         ``_pending_class_resolutions``, and ``DomainValidator`` reports it with
         context. Only the failed entries stay, because one name can be the
         target of several references and the resolved ones must not be
-        reported.
+        reported. A reference whose name matches more than one registered
+        element is also recorded in ``_ambiguous_class_resolutions``.
         """
+        # ``rebuild_value_objects`` records the ambiguous value object names.
+        self._forget_ambiguities(lambda entry: entry[0] != "ValueObjectName")
         pending = self._domain._pending_class_resolutions
         for name in list(pending.keys()):
             unresolved: list[Any] = []
@@ -288,8 +335,11 @@ class ElementResolver:
                 resolution_type, params = entry
                 try:
                     self._resolve_entry(name, resolution_type, params)
-                except ConfigurationError:
+                except ConfigurationError as exc:
                     unresolved.append(entry)
+                    matches = _ambiguous_matches(exc)
+                    if matches is not None:
+                        self._record_ambiguity(name, entry, matches)
 
             if unresolved:
                 pending[name] = unresolved
@@ -465,6 +515,13 @@ class ElementResolver:
                 element.cls.meta_.database = (
                     element.cls.meta_.aggregate_cluster.meta_.database
                 )
+
+
+def _ambiguous_matches(exc: ConfigurationError) -> list[str] | None:
+    """Return the qualified names an ambiguous lookup matched, or ``None`` for another failure."""
+    if exc.code != DiagnosticCode.CONFIG_AMBIGUOUS_ELEMENT_NAME:
+        return None
+    return list((exc.extra_info or {}).get("matches", []))
 
 
 def _unique_names(classes: list[type[BaseValueObject]]) -> dict[str, type]:
