@@ -880,15 +880,21 @@ REGISTRY: dict[DiagnosticCode, CodeMeta] = {
         category="usage",
         level="error",
         kind="raise",
-        meaning="An accessor was asked for an element the domain has not registered.",
+        meaning=(
+            "An accessor was asked for an element the domain has not registered, "
+            "or code built or dispatched to an element no domain holds yet."
+        ),
         rationale=(
             "A runtime accessor resolves the element it is given against the "
             "registry; an unregistered element, or a name string instead of the "
-            "class, has no entry to resolve."
+            "class, has no entry to resolve. An element instance needs the domain "
+            "that holds its class, and a class registered after `init()` has no "
+            "domain until the next `init()`."
         ),
         fix=(
             "Pass a registered element class to the accessor, and register the "
-            "element with the domain first."
+            "element with the domain first. For a class registered after "
+            "`init()`, call `init()` again."
         ),
     ),
     DiagnosticCode.USAGE_ENRICHER_NOT_CALLABLE: CodeMeta(

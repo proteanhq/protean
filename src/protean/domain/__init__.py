@@ -879,7 +879,8 @@ class Domain:
         logger.debug(f"Loading domain from {root_dir}...")
 
         # A module imported under another dotted name, such as ``src.shop.orders``
-        # for ``shop.orders``, would otherwise run twice and give two classes.
+        # for ``shop.orders``, would otherwise run again and create a second copy
+        # of each class.
         imported = _ImportedFiles()
 
         for directory in folders.directories_in(root_dir):

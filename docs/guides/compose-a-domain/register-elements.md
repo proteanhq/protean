@@ -71,6 +71,8 @@ These rules apply once a domain holds its folder:
   `IncorrectUsageError`. It names the domain through `domain=`, a parent class,
   or a class it passes as `part_of`, `projector_for` or `event_type`. The
   message names both domains.
+- `init()` raises `IncorrectUsageError` for a class in the folder that another
+  live domain registered with `register()` or a decorator.
 - After `init()`, a class statement in the folder raises `IncorrectUsageError`.
   This covers a class inside a function and a class in a module that first
   loads after `init()`. An abstract class and a class that names the folder's
@@ -95,7 +97,9 @@ no `part_of` needs a mapping from `register_external_event()`. Without one,
 When a domain's traversal first imports an unmapped event or any other concrete
 class with no domain, `init()` checks the class's module. A module outside
 every domain's folder makes `init()` raise `ConfigurationError`. A module below
-the domain file's folder never does, even in a skipped folder.
+the domain file's folder never does, even in a skipped folder. The check
+resolves symlinks, so a module in a symlinked folder counts as lying in the
+folder the link points to.
 
 ## Explicit registration
 
