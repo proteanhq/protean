@@ -18,6 +18,7 @@ from protean.core.unit_of_work import UnitOfWork, _uow_stack
 from protean.exceptions import (
     ConfigurationError,
     ExpectedVersionError,
+    IncorrectUsageError,
     SendError,
 )
 from protean.utils import DomainObjects
@@ -783,6 +784,10 @@ class HandlerMixin:
         ``Exception``, such as ``KeyboardInterrupt``. The methods after it do
         not run for this item. Failures gathered before it are attached to it
         as a note and logged.
+
+        Raises:
+            IncorrectUsageError: A command or query handler has no method for
+                *item*.
         """
         _KIND_MAP = {
             DomainObjects.COMMAND_HANDLER: "command",
@@ -796,6 +801,11 @@ class HandlerMixin:
             DomainObjects.COMMAND_HANDLER,
             DomainObjects.QUERY_HANDLER,
         ):
+            if not handlers:
+                raise IncorrectUsageError(
+                    f"`{cls.__name__}` has no handler method for "
+                    f"`{item.__class__.__name__}`"
+                )
             handler_method = next(iter(handlers))
             with access_log_handler(kind, item, cls, handler_method.__name__):
                 return handler_method(cls(), item)

@@ -1,5 +1,7 @@
 """Tests verifying that a query cannot be handled by multiple handlers."""
 
+import re
+
 import pytest
 
 from protean.core.projection import BaseProjection
@@ -205,8 +207,10 @@ class TestMultipleHandlersDisallowed:
         test_domain.init(traverse=False)
 
         query = GetOrdersByCustomer(customer_id="c1")
-        # TODO(#2453): expect IncorrectUsageError once _handle raises it here.
-        with pytest.raises(StopIteration):
+        with pytest.raises(
+            IncorrectUsageError,
+            match=f"^{re.escape('`OrderHandler` has no handler method for `GetOrdersByCustomer`')}$",
+        ):
             OrderHandler._handle(query)
 
         assert set(OrderHandler._handlers) == {GetOrderById.__type__}

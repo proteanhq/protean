@@ -1,3 +1,5 @@
+import re
+
 import pytest
 
 from protean.core.aggregate import BaseAggregate
@@ -143,8 +145,10 @@ def test_dispatching_an_unhandled_command_leaves_the_handler_map_unchanged(
     test_domain.register(AddressCommandHandlers, part_of=User)
     test_domain.init(traverse=False)
 
-    # TODO(#2453): expect IncorrectUsageError once _handle raises it here.
-    with pytest.raises(StopIteration):
+    with pytest.raises(
+        IncorrectUsageError,
+        match=f"^{re.escape('`AddressCommandHandlers` has no handler method for `Register`')}$",
+    ):
         AddressCommandHandlers._handle(Register(user_id="1", email="a@b.com"))
 
     assert set(AddressCommandHandlers._handlers) == {ChangeAddress.__type__}
