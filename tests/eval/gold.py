@@ -1,16 +1,13 @@
-"""Build a task's gold project deterministically, from its spec.
+"""Build a task's gold project from its spec.
 
-The gold is the reference structure the scorer compares a produced project
-against. It is built by the scaffold path the eval measures against: ``protean
-new`` for the project, then one ``protean add aggregate <Name>`` per aggregate
-in the spec. Because the gold's IR is read from that scaffold, the deterministic
-approach scores 1.0 against it by construction, which is the scorer's own oracle
-check.
+The gold uses the scaffold path that the eval measures against. ``protean new``
+creates the project. ``protean add aggregate <Name>`` then adds each aggregate in
+the spec. The deterministic approach therefore scores 1.0 against the gold. Any
+lower score marks a bug in the scorer.
 
-``protean new`` is scaffolded with ``include_example=false`` so the gold carries
-only the spec's aggregates, not the template's example slice, which the task
-never asks for and which would otherwise pad the denominator the score divides
-by.
+``protean new`` runs with ``include_example=false``. The template's example slice
+holds elements the task never asks for, and they would pad the score's
+denominator.
 """
 
 from __future__ import annotations
@@ -27,18 +24,18 @@ from tests.eval.spec import TaskSpec
 
 __all__ = ["GoldProject", "build_gold"]
 
-# A ceiling on a scaffold subprocess. ``protean new`` shells copier and
-# ``protean add`` writes a slice; neither runs a test suite, so a plain
-# wait-with-timeout is enough.
+# ``protean new`` runs copier. ``protean add`` writes a slice. Neither command runs
+# a test suite, so a plain wait with a timeout is enough.
 _SCAFFOLD_TIMEOUT_SECONDS = 180
 
 
 @dataclass(frozen=True)
 class GoldProject:
-    """A built gold project: its root directory and its parsed IR.
+    """Gold project on disk and its IR.
 
-    ``root`` lets the deterministic approach also run ``protean verify`` over the
-    gold; ``ir`` is what the scorer compares a produced project against.
+    ``compare`` runs ``protean verify`` over ``root`` for the deterministic
+    approach. The scorer
+    compares a produced project's IR against ``ir``.
     """
 
     root: Path
@@ -46,11 +43,10 @@ class GoldProject:
 
 
 def _run_protean(args: list[str], *, cwd: Path | None = None) -> None:
-    """Run ``protean <args>`` in a subprocess, raising on a non-zero exit.
+    """Run ``protean <args>`` and raise ``RuntimeError`` when it exits non-zero.
 
-    A failed scaffold raises rather than scoring low: the gold is the oracle, so
-    it must build cleanly or the run cannot proceed. The stderr tail is included
-    in the raised message so the failure is diagnosable.
+    The message carries the stderr tail. The gold is the oracle, so a failed
+    scaffold stops the run instead of scoring low.
     """
     process = subprocess.run(
         [sys.executable, "-m", "protean", *args],
@@ -70,12 +66,9 @@ def _run_protean(args: list[str], *, cwd: Path | None = None) -> None:
 
 
 def build_gold(spec: TaskSpec, dest: Path | str) -> GoldProject:
-    """Scaffold *spec*'s gold project under *dest* and read back its IR.
+    """Scaffold the gold project for *spec* under *dest* and return it with its IR.
 
-    *dest* is a caller-owned directory (a test's temp dir); the project lands at
-    ``dest/<project_name>`` and is left in place so the caller can verify it. The
-    build is: ``protean new`` with the example slice off, then one ``protean add
-    aggregate <Name>`` per aggregate in the spec.
+    The project stays at ``dest/<project_name>`` so the caller can verify it.
     """
     dest_path = Path(dest)
     _run_protean(

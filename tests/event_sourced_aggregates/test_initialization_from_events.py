@@ -74,7 +74,6 @@ def test_initialization_from_events(test_domain):
 
     assert len(user._events) == 3
 
-    # Simulate reloading user from events
     user_from_events = User.from_events(user._events)
 
     assert user_from_events == user

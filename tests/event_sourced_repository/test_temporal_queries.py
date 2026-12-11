@@ -1,11 +1,3 @@
-"""Tests for temporal queries — ``repo.get(id, at_version=N)`` and
-``repo.get(id, as_of=timestamp)``.
-
-Temporal queries reconstitute an event-sourced aggregate at a historical
-point in time.  The returned aggregate is read-only: calling ``raise_()``
-on it raises ``IncorrectUsageError``.
-"""
-
 import time
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
@@ -23,10 +15,6 @@ from protean.fields.basic import Boolean
 from protean.infra.event_store import _parse_event_time
 from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
-
-# ---------------------------------------------------------------------------
-# Domain elements
-# ---------------------------------------------------------------------------
 
 
 class Register(BaseCommand):
@@ -147,16 +135,8 @@ def register_elements(test_domain):
     test_domain.init(traverse=False)
 
 
-# ---------------------------------------------------------------------------
-# Helper to create a user with multiple events
-# ---------------------------------------------------------------------------
-
-
 def _create_user_with_events(identifier: str) -> None:
-    """Create a user and apply three events: Register, ChangeAddress, ChangeName.
-
-    After this, the aggregate has version 2 (events at positions 0, 1, 2).
-    """
+    """Persist a user with three events, so its latest version is 2."""
     UserCommandHandler().register_user(
         Register(
             user_id=identifier,
@@ -171,17 +151,9 @@ def _create_user_with_events(identifier: str) -> None:
     UserCommandHandler().change_name(ChangeName(user_id=identifier, name="Jane Doe"))
 
 
-# ===========================================================================
-# at_version tests
-# ===========================================================================
-
-
 class TestGetAtVersion:
-    """Tests for ``repo.get(id, at_version=N)``."""
-
     @pytest.mark.eventstore
     def test_get_at_version_zero(self):
-        """Version 0 = state after the first event only."""
         identifier = str(uuid4())
         _create_user_with_events(identifier)
 
@@ -191,25 +163,24 @@ class TestGetAtVersion:
         assert user.name == "John Doe"
         assert user.email == "john@example.com"
         assert user.is_registered is True
-        # Fields from later events should not be set
+        # Only a later event sets `address`.
         assert user.address is None
 
     @pytest.mark.eventstore
     def test_get_at_version_intermediate(self):
-        """Version 1 = state after two events (Register + ChangeAddress)."""
         identifier = str(uuid4())
         _create_user_with_events(identifier)
 
         user = current_domain.repository_for(User).get(identifier, at_version=1)
 
         assert user._version == 1
-        assert user.name == "John Doe"  # Not yet renamed
+        # The rename is the third event.
+        assert user.name == "John Doe"
         assert user.address == "123 Main St"
         assert user.is_registered is True
 
     @pytest.mark.eventstore
     def test_get_at_version_latest(self):
-        """Getting at the latest version matches a normal ``get()``."""
         identifier = str(uuid4())
         _create_user_with_events(identifier)
 
@@ -223,9 +194,8 @@ class TestGetAtVersion:
 
     @pytest.mark.eventstore
     def test_get_at_version_too_high(self):
-        """Requesting a version beyond the stream raises ObjectNotFoundError."""
         identifier = str(uuid4())
-        _create_user_with_events(identifier)  # latest version = 2
+        _create_user_with_events(identifier)
 
         with pytest.raises(ObjectNotFoundError) as exc:
             current_domain.repository_for(User).get(identifier, at_version=100)
@@ -235,13 +205,11 @@ class TestGetAtVersion:
 
     @pytest.mark.eventstore
     def test_get_at_version_nonexistent_aggregate(self):
-        """Non-existent aggregate raises ObjectNotFoundError."""
         with pytest.raises(ObjectNotFoundError):
             current_domain.repository_for(User).get("nonexistent-id", at_version=0)
 
     @pytest.mark.eventstore
     def test_get_at_version_single_event(self):
-        """Works with an aggregate that has only one event."""
         identifier = str(uuid4())
         UserCommandHandler().register_user(
             Register(
@@ -260,15 +228,13 @@ class TestGetAtVersion:
 
 
 class TestGetAtVersionWithSnapshots:
-    """Tests for at_version interacting with the snapshot mechanism."""
-
     @pytest.mark.eventstore
     def test_get_at_version_uses_snapshot_when_helpful(self, test_domain):
         """When a snapshot exists at version <= requested, it is leveraged."""
         identifier = str(uuid4())
         repo = current_domain.repository_for(User)
 
-        # Create user and enough events to trigger a snapshot
+        # The events exceed the snapshot threshold, so the store writes a snapshot.
         UserCommandHandler().register_user(
             Register(
                 user_id=identifier,
@@ -282,7 +248,6 @@ class TestGetAtVersionWithSnapshots:
                 ChangeName(user_id=identifier, name=f"Name {i}")
             )
 
-        # Verify a snapshot was created
         snapshot = test_domain.event_store._adapter.get_last_stream_message(
             f"test::user:snapshot-{identifier}"
         )
@@ -297,7 +262,6 @@ class TestGetAtVersionWithSnapshots:
 
     @pytest.mark.eventstore
     def test_get_at_version_before_snapshot(self, test_domain):
-        """When requested version < snapshot version, snapshot is skipped."""
         identifier = str(uuid4())
         repo = current_domain.repository_for(User)
 
@@ -314,30 +278,21 @@ class TestGetAtVersionWithSnapshots:
                 ChangeName(user_id=identifier, name=f"Name {i}")
             )
 
-        # Verify snapshot exists
         snapshot = test_domain.event_store._adapter.get_last_stream_message(
             f"test::user:snapshot-{identifier}"
         )
         assert snapshot is not None
 
-        # Request version 0 — before the snapshot
+        # Version 0 is older than the snapshot, so the load skips the snapshot.
         user_v0 = repo.get(identifier, at_version=0)
 
         assert user_v0._version == 0
         assert user_v0.name == "Original Name"
 
 
-# ===========================================================================
-# as_of tests
-# ===========================================================================
-
-
 class TestGetAsOf:
-    """Tests for ``repo.get(id, as_of=timestamp)``."""
-
     @pytest.mark.eventstore
     def test_get_as_of_after_all_events(self):
-        """Timestamp after all events returns the full current state."""
         identifier = str(uuid4())
         _create_user_with_events(identifier)
 
@@ -351,10 +306,8 @@ class TestGetAsOf:
 
     @pytest.mark.eventstore
     def test_get_as_of_between_events(self):
-        """Timestamp between events returns state at that point in time."""
         identifier = str(uuid4())
 
-        # Event 1: Register
         UserCommandHandler().register_user(
             Register(
                 user_id=identifier,
@@ -364,12 +317,11 @@ class TestGetAsOf:
             )
         )
 
-        # Record timestamp after first event
-        time.sleep(0.05)  # Small delay to ensure distinct timestamps
+        # The pauses keep the cutoff apart from both event timestamps.
+        time.sleep(0.05)
         cutoff = datetime.now(UTC)
         time.sleep(0.05)
 
-        # Event 2: ChangeAddress (after cutoff)
         UserCommandHandler().change_address(
             ChangeAddress(user_id=identifier, address="123 Main St")
         )
@@ -379,11 +331,10 @@ class TestGetAsOf:
         assert user._version == 0
         assert user.name == "John Doe"
         assert user.is_registered is True
-        assert user.address is None  # Address change was after cutoff
+        assert user.address is None
 
     @pytest.mark.eventstore
     def test_get_as_of_before_first_event(self):
-        """Timestamp before the first event raises ObjectNotFoundError."""
         identifier = str(uuid4())
         past = datetime.now(UTC) - timedelta(hours=1)
 
@@ -396,7 +347,6 @@ class TestGetAsOf:
 
     @pytest.mark.eventstore
     def test_get_as_of_nonexistent_aggregate(self):
-        """Non-existent aggregate returns ObjectNotFoundError."""
         future = datetime.now(UTC) + timedelta(hours=1)
 
         with pytest.raises(ObjectNotFoundError):
@@ -404,7 +354,6 @@ class TestGetAsOf:
 
     @pytest.mark.eventstore
     def test_get_as_of_with_multiple_cutoffs(self):
-        """Multiple as_of queries at different times return correct states."""
         identifier = str(uuid4())
 
         UserCommandHandler().register_user(
@@ -432,13 +381,11 @@ class TestGetAsOf:
 
         repo = current_domain.repository_for(User)
 
-        # After register only
         user_t1 = repo.get(identifier, as_of=after_register)
         assert user_t1._version == 0
         assert user_t1.name == "John Doe"
         assert user_t1.address is None
 
-        # After address change
         user_t2 = repo.get(identifier, as_of=after_address)
         assert user_t2._version == 1
         assert user_t2.name == "John Doe"
@@ -446,7 +393,6 @@ class TestGetAsOf:
 
     @pytest.mark.eventstore
     def test_get_as_of_bypasses_snapshot(self, test_domain):
-        """as_of queries skip snapshots and replay from events."""
         identifier = str(uuid4())
 
         UserCommandHandler().register_user(
@@ -467,29 +413,19 @@ class TestGetAsOf:
                 ChangeName(user_id=identifier, name=f"Name {i}")
             )
 
-        # Verify snapshot exists
         snapshot = test_domain.event_store._adapter.get_last_stream_message(
             f"test::user:snapshot-{identifier}"
         )
         assert snapshot is not None
 
-        # as_of before all the name changes — should get original
         user = current_domain.repository_for(User).get(identifier, as_of=after_register)
         assert user.name == "Original Name"
         assert user._version == 0
 
 
-# ===========================================================================
-# Error handling and safety tests
-# ===========================================================================
-
-
 class TestTemporalErrorsAndSafety:
-    """Tests for mutual exclusivity, read-only guard, and identity map bypass."""
-
     @pytest.mark.eventstore
     def test_both_params_raises(self):
-        """Providing both at_version and as_of raises IncorrectUsageError."""
         identifier = str(uuid4())
         _create_user_with_events(identifier)
 
@@ -504,7 +440,6 @@ class TestTemporalErrorsAndSafety:
 
     @pytest.mark.eventstore
     def test_temporal_aggregate_is_read_only(self):
-        """Calling raise_() on a temporal aggregate raises IncorrectUsageError."""
         identifier = str(uuid4())
         _create_user_with_events(identifier)
 
@@ -519,7 +454,6 @@ class TestTemporalErrorsAndSafety:
 
     @pytest.mark.eventstore
     def test_temporal_aggregate_is_temporal_flag_set(self):
-        """Temporal aggregates have ``_is_temporal`` set to True."""
         identifier = str(uuid4())
         _create_user_with_events(identifier)
 
@@ -533,7 +467,6 @@ class TestTemporalErrorsAndSafety:
 
     @pytest.mark.eventstore
     def test_normal_get_is_not_temporal(self):
-        """Normal ``get()`` does not set ``_is_temporal``."""
         identifier = str(uuid4())
         _create_user_with_events(identifier)
 
@@ -542,7 +475,6 @@ class TestTemporalErrorsAndSafety:
 
     @pytest.mark.eventstore
     def test_temporal_bypasses_identity_map(self):
-        """Temporal queries bypass the UoW identity map."""
         identifier = str(uuid4())
         _create_user_with_events(identifier)
 
@@ -554,25 +486,16 @@ class TestTemporalErrorsAndSafety:
             assert user_current._version == 2
             assert user_current.name == "Jane Doe"
 
-            # Temporal query should bypass the identity map
             user_v0 = repo.get(identifier, at_version=0)
             assert user_v0._version == 0
             assert user_v0.name == "John Doe"
 
-            # The current user in the identity map is unchanged
             user_again = repo.get(identifier)
             assert user_again._version == 2
             assert user_again.name == "Jane Doe"
 
 
-# ===========================================================================
-# Unit tests for helper methods
-# ===========================================================================
-
-
 class TestParseEventTime:
-    """Tests for ``_parse_event_time``."""
-
     def test_none_returns_none(self):
         assert _parse_event_time(None) is None
 
@@ -590,15 +513,12 @@ class TestParseEventTime:
 
 
 class TestGetAtVersionSnapshotExact:
-    """Cover the branch where a snapshot is at exactly the requested version."""
-
     @pytest.mark.eventstore
     def test_snapshot_at_exact_requested_version(self, test_domain):
         """When the snapshot version equals at_version, no extra events are replayed."""
         identifier = str(uuid4())
         repo = current_domain.repository_for(User)
 
-        # Create initial event
         UserCommandHandler().register_user(
             Register(
                 user_id=identifier,
@@ -607,14 +527,12 @@ class TestGetAtVersionSnapshotExact:
                 password_hash="hash",
             )
         )
-        # Generate enough events to trigger a snapshot
         threshold = test_domain.config["snapshot_threshold"]
         for i in range(threshold):
             UserCommandHandler().change_name(
                 ChangeName(user_id=identifier, name=f"Name {i}")
             )
 
-        # Verify a snapshot was created
         snapshot = test_domain.event_store._adapter.get_last_stream_message(
             f"test::user:snapshot-{identifier}"
         )
@@ -627,16 +545,8 @@ class TestGetAtVersionSnapshotExact:
 
 
 class TestParseEventTimeEdgeCases:
-    """Cover edge cases in ``_parse_event_time`` and ``as_of`` filtering."""
-
     @pytest.mark.eventstore
     def test_as_of_handles_events_with_string_timestamps(self):
-        """Events with ISO-8601 string timestamps are parsed and compared correctly.
-
-        This exercises the ``isinstance(raw_time, str)`` branch in ``_parse_event_time``
-        via a full integration path — the memory adapter serializes ``time`` as a
-        string in ``to_dict()``.
-        """
         identifier = str(uuid4())
 
         UserCommandHandler().register_user(
@@ -648,8 +558,8 @@ class TestParseEventTimeEdgeCases:
             )
         )
 
-        # The memory adapter stores time as a string (ISO-8601) in to_dict(),
-        # which exercises the string-parsing branch of _parse_event_time
+        # The memory adapter stores `time` as an ISO-8601 string in `to_dict()`,
+        # so this query reaches the string branch of `_parse_event_time`.
         future = datetime.now(UTC) + timedelta(hours=1)
         user = current_domain.repository_for(User).get(identifier, as_of=future)
 
@@ -658,17 +568,11 @@ class TestParseEventTimeEdgeCases:
 
 
 class TestAddGuardAndIdentityMap:
-    """The ``_do_add`` event guard and the ``_do_get`` UnitOfWork identity map."""
-
     @pytest.mark.eventstore
     def test_add_with_no_events_is_a_noop(self):
-        """Adding an aggregate that raised no events persists nothing.
-
-        Guards the ``len(aggregate._events) > 0`` boundary in ``_do_add``: if it
-        were weakened to ``>= 0`` an event-less aggregate would be cached in the
-        UnitOfWork identity map (and an empty UnitOfWork committed), so a get()
-        would wrongly find it.
-        """
+        # `_do_add` skips an aggregate with no events. Cached in the identity
+        # map, an event-less aggregate would let `get()` find it. An empty Unit
+        # of Work would also be committed.
         identifier = str(uuid4())
         repo = current_domain.repository_for(User)
 
@@ -677,7 +581,7 @@ class TestAddGuardAndIdentityMap:
             empty_user = User(user_id=identifier, email="x@example.com", name="X")
             assert empty_user._events == []
 
-            repo.add(empty_user)  # no events -> no-op, not added to identity map
+            repo.add(empty_user)
 
             # Falls through to the store, where no stream for this id exists.
             with pytest.raises(ObjectNotFoundError):
@@ -685,13 +589,8 @@ class TestAddGuardAndIdentityMap:
 
     @pytest.mark.eventstore
     def test_get_within_uow_returns_identity_mapped_instance(self):
-        """A non-temporal get() inside the adding UnitOfWork returns the cached
-        (identity-mapped) instance rather than re-loading from the store.
-
-        Guards the ``if not is_temporal`` gate in ``_do_get``: inverting it would
-        make a plain get() skip the identity map and, conversely, make temporal
-        queries wrongly consult it.
-        """
+        # `_do_get` reads the identity map for a plain `get()` and skips it for
+        # a temporal query.
         identifier = str(uuid4())
         repo = current_domain.repository_for(User)
 
@@ -704,6 +603,7 @@ class TestAddGuardAndIdentityMap:
                     password_hash="hash",
                 )
             )
-            repo.add(user)  # caches `user` in the UnitOfWork identity map
+            # `add` caches `user` in the Unit of Work identity map.
+            repo.add(user)
 
             assert repo.get(identifier) is user

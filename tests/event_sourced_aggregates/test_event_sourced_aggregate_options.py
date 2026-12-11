@@ -28,10 +28,8 @@ def register_elements(test_domain):
 def test_stream_category_option_of_an_event_sourced_aggregate():
     assert User.meta_.stream_category == "test::user"
 
-    # Verify snake-casing the Aggregate name
     assert AdminUser.meta_.stream_category == "test::admin_user"
 
-    # Verify manually set stream_category
     assert Person.meta_.stream_category == "test::people"
 
 

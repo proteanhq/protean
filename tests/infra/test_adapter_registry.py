@@ -1,5 +1,3 @@
-"""Tests for AdapterRegistry and its four instances in protean.infra.registry."""
-
 import logging
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
@@ -113,7 +111,7 @@ def _entry_points(*specs: tuple[str, str, str]) -> EntryPoints:
 
 
 def _register_custom(port: Port) -> str:
-    """The entry-point value of the helper that registers ``port.custom_cls``."""
+    """Return the entry-point value of the helper that registers ``port.custom_cls``."""
     snake = port.group.removeprefix("protean.").removesuffix("s")
     return f"tests.infra.adapters:register_custom_{snake}"
 
@@ -141,7 +139,6 @@ def port(request) -> Port:
 
 @pytest.fixture
 def empty(port: Port) -> AdapterRegistry[Any]:
-    """The port's registry with no names and entry-point discovery already done."""
     port.registry.clear()
     port.registry._discovered = True
     return port.registry
@@ -656,7 +653,7 @@ class TestMissingOptionalExtra:
 
 @pytest.mark.no_test_domain
 class TestRemovedNames:
-    """The per-port registry names are gone; `protean.infra.registry` replaces them."""
+    """The per-port registry names are not defined, and `protean.infra.registry` replaces them."""
 
     @pytest.mark.parametrize(
         ("module", "name"),
@@ -677,9 +674,6 @@ class TestRemovedNames:
 
 @pytest.mark.no_test_domain
 class TestInstalledDatabaseEntryPoints:
-    """The installed distribution advertises its database adapters under
-    ``protean.databases``, and nothing under the old ``protean.providers``."""
-
     def test_built_in_adapters_load_from_the_databases_group(self):
         eps = metadata.entry_points(group="protean.databases")
         protean_eps = {ep.name: ep.value for ep in eps if ep.dist.name == "protean"}
@@ -701,9 +695,6 @@ class TestInstalledDatabaseEntryPoints:
 
 @pytest.mark.no_test_domain
 class TestRenamedGroup:
-    """An entry point still declared under a registry's earlier group name is
-    named in a warning and not loaded."""
-
     def _registry(self) -> AdapterRegistry[Any]:
         return AdapterRegistry(
             "protean.databases", "database provider", renamed_from="protean.providers"

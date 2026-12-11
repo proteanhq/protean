@@ -1,5 +1,3 @@
-"""Tests for Association descriptors in fields/association.py."""
-
 import pytest
 
 from protean.core.aggregate import BaseAggregate
@@ -8,9 +6,6 @@ from protean.exceptions import NotSupportedError, ValidationError
 from protean.fields import HasMany, HasOne, Integer, Reference, String
 
 
-# ---------------------------------------------------------------------------
-# Test domain elements
-# ---------------------------------------------------------------------------
 class Blog(BaseAggregate):
     title: String(required=True, max_length=100)
     meta = HasOne("BlogMeta")
@@ -28,12 +23,8 @@ class BlogPost(BaseEntity):
     blog = Reference(Blog)
 
 
-# ---------------------------------------------------------------------------
-# Tests: Association.__delete__
-# ---------------------------------------------------------------------------
 class TestAssociationDelete:
     def test_delete_association_raises_not_supported(self, test_domain):
-        """Deleting an association raises NotSupportedError."""
         test_domain.register(Blog)
         test_domain.register(BlogMeta, part_of=Blog)
         test_domain.register(BlogPost, part_of=Blog)
@@ -44,12 +35,8 @@ class TestAssociationDelete:
             del blog.meta
 
 
-# ---------------------------------------------------------------------------
-# Tests: Association.has_changed and _clone
-# ---------------------------------------------------------------------------
 class TestAssociationProperties:
     def test_has_changed_property(self):
-        """has_changed reflects change attribute."""
         assoc = HasOne("SomeEntity")
         assoc.change = None
         assert assoc.has_changed is False
@@ -57,18 +44,13 @@ class TestAssociationProperties:
         assert assoc.has_changed is True
 
     def test_clone_returns_self(self):
-        """Association._clone() returns self."""
         assoc = HasOne("SomeEntity")
         cloned = assoc._clone()
         assert cloned is assoc
 
 
-# ---------------------------------------------------------------------------
-# Tests: HasOne __set__ update and no-op branches
-# ---------------------------------------------------------------------------
 class TestHasOneSetEdgeCases:
     def test_has_one_set_same_unsaved_entity_keeps_added(self, test_domain):
-        """Assigning an unsaved child back to its field keeps its pending ADDED."""
         test_domain.register(Blog)
         test_domain.register(BlogMeta, part_of=Blog)
         test_domain.register(BlogPost, part_of=Blog)
@@ -84,7 +66,6 @@ class TestHasOneSetEdgeCases:
         assert blog._temp_cache["meta"].old_value is None
 
     def test_has_one_set_same_stored_unchanged_entity_no_change(self, test_domain):
-        """Assigning a stored, unchanged child back to its field records no change."""
         test_domain.register(Blog)
         test_domain.register(BlogMeta, part_of=Blog)
         test_domain.register(BlogPost, part_of=Blog)
@@ -102,7 +83,6 @@ class TestHasOneSetEdgeCases:
         assert blog._temp_cache["meta"].old_value is None
 
     def test_has_one_set_stored_entity_of_another_parent_relinks_it(self, test_domain):
-        """A stored child moved to another parent takes the new link and is changed."""
         test_domain.register(Blog)
         test_domain.register(BlogMeta, part_of=Blog)
         test_domain.register(BlogPost, part_of=Blog)
@@ -122,8 +102,6 @@ class TestHasOneSetEdgeCases:
     def test_has_one_set_stored_entity_on_a_copy_of_its_parent_stays_unchanged(
         self, test_domain
     ):
-        """A stored, unchanged child linked to another object of the same parent
-        stays unchanged."""
         test_domain.register(Blog)
         test_domain.register(BlogMeta, part_of=Blog)
         test_domain.register(BlogPost, part_of=Blog)
@@ -141,7 +119,6 @@ class TestHasOneSetEdgeCases:
         assert meta.state_.is_changed is False
 
     def test_has_one_set_updated_entity(self, test_domain):
-        """Assigning same entity with changed state -> UPDATED."""
         test_domain.register(Blog)
         test_domain.register(BlogMeta, part_of=Blog)
         test_domain.register(BlogPost, part_of=Blog)
@@ -150,7 +127,6 @@ class TestHasOneSetEdgeCases:
         meta = BlogMeta(description="About blog")
         blog = Blog(title="My Blog", meta=meta)
 
-        # Simulate: mark as retrieved (not new), then mark as changed
         meta.state_.mark_retrieved()
         meta.state_.mark_changed()
         assert meta.state_.is_changed is True
@@ -161,9 +137,6 @@ class TestHasOneSetEdgeCases:
         assert cache.change == "UPDATED"
 
 
-# ---------------------------------------------------------------------------
-# Tests: HasMany.remove with wrong type
-# ---------------------------------------------------------------------------
 class TestHasManyRemoveEdgeCases:
     def test_remove_wrong_type_raises(self, test_domain):
         """Removing item of wrong type raises ValidationError."""
@@ -176,7 +149,6 @@ class TestHasManyRemoveEdgeCases:
         post = BlogPost(content="Hello world")
         blog.add_posts(post)
 
-        # Try removing a non-BlogPost object
         with pytest.raises(ValidationError, match="not of type"):
             blog.remove_posts(BlogMeta(description="Wrong type"))
 
@@ -254,9 +226,6 @@ class TestHasManyRemoveEdgeCases:
         assert cache.removed == {post.id: post}
 
 
-# ---------------------------------------------------------------------------
-# Tests: HasOne.__set__ contract
-# ---------------------------------------------------------------------------
 class Library(BaseAggregate):
     name: String(max_length=50)
     librarian = HasOne("Librarian")
@@ -411,9 +380,6 @@ class TestHasOneSetContract:
         assert librarian._temp_cache["desk"].change is None
 
 
-# ---------------------------------------------------------------------------
-# Tests: HasMany.add contract
-# ---------------------------------------------------------------------------
 class TestHasManyAddContract:
     def test_new_items_are_recorded_as_added_and_linked(self, blog_domain):
         blog = Blog(title="My Blog")

@@ -47,8 +47,6 @@ class TestUUIDIdentityContract:
     def test_explicit_and_auto_injected_uuid_ids_agree(
         self, test_domain_with_uuid_identity
     ):
-        # The auto-injected id and an explicit Auto(identity_type="uuid") must be
-        # the same runtime type; their divergence (str vs UUID) was the bug.
         auto = Person(first_name="John", last_name="Doe")
         explicit = ExplicitIdentity(name="widget")
         assert isinstance(auto.id, str)
@@ -58,9 +56,8 @@ class TestUUIDIdentityContract:
     def test_decorator_registered_aggregate_uuid_id_is_a_string(
         self, test_domain_with_uuid_identity
     ):
-        # A @domain.aggregate-decorated element gets its id from the element
-        # metaclass path (distinct from a direct BaseAggregate subclass); pin
-        # that it too yields a str under uuid.
+        # An element registered with @domain.aggregate gets its id from the
+        # element metaclass. A direct BaseAggregate subclass takes another path.
         domain = test_domain_with_uuid_identity
 
         @domain.aggregate
@@ -74,8 +71,8 @@ class TestUUIDIdentityContract:
         assert UUID(widget.id)
 
     def test_nested_entity_uuid_id_is_a_string(self, test_domain_with_uuid_identity):
-        # Entities draw identity from the same generator, so the fix covers them
-        # uniformly; pin that a child id under uuid stays a string.
+        # Entities draw identity from the same generator, so a child id under
+        # uuid is a string too.
         domain = test_domain_with_uuid_identity
         domain.register(Order)
         domain.register(LineItem, part_of=Order)

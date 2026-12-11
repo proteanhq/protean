@@ -20,8 +20,11 @@ class Order(BaseAggregate):
 
 
 class ExplicitIdentity(BaseAggregate):
-    """Declares its own identifier, to check the explicit and auto-injected
-    identity paths agree under ``identity_type = "uuid"``."""
+    """An aggregate that declares its own UUID identifier.
+
+    The identity tests compare its explicit identifier with an auto-injected one
+    under ``identity_type = "uuid"``.
+    """
 
     ref: Auto(identifier=True, identity_type="uuid")
     name: String(max_length=50)

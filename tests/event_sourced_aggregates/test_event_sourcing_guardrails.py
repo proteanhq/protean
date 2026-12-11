@@ -1,9 +1,3 @@
-"""Tests for Bucket D: Event Sourcing Path guardrails.
-
-Finding #11: from_events() rejects empty event lists.
-Finding #12: _apply_handler() raises IncorrectUsageError, not NotImplementedError.
-"""
-
 from uuid import uuid4
 
 import pytest
@@ -63,12 +57,8 @@ def register_elements(test_domain):
     test_domain.init(traverse=False)
 
 
-# ---------------------------------------------------------------------------
-# Finding #11: from_events() rejects empty event lists
-# ---------------------------------------------------------------------------
 class TestFromEventsEmptyList:
     def test_empty_list_raises_incorrect_usage_error(self):
-        """Reconstructing from an empty list is always an error."""
         with pytest.raises(IncorrectUsageError) as exc:
             Account.from_events([])
 
@@ -76,12 +66,10 @@ class TestFromEventsEmptyList:
         assert "Account" in exc.value.args[0]
 
     def test_none_coerced_to_falsy_raises_error(self):
-        """Passing None (falsy) also raises the error."""
         with pytest.raises((IncorrectUsageError, TypeError)):
             Account.from_events(None)
 
     def test_single_event_list_succeeds(self):
-        """A list with one event reconstructs normally."""
         uid = str(uuid4())
         events = [AccountCreated(account_id=uid, owner="Alice")]
         acct = Account.from_events(events)
@@ -92,7 +80,6 @@ class TestFromEventsEmptyList:
         assert acct._version == 0
 
     def test_multiple_events_reconstruct_correctly(self):
-        """Multiple events are applied in order."""
         uid = str(uuid4())
         events = [
             AccountCreated(account_id=uid, owner="Bob"),
@@ -106,12 +93,8 @@ class TestFromEventsEmptyList:
         assert acct._version == 2
 
 
-# ---------------------------------------------------------------------------
-# Finding #12: _apply_handler raises IncorrectUsageError
-# ---------------------------------------------------------------------------
 class TestApplyHandlerExceptionType:
     def test_missing_handler_raises_incorrect_usage_error(self):
-        """A missing @apply handler raises IncorrectUsageError, not NotImplementedError."""
         acct = Account.open(account_id=str(uuid4()), owner="Charlie")
 
         with pytest.raises(IncorrectUsageError) as exc:
@@ -120,7 +103,6 @@ class TestApplyHandlerExceptionType:
         assert "@apply handler" in exc.value.args[0]
 
     def test_error_message_includes_event_name(self):
-        """The error message includes the fully qualified event name."""
         acct = Account.open(account_id=str(uuid4()), owner="Dana")
 
         with pytest.raises(IncorrectUsageError) as exc:
@@ -129,7 +111,6 @@ class TestApplyHandlerExceptionType:
         assert "FundsWithdrawn" in exc.value.args[0]
 
     def test_error_message_includes_aggregate_name(self):
-        """The error message includes the aggregate class name."""
         acct = Account.open(account_id=str(uuid4()), owner="Eve")
 
         with pytest.raises(IncorrectUsageError) as exc:
@@ -138,7 +119,6 @@ class TestApplyHandlerExceptionType:
         assert "Account" in exc.value.args[0]
 
     def test_handled_event_does_not_raise(self):
-        """Events with @apply handlers work normally."""
         acct = Account.open(account_id=str(uuid4()), owner="Frank")
         acct.deposit(200)
 

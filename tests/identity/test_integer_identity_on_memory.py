@@ -1,5 +1,8 @@
-"""The memory provider stores the 128-bit integer the ``uuid`` strategy makes
-for an integer identity, so ``Domain.init()`` accepts that configuration."""
+"""The memory provider stores the 128-bit integer that the ``uuid`` strategy makes.
+
+The strategy makes that integer for an integer identity. ``Domain.init()`` accepts
+the configuration because the provider can store it.
+"""
 
 from protean.core.aggregate import BaseAggregate
 from protean.domain import Domain

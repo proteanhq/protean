@@ -1,10 +1,3 @@
-"""A failed runtime invariant carries a coded diagnostic on its ValidationError.
-
-Covers the entity/aggregate `_run_invariants` raise path: the default codes per
-stage, the `@invariant.pre/post(code=...)` override, the merged multi-code case,
-the child-entity recursion, and that a passing invariant carries no code.
-"""
-
 import pickle
 
 import pytest
@@ -175,7 +168,6 @@ class TestDefaultCodes:
         assert exc.value.fix == meta.fix
 
     def test_a_valid_aggregate_constructs_without_a_coded_error(self):
-        # The negative case: valid input raises nothing, so no code is produced.
         account = Account(account_number="5", balance=10.0, status="ACTIVE")
         assert account.balance == 10.0
 
@@ -227,7 +219,6 @@ class TestMultipleInvariantsFailingTogether:
         with pytest.raises(ValidationError) as exc:
             Order(order_id="3", total=-5.0, status="BOGUS")
 
-        # Both invariants fired; both codes ride on ``codes``.
         assert exc.value.codes == ["ORDER_TOTAL_NEGATIVE", "ORDER_STATUS_UNKNOWN"]
         # No single code names the failure, so ``code`` is None.
         assert exc.value.code is None
@@ -241,10 +232,9 @@ class TestMultipleInvariantsFailingTogether:
         with pytest.raises(ValidationError) as exc:
             Widget(widget_id="1", a=-1, b=-1)
 
-        # Both default post failures share INVARIANT_POST_FAILED; carried once.
+        # Both default post failures share INVARIANT_POST_FAILED, so ``codes`` holds it once.
         assert exc.value.codes == [POST]
         assert exc.value.code == POST
-        # Both violations are still reported.
         assert set(exc.value.messages) == {"a", "b"}
 
 

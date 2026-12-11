@@ -56,8 +56,6 @@ def test_that_method_is_enclosed_in_uow(mock_commit, mock_start, test_domain):
 
 
 def test_a_failed_standalone_add_rolls_back_its_unit_of_work(test_domain):
-    """A standalone ``add`` whose commit fails leaves no Unit of Work in
-    progress."""
     repo = test_domain.repository_for(User)
     user = User(id="1", email="john.doe@example.com", name="John Doe")
     user.raise_(Registered(id="1", email="john.doe@example.com", name="John Doe"))

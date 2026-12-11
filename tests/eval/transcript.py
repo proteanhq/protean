@@ -1,33 +1,12 @@
-"""The provider-neutral record/replay format for an eval run.
+"""The provider-neutral record and replay format for an eval run.
 
-A transcript is one JSON file per run, at
-``tests/eval/transcripts/<pack_version>/<task_id>.json``, holding:
+Each run is one JSON file at
+``tests/eval/transcripts/<pack_version>/<task_id>.json``. The format records the
+agent's text and tool calls and no model's wire format. A run recorded through any
+live driver replays through the same deterministic loop.
 
-- ``pack_version``: the minor the run was recorded against, as
-  ``<major>.<minor>.0`` (see :func:`transcript_version`). Every patch release of
-  a minor replays that minor's transcripts.
-- ``task_id``: the task directory name under ``tests/eval/tasks/``.
-- ``task_input``: the task prompt (the text of ``task.md``).
-- ``turns``: the ordered assistant turns, each turn's text, its tool calls as
-  ``[{name, input}]``, and the ``tool_results`` those calls returned, aligned by
-  position. Replay never feeds a recorded result back: it recomputes every one
-  by re-running the tool, so the project a transcript lands stays a pure
-  function of the turns. The recorded copy is a staleness signal, compared
-  against the recomputed one.
-- ``project_hash``: the hash of the project tree the run produced. On replay,
-  the recomputed hash must equal this; a divergence means the transcript no
-  longer lands the same project (a stale transcript).
-- ``recorded_by``: ``"live"`` when the live lane recorded the run through a real
-  model, and ``null`` otherwise. The guard rejects a transcript without it, so a
-  scripted record, which never carries it, cannot stand in for a recording.
-- ``model_id``: the model the live driver ran, stamped next to ``recorded_by``.
-
-Two things can diverge on replay, and either one means re-record: the project
-hash, and a recorded tool result the tools no longer return.
-
-The format is provider-neutral: it records what the agent decided (text and tool
-calls), not any one model's wire format, so a run recorded against any live
-driver replays through the same deterministic loop.
+``task_id`` is the task's directory name under ``tests/eval/tasks/``.
+``task_input`` is the text of that task's ``task.md``.
 """
 
 from __future__ import annotations
@@ -65,7 +44,6 @@ TASK_FILE = "task.md"
 # The ``recorded_by`` value the live lane stamps on a transcript it recorded.
 LIVE_RECORDER = "live"
 
-# The command that runs the live lane, named in every guard message.
 LIVE_LANE_COMMAND = "pytest tests/eval -m live"
 
 _RELEASE_VERSION = re.compile(r"(\d+)\.(\d+)\.(\d+)")
@@ -73,8 +51,10 @@ _RELEASE_VERSION = re.compile(r"(\d+)\.(\d+)\.(\d+)")
 
 @dataclass(frozen=True)
 class ToolCall:
-    """One tool invocation an assistant turn asked for: a tool name and its
-    keyword arguments. ``input`` mirrors the JSON key in the stored format."""
+    """One tool call an assistant turn asked for.
+
+    ``input`` holds the keyword arguments, under the same key as the stored JSON.
+    """
 
     name: str
     input: dict[str, Any]
@@ -86,15 +66,14 @@ class ToolCall:
 
 @dataclass(frozen=True)
 class Turn:
-    """One assistant turn: its text, the tool calls it requested, and what those
-    calls returned. A turn with no tool calls is a final answer, which ends the
-    run.
+    """One assistant turn and the results of its tool calls.
 
-    ``tool_results`` is aligned by position with ``tool_calls`` and holds what
-    the agent saw when the run was recorded. A driver never sets it; the run
-    loop fills it in from the tools it actually ran. Replay recomputes the
-    results rather than reading them back, and compares the two: a recorded
-    result the tools no longer return flags a stale transcript.
+    A turn with no tool calls is a final answer and ends the run. ``tool_results``
+    aligns by position with ``tool_calls`` and holds what the agent saw at
+    recording. The run loop writes it. A driver never sets it. Replay re-runs
+    every tool and never feeds a recorded result back. The project a replay builds
+    therefore depends only on the turns. When a re-run tool returns a result other
+    than the recorded one, the transcript is stale.
     """
 
     text: str
@@ -110,11 +89,16 @@ class Turn:
 
 @dataclass(frozen=True)
 class Transcript:
-    """A recorded run: the task, the ordered assistant turns, and the hash of
-    the project they produced, all keyed to a pack minor.
+    """A recorded run, stored under the minor version of the pack it ran against.
 
-    ``recorded_by`` and ``model_id`` are ``None`` on a transcript the live lane
-    did not stamp, including a file written before the fields existed."""
+    A transcript is stale when a replay builds a project with a different
+    ``project_hash``. A changed tool result also makes it stale (see
+    :class:`Turn`). A stale transcript needs a new recording. ``recorded_by`` is
+    ``"live"`` only when the live lane recorded the run through a real model. The
+    transcript guard (:func:`guard_problems`) rejects any other value.
+    ``recorded_by`` and ``model_id`` are ``None`` on a transcript the live lane did
+    not stamp, including a file written before the fields existed.
+    """
 
     pack_version: str
     task_id: str
@@ -137,9 +121,7 @@ class Transcript:
         )
 
     def dumps(self) -> str:
-        """Serialize to canonical JSON: sorted keys, two-space indent, trailing
-        newline, so a re-recorded transcript diffs cleanly against its
-        predecessor."""
+        """Serialize to canonical JSON, so a re-recorded transcript diffs cleanly."""
         return (
             json.dumps(asdict(self), indent=2, sort_keys=True, ensure_ascii=False)
             + "\n"
@@ -154,29 +136,24 @@ class Transcript:
         return cls.loads(Path(path).read_text(encoding="utf-8"))
 
     def save(self, eval_root: Path) -> Path:
-        """Write the transcript to its canonical path under *eval_root* and
-        return that path, creating the pack-version directory if needed."""
+        """Write to the canonical path under *eval_root* and return the path."""
         path = transcript_path(eval_root, self.pack_version, self.task_id)
         path.parent.mkdir(parents=True, exist_ok=True)
-        # newline="" keeps the canonical LF bytes from dumps(), so a transcript
-        # saved on one OS is byte-identical to the same run saved on another.
+        # newline="" keeps the LF bytes from dumps(), so a transcript saved on one
+        # OS is byte-identical to the same run saved on another.
         path.write_text(self.dumps(), encoding="utf-8", newline="")
         return path
 
 
 def transcripts_dir(eval_root: Path, pack_version: str) -> Path:
-    """The directory holding transcripts recorded against *pack_version*."""
     return Path(eval_root) / TRANSCRIPTS_DIRNAME / pack_version
 
 
 def transcript_path(eval_root: Path, pack_version: str, task_id: str) -> Path:
-    """The canonical path of one task's transcript for *pack_version*."""
     return transcripts_dir(eval_root, pack_version) / f"{task_id}.json"
 
 
 def list_transcripts(eval_root: Path, pack_version: str) -> list[Path]:
-    """Return the sorted transcript files recorded against *pack_version*, or an
-    empty list when none have been recorded (the pack is stale, or new)."""
     directory = transcripts_dir(eval_root, pack_version)
     if not directory.is_dir():
         return []
@@ -184,12 +161,11 @@ def list_transcripts(eval_root: Path, pack_version: str) -> list[Path]:
 
 
 def transcript_version(version: str) -> str:
-    """Return the transcript key for pack *version*: its minor, as
-    ``<major>.<minor>.0``, so ``0.19.1`` maps to ``0.19.0``.
+    """Return the transcript key for pack *version*, as ``<major>.<minor>.0``.
 
-    Raises :class:`ValueError` when *version* is not three dot-separated
-    integers, so a pre-release or a malformed version fails loudly instead of
-    keying a directory nobody records into.
+    The replay lane for pack ``0.19.1`` reads the ``0.19.0`` transcripts. A
+    pre-release or a malformed version raises :class:`ValueError`. Without that
+    check, the version would key a directory nobody records into.
     """
     match = _RELEASE_VERSION.fullmatch(version)
     if match is None:
@@ -203,15 +179,14 @@ def transcript_version(version: str) -> str:
 def current_transcripts(eval_root: Path, version: str) -> list[Path]:
     """Return the sorted transcript files for the minor of pack *version*.
 
-    Only that minor's directory is read. An older minor's transcripts never
-    stand in for it, so a new minor with nothing recorded returns an empty list.
+    The transcripts of an older minor never count for a newer one. A new minor
+    with nothing recorded gets an empty list from this function.
     """
     return list_transcripts(eval_root, transcript_version(version))
 
 
 def missing_transcript_problem(eval_root: Path, version: str) -> str | None:
-    """Return the guard message when the minor of pack *version* has no
-    transcript, or ``None`` when it has at least one."""
+    """Return the guard message when the minor of *version* has no transcript."""
     if current_transcripts(eval_root, version):
         return None
     key = transcript_version(version)
@@ -223,9 +198,7 @@ def missing_transcript_problem(eval_root: Path, version: str) -> str | None:
 
 
 def live_marker_problems(transcript: Transcript, path: Path) -> list[str]:
-    """Return one message per missing live-recording mark on *transcript*, read
-    from *path*; empty when it carries ``recorded_by="live"`` and a non-empty
-    ``model_id``."""
+    """Return one message per live-recording mark the transcript lacks."""
     problems: list[str] = []
     if transcript.recorded_by != LIVE_RECORDER:
         problems.append(
@@ -242,9 +215,7 @@ def live_marker_problems(transcript: Transcript, path: Path) -> list[str]:
 
 
 def key_problems(transcript: Transcript, path: Path, version: str) -> list[str]:
-    """Return one message per key mismatch on *transcript*, read from *path*;
-    empty when its ``pack_version`` equals both its directory and the minor of
-    pack *version*, and its ``task_id`` equals the file name."""
+    """Return one message per key that disagrees with the file path or *version*."""
     problems: list[str] = []
     key = transcript_version(version)
     if not transcript.pack_version == path.parent.name == key:
@@ -262,9 +233,7 @@ def key_problems(transcript: Transcript, path: Path, version: str) -> list[str]:
 
 
 def guard_problems(eval_root: Path, version: str) -> list[str]:
-    """Return every reason the committed transcripts for pack *version* fail the
-    guard, empty when they pass: the minor has none, or a file lacks the live
-    mark or sits under the wrong key."""
+    """Return every reason the committed transcripts for *version* fail the guard."""
     missing = missing_transcript_problem(eval_root, version)
     if missing is not None:
         return [missing]

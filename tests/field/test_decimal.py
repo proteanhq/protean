@@ -1,11 +1,3 @@
-"""Tests for the Decimal field.
-
-Money and other fixed-precision values must not be modelled as ``Float`` (binary
-float drift). The ``Decimal`` field stores ``decimal.Decimal``, validates
-optional precision/scale, and string-encodes in payloads so there is no float
-round-trip.
-"""
-
 import decimal
 
 import pytest
@@ -55,7 +47,7 @@ def test_min_value_is_validated():
 
 
 def test_serialized_as_string():
-    """Field-level serialization must string-encode the Decimal (no float)."""
+    """The payload carries the Decimal as a string, so it never round-trips through a binary float."""
     field = declared_fields(Money)["amount"]
     encoded = field.as_dict(decimal.Decimal("10.2500"))
     assert encoded == "10.2500"

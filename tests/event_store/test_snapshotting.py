@@ -103,11 +103,12 @@ def test_that_snapshot_is_constructed_after_threshold(test_domain):
         user.activate()
         repo.add(user)
 
+    # The stream already holds two events, so the names start at 3 and the loop
+    # runs one past the snapshot threshold.
     for i in range(
         3,
-        test_domain.config["snapshot_threshold"]
-        + 2,  # Run one time more than threshold
-    ):  # Start at 3 because we already have two events
+        test_domain.config["snapshot_threshold"] + 2,
+    ):
         with UnitOfWork():
             user = repo.get(identifier)
             user.change_name(f"John Doe {i}")

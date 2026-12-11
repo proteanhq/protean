@@ -36,12 +36,10 @@ class TestEntityMeta:
         assert hasattr(Person, "meta_")
         assert type(Person.meta_) is Options
 
-        # Persistence attributes
         assert hasattr(Person.meta_, "abstract")
         assert hasattr(Person.meta_, "schema_name")
         assert hasattr(Person.meta_, "database")
 
-        # Domain attributes
         assert hasattr(Person.meta_, "part_of")
 
     def test_entity_meta_has_declared_fields_on_construction(self):
@@ -59,23 +57,18 @@ class TestEntityMeta:
         assert declared_fields(Person)["id"].identifier is True
 
     def test_default_and_overridden_abstract_flags(self):
-        # Entity is not abstract by default
         assert Person.meta_.abstract is False
 
-        # Entity can be marked explicitly as abstract
         assert AbstractPerson.meta_.abstract is True
 
-        # Derived Entity is not abstract by default
         assert hasattr(ConcretePerson.meta_, "abstract")
         assert ConcretePerson.meta_.abstract is False
 
     def test_default_and_overridden_schema_name_in_meta(self):
-        # Default
         assert Person.meta_.schema_name == "person"
         assert DbPerson.meta_.schema_name == "pepes"
 
     def test_schema_name_can_be_overridden_in_entity_subclass(self):
-        """Test that `schema_name` can be overridden"""
         assert hasattr(SqlPerson.meta_, "schema_name")
         assert SqlPerson.meta_.schema_name == "people"
 
@@ -97,13 +90,14 @@ class TestEntityMeta:
             "age",
             "account_id",
         ]
+        # ``relative_of`` is left out of the attributes.
         assert list(attributes(Relative).keys()) == [
             "first_name",
             "last_name",
             "age",
             "id",
             "account_id",
-        ]  # `relative_of` is ignored
+        ]
 
     def test_meta_equality(self):
         assert Person.meta_ != PersonAutoSSN.meta_

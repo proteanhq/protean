@@ -1,7 +1,3 @@
-"""Tests for the partition and trim methods on the ``Broker`` service, and the
-``PartitioningPort`` and ``StreamRetentionPort`` sub-protocols a broker
-subclasses when it declares ``STREAM_PARTITIONING`` or ``STREAM_RETENTION``."""
-
 from typing import Any
 
 import pytest

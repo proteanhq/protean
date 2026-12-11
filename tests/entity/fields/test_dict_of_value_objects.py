@@ -20,7 +20,7 @@ class Customer(BaseEntity):
     addresses: Dict(value_type=ValueObject(Address))
 
 
-# Aggregate that encloses the Customer entity, for persistence round-trips.
+# Customer is an entity, so a persistence round-trip needs an enclosing aggregate.
 class Order(BaseAggregate):
     customer = HasOne(Customer)
 
@@ -49,8 +49,7 @@ def test_that_a_dict_of_value_objects_can_be_assigned_during_initialization():
 
 
 def test_that_raw_dict_values_are_reconstructed_into_value_objects():
-    # Values supplied as raw dicts (as an adapter returns on load) are
-    # reconstructed into value-object instances.
+    # An adapter returns raw dicts like these on load.
     customer = Customer(
         name="Jane",
         email="jane@doe.com",
@@ -71,7 +70,8 @@ def test_that_a_dict_of_value_objects_serializes_to_plain_dicts():
     data = customer.to_dict()
 
     assert data["addresses"] == {"home": {"street": "1 A St", "city": "Town"}}
-    json.dumps(data)  # must not raise
+    # json.dumps raises when the dict still holds a value object.
+    json.dumps(data)
 
 
 def test_that_an_entity_with_a_dict_of_value_objects_is_persisted_and_retrieved(
@@ -122,14 +122,12 @@ def test_that_a_persisted_dict_of_value_objects_can_be_updated(test_domain):
 
 
 def test_that_value_type_must_be_a_value_object():
-    # The typed dict is value-object-only; a non-VO value type is rejected.
     with pytest.raises(ValidationError):
         Dict(value_type=String())
 
 
 def test_is_value_object_dict_helper():
-    # The predicate the SQLAlchemy adapter uses to decide whether a dict field
-    # holds value objects (and so must be serialized before storage).
+    # The SQLAlchemy adapter serializes a dict field before storage when this predicate is True.
     from protean.adapters.database.sqlalchemy import _is_value_object_dict
     from protean.utils.reflection import fields
 
@@ -137,12 +135,12 @@ def test_is_value_object_dict_helper():
     home = Address(street="1 A St", city="Town")
 
     assert _is_value_object_dict(vo_dict_field, {"home": home}) is True
-    assert _is_value_object_dict(vo_dict_field, {}) is False  # empty dict
-    assert _is_value_object_dict(vo_dict_field, [home]) is False  # not a dict
-    assert _is_value_object_dict(fields(Customer)["name"], {"x": 1}) is False  # no ct
+    assert _is_value_object_dict(vo_dict_field, {}) is False
+    assert _is_value_object_dict(vo_dict_field, [home]) is False
+    # The name field has no content type.
+    assert _is_value_object_dict(fields(Customer)["name"], {"x": 1}) is False
 
     class _StrTyped:
         content_type = str
 
-    # A typed-but-non-VO content type is not a value-object dict.
     assert _is_value_object_dict(_StrTyped(), {"a": 1}) is False

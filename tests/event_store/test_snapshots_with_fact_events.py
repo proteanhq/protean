@@ -1,15 +1,3 @@
-"""Regression test.
-
-Bulk ``create_snapshots()`` failed for event-sourced aggregates with
-``fact_events=True``: persisting also writes a ``{category}-fact-{id}`` stream,
-which instance discovery surfaced as a bogus ``fact-<id>`` identifier;
-reconstructing it then failed (fact events have no ``@apply`` handler).
-
-``create_snapshots`` now excludes fact streams, but only for aggregates that
-actually emit fact events — so an ordinary instance whose identifier happens to
-start with ``fact-`` is never wrongly skipped.
-"""
-
 from uuid import uuid4
 
 import pytest
@@ -27,7 +15,7 @@ class PromoLaunched(BaseEvent):
 
 
 class Promo(BaseAggregate):
-    """Event-sourced aggregate that emits fact events."""
+    """A sales promotion, registered with fact events on."""
 
     promo_id: Identifier(identifier=True)
     name: String(max_length=50, required=True)
@@ -50,7 +38,7 @@ class CouponIssued(BaseEvent):
 
 
 class Coupon(BaseAggregate):
-    """Event-sourced aggregate WITHOUT fact events."""
+    """A discount coupon, registered with fact events off."""
 
     coupon_id: Identifier(identifier=True)
     code: String(max_length=50, required=True)
@@ -80,10 +68,10 @@ def register_elements(test_domain):
     "identifier,expected",
     [
         ("fact-abc123", True),
-        ("fact-", True),  # degenerate: just the prefix
+        ("fact-", True),
         ("abc123", False),
-        ("factory-123", False),  # starts with "fact" but not "fact-"
-        ("fact", False),  # missing the hyphen
+        ("factory-123", False),
+        ("fact", False),
         ("", False),
     ],
 )
@@ -93,7 +81,8 @@ def test_is_fact_stream_identifier(identifier, expected):
 
 @pytest.mark.eventstore
 def test_create_snapshots_handles_fact_events_aggregate(test_domain):
-    """Bulk snapshotting succeeds and snapshots only real instances."""
+    # Bulk snapshotting skips the ``{category}-fact-{id}`` streams, because fact events
+    # have no ``@apply`` handler.
     repo = test_domain.repository_for(Promo)
     ids = []
     for i in range(3):
@@ -102,7 +91,7 @@ def test_create_snapshots_handles_fact_events_aggregate(test_domain):
         with UnitOfWork():
             repo.add(Promo.launch(promo_id=pid, name=f"Promo {i}"))
 
-    # Before the fix this raised IncorrectUsageError on the ``-fact-`` streams.
+    # Without the skip, the ``-fact-`` streams raise ``IncorrectUsageError`` here.
     count = test_domain.create_snapshots(Promo)
     assert count == 3
 
@@ -115,11 +104,8 @@ def test_create_snapshots_handles_fact_events_aggregate(test_domain):
 
 @pytest.mark.eventstore
 def test_create_snapshots_keeps_fact_prefixed_id_without_fact_events(test_domain):
-    """An instance whose id starts with ``fact-`` is not skipped when the
-
-    aggregate does not emit fact events (the exclusion is scoped to
-    ``fact_events=True``).
-    """
+    # The fact-stream skip applies only with ``fact_events=True``, so a ``fact-``
+    # identifier elsewhere still gets a snapshot.
     coupon_id = "fact-special-001"
     repo = test_domain.repository_for(Coupon)
     with UnitOfWork():

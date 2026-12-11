@@ -1,8 +1,7 @@
-"""Test cases for all available field type implementations.
+"""Field types, tested through value objects and aggregates.
 
-Tests validate field behavior through domain objects (VOs and aggregates)
-since FieldSpec objects are configuration carriers — validation happens
-at the model level when a domain object is instantiated.
+A FieldSpec only carries configuration. Validation runs when a domain object is
+created.
 """
 
 import enum
@@ -28,10 +27,7 @@ from protean.fields import (
 
 
 class TestStringField:
-    """Test the String Field Implementation"""
-
     def test_init(self):
-        """Test successful String Field initialization"""
         name = String(max_length=10)
         assert name is not None
 
@@ -43,8 +39,6 @@ class TestStringField:
         assert vo.name is None
 
     def test_type_validation(self):
-        """Test type checking: non-string values are rejected"""
-
         class VO(BaseValueObject):
             name = String(max_length=10)
 
@@ -52,12 +46,7 @@ class TestStringField:
             VO(name=1)
 
     def test_float_rejected_by_string_field(self):
-        """Passing a float to a String field raises ValidationError.
-
-        Regression: Pydantic v2 enforces strict type checking for string
-        fields.  A String(max_length=10) field will not silently coerce
-        a float like 999.99 into "999.99".
-        """
+        """Pydantic v2 type-checks string fields strictly and never coerces 999.99 to "999.99"."""
 
         class VO(BaseValueObject):
             price = String(max_length=10)
@@ -68,8 +57,6 @@ class TestStringField:
         assert "price" in exc.value.messages
 
     def test_min_length(self):
-        """Test minimum length validation for the string field"""
-
         class VO(BaseValueObject):
             name = String(min_length=5, max_length=10)
 
@@ -77,8 +64,6 @@ class TestStringField:
             VO(name="Dum")
 
     def test_max_length(self):
-        """Test maximum length validation for the string field"""
-
         class VO(BaseValueObject):
             name = String(max_length=5)
 
@@ -86,11 +71,7 @@ class TestStringField:
             VO(name="Dummy Dummy")
 
     def test_choice(self):
-        """Test choices validations for the string field"""
-
         class StatusChoices(enum.Enum):
-            """Set of choices for the status"""
-
             PENDING = "Pending"
             SUCCESS = "Success"
             ERROR = "Error"
@@ -98,20 +79,15 @@ class TestStringField:
         class VO(BaseValueObject):
             status = String(max_length=10, choices=StatusChoices)
 
-        # Test valid choice
         vo = VO(status="Pending")
         assert vo.status == "Pending"
 
-        # Test invalid choice
         with pytest.raises(ValidationError):
             VO(status="Failure")
 
 
 class TestIntegerField:
-    """Test the Integer Field Implementation"""
-
     def test_init(self):
-        """Test successful Integer Field initialization"""
         age = Integer()
         assert age is not None
 
@@ -122,17 +98,13 @@ class TestIntegerField:
         vo = VO(age=12)
         assert vo.age == 12
 
-        # String integers are coerced
         vo = VO(age="12")
         assert vo.age == 12
 
-        # None is allowed for optional fields
         vo = VO(age=None)
         assert vo.age is None
 
     def test_type_validation(self):
-        """Test type checking validation for the Field"""
-
         class VO(BaseValueObject):
             age = Integer()
 
@@ -140,8 +112,6 @@ class TestIntegerField:
             VO(age="x")
 
     def test_min_value(self):
-        """Test minimum value validation for the integer field"""
-
         class VO(BaseValueObject):
             age = Integer(min_value=5)
 
@@ -149,8 +119,6 @@ class TestIntegerField:
             VO(age=3)
 
     def test_max_value(self):
-        """Test maximum value validation for the integer field"""
-
         class VO(BaseValueObject):
             age = Integer(max_value=5)
 
@@ -158,11 +126,7 @@ class TestIntegerField:
             VO(age=6)
 
     def test_choice(self):
-        """Test choices validations for the Integer field"""
-
         class StatusChoices(enum.Enum):
-            """Set of choices for the status"""
-
             PENDING = 0
             SUCCESS = 1
             ERROR = 2
@@ -170,26 +134,19 @@ class TestIntegerField:
         class VO(BaseValueObject):
             status = Integer(choices=StatusChoices)
 
-        # Test valid choice
         vo = VO(status=0)
         assert vo.status == 0
 
-        # Test invalid choice
         with pytest.raises(ValidationError):
             VO(status=4)
 
 
 class TestFloatField:
-    """Test the Float Field Implementation"""
-
     def test_init(self):
-        """Test successful Float Field initialization"""
         score = Float()
         assert score is not None
 
     def test_type_validation(self):
-        """Test type checking validation for the Field"""
-
         class VO(BaseValueObject):
             score = Float()
 
@@ -197,8 +154,6 @@ class TestFloatField:
             VO(score="x")
 
     def test_min_value(self):
-        """Test minimum value validation for the float field"""
-
         class VO(BaseValueObject):
             score = Float(min_value=5.4)
 
@@ -206,8 +161,6 @@ class TestFloatField:
             VO(score=5.3)
 
     def test_max_value(self):
-        """Test maximum value validation for the float field"""
-
         class VO(BaseValueObject):
             score = Float(max_value=5.5)
 
@@ -215,12 +168,7 @@ class TestFloatField:
             VO(score=5.6)
 
     def test_min_value_error_message_format(self):
-        """min_value constraint produces Pydantic v2 'ge' error message.
-
-        Regression: FieldSpec translates min_value to Pydantic's ge constraint,
-        so the error message follows Pydantic's format, not the legacy
-        'value is lesser than' format.
-        """
+        """FieldSpec maps min_value to Pydantic's `ge` constraint, so Pydantic writes the message."""
 
         class VO(BaseValueObject):
             percentage = Float(min_value=0.0)
@@ -231,12 +179,7 @@ class TestFloatField:
         assert "Input should be greater than or equal to 0" in str(exc.value)
 
     def test_max_value_error_message_format(self):
-        """max_value constraint produces Pydantic v2 'le' error message.
-
-        Regression: FieldSpec translates max_value to Pydantic's le constraint,
-        so the error message follows Pydantic's format, not the legacy
-        'value is greater than' format.
-        """
+        """FieldSpec maps max_value to Pydantic's `le` constraint, so Pydantic writes the message."""
 
         class VO(BaseValueObject):
             percentage = Float(max_value=100.0)
@@ -248,11 +191,7 @@ class TestFloatField:
 
 
 class TestBooleanField:
-    """Test the Boolean Field Implementation"""
-
     def test_init(self):
-        """Test successful Boolean Field initialization"""
-
         class VO(BaseValueObject):
             married = Boolean()
 
@@ -260,8 +199,6 @@ class TestBooleanField:
         assert vo.married is True
 
     def test_type_validation(self):
-        """Test type checking validation for the Field"""
-
         class VO(BaseValueObject):
             married = Boolean()
 
@@ -269,8 +206,6 @@ class TestBooleanField:
             VO(married="x")
 
     def test_default_value(self):
-        """Test that Boolean fields accept default values properly"""
-
         class Youth(BaseAggregate):
             name = String(max_length=50)
             married = Boolean(default=False)
@@ -287,11 +222,7 @@ class TestBooleanField:
 
 
 class TestListField:
-    """Test the List Field Implementation"""
-
     def test_init(self):
-        """Test successful List Field initialization"""
-
         class VO(BaseValueObject):
             tags = List()
 
@@ -299,8 +230,6 @@ class TestListField:
         assert vo.tags == ["x", "y", "z"]
 
     def test_type_validation(self):
-        """Test type checking validation for the Field"""
-
         class VO(BaseValueObject):
             numbers = List(content_type=Integer)
 
@@ -308,15 +237,7 @@ class TestListField:
             VO(numbers="x")
 
     def test_choice(self):
-        """Test choices validations for the list field.
-
-        Choices on list elements are
-        expressed via content_type with choices.
-        """
-
         class StatusChoices(enum.Enum):
-            """Set of choices for the status"""
-
             PENDING = "Pending"
             SUCCESS = "Success"
             ERROR = "Error"
@@ -324,21 +245,15 @@ class TestListField:
         class VO(BaseValueObject):
             status = List(content_type=String(max_length=10, choices=StatusChoices))
 
-        # Test valid choice values
         vo = VO(status=["Pending"])
         assert vo.status == ["Pending"]
 
-        # Test invalid choice value
         with pytest.raises(ValidationError):
             VO(status=["Pending", "Failure"])
 
 
 class TestDictField:
-    """Test the Dict Field Implementation"""
-
     def test_init(self):
-        """Test successful Dict Field initialization"""
-
         class VO(BaseValueObject):
             add_info = Dict()
 
@@ -346,8 +261,6 @@ class TestDictField:
         assert vo.add_info == {"available": "weekdays"}
 
     def test_type_validation(self):
-        """Test type checking validation for the Field"""
-
         class VO(BaseValueObject):
             add_info = Dict()
 
@@ -356,30 +269,21 @@ class TestDictField:
 
 
 class TestAutoField:
-    """Test the Auto Field Implementation"""
-
     def test_init(self):
-        """Test successful Auto Field initialization"""
         add_info = Auto()
         assert add_info is not None
 
     def test_that_auto_fields_that_are_identifiers_are_set_correctly(self):
-        """Test that Auto fields with identifier=True store the identifier flag"""
         message_id = Auto(identifier=True)
         assert message_id.identifier is True
 
     def test_auto_field_metadata(self):
-        """Test Auto field stores increment and identity metadata"""
         auto_field = Auto(increment=True)
         assert auto_field._increment is True
 
 
 class TestDateField:
-    """Test the Date Field Implementation"""
-
     def test_init(self):
-        """Test successful Date Field initialization"""
-
         class VO(BaseValueObject):
             birthday = Date()
 
@@ -387,17 +291,13 @@ class TestDateField:
         assert vo.birthday == datetime.now().date()
 
     def test_type_casting(self):
-        """Test type casting and validation for the Field"""
-
         class VO(BaseValueObject):
             birthday = Date()
 
-        # Test string dates being passed as value
         expected = datetime(2018, 3, 16).date()
         vo = VO(birthday="2018-03-16")
         assert vo.birthday == expected
 
-        # Test for invalid date
         with pytest.raises(ValidationError):
             VO(birthday="15 Marchs")
 
@@ -410,11 +310,7 @@ class TestDateField:
 
 
 class TestDateTimeField:
-    """Test the DateTime Field Implementation"""
-
     def test_init(self):
-        """Test successful DateTime Field initialization"""
-
         class VO(BaseValueObject):
             created_at = DateTime()
 
@@ -423,12 +319,9 @@ class TestDateTimeField:
         assert vo.created_at == value
 
     def test_type_casting(self):
-        """Test type casting and validation for the Field"""
-
         class VO(BaseValueObject):
             created_at = DateTime()
 
-        # Test string dates being passed as value
         vo = VO(created_at="2018-03-16")
         assert vo.created_at == datetime(2018, 3, 16)
 
@@ -444,16 +337,11 @@ class TestDateTimeField:
 
 
 class TestTextField:
-    """Test the Text Field Implementation"""
-
     def test_init(self):
-        """Test successful Text Field initialization"""
         address = Text()
         assert address is not None
 
     def test_type_validation(self):
-        """Test type checking validation for the Field"""
-
         class VO(BaseValueObject):
             address = Text()
 

@@ -1,14 +1,3 @@
-"""Test String field sanitization behavior through domain objects.
-
-The framework default is ``sanitize=False``: a String/Text field declared
-without an explicit ``sanitize=`` kwarg stores the raw input. Sanitization is
-opt-in, either per field (``sanitize=True``) or per domain
-(``[field_defaults] sanitize = true``). The tests below cover the framework
-default, the explicit-kwarg override, the domain-level default and its
-precedence, and the ADR-0026 length re-enforcement that runs only on the
-cleaning path.
-"""
-
 import bleach
 import pytest
 
@@ -55,13 +44,13 @@ def test_that_sanitization_can_be_explicitly_switched_off():
 
 @pytest.mark.no_test_domain
 class TestDomainLevelSanitizeDefault:
-    """``[field_defaults] sanitize`` sets the default for fields that leave
-    ``sanitize`` unset. Precedence: field kwarg > domain default > framework
-    default. Exercised through ``Domain.init()`` so the config path is real.
+    """``[field_defaults] sanitize`` applies to fields that leave ``sanitize`` unset.
 
-    ``no_test_domain`` keeps the suite's autouse ``test_domain`` fixture out of
-    the way: these tests build and enter their own domains, and the default one
-    would otherwise be initialized (with its infrastructure) for every case.
+    A field kwarg wins over the domain default, and the domain default wins over
+    the framework default. The tests run ``Domain.init()`` so the real config path
+    loads the setting. They build and enter their own domains, so
+    ``no_test_domain`` stops the autouse ``test_domain`` fixture from initializing
+    a default domain and its infrastructure for every case.
     """
 
     def _domain(self, sanitize_default=None):
@@ -94,7 +83,6 @@ class TestDomainLevelSanitizeDefault:
 
         with domain.domain_context():
             vo = RawVO(name="an <script>evil()</script> example")
-        # The explicit field kwarg wins over the domain default.
         assert vo.name == "an <script>evil()</script> example"
 
     def test_field_kwarg_true_sanitizes_despite_domain_default_unset(self):
@@ -113,7 +101,7 @@ class TestDomainLevelSanitizeDefault:
         class RawVO(BaseValueObject):
             name = String()
 
-        domain = self._domain()  # field_defaults defaults to sanitize=False
+        domain = self._domain()
         domain.register(RawVO)
         domain.init(traverse=False)
 
@@ -123,9 +111,8 @@ class TestDomainLevelSanitizeDefault:
         assert vo.name == "an <script>evil()</script> example"
 
     def test_config_without_field_defaults_key_falls_back_to_false(self):
-        # Defensive: if the config is missing the field_defaults section
-        # entirely, the resolver falls back to the framework default (do not
-        # sanitize) instead of raising.
+        # With no field_defaults section, the resolver does not raise. It uses the
+        # framework default, which does not sanitize.
         class RawVO(BaseValueObject):
             name = String()
 
@@ -139,10 +126,9 @@ class TestDomainLevelSanitizeDefault:
         assert vo.name == "an <script>evil()</script> example"
 
     def test_domain_default_true_reenforces_length_on_an_unset_field(self):
-        # The one interaction that combines both new mechanisms: an unset field
-        # (always=False) whose cleaning is turned on by the domain default must
-        # still re-enforce max_length on the *sanitized* value (ADR-0026), just
-        # like an explicit ``sanitize=True`` field does.
+        # The domain default turns on cleaning for an unset field (always=False).
+        # That field re-checks max_length on the sanitized value, as an explicit
+        # ``sanitize=True`` field does (ADR-0026).
         class NameVO(BaseValueObject):
             name = String(max_length=10)
 
@@ -151,21 +137,20 @@ class TestDomainLevelSanitizeDefault:
         domain.init(traverse=False)
 
         with domain.domain_context():
-            # Raw "&" * 6 is 6 chars (within max_length=10); sanitized it grows
-            # to 30 chars, over the limit, so the domain-default path rejects it.
+            # Raw "&" * 6 is 6 characters, within max_length=10. Sanitized, it
+            # grows to 30 characters, over the limit, so the domain-default path
+            # rejects it.
             with pytest.raises(ValidationError) as exc:
                 NameVO(name="&" * 6)
             assert "after sanitization" in str(exc.value.messages["name"])
 
-            # A value that stays within bounds after cleaning is accepted and
-            # is actually sanitized.
             vo = NameVO(name="a & b")
             assert vo.name == "a &amp; b"
 
     def test_domain_default_false_leaves_length_re_enforcement_off(self):
-        # The mirror case: with the domain default off, an unset field bounds the
-        # raw value only, so an input that would grow past max_length on cleaning
-        # is accepted verbatim (no post-sanitize length re-check runs).
+        # With the domain default off, an unset field bounds only the raw value.
+        # No post-sanitize length check runs. The field accepts an input verbatim
+        # even when cleaning would grow it past max_length.
         class NameVO(BaseValueObject):
             name = String(max_length=10)
 
@@ -239,13 +224,13 @@ class TestDomainLevelSanitizeDefault:
 
 @pytest.mark.no_test_domain
 class TestSanitizeDefaultWithoutADomainContext:
-    """With no active domain there is no ``[field_defaults] sanitize`` to read,
-    so an unset field falls back to the framework default and does not clean.
+    """An unset field does not clean when no domain is active.
 
-    The suite's autouse ``test_domain`` fixture pushes a domain context for
-    every test, so this class opts out of it with ``no_test_domain`` to reach
-    the path a value object built outside a domain actually takes (a
-    standalone script, a serializer, a user's own unit test).
+    With no active domain there is no ``[field_defaults] sanitize`` to read, so
+    the field uses the framework default. The autouse ``test_domain`` fixture
+    pushes a domain context for every test, so ``no_test_domain`` turns it off.
+    The tests then reach the path that a value object built outside a domain
+    takes: a standalone script, a serializer, a user's own unit test.
     """
 
     def test_unset_field_stays_raw_with_no_active_domain(self):
@@ -268,23 +253,22 @@ class TestSanitizeDefaultWithoutADomainContext:
 
 
 class TestLengthBoundsEnforcedOnSanitizedValue:
-    """Length bounds (``max_length``/``min_length``, and the implicit ``min_length``
-    of a required field) are enforced on the *sanitized* value, so a value
-    accepted on write always round-trips through serialization and event-sourced
-    replay.
+    """Length bounds hold on the sanitized value, so an accepted value round-trips.
 
-    ``bleach`` both lengthens (``&`` -> ``&amp;``) and shortens (stripping HTML
-    comments / disallowed attributes), which could otherwise store a value out of
-    bounds that the same field rejects on the way back (:issue:`#1253`). This
-    re-enforcement runs only when the field actually cleans, so every field here
-    opts in with ``sanitize=True``.
+    ``bleach`` lengthens ``&`` to ``&amp;``. It also shortens input by stripping
+    HTML comments and disallowed attributes. Without this check, a field could
+    store a value that the same field rejects on serialization or event-sourced
+    replay. The bounds are ``max_length``, ``min_length`` and the implicit
+    ``min_length`` of a required field. The check runs only when the field
+    cleans. Every field here sets ``sanitize=True`` for that reason
+    (:issue:`#1253`).
     """
 
     def test_input_that_escapes_over_max_length_is_rejected(self):
         class NameVO(BaseValueObject):
             name = String(max_length=10, sanitize=True)
 
-        # Raw input is 6 characters (within max_length=10); sanitized it grows to
+        # Raw input is 6 characters, within max_length=10. Sanitized, it grows to
         # "&amp;" * 6 (30 characters), over the limit.
         with pytest.raises(ValidationError) as exc:
             NameVO(name="&" * 6)
@@ -315,8 +299,8 @@ class TestLengthBoundsEnforcedOnSanitizedValue:
         assert len(vo.name) == 10
 
     def test_sanitized_length_one_over_max_length_is_rejected(self):
-        # Guards the boundary: the check must be strict ``>`` (10 is allowed),
-        # not ``>=``.
+        # The boundary check must be a strict ``>``, which allows a length equal
+        # to max_length.
         class NameVO(BaseValueObject):
             name = String(max_length=9, sanitize=True)
 
@@ -327,8 +311,8 @@ class TestLengthBoundsEnforcedOnSanitizedValue:
         class NameVO(BaseValueObject):
             name = String(min_length=8, max_length=50, sanitize=True)
 
-        # Raw input is 26 characters (over min_length=8); bleach strips the
-        # comment, leaving "hi" (2 characters), under the minimum.
+        # Raw input is 26 characters, over min_length=8. bleach strips the
+        # comment and leaves "hi" (2 characters), under the minimum.
         with pytest.raises(ValidationError) as exc:
             NameVO(name="hi<!-- padding comment -->")
 
@@ -338,8 +322,8 @@ class TestLengthBoundsEnforcedOnSanitizedValue:
         class BodyVO(BaseValueObject):
             body = String(required=True, sanitize=True)
 
-        # A required string has an implicit min_length of 1; a comment-only input
-        # sanitizes to the empty string.
+        # A required string has an implicit min_length of 1, and a comment-only
+        # input sanitizes to the empty string.
         with pytest.raises(ValidationError):
             BodyVO(body="<!--nothing here-->")
 
@@ -355,9 +339,8 @@ class TestLengthBoundsEnforcedOnSanitizedValue:
             name = String(max_length=20, sanitize=True)
 
         vo = NameVO(name="Tom & Jerry")
-        # The stored (already-escaped) value must be re-acceptable by the same
-        # field — bleach idempotency keeps its length stable, so the round-trip
-        # holds. This is the guarantee the fix provides.
+        # The same field must accept the stored, already-escaped value. bleach is
+        # idempotent, so the length stays stable across the round-trip.
         again = NameVO(name=vo.name)
         assert again.name == vo.name
 
@@ -376,10 +359,8 @@ class TestLengthBoundsEnforcedOnSanitizedValue:
         class RawVO(BaseValueObject):
             name = String(max_length=10)
 
-        # With the default (no sanitization) the stored value equals the raw
-        # input, so a 6-character input with escapable characters is accepted
-        # unchanged — the post-sanitize growth never happens, so it is not
-        # rejected. This is the write-rejection regression the issue calls out.
+        # Cleaning would grow "&" * 6 past max_length=10. The field accepts it
+        # because it does not clean.
         vo = RawVO(name="&" * 6)
         assert vo.name == "&" * 6
 
@@ -388,8 +369,8 @@ class TestLengthBoundsEnforcedOnSanitizedValue:
             label = String(max_length=10, required=True, sanitize=True)
             name = String(max_length=10, required=False, sanitize=True)
 
-        # An optional sanitized field arrives as None; the length check must
-        # skip it rather than call len() on None.
+        # An optional sanitized field arrives as None, and the length check must
+        # skip it instead of calling len() on None.
         vo = NameVO(label="x")
         assert vo.name is None
 
@@ -407,10 +388,10 @@ class TestLengthBoundsEnforcedOnSanitizedValue:
 
 
 class TestChoicesAreNotSanitized:
-    """A ``choices`` field carries a closed vocabulary; its value must match a
-    declared choice exactly. HTML-escaping it would break that match, so a
-    ``choices`` field is never sanitized even when ``sanitize=True`` is asked for
-    (:issue:`#1253`).
+    """A ``choices`` field is never sanitized, even with ``sanitize=True``.
+
+    Its value must match a declared choice exactly, and HTML-escaping would break
+    that match (:issue:`#1253`).
     """
 
     def test_choice_value_with_escapable_chars_is_stored_verbatim(self):
@@ -426,7 +407,7 @@ class TestChoicesAreNotSanitized:
             name = String(choices=["Tom & Jerry", "Batman"], sanitize=True)
 
         stored = NameVO(name="Tom & Jerry").name
-        # The stored value is re-acceptable — it still matches the choice list.
+        # The same field accepts the stored value, which still matches a choice.
         assert NameVO(name=stored).name == "Tom & Jerry"
 
     def test_non_choice_value_is_still_rejected(self):
@@ -438,12 +419,10 @@ class TestChoicesAreNotSanitized:
 
 
 class TestEventSourcedReplayRoundTrip:
-    """The reported bug: an event-sourced aggregate with a sanitized string field
-    could not be replayed when the stored value fell outside the field's length
-    bounds. With the fix, any accepted value round-trips through replay, and an
-    out-of-bounds value is rejected at event creation (:issue:`#1253`). The
-    fields opt in with ``sanitize=True`` since sanitization is no longer the
-    default.
+    """An event-sourced aggregate replays every sanitized value it accepted.
+
+    The fields set ``sanitize=True`` because the framework default does not
+    sanitize (:issue:`#1253`).
     """
 
     @pytest.fixture
@@ -478,16 +457,14 @@ class TestEventSourcedReplayRoundTrip:
 
         event = Renamed(counter_id="1", name="R&D <team>")
         payload = event.to_dict()
-        # Deserializing the stored (already-sanitized) payload must not exceed the
-        # field's bounds — the real serialize -> store -> replay round-trip.
         restored = Renamed(counter_id=payload["counter_id"], name=payload["name"])
         assert restored.name == event.name
 
     def test_over_limit_value_is_rejected_at_event_creation(self, counter):
         _, Renamed = counter
 
-        # 11 raw "&" escape to 55 characters; the event can never carry an
-        # unreplayable value, so the write is rejected before it is stored.
+        # 11 raw "&" escape to 55 characters. The event can never carry an
+        # unreplayable value, so the write fails before it is stored.
         with pytest.raises(ValidationError) as exc:
             Renamed(counter_id="1", name="&" * 11)
 

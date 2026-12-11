@@ -1,17 +1,3 @@
-"""Tests for BaseEntity basics.
-
-Validates:
-- Creation with annotated fields
-- Field mutation with validate_assignment
-- _initialized flag lifecycle
-- _EntityState tracking (new/changed/persisted/destroyed)
-- Invariant pre/post checks
-- Identity-based equality and hashing
-- Template dict initialization
-- Serialization via to_dict()
-- Extra fields rejected
-"""
-
 from typing import Annotated
 from uuid import uuid4
 
@@ -23,9 +9,6 @@ from protean.core.entity import BaseEntity, invariant
 from protean.exceptions import NotSupportedError, ValidationError
 
 
-# ---------------------------------------------------------------------------
-# Test domain elements
-# ---------------------------------------------------------------------------
 class Warehouse(BaseAggregate):
     id: str = Field(
         json_schema_extra={"identifier": True},
@@ -50,7 +33,7 @@ class Product(BaseEntity):
 
 
 class StrictProduct(BaseEntity):
-    """Entity with both pre and post invariants."""
+    """A product sold from a warehouse until it is discontinued."""
 
     id: str = Field(
         json_schema_extra={"identifier": True},
@@ -79,9 +62,6 @@ def register_elements(test_domain):
     test_domain.init(traverse=False)
 
 
-# ---------------------------------------------------------------------------
-# Tests: Structure
-# ---------------------------------------------------------------------------
 class TestEntityStructure:
     def test_base_entity_cannot_be_instantiated(self):
         with pytest.raises(NotSupportedError) as exc:
@@ -103,9 +83,6 @@ class TestEntityStructure:
         assert getattr(Product, _ID_FIELD_NAME) == "id"
 
 
-# ---------------------------------------------------------------------------
-# Tests: Initialization
-# ---------------------------------------------------------------------------
 class TestEntityInitialization:
     def test_successful_creation(self):
         product = Product(name="Widget", price=10.0, quantity=5)
@@ -153,12 +130,8 @@ class TestEntityInitialization:
             Product(name="Widget", price=10.0, unknown_field="bad")
 
 
-# ---------------------------------------------------------------------------
-# Tests: Validation
-# ---------------------------------------------------------------------------
 class TestEntityValidation:
     def test_field_constraint_on_init(self):
-        """Field(ge=0) prevents negative price at init."""
         with pytest.raises(ValidationError):
             Product(name="Widget", price=-1.0)
 
@@ -167,20 +140,16 @@ class TestEntityValidation:
             Product(name="X" * 51, price=10.0)
 
     def test_type_coercion_or_rejection(self):
-        """Incompatible types are rejected."""
         with pytest.raises(ValidationError):
             Product(name="Widget", price="not_a_number")
 
     def test_post_invariant_on_init(self):
-        """Post-invariant fires during model_post_init."""
         with pytest.raises(ValidationError) as exc_info:
-            Product(name="Widget", price=0.0)  # price <= 0
+            # A price of zero passes ge=0 and fails the post-invariant.
+            Product(name="Widget", price=0.0)
         assert "price" in exc_info.value.messages
 
 
-# ---------------------------------------------------------------------------
-# Tests: Mutation
-# ---------------------------------------------------------------------------
 class TestEntityMutation:
     def test_mutate_field(self):
         product = Product(name="Widget", price=10.0)
@@ -188,10 +157,9 @@ class TestEntityMutation:
         assert product.name == "Gadget"
 
     def test_mutation_validates_assignment(self):
-        """validate_assignment=True enforces constraints on mutation."""
         product = Product(name="Widget", price=10.0)
         with pytest.raises(ValidationError):
-            product.price = -5.0  # ge=0 violation
+            product.price = -5.0
 
     def test_mutation_type_check(self):
         product = Product(name="Widget", price=10.0)
@@ -199,25 +167,21 @@ class TestEntityMutation:
             product.quantity = "not_a_number"
 
     def test_post_invariant_on_mutation(self):
-        """Post-invariant fires after field mutation via __setattr__."""
         product = Product(name="Widget", price=10.0)
         with pytest.raises(ValidationError) as exc_info:
-            product.price = 0.0  # triggers post-invariant
+            # A price of zero passes ge=0 and fails the post-invariant.
+            product.price = 0.0
         assert "price" in exc_info.value.messages
 
     def test_pre_invariant_on_mutation(self):
-        """Pre-invariant fires before field mutation via __setattr__."""
         sp = StrictProduct(name="Widget", price=10.0)
         sp.status = "discontinued"
 
         with pytest.raises(ValidationError) as exc_info:
-            sp.price = 20.0  # triggers pre-invariant
+            sp.price = 20.0
         assert "_entity" in exc_info.value.messages
 
 
-# ---------------------------------------------------------------------------
-# Tests: State tracking
-# ---------------------------------------------------------------------------
 class TestEntityState:
     def test_new_entity_is_new(self):
         product = Product(name="Widget", price=10.0)
@@ -238,14 +202,12 @@ class TestEntityState:
         assert product.state_.is_persisted is True
 
     def test_new_entity_not_marked_changed_on_mutation(self):
-        """A new entity remains 'new' — not 'changed' — when mutated."""
         product = Product(name="Widget", price=10.0)
         assert product.state_.is_changed is False
         product.quantity = 5
-        assert product.state_.is_changed is False  # still new, not changed
+        assert product.state_.is_changed is False
 
     def test_persisted_entity_marked_changed_on_mutation(self):
-        """After being persisted (mark_saved), mutations mark entity as changed."""
         product = Product(name="Widget", price=10.0)
         product.state_.mark_saved()
         assert product.state_.is_changed is False
@@ -259,9 +221,6 @@ class TestEntityState:
         assert product.state_.is_destroyed is True
 
 
-# ---------------------------------------------------------------------------
-# Tests: Identity-based equality
-# ---------------------------------------------------------------------------
 class TestEntityEquality:
     def test_same_id_equal(self):
         uid = str(uuid4())
@@ -272,7 +231,8 @@ class TestEntityEquality:
     def test_different_id_not_equal(self):
         p1 = Product(name="same", price=10.0)
         p2 = Product(name="same", price=10.0)
-        assert p1 != p2  # Different auto-generated IDs
+        # Each product gets its own auto-generated ID.
+        assert p1 != p2
 
     def test_different_type_not_equal(self):
         uid = str(uuid4())
@@ -289,9 +249,6 @@ class TestEntityEquality:
         assert len(s) == 1
 
 
-# ---------------------------------------------------------------------------
-# Tests: Serialization
-# ---------------------------------------------------------------------------
 class TestEntitySerialization:
     def test_to_dict(self):
         uid = str(uuid4())
@@ -312,9 +269,6 @@ class TestEntitySerialization:
         assert "_initialized" not in data
 
 
-# ---------------------------------------------------------------------------
-# Tests: Invariant registration
-# ---------------------------------------------------------------------------
 class TestEntityInvariants:
     def test_post_invariants_discovered(self):
         product = Product(name="Widget", price=10.0)

@@ -47,9 +47,9 @@ def test_field_validation_failure_does_not_leak_init_context(test_domain):
 
 
 def test_abstract_construction_does_not_leak_init_context(test_domain):
-    """An abstract class raises ``NotSupportedError`` from ``model_post_init``
-    before it pops the entry. That error is not a Pydantic ``ValidationError``,
-    so only the ``finally`` cleanup balances the stack here."""
+    # An abstract class raises ``NotSupportedError`` from ``model_post_init`` before it
+    # pops the entry. That error is not a Pydantic ``ValidationError``, so only the
+    # ``finally`` cleanup balances the stack.
     before = len(getattr(_init_context, "stack", []))
 
     for _ in range(3):

@@ -1,12 +1,3 @@
-"""An event-sourced aggregate whose ``@apply`` sets an embedded VO to
-all-default (falsy) values must reload as that VO, not ``None``.
-
-Reconstitution replays events through ``@apply``; the handler assigns
-``self.levels = StockLevels(...)``, which hits ``ValueObject.__set__``. The
-truthiness gate there used to reset an all-default VO to ``None``, so the VO
-vanished on reload while a VO with any non-default field survived.
-"""
-
 from uuid import uuid4
 
 import pytest
@@ -73,22 +64,22 @@ def register_elements(test_domain):
 
 class TestAllDefaultValueObjectRoundTrip:
     def test_all_default_vo_reloads_as_equal_vo(self, test_domain):
-        # initial_quantity=0 -> every StockLevels field is its 0 default.
+        """Replay keeps a value object whose fields all hold falsy defaults (#1078)."""
+        # With an initial quantity of 0, every `StockLevels` field holds its
+        # default of 0.
         reloaded = _round_trip(test_domain, initial_quantity=0)
 
-        # Before the fix this was ``None``.
         assert reloaded.levels is not None
         assert reloaded.levels == StockLevels(on_hand=0, reserved=0, available=0)
 
     def test_non_default_vo_reloads_as_equal_vo(self, test_domain):
-        # Positive control: a VO with non-default fields always round-tripped.
+        # Control case: a value object with a non-default field.
         reloaded = _round_trip(test_domain, initial_quantity=5)
 
         assert reloaded.levels == StockLevels(on_hand=5, reserved=0, available=5)
 
 
 def _make_messagedb_domain():
-    """An event-sourced domain backed by a real Message-DB event store."""
     domain = Domain(name="InventoryMDB")
     domain.config["event_store"] = {
         "provider": "message_db",
@@ -103,14 +94,11 @@ def _make_messagedb_domain():
 @pytest.mark.message_db
 @pytest.mark.no_test_domain
 class TestAllDefaultValueObjectRoundTripOnMessageDB:
-    """The issue reproduces on Message-DB too — the fix is in the VO
-    materialization path, so it holds end-to-end against the real store."""
-
     @pytest.fixture
     def domain(self):
         # The autouse ``_isolate_message_db`` fixture gives this test a clean
         # store. ``no_test_domain`` makes ``test_domain`` yield ``None``, so
-        # ``run_around_tests`` does nothing; close the store here to avoid a
+        # ``run_around_tests`` does nothing. Closing the store here avoids a
         # connection-pool leak.
         domain = _make_messagedb_domain()
         with domain.domain_context():

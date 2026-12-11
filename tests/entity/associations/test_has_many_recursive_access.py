@@ -62,7 +62,6 @@ def test_customers_basic_structure():
 
 @pytest.fixture
 def customer(test_domain):
-    # Create a customer, with an order and multiple order items
     items = [
         OrderItem(id="item-1", product_id="product-1", quantity=2, price=10.0),
         OrderItem(id="item-2", product_id="product-2", quantity=3, price=15.0),
@@ -74,10 +73,8 @@ def customer(test_domain):
         orders=[order],
     )
 
-    # Persist the customer
     test_domain.repository_for(Customer).add(customer)
 
-    # return refreshed customer
     return test_domain.repository_for(Customer).get(customer.id)
 
 
@@ -113,10 +110,8 @@ class TestEntityAssociationsAdd:
 
         test_domain.repository_for(Customer).add(customer)
 
-        # Retrieve the customer from the repository
         refreshed_customer = test_domain.repository_for(Customer).get(customer.id)
 
-        # Ensure new order is added
         assert len(refreshed_customer.orders) == 2
         new_order = next(
             order for order in refreshed_customer.orders if order.id == "order-2"
@@ -125,7 +120,6 @@ class TestEntityAssociationsAdd:
         assert new_order.items[0].order_id == new_order.id
         assert new_order.items[0].order == new_order
 
-        # Ensure old order item is intact
         assert len(refreshed_customer.orders[0].items) == 2
 
     def test_all_associations_are_persisted_on_2nd_level_nested_entity_addition(
@@ -137,7 +131,6 @@ class TestEntityAssociationsAdd:
 
         test_domain.repository_for(Customer).add(customer)
 
-        # Retrieve the customer from the repository
         refreshed_customer = test_domain.repository_for(Customer).get(customer.id)
 
         assert len(refreshed_customer.orders[0].items) == 3
@@ -153,7 +146,6 @@ class TestEntityAssociationsUpdate:
 
         test_domain.repository_for(Customer).add(customer)
 
-        # Retrieve the customer from the repository
         refreshed_customer = test_domain.repository_for(Customer).get(customer.id)
 
         assert refreshed_customer.orders[
@@ -167,7 +159,6 @@ class TestEntityAssociationsUpdate:
 
         test_domain.repository_for(Customer).add(customer)
 
-        # Retrieve the customer from the repository
         refreshed_customer = test_domain.repository_for(Customer).get(customer.id)
 
         assert refreshed_customer.orders[0].items[0].quantity == 15
@@ -181,7 +172,6 @@ class TestEntityAssociationsUpdate:
 
         test_domain.repository_for(Customer).add(customer)
 
-        # Retrieve the customer from the repository
         refreshed_customer = test_domain.repository_for(Customer).get(customer.id)
 
         assert refreshed_customer.orders[
@@ -197,7 +187,6 @@ class TestEntityAssociationsUpdate:
 
         test_domain.repository_for(Customer).add(customer)
 
-        # Retrieve the customer from the repository
         refreshed_customer = test_domain.repository_for(Customer).get(customer.id)
 
         assert refreshed_customer.orders[0].items[0].quantity == 15
@@ -213,7 +202,6 @@ class TestEntityAssociationsRemoval:
 
         test_domain.repository_for(Customer).add(customer)
 
-        # Retrieve the customer from the repository
         refreshed_customer = test_domain.repository_for(Customer).get(customer.id)
 
         assert len(refreshed_customer.orders) == 0
@@ -225,7 +213,6 @@ class TestEntityAssociationsRemoval:
 
         test_domain.repository_for(Customer).add(customer)
 
-        # Retrieve the customer from the repository
         refreshed_customer = test_domain.repository_for(Customer).get(customer.id)
 
         assert len(refreshed_customer.orders[0].items) == 1

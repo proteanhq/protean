@@ -88,7 +88,6 @@ def test_aggregate_and_event_version_after_first_persistence(test_domain):
     refreshed_user = test_domain.repository_for(User).get(user.user_id)
     assert refreshed_user._version == 0
 
-    # Deserialize event
     event = event_messages[0].to_domain_object()
 
     assert event._metadata.headers.id.endswith("-0")
@@ -112,7 +111,6 @@ def test_aggregate_and_event_version_after_first_persistence_after_multiple_pers
     refreshed_user = test_domain.repository_for(User).get(user.user_id)
     assert refreshed_user._version == 10
 
-    # Deserialize event
     event = event_messages[-1].to_domain_object()
 
     assert event._metadata.headers.id.endswith("-10")
@@ -125,17 +123,14 @@ def test_aggregate_and_event_version_after_multiple_event_generation_in_one_upda
     user = User.register(user_id="1", name="John Doe", email="john.doe@example.com")
     user.change_name("Jane Doe")
 
-    # Check event versions before persistence
     assert user._version == 1
     assert user._events[0]._metadata.headers.id.endswith("-0")
     assert user._events[0]._metadata.domain.sequence_id == "0"
     assert user._events[1]._metadata.headers.id.endswith("-1")
     assert user._events[1]._metadata.domain.sequence_id == "1"
 
-    # Persist user just once
     test_domain.repository_for(User).add(user)
 
-    # Retrieve user
     refreshed_user = test_domain.repository_for(User).get(user.user_id)
 
     assert refreshed_user._version == 1

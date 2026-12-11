@@ -1,5 +1,3 @@
-"""Tests for the ``Broker`` service and the ``Brokers`` container."""
-
 from collections.abc import Mapping
 from typing import Any
 

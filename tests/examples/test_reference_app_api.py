@@ -1,17 +1,12 @@
-"""Tests for the FastAPI reference app in ``examples/reference_app/app``.
+"""The FastAPI app in ``examples/reference_app/app`` is outside the package tree, so the tests load it by file path.
 
-The app module lives outside the package tree (under ``examples/``), so it is
-loaded by file path with ``spec_from_file_location``, the same pattern
-``tests/examples/test_reference_app_quickstart.py`` uses for ``blog.py``.
+``tests/examples/test_reference_app_quickstart.py`` loads ``blog.py`` the same
+way. The app runs on SQLite. The tests carry no adapter marker, so the
+default ``protean test`` run includes them.
 
-The app runs on SQLite, so this test is deliberately left unmarked (no adapter
-marker) and ``protean test`` collects it in the core leg. The class carries
-``@pytest.mark.no_test_domain`` because each test builds its own domain and must
-opt out of the shared ``test_domain`` autouse fixture.
-
-``TestClient`` is used as a context manager on purpose: a bare ``TestClient(app)``
-skips FastAPI's lifespan events, so ``domain.init()`` and ``domain.setup_database()``
-would never run and the SQLite tables would be missing.
+The tests enter ``TestClient`` as a context manager. A bare
+``TestClient(app)`` skips FastAPI's lifespan events. ``domain.init()`` and
+``domain.setup_database()`` then never run, and the SQLite tables are missing.
 """
 
 import importlib.util
@@ -39,11 +34,9 @@ _BLOG_PATH = os.path.abspath(
 def _pin_config_env(monkeypatch, db_path) -> None:
     """Pin every env var the app's ``domain.toml`` reads.
 
-    The config file resolves its provider and URI from the environment, so a
-    developer or CI runner with ``DATABASE_PROVIDER``/``BROKER_PROVIDER`` set
-    globally would push these tests onto PostgreSQL or Redis. Pinning them here
-    keeps the run on SQLite in a throwaway file plus the inline broker, whatever
-    the ambient environment holds.
+    ``domain.toml`` resolves its provider and URI from the environment, so a
+    machine with ``DATABASE_PROVIDER`` or ``BROKER_PROVIDER`` set would move
+    these tests onto PostgreSQL or Redis.
     """
     monkeypatch.setenv("DATABASE_PROVIDER", "sqlite")
     monkeypatch.setenv("DATABASE_URL", f"sqlite:///{db_path}")
@@ -52,7 +45,6 @@ def _pin_config_env(monkeypatch, db_path) -> None:
 
 
 def _load_module(name: str, path: str) -> types.ModuleType:
-    """Load a module fresh from its file path, unregistered in ``sys.modules``."""
     spec = importlib.util.spec_from_file_location(name, path)
     assert spec is not None and spec.loader is not None, (
         f"Could not build a loadable module spec from {path}"
@@ -66,26 +58,18 @@ def _load_module(name: str, path: str) -> types.ModuleType:
 class TestReferenceAppApi:
     @pytest.fixture()
     def client(self, tmp_path, monkeypatch):
-        """A TestClient whose SQLite DB points at a throwaway file.
-
-        Pinning the config env vars before the lifespan runs makes the app's
-        ``domain.toml`` resolve to this temp file, so the run is isolated and
-        re-runnable. Entering the ``with`` block runs startup (init +
-        setup_database); leaving it runs shutdown.
-        """
         db_path = tmp_path / "reference_app.db"
         _pin_config_env(monkeypatch, db_path)
 
         api = _load_module("reference_app_api", _API_PATH)
         with TestClient(api.app) as client:
-            # The lifespan has run: confirm the app is actually on SQLite, not
-            # the in-memory default it was built with.
+            # The app is built on the in-memory default. Only the lifespan
+            # applies the SQLite config.
             assert api.domain.config["databases"]["default"]["provider"] == "sqlite"
             assert api.domain.config["brokers"]["default"]["provider"] == "inline"
             yield client
 
     def test_post_then_get_returns_the_published_post(self, client):
-        """POST /posts publishes; GET /posts shows the same post in the feed."""
         response = client.post(
             "/posts",
             json={"title": "Hello, Protean!", "body": "My first published post."},
@@ -102,7 +86,6 @@ class TestReferenceAppApi:
         assert posts[0]["title"] == "Hello, Protean!"
 
     def test_two_posts_both_appear_in_the_feed(self, client):
-        """Posting twice lands both posts in the feed, not just the first."""
         first = client.post("/posts", json={"title": "First", "body": "one"})
         second = client.post("/posts", json={"title": "Second", "body": "two"})
         assert first.status_code == 201, first.text
@@ -118,11 +101,10 @@ class TestReferenceAppApi:
         assert {post["title"] for post in posts} == {"First", "Second"}
 
     def test_empty_title_is_a_400(self, client):
-        """A validation failure maps to the 400 shape from the exception handlers.
+        """An empty title raises ``ValidationError`` when the command is built.
 
-        This proves ``register_exception_handlers`` is wired: an empty title
-        raises ``ValidationError`` when the command is built, and the handler
-        turns it into ``{"error": ...}`` with status 400.
+        ``register_exception_handlers`` turns the error into ``{"error": ...}``
+        with status 400.
         """
         response = client.post("/posts", json={"title": "", "body": "no title"})
         assert response.status_code == 400, response.text
@@ -130,16 +112,13 @@ class TestReferenceAppApi:
         assert "error" in body
         assert "title" in body["error"]
 
-        # The rejected post did not reach the feed.
         feed = client.get("/posts")
         assert feed.json()["posts"] == []
 
     def test_unknown_field_is_a_400(self, client):
-        """An unknown key is rejected as a 400, not swallowed or crashed as a 500.
+        """Protean commands set ``extra="forbid"``, so an unexpected key raises ``ValidationError``.
 
-        Protean commands set ``extra="forbid"``, so building the command from a
-        payload with an unexpected key raises ``ValidationError``. The handler
-        turns that into a 400, and nothing reaches the feed.
+        The exception handler turns the error into a 400.
         """
         response = client.post("/posts", json={"title": "Hi", "body": "x", "bogus": 1})
         assert response.status_code == 400, response.text
@@ -149,7 +128,7 @@ class TestReferenceAppApi:
         assert feed.json()["posts"] == []
 
     def test_endpoints_are_sync_functions(self, tmp_path, monkeypatch):
-        """The endpoints are plain ``def``, so FastAPI runs them in a threadpool.
+        """FastAPI runs a plain ``def`` endpoint in a threadpool.
 
         ``domain.process()`` and the projection query both block on I/O. An
         ``async def`` endpoint would run that work on the event loop thread and
@@ -162,22 +141,17 @@ class TestReferenceAppApi:
         assert not inspect.iscoroutinefunction(api.list_posts)
 
     def test_app_config_does_not_leak_into_the_quickstart(self, tmp_path, monkeypatch):
-        """With the app on SQLite in this process, a fresh ``blog.py`` still resolves memory.
+        """A fresh ``blog.py`` resolves memory while the app runs on SQLite in the same process.
 
-        This loads ``api.py`` and runs its lifespan, so the app applies its own
-        ``domain.toml`` and its domain is on SQLite. Even then, loading the
-        quickstart fresh by file path resolves the in-memory default: ``blog.py``
-        builds its ``Domain`` with ``root_path`` fixed to its own directory, and
-        config resolution never descends into the ``app`` subfolder.
+        ``blog.py`` fixes the ``root_path`` of its ``Domain`` to its own
+        directory. Config resolution never reads the ``app`` subfolder.
         """
         db_path = tmp_path / "reference_app.db"
         _pin_config_env(monkeypatch, db_path)
 
         api = _load_module("reference_app_api", _API_PATH)
         with TestClient(api.app):
-            # The app has applied its SQLite config in this process.
             assert api.domain.config["databases"]["default"]["provider"] == "sqlite"
-            # A fresh quickstart load still resolves the in-memory default.
             blog = _load_module("reference_app_blog", _BLOG_PATH)
             assert blog.domain.config["databases"]["default"]["provider"] == "memory"
 

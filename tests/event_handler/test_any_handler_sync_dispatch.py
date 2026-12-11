@@ -1,12 +1,3 @@
-"""End-to-end regression test.
-
-A ``@handle("$any")`` event handler scoped to an aggregate fired under async
-(Engine) dispatch but was silently skipped under ``event_processing="sync"``
-(the default in tests / the in-memory env), because the synchronous path routes
-through ``domain.handlers_for``, whose lookup matched only the concrete event
-``__type__`` and dropped ``$any``-keyed handlers.
-"""
-
 from uuid import uuid4
 
 import pytest
@@ -62,6 +53,7 @@ class AuditHandler(BaseEventHandler):
 
 @pytest.mark.eventstore
 def test_any_handler_fires_under_sync_dispatch(test_domain):
+    """Synchronous dispatch, the default in tests, routes through ``domain.handlers_for`` (#1023)."""
     test_domain.register(User, event_sourced=True)
     test_domain.register(Register, part_of=User)
     test_domain.register(Registered, part_of=User)

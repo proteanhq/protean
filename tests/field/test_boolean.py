@@ -1,8 +1,3 @@
-"""Test boolean field coercion through domain objects.
-
-Bool coercion handles: 1/0, True/False, 't'/'f' etc.
-"""
-
 import pytest
 
 from protean.core.value_object import BaseValueObject

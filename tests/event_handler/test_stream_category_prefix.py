@@ -1,5 +1,3 @@
-"""An event handler's ``stream_category`` names a category inside its own domain."""
-
 from protean.core.aggregate import BaseAggregate
 from protean.core.event import BaseEvent
 from protean.core.event_handler import BaseEventHandler
@@ -116,8 +114,10 @@ def test_a_bare_category_reads_the_aggregate_with_that_category(test_domain):
 
 
 def test_an_explicit_category_matches_the_partition_key_of_its_events(test_domain):
-    """The subscription factory looks up the handler's category in the partition
-    key map, which is keyed by the category the events are written to."""
+    """The subscription factory looks up the handler's category in the partition key map.
+
+    The map is keyed by the category the events are written to.
+    """
     test_domain.register(Order)
     test_domain.register(OrderPlaced, part_of=Order)
     test_domain.register(

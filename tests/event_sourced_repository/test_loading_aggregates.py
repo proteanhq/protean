@@ -151,7 +151,7 @@ def test_loading_aggregates_from_first_event(test_domain):
         is_registered=True,
     )
 
-    # Ensure that the first event is applied as well
+    # Only the handler for the first event sets `is_registered`.
     assert user.is_registered is True
 
     assert user._version == 0
@@ -188,7 +188,6 @@ def test_loading_aggregates_from_multiple_events(test_domain):
         is_registered=True,
     )
 
-    # Ensure that the first event is applied as well
     assert user.is_registered is True
 
     assert user._version == 1

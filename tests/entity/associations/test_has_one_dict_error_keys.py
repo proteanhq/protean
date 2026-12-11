@@ -1,6 +1,3 @@
-"""A dict passed where a ``HasOne`` entity is expected reports each error under
-a dotted key that starts with the association's name."""
-
 import pytest
 
 from protean.core.aggregate import BaseAggregate

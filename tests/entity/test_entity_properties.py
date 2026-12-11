@@ -32,8 +32,6 @@ class TestProperties:
 
 
 class TestIdentity:
-    """Grouping of Identity related test cases"""
-
     def test_id_field_in_meta(self):
         assert hasattr(Person, _ID_FIELD_NAME)
         assert isinstance(id_field(Person), ResolvedField)
@@ -67,8 +65,6 @@ class TestIdentity:
 
 
 class TestIdentityValues:
-    """Grouping of Identity value related test cases"""
-
     def test_default_id_field_value(self):
         person = Person(first_name="John", last_name="Doe")
         assert person.id is not None
@@ -81,7 +77,6 @@ class TestIdentityValues:
         assert str(uuid_obj) == person.id
 
     def test_that_ids_are_immutable(self):
-        """Test that `id` cannot be changed once assigned"""
         person = Person(first_name="John", last_name="Doe")
 
         with pytest.raises(InvalidOperationError):
@@ -119,8 +114,8 @@ class TestEquivalence:
         person1 = Person(id=12345, first_name="John", last_name="Doe")
         person2 = Person(id=12346, first_name="John", last_name="Doe")
 
-        assert person1 != person2  # Because their identities are different
-        assert person2 != person1  # Because their identities are different
+        assert person1 != person2
+        assert person2 != person1
 
         person3 = Person(id=12345, first_name="John", last_name="Doe")
         assert (
@@ -129,27 +124,20 @@ class TestEquivalence:
         assert person3 == person1
 
     def test_that_two_entities_of_different_types_are_different_even_with_same_id(self):
-        """Test that two entities are not considered equal even if they have the same ID
-        and one belongs to a different Entity class
-        """
         not_a_person = NotAPerson(id=12345, first_name="John", last_name="Doe")
         person = Person(id=12345, first_name="John", last_name="Doe")
 
-        assert not_a_person != person  # Even though their identities are the same
-        assert person != not_a_person  # Even though their identities are the same
+        assert not_a_person != person
+        assert person != not_a_person
 
     def test_that_two_entities_of_inherited_types_are_different_even_with_same_id(self):
-        """Test that two entities are not considered equal even if they have the same ID
-        and one is subclassed from the other
-        """
         adult = Adult(id=12345, first_name="John", last_name="Doe")
         person = Person(id=12345, first_name="John", last_name="Doe")
 
-        assert adult != person  # Even though their identities are the same
-        assert person != adult  # Even though their identities are the same
+        assert adult != person
+        assert person != adult
 
     def test_generated_aggregate_hash(self):
-        """Test that the entity's hash is based on its identity"""
         hashed_id = hash(12345)
 
         person = Person(id=12345, first_name="John", last_name="Doe")

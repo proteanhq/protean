@@ -52,7 +52,7 @@ def register_elements(test_domain):
 
 
 def test_event_has_metadata_value_object():
-    # _metadata is a private attribute, not in fields()
+    # `_metadata` is a private attribute, so `fields()` leaves it out.
     assert hasattr(UserLoggedIn, "_metadata")
 
 
@@ -76,7 +76,7 @@ def test_metadata_can_be_overridden():
 
 class TestMetadataType:
     def test_metadata_has_type_field(self):
-        # _metadata is now a PrivateAttr; verify Metadata class has headers
+        # `_metadata` is a private attribute, so the test inspects the `Metadata` class.
         assert hasattr(Metadata, "model_fields")
         assert "headers" in Metadata.model_fields
 
@@ -92,7 +92,6 @@ class TestMetadataType:
 
 class TestMetadataVersion:
     def test_metadata_has_event_version(self):
-        # _metadata is now a PrivateAttr; verify Metadata class has domain
         assert "domain" in Metadata.model_fields
         assert hasattr(DomainMeta, "model_fields")
         assert "version" in DomainMeta.model_fields
@@ -142,7 +141,6 @@ class TestMetadataVersion:
 
 class TestMetadataAsynchronous:
     def test_metadata_has_asynchronous_field(self):
-        # _metadata is now a PrivateAttr; verify DomainMeta has asynchronous
         assert "domain" in Metadata.model_fields
         assert "asynchronous" in DomainMeta.model_fields
 
@@ -154,11 +152,10 @@ class TestMetadataAsynchronous:
         user = User(id=str(uuid4()), email="john.doe@gmail.com", name="John Doe")
         user.raise_(UserLoggedIn(user_id=user.id))
 
-        # Test Domain event_processing is SYNC by default
+        # The test domain processes events synchronously by default.
         assert user._events[0]._metadata.domain.asynchronous is False
 
     def test_event_metadata_asynchronous_default_from_domain(self, test_domain):
-        # Test Domain event_processing is SYNC by default
         test_domain.config["event_processing"] = Processing.ASYNC.value
 
         user = User(id=str(uuid4()), email="john.doe@gmail.com", name="John Doe")
@@ -181,7 +178,6 @@ def test_event_metadata():
     assert isinstance(event._metadata.headers.time, datetime)
     assert event._metadata.headers.id == f"test::user-{user.id}-0"
 
-    # Compute expected checksum
     expected_checksum = MessageEnvelope.compute_checksum(event.payload)
 
     assert event.to_dict() == {
@@ -193,7 +189,8 @@ def test_event_metadata():
                 "stream_category": "test::user",
                 "version": 1,
                 "sequence_id": "0",
-                "asynchronous": False,  # Test Domain event_processing is SYNC by default
+                # The test domain processes events synchronously by default.
+                "asynchronous": False,
                 "expected_version": None,
                 "priority": 0,
                 "correlation_id": None,
@@ -220,10 +217,7 @@ def test_event_metadata():
 
 
 class TestEnvelopeMetadata:
-    """Comprehensive tests for envelope attribute in event metadata."""
-
     def test_envelope_is_always_present(self, test_domain):
-        """Test that envelope is always present in event metadata."""
         user = User(id=str(uuid4()), email="test@example.com", name="Test User")
         user.raise_(UserLoggedIn(user_id=user.id))
 
@@ -231,7 +225,6 @@ class TestEnvelopeMetadata:
         assert event._metadata.envelope is not None
 
     def test_envelope_has_specversion(self, test_domain):
-        """Test that envelope has the correct specversion."""
         user = User(id=str(uuid4()), email="test@example.com", name="Test User")
         user.raise_(UserLoggedIn(user_id=user.id))
 
@@ -239,17 +232,16 @@ class TestEnvelopeMetadata:
         assert event._metadata.envelope.specversion == "1.0"
 
     def test_envelope_has_valid_checksum(self, test_domain):
-        """Test that envelope has a valid checksum."""
         user = User(id=str(uuid4()), email="test@example.com", name="Test User")
         user.raise_(UserLoggedIn(user_id=user.id))
 
         event = user._events[0]
         assert event._metadata.envelope.checksum is not None
         assert isinstance(event._metadata.envelope.checksum, str)
-        assert len(event._metadata.envelope.checksum) == 64  # SHA256 hex digest length
+        # A SHA-256 hex digest has 64 characters.
+        assert len(event._metadata.envelope.checksum) == 64
 
     def test_envelope_checksum_matches_payload(self, test_domain):
-        """Test that envelope checksum correctly matches the event payload."""
         user_id = str(uuid4())
         user = User(id=user_id, email="test@example.com", name="Test User")
         user.raise_(UserLoggedIn(user_id=user_id))
@@ -259,7 +251,6 @@ class TestEnvelopeMetadata:
         assert event._metadata.envelope.checksum == expected_checksum
 
     def test_envelope_checksum_changes_with_different_payload(self, test_domain):
-        """Test that different payloads result in different checksums."""
         user1 = User(id=str(uuid4()), email="user1@example.com", name="User One")
         user2 = User(id=str(uuid4()), email="user2@example.com", name="User Two")
 
@@ -269,20 +260,16 @@ class TestEnvelopeMetadata:
         event1 = user1._events[0]
         event2 = user2._events[0]
 
-        # Different payloads should have different checksums
         assert event1._metadata.envelope.checksum != event2._metadata.envelope.checksum
 
     def test_envelope_in_multiple_events(self, test_domain):
-        """Test that envelope is correctly set for multiple events."""
         user = User(id=str(uuid4()), email="test@example.com", name="Test User")
 
-        # Raise multiple events
         for _ in range(3):
             user.raise_(UserLoggedIn(user_id=user.id))
 
         assert len(user._events) == 3
 
-        # Each event should have envelope with valid checksum
         for event in user._events:
             assert event._metadata.envelope is not None
             assert event._metadata.envelope.specversion == "1.0"
@@ -290,7 +277,6 @@ class TestEnvelopeMetadata:
             assert len(event._metadata.envelope.checksum) == 64
 
     def test_envelope_in_to_dict_output(self, test_domain):
-        """Test that envelope appears correctly in to_dict output."""
         user = User(id=str(uuid4()), email="test@example.com", name="Test User")
         user.raise_(UserLoggedIn(user_id=user.id))
 
@@ -305,17 +291,14 @@ class TestEnvelopeMetadata:
         assert event_dict["_metadata"]["envelope"]["checksum"] is not None
 
     def test_envelope_preservation_through_serialization(self, test_domain):
-        """Test that envelope metadata is preserved through serialization/deserialization."""
         user = User(id=str(uuid4()), email="test@example.com", name="Test User")
         user.raise_(UserLoggedIn(user_id=user.id))
 
         original_event = user._events[0]
         original_envelope = original_event._metadata.envelope
 
-        # Serialize and create new event
         event_dict = original_event.to_dict()
 
-        # Verify envelope in dictionary
         assert (
             event_dict["_metadata"]["envelope"]["checksum"]
             == original_envelope.checksum
@@ -446,7 +429,7 @@ class TestTraceIdsOnRebuildFromStoredMessage:
 
         assert event.user_id == root.user_id
         assert "_rebuild" not in event.to_dict()
-        # A `_rebuild` key in the template dict does not switch on rebuild
+        # A `_rebuild` key in the template dict does not switch on rebuild.
         assert event._metadata.domain.correlation_id == "corr-X"
         assert event._metadata.domain.causation_id == other.metadata.headers.id
 
@@ -468,7 +451,7 @@ def _command_from_stream_b(test_domain):
     )
     metadata = message.metadata.model_copy(update={"domain": domain})
     message = message.model_copy(update={"metadata": metadata})
-    # Events built while handling this command take its origin stream
+    # Events built while handling this command take its origin stream.
     assert message.metadata.domain.kind == "COMMAND"
     assert message.metadata.domain.origin_stream == "test::stream-b"
     return message

@@ -1,10 +1,3 @@
-"""Tests for the ``renamed_from`` field metadata.
-
-Covers normalization, the kwarg on the classic ``Field`` (with clone
-preservation) and on ``FieldSpec`` (threaded through ``json_schema_extra`` and
-preserved across ``copy.copy``).
-"""
-
 import copy
 
 import pytest
@@ -14,7 +7,7 @@ from protean.fields.base import Field, normalize_field_renamed_from
 
 
 class ConcreteField(Field):
-    """Minimal concrete classic Field subclass (Field is abstract)."""
+    """Field is abstract, so the tests need a concrete subclass."""
 
     def _cast_to_type(self, value):
         return value

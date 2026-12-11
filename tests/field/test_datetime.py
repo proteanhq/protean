@@ -19,7 +19,6 @@ class Schedule(BaseValueObject):
 
 
 def _serialize(value):
-    """Serialize a datetime through the field's ``as_dict`` (the payload path)."""
     return Timestamped(at=value).to_dict()["at"]
 
 
@@ -35,17 +34,11 @@ def test_datetime_repr_and_str():
     assert repr(dt_obj4) == str(dt_obj4) == "DateTime(default=utc_now)"
 
 
-# --- datetime payloads use isoformat(), not str() ---
-
-
 def test_naive_datetime_serialized_as_isoformat():
-    # ISO-8601 (T-separator) instead of the old space-separated str() form.
-    # A naive datetime stays naive — its tzinfo is preserved, not forced to UTC.
     assert _serialize(datetime(2024, 1, 2, 3, 4, 5)) == "2024-01-02T03:04:05"
 
 
 def test_aware_datetime_preserves_offset():
-    # An aware datetime keeps its own offset (not converted to UTC).
     aware = datetime(
         2024, 1, 2, 3, 4, 5, tzinfo=timezone(timedelta(hours=5, minutes=30))
     )
@@ -62,9 +55,6 @@ def test_serialized_datetime_round_trips():
     ):
         encoded = _serialize(value)
         assert Timestamped(at=encoded).at == value
-
-
-# --- parsed offsets carry a stdlib timezone, not pydantic-core's TzInfo ---
 
 
 def test_offset_string_is_parsed_to_a_stdlib_timezone():

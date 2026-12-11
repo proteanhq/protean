@@ -1,5 +1,3 @@
-"""Tests for Status field transition enforcement."""
-
 from enum import Enum
 
 import pytest
@@ -28,9 +26,6 @@ TRANSITIONS = {
 }
 
 
-# ============================================================
-# Direct mutation tests (non-ES aggregates)
-# ============================================================
 class TestDirectMutation:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
@@ -82,7 +77,7 @@ class TestDirectMutation:
 
     def test_same_value_raises_when_not_in_own_targets(self):
         order = self.Order()
-        # DRAFT -> DRAFT is not listed in transitions, so it's an error
+        # TRANSITIONS does not list DRAFT as a target of DRAFT.
         with pytest.raises(ValidationError) as exc:
             order.status = "DRAFT"
 
@@ -91,14 +86,11 @@ class TestDirectMutation:
         )
 
     def test_same_value_allowed_when_in_own_targets(self, test_domain):
-        """A state that lists itself as a target is idempotent."""
-
         idempotent_transitions = {
             OrderStatus.DRAFT: [OrderStatus.PLACED, OrderStatus.CANCELLED],
             OrderStatus.PLACED: [OrderStatus.CONFIRMED, OrderStatus.CANCELLED],
             OrderStatus.CONFIRMED: [OrderStatus.SHIPPED],
             OrderStatus.SHIPPED: [OrderStatus.DELIVERED],
-            # CANCELLED is idempotent — re-entry allowed
             OrderStatus.CANCELLED: [OrderStatus.CANCELLED],
         }
 
@@ -117,7 +109,6 @@ class TestDirectMutation:
         assert order.status == "CANCELLED"
 
     def test_terminal_state_rejects_self_assignment(self):
-        """Terminal states reject self-assignment (no outgoing transitions at all)."""
         order = self.Order()
         order.status = "CANCELLED"
 
@@ -127,22 +118,19 @@ class TestDirectMutation:
         assert "terminal state" in str(exc.value.messages["status"])
 
     def test_none_to_any_allowed(self, test_domain):
-        """None -> any value is allowed (initialization path)."""
-
         @test_domain.aggregate
         class Task:
             status = Status(OrderStatus, transitions=TRANSITIONS)
 
         test_domain.init(traverse=False)
 
-        # default is None, setting to any valid state works
+        # The first assignment from None is initialization, so any state is allowed.
         task = Task()
         assert task.status is None
         task.status = "DRAFT"
         assert task.status == "DRAFT"
 
     def test_multiple_allowed_targets(self):
-        # DRAFT can go to PLACED or CANCELLED
         order_a = self.Order()
         order_a.status = "PLACED"
         assert order_a.status == "PLACED"
@@ -180,9 +168,6 @@ class TestDirectMutation:
         assert order.status == "PLACED"
 
 
-# ============================================================
-# atomic_change tests
-# ============================================================
 class TestAtomicChange:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
@@ -217,8 +202,6 @@ class TestAtomicChange:
         assert order.amount == 100.0
 
     def test_start_to_end_checked_not_intermediates(self):
-        """atomic_change checks start->end, so valid intermediate steps
-        with an invalid overall transition still fail."""
         order = self.Order()
 
         with pytest.raises(ValidationError), atomic_change(order):
@@ -236,7 +219,6 @@ class TestAtomicChange:
         assert "terminal state" in str(exc.value.messages["status"])
 
     def test_exception_skips_transition_check(self):
-        """When an exception propagates, transition validation is skipped."""
         order = self.Order()
 
         with pytest.raises(RuntimeError), atomic_change(order):
@@ -247,7 +229,6 @@ class TestAtomicChange:
         # because the RuntimeError takes precedence
 
     def test_no_change_no_validation(self):
-        """If status is unchanged in block, no transition check needed."""
         order = self.Order()
         with atomic_change(order):
             order.amount = 99.0
@@ -269,16 +250,11 @@ class TestAtomicChange:
         the per-assignment validation outside atomic_change blocks.
         """
         order = self.Order()
-        # Inside atomic_change, invariant checks are disabled and
-        # start==end is treated as no net change
         with atomic_change(order):
-            order.status = "DRAFT"  # Same value — no net change
+            order.status = "DRAFT"
         assert order.status == "DRAFT"
 
 
-# ============================================================
-# Event-sourced aggregate tests
-# ============================================================
 class TestEventSourcedAggregate:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
@@ -333,21 +309,15 @@ class TestEventSourcedAggregate:
         assert "status" in exc.value.messages
 
     def test_es_replay_skips_validation(self):
-        """from_events() does NOT use atomic_change, so transitions not validated.
-
-        We construct a valid order (place it), then replay its events.
-        The replay should succeed because from_events() doesn't validate transitions.
-        """
+        """from_events() runs outside atomic_change, so replay skips transition checks."""
         # Create an order via the normal path to get enriched events
         order = self.ESOrder(order_id="order-1")
         order.place()
 
-        # Replay from events
         replayed = self.ESOrder.from_events(order._events)
         assert replayed.status == "PLACED"
 
     def test_es_replay_full_lifecycle(self):
-        """Full lifecycle via replay works correctly."""
         order = self.ESOrder(order_id="order-1")
         order.place()
 
@@ -355,9 +325,6 @@ class TestEventSourcedAggregate:
         assert replayed.status == "PLACED"
 
 
-# ============================================================
-# Multiple status fields
-# ============================================================
 class TestMultipleStatusFields:
     def test_two_independent_status_fields(self, test_domain):
         class PaymentStatus(Enum):
@@ -393,14 +360,12 @@ class TestMultipleStatusFields:
 
         order = Order()
 
-        # Each field validates independently
         order.payment = "PAID"
         assert order.payment == "PAID"
 
         order.fulfillment = "FULFILLED"
         assert order.fulfillment == "FULFILLED"
 
-        # Invalid transition on one doesn't affect the other
         with pytest.raises(ValidationError) as exc:
             order.payment = "PENDING"  # PAID -> PENDING is invalid
 
@@ -439,9 +404,6 @@ class TestMultipleStatusFields:
         assert order.shipping == "SHIPPED"
 
 
-# ============================================================
-# can_transition_to tests
-# ============================================================
 class TestCanTransitionTo:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
@@ -522,9 +484,6 @@ class TestCanTransitionTo:
         assert order.can_transition_to("nonexistent", "foo") is True
 
 
-# ============================================================
-# Status on Entity (child of aggregate)
-# ============================================================
 class TestStatusOnEntity:
     def test_entity_transitions_enforced(self, test_domain):
         class ItemStatus(Enum):

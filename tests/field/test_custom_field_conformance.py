@@ -1,10 +1,6 @@
-"""The ``Custom`` field factory and its conformance harness.
+"""The conformance tests run the worked example from the custom-fields reference page through the harness.
 
-Two layers here. The factory tests exercise ``Custom`` directly: the cast, the
-guaranteed validation order, optional/required handling, and constraint
-passthrough. The conformance tests run the worked example from the custom-fields
-reference page against the reusable harness, so the documented recipe is
-verified by execution, not by reading the page.
+A broken recipe on the page then fails here.
 """
 
 from __future__ import annotations
@@ -29,9 +25,7 @@ from protean.integrations.pytest.custom_field_conformance import (
 )
 from protean.utils.reflection import fields
 
-# ---------------------------------------------------------------------------
-# Load the worked example from docs_src (hyphenated path, so load by file).
-# ---------------------------------------------------------------------------
+# The docs_src path has hyphens, so the worked example loads by file path.
 _docs_src = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../docs_src"))
 _spec = importlib.util.spec_from_file_location(
     "custom_fields_001",
@@ -58,13 +52,9 @@ _conformance_example = importlib.util.module_from_spec(_conformance_spec)
 _conformance_spec.loader.exec_module(_conformance_example)
 
 
-# ---------------------------------------------------------------------------
-# A local Point type for the direct factory tests, so they do not lean on the
-# docs example's Color.
-# ---------------------------------------------------------------------------
+# The factory tests use their own Point type, so they do not depend on the docs
+# example's Color.
 class Point:
-    """A 2D point parsed from an ``"x,y"`` string."""
-
     __slots__ = ("x", "y")
 
     def __init__(self, x: int, y: int) -> None:
@@ -100,8 +90,6 @@ def _point_field(**constraints):
 
 
 class Opaque:
-    """A type whose ``to_dict()`` hands back something JSON cannot encode."""
-
     __slots__ = ("label",)
 
     def __init__(self, label: str) -> None:
@@ -125,9 +113,6 @@ def parse_opaque(value: object) -> Opaque:
     raise ValueError(f"cannot parse {value!r} as an Opaque")
 
 
-# ===========================================================================
-# Factory behavior
-# ===========================================================================
 class TestCustomFactory:
     def test_cast_parses_raw_input(self, test_domain):
         @test_domain.aggregate
@@ -504,8 +489,8 @@ class TestCustomFieldProjectsToValueObject:
     """
 
     def test_value_object_from_entity_projects_a_custom_field(self, test_domain):
-        # Calling the Stable public API on an aggregate with a custom field must
-        # build the VO and keep the field parseable.
+        # ``value_object_from_entity`` is a Stable public API. On an aggregate
+        # with a custom field, it must build the VO and keep the field parseable.
         @test_domain.aggregate
         class Marker:
             at: Point = _point_field(required=True)
@@ -653,9 +638,6 @@ class TestCallableDefaultConformance:
         )
 
 
-# ===========================================================================
-# Conformance suite: the worked example from the reference page
-# ===========================================================================
 class TestWorkedExampleConformance:
     def test_example_field_passes_conformance(self):
         # The test the reference page shows, so the page and this suite cannot

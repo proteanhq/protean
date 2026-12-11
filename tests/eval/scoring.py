@@ -1,36 +1,30 @@
-"""Score a produced project's IR against the gold's, per-element partial credit.
+"""Score a produced project's IR against the gold's with per-element partial credit.
 
-The base rubric the comparison eval reports is a fraction: of the structural
-elements the gold carries, how many the produced project recovers, every element
-weighted equally (a missing field counts the same as a missing aggregate). The
-scored categories are exactly the ones the epic names: aggregates, fields,
-commands, events, and handlers (command handlers and event handlers).
+The base score is the fraction of the gold's scored elements that the produced
+project recovers. Every element has equal weight, so a missing field counts the
+same as a missing aggregate. The scored categories are aggregates, fields,
+commands, events, command handlers and event handlers.
 
-Matching is by class name, not by fully-qualified name. The gold project (built
-from ``protean add``) and a context-driven project use different package names,
-so any FQN-based match would score zero everywhere. An element is recovered when
-the produced IR carries one of the same category with the same class name (the
-final segment of the FQN). Fields match on ``(aggregate class name, field
-name)``, so renaming an aggregate drops every field under it. Matching is exact
-per category; fuzzy or semantic matching is a later dimension beyond this rubric.
+Matching uses the class name, the last segment of the fully qualified name (FQN).
+The gold and a context-driven project use different package names, so a match on
+the FQN would score zero everywhere. A field matches on its aggregate's class name
+and its own name, so renaming an aggregate loses every field under it. Matching is
+exact per category. Fuzzy or semantic matching is left to a later dimension of the
+eval.
 
-Class-name matching can only score a gold whose class names tell its elements
-apart. A gold carrying ``sales.commands.CreateOrder`` and
-``billing.commands.CreateOrder`` reduces both to one signature, which would
-undercount the denominator and let a single produced command recover two gold
-elements. :func:`score` raises :class:`AmbiguousGoldError` on such a gold rather
-than reporting that number.
+Class-name matching cannot score a gold whose class names collide. A gold with
+``sales.commands.CreateOrder`` and ``billing.commands.CreateOrder`` reduces both
+to one signature. That undercounts the denominator. It also lets one produced
+command recover two gold elements. On such a gold, :func:`score` raises
+:class:`AmbiguousGoldError`.
 
-On top of that base recall, :func:`score_boundary` adds two boundary-aware
-scores the flat rubric cannot see. Placement reads the per-aggregate ``clusters``
-to ask whether each recovered command, event, handler, or entity sits under the
-right aggregate; context asks whether each recovered aggregate sits in the
-bounded context the task spec declares for it (matched against the aggregate's
-package-relative module segment). The same element names under the wrong
-aggregate score high on the base rubric and low on placement,
-which is what tells a wrong decomposition apart. The base ``score`` and
-``Correctness`` are unchanged; the boundary layer is returned alongside as
-:class:`Recovery`.
+:func:`score_boundary` adds two boundary scores that the base score does not
+measure. Placement checks the owning aggregate of each recovered command, event,
+handler and entity in the IR's ``clusters``. Context checks the module of each
+recovered aggregate against the bounded context that the task spec declares for
+it. A project
+with the right element names under the wrong aggregates scores high on the base
+score and low on placement.
 """
 
 from __future__ import annotations
@@ -50,15 +44,13 @@ __all__ = [
     "score_boundary",
 ]
 
-# A structural element reduced to what the rubric matches on. A category element
-# is ``(category, class_name)``; a field is ``("field", aggregate_name,
-# field_name)``. Both are plain string tuples, so a set of them compares by value
-# and sorts cleanly for a readable report.
+# A category element is ``(category, class_name)``, and a field is ``("field",
+# aggregate_name, field_name)``. String tuples compare by value and sort for a
+# readable report.
 Signature = tuple[str, ...]
 
-# IR element-type keys mapped to the rubric category name. Command handlers and
-# event handlers both score as "handler", so a handler recovered under either
-# kind counts, per the epic's "handlers (command handlers and event handlers)".
+# Command and event handlers both map to "handler", so a handler of either kind
+# counts as recovered.
 _SCORED_CATEGORIES = {
     "AGGREGATE": "aggregate",
     "COMMAND": "command",
@@ -67,12 +59,8 @@ _SCORED_CATEGORIES = {
     "EVENT_HANDLER": "handler",
 }
 
-# The per-cluster element sections whose placement under an aggregate the
-# boundary score reads, mapped to the same rubric category names as above. A
-# command handler and an event handler both score as "handler", so a handler in
-# either section keys the same way. Aggregates and fields are left out: an
-# aggregate's placement is itself, and a field already keys on its aggregate in
-# the base rubric.
+# Placement skips aggregates and fields. An aggregate is its own placement. A
+# field already keys on its aggregate in the base score.
 _CLUSTER_ELEMENT_SECTIONS = {
     "commands": "command",
     "events": "event",
@@ -81,12 +69,12 @@ _CLUSTER_ELEMENT_SECTIONS = {
     "entities": "entity",
 }
 
-# The same categories as above, keyed by their flat ``elements`` IR key. The IR
-# lists every non-internal element under ``elements`` but only puts it in a
-# cluster when it resolves an owning aggregate, so an element with no owner (an
-# event handler bound to a stream category rather than to an aggregate) is in
-# the flat list and in no cluster. Placement reads this list to tell such an
-# element apart from one the produced project never wrote at all.
+# The IR lists every non-internal element under ``elements``. It adds an element
+# to a cluster only when the element resolves an owning aggregate. An event
+# handler bound to a stream category has no owner, so it appears in the flat list
+# and in no cluster.
+# Placement reads the flat list to tell such an element apart from one the
+# produced project never wrote.
 _PLACEMENT_ELEMENT_KEYS = {
     "COMMAND": "command",
     "EVENT": "event",
@@ -102,14 +90,12 @@ class AmbiguousGoldError(ValueError):
 
 @dataclass(frozen=True)
 class Correctness:
-    """The correctness score plus the breakdown behind it.
+    """Base score and the gold signatures it counts.
 
-    ``score`` is ``len(recovered) / expected`` in ``[0, 1]``, or ``0.0`` when the
-    gold carries no scored element (the empty-input guard). ``recovered`` and
-    ``missing`` are the gold signatures the produced project did and did not
-    carry, sorted for a readable report and for the later scoring and variance
-    dimensions to build on. ``expected`` is the count of gold signatures, the
-    denominator.
+    ``score`` is ``len(recovered) / expected`` in ``[0, 1]``, and ``0.0`` when the
+    gold carries no scored element. ``recovered`` and ``missing`` are sorted for a
+    readable report. Later scoring and variance dimensions of the eval will build
+    on the sorted tuples.
     """
 
     score: float
@@ -120,30 +106,21 @@ class Correctness:
 
 @dataclass(frozen=True)
 class Recovery:
-    """The boundary/aggregate recovery scores plus the breakdown behind them.
+    """Boundary scores and the signatures and aggregates they count.
 
-    ``placement`` is the fraction of the gold's per-cluster elements (commands,
-    events, handlers, entities) the produced project both recovers by class name
-    *and* attaches to the correct aggregate: ``len(placed) / placement_expected``,
-    where ``placement_expected`` is the count the produced project recovers. The
-    denominator is that recovered count, so placement scores only the elements the
-    project got back, on whether each landed under the right aggregate. An element
-    the produced project wrote but left under no aggregate counts as misplaced,
-    not as unrecovered. This is the discriminator a wrong decomposition fails: the
-    same element names under the wrong aggregate score high on the base rubric and
-    low here.
+    ``placement`` is ``len(placed) / placement_expected``. The denominator counts
+    the gold's cluster elements (commands, events, handlers, entities) that the
+    produced project recovers by class name. Placement therefore checks only the
+    owning aggregate of each recovered element. An element the produced project
+    wrote under no aggregate counts as misplaced.
 
-    ``context`` is the fraction of the gold's recovered aggregates that sit in the
-    bounded context the task spec declares for them, read off the aggregate's
-    package-relative first module segment: ``len(contexts_matched) /
-    context_expected``. It is the multi-context score. A task that declares no
-    contexts makes no claim about the layout, so its recovered aggregates match
-    whatever module they sit in.
+    ``context`` is ``len(contexts_matched) / context_expected`` over the gold's
+    recovered aggregates. An aggregate matches when its first module segment after
+    the package equals its declared bounded context. A task with no declared
+    contexts leaves the layout unscored. Each recovered aggregate then matches.
 
-    Both scores are ``0.0`` when their denominator is zero (an empty produced or
-    gold IR), the same empty-input guard the base rubric uses. ``placed``,
-    ``misplaced``, ``contexts_matched``, and ``contexts_mismatched`` are sorted for
-    a readable report.
+    Both scores are ``0.0`` when their denominator is zero. The tuples are sorted
+    for a readable report.
     """
 
     placement: float
@@ -157,17 +134,16 @@ class Recovery:
 
 
 def _class_name(fqn: str) -> str:
-    """The final ``.``-separated segment of an IR FQN, its class name."""
     return fqn.rsplit(".", 1)[-1]
 
 
 def _signature_sources(ir: dict[str, Any]) -> dict[Signature, set[str]]:
-    """Map each signature in *ir* to the IR elements that produced it.
+    """Map each signature in *ir* to the IR elements that produce it.
 
-    The source of a category element is its FQN; the source of a field is its
-    cluster key (the aggregate's FQN) plus the field name. Two sources under one
-    signature mean the IR carries two distinct elements the rubric's class-name
-    matching cannot tell apart, which :func:`score` rejects in a gold.
+    A category element's source is its FQN. A field's source is its cluster key (the
+    aggregate's FQN) plus the field name. Two sources under one signature mark
+    elements that class-name matching cannot tell apart. :func:`score` rejects such
+    a gold.
     """
     if not isinstance(ir, dict):
         return {}
@@ -184,7 +160,6 @@ def _signature_sources(ir: dict[str, Any]) -> dict[Signature, set[str]]:
 def _add_element_sources(
     sources: dict[Signature, set[str]], elements: dict[str, Any]
 ) -> None:
-    """Add each scored category element under ``elements`` to ``sources``."""
     for ir_key, category in _SCORED_CATEGORIES.items():
         for fqn in elements.get(ir_key) or []:
             if isinstance(fqn, str):
@@ -194,7 +169,6 @@ def _add_element_sources(
 def _add_field_sources(
     sources: dict[Signature, set[str]], clusters: dict[str, Any]
 ) -> None:
-    """Add each aggregate field in ``clusters`` to ``sources``."""
     for cluster_key, cluster in clusters.items():
         named_fields = _aggregate_fields(cluster)
         if named_fields is None:
@@ -218,33 +192,30 @@ def _aggregate_fields(cluster: Any) -> tuple[str, dict[str, Any]] | None:
         return None
     aggregate_name = aggregate.get("name") or _class_name(str(aggregate.get("fqn", "")))
     if not aggregate_name:
-        # No name and no fqn: skip rather than key every field under the
-        # empty string, where two such aggregates would collide. Real IR
-        # always carries a name, so this only guards a malformed input.
+        # Without a name or an fqn, the fields of two such aggregates would collide
+        # under the empty string. Real IR always carries a name, so this guards
+        # only malformed input.
         return None
     return str(aggregate_name), fields
 
 
 def element_signatures(ir: dict[str, Any]) -> set[Signature]:
-    """Extract the scored elements of *ir* as a set of signatures.
+    """Return the scored elements of *ir* as signatures.
 
-    Reads the category-to-FQN lists under ``elements`` for aggregates, commands,
-    events, and handlers, and the per-aggregate ``clusters`` for fields. An
-    empty or malformed IR (a ``{}`` from :func:`tests.eval.ir_probe.build_ir`
-    when the project has no readable domain) yields an empty set. Reads only
-    class names and field names, never a volatile key such as ``checksum`` or a
-    timestamp, so a signature never differs run to run.
+    :func:`tests.eval.ir_probe.build_ir` returns ``{}`` for a project with no
+    readable domain. This function returns an empty set for that IR and for any
+    malformed IR. A signature holds only class and field names, never a volatile key
+    such as ``checksum``, so it is the same on every run.
     """
     return set(_signature_sources(ir))
 
 
 def _reject_ambiguous_gold(sources: dict[Signature, set[str]]) -> None:
-    """Raise when a gold signature was reached by more than one IR element.
+    """Raise when more than one IR element backs a gold signature.
 
-    Only the gold is checked. A collision in the produced IR is harmless: the
-    gold still asks for one element, and one of the produced elements matching
-    it is a real recovery. A collision in the gold is not, because it shrinks
-    the denominator every approach is scored against.
+    The check skips the produced IR, where one match for the gold's one element is a
+    real recovery. A collision in the gold shrinks the denominator every approach is
+    scored against.
     """
     ambiguous = sorted(
         (signature, sorted(elements))
@@ -264,18 +235,17 @@ def _reject_ambiguous_gold(sources: dict[Signature, set[str]]) -> None:
 
 
 def score(produced_ir: dict[str, Any], gold_ir: dict[str, Any]) -> Correctness:
-    """Score *produced_ir* against *gold_ir* as recovered / expected.
+    """Score *produced_ir* against *gold_ir* as ``recovered / expected``.
 
-    Every gold signature the produced IR also carries is recovered; the rest are
-    missing. When the gold carries no scored element the score is ``0.0`` with an
-    expected count of zero (the guard against dividing by zero); the gold always
-    carries at least one aggregate, so this only guards an input the gold never
-    actually produces.
+    A gold signature that the produced IR also carries is recovered, and the rest
+    are missing. A gold with no scored element scores ``0.0`` with an expected
+    count of zero. The gold always carries at least one aggregate, so this case
+    guards only an input the gold never produces.
 
-    Raises :class:`AmbiguousGoldError` when two of the gold's elements share a
-    category and a class name. The score would then be measured against a
-    denominator short of the elements the gold actually carries, and a single
-    produced element would appear to recover both.
+    Raises:
+        AmbiguousGoldError: Two gold elements share a category and a class name.
+            The denominator would then count fewer elements than the gold
+            carries. One produced element would also recover both.
     """
     gold_sources = _signature_sources(gold_ir)
     _reject_ambiguous_gold(gold_sources)
@@ -294,12 +264,12 @@ def score(produced_ir: dict[str, Any], gold_ir: dict[str, Any]) -> Correctness:
 
 
 def _owned_clusters(ir: dict[str, Any]) -> list[tuple[dict[str, Any], str]]:
-    """Return each cluster in *ir* paired with its aggregate's class name.
+    """Return each cluster in *ir* with its aggregate's class name.
 
-    A cluster whose ``aggregate`` has neither a ``name`` nor an ``fqn`` is
-    skipped, so its elements never key under the empty string (where two such
-    clusters would collide). Real IR always carries a name, so this only guards a
-    malformed input, mirroring the base rubric's field guard.
+    A cluster whose aggregate has neither a ``name`` nor an ``fqn`` is skipped, so
+    two such clusters never collide under the empty string. Real IR always carries
+    a name, so this guards only malformed input, as the base score's field guard
+    does.
     """
     clusters = ir.get("clusters") if isinstance(ir, dict) else None
     if not isinstance(clusters, dict):
@@ -319,7 +289,6 @@ def _owned_clusters(ir: dict[str, Any]) -> list[tuple[dict[str, Any], str]]:
 
 
 def _member_name(member: Any, fqn: str) -> str:
-    """The class name of a cluster member, from its ``name`` or its FQN key."""
     if isinstance(member, dict):
         name = member.get("name")
         if name:
@@ -328,13 +297,11 @@ def _member_name(member: Any, fqn: str) -> str:
 
 
 class _Placement(NamedTuple):
-    """The cluster elements behind one placement signature.
+    """Owning aggregates and source FQNs of one placement signature.
 
-    ``owners`` is the class names of the aggregates whose clusters carry an
-    element of the signature; ``elements`` is the source FQNs of those elements.
-    Both are kept because a gold signature is ambiguous either way: two owners
-    mean one element name sits under two aggregates, and two elements under one
-    owner mean the signature stands for a pair the rubric cannot tell apart.
+    A gold signature is ambiguous when either set holds more than one item. Two
+    owners put one element name under two aggregates. Two elements under one owner
+    make the signature stand for a pair that class-name matching cannot tell apart.
     """
 
     owners: set[str]
@@ -342,12 +309,10 @@ class _Placement(NamedTuple):
 
 
 def _placement_sources(ir: dict[str, Any]) -> dict[Signature, _Placement]:
-    """Map each per-cluster element signature to the elements that produced it.
+    """Map each cluster element signature in *ir* to its owners and source elements.
 
-    A signature is ``(category, class_name)`` for a command, event, handler, or
-    entity. In a well-formed gold each signature has exactly one owner and one
-    source element; more of either means the gold's placement is undefined, which
-    :func:`_reject_ambiguous_placement` rejects.
+    In a well-formed gold each signature has one owner and one source element.
+    :func:`_reject_ambiguous_placement` rejects a gold with more of either.
     """
     sources: dict[Signature, _Placement] = defaultdict(lambda: _Placement(set(), set()))
     for cluster, owner in _owned_clusters(ir):
@@ -365,16 +330,18 @@ def _placement_sources(ir: dict[str, Any]) -> dict[Signature, _Placement]:
 
 
 def _reject_ambiguous_placement(sources: dict[Signature, _Placement]) -> None:
-    """Raise when more than one gold element backs a single placement signature.
+    """Raise when a placement signature has more than one gold owner or source element.
 
-    Two shapes collapse into one signature. The same element name under two
-    aggregates leaves the gold's correct placement undefined. Two elements of the
-    same category and class name under one aggregate (two entity FQNs both ending
-    in ``LineItem``, which the registry and the IR builder both key by FQN and so
-    both keep) leave the placement denominator counting one where the gold
-    carries two. The base ``AmbiguousGoldError`` guard catches both shapes for a
-    scored category, because it reads the flat ``elements`` map. It does not
-    score entities, so this guard is what catches either shape for an entity.
+    Two shapes collapse into one signature. First, one element name can appear under
+    two aggregates. The gold's placement is then undefined. Second, two elements of
+    one category and class name can appear under one aggregate. The denominator then
+    counts one where the gold carries two. The registry and the IR builder key
+    entities by FQN. Two entity FQNs that end in ``LineItem`` therefore both stay in
+    the IR.
+
+    The flat ``elements`` check in :func:`_reject_ambiguous_gold` catches both
+    shapes for a scored category. Entities are not scored there, so this guard alone
+    catches either shape for an entity.
     """
     ambiguous = sorted(
         ("/".join(signature), sorted(placement.owners), sorted(placement.elements))
@@ -395,14 +362,12 @@ def _reject_ambiguous_placement(sources: dict[Signature, _Placement]) -> None:
 
 
 def _context_segment(module: str, package: str) -> str:
-    """The bounded-context segment of *module*, its first package-relative part.
+    """Return the first segment of *module* after *package*, its bounded context.
 
-    The scaffold puts each aggregate under ``<package>.<context>.<kind>`` (an
-    ``Order`` aggregate lands at ``shop.order.aggregate``), so the context is the
-    first module segment after the package. Stripping the package first is what
-    lets a gold under package ``sales`` and a produced project under ``app`` still
-    match on the ``order`` segment. When *module* does not start with *package*
-    (a malformed input) its own first segment is used.
+    The scaffold puts an aggregate under ``<package>.<context>.<kind>``, such as
+    ``shop.order.aggregate``. Stripping the package lets a gold under ``sales``
+    and a produced project under ``app`` match on ``order``. A *module* outside
+    *package*, which is malformed input, uses its own first segment.
     """
     segments = [segment for segment in module.split(".") if segment]
     if package and segments and segments[0] == package:
@@ -411,25 +376,21 @@ def _context_segment(module: str, package: str) -> str:
 
 
 def _context_map(ir: dict[str, Any], package: str = "") -> dict[str, set[str]]:
-    """Map each aggregate's class name to the bounded-context segment(s) it sits in.
+    """Map each aggregate's class name to the bounded-context segments of its modules.
 
-    *package* is the project's import package, the prefix its module names sit
-    under, and it is stripped before the context segment is read. It comes from
-    the project on disk (:func:`tests.eval.discovery.discover_import_package`
-    reads it off the discovered ``domain.py``), because the module names alone
-    cannot say what it is: ``order.aggregate`` is either package ``order``
-    holding module ``aggregate``, or context ``order`` holding ``aggregate.py``
-    under no package at all, and the two read the same. Passing ``""`` says the
-    modules sit under no package, so each module's own first segment is its
-    context.
+    *package* is the project's import package, which
+    :func:`tests.eval.discovery.discover_import_package` takes from the discovered
+    ``domain.py``. Module names alone cannot give it: ``order.aggregate`` is either
+    package ``order`` with module ``aggregate``, or context ``order`` with
+    ``aggregate.py`` under no package. An empty *package* means the modules have no
+    package prefix. Each module's first segment is then its context.
 
-    A class name keys a set of segments, not one segment, because a produced
-    project may carry two aggregates of the same class name in two context
-    modules. A gold may not (:func:`_reject_ambiguous_gold` refuses it), but a
-    produced collision is allowed everywhere else in the rubric, and keeping one
-    of the two segments would make the score turn on which cluster the IR builder
-    emitted last. An aggregate matches when any of its produced copies sits in
-    the declared context, the same "any owner matches" rule placement uses.
+    A produced project may carry two aggregates of one class name in two context
+    modules. :func:`_reject_ambiguous_gold` refuses this in a gold only. Each class
+    name therefore maps to a set. One kept segment would make the score depend on
+    the order in which the IR builder emits clusters. An aggregate matches when any
+    of its produced copies has the declared context. :func:`score_boundary` uses the
+    same rule for placement owners.
     """
     contexts: dict[str, set[str]] = defaultdict(set)
     for cluster, owner in _owned_clusters(ir):
@@ -439,11 +400,6 @@ def _context_map(ir: dict[str, Any], package: str = "") -> dict[str, set[str]]:
 
 
 def _flat_placement_signatures(ir: dict[str, Any]) -> set[Signature]:
-    """The placement-category signatures *ir* carries in its flat element list.
-
-    Read alongside the per-cluster sections, so an element the produced project
-    wrote but attached to no aggregate is told apart from one it never wrote.
-    """
     elements = ir.get("elements") if isinstance(ir, dict) else None
     if not isinstance(elements, dict):
         return set()
@@ -463,27 +419,25 @@ def _judge_contexts(
 ) -> tuple[list[str], list[str]]:
     """Split the recovered aggregates into context matches and mismatches.
 
-    *contexts* is the task spec's declared grouping, ``(context_name,
-    aggregates)`` pairs, and it is the only source of the context an aggregate is
-    expected to sit in. The gold's own module names cannot carry that
-    expectation: the gold builder puts every aggregate in its own slice module
-    whatever the task asked for. ``order_and_customer`` names its two aggregates
-    flat, and the gold still lands them in an ``order`` and a ``customer``
-    module, so reading those names back would fail a produced project that keeps
-    both aggregates in one bounded context, a layout the task never ruled out.
+    *contexts* holds the task spec's ``(context_name, aggregates)`` pairs. These
+    pairs are the only source of an aggregate's expected context. The gold builder
+    always puts each aggregate in its own slice module. The scorer therefore
+    cannot read the expected context from the gold's module names.
+    ``order_and_customer`` lists its two aggregates with no contexts. Its gold
+    still puts them in ``order`` and ``customer`` modules. A check against those
+    names would fail a produced project with both aggregates in one bounded
+    context. The task spec permits that layout.
 
-    So a task that declares no contexts has its layout left unscored: every
-    aggregate it recovers matches. That covers ``place_order`` (the gold
-    scaffolds ``place_order.order.aggregate`` and the committed replay writes a
-    root ``domain.py``) and ``order_and_customer`` alike. A task that does
-    declare contexts is judged against the declaration: each aggregate must sit
-    in the context module named for it. The aggregates come from the gold, so an
-    aggregate the produced project never wrote is out of the denominator either
-    way.
+    A task that declares no contexts leaves its layout unscored. Every aggregate it
+    recovers then matches. This rule covers ``order_and_customer`` and
+    ``place_order``. The ``place_order`` gold scaffolds
+    ``place_order.order.aggregate``. Its committed replay writes a root
+    ``domain.py``. A task that declares contexts needs each aggregate in the context
+    module named for it. An aggregate the produced project never wrote stays out of
+    the denominator.
 
-    *package* is the produced project's import package. Only the produced
-    project's context segments are read here, so the gold contributes its
-    aggregate names alone and its own package never comes into it.
+    *package* is the produced project's import package. The gold contributes only
+    its aggregate names, so its own package is never read.
     """
     gold_aggregates = {owner for _, owner in _owned_clusters(gold_ir)}
     produced_context = _context_map(produced_ir, package)
@@ -495,7 +449,7 @@ def _judge_contexts(
     for aggregate in gold_aggregates:
         produced_segments = produced_context.get(aggregate)
         if produced_segments is None:
-            continue  # aggregate not recovered, so no context to judge
+            continue
         expected = declared.get(aggregate)
         if expected is None or expected in produced_segments:
             matched.append(aggregate)
@@ -511,30 +465,18 @@ def score_boundary(
     contexts: Sequence[tuple[str, Sequence[str]]] = (),
     package: str = "",
 ) -> Recovery:
-    """Score *produced_ir*'s aggregate boundaries and bounded contexts vs *gold_ir*.
+    """Score the boundaries and bounded contexts of *produced_ir* against *gold_ir*.
 
-    Placement is, of the gold's per-cluster elements the produced project recovers
-    by class name, the fraction it attaches to the correct aggregate. Context is, of
-    the gold's aggregates the produced project recovers, the fraction that sit in
-    the bounded context *contexts* declares for them. Both are ``0.0`` when nothing
-    is recovered (an empty produced or gold IR), the same guard the base rubric
-    uses, so neither divides by zero.
+    :class:`Recovery` defines the placement and context scores. *contexts* is the
+    task spec's :attr:`tests.eval.spec.TaskSpec.contexts`. An empty *contexts* leaves
+    the layout unscored. The caller gets *package* from
+    :func:`tests.eval.discovery.discover_import_package`. For a project with a root
+    ``domain.py``, *package* is empty.
 
-    *contexts* is the task spec's :attr:`tests.eval.spec.TaskSpec.contexts`
-    grouping. Passing it empty says the task makes no context claim, so the layout
-    is not scored (see :func:`_judge_contexts`).
-
-    *package* is the produced project's import package, read off the project on
-    disk by :func:`tests.eval.discovery.discover_import_package` and stripped
-    from its module names before the context segment. Passing it empty says the
-    produced modules sit under no package, which is what a project with a root
-    ``domain.py`` writes.
-
-    Raises :class:`AmbiguousGoldError` when the gold cannot be scored by class
-    name: two elements sharing a category and class name (the base guard), or two
-    cluster elements collapsing to one placement signature, whether under two
-    aggregates or under one (the placement guard). Either leaves the gold's
-    correct placement undefined or its denominator short.
+    Raises:
+        AmbiguousGoldError: Two gold elements share a category and a class name,
+            or two cluster elements reduce to one placement signature under one
+            aggregate or two.
     """
     _reject_ambiguous_gold(_signature_sources(gold_ir))
     gold_placement = _placement_sources(gold_ir)
@@ -548,11 +490,10 @@ def score_boundary(
         produced_element = produced_placement.get(signature)
         if produced_element is None or not produced_element.owners:
             if signature in produced_flat:
-                # Recovered by name, but under no aggregate at all: the project
-                # wrote it and gave it no owner, which is a placement failure,
-                # not an element to leave out of the denominator.
+                # The project wrote the element under no aggregate. That is a
+                # placement failure, so the element stays in the denominator.
                 misplaced.append(signature)
-            continue  # not recovered at all, so not a placement to judge
+            continue
         gold_owner = next(iter(gold_element.owners))
         if gold_owner in produced_element.owners:
             placed.append(signature)

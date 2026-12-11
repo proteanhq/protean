@@ -1,21 +1,7 @@
-"""The thing that produces assistant turns for a run.
+"""Drivers that choose the assistant's text and tool calls for each turn of a run.
 
-A driver decides, turn by turn, what the assistant says and which tools it
-calls. The run loop feeds every tool result back into the conversation the
-driver sees, so a live driver can react to a failed ``run_verify``.
-
-Two drivers matter:
-
-- :class:`ReplayDriver` replays recorded turns with no model. It ignores the
-  conversation and hands back the transcript's turns in order. This is the
-  deterministic CI lane.
-- A live driver calls a real model. It is resolved at runtime from
-  ``PROTEAN_EVAL_LIVE_DRIVER`` (see :func:`resolve_live_driver`), so the harness
-  ships no model dependency and adds no metered API key. When the variable is
-  unset the live lane skips; when it is set but wrong, resolution raises rather
-  than skipping silently. A live driver also carries a ``model_id: str``
-  attribute naming the model it ran, which :func:`stamp_live` writes into the
-  transcript the live lane records.
+The run loop feeds every tool result back into the conversation. A live driver
+can then react to a failed ``run_verify``.
 """
 
 from __future__ import annotations
@@ -41,21 +27,22 @@ __all__ = [
 
 LIVE_DRIVER_ENV_VAR = "PROTEAN_EVAL_LIVE_DRIVER"
 
-# The conversation roles. A user message states the task, an assistant message
-# carries text and tool calls, a tool message carries their results.
+# A user message states the task. A tool message carries the results of the
+# assistant's tool calls.
 Role = Literal["user", "assistant", "tool"]
 
 
 class LiveDriverError(Exception):
-    """The live-driver env var is set but does not name a usable factory, or the
-    driver it built does not name the model it ran."""
+    """Raised when the live driver cannot be built or names no model."""
 
 
 @dataclass
 class Message:
-    """One conversation message. An assistant message carries text and the tool
-    calls it requested; a tool message carries the results of those calls,
-    aligned by position."""
+    """One conversation message.
+
+    A tool message carries the results of the assistant's tool calls in the
+    order of those calls.
+    """
 
     role: Role
     text: str = ""
@@ -65,8 +52,7 @@ class Message:
 
 @dataclass
 class Conversation:
-    """The running conversation a driver reads to decide its next turn: the pack
-    guidance as the system prompt, then the ordered messages so far."""
+    """Conversation a driver reads, with the pack guidance as its system prompt."""
 
     system_prompt: str
     messages: list[Message] = field(default_factory=list)
@@ -83,11 +69,11 @@ class Driver(Protocol):
 
 @dataclass
 class ReplayDriver:
-    """Replays recorded turns in order, ignoring the conversation.
+    """Replay recorded turns in order and ignore the conversation.
 
-    Returns ``None`` once its turns are exhausted, which ends the run. Because it
-    never looks at tool results, the project a replay lands depends only on the
-    recorded turns, not on any model.
+    CI runs this driver. The project a replay builds depends only on the
+    recorded turns. ``next_turn`` returns ``None`` after the last turn,
+    which ends the run.
     """
 
     turns: tuple[Turn, ...]
@@ -104,17 +90,20 @@ class ReplayDriver:
 def resolve_live_driver(
     system_prompt: str, tool_specs: list[dict[str, Any]]
 ) -> Driver | None:
-    """Resolve the live driver from ``PROTEAN_EVAL_LIVE_DRIVER``.
+    """Return the driver ``PROTEAN_EVAL_LIVE_DRIVER`` names, or ``None`` when empty.
 
-    The variable names a factory as ``module.path:attribute``. The factory is
-    called with the pack *system_prompt* and the *tool_specs* and must return a
-    :class:`Driver` that also carries a ``model_id: str`` attribute. This
-    function does not check ``model_id``; the live lane reads it after the run,
-    through :func:`stamp_live`. Returns ``None`` when the variable is unset, so the live
-    lane skips. Raises :class:`LiveDriverError` when the variable is malformed
-    or the factory returns something without a callable ``next_turn``. When the
-    variable names a module or attribute that cannot be imported, that error
-    propagates so a misconfigured driver fails loudly.
+    The variable names a factory as ``module.path:attribute``. The harness
+    resolves the factory at run time and ships no model dependency or metered
+    API key. The factory takes the pack *system_prompt* and the *tool_specs*.
+    It returns a :class:`Driver` with a ``model_id: str`` attribute. This
+    function leaves ``model_id`` unchecked. :func:`stamp_live` reads it after
+    the run. A ``None`` return makes the live lane skip.
+
+    Raises:
+        LiveDriverError: The variable is malformed, the factory is not callable,
+            or the factory returns an object without a callable ``next_turn``.
+        ImportError: The variable names a module that does not import.
+        AttributeError: The module has no such attribute.
     """
     spec = os.environ.get(LIVE_DRIVER_ENV_VAR)
     if not spec:
@@ -132,8 +121,8 @@ def resolve_live_driver(
             f"factory(system_prompt, tool_specs) -> Driver"
         )
     driver = factory(system_prompt, tool_specs)
-    # A runtime-checkable Protocol confirms the attribute exists, not that it is
-    # callable, so a stub like next_turn=1 would pass. Check both.
+    # isinstance on a runtime-checkable Protocol checks only that next_turn
+    # exists. A stub with next_turn=1 passes it.
     if not isinstance(driver, Driver) or not callable(driver.next_turn):
         raise LiveDriverError(
             f"{spec!r} returned {driver!r}, which is not a Driver (no callable next_turn)"
@@ -142,12 +131,11 @@ def resolve_live_driver(
 
 
 def stamp_live(transcript: Transcript, driver: object) -> Transcript:
-    """Return *transcript* marked as a live recording by *driver*: ``recorded_by``
-    set to ``"live"`` and ``model_id`` set to the driver's ``model_id``.
+    """Return *transcript* marked as a live recording with the ``model_id`` of *driver*.
 
-    Raises :class:`LiveDriverError` when *driver* has no ``model_id``, or one
-    that is not a non-empty string, so a recording never carries the live mark
-    without naming its model.
+    Raises:
+        LiveDriverError: *driver* has no non-empty string ``model_id``. A
+            recording never carries the live mark without naming its model.
     """
     model_id = getattr(driver, "model_id", None)
     if not isinstance(model_id, str) or not model_id.strip():

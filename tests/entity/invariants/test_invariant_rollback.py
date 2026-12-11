@@ -1,5 +1,3 @@
-"""A failed post-invariant undoes the assignment that broke it."""
-
 import pytest
 
 from protean.core.aggregate import BaseAggregate, atomic_change

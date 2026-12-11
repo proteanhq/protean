@@ -306,7 +306,6 @@ class TestEntityPreInvariantsChecks:
     def test_order_date_must_be_in_the_past_and_status_pending_to_update_order(
         self, order
     ):
-        # This check is enclosed within atomic_change()
         order.mark_shipped()
         with pytest.raises(ValidationError) as exc, atomic_change(order):
             order.add_items(
@@ -319,8 +318,7 @@ class TestEntityPreInvariantsChecks:
         ]
 
     def test_triggering_pre_validation_with_attribute_change(self, order):
-        # This is the same check as above, but we're triggering the pre-validation
-        #   with an attribute change.
+        # The test above runs the same check through atomic_change().
         order.mark_shipped()
         with pytest.raises(ValidationError) as exc:
             order.customer_id = "2"
@@ -330,7 +328,6 @@ class TestEntityPreInvariantsChecks:
         ]
 
     def test_add_items_triggers_pre_invariant_without_atomic_change(self, order):
-        """Pre-invariant fires on add_items even without atomic_change."""
         order.mark_shipped()
         with pytest.raises(ValidationError) as exc:
             order.add_items(
@@ -342,7 +339,6 @@ class TestEntityPreInvariantsChecks:
         ]
 
     def test_remove_items_triggers_pre_invariant(self, order):
-        """Pre-invariant fires on remove_items."""
         order.mark_shipped()
         with pytest.raises(ValidationError) as exc:
             order.remove_items(order.items[0])
@@ -354,14 +350,13 @@ class TestEntityPreInvariantsChecks:
 
 class TestEntityPostInvariantsOnRemove:
     def test_remove_item_violating_post_invariant(self, order):
-        """Removing an item without adjusting total triggers post-invariant."""
+        # The total still counts the removed item.
         with pytest.raises(ValidationError) as exc:
             order.remove_items(order.items[0])
 
         assert exc.value.messages["_entity"] == ["Total should be sum of item prices"]
 
     def test_remove_item_with_atomic_change_and_total_update(self, order):
-        """Removing an item and updating total within atomic_change succeeds."""
         item_to_remove = order.items[0]
         new_total = order.total_amount - item_to_remove.subtotal
         try:

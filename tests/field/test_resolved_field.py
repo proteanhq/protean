@@ -1,5 +1,3 @@
-"""Tests for ResolvedField in fields/resolved.py."""
-
 import datetime
 from enum import Enum
 from unittest.mock import MagicMock
@@ -10,14 +8,10 @@ from protean.exceptions import ValidationError
 from protean.fields.resolved import ResolvedField, convert_pydantic_errors
 
 
-# ---------------------------------------------------------------------------
-# Tests: Non-dict json_schema_extra
-# ---------------------------------------------------------------------------
 class TestResolvedFieldNonDictExtra:
     def test_non_dict_json_schema_extra_sets_defaults(self):
-        """When json_schema_extra is a callable (not dict), defaults are used."""
         field_info = MagicMock()
-        field_info.json_schema_extra = lambda x: x  # non-dict extra
+        field_info.json_schema_extra = lambda x: x
         field_info.is_required.return_value = False
         field_info.default = None
         field_info.metadata = []
@@ -34,12 +28,8 @@ class TestResolvedFieldNonDictExtra:
         assert rf.renamed_from is None
 
 
-# ---------------------------------------------------------------------------
-# Tests: None field_info defaults
-# ---------------------------------------------------------------------------
 class TestResolvedFieldNoneFieldInfo:
     def test_none_field_info_defaults(self):
-        """None field_info sets safe defaults for all attributes."""
         rf = ResolvedField("test", None, str)
         assert rf.description is None
         assert rf.identifier is False
@@ -50,12 +40,8 @@ class TestResolvedFieldNoneFieldInfo:
         assert rf.default is None
 
 
-# ---------------------------------------------------------------------------
-# Tests: Constraint metadata (Ge, Gt, Le, Lt)
-# ---------------------------------------------------------------------------
 class TestResolvedFieldConstraints:
     def test_le_constraint(self):
-        """Le metadata sets max_value."""
         from annotated_types import Le
 
         field_info = MagicMock()
@@ -68,7 +54,6 @@ class TestResolvedFieldConstraints:
         assert rf.max_value == 100
 
     def test_lt_constraint(self):
-        """Lt metadata sets max_value."""
         from annotated_types import Lt
 
         field_info = MagicMock()
@@ -81,7 +66,6 @@ class TestResolvedFieldConstraints:
         assert rf.max_value == 50
 
     def test_ge_constraint(self):
-        """Ge metadata sets min_value."""
         from annotated_types import Ge
 
         field_info = MagicMock()
@@ -94,7 +78,6 @@ class TestResolvedFieldConstraints:
         assert rf.min_value == 0
 
     def test_gt_constraint(self):
-        """Gt metadata sets min_value."""
         from annotated_types import Gt
 
         field_info = MagicMock()
@@ -107,7 +90,6 @@ class TestResolvedFieldConstraints:
         assert rf.min_value == 1
 
     def test_no_metadata(self):
-        """No metadata yields None constraints."""
         field_info = MagicMock()
         field_info.json_schema_extra = None
         field_info.is_required.return_value = False
@@ -120,12 +102,8 @@ class TestResolvedFieldConstraints:
         assert rf.max_value is None
 
 
-# ---------------------------------------------------------------------------
-# Tests: content_type property
-# ---------------------------------------------------------------------------
 class TestResolvedFieldContentType:
     def test_content_type_with_list_int(self):
-        """content_type returns inner type for list[int]."""
         field_info = MagicMock()
         field_info.json_schema_extra = None
         field_info.is_required.return_value = False
@@ -136,7 +114,6 @@ class TestResolvedFieldContentType:
         assert rf.content_type is int
 
     def test_content_type_with_optional_list(self):
-        """Unwrap Optional[list[str]] to get str."""
         field_info = MagicMock()
         field_info.json_schema_extra = None
         field_info.is_required.return_value = False
@@ -147,7 +124,6 @@ class TestResolvedFieldContentType:
         assert rf.content_type is str
 
     def test_content_type_with_union_list_none(self):
-        """Unwrap list[str] | None to get str."""
         field_info = MagicMock()
         field_info.json_schema_extra = None
         field_info.is_required.return_value = False
@@ -158,7 +134,6 @@ class TestResolvedFieldContentType:
         assert rf.content_type is str
 
     def test_content_type_non_list_returns_none(self):
-        """Non-list type returns None."""
         field_info = MagicMock()
         field_info.json_schema_extra = None
         field_info.is_required.return_value = False
@@ -169,7 +144,6 @@ class TestResolvedFieldContentType:
         assert rf.content_type is None
 
     def test_content_type_bare_list_returns_none(self):
-        """list without type args returns None."""
         field_info = MagicMock()
         field_info.json_schema_extra = None
         field_info.is_required.return_value = False
@@ -180,19 +154,12 @@ class TestResolvedFieldContentType:
         assert rf.content_type is None
 
 
-# ---------------------------------------------------------------------------
-# Tests: pickled property
-# ---------------------------------------------------------------------------
 class TestResolvedFieldPickled:
     def test_pickled_always_false(self):
-        """pickled property always returns False."""
         rf = ResolvedField("test", None, str)
         assert rf.pickled is False
 
 
-# ---------------------------------------------------------------------------
-# Tests: as_dict
-# ---------------------------------------------------------------------------
 class TestResolvedFieldAsDict:
     def _make_field(self) -> ResolvedField:
         field_info = MagicMock()
@@ -207,14 +174,13 @@ class TestResolvedFieldAsDict:
         assert rf.as_dict(None) is None
 
     def test_as_dict_with_to_dict(self):
-        """to_dict() is preferred over model_dump()."""
+        """A MagicMock answers both to_dict() and model_dump(). The result shows that as_dict() calls to_dict()."""
         rf = self._make_field()
         obj = MagicMock()
         obj.to_dict.return_value = {"key": "val"}
         assert rf.as_dict(obj) == {"key": "val"}
 
     def test_as_dict_with_model_dump(self):
-        """model_dump() fallback when no to_dict()."""
         rf = self._make_field()
 
         class PydanticLike:
@@ -230,15 +196,14 @@ class TestResolvedFieldAsDict:
         assert rf.as_dict(dt) == dt.isoformat()
 
     def test_as_dict_with_date(self):
-        # A plain date must serialize to an ISO string; datetime
-        # subclasses date, so the date branch sits after the datetime one.
+        # A plain date must serialize to an ISO string. `datetime` subclasses
+        # `date`, so the date branch sits after the datetime one.
         rf = self._make_field()
         d = datetime.date(2024, 1, 2)
         assert rf.as_dict(d) == "2024-01-02"
         assert isinstance(rf.as_dict(d), str)
 
     def test_as_dict_with_enum(self):
-        """Enum value extraction."""
         rf = self._make_field()
 
         class Color(Enum):
@@ -253,7 +218,6 @@ class TestResolvedFieldAsDict:
         assert result == [1, 2, 3]
 
     def test_as_dict_with_list_of_datetimes(self):
-        """List of datetimes is recursed."""
         rf = self._make_field()
         now = datetime.datetime.now()
         result = rf.as_dict([now, now])
@@ -265,9 +229,6 @@ class TestResolvedFieldAsDict:
         assert rf.as_dict(42) == 42
 
 
-# ---------------------------------------------------------------------------
-# Tests: fail()
-# ---------------------------------------------------------------------------
 class TestResolvedFieldFail:
     def _make_field(self, name: str = "email") -> ResolvedField:
         field_info = MagicMock()
@@ -289,7 +250,6 @@ class TestResolvedFieldFail:
             rf.fail("unknown_key")
 
     def test_fail_unique_with_formatted_message(self):
-        """fail with 'unique' key formats entity_name, field_name, value."""
         rf = self._make_field()
         with pytest.raises(ValidationError) as exc_info:
             rf.fail(
@@ -301,12 +261,8 @@ class TestResolvedFieldFail:
         assert "email" in exc_info.value.messages
 
 
-# ---------------------------------------------------------------------------
-# Tests: get_attribute_name
-# ---------------------------------------------------------------------------
 class TestResolvedFieldGetAttributeName:
     def test_with_referenced_as(self):
-        """Returns referenced_as when set."""
         field_info = MagicMock()
         field_info.json_schema_extra = {"referenced_as": "alt_name"}
         field_info.is_required.return_value = False
@@ -317,7 +273,6 @@ class TestResolvedFieldGetAttributeName:
         assert rf.get_attribute_name() == "alt_name"
 
     def test_without_referenced_as(self):
-        """Returns field_name when no referenced_as."""
         field_info = MagicMock()
         field_info.json_schema_extra = None
         field_info.is_required.return_value = False
@@ -328,9 +283,6 @@ class TestResolvedFieldGetAttributeName:
         assert rf.get_attribute_name() == "name"
 
 
-# ---------------------------------------------------------------------------
-# Tests: convert_pydantic_errors
-# ---------------------------------------------------------------------------
 class TestConvertPydanticErrors:
     def test_field_required_normalization(self):
         """'Field required' is normalized to 'is required'."""
@@ -362,5 +314,4 @@ class TestConvertPydanticErrors:
             M()
 
         errors = convert_pydantic_errors(exc_info.value)
-        # The error should have the prefix stripped
         assert any("bad value" in msg for msgs in errors.values() for msg in msgs)

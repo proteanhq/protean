@@ -1,9 +1,3 @@
-"""Test List field behavior through domain objects.
-
-The List() factory function returns a FieldSpec. Validation happens
-at the model level when a domain object is instantiated.
-"""
-
 import pytest
 
 from protean.core.aggregate import BaseAggregate
@@ -78,15 +72,12 @@ class TestListFieldContentType:
         test_domain.register(Foo)
         test_domain.init(traverse=False)
 
-        # The original ValueObject descriptor is stored in __protean_field_meta__
-        # After domain.init(), the string reference should be resolved to InnerVO
+        # domain.init() resolves the "InnerVO" string reference to the class.
         field_meta = Foo.__protean_field_meta__["foos"]
         assert field_meta.content_type.value_object_cls == InnerVO
 
 
 class TestListFieldThroughAggregates:
-    """Test List field as_dict-like behavior through aggregate to_dict()."""
-
     def test_list_with_string_content_in_to_dict(self):
         class VO(BaseValueObject):
             items: List(content_type=String)
@@ -127,19 +118,14 @@ class TestListFieldThroughAggregates:
         assert result["items"] == [{"foo": "bar"}, {"foo": "baz"}]
 
 
-# ---------------------------------------------------------------------------
-# Tests: List() factory with raw types and FieldSpec content
-# ---------------------------------------------------------------------------
 class TestListFieldFactory:
     def test_list_with_raw_type_content(self):
-        """List() with a plain Python type as content_type."""
         spec = List(content_type=int)
         assert isinstance(spec, FieldSpec)
         assert spec.python_type == list[int]
 
     def test_list_with_fieldspec_non_union_type(self):
-        """List(FieldSpec) where resolved type is not a Union."""
-        # Integer(required=True) resolves to `int` (not Optional)
+        # A required Integer resolves to `int`, so the list type has no Optional.
         spec = List(content_type=Integer(required=True))
         assert isinstance(spec, FieldSpec)
         assert spec.python_type == list[int]

@@ -44,7 +44,6 @@ def test_that_method_is_enclosed_in_uow(mock_exit, mock_dummy, mock_enter, test_
     handler_obj = UserEventHandlers()
     event = Registered(user_id=1, email="foo@bar.com")
 
-    # Call the handler
     handler_obj.send_email_notification(event)
 
     mock_parent.assert_has_calls(

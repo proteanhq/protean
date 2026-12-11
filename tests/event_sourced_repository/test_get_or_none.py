@@ -1,9 +1,3 @@
-"""Tests for ``BaseEventSourcedRepository.get_or_none()``.
-
-``get_or_none`` returns ``None`` wherever ``get()`` raises
-``ObjectNotFoundError``, and lets every other error propagate.
-"""
-
 from datetime import UTC, datetime, timedelta
 from unittest import mock
 from uuid import uuid4

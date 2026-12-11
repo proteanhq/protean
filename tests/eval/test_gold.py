@@ -1,9 +1,7 @@
-"""The gold builds from the spec, verifies green, and self-scores 1.0.
+"""Each gold fixture runs the scaffold commands in a subprocess, so it is module-scoped.
 
-This is the scorer's own oracle check: the deterministic path is built from
-``protean add``, so scoring its IR against itself must be a perfect 1.0. The gold
-is scaffolded once per module (it shells ``protean new`` + ``protean add``),
-which keeps the run quick.
+The gold comes from ``protean add``. Its IR must therefore score 1.0 against
+itself.
 """
 
 from __future__ import annotations
@@ -20,10 +18,6 @@ pytestmark = pytest.mark.no_test_domain
 
 
 def test_run_protean_raises_with_the_stderr_tail_on_a_nonzero_exit() -> None:
-    """A failed protean command is a real error, not a low score: ``_run_protean``
-    raises ``RuntimeError`` and carries the exit code so the failure is
-    diagnosable. Uses a bogus subcommand so the exit is non-zero without a
-    scaffold."""
     with pytest.raises(RuntimeError, match="failed"):
         _run_protean(["definitely-not-a-protean-subcommand"])
 
@@ -40,12 +34,11 @@ def test_gold_project_lands_under_the_dest(gold: GoldProject) -> None:
 
 
 def test_gold_ir_carries_the_scored_elements(gold: GoldProject) -> None:
-    """The gold IR is non-empty and carries the Order aggregate and its slice, so
-    the 1.0 self-score below is over real elements, not a vacuous empty set."""
+    """The 1.0 in ``test_gold_self_scores_one`` depends on this non-empty gold IR."""
     result = score(gold.ir, gold.ir)
-    # Order aggregate + its two fields (id, name) + the scaffold's CreateOrder
-    # command + OrderCreated event + OrderCommandHandler = 6 scored elements. A
-    # regained example slice would push this past 6 and be caught here.
+    # The Order aggregate, its id and name fields, and the scaffold's CreateOrder
+    # command, OrderCreated event and OrderCommandHandler. A gold that regains the
+    # example slice scores more elements and fails here.
     assert result.expected == 6
     assert ("aggregate", "Order") in result.recovered
     assert ("command", "CreateOrder") in result.recovered
@@ -66,8 +59,6 @@ def test_gold_verifies_green(gold: GoldProject) -> None:
 def test_place_order_gold_self_scores_placement_and_context(
     gold: GoldProject,
 ) -> None:
-    """The single-aggregate gold self-scores placement 1.0 over its real slice,
-    and its one aggregate is not penalized on context."""
     result = score_boundary(gold.ir, gold.ir)
     assert result.placement == 1.0
     assert result.placement_expected >= 1
@@ -91,19 +82,16 @@ def two_context_gold(tmp_path_factory: pytest.TempPathFactory) -> GoldProject:
 def test_two_aggregate_gold_self_scores_placement(
     two_aggregate_gold: GoldProject,
 ) -> None:
-    """The placement task's gold: each aggregate's create command, event, and
-    handler lands under that aggregate, so the gold self-scores placement 1.0 over
-    real elements (both aggregates' slices are recovered, not a vacuous set)."""
     result = score_boundary(two_aggregate_gold.ir, two_aggregate_gold.ir)
     assert result.placement == 1.0
     assert result.misplaced == ()
-    # Two aggregates, each with a create command, a created event, and a command
-    # handler: six per-cluster placement elements.
+    # Each of the two aggregates places a create command, a created event and a
+    # command handler.
     assert result.placement_expected == 6
     assert ("command", "CreateOrder") in result.placed
     assert ("command", "CreateCustomer") in result.placed
-    # The spec names its aggregates flat, so the task claims no contexts and the
-    # gold's two slice modules are not an expectation the scorer reads back.
+    # The spec lists its aggregates with no contexts, so the scorer reads no
+    # context expectation from the gold's two slice modules.
     assert read_spec("order_and_customer").contexts == ()
 
 
@@ -116,15 +104,11 @@ def test_two_aggregate_gold_verifies_green(
 def test_two_context_gold_self_scores_context(
     two_context_gold: GoldProject,
 ) -> None:
-    """The context task's gold: the Order and Payment aggregates land in the
-    ``order`` and ``payment`` context modules the spec declares, so the gold
-    self-scores context 1.0 over both recovered aggregates."""
     spec = read_spec("order_and_payment")
     assert spec.contexts == (("order", ("Order",)), ("payment", ("Payment",)))
-    # The two aggregates must land in two distinct context segments, or a self-score
-    # of 1.0 would say nothing: a single-context collapse (both under one segment)
-    # scores context 1.0 against itself just the same. Guard the "two-context" shape
-    # so a future scaffold layout change that merged the segments is caught here.
+    # A gold with both aggregates in one context module also scores context 1.0
+    # against itself. This check fails when a scaffold layout change merges the
+    # two segments.
     package = discover_import_package(two_context_gold.root)
     assert package == "order_and_payment"
     assert len(set().union(*_context_map(two_context_gold.ir, package).values())) == 2
@@ -137,8 +121,6 @@ def test_two_context_gold_self_scores_context(
     assert result.context == 1.0
     assert result.context_expected == 2
     assert set(result.contexts_matched) == {"Order", "Payment"}
-    # Placement also holds for the two-context gold: each slice is under its own
-    # aggregate.
     assert result.placement == 1.0
 
 

@@ -64,48 +64,48 @@ class TestDomainEventDefinition:
         assert raw_event is not None
         assert raw_event.email == Email(address="john.doe@gmail.com")
 
-        assert (
-            raw_event.to_dict()
-            == {
-                "_metadata": {
-                    "envelope": {
-                        "specversion": "1.0",
-                        "checksum": None,
-                    },
-                    "headers": {
-                        "id": None,  # ID is none because the event is not being raised in the proper way (with `_raise`)
-                        "type": "Test.UserAdded.v1",
-                        "stream": None,  # Stream is none here because of the same reason as above
-                        "time": raw_event._metadata.headers.time.isoformat(),
-                        "traceparent": None,
-                        "idempotency_key": None,
-                        "deadline": None,
-                    },
-                    "domain": {
-                        "fqn": _fully_qualified_name(UserAdded),
-                        "kind": "EVENT",
-                        "origin_stream": None,
-                        "stream_category": None,
-                        "version": 1,
-                        "sequence_id": None,
-                        "asynchronous": True,  # Asynchronous is True by default
-                        "expected_version": None,
-                        "priority": 0,
-                        "correlation_id": None,
-                        "causation_id": None,
-                    },
-                    "event_store": None,
-                    "extensions": {},
+        assert raw_event.to_dict() == {
+            "_metadata": {
+                "envelope": {
+                    "specversion": "1.0",
+                    "checksum": None,
                 },
-                "email": {
-                    "address": "john.doe@gmail.com",
+                "headers": {
+                    # The event was built directly and never raised through
+                    # the aggregate, so it has no ID and no stream.
+                    "id": None,
+                    "type": "Test.UserAdded.v1",
+                    "stream": None,
+                    "time": raw_event._metadata.headers.time.isoformat(),
+                    "traceparent": None,
+                    "idempotency_key": None,
+                    "deadline": None,
                 },
-                "name": "John Doe",
-                "id": user.id,
-            }
-        )
+                "domain": {
+                    "fqn": _fully_qualified_name(UserAdded),
+                    "kind": "EVENT",
+                    "origin_stream": None,
+                    "stream_category": None,
+                    "version": 1,
+                    "sequence_id": None,
+                    # An event built directly keeps the default of True. The
+                    # test domain itself processes events synchronously.
+                    "asynchronous": True,
+                    "expected_version": None,
+                    "priority": 0,
+                    "correlation_id": None,
+                    "causation_id": None,
+                },
+                "event_store": None,
+                "extensions": {},
+            },
+            "email": {
+                "address": "john.doe@gmail.com",
+            },
+            "name": "John Doe",
+            "id": user.id,
+        }
 
-        # Compute expected checksum
         expected_checksum = MessageEnvelope.compute_checksum(raised_event.payload)
 
         assert raised_event.to_dict() == {
@@ -173,8 +173,6 @@ class TestDomainEventDefinition:
         assert exc.value.messages == {"city": ["is required"]}
 
     def test_event_can_hold_vo_descriptor(self, test_domain):
-        """ValueObject() descriptor style should work in events."""
-
         class Email(BaseValueObject):
             address: String(max_length=255)
 
@@ -199,18 +197,15 @@ class TestDomainEventDefinition:
         assert event.email == Email(address="john@example.com")
         assert event.email.address == "john@example.com"
 
-        # Verify nested dict serialization
         d = event.to_dict()
         assert d["email"] == {"address": "john@example.com"}
 
-        # Verify no shadow fields
+        # The value object adds no flattened shadow field.
         df = declared_fields(UserAdded)
         assert "email" in df
         assert "email_address" not in df
 
     def test_event_can_hold_required_vo_descriptor(self, test_domain):
-        """Required ValueObject() descriptor should enforce presence."""
-
         class Email(BaseValueObject):
             address: String(max_length=255)
 
@@ -233,8 +228,6 @@ class TestDomainEventDefinition:
         assert event.email.address == "alice@example.com"
 
     def test_event_can_hold_vo_declared_as_annotation(self, test_domain):
-        """`contact: ValueObject(...)` written as an annotation works in events."""
-
         class Email(BaseValueObject):
             address: String(max_length=254, required=True)
 
@@ -296,19 +289,17 @@ class TestDomainEventInitialization:
         assert service is not None
 
     def test_event_missing_required_fields_raises_validation_error(self, test_domain):
-        """Missing required fields should raise ValidationError, not InvalidDataError."""
         test_domain.register(Person)
         test_domain.register(PersonAdded, part_of=Person)
         test_domain.init(traverse=False)
 
         with pytest.raises(ValidationError) as exc:
-            PersonAdded(id=str(uuid.uuid4()))  # Missing first_name and last_name
+            PersonAdded(id=str(uuid.uuid4()))
 
         assert "first_name" in exc.value.messages
         assert "is required" in exc.value.messages["first_name"]
 
     def test_event_extra_fields_raises_validation_error(self, test_domain):
-        """Extra fields should raise ValidationError, not InvalidDataError."""
         test_domain.register(Person)
         test_domain.register(PersonAdded, part_of=Person)
         test_domain.init(traverse=False)

@@ -1,9 +1,4 @@
-"""A field default passes through the field's type validation, like an assigned value.
-
-Covers every element kind that builds a Pydantic model from field specs: aggregates,
-entities, commands, events, projections, queries and process managers. Value objects
-validate defaults already and have their own tests.
-"""
+"""``KINDS`` leaves out value objects, which validate defaults already and have their own tests."""
 
 from typing import Any
 

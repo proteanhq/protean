@@ -42,7 +42,6 @@ def test_event_payload():
     user.login()
     event = user._events[0]
 
-    # Compute expected checksum
     expected_checksum = MessageEnvelope.compute_checksum(event.payload)
 
     assert event.to_dict() == {
@@ -67,7 +66,8 @@ def test_event_payload():
                 "stream_category": "test::user",
                 "version": 1,
                 "sequence_id": "0",
-                "asynchronous": False,  # Test Domain event_processing is SYNC by default
+                # The test domain processes events synchronously by default.
+                "asynchronous": False,
                 "expected_version": None,
                 "priority": 0,
                 "correlation_id": None,

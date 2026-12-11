@@ -1,10 +1,3 @@
-"""Tests for Finding #6: ES events without @apply handlers produce warnings.
-
-Every event declared with part_of=AnEventSourcedAggregate should have a
-corresponding @apply handler. Missing handlers are caught during
-_validate_domain() and logged as warnings to alert developers early.
-"""
-
 import logging
 
 from protean.core.aggregate import BaseAggregate, apply
@@ -32,13 +25,11 @@ class Account(BaseAggregate):
 
 
 class TestMissingApplyValidation:
-    """Tests that missing @apply handlers produce warnings at domain init."""
-
     def test_event_without_apply_warns_at_init(self, test_domain, caplog):
-        """An ES event without an @apply handler triggers a warning."""
         test_domain.register(Account, event_sourced=True)
         test_domain.register(Deposited, part_of=Account)
-        test_domain.register(Withdrawn, part_of=Account)  # No @apply for this
+        # `Account` has no `@apply` handler for `Withdrawn`.
+        test_domain.register(Withdrawn, part_of=Account)
 
         with caplog.at_level(logging.WARNING, logger="protean.domain"):
             test_domain.init(traverse=False)
@@ -51,8 +42,6 @@ class TestMissingApplyValidation:
         )
 
     def test_all_events_with_apply_no_warning(self, test_domain, caplog):
-        """When every ES event has an @apply handler, no warning is produced."""
-
         class FullAccount(BaseAggregate):
             account_id: Identifier(identifier=True)
             balance: Integer(default=0)
@@ -75,8 +64,6 @@ class TestMissingApplyValidation:
         assert not any("@apply handler" in r.message for r in caplog.records)
 
     def test_non_es_aggregate_events_not_checked(self, test_domain, caplog):
-        """Events on non-event-sourced aggregates are not subject to @apply check."""
-
         class RegularAggregate(BaseAggregate):
             name: String()
 
@@ -92,8 +79,6 @@ class TestMissingApplyValidation:
         assert not any("@apply handler" in r.message for r in caplog.records)
 
     def test_event_from_different_aggregate_not_warned(self, test_domain, caplog):
-        """Only events belonging to the ES aggregate trigger warnings."""
-
         class OtherAggregate(BaseAggregate):
             name: String()
 
@@ -108,12 +93,10 @@ class TestMissingApplyValidation:
         with caplog.at_level(logging.WARNING, logger="protean.domain"):
             test_domain.init(traverse=False)
 
-        # No warnings for Account (Deposited has @apply) or OtherAggregate (non-ES)
+        # `Deposited` has an `@apply` handler. `OtherAggregate` is not event-sourced.
         assert not any("@apply handler" in r.message for r in caplog.records)
 
     def test_warning_message_names_event_and_aggregate(self, test_domain, caplog):
-        """The warning message clearly identifies the offending event and aggregate."""
-
         class Ledger(BaseAggregate):
             ledger_id: Identifier(identifier=True)
 
@@ -134,8 +117,6 @@ class TestMissingApplyValidation:
         assert len(matching) == 1
 
     def test_fact_events_excluded_from_check(self, test_domain, caplog):
-        """Fact events (auto-generated) should not trigger warnings."""
-
         class Wallet(BaseAggregate):
             wallet_id: Identifier(identifier=True)
             balance: Integer(default=0)
@@ -149,7 +130,6 @@ class TestMissingApplyValidation:
         with caplog.at_level(logging.WARNING, logger="protean.domain"):
             test_domain.init(traverse=False)
 
-        # WalletCreated lacks @apply — should warn
+        # `WalletCreated` has no `@apply` handler.
         assert any("WalletCreated" in r.message for r in caplog.records)
-        # WalletFactEvent (auto-generated) — should NOT warn
         assert not any("FactEvent" in r.message for r in caplog.records)

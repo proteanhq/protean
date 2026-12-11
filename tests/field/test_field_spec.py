@@ -1,5 +1,3 @@
-"""Tests for FieldSpec in fields/spec.py."""
-
 import datetime
 import warnings
 from enum import Enum
@@ -23,9 +21,6 @@ from protean.fields.spec import (
 )
 
 
-# ---------------------------------------------------------------------------
-# Tests: _UNSET sentinel
-# ---------------------------------------------------------------------------
 class TestUnsetSentinel:
     def test_repr(self):
         assert repr(_UNSET) == "UNSET"
@@ -39,9 +34,6 @@ class TestUnsetSentinel:
         assert a is b
 
 
-# ---------------------------------------------------------------------------
-# Tests: _coerce_to_str helper
-# ---------------------------------------------------------------------------
 class TestCoerceToStr:
     def test_coerce_none_passes_through(self):
         assert _coerce_to_str(None) is None
@@ -50,13 +42,8 @@ class TestCoerceToStr:
         assert _coerce_to_str(42) == "42"
 
 
-# ---------------------------------------------------------------------------
-# Tests: FieldSpec resolve_type
-# ---------------------------------------------------------------------------
 class TestFieldSpecResolveType:
     def test_resolve_type_with_enum_choices(self):
-        """Enum choices are resolved to Literal."""
-
         class Color(Enum):
             RED = "red"
             GREEN = "green"
@@ -66,18 +53,13 @@ class TestFieldSpecResolveType:
         assert "red" in str(resolved) or "Literal" in str(resolved)
 
     def test_resolve_type_with_list_choices(self):
-        """List choices are resolved to Literal."""
         spec = FieldSpec(str, choices=["a", "b", "c"])
         resolved = spec.resolve_type()
         assert "Literal" in str(resolved)
 
 
-# ---------------------------------------------------------------------------
-# Tests: FieldSpec resolve_field_kwargs
-# ---------------------------------------------------------------------------
 class TestFieldSpecResolveFieldKwargs:
     def test_mutable_list_default(self):
-        """Mutable list default is wrapped in default_factory."""
         spec = FieldSpec(list, default=[1, 2, 3])
         kwargs = spec.resolve_field_kwargs()
         assert "default_factory" in kwargs
@@ -86,7 +68,6 @@ class TestFieldSpecResolveFieldKwargs:
         assert result is not spec.default
 
     def test_mutable_dict_default(self):
-        """Mutable dict default is wrapped in default_factory."""
         spec = FieldSpec(dict, default={"key": "val"})
         kwargs = spec.resolve_field_kwargs()
         assert "default_factory" in kwargs
@@ -94,7 +75,6 @@ class TestFieldSpecResolveFieldKwargs:
         assert result == {"key": "val"}
 
     def test_error_messages_in_json_extra(self):
-        """error_messages are stored in json_schema_extra."""
         spec = FieldSpec(str, error_messages={"invalid": "Bad value"})
         kwargs = spec.resolve_field_kwargs()
         assert kwargs["json_schema_extra"]["_error_messages"] == {
@@ -102,8 +82,6 @@ class TestFieldSpecResolveFieldKwargs:
         }
 
     def test_callable_default(self):
-        """Callable default becomes default_factory."""
-
         def factory():
             return "generated"
 
@@ -117,19 +95,13 @@ class TestFieldSpecResolveFieldKwargs:
         assert kwargs["description"] == "A test field"
 
     def test_non_str_type_skips_string_constraints(self):
-        """Non-string types ignore max_length/min_length constraints."""
         spec = FieldSpec(int, max_length=10)
         kwargs = spec.resolve_field_kwargs()
         assert "max_length" not in kwargs
 
 
-# ---------------------------------------------------------------------------
-# Tests: FieldSpec resolve_annotated with validators
-# ---------------------------------------------------------------------------
 class TestFieldSpecWithValidators:
     def test_resolve_annotated_with_validators(self):
-        """Validators are wrapped in AfterValidator."""
-
         def my_validator(v):
             if v == "bad":
                 raise ValidationError({"field": ["Bad value"]})
@@ -139,7 +111,7 @@ class TestFieldSpecWithValidators:
         assert "Annotated" in str(annotated)
 
     def test_validator_raises_validation_error(self, test_domain):
-        """Validator that raises ProteanValidationError is converted to ValueError for Pydantic."""
+        """Protean converts a validator's ``ValidationError`` into the ``ValueError`` Pydantic expects."""
 
         def no_spaces(v):
             if " " in v:
@@ -155,9 +127,6 @@ class TestFieldSpecWithValidators:
             Validated(code="has spaces")
 
 
-# ---------------------------------------------------------------------------
-# Tests: FieldSpec __repr__
-# ---------------------------------------------------------------------------
 class TestFieldSpecRepr:
     def test_repr_string(self):
         spec = FieldSpec(str)
@@ -219,7 +188,7 @@ class TestFieldSpecRepr:
         spec = FieldSpec(str, identifier=True)
         r = repr(spec)
         assert "identifier=True" in r
-        # identifier=True should not also show required
+        # identifier=True implies required, so the repr leaves required out.
         assert "required" not in r
 
     def test_repr_with_default_string(self):
@@ -263,12 +232,8 @@ class TestFieldSpecRepr:
         assert "sanitize" not in repr(FieldSpec(str))
 
 
-# ---------------------------------------------------------------------------
-# Tests: resolve_fieldspecs
-# ---------------------------------------------------------------------------
 class TestResolveFieldspecs:
     def test_duplicate_field_warning(self):
-        """Warning when field declared in both assignment and annotation."""
         spec = FieldSpec(str, max_length=50)
         ns = {"name": spec, "__annotations__": {"name": spec}}
         cls = type("TestCls", (), ns)
@@ -280,12 +245,8 @@ class TestResolveFieldspecs:
             resolve_fieldspecs(cls)
 
 
-# ---------------------------------------------------------------------------
-# Tests: _sanitize_string
-# ---------------------------------------------------------------------------
 class TestSanitizeString:
     def test_sanitize_removes_tags(self):
-        """bleach.clean() is called if available."""
         try:
             import bleach  # noqa: F401
 
@@ -293,7 +254,7 @@ class TestSanitizeString:
             assert "<script>" not in result
             assert "hello" in result
         except ImportError:
-            # bleach not installed, function returns value as-is
+            # Without bleach, _sanitize_string returns the value unchanged.
             result = _sanitize_string("<script>alert('xss')</script>hello")
             assert result == "<script>alert('xss')</script>hello"
 
@@ -301,9 +262,6 @@ class TestSanitizeString:
         assert _sanitize_string(42) == 42  # type: ignore[arg-type]
 
 
-# ---------------------------------------------------------------------------
-# Tests: FieldSpec required + default warning
-# ---------------------------------------------------------------------------
 class TestFieldSpecWarning:
     def test_required_with_default_warns(self):
         with pytest.warns(
@@ -319,13 +277,8 @@ class TestFieldSpecWarning:
             assert len(w) == 0
 
 
-# ---------------------------------------------------------------------------
-# Tests: validate_default for identity fields
-# ---------------------------------------------------------------------------
 class TestFieldSpecValidateDefault:
     def test_identifier_field_has_validate_default(self):
-        """FieldSpec for an identifier Auto field should include
-        validate_default=True in resolved kwargs."""
         spec = FieldSpec(str, field_kind="auto", identifier=True)
         spec._increment = False
         spec._identity_strategy = None
@@ -336,7 +289,6 @@ class TestFieldSpecValidateDefault:
         assert kwargs.get("validate_default") is True
 
     def test_non_identifier_field_no_validate_default(self):
-        """Non-identifier fields should NOT have validate_default."""
         spec = FieldSpec(str, field_kind="auto", identifier=False)
         spec._increment = False
         spec._identity_strategy = None
@@ -347,8 +299,7 @@ class TestFieldSpecValidateDefault:
         assert "validate_default" not in kwargs
 
     def test_increment_field_no_validate_default(self):
-        """Auto-increment identifier fields should NOT have validate_default
-        (they use default=None, not default_factory)."""
+        """An auto-increment identifier uses ``default=None`` and no ``default_factory``."""
         spec = FieldSpec(int, field_kind="auto", identifier=True)
         spec._increment = True
         spec._identity_strategy = None
@@ -359,8 +310,7 @@ class TestFieldSpecValidateDefault:
         assert "validate_default" not in kwargs
 
     def test_identifier_field_with_explicit_default_no_validate_default(self):
-        """When an explicit default is provided, validate_default should not
-        be added (the default_factory path is not taken)."""
+        """An explicit default skips the ``default_factory`` path that sets ``validate_default``."""
         spec = FieldSpec(str, field_kind="auto", identifier=True, default="fixed-id")
         spec._increment = False
         spec._identity_strategy = None
@@ -371,19 +321,14 @@ class TestFieldSpecValidateDefault:
         assert "validate_default" not in kwargs
 
     def test_identifier_spec_with_kind_identifier(self):
-        """FieldSpec with field_kind='identifier' also gets validate_default."""
         spec = FieldSpec(str, field_kind="identifier", identifier=True)
 
         kwargs = spec.resolve_field_kwargs()
         assert kwargs.get("validate_default") is True
 
 
-# ---------------------------------------------------------------------------
-# Tests: deprecated ``pickled`` argument on List()
-#
-# ``pickled`` is a dead legacy kwarg — accepted but never forwarded to the
-# FieldSpec. Passing it (with any value) is deprecated and removed at v0.19.0.
-# ---------------------------------------------------------------------------
+# ``pickled`` is a legacy List() argument. List() accepts it, never forwards it
+# to the FieldSpec, and warns on any value.
 class TestListPickledDeprecation:
     def test_pickled_true_is_deprecated(self):
         with pytest.warns(
@@ -392,13 +337,9 @@ class TestListPickledDeprecation:
         ):
             spec = List(pickled=True)
 
-        # The kwarg's value is ignored, not fatal — a usable list spec is
-        # returned...
         assert isinstance(spec, FieldSpec)
-        # ...and its *value* is still never forwarded: apart from an internal
-        # ``_pickled_deprecated`` marker (which `protean check` reads to emit a
-        # DEPRECATED_FIELD diagnostic), the spec is identical to one built
-        # without it. The marker has no effect on the field's behavior.
+        # ``protean check`` reads the ``_pickled_deprecated`` marker to emit a
+        # DEPRECATED_FIELD diagnostic. The marker has no effect on the field.
         assert spec._pickled_deprecated is True
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
@@ -406,30 +347,28 @@ class TestListPickledDeprecation:
                 k: v for k, v in vars(spec).items() if k != "_pickled_deprecated"
             }
             assert observed == vars(List())
-        # No public ``pickled`` attribute leaks onto the spec.
         assert not hasattr(spec, "pickled")
 
     def test_pickled_false_is_deprecated(self):
-        """Even an explicit ``pickled=False`` warns — the arg is going away."""
         with pytest.warns(RemovedInProtean019Warning):
             List(pickled=False)
 
     @pytest.mark.parametrize("value", [None, 0, "", False, True])
     def test_pickled_warns_for_any_explicit_value(self, value):
-        """The sentinel design means *any* explicit value warns, including
-        falsy ones — a future ``if pickled:`` regression would silently stop
-        warning on ``None``/``0``/``""``/``False`` and go uncaught otherwise."""
+        """List() compares ``pickled`` with a sentinel, so every explicit value warns.
+
+        An ``if pickled:`` check would stop the warning for ``None``, ``0``,
+        ``""`` and ``False``. No other test would catch that change.
+        """
         with pytest.warns(RemovedInProtean019Warning):
             List(pickled=value)
 
     def test_pickled_warns_when_passed_positionally(self):
-        """``pickled`` is the second positional parameter; a positional pass
-        must warn just as a keyword pass does."""
+        """``pickled`` is the second positional parameter of List()."""
         with pytest.warns(RemovedInProtean019Warning):
             List(String(), True)
 
     def test_list_without_pickled_does_not_warn(self):
-        """The common paths emit no deprecation warning."""
         from protean.core.value_object import BaseValueObject
 
         class Addr(BaseValueObject):

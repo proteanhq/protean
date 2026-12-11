@@ -1,13 +1,3 @@
-"""Construction and update paths of ``BaseEntity`` that other tests do not reach.
-
-Covers identifier detection in string annotations, a plain ``id``
-annotation, ``model_construct`` with no init context on the stack, the order
-of keys when construction collects several errors, and ``_update_data``
-collecting errors from template dicts and keyword arguments together. Also
-checks that a subclass method named like a module-level construction helper
-does not replace that helper.
-"""
-
 from typing import Annotated
 
 import pytest

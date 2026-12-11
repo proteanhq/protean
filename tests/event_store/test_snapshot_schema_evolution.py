@@ -1,20 +1,3 @@
-"""Loading an event-sourced aggregate whose snapshot predates the current schema.
-
-A snapshot is written straight from the aggregate's serialized state, with no
-schema version and no upcaster path (see
-``EventStore._load_aggregate_current`` and ``create_snapshot``). Change the
-aggregate's fields (rename one, remove one, add
-a newly required one) and a snapshot written before the change no longer
-constructs: Pydantic ``extra="forbid"`` rejects the stale key or the missing
-required field surfaces as a ``ValidationError``.
-
-A snapshot is a rebuildable cache over the authoritative event stream, so the
-load path treats a stale snapshot as a cache miss: it discards the snapshot,
-replays the events, and logs a WARNING on ``protean.snapshot`` so an operator
-knows to rebuild snapshots. A snapshot that still matches the schema keeps the
-fast path and is not replayed from the beginning.
-"""
-
 import logging
 from enum import Enum
 from unittest.mock import patch
@@ -91,11 +74,6 @@ def register_elements(test_domain):
     test_domain.init(traverse=False)
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-
 def _snapshot_stream(identifier):
     return f"test::user:snapshot-{identifier}"
 
@@ -105,8 +83,7 @@ def _aggregate_stream(identifier):
 
 
 def _register_and_snapshot(test_domain, identifier, *, extra_events=0):
-    """Persist a User (register + activate + ``extra_events`` renames) and write
-    a valid snapshot. Return the store and the valid snapshot payload."""
+    """Persist a registered, activated User with ``extra_events`` renames, then snapshot it."""
     repo = test_domain.repository_for(User)
     with UnitOfWork():
         user = User.register(
@@ -138,7 +115,6 @@ def _write_stale_snapshot(store, identifier, data):
 
 
 def _discard_records(caplog, identifier):
-    """The ``snapshot_discarded`` warnings on ``protean.snapshot`` for this id."""
     return [
         r
         for r in caplog.records
@@ -148,16 +124,15 @@ def _discard_records(caplog, identifier):
     ]
 
 
-# ---------------------------------------------------------------------------
-# Positive: a stale snapshot is discarded and the aggregate still loads
-# ---------------------------------------------------------------------------
-
-
+# A snapshot has no schema version. No upcaster runs on it when the store loads it.
+# Pydantic rejects an older snapshot after a field is renamed, removed or added as
+# required. A new optional field leaves an older snapshot valid. The load path
+# replays the event stream after a rejection, because the stream holds the full
+# history.
 class TestStaleSnapshotRecovers:
     @pytest.mark.eventstore
     def test_removed_field_loads_by_replay(self, test_domain, caplog):
-        """A field the class no longer declares is rejected by ``extra="forbid"``;
-        the aggregate loads correctly by replaying events."""
+        """``extra="forbid"`` rejects the field the class no longer declares."""
         identifier = str(uuid4())
         store, data = _register_and_snapshot(test_domain, identifier)
         _write_stale_snapshot(store, identifier, {**data, "obsolete_field": "x"})
@@ -173,8 +148,7 @@ class TestStaleSnapshotRecovers:
 
     @pytest.mark.eventstore
     def test_renamed_field_loads_by_replay(self, test_domain, caplog):
-        """The snapshot carries the old key and misses the new one, so both a
-        missing required field and an unknown key surface as a ValidationError."""
+        """The snapshot holds the old key and lacks the new one, so the unknown key and the missing required field both raise ``ValidationError``."""
         identifier = str(uuid4())
         store, data = _register_and_snapshot(test_domain, identifier)
         renamed = {k: v for k, v in data.items() if k != "name"}
@@ -190,8 +164,7 @@ class TestStaleSnapshotRecovers:
 
     @pytest.mark.eventstore
     def test_newly_required_field_loads_by_replay(self, test_domain, caplog):
-        """A field the snapshot lacks but the class now requires surfaces as a
-        ValidationError; the aggregate loads correctly by replaying events."""
+        """The snapshot lacks a field the class now requires, which raises ``ValidationError``."""
         identifier = str(uuid4())
         store, data = _register_and_snapshot(test_domain, identifier)
         missing = {k: v for k, v in data.items() if k != "email"}
@@ -206,8 +179,6 @@ class TestStaleSnapshotRecovers:
 
     @pytest.mark.eventstore
     def test_discard_record_names_the_aggregate_and_reason(self, test_domain, caplog):
-        """The discard warning carries the aggregate name, identifier, and a
-        reason string an operator can act on."""
         identifier = str(uuid4())
         store, data = _register_and_snapshot(test_domain, identifier)
         _write_stale_snapshot(store, identifier, {**data, "obsolete_field": "x"})
@@ -220,12 +191,12 @@ class TestStaleSnapshotRecovers:
         record = records[0]
         assert record.levelno == logging.WARNING
         assert record.aggregate == "User"
-        assert record.reason  # a non-empty explanation of the mismatch
+        assert record.reason
 
     @pytest.mark.eventstore
     def test_at_version_stale_snapshot_recovers(self, test_domain, caplog):
-        """The temporal-query load path discards a stale snapshot too, replaying
-        from the beginning up to the requested version."""
+        # The temporal-query load path also discards a stale snapshot and replays from
+        # the start up to the requested version.
         identifier = str(uuid4())
         store, data = _register_and_snapshot(test_domain, identifier, extra_events=2)
         # The snapshot is usable for this query only when its version does not
@@ -244,13 +215,9 @@ class TestStaleSnapshotRecovers:
 
     @pytest.mark.eventstore
     def test_replay_includes_events_after_the_snapshot(self, test_domain, caplog):
-        """Replay must start at the beginning of the stream, so events written
-        after the snapshot are included. Reusing the discarded snapshot's
-        position would drop them."""
         identifier = str(uuid4())
         store, data = _register_and_snapshot(test_domain, identifier)
-        # A rename written AFTER the snapshot. Only a replay from position 0
-        # reaches it; replaying from the snapshot version would miss it.
+        # This rename follows the snapshot, so only a replay from position 0 reaches it.
         repo = test_domain.repository_for(User)
         with UnitOfWork():
             user = repo.get(identifier)
@@ -262,15 +229,13 @@ class TestStaleSnapshotRecovers:
             loaded = test_domain.event_store.load_aggregate(User, identifier)
 
         assert loaded is not None
-        assert loaded.name == "Jane Smith"  # post-snapshot event applied
-        assert loaded.email == "john@example.com"  # pre-snapshot event applied
+        assert loaded.name == "Jane Smith"
+        assert loaded.email == "john@example.com"
         assert loaded.status == "ACTIVE"
         assert len(_discard_records(caplog, identifier)) == 1
 
     @pytest.mark.eventstore
     def test_at_version_replays_past_the_snapshot_version(self, test_domain, caplog):
-        """The temporal replay after a discard must reach a version later than
-        the discarded snapshot's, applying the events in between."""
         identifier = str(uuid4())
         repo = test_domain.repository_for(User)
         with UnitOfWork():
@@ -292,7 +257,7 @@ class TestStaleSnapshotRecovers:
                 repo.add(user)
 
         _write_stale_snapshot(store, identifier, {**valid, "obsolete_field": "x"})
-        target = snapshot_version + 2  # a version strictly after the snapshot
+        target = snapshot_version + 2
 
         with caplog.at_level(logging.WARNING, logger="protean.snapshot"):
             user = test_domain.event_store.load_aggregate(
@@ -305,8 +270,6 @@ class TestStaleSnapshotRecovers:
 
     @pytest.mark.eventstore
     def test_stale_snapshot_without_events_returns_none(self, test_domain, caplog):
-        """A stale snapshot for an identifier with no event stream is discarded
-        and the load returns None, the same as a missing aggregate."""
         identifier = str(uuid4())
         store = test_domain.event_store._adapter
         _write_stale_snapshot(
@@ -322,15 +285,9 @@ class TestStaleSnapshotRecovers:
         assert len(_discard_records(caplog, identifier)) == 1
 
 
-# ---------------------------------------------------------------------------
-# Negative: a valid snapshot is used, not discarded, and not fully replayed
-# ---------------------------------------------------------------------------
-
-
 class TestValidSnapshotKeepsFastPath:
     @pytest.mark.eventstore
     def test_valid_snapshot_not_discarded(self, test_domain, caplog):
-        """A snapshot matching the current schema emits no discard warning."""
         identifier = str(uuid4())
         _register_and_snapshot(test_domain, identifier, extra_events=3)
         store = test_domain.event_store
@@ -343,8 +300,6 @@ class TestValidSnapshotKeepsFastPath:
 
     @pytest.mark.eventstore
     def test_valid_snapshot_does_not_replay_whole_stream(self, test_domain):
-        """A valid snapshot reads events from just after the snapshot version,
-        not from position 0."""
         identifier = str(uuid4())
         _, data = _register_and_snapshot(test_domain, identifier, extra_events=3)
         store = test_domain.event_store
@@ -363,16 +318,10 @@ class TestValidSnapshotKeepsFastPath:
         assert aggregate_reads[0].kwargs.get("position") == snapshot_version + 1
 
 
-# ---------------------------------------------------------------------------
-# Self-healing: a stale snapshot is rebuilt so the next load is clean
-# ---------------------------------------------------------------------------
-
-
 class TestStaleSnapshotSelfHeals:
     @pytest.mark.eventstore
     def test_next_load_uses_rebuilt_snapshot(self, test_domain, caplog):
-        """After a stale snapshot is discarded and the event count meets the
-        threshold, a fresh snapshot is written, so the next load does not discard."""
+        """The load writes a fresh snapshot once the event count meets the threshold."""
         identifier = str(uuid4())
         threshold = test_domain.config["snapshot_threshold"]
         store, data = _register_and_snapshot(
@@ -395,8 +344,6 @@ class TestStaleSnapshotSelfHeals:
 
     @pytest.mark.eventstore
     def test_below_threshold_rediscards_without_rebuilding(self, test_domain, caplog):
-        """Below the snapshot threshold no fresh snapshot is written, so the
-        stale row survives and every load re-discards and re-warns."""
         identifier = str(uuid4())
         # Two events, below the default snapshot threshold.
         store, data = _register_and_snapshot(test_domain, identifier)
@@ -408,23 +355,16 @@ class TestStaleSnapshotSelfHeals:
 
         assert len(_discard_records(caplog, identifier)) == 2
         current = store.get_last_stream_message(_snapshot_stream(identifier))
-        assert "obsolete_field" in current["data"]  # the stale row was not rebuilt
-
-
-# ---------------------------------------------------------------------------
-# Full replay pages the whole stream (a discarded snapshot's aggregate can hold
-# more events than a single read returns)
-# ---------------------------------------------------------------------------
+        assert "obsolete_field" in current["data"]
 
 
 class TestFullReplayPaging:
+    # A discarded snapshot's aggregate can hold more events than one read returns.
     # ``_read_raw`` is patched to reach a full-page boundary without writing a full
     # page of real events, which is the only cheap way to exercise the loop.
 
     @pytest.mark.eventstore
     def test_read_stream_fully_pages_past_the_page_size(self, test_domain):
-        """A stream larger than one read page is read to the end, and each page
-        resumes one position past the last row of the previous one."""
         store = test_domain.event_store
         page1 = [{"position": i} for i in range(1000)]
         page2 = [{"position": i} for i in range(1000, 1500)]
@@ -440,8 +380,6 @@ class TestFullReplayPaging:
 
     @pytest.mark.eventstore
     def test_read_stream_fully_stops_on_empty_page(self, test_domain):
-        """A stream that is an exact multiple of the page size terminates on the
-        next, empty read rather than looping."""
         store = test_domain.event_store
         page1 = [{"position": i} for i in range(1000)]
 
@@ -455,8 +393,8 @@ class TestFullReplayPaging:
 
     @pytest.mark.eventstore
     def test_read_stream_fully_bounds_to_max_rows(self, test_domain):
-        """``max_rows`` stops the read at a prefix (the temporal-query case) and
-        shrinks the last request so it never reads past the bound."""
+        # A temporal query reads only a prefix, so the last request shrinks to stay
+        # within ``max_rows``.
         store = test_domain.event_store
 
         def fake_read(stream, position=0, limit=1000):
@@ -473,10 +411,9 @@ class TestFullReplayPaging:
 
     @pytest.mark.eventstore
     def test_read_stream_fully_starts_at_given_position(self, test_domain):
-        """``start_position`` begins the read past a snapshot version, and a
-        continuation shorter than one page costs a single read."""
         store = test_domain.event_store
-        page = [{"position": i} for i in range(50, 300)]  # 250 rows, under one page
+        # The 250 rows fit in one page.
+        page = [{"position": i} for i in range(50, 300)]
 
         with patch.object(
             test_domain.event_store, "_read_raw", side_effect=[page]

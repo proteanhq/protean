@@ -1,12 +1,9 @@
-"""Plugin fixtures checked under ``mypy --strict``.
+"""Each fixture marks its expected ``mypy --strict`` output inline.
 
-Each fixture states its expectations inline. A line ending in ``# R: <type>``
-must produce that revealed type, and a line ending in ``# E: <code>`` must
-produce an error with that code. Any other error, or any reveal without a
-marker, fails the fixture. ``strict_sample.py`` is a small domain in the
-canonical typed-annotation style that must type-check with no errors at all.
-
-All fixtures go through one mypy run, cached for the module.
+A line ending in ``# R: <type>`` must produce that revealed type. A line ending
+in ``# E: <code>`` must produce an error with that code. Any other error, or
+any reveal without a marker, fails the fixture. ``strict_sample.py`` is a small
+domain in the typed-annotation style and must type-check with no errors.
 """
 
 import importlib.util
@@ -43,8 +40,8 @@ _REVEAL = re.compile(r'Revealed type is "(?P<type>.*)"$')
 _ERROR_CODE = re.compile(r"\[(?P<code>[a-z-]+)\]$")
 _EXPECT_REVEAL = re.compile(r"# R: (?P<type>.+)$")
 _EXPECT_ERROR = re.compile(r"# E: (?P<code>[a-z-]+)$")
-# mypy qualifies class names with their module; the expectations use the bare
-# class name so they read the way the fixture is written.
+# mypy qualifies class names with their module. The expectations use the bare
+# class name, as the fixture writes it.
 _MODULE_PREFIX = re.compile(r"\b(?:[a-z_][a-z0-9_]*\.)+(?=[A-Za-z_])")
 
 
@@ -57,7 +54,7 @@ Findings = dict[int, list[str]]
 
 @lru_cache(maxsize=1)
 def _run_mypy() -> dict[str, tuple[Findings, Findings]]:
-    """Run mypy strict over every fixture; return (reveals, errors) per fixture."""
+    """Return the reveals and errors of one strict mypy run, for each fixture."""
     result = mypy_api.run(
         [
             "--config-file",
@@ -119,13 +116,12 @@ def test_fixture_matches_its_expectations(fixture: str) -> None:
 
 
 def test_sample_domain_declares_no_expected_errors() -> None:
-    """The sample must stay clean, so it may not mark any line as an error."""
     _, expected_errors = _expectations("strict_sample.py")
     assert expected_errors == {}
 
 
 def test_expectation_markers_are_found() -> None:
-    """Guard against a marker typo silently turning a fixture into a no-op."""
+    """A typo in a marker pattern would match no line and make every fixture pass."""
     reveals, errors = _expectations("strict_typed_annotation.py")
     assert len(reveals) > 0
     assert len(errors) > 0

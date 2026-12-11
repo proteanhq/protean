@@ -1,11 +1,3 @@
-"""raise_() keeps a rejected event out of an event-sourced aggregate.
-
-When any step of ``raise_()`` raises (an enricher, the ``@apply`` handler,
-or an invariant check around it), ``_events``, ``_version`` and
-``_event_position`` must be left as they were before the call, and the error
-must reach the caller.
-"""
-
 from uuid import uuid4
 
 import pytest
@@ -107,14 +99,14 @@ class Wallet(BaseAggregate):
 
     @apply
     def chain_started(self, event: ChainStarted):
-        # Raise a second event that its own handler accepts, then fail
+        # Raise a second event that its own handler accepts, then fail.
         self.raise_(NoteAdded(wallet_id=self.wallet_id, note="chained"))
         raise ValueError("chain rejected")
 
     @apply
     def chain_then_forbid(self, event: ChainThenForbid):
         # Raise a second event that its own handler accepts, then break a
-        # post-invariant
+        # post-invariant.
         self.raise_(NoteAdded(wallet_id=self.wallet_id, note="chained"))
         self.label = "forbidden"
 

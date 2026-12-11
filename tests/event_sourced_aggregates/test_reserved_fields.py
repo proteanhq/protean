@@ -1,9 +1,7 @@
-"""Runtime behavior of the ``reserved`` option on an event-sourced aggregate.
+"""Removing a field from an event-sourced aggregate is safe only when ``reserved`` names it.
 
-Removing a field from an event-sourced aggregate is safe only when the aggregate
-declares the field name in ``reserved``. A retained ``@apply`` handler for a
-retired event can still assign the removed name; replay must tolerate it by
-dropping the value, while the live ``raise_`` path still raises.
+A retained ``@apply`` handler for a retired event can still assign the removed
+name.
 """
 
 from uuid import uuid4
@@ -25,8 +23,10 @@ class OrderPlaced(BaseEvent):
 
 
 class OrderNoted(BaseEvent):
-    """A retired event whose handler is kept so history still replays. Its
-    payload still carries ``note``, a field since removed from the aggregate."""
+    """A retired event whose handler is kept so history still replays.
+
+    Its payload still carries ``note``, a field since removed from the aggregate.
+    """
 
     order_id: Identifier(required=True)
     note: String(required=True)
@@ -57,14 +57,13 @@ class Order(BaseAggregate):
 
     @apply
     def noted(self, event: OrderNoted):
-        # ``note`` was a field once; it is removed now but reserved, so replay
-        # drops this assignment instead of raising.
+        # ``note`` is removed from the aggregate and reserved, so replay drops
+        # this assignment.
         self.note = event.note
 
     @apply
     def typoed(self, event: OrderTypoed):
-        # ``ghost`` is neither a field nor reserved — a typo in a retained
-        # handler. Replay must still raise on it.
+        # ``ghost`` is neither a field nor reserved. Replay must still raise on it.
         self.ghost = event.value
 
 
@@ -94,10 +93,10 @@ def test_replay_drops_assignment_to_a_reserved_name():
 
 
 def test_snapshot_catchup_replay_also_drops_with_invariant_checks_enabled():
-    """The snapshot-catchup path applies events through ``_apply`` on a
-    live-constructed aggregate, where ``_disable_invariant_checks`` is False.
-    The drop is gated on the replay flag ``_apply`` sets, not on that flag, so
-    it still drops."""
+    # Snapshot catch-up applies events through ``_apply`` with invariant checks
+    # on. ``__setattr__`` drops the assignment when the replay flag is set and
+    # the name is in ``meta_.reserved``. ``_disable_invariant_checks`` plays no
+    # part.
     placed = _placed()
     order = Order.from_events([placed])
     # After ``from_events`` the aggregate is live: invariant checks are on.
@@ -111,8 +110,7 @@ def test_snapshot_catchup_replay_also_drops_with_invariant_checks_enabled():
 
 
 def test_live_path_still_raises_on_a_removed_field():
-    """Raising the event on the live path applies its handler directly, with no
-    replay flag set, so the assignment to the removed field raises."""
+    """The live path sets no replay flag, so the assignment to the removed field raises."""
     placed = _placed()
     order = Order.from_events([placed])
 
@@ -129,9 +127,8 @@ def test_replay_still_raises_on_a_name_that_is_neither_field_nor_reserved():
 
 
 def test_replaying_flag_is_reset_when_a_handler_raises_mid_apply():
-    """An exception mid-replay must not leave a live aggregate stuck in replay
-    mode. The ``finally`` in ``_apply`` resets ``_replaying`` even when the
-    handler raises, so a later live write to a removed field still raises."""
+    # The ``finally`` in ``_apply`` resets ``_replaying`` when the handler
+    # raises. A later live write to a removed field then still raises.
     placed = _placed()
     order = Order.from_events([placed])
 
@@ -153,9 +150,11 @@ def test_declaring_a_field_over_a_reserved_name_raises(test_domain):
 
 
 def test_declaring_a_value_object_field_over_a_reserved_name_raises(test_domain):
-    """A live value-object field lives in ``declared_fields`` but not in
-    ``model_fields``. The collision check must scan the former so this raises
-    instead of silently dropping ``address`` on every replay."""
+    """A value-object field appears in ``declared_fields`` but not in ``model_fields``.
+
+    The collision check scans ``declared_fields``, or every replay would drop
+    ``address``.
+    """
     with pytest.raises(IncorrectUsageError) as exc:
 
         @test_domain.aggregate(event_sourced=True, reserved=["address"])
@@ -167,8 +166,7 @@ def test_declaring_a_value_object_field_over_a_reserved_name_raises(test_domain)
 
 
 def test_declaring_an_association_field_over_a_reserved_name_raises(test_domain):
-    """An association field (``HasMany``) also lives only in
-    ``declared_fields``, so it must be caught by the collision check too."""
+    """A ``HasMany`` field also appears only in ``declared_fields``."""
     with pytest.raises(IncorrectUsageError) as exc:
 
         @test_domain.aggregate(event_sourced=True, reserved=["items"])
@@ -188,8 +186,9 @@ def test_reserved_rejects_a_non_string_element(test_domain):
 
 
 def test_reserved_rejects_a_scalar(test_domain):
-    """A non-iterable value must report the same usage error as a non-string
-    element, not leak the `TypeError` from building the tuple."""
+    """A non-iterable value reports the same usage error as a non-string element."""
+    # Building the tuple from a scalar raises `TypeError`, which must not reach
+    # the caller.
     with pytest.raises(IncorrectUsageError, match="field names"):
 
         @test_domain.aggregate(event_sourced=True, reserved=123)
@@ -198,8 +197,8 @@ def test_reserved_rejects_a_scalar(test_domain):
 
 
 def test_reserved_rejects_a_private_name(test_domain):
-    """Reserving `_replaying` would make `__setattr__` drop the `finally` reset
-    in `_apply`, leaving every aggregate of this class stuck in replay mode."""
+    # Reserving `_replaying` would make `__setattr__` drop the `finally` reset
+    # in `_apply`. Every aggregate of the class would then stay in replay mode.
     with pytest.raises(IncorrectUsageError, match="not field names"):
 
         @test_domain.aggregate(event_sourced=True, reserved=["_replaying"])

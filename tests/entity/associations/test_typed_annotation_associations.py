@@ -1,10 +1,3 @@
-"""Association and embedded fields declared in the typed-annotation style.
-
-``entries: list[Entry] = HasMany(Entry)`` must behave like
-``entries = HasMany(Entry)``: the descriptor owns the field, and the type
-annotation is only there for type checkers.
-"""
-
 from typing import Any
 
 import pytest
@@ -108,7 +101,6 @@ def register_elements(test_domain):
     test_domain.init(traverse=False)
 
 
-# (aggregate class, field name, child entity class)
 HAS_MANY_FORMS = [
     pytest.param(Cart, "entries", Entry, id="unquoted"),
     pytest.param(Basket, "lines", Line, id="quoted-inner"),
@@ -121,6 +113,7 @@ HAS_ONE_FORMS = [
 ]
 
 
+# The type annotation serves only type checkers.
 class TestFieldDeclaration:
     @pytest.mark.parametrize("aggregate_cls, field_name, child_cls", HAS_MANY_FORMS)
     def test_has_many_is_a_descriptor_and_not_a_pydantic_field(

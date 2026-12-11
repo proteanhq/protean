@@ -106,7 +106,6 @@ def test_that_apply_decorator_without_event_cls_raises_error():
     class Send(BaseCommand):
         email_id: Identifier()
 
-    # Argument should be an event class
     with pytest.raises(IncorrectUsageError) as exc:
 
         class _(BaseAggregate):
@@ -121,7 +120,6 @@ def test_that_apply_decorator_without_event_cls_raises_error():
         == "Apply method `sent` should accept an argument annotated with the Event class"
     )
 
-    # Argument should be annotated
     with pytest.raises(IncorrectUsageError) as exc:
 
         class _(BaseAggregate):
@@ -136,7 +134,6 @@ def test_that_apply_decorator_without_event_cls_raises_error():
         == "Apply method `sent` should accept an argument annotated with the Event class"
     )
 
-    # Argument should be supplied
     with pytest.raises(IncorrectUsageError) as exc:
 
         class _(BaseAggregate):

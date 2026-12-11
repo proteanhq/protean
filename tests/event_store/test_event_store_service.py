@@ -1,9 +1,3 @@
-"""The domain's ``EventStore`` service against the configured store.
-
-The service holds the adapter, answers ``category_head_position`` and loads
-aggregates.
-"""
-
 from uuid import uuid4
 
 import pytest
@@ -157,7 +151,8 @@ class TestLoadAggregateAtVersion:
 
         assert counter is not None
         assert counter._version == 2
-        assert counter.value == 2  # opened, then two ticks
+        # The counter opened and then ticked twice.
+        assert counter.value == 2
 
     def test_at_version_past_the_head_raises(self, test_domain):
         identifier = _counter_with_events(test_domain, 5)
@@ -168,8 +163,10 @@ class TestLoadAggregateAtVersion:
 
 class TestLoadAggregateAtVersionFromSnapshot:
     def _counter_with_marked_snapshot(self, test_domain):
-        """Persist a 5-event counter and a snapshot at version 2 whose value
-        no replay produces, so a result that carries it came from the snapshot."""
+        """Persist a 5-event counter and a snapshot at version 2 whose value no replay produces.
+
+        A result that carries that value came from the snapshot.
+        """
         identifier = _counter_with_events(test_domain, 5)
         snapshot = test_domain.event_store.load_aggregate(
             Counter, identifier, at_version=2

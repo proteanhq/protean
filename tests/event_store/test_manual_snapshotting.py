@@ -1,5 +1,3 @@
-"""Tests for manual snapshot creation on event-sourced aggregates."""
-
 from enum import Enum
 from uuid import uuid4
 
@@ -70,7 +68,8 @@ class User(BaseAggregate):
         self.name = event.name
 
 
-# Non-event-sourced aggregate for negative tests
+# Order is not event-sourced. ``create_snapshot`` and ``create_snapshots`` raise for
+# it, and ``create_all_snapshots`` leaves it out.
 class Order(BaseAggregate):
     order_id: Identifier(identifier=True)
     total: String(max_length=50)
@@ -87,11 +86,8 @@ def register_elements(test_domain):
 
 
 class TestCreateSnapshot:
-    """Tests for domain.create_snapshot() -- single aggregate instance."""
-
     @pytest.mark.eventstore
     def test_creates_snapshot_below_threshold(self, test_domain):
-        """Manual snapshot works even when event count is below threshold."""
         identifier = str(uuid4())
         repo = test_domain.repository_for(User)
 
@@ -102,7 +98,7 @@ class TestCreateSnapshot:
             user.activate()
             repo.add(user)
 
-        # Only 2 events, well below default threshold of 10
+        # The two events stay below the default snapshot threshold of 10.
         result = test_domain.create_snapshot(User, identifier)
         assert result is True
 
@@ -115,7 +111,6 @@ class TestCreateSnapshot:
 
     @pytest.mark.eventstore
     def test_snapshot_reflects_current_state(self, test_domain):
-        """Snapshot captures the latest aggregate state after mutations."""
         identifier = str(uuid4())
         repo = test_domain.repository_for(User)
 
@@ -139,7 +134,6 @@ class TestCreateSnapshot:
 
     @pytest.mark.eventstore
     def test_forced_refresh_overwrites_existing_snapshot(self, test_domain):
-        """Calling create_snapshot twice succeeds (forced refresh)."""
         identifier = str(uuid4())
         repo = test_domain.repository_for(User)
 
@@ -152,7 +146,7 @@ class TestCreateSnapshot:
         result1 = test_domain.create_snapshot(User, identifier)
         assert result1 is True
 
-        # Call again -- should succeed even if already at latest
+        # The snapshot is already at the latest version.
         result2 = test_domain.create_snapshot(User, identifier)
         assert result2 is True
 
@@ -185,7 +179,6 @@ class TestCreateSnapshot:
 
     @pytest.mark.eventstore
     def test_aggregate_loads_correctly_from_manual_snapshot(self, test_domain):
-        """After manual snapshot, repo.get() uses it for reconstruction."""
         identifier = str(uuid4())
         repo = test_domain.repository_for(User)
 
@@ -198,7 +191,6 @@ class TestCreateSnapshot:
 
         test_domain.create_snapshot(User, identifier)
 
-        # Load aggregate -- should use the snapshot
         loaded_user = repo.get(identifier)
         assert loaded_user.name == "John Doe"
         assert loaded_user.status == "ACTIVE"
@@ -206,8 +198,6 @@ class TestCreateSnapshot:
 
 
 class TestStreamIdentifiers:
-    """Tests for event store stream_ids()."""
-
     @pytest.mark.eventstore
     def test_returns_empty_when_no_events(self, test_domain):
         identifiers = test_domain.event_store._adapter.stream_ids("test::user")
@@ -229,7 +219,6 @@ class TestStreamIdentifiers:
 
     @pytest.mark.eventstore
     def test_deduplicates_across_multiple_events(self, test_domain):
-        """Multiple events for same aggregate yield one identifier."""
         identifier = str(uuid4())
         repo = test_domain.repository_for(User)
 
@@ -243,7 +232,6 @@ class TestStreamIdentifiers:
 
     @pytest.mark.eventstore
     def test_skips_malformed_stream_names(self, test_domain):
-        """Stream names without a valid identifier part are ignored."""
         identifier = str(uuid4())
         repo = test_domain.repository_for(User)
 
@@ -251,20 +239,16 @@ class TestStreamIdentifiers:
             user = User.register(user_id=identifier, name="John", email="j@example.com")
             repo.add(user)
 
-        # Write a raw message with a malformed stream name (trailing dash,
-        # no identifier) to exercise the guard in stream_ids.
+        # A stream name with a trailing dash has no identifier part.
         test_domain.event_store._adapter.write_message(
             "test::user-", "SomeType", {"key": "val"}
         )
 
         identifiers = test_domain.event_store._adapter.stream_ids("test::user")
-        # Only the valid identifier should appear
         assert identifiers == [identifier]
 
 
 class TestCreateSnapshots:
-    """Tests for domain.create_snapshots() -- bulk per aggregate."""
-
     @pytest.mark.eventstore
     def test_creates_snapshots_for_all_instances(self, test_domain):
         repo = test_domain.repository_for(User)
@@ -305,8 +289,6 @@ class TestCreateSnapshots:
 
 
 class TestCreateAllSnapshots:
-    """Tests for domain.create_all_snapshots() -- all ES aggregates."""
-
     @pytest.mark.eventstore
     def test_creates_snapshots_for_all_es_aggregates(self, test_domain):
         repo = test_domain.repository_for(User)
@@ -330,5 +312,5 @@ class TestCreateAllSnapshots:
     @pytest.mark.eventstore
     def test_returns_empty_dict_when_no_instances(self, test_domain):
         results = test_domain.create_all_snapshots()
-        # User is event-sourced but has no instances, so count is 0
+        # User is event-sourced but has no instances, so its count is 0.
         assert results == {"User": 0}

@@ -1,6 +1,3 @@
-"""Unit tests for the eval harness: workspace, tools, the run loop, the
-transcript format, verify discovery, and live-driver resolution."""
-
 from __future__ import annotations
 
 import dataclasses
@@ -47,8 +44,8 @@ from tests.eval.workspace import Workspace, WorkspaceError
 
 pytestmark = pytest.mark.no_test_domain
 
-# A complete, verify-green single-file slice: aggregate + invariant + command +
-# command handler. Its one write path clears the command-handler warning.
+# Verify passes on this single-file slice. Its one write path clears the
+# command-handler warning.
 GREEN_DOMAIN = """\
 from protean import Domain, current_domain, handle, invariant
 from protean.exceptions import ValidationError
@@ -85,8 +82,7 @@ class OrderCommandHandler:
         current_domain.repository_for(Order).add(order)
 """
 
-# An aggregate with no command handler: check gates on the warning, so verify
-# fails.
+# protean check gates on the missing-command-handler warning, so verify fails.
 ANEMIC_DOMAIN = """\
 from protean import Domain
 from protean.fields import String
@@ -113,8 +109,6 @@ class TestWorkspace:
             workspace.read("missing.py")
 
     def test_read_binary_file_raises(self, tmp_path: Path) -> None:
-        """A non-UTF-8 byproduct (a .pyc, say) is a WorkspaceError, not an
-        uncaught UnicodeDecodeError."""
         workspace = Workspace(tmp_path)
         (tmp_path / "blob.pyc").write_bytes(b"\x00\x01\xfe\xff")
         with pytest.raises(WorkspaceError):
@@ -139,9 +133,8 @@ class TestWorkspace:
             workspace.write("/etc/passwd", "boom")
 
     def test_a_backslash_is_a_separator_not_a_filename(self, tmp_path: Path) -> None:
-        """A recorded Windows-style path lands the same nested file on every OS,
-        so a transcript replays the same tree wherever it runs."""
         workspace = Workspace(tmp_path)
+        # A transcript recorded on Windows then replays the same tree on POSIX.
         assert workspace.write("src\\pkg\\domain.py", "x = 1\n") == "src/pkg/domain.py"
         assert (tmp_path / "src" / "pkg" / "domain.py").read_text() == "x = 1\n"
         assert workspace.read("src/pkg/domain.py") == "x = 1\n"
@@ -150,8 +143,7 @@ class TestWorkspace:
     def test_a_windows_drive_or_unc_path_is_rejected(
         self, rel: str, tmp_path: Path
     ) -> None:
-        """POSIX `Path` reads `C:/pkg` as an ordinary directory named `C:`;
-        neither OS should accept it as a workspace-relative path."""
+        """POSIX ``Path`` reads ``C:/pkg`` as a directory named ``C:``."""
         workspace = Workspace(tmp_path)
         with pytest.raises(WorkspaceError, match="relative to the workspace"):
             workspace.write(rel, "boom")
@@ -188,8 +180,6 @@ class TestWorkspace:
         assert workspace.project_hash() != before
 
     def test_project_hash_ignores_untracked_files(self, tmp_path: Path) -> None:
-        """Byproducts a tool drops on disk (a __pycache__, say) are not written
-        through the workspace, so they do not move the hash."""
         workspace = Workspace(tmp_path)
         workspace.write("domain.py", "x = 1\n")
         tracked = workspace.project_hash()
@@ -198,8 +188,7 @@ class TestWorkspace:
         assert workspace.project_hash() == tracked
 
     def test_project_hash_skips_a_symlinked_tracked_file(self, tmp_path: Path) -> None:
-        """A tracked file swapped for a symlink (a generated test could point it
-        at a host file) is skipped, so the hash never reflects outside data."""
+        """A generated test could point a tracked file at a host file."""
         outside = tmp_path / "outside.txt"
         outside.write_text("host secret", encoding="utf-8")
         ws_dir = tmp_path / "ws"
@@ -220,8 +209,6 @@ class TestWorkspace:
     def test_project_hash_skips_a_file_under_a_symlinked_directory(
         self, tmp_path: Path
     ) -> None:
-        """A symlink anywhere in the path (here a tracked file's parent dir
-        swapped for a symlink to an outside dir) must not pull in host data."""
         outside = tmp_path / "outside"
         outside.mkdir()
         (outside / "keep.py").write_text("host secret\n", encoding="utf-8")
@@ -244,8 +231,6 @@ class TestWorkspace:
     def test_project_hash_skips_a_tracked_file_deleted_out_of_band(
         self, tmp_path: Path
     ) -> None:
-        """A tracked file that vanishes is skipped, so the hash equals a
-        workspace that only ever wrote the survivor."""
         workspace = Workspace(tmp_path)
         workspace.write("keep.py", "x = 1\n")
         workspace.write("gone.py", "y = 2\n")
@@ -260,9 +245,6 @@ class TestWorkspace:
     def test_root_is_resolved_in_place(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """A relative root is resolved at construction, so path checks and the
-        verify subprocess stay anchored to the same directory even after the
-        process changes its working directory."""
         (tmp_path / "ws").mkdir()
         (tmp_path / "elsewhere").mkdir()
         monkeypatch.chdir(tmp_path)
@@ -276,12 +258,12 @@ class TestWorkspace:
     def test_the_written_set_takes_no_constructor_argument(
         self, tmp_path: Path
     ) -> None:
-        """Only write() tracks a file, so the hash cannot be seeded with paths
-        the workspace never wrote."""
         (tmp_path / "preexisting.py").write_text("x = 1\n", encoding="utf-8")
         empty_dir = tmp_path / "empty"
         empty_dir.mkdir()
 
+        # Only write() adds a file to the tracked set. The hash then never
+        # covers a path the workspace did not write.
         with pytest.raises(TypeError):
             Workspace(tmp_path, {"preexisting.py"})  # type: ignore[call-arg]
         assert Workspace(tmp_path).project_hash() == Workspace(empty_dir).project_hash()
@@ -304,8 +286,6 @@ class TestTools:
         assert "no.py" in result["error"]
 
     def test_write_to_a_bad_path_is_feedback_not_a_crash(self, tmp_path: Path) -> None:
-        """A live model writing to an escaping path gets a correctable error,
-        not a crashed run."""
         workspace = Workspace(tmp_path)
         result = execute_tool_call(
             workspace, ToolCall("write_file", {"path": "../escape.py", "content": "x"})
@@ -314,7 +294,6 @@ class TestTools:
         assert "escape" in result["error"] or "workspace" in result["error"]
 
     def test_non_string_path_is_feedback(self, tmp_path: Path) -> None:
-        """A schema-invalid path type is a correctable error, not a crash."""
         workspace = Workspace(tmp_path)
         result = execute_tool_call(
             workspace, ToolCall("write_file", {"path": 1, "content": "x"})
@@ -323,7 +302,6 @@ class TestTools:
         assert "string" in result["error"]
 
     def test_non_string_content_is_feedback(self, tmp_path: Path) -> None:
-        """A schema-invalid content type is a correctable error, not a crash."""
         workspace = Workspace(tmp_path)
         result = execute_tool_call(
             workspace, ToolCall("write_file", {"path": "a.py", "content": None})
@@ -332,8 +310,7 @@ class TestTools:
         assert "string" in result["error"]
 
     def test_nul_byte_in_path_is_feedback(self, tmp_path: Path) -> None:
-        """A NUL byte in a path reaches the filesystem as a ValueError; it must
-        come back as feedback, not crash the run."""
+        """The filesystem raises ``ValueError`` for a NUL byte in a path."""
         workspace = Workspace(tmp_path)
         result = execute_tool_call(
             workspace, ToolCall("write_file", {"path": "a\x00b.py", "content": "x"})
@@ -342,7 +319,6 @@ class TestTools:
         assert "NUL" in result["error"]
 
     def test_reading_a_binary_file_is_feedback(self, tmp_path: Path) -> None:
-        """A read_file on a non-UTF-8 byproduct comes back as feedback."""
         workspace = Workspace(tmp_path)
         (tmp_path / "blob.pyc").write_bytes(b"\x00\x01\xfe\xff")
         result = execute_tool_call(
@@ -369,8 +345,6 @@ class TestTools:
     def test_run_verify_dispatch_uses_the_resolved_root(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """The verify subprocess runs against the workspace's resolved root, so
-        a relative root plus a later chdir cannot verify another directory."""
         (tmp_path / "ws").mkdir()
         (tmp_path / "elsewhere").mkdir()
         monkeypatch.chdir(tmp_path)
@@ -395,16 +369,14 @@ class TestTools:
         assert "unknown tool" in result["error"]
 
     def test_non_string_tool_name_is_feedback(self, tmp_path: Path) -> None:
-        """An unhashable (non-string) tool name must not raise on the registry
-        lookup; it comes back as feedback."""
         workspace = Workspace(tmp_path)
+        # A list is unhashable, so a plain registry lookup would raise TypeError.
         result = execute_tool_call(workspace, ToolCall(["not", "a", "name"], {}))
         assert result["ok"] is False
         assert "tool name must be a string" in result["error"]
 
     def test_bad_arguments_are_feedback(self, tmp_path: Path) -> None:
         workspace = Workspace(tmp_path)
-        # write_file needs content; omitting it must come back as a bad call.
         result = execute_tool_call(workspace, ToolCall("write_file", {"path": "a.py"}))
         assert result["ok"] is False
         assert "bad arguments" in result["error"]
@@ -412,8 +384,7 @@ class TestTools:
     def test_an_unexpected_tool_error_propagates(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """A tool raising something other than a workspace error is a real bug,
-        so it propagates rather than being mislabeled as feedback."""
+        """An error other than a workspace error is a harness bug, never feedback."""
 
         def _boom(workspace: Workspace) -> dict:
             raise ValueError("internal bug")
@@ -446,8 +417,7 @@ class TestRunVerify:
         assert "AGGREGATE_WITHOUT_COMMAND_HANDLER" in result["codes"]
 
     def test_src_layout_project_passes(self, tmp_path: Path) -> None:
-        """A src-layout project is discovered by its path and verifies green,
-        exercising the discovered `-d` argument end-to-end."""
+        """A real ``protean verify`` runs with the discovered ``-d`` argument."""
         workspace = Workspace(tmp_path)
         workspace.write("src/store/domain.py", GREEN_DOMAIN)
         result = run_verify(workspace.root)
@@ -456,10 +426,6 @@ class TestRunVerify:
     def test_an_init_error_names_the_workspace_by_placeholder(
         self, tmp_path: Path
     ) -> None:
-        """An init ``ImportError`` traceback quotes the domain module's full
-        path. Recording verifies in a temporary directory and a replay verifies
-        in another, so the absolute path has to be scrubbed or the same turns
-        would report a divergence."""
         workspace = Workspace(tmp_path)
         workspace.write("domain.py", "import nosuchmodule_for_the_eval_harness\n")
 
@@ -468,6 +434,8 @@ class TestRunVerify:
         assert result["verdict"] == "fail"
         joined = "\n".join(result["errors"])
         assert "nosuchmodule_for_the_eval_harness" in joined
+        # Record and replay run verify in different temporary directories. The
+        # absolute path in the text would make replay report a divergence.
         assert str(workspace.root) not in joined
         assert "<workspace>/domain.py" in joined
 
@@ -489,7 +457,6 @@ class TestRunVerify:
         assert "Boom!" in result["error"]
 
     def test_non_object_json_is_a_failed_verdict(self) -> None:
-        """No JSON object in the output is a failed verdict."""
         for payload in ("[1, 2, 3]", "null", '"a string"', "no json here"):
             result = _summarize_verify(payload, exit_code=0)
             assert result["ok"] is False
@@ -497,16 +464,13 @@ class TestRunVerify:
             assert "error" in result
 
     def test_a_pass_verdict_with_a_nonzero_exit_is_a_fail(self) -> None:
-        """A fabricated or truncated envelope claiming pass alongside a non-zero
-        exit is not trusted."""
         payload = '{"data": {"verdict": "pass", "stages": {"check": {}}}}'
         result = _summarize_verify(payload, exit_code=5)
         assert result["ok"] is False
         assert result["verdict"] == "fail"
 
     def test_envelope_is_decoded_amid_stray_stdout(self) -> None:
-        """A generated domain may print during import; the envelope is still
-        decoded from the surrounding output."""
+        """A generated domain can print during import."""
         envelope = (
             '{"data": {"verdict": "pass", "stages": {'
             '"init": {"status": "pass"}, '
@@ -520,8 +484,6 @@ class TestRunVerify:
         assert result["verdict"] == "pass"
 
     def test_a_missing_stage_is_not_a_pass(self) -> None:
-        """A pass is derived from the stage tree; an envelope claiming pass with
-        a stage missing (or not itself pass) is a fail even at exit 0."""
         payload = (
             '{"data": {"verdict": "pass", "stages": {'
             '"init": {"status": "pass"}, "check": {"status": "pass"}}}}'
@@ -531,8 +493,6 @@ class TestRunVerify:
         assert result["verdict"] == "fail"
 
     def test_init_and_test_stage_failures_are_surfaced(self) -> None:
-        """An init import error or a failing test suite is the actionable
-        feedback run_verify must hand back."""
         payload = (
             '{"data": {"verdict": "fail", "stages": {'
             '"init": {"status": "fail", "error": "cannot import name Widget"}, '
@@ -545,8 +505,8 @@ class TestRunVerify:
         assert any("tests failed" in msg for msg in result["errors"])
 
     def test_the_trailing_envelope_wins_over_an_earlier_one(self) -> None:
-        """verify prints its envelope last; a stray JSON object printed earlier
-        (e.g. by a generated module) must not be taken as the verdict."""
+        # Verify prints its envelope last. A generated module can print JSON
+        # before it.
         fake = '{"data": {"verdict": "pass"}}'
         real = (
             '{"data": {"verdict": "fail", "stages": {"check": {"counts": '
@@ -556,8 +516,7 @@ class TestRunVerify:
         assert result["verdict"] == "fail"
 
     def test_check_errors_are_surfaced(self) -> None:
-        """A config or fatal check error carries no diagnostic; its code and
-        message must still reach the agent."""
+        """A config or fatal check error carries no diagnostic entry."""
         payload = (
             '{"data": {"verdict": "fail", "stages": {"check": {"errors": '
             '[{"code": "INVALID_LINT_CONFIG", "message": "[lint].level is invalid"}], '
@@ -571,8 +530,7 @@ class TestRunVerify:
     def test_a_timeout_fails_and_kills_the_process_tree(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """A hung verify times out to a failed verdict and its process group is
-        killed, so the nested pytest cannot outlive the call."""
+        """Killing the process group stops the nested pytest from outliving the call."""
         killed: dict[str, int] = {}
 
         class _FakePopen:
@@ -606,9 +564,6 @@ class TestRunVerify:
     def test_a_timeout_still_fails_when_the_kill_fails(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """A kill that cannot land (the tree exited between the timeout and the
-        signal, or the OS refuses it) must not lose the timeout's failed
-        verdict, and the process is still reaped."""
         reaped: list[bool] = []
 
         class _FakePopen:
@@ -624,12 +579,14 @@ class TestRunVerify:
                 reaped.append(True)
                 return ("", "")
 
+            # The OS can refuse the kill.
             def kill(self) -> None:
                 raise PermissionError("not permitted")
 
         monkeypatch.setattr(tools_module.subprocess, "Popen", _FakePopen)
         monkeypatch.setattr(tools_module.os, "getpgid", lambda pid: pid)
 
+        # The process group can exit between the timeout and the signal.
         def _killpg(pgid: int, sig: int) -> None:
             raise ProcessLookupError("no such process group")
 
@@ -673,9 +630,7 @@ class TestDomainDiscovery:
         assert discover_domain_arg(tmp_path) is None
 
     def test_a_src_layout_imports_under_its_package(self, tmp_path: Path) -> None:
-        """A ``src/<pkg>/domain.py`` project's modules are all under ``<pkg>``,
-        which is the prefix the scorer strips before reading a bounded-context
-        segment."""
+        """The scorer strips this package before reading the bounded-context segment."""
         package = tmp_path / "src" / "store"
         package.mkdir(parents=True)
         (package / "domain.py").write_text(
@@ -685,9 +640,10 @@ class TestDomainDiscovery:
         assert discover_import_package(tmp_path) == "store"
 
     def test_a_root_domain_project_has_no_import_package(self, tmp_path: Path) -> None:
-        """A root ``domain.py`` puts the project root itself on the import path,
-        so its top-level directories are modules and there is no package to
-        strip."""
+        """A root ``domain.py`` puts the project root on the import path.
+
+        Its top-level directories are then modules.
+        """
         (tmp_path / "domain.py").write_text(
             "from protean import Domain\n", encoding="utf-8"
         )
@@ -714,8 +670,7 @@ class TestRunLoop:
         assert result.project_hash.startswith("sha256:")
 
     def test_run_stops_when_the_driver_returns_none(self, tmp_path: Path) -> None:
-        """A transcript whose last turn still carries tool calls stops on the
-        driver's terminating None, not on an empty-tool-calls final answer."""
+        """The last turn has tool calls, so only the driver's ``None`` ends the run."""
         turns = (
             Turn(
                 "write it",
@@ -757,9 +712,6 @@ class TestRunLoop:
         assert captured["last_tool_result"] == ({"ok": True, "path": "a.py"},)
 
     def test_run_records_each_turns_tool_results(self, tmp_path: Path) -> None:
-        """The returned turns carry what the tools returned, so a recording
-        captures what the agent saw. A driver's own results do not count: the
-        loop ran the tools."""
         turns = (
             Turn(
                 "write then read",
@@ -803,8 +755,6 @@ class TestRunLoop:
             run("task", NeverStops(), workspace=Workspace(tmp_path), max_turns=3)
 
     def test_run_records_verify_results_in_order(self, tmp_path: Path) -> None:
-        """The natural agent loop verifies, fixes, verifies again; the recorded
-        results keep that order so the last one is the final verdict."""
         turns = (
             Turn(
                 "first cut",
@@ -849,8 +799,7 @@ class TestTranscriptFormat:
         assert Transcript.loads(transcript.dumps()) == transcript
 
     def test_tool_results_round_trip(self) -> None:
-        """The recorded results survive serialization; they are the second
-        staleness signal, so losing them on save would lose the signal."""
+        """Replay compares these results to detect a stale transcript."""
         turn = Turn(
             "verify",
             (ToolCall("run_verify", {}),),
@@ -860,12 +809,11 @@ class TestTranscriptFormat:
         assert Transcript.loads(transcript.dumps()) == transcript
 
     def test_dumps_is_canonical(self) -> None:
-        """Sorted keys, two-space indent, trailing newline, so a re-recorded
-        transcript diffs cleanly."""
+        """A re-recorded transcript then diffs cleanly."""
         transcript = Transcript("1.0.0", "demo", "in", (Turn("t"),), "sha256:z")
         text = transcript.dumps()
         assert text.endswith("\n")
-        assert '\n  "pack_version"' in text  # two-space indent, sorted first key
+        assert '\n  "pack_version"' in text  # First sorted key, two-space indent.
 
     def test_live_mark_round_trips(self) -> None:
         transcript = Transcript(
@@ -942,15 +890,13 @@ class TestRecordAndReplay:
         transcript = record("demo", ReplayDriver(turns), root=tmp_path)
 
         assert transcript.pack_version == transcript_version(PACK_VERSION)
-        # A record() call is never a live recording on its own; only the live
-        # lane stamps the mark.
+        # test_live_lane.py sets recorded_by and model_id later, through
+        # stamp_live.
         assert transcript.recorded_by is None
         assert transcript.model_id is None
         assert transcript.task_id == "demo"
         assert transcript.task_input == "build a thing\n"
         assert transcript.project_hash.startswith("sha256:")
-        # The recorded turns are the driver's, with the results the tools
-        # returned filled in.
         assert [turn.text for turn in transcript.turns] == ["write", "done"]
         assert transcript.turns[0].tool_calls == turns[0].tool_calls
         assert transcript.turns[0].tool_results == ({"ok": True, "path": "domain.py"},)
@@ -958,8 +904,6 @@ class TestRecordAndReplay:
     def test_record_on_a_patch_release_keys_to_its_minor(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """A recording made on 0.18.3 lands under 0.18.0, so it is the file every
-        patch of that minor replays."""
         turns = self._write_task(tmp_path)
         monkeypatch.setattr(runner_module, "PACK_VERSION", "0.18.3")
 
@@ -980,9 +924,6 @@ class TestRecordAndReplay:
     def test_replay_flags_a_recorded_result_the_tools_no_longer_return(
         self, tmp_path: Path
     ) -> None:
-        """The staleness signal the project hash cannot give: the hash covers
-        only the files the agent wrote, so a tool that now answers differently
-        has to be caught by comparing the recorded result."""
         turns = self._write_task(tmp_path)
         transcript = record("demo", ReplayDriver(turns), root=tmp_path)
         stale = dataclasses.replace(
@@ -999,8 +940,9 @@ class TestRecordAndReplay:
         (tmp_path / "replay").mkdir()
         result = replay(stale, workspace=Workspace(tmp_path / "replay"))
 
-        # The project still lands: replay runs the recorded calls, not the
-        # recorded results. Only the comparison catches it.
+        # Replay runs the recorded calls and ignores the recorded results. The
+        # project hash covers only the files the agent wrote, so it still
+        # matches.
         assert result.project_hash == transcript.project_hash
         assert len(result.result_divergences) == 1
         assert "turn 0 call 0 (write_file)" in result.result_divergences[0]
@@ -1009,8 +951,7 @@ class TestRecordAndReplay:
     def test_replay_flags_a_result_count_that_does_not_match(
         self, tmp_path: Path
     ) -> None:
-        """A hand-edited transcript whose recorded results do not line up with
-        its calls is stale too, and must not compare position by position."""
+        """A hand edit can leave the recorded results out of line with the calls."""
         turns = self._write_task(tmp_path)
         transcript = record("demo", ReplayDriver(turns), root=tmp_path)
         stale = dataclasses.replace(
@@ -1034,10 +975,10 @@ class TestRecordAndReplay:
     def test_replay_flags_recorded_turns_it_never_replayed(
         self, tmp_path: Path
     ) -> None:
-        """A transcript carrying turns after a final answer never replays its
-        tail: ``run`` stops at the final answer. When the tail is read-only, the
-        project hash and the last replayed verify both still pass, so the turn
-        count is the only thing left to catch it."""
+        """``run`` stops at the final answer and never replays the tail.
+
+        A read-only tail changes neither the project hash nor the last verify.
+        """
         turns = self._write_task(tmp_path)
         transcript = record("demo", ReplayDriver(turns), root=tmp_path)
         stale = dataclasses.replace(
@@ -1061,9 +1002,7 @@ class TestRecordAndReplay:
     def test_replay_ignores_verify_error_text_it_cannot_reproduce(
         self, tmp_path: Path
     ) -> None:
-        """A verify result's free-form text quotes paths from the machine that
-        recorded it, so it is not a replay invariant; the structured fields
-        are."""
+        """The error text of ``run_verify`` quotes paths from the recording machine."""
         task_dir = tmp_path / "tasks" / "demo"
         task_dir.mkdir(parents=True)
         (task_dir / "task.md").write_text("build a thing\n", encoding="utf-8")
@@ -1100,8 +1039,7 @@ class TestRecordAndReplay:
         assert result.result_divergences == ()
 
     def test_replay_still_flags_a_changed_verify_verdict(self, tmp_path: Path) -> None:
-        """Dropping the free-form text from the comparison keeps the verdict and
-        the diagnostic codes in it."""
+        """``_comparable`` drops only the free-form text of a verify result."""
         task_dir = tmp_path / "tasks" / "demo"
         task_dir.mkdir(parents=True)
         (task_dir / "task.md").write_text("build a thing\n", encoding="utf-8")
@@ -1142,8 +1080,6 @@ class TestRecordAndReplay:
     def test_replay_without_recorded_results_reports_no_divergence(
         self, tmp_path: Path
     ) -> None:
-        """A transcript recorded before results were captured has nothing to
-        compare, so it replays on the hash alone rather than failing."""
         turns = self._write_task(tmp_path)
         transcript = record("demo", ReplayDriver(turns), root=tmp_path)
         bare = dataclasses.replace(
@@ -1170,7 +1106,7 @@ class TestPackPrompt:
             assert f"# Skill: {skill}" in prompt
 
 
-# Module-level factories so PROTEAN_EVAL_LIVE_DRIVER can name them as
+# PROTEAN_EVAL_LIVE_DRIVER can name only a module-level factory, as
 # "tests.eval.test_runner:<factory>".
 def make_fake_driver(system_prompt: str, tool_specs: list[dict]) -> ReplayDriver:
     return ReplayDriver((Turn("noop", ()),))
@@ -1181,7 +1117,7 @@ def make_bad_driver(system_prompt: str, tool_specs: list[dict]) -> str:
 
 
 class _NonCallableNextTurn:
-    next_turn = 1  # present but not callable
+    next_turn = 1
 
 
 def make_uncallable_driver(
@@ -1190,7 +1126,6 @@ def make_uncallable_driver(
     return _NonCallableNextTurn()
 
 
-# A module attribute that is not callable, so it cannot be a driver factory.
 not_a_factory = 42
 
 
@@ -1255,6 +1190,6 @@ class TestLiveDriverResolution:
 
 
 def test_tools_module_exposes_the_expected_public_names() -> None:
-    # Guards the run loop's dispatch surface against an accidental rename.
+    # A rename here breaks the tool dispatch of the run loop.
     assert set(TOOLS) == {"write_file", "read_file", "list_dir", "run_verify"}
     assert hasattr(tools_module, "execute_tool_call")

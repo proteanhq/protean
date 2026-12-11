@@ -1,24 +1,14 @@
-"""Tests for the three supported field definition styles.
+"""Most element kinds are declared three times, once for each field style.
 
-Protean supports three ways to declare fields on domain elements:
+An ``Assign`` class uses assignment, such as ``name = String(...)``, which puts
+the FieldSpec in ``vars(cls)``. Protean recommends this style. An ``Annot``
+class uses annotation, such as ``name: String(...)``, which puts the FieldSpec
+in ``__annotations__``. A ``Plain`` class uses a bare type, such as
+``name: str``. Pydantic takes that type with no Protean constraint such as
+max_length, min_value or choices.
 
-1. **Assignment style** (recommended):
-       ``name = String(max_length=50, required=True)``
-   A FieldSpec is placed in the class namespace (``vars(cls)``).
-
-2. **Annotation style** with FieldSpec:
-       ``name: String(max_length=50, required=True)``
-   A FieldSpec is placed directly in ``__annotations__``.
-   NOTE: This style is **incompatible** with ``from __future__ import annotations``
-   because deferred annotations turn the FieldSpec into a string.
-
-3. **Plain annotation** (raw Pydantic):
-       ``name: str``
-   A bare Python type goes straight to Pydantic; no Protean constraints
-   are applied (no max_length, min_value, choices, etc.).
-
-All three styles must produce valid domain objects with correct reflection
-metadata (``declared_fields``, ``fields``, ``attributes``).
+This file declares the command and event classes that hold a value object in
+two styles only, ``Assign`` and ``Plain``.
 """
 
 import enum
@@ -45,17 +35,11 @@ from protean.fields.resolved import ResolvedField
 from protean.utils.reflection import declared_fields
 
 
-# ---------------------------------------------------------------------------
-# Status choices used by several test elements
-# ---------------------------------------------------------------------------
 class Status(enum.Enum):
     ACTIVE = "ACTIVE"
     INACTIVE = "INACTIVE"
 
 
-# =========================================================================
-# Aggregate definitions — one per style
-# =========================================================================
 class AggAssign(BaseAggregate):
     name = String(max_length=50, required=True)
     age = Integer(default=21)
@@ -74,9 +58,6 @@ class AggPlain(BaseAggregate):
     active: bool = True
 
 
-# =========================================================================
-# Entity definitions — one per style
-# =========================================================================
 class EntAssign(BaseEntity):
     label = String(max_length=30, required=True)
     weight = Float(default=0.0)
@@ -92,9 +73,6 @@ class EntPlain(BaseEntity):
     weight: float = 0.0
 
 
-# =========================================================================
-# ValueObject definitions — one per style
-# =========================================================================
 class VOAssign(BaseValueObject):
     street = String(max_length=100, required=True)
     zip_code = String(max_length=10)
@@ -110,9 +88,6 @@ class VOPlain(BaseValueObject):
     zip_code: str | None = None
 
 
-# =========================================================================
-# Command definitions — one per style
-# =========================================================================
 class CmdAssign(BaseCommand):
     user_id = Identifier(identifier=True)
     email = String(required=True)
@@ -128,9 +103,6 @@ class CmdPlain(BaseCommand):
     email: str
 
 
-# =========================================================================
-# Command definitions with ValueObject — assignment and plain styles
-# =========================================================================
 class CmdVOAssign(BaseCommand):
     user_id = Identifier(identifier=True)
     email = String(required=True)
@@ -143,9 +115,6 @@ class CmdVOPlain(BaseCommand):
     address: VOPlain | None = None
 
 
-# =========================================================================
-# Event definitions — one per style
-# =========================================================================
 class EvtAssign(BaseEvent):
     user_id = Identifier(identifier=True)
     email = String(required=True)
@@ -161,9 +130,6 @@ class EvtPlain(BaseEvent):
     email: str
 
 
-# =========================================================================
-# Event definitions with ValueObject — assignment and plain styles
-# =========================================================================
 class EvtVOAssign(BaseEvent):
     user_id = Identifier(identifier=True)
     email = String(required=True)
@@ -176,9 +142,6 @@ class EvtVOPlain(BaseEvent):
     address: VOPlain | None = None
 
 
-# =========================================================================
-# Projection definitions — one per style
-# =========================================================================
 class ProjAssign(BaseProjection):
     proj_id = Identifier(identifier=True)
     title = String(max_length=100, required=True)
@@ -194,41 +157,32 @@ class ProjPlain(BaseProjection):
     title: str
 
 
-# =========================================================================
-# Fixture: Register all elements
-# =========================================================================
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    # Aggregates
     test_domain.register(AggAssign)
     test_domain.register(AggAnnot)
     test_domain.register(AggPlain)
 
-    # Entities
     test_domain.register(EntAssign, part_of=AggAssign)
     test_domain.register(EntAnnot, part_of=AggAnnot)
     test_domain.register(EntPlain, part_of=AggPlain)
 
-    # ValueObjects
     test_domain.register(VOAssign)
     test_domain.register(VOAnnot)
     test_domain.register(VOPlain)
 
-    # Commands
     test_domain.register(CmdAssign, part_of=AggAssign)
     test_domain.register(CmdAnnot, part_of=AggAnnot)
     test_domain.register(CmdPlain, part_of=AggPlain)
     test_domain.register(CmdVOAssign, part_of=AggAssign)
     test_domain.register(CmdVOPlain, part_of=AggPlain)
 
-    # Events
     test_domain.register(EvtAssign, part_of=AggAssign)
     test_domain.register(EvtAnnot, part_of=AggAnnot)
     test_domain.register(EvtPlain, part_of=AggPlain)
     test_domain.register(EvtVOAssign, part_of=AggAssign)
     test_domain.register(EvtVOPlain, part_of=AggPlain)
 
-    # Projections
     test_domain.register(ProjAssign)
     test_domain.register(ProjAnnot)
     test_domain.register(ProjPlain)
@@ -236,12 +190,7 @@ def register_elements(test_domain):
     test_domain.init(traverse=False)
 
 
-# =========================================================================
-# AGGREGATES
-# =========================================================================
 class TestAggregateFieldStyles:
-    """All three styles produce working aggregates with correct metadata."""
-
     @pytest.mark.parametrize(
         "cls",
         [AggAssign, AggAnnot, AggPlain],
@@ -314,12 +263,10 @@ class TestAggregateFieldStyles:
         ids=["assign", "annot"],
     )
     def test_max_length_constraint(self, cls):
-        """Assignment and annotation styles enforce max_length."""
         with pytest.raises(ValidationError):
             cls(name="X" * 51)  # max_length=50
 
     def test_plain_style_has_no_max_length(self):
-        """Plain annotation style has no Protean constraints."""
         obj = AggPlain(name="X" * 200)
         assert len(obj.name) == 200
 
@@ -329,14 +276,10 @@ class TestAggregateFieldStyles:
         ids=["assign", "annot", "plain"],
     )
     def test_type_validation(self, cls):
-        """All styles reject wrong types."""
         with pytest.raises(ValidationError):
             cls(name="Alice", age="not_a_number")
 
 
-# =========================================================================
-# ENTITIES
-# =========================================================================
 class TestEntityFieldStyles:
     @pytest.mark.parametrize(
         "cls",
@@ -377,9 +320,6 @@ class TestEntityFieldStyles:
             cls(label="X" * 31)  # max_length=30
 
 
-# =========================================================================
-# VALUE OBJECTS
-# =========================================================================
 class TestValueObjectFieldStyles:
     @pytest.mark.parametrize(
         "cls",
@@ -411,9 +351,6 @@ class TestValueObjectFieldStyles:
             cls(zip_code="12345")  # street is required
 
 
-# =========================================================================
-# COMMANDS
-# =========================================================================
 class TestCommandFieldStyles:
     @pytest.mark.parametrize(
         "cls",
@@ -435,9 +372,6 @@ class TestCommandFieldStyles:
         assert "email" in df
 
 
-# =========================================================================
-# EVENTS
-# =========================================================================
 class TestEventFieldStyles:
     @pytest.mark.parametrize(
         "cls",
@@ -459,9 +393,6 @@ class TestEventFieldStyles:
         assert "email" in df
 
 
-# =========================================================================
-# VALUE OBJECTS IN COMMANDS AND EVENTS
-# =========================================================================
 class TestValueObjectInCommandsAndEvents:
     """ValueObject() descriptors work in commands/events (converted to annotations)."""
 
@@ -521,9 +452,6 @@ class TestValueObjectInCommandsAndEvents:
             )
 
 
-# =========================================================================
-# PROJECTIONS
-# =========================================================================
 class TestProjectionFieldStyles:
     @pytest.mark.parametrize(
         "cls",
@@ -554,17 +482,11 @@ class TestProjectionFieldStyles:
             cls(proj_id="p1", title="X" * 101)  # max_length=100
 
 
-# =========================================================================
-# CROSS-STYLE EQUIVALENCE
-# =========================================================================
 class TestCrossStyleEquivalence:
-    """Verify that assignment and annotation styles produce equivalent metadata."""
-
     def test_aggregate_fields_match_between_assign_and_annot(self):
         df_assign = declared_fields(AggAssign)
         df_annot = declared_fields(AggAnnot)
 
-        # Both should have the same field names (excluding id which is auto-generated)
         assign_names = {n for n in df_assign if n != "id"}
         annot_names = {n for n in df_annot if n != "id"}
         assert assign_names == annot_names
@@ -580,8 +502,8 @@ class TestCrossStyleEquivalence:
         df_assign = declared_fields(EntAssign)
         df_annot = declared_fields(EntAnnot)
 
-        # Exclude auto-generated reference fields (e.g. agg_assign, agg_annot)
-        # and auto-id — they differ due to parent aggregate names
+        # The automatic id and Reference fields, such as agg_assign and
+        # agg_annot, carry the parent aggregate's name, so the entities differ.
         own_fields = {"label", "weight"}
         assert own_fields.issubset(set(df_assign.keys()))
         assert own_fields.issubset(set(df_annot.keys()))
@@ -607,9 +529,6 @@ class TestCrossStyleEquivalence:
         assert set(df_assign.keys()) == set(df_annot.keys())
 
 
-# =========================================================================
-# IDENTIFIER FIELDS across styles
-# =========================================================================
 class TestIdentifierFieldStyles:
     def test_assign_identifier_on_aggregate(self):
         class MyAgg(BaseAggregate):
@@ -618,7 +537,7 @@ class TestIdentifierFieldStyles:
 
         df = declared_fields(MyAgg)
         assert df["my_id"].identifier is True
-        assert "id" not in df  # auto-id should NOT be injected
+        assert "id" not in df
 
     def test_annot_identifier_on_aggregate(self):
         class MyAgg(BaseAggregate):
@@ -630,12 +549,7 @@ class TestIdentifierFieldStyles:
         assert "id" not in df
 
 
-# =========================================================================
-# CONSTRAINT ENFORCEMENT for FieldSpec styles
-# =========================================================================
 class TestConstraintEnforcement:
-    """Verify that Protean field constraints are enforced for both FieldSpec styles."""
-
     def test_integer_min_value_assign(self):
         class VO(BaseValueObject):
             count = Integer(min_value=0)
@@ -711,12 +625,7 @@ class TestConstraintEnforcement:
             VO(status="UNKNOWN")
 
 
-# =========================================================================
-# MIXED STYLES within a single class
-# =========================================================================
 class TestMixedStyles:
-    """Verify that assignment-style and plain annotation can coexist."""
-
     def test_mixed_assign_and_plain_on_aggregate(self):
         class MixedAgg(BaseAggregate):
             name = String(max_length=50, required=True)
@@ -743,35 +652,25 @@ class TestMixedStyles:
         assert vo.note == "World"
 
     def test_mixed_constraint_enforcement(self):
-        """FieldSpec fields enforce constraints; plain fields do not."""
-
         class MixedAgg(BaseAggregate):
             constrained = String(max_length=5, required=True)
             unconstrained: str | None = None
 
-        # Constrained field rejects long strings
         with pytest.raises(ValidationError):
             MixedAgg(constrained="too long string")
 
-        # Unconstrained field accepts anything
         obj = MixedAgg(constrained="ok", unconstrained="X" * 1000)
         assert len(obj.unconstrained) == 1000
 
 
-# =========================================================================
-# DEFERRED ANNOTATIONS (from __future__ import annotations)
-# =========================================================================
 class TestDeferredAnnotations:
-    """Annotation-style FieldSpec is incompatible with deferred annotations.
+    """``from __future__ import annotations`` turns an annotation-style FieldSpec into a string.
 
-    Style 1 (assignment) and Style 3 (plain) work correctly with
-    ``from __future__ import annotations``, but Style 2 (annotation with
-    FieldSpec) does NOT because deferred annotations convert the FieldSpec
-    expression into a string that is never evaluated.
+    Protean never evaluates that string.
     """
 
     def test_assignment_style_works_with_deferred_annotations(self):
-        """Assignment-style FieldSpecs live in vars(cls), not annotations."""
+        """An assignment-style FieldSpec is in ``vars(cls)``, which deferred annotations do not touch."""
         import sys
         import types
 
@@ -795,7 +694,7 @@ class TestDeferredAnnotations:
             del sys.modules["_test_deferred_assign"]
 
     def test_plain_style_works_with_deferred_annotations(self):
-        """Plain type annotations are handled natively by Pydantic."""
+        """Pydantic evaluates a deferred plain type annotation itself."""
         import sys
         import types
 
@@ -818,7 +717,6 @@ class TestDeferredAnnotations:
             del sys.modules["_test_deferred_plain"]
 
     def test_annotation_style_fails_with_deferred_annotations(self):
-        """Annotation-style FieldSpec becomes a string with deferred annotations."""
         import sys
         import types
 
@@ -839,21 +737,8 @@ class TestDeferredAnnotations:
             sys.modules.pop("_test_deferred_annot", None)
 
 
-# =========================================================================
-# ANNOTATION-STYLE IDENTIFIER
-# =========================================================================
 class TestAnnotationIdentifier:
-    """Comprehensive tests for annotation-style identifier=True across all
-    domain element types.  Covers the scenarios described in the bug report:
-    projections requiring at least one identifier, aggregates with
-    auto_add_id_field=False, and FieldSpec metadata preservation.
-    """
-
-    # ----- Aggregates -----
-
     def test_annot_identifier_suppresses_auto_id(self):
-        """Annotation-style identifier=True must suppress auto-id injection."""
-
         class Agg(BaseAggregate):
             custom_id: Identifier(identifier=True)
             name: String(max_length=50)
@@ -863,8 +748,6 @@ class TestAnnotationIdentifier:
         assert "id" not in df
 
     def test_annot_identifier_with_auto_add_id_field_false(self):
-        """auto_add_id_field=False combined with annotation-style identifier."""
-
         class Agg(BaseAggregate, auto_add_id_field=False):
             order_id: Identifier(identifier=True)
             total: Float(default=0.0)
@@ -874,8 +757,6 @@ class TestAnnotationIdentifier:
         assert "id" not in df
 
     def test_annot_identifier_instantiation(self):
-        """Annotation-style identifier must be usable at runtime."""
-
         class Agg(BaseAggregate):
             order_id: Identifier(identifier=True)
             total: Float(default=0.0)
@@ -885,8 +766,6 @@ class TestAnnotationIdentifier:
         assert obj.total == 99.99
 
     def test_annot_identifier_auto_generated(self):
-        """Identifier field without explicit value gets auto-generated."""
-
         class Agg(BaseAggregate):
             order_id: Identifier(identifier=True)
             name: String(max_length=50)
@@ -895,8 +774,6 @@ class TestAnnotationIdentifier:
         assert obj.order_id is not None
 
     def test_annot_identifier_in_to_dict(self):
-        """Annotation-style identifier must appear in to_dict."""
-
         class Agg(BaseAggregate):
             order_id: Identifier(identifier=True)
             name: String(max_length=50)
@@ -906,17 +783,16 @@ class TestAnnotationIdentifier:
         assert d["order_id"] == "ORD-001"
         assert "id" not in d
 
-    # ----- Projections -----
-
     def test_annot_identifier_on_projection(self, test_domain):
-        """Annotation-style identifier on a projection must satisfy the
-        'at least one identifier' requirement during registration."""
+        """A projection with no identifier raises ``IncorrectUsageError`` at registration.
+
+        An annotation-style identifier counts as one.
+        """
 
         class OrderView(BaseProjection):
             order_id: Identifier(identifier=True)
             customer_name: String(max_length=100)
 
-        # Registration should succeed (not raise IncorrectUsageError)
         test_domain.register(OrderView)
         test_domain.init(traverse=False)
 
@@ -924,8 +800,6 @@ class TestAnnotationIdentifier:
         assert df["order_id"].identifier is True
 
     def test_annot_identifier_projection_instantiation(self, test_domain):
-        """Projection with annotation-style identifier can be instantiated."""
-
         class DashboardView(BaseProjection):
             view_id: Identifier(identifier=True)
             title: String(max_length=100)
@@ -940,8 +814,6 @@ class TestAnnotationIdentifier:
         assert obj.count == 42
 
     def test_assign_vs_annot_identifier_projection_equivalence(self, test_domain):
-        """Assignment and annotation styles must produce equivalent projections."""
-
         class ProjA(BaseProjection):
             pid = Identifier(identifier=True)
             label = String(max_length=50)
@@ -959,11 +831,7 @@ class TestAnnotationIdentifier:
         assert set(df_a.keys()) == set(df_b.keys())
         assert df_a["pid"].identifier == df_b["pid"].identifier
 
-    # ----- Entities -----
-
     def test_annot_identifier_on_entity(self):
-        """Annotation-style identifier on entities suppresses auto-id."""
-
         class Ent(BaseEntity):
             ent_id: Identifier(identifier=True)
             label: String(max_length=30)
@@ -973,8 +841,6 @@ class TestAnnotationIdentifier:
         assert "id" not in df
 
     def test_annot_identifier_entity_instantiation(self):
-        """Entity with annotation-style identifier can be instantiated."""
-
         class Ent(BaseEntity):
             ent_id: Identifier(identifier=True)
             label: String(max_length=30)
@@ -983,11 +849,7 @@ class TestAnnotationIdentifier:
         assert obj.ent_id == "e1"
         assert obj.label == "Widget"
 
-    # ----- Commands -----
-
     def test_annot_identifier_on_command(self):
-        """Command with annotation-style identifier has correct metadata."""
-
         class Cmd(BaseCommand):
             cmd_id: Identifier(identifier=True)
             body: String(max_length=200)
@@ -995,11 +857,7 @@ class TestAnnotationIdentifier:
         df = declared_fields(Cmd)
         assert df["cmd_id"].identifier is True
 
-    # ----- Events -----
-
     def test_annot_identifier_on_event(self):
-        """Event with annotation-style identifier has correct metadata."""
-
         class Evt(BaseEvent):
             evt_id: Identifier(identifier=True)
             detail: String(max_length=200)
@@ -1007,10 +865,7 @@ class TestAnnotationIdentifier:
         df = declared_fields(Evt)
         assert df["evt_id"].identifier is True
 
-    # ----- FieldSpec metadata preservation -----
-
     def test_annot_fieldspec_metadata_preserved(self):
-        """__protean_field_meta__ must be populated for annotation-style fields."""
         from protean.fields.spec import FieldSpec
 
         class Agg(BaseAggregate):
@@ -1026,7 +881,6 @@ class TestAnnotationIdentifier:
         assert meta["name"].required is True
 
     def test_annot_fieldspec_metadata_matches_assignment_style(self):
-        """Annotation and assignment styles produce equivalent __protean_field_meta__."""
         from protean.fields.spec import FieldSpec
 
         class AggA(BaseAggregate):
@@ -1040,21 +894,15 @@ class TestAnnotationIdentifier:
         meta_a = getattr(AggA, "__protean_field_meta__", {})
         meta_b = getattr(AggB, "__protean_field_meta__", {})
 
-        # Same field names tracked
         assert set(meta_a.keys()) == set(meta_b.keys())
 
-        # Same metadata
         for name in meta_a:
             assert isinstance(meta_a[name], FieldSpec)
             assert isinstance(meta_b[name], FieldSpec)
             assert meta_a[name].identifier == meta_b[name].identifier
             assert meta_a[name].required == meta_b[name].required
 
-    # ----- Multiple fields with annotation style -----
-
     def test_annot_multiple_fields_all_resolved(self):
-        """Multiple annotation-style fields are all correctly resolved."""
-
         class Agg(BaseAggregate):
             agg_id: Identifier(identifier=True)
             name: String(max_length=100, required=True)
@@ -1073,11 +921,7 @@ class TestAnnotationIdentifier:
         assert obj.count == 0
         assert obj.active is True
 
-    # ----- Mixed annotation + assignment with identifier -----
-
     def test_mixed_annot_identifier_with_assignment_fields(self):
-        """Annotation-style identifier mixed with assignment-style regular fields."""
-
         class Agg(BaseAggregate):
             agg_id: Identifier(identifier=True)
             name = String(max_length=50, required=True)
@@ -1090,8 +934,6 @@ class TestAnnotationIdentifier:
         assert "count" in df
 
     def test_assignment_identifier_with_annot_fields(self):
-        """Assignment-style identifier mixed with annotation-style regular fields."""
-
         class Agg(BaseAggregate):
             agg_id = Identifier(identifier=True)
             name: String(max_length=50, required=True)

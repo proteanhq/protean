@@ -1,19 +1,12 @@
-"""Typed query dispatch resolves the declared result type.
+"""The ``typed_query_dispatch`` fixture runs through mypy in strict mode and pyright in standard mode.
 
-Runs the ``typed_query_dispatch`` fixture through both static checkers:
+mypy runs twice, with the Protean plugin and without it. The typed dispatch
+ADR (ADR-0043) states that the feature works without the plugin. The run
+without the plugin checks that claim. The run with the plugin checks that the
+plugin accepts the generic query base.
 
-- **mypy** in strict mode, via ``mypy.api``, twice: once with the Protean
-  plugin and once without it. Typed dispatch is plain typing, so the
-  plugin-free leg is the one that holds ADR-0043 to its claim that the feature
-  does not depend on the plugin; the plugin leg proves the generic query base
-  composes with the plugin.
-- **pyright** in its default (standard) mode, via ``subprocess`` + ``--outputjson``.
-
-For each checker it asserts that a ``BaseQuery[OrderSummary]`` query dispatches
-to ``OrderSummary``, that a ``BaseQuery[Any]`` query and a decorator-only query
-both dispatch to ``Any``, and that no checker reports an error. pyright is a
-dev dependency and is not wired into CI; the test skips (with a clear message)
-only when the executable is genuinely absent.
+pyright is a dev dependency. CI does not run it. The pyright test skips only
+when the executable is absent.
 """
 
 import json
@@ -37,7 +30,7 @@ _EXPECTED_REVEALS = ["OrderSummary", "Any", "Any"]
 
 
 def _run_mypy(config: Path) -> tuple[list[str], list[str]]:
-    """Run mypy strict on the fixture; return (revealed_types, errors)."""
+    """Return the revealed types and errors of one strict mypy run on the fixture."""
     result = mypy_api.run(
         [
             "--config-file",
@@ -57,7 +50,7 @@ def _run_mypy(config: Path) -> tuple[list[str], list[str]]:
     for line in lines:
         match = re.search(r'Revealed type is "([^"]+)"', line)
         if match:
-            # mypy renders a local class module-qualified; keep just the tail.
+            # mypy qualifies a local class with its module name.
             revealed.append(match.group(1).rsplit(".", 1)[-1])
         elif ": error:" in line:
             errors.append(line)
@@ -65,17 +58,13 @@ def _run_mypy(config: Path) -> tuple[list[str], list[str]]:
 
 
 def _parse_pyright_report(stdout: str) -> dict | None:
-    """Pull pyright's ``--outputjson`` payload out of a stdout stream.
+    """Return the ``--outputjson`` report in pyright's stdout, or None when it holds none.
 
-    The stream is not always JSON from its first byte. The `pyright` PyPI
-    package launches the real checker through a node shim, and on a cold cache
-    that shim prints its platform probe to stdout first, as a Python repr:
-    ``{'x86': False, 'risc': False, 'lts': False}``. Handing the whole stream to
-    ``json.loads`` then fails on a run where pyright itself answered correctly,
-    and the whole matrix has to be run again to clear it.
-
-    So decode from the first brace that begins a real report object and ignore
-    whatever surrounds it. Returns None when the stream carries no report.
+    The `pyright` PyPI package launches the checker through a node shim. On a
+    cold cache the shim first prints its platform probe as a Python repr, such
+    as ``{'x86': False, 'risc': False, 'lts': False}``. ``json.loads`` on the
+    whole stream then fails on a run where pyright answered correctly. The whole
+    test matrix then has to run again.
     """
     decoder = json.JSONDecoder()
     for index, char in enumerate(stdout):
@@ -91,7 +80,7 @@ def _parse_pyright_report(stdout: str) -> dict | None:
 
 
 def _run_pyright() -> tuple[list[str], list[str]]:
-    """Run pyright standard on the fixture; return (revealed_types, errors)."""
+    """Return the revealed types and errors of one pyright run on the fixture."""
     pyright = shutil.which("pyright")
     if pyright is None:
         pytest.skip("pyright executable not found on PATH")
@@ -140,8 +129,6 @@ class TestTypedDispatchPyright:
 
 
 class TestPyrightReportParsing:
-    """The report is read out of the stream, whatever the launcher printed first."""
-
     def test_plain_json_stream(self) -> None:
         report = _parse_pyright_report('{"generalDiagnostics": [], "version": "1.1"}')
         assert report is not None

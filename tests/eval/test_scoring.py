@@ -1,10 +1,7 @@
-"""Unit tests for the per-element scorer, over hand-authored IRs (no model).
+"""Score hand-written IRs in the shape ``protean ir show`` emits, with no model.
 
-The IRs here are built by :func:`ir_of`, which mirrors the shape
-``protean ir show`` emits: an ``elements`` map of category to FQN lists, and a
-``clusters`` map of aggregate FQN to its fields. The package prefix is arbitrary
-and differs from the gold's on purpose, so these tests also pin the cross-project
-class-name matching the scorer uses.
+The produced IRs use a package other than the gold's on purpose, so the tests
+also pin matching by class name across projects.
 """
 
 from __future__ import annotations
@@ -35,12 +32,9 @@ def ir_of(
     event_handlers: tuple[str, ...] = (),
     fields: tuple[tuple[str, str], ...] = (),
 ) -> dict[str, Any]:
-    """Build an IR dict from class names, in the shape the scorer reads.
+    """Build an IR dict from class names in the shape the scorer reads.
 
-    ``fields`` are ``(aggregate class name, field name)`` pairs, grouped under
-    their aggregate's cluster. The ``package`` prefix forms the FQNs and is
-    deliberately caller-set, so a test can give the "gold" and the "produced" IRs
-    different packages and still expect a match on class name.
+    ``fields`` holds ``(aggregate class name, field name)`` pairs.
     """
 
     def fqns(module: str, names: tuple[str, ...]) -> list[str]:
@@ -69,8 +63,8 @@ def ir_of(
     return {"elements": elements, "clusters": clusters}
 
 
-# A gold with one of every scored category: an aggregate, two fields on it, a
-# command, an event, and a command handler. Six scored elements in all.
+# One element of every scored category plus a second field, so six scored
+# elements.
 GOLD = ir_of(
     package="gold",
     aggregates=("Order",),
@@ -83,8 +77,6 @@ GOLD = ir_of(
 
 class TestKnownGood:
     def test_same_structure_scores_one(self) -> None:
-        """A produced IR carrying every gold element (same class names, a
-        different package) scores 1.0."""
         produced = ir_of(
             package="produced",
             aggregates=("Order",),
@@ -116,8 +108,6 @@ class TestKnownBad:
     def test_dropping_one_element_lowers_the_score_by_a_sixth(
         self, dropped: str, missing_signature: tuple[str, ...]
     ) -> None:
-        """Each scored category, dropped in turn, costs exactly one of the six
-        gold elements, and the dropped element is named in ``missing``."""
         kwargs: dict[str, Any] = {
             "package": "produced",
             "aggregates": ("Order",),
@@ -127,8 +117,8 @@ class TestKnownBad:
             "fields": (("Order", "id"), ("Order", "customer_name")),
         }
         if dropped == "aggregate":
-            # Dropping the aggregate also strands its fields, so score against a
-            # gold that has no fields to isolate the single-element loss.
+            # A dropped aggregate also takes its fields, so this gold has no fields
+            # and the loss is one element.
             gold = ir_of(
                 package="gold",
                 aggregates=("Order",),
@@ -164,14 +154,12 @@ class TestKnownBad:
 
 class TestEqualWeighting:
     def test_dropping_a_field_and_dropping_an_aggregate_cost_the_same(self) -> None:
-        """Every element weighs the same: a missing field lowers the score by
-        the same unit as a missing aggregate."""
         gold = ir_of(
             package="gold",
             aggregates=("Order", "Customer"),
             fields=(("Order", "id"), ("Order", "total")),
         )
-        # gold: 2 aggregates + 2 fields = 4 scored elements.
+        # Two aggregates and two fields make four scored elements.
         drop_field = ir_of(
             package="p",
             aggregates=("Order", "Customer"),
@@ -190,8 +178,6 @@ class TestEqualWeighting:
 
 class TestMatchingCrux:
     def test_a_name_shared_across_categories_does_not_cross_match(self) -> None:
-        """A produced aggregate named ``Ping`` does not recover a gold command
-        named ``Ping``: the category is part of the signature."""
         gold = ir_of(package="gold", aggregates=("Ping",), commands=("Ping",))
         produced = ir_of(package="p", aggregates=("Ping",))
         result = score(produced, gold)
@@ -200,8 +186,6 @@ class TestMatchingCrux:
         assert result.score == pytest.approx(1 / 2)
 
     def test_a_field_name_is_scoped_to_its_aggregate(self) -> None:
-        """The same field name under two aggregates is two signatures; producing
-        it under one recovers only that one."""
         gold = ir_of(
             package="gold",
             aggregates=("Order", "Invoice"),
@@ -217,8 +201,6 @@ class TestMatchingCrux:
         assert ("field", "Invoice", "total") in result.missing
 
     def test_renaming_the_aggregate_drops_every_field_under_it(self) -> None:
-        """Fields key on the aggregate class name, so a produced project that
-        renames the aggregate recovers none of its fields."""
         gold = ir_of(
             package="gold",
             aggregates=("Order",),
@@ -238,8 +220,6 @@ class TestMatchingCrux:
     def test_a_command_handler_and_event_handler_share_the_handler_category(
         self,
     ) -> None:
-        """Handlers are one category: an event handler named ``H`` recovers a
-        gold command handler named ``H``."""
         gold = ir_of(package="gold", command_handlers=("H",))
         produced = ir_of(package="p", event_handlers=("H",))
         assert score(produced, gold).score == 1.0
@@ -247,16 +227,12 @@ class TestMatchingCrux:
 
 class TestDegenerateInputs:
     def test_empty_produced_ir_scores_zero_without_raising(self) -> None:
-        """An un-loadable produced project yields ``{}`` from build_ir; the
-        scorer reports 0.0 with everything missing rather than raising."""
         result = score({}, GOLD)
         assert result.score == 0.0
         assert result.recovered == ()
         assert len(result.missing) == 6
 
     def test_empty_gold_does_not_divide_by_zero(self) -> None:
-        """The empty-input guard: a gold with no scored element scores 0.0 with
-        an expected count of zero, no ZeroDivisionError."""
         result = score(GOLD, {})
         assert result.score == 0.0
         assert result.expected == 0
@@ -268,9 +244,6 @@ class TestDegenerateInputs:
     def test_a_cluster_aggregate_with_no_name_or_fqn_contributes_no_fields(
         self,
     ) -> None:
-        """A malformed cluster whose aggregate has neither ``name`` nor ``fqn``
-        is skipped, so its fields do not key under the empty string and collide
-        with another such aggregate's."""
         ir = {
             "elements": {},
             "clusters": {
@@ -282,12 +255,8 @@ class TestDegenerateInputs:
 
 
 class TestAmbiguousGold:
-    """The gold must be scorable by class name alone, or the score is wrong."""
-
     @staticmethod
     def _two_contexts_ir() -> dict[str, Any]:
-        """An IR with a ``CreateOrder`` command and an ``Order`` aggregate under
-        each of two bounded contexts: four elements, two class names."""
         return {
             "elements": {
                 "AGGREGATE": ["sales.order.Order", "billing.order.Order"],
@@ -300,10 +269,6 @@ class TestAmbiguousGold:
         }
 
     def test_two_gold_elements_sharing_a_class_name_are_rejected(self) -> None:
-        """Two commands named ``CreateOrder`` in different packages reduce to one
-        signature. Scoring against that gold would count one element where the
-        gold carries two, and let a single produced command recover both, so the
-        scorer refuses the gold instead of reporting the number."""
         produced = ir_of(package="p", aggregates=("Order",), commands=("CreateOrder",))
         with pytest.raises(AmbiguousGoldError) as excinfo:
             score(produced, self._two_contexts_ir())
@@ -311,14 +276,12 @@ class TestAmbiguousGold:
         assert "command/CreateOrder" in message
         assert "sales.commands.CreateOrder" in message
         assert "billing.commands.CreateOrder" in message
-        # Every colliding signature is named, not just the first one found.
+        # The message names every collision, beyond the first one found.
         assert "aggregate/Order" in message
 
     def test_two_gold_aggregates_sharing_a_name_collide_on_their_fields_too(
         self,
     ) -> None:
-        """Fields key on the aggregate's class name, so two aggregates named
-        ``Order`` also merge their fields. The rejection names the field."""
         gold = {
             "elements": {},
             "clusters": {
@@ -342,15 +305,12 @@ class TestAmbiguousGold:
             score(ir_of(package="p"), gold)
 
     def test_the_same_collision_in_the_produced_ir_is_not_rejected(self) -> None:
-        """Only the gold sets the denominator. A produced project carrying two
-        ``CreateOrder`` commands still recovers the one the gold asks for."""
         gold = ir_of(package="gold", aggregates=("Order",), commands=("CreateOrder",))
         result = score(self._two_contexts_ir(), gold)
         assert result.expected == 2
         assert result.score == 1.0
 
     def test_a_repeated_fqn_is_one_element_not_a_collision(self) -> None:
-        """The same FQN listed twice is one element, so it is not ambiguous."""
         gold = {
             "elements": {"COMMAND": ["app.commands.X", "app.commands.X"]},
             "clusters": {},
@@ -364,19 +324,15 @@ def boundary_ir(
     clusters: dict[str, dict[str, Any]],
     domain_name: str | None = None,
 ) -> dict:
-    """Build an IR carrying per-cluster placement sections and a domain package.
+    """Build an IR with cluster placement sections and a domain package.
 
-    ``clusters`` maps an aggregate class name to a spec dict with an optional
-    ``context`` (the module segment, defaulting to the aggregate name lowercased)
-    and optional ``commands``/``events``/``command_handlers``/``event_handlers``/
-    ``entities`` tuples of class names. Each element lands both in its aggregate's
-    cluster (what the boundary scorer reads) and in the flat ``elements`` map (what
-    the base rubric reads), so a fixture can be scored both ways. The ``package``
-    forms the FQNs, so a gold and a produced IR can use different packages and
-    still match on the class name and context segment. ``domain_name`` is the
-    logical ``Domain(name=...)`` the IR reports, which defaults to the package and
-    can be set to something else to model a project whose domain name and import
-    package differ.
+    Each ``clusters`` entry maps an aggregate class name to a spec. The spec's
+    optional ``context`` sets the module segment. It defaults to the lowercased
+    aggregate name. The spec's other keys name cluster sections and hold tuples of
+    element class names. The helper adds each element to its aggregate's cluster
+    and to the flat ``elements`` map. ``score`` and ``score_boundary`` can then
+    both read a fixture. ``domain_name`` defaults to the package, and a test sets
+    it to model a project whose domain name and import package differ.
     """
     domain = domain_name if domain_name is not None else package
     sections = {
@@ -419,12 +375,11 @@ def boundary_ir(
 
 
 def add_duplicate_entity(ir: dict, *, aggregate: str, name: str, module: str) -> None:
-    """Add a second entity of class name *name* under *aggregate*'s cluster.
+    """Add a second entity named *name* under *aggregate*, in *module*.
 
-    The IR keys cluster members and flat elements by FQN, so two entity classes
-    of one name in two modules are two distinct entries. :func:`boundary_ir`
-    cannot express that (it derives one FQN per class name), so this writes the
-    second entry directly, under *module*.
+    The IR keys cluster members and flat elements by FQN, so two entity classes of
+    one name in two modules are two entries. :func:`boundary_ir` derives one FQN per
+    class name and cannot build this case.
     """
     package = next(iter(ir["clusters"])).split(".", 1)[0]
     agg_fqn = next(
@@ -440,9 +395,8 @@ def add_duplicate_entity(ir: dict, *, aggregate: str, name: str, module: str) ->
     ir["elements"].setdefault("ENTITY", []).append(fqn)
 
 
-# A two-aggregate gold: an Order and a Payment, each owning its own create
-# command, created event, and command handler. Six per-cluster placement
-# elements in all.
+# Order and Payment each own a create command, a created event and a command
+# handler, so six placement elements.
 BOUNDARY_GOLD = boundary_ir(
     package="gold",
     clusters={
@@ -468,8 +422,6 @@ class TestPlacement:
         assert result.misplaced == ()
 
     def test_the_same_names_under_the_right_aggregate_place_correctly(self) -> None:
-        """A produced project with the gold's element names, each under the
-        correct aggregate but in a different package, places 1.0."""
         produced = boundary_ir(
             package="produced",
             clusters={
@@ -488,9 +440,6 @@ class TestPlacement:
         assert score_boundary(produced, BOUNDARY_GOLD).placement == 1.0
 
     def test_the_same_names_under_the_wrong_aggregate_place_zero(self) -> None:
-        """The discriminator (AC2): swap the two aggregates' slices. Every gold
-        element name is still present, so the base rubric scores full recovery,
-        but each sits under the wrong aggregate, so placement collapses to 0."""
         planted_wrong = boundary_ir(
             package="produced",
             clusters={
@@ -506,21 +455,17 @@ class TestPlacement:
                 },
             },
         )
-        # The base rubric cannot see the swap: all eight names (two aggregates,
-        # two commands, two events, two handlers) are present.
+        # All eight names are present, so the base score of ``planted_wrong`` stays
+        # at 1.0.
         assert score(planted_wrong, BOUNDARY_GOLD).score == 1.0
         wrong = score_boundary(planted_wrong, BOUNDARY_GOLD)
         right = score_boundary(BOUNDARY_GOLD, BOUNDARY_GOLD)
         assert wrong.placement == 0.0
         assert wrong.placement_expected == 6
-        # The whole point of the layer: the wrong decomposition is separated from
-        # the right one by the placement number, where the base score is blind.
         assert right.placement > wrong.placement
         assert ("command", "CreateOrder") in wrong.misplaced
 
     def test_placement_denominator_is_what_was_recovered(self) -> None:
-        """Placement is conditional on recovery: a produced project that recovers
-        only one element, correctly placed, scores 1.0 over that one element."""
         produced = boundary_ir(
             package="produced", clusters={"Order": {"commands": ("CreateOrder",)}}
         )
@@ -530,11 +475,6 @@ class TestPlacement:
         assert result.placed == (("command", "CreateOrder"),)
 
     def test_a_recovered_element_with_no_owning_aggregate_is_misplaced(self) -> None:
-        """The IR lists every element under ``elements`` but clusters only the
-        ones that resolve an owning aggregate (an event handler bound to a stream
-        category resolves none). Such an element is recovered by the base rubric
-        and placed under nothing, so it counts against placement instead of
-        dropping out of the denominator and leaving the rest at 1.0."""
         gold = boundary_ir(
             package="gold",
             clusters={
@@ -547,10 +487,12 @@ class TestPlacement:
         produced = boundary_ir(
             package="produced", clusters={"Order": {"commands": ("CreateOrder",)}}
         )
-        # The handler is in the flat element list and in no cluster, the shape
-        # ``IRBuilder`` emits for a handler with no resolvable aggregate.
+        # ``IRBuilder`` puts a handler with no resolvable aggregate in the flat
+        # element list and in no cluster.
         produced["elements"]["EVENT_HANDLER"] = ["produced.notify.OrderNotifier"]
-        # The base rubric counts it as recovered, so placement must judge it.
+        # ``score`` counts the handler as recovered, so the placement score must
+        # count it too. ``_flat_placement_signatures`` finds the handler in the flat
+        # ``elements`` list.
         assert score(produced, gold).missing == ()
         result = score_boundary(produced, gold)
         assert result.placement == pytest.approx(1 / 2)
@@ -558,8 +500,6 @@ class TestPlacement:
         assert result.misplaced == (("handler", "OrderNotifier"),)
 
     def test_entities_count_toward_placement(self) -> None:
-        """An entity under the wrong aggregate is a misplacement, so the boundary
-        signal covers entities and not only the command/event/handler slice."""
         gold = boundary_ir(
             package="gold",
             clusters={"Order": {"entities": ("LineItem",)}, "Payment": {}},
@@ -573,17 +513,14 @@ class TestPlacement:
         assert ("entity", "LineItem") in result.misplaced
 
 
-# The context grouping a two-context task declares in its ``spec.json``, in the
-# shape ``TaskSpec.contexts`` carries it. Context is scored against this
-# declaration, so a test that expects a layout to be judged must pass it.
+# A two-context task's ``spec.json`` grouping, in the shape of
+# ``TaskSpec.contexts``. ``score_boundary`` scores context only against a declared
+# grouping. A test that expects a layout score passes this grouping.
 DECLARED_CONTEXTS = (("order", ("Order",)), ("payment", ("Payment",)))
 
 
 class TestContext:
     def test_matching_contexts_across_packages_score_one(self) -> None:
-        """Context matches on the package-relative segment, so a gold under
-        ``sales`` and a produced project under ``app`` still match on ``order``
-        and ``payment``."""
         gold = boundary_ir(
             package="sales",
             clusters={
@@ -606,8 +543,6 @@ class TestContext:
         assert set(result.contexts_matched) == {"Order", "Payment"}
 
     def test_an_aggregate_in_the_wrong_context_scores_low(self) -> None:
-        """One aggregate under the wrong context module drops the context score
-        and is named in the mismatch breakdown."""
         gold = boundary_ir(
             package="sales",
             clusters={
@@ -618,7 +553,7 @@ class TestContext:
         produced = boundary_ir(
             package="app",
             clusters={
-                "Order": {"context": "payment"},  # wrong context
+                "Order": {"context": "payment"},
                 "Payment": {"context": "payment"},
             },
         )
@@ -632,11 +567,6 @@ class TestContext:
     def test_a_domain_named_other_than_its_package_still_splits_contexts(
         self,
     ) -> None:
-        """The context segment is package-relative, and the package is the
-        import package the project is laid out under, which the caller reads off
-        the project. The logical ``Domain(name=...)`` plays no part: a project
-        packaged as ``ecommerce`` but named ``Ordering`` keeps its ``order`` and
-        ``payment`` contexts."""
         gold = boundary_ir(
             package="sales",
             clusters={
@@ -665,9 +595,6 @@ class TestContext:
     def test_a_wrong_decomposition_still_scores_low_under_a_renamed_domain(
         self,
     ) -> None:
-        """The counterpart: stripping the package must not make every project
-        match. A single-context project scores 0 against a two-context gold even
-        when its domain name differs from its package."""
         gold = boundary_ir(
             package="sales",
             clusters={
@@ -692,9 +619,7 @@ class TestContext:
     def test_aggregates_under_different_top_level_packages_keep_their_segments(
         self,
     ) -> None:
-        """A root ``domain.py`` project has no import package, so nothing is
-        stripped and each module's own first segment is its context (the
-        contexts are top-level packages here)."""
+        """A root ``domain.py`` project has no import package."""
         ir = {
             "domain": {"normalized_name": "shop", "name": "shop"},
             "elements": {},
@@ -718,8 +643,6 @@ class TestContext:
         assert _context_map(ir, "") == {"Order": {"order"}, "Payment": {"payment"}}
 
     def test_a_single_segment_module_is_its_own_context(self) -> None:
-        """An aggregate defined in a root ``domain.py`` has no package segment to
-        strip, so the module itself is the context rather than an empty one."""
         ir = {
             "domain": {"normalized_name": "shop", "name": "shop"},
             "elements": {},
@@ -736,12 +659,11 @@ class TestContext:
         assert _context_map(ir, "") == {"Order": {"domain"}}
 
     def test_a_lone_top_level_context_is_not_read_as_the_package(self) -> None:
-        """One aggregate at ``order.aggregate`` in a project with no import
-        package is a context holding an ``aggregate.py``, not a package holding a
-        module, so ``order`` is the context rather than ``aggregate``. The domain
-        is named ``order`` here too, which is the case a domain-name tiebreaker
-        would get wrong: the package comes from the project's layout, and this
-        project has none."""
+        """The package comes from the project's layout, and this project has none.
+
+        The domain is also named ``order``, a case that a tiebreaker on the domain
+        name would get wrong.
+        """
         ir = {
             "domain": {"normalized_name": "order", "name": "Order"},
             "elements": {},
@@ -758,11 +680,7 @@ class TestContext:
         assert _context_map(ir, "") == {"Order": {"order"}}
 
     def test_two_aggregates_in_one_top_level_context_keep_that_context(self) -> None:
-        """Both aggregates under the top-level ``order`` context share their
-        first segment, and it is still the context. The project collapsed the two
-        declared contexts into one, so it keeps the credit for the aggregate that
-        did land in ``order`` and loses it for the other, rather than scoring
-        zero because both read as a module named ``aggregate``."""
+        """Context scores zero if ``_context_map`` reads both as ``aggregate``."""
         gold = boundary_ir(
             package="sales",
             clusters={
@@ -797,12 +715,11 @@ class TestContext:
         assert result.contexts_mismatched == ("Payment",)
 
     def test_a_two_segment_module_under_the_package_keeps_its_context(self) -> None:
-        """The counterpart layout: a project that writes each aggregate straight
-        into ``<package>/<context>.py``. Its modules are only two segments deep,
-        which reads the same as a package-less ``<context>/<kind>.py``, so the
-        package the caller discovered is what tells them apart. Here it is
-        ``ecommerce``, whatever the domain is named, and the two aggregates keep
-        the contexts ``order`` and ``payment``."""
+        """Two-segment modules look like a package-less ``<context>/<kind>.py`` layout.
+
+        ``_context_map`` strips the discovered package ``ecommerce``. The remaining
+        first segment is the context.
+        """
         ir = {
             "domain": {"normalized_name": "ordering", "name": "Ordering"},
             "elements": {},
@@ -841,9 +758,6 @@ class TestContext:
         assert set(result.contexts_matched) == {"Order", "Payment"}
 
     def test_a_single_context_task_is_not_penalized(self) -> None:
-        """The negative test for the undeclared-contexts branch: a
-        single-aggregate (flat-spec) task's one aggregate matches its own
-        context, so context stays 1.0 and does not spuriously fall below 1."""
         gold = boundary_ir(package="gold", clusters={"Order": {"context": "order"}})
         produced = boundary_ir(package="app", clusters={"Order": {"context": "order"}})
         result = score_boundary(produced, gold, package="app")
@@ -851,11 +765,7 @@ class TestContext:
         assert result.context_expected == 1
 
     def test_a_single_context_task_does_not_score_the_module_layout(self) -> None:
-        """The shape the committed ``place_order`` replay produces: the gold
-        scaffolds ``place_order.order.aggregate`` and the replay writes its one
-        aggregate to a root ``domain.py``. The task asks for no module layout and
-        its spec declares no contexts, so this matches rather than reporting a
-        context of 0."""
+        """The committed ``place_order`` replay has this shape."""
         gold = {
             "domain": {"normalized_name": "place_order"},
             "elements": {"AGGREGATE": ["place_order.order.aggregate.Order"]},
@@ -888,12 +798,10 @@ class TestContext:
         assert result.context_expected == 1
 
     def test_a_flat_spec_task_does_not_score_the_module_layout(self) -> None:
-        """The ``order_and_customer`` shape: the spec names its two aggregates
-        flat, and the gold builder still lands each in its own slice module
-        (``order`` and ``customer``), because that is the only shape ``protean
-        add aggregate`` has. The task claims no contexts, so a produced project
-        that keeps both aggregates in one bounded context is not marked down for
-        a layout nobody asked for."""
+        """The ``order_and_customer`` shape, where the spec declares no contexts.
+
+        ``protean add aggregate`` always writes each aggregate to its own slice module.
+        """
         gold = boundary_ir(
             package="order_and_customer",
             clusters={
@@ -916,9 +824,6 @@ class TestContext:
     def test_the_same_layout_scores_zero_when_the_spec_declares_contexts(
         self,
     ) -> None:
-        """The counterpart: leaving the layout unscored is not a free pass. The
-        same collapse, against a spec that does declare an ``order`` and a
-        ``customer`` context, is a wrong decomposition and scores 0."""
         gold = boundary_ir(
             package="order_and_customer",
             clusters={
@@ -945,10 +850,6 @@ class TestContext:
     def test_a_produced_aggregate_name_in_two_contexts_matches_on_either(
         self,
     ) -> None:
-        """A produced project carrying the same aggregate class name in two
-        context modules keeps both segments. One of them is the declared context,
-        so that is a match: which cluster the IR builder emitted last must not
-        decide the score."""
         gold = boundary_ir(
             package="gold",
             clusters={
@@ -1011,8 +912,6 @@ class TestBoundaryDegenerateInputs:
         assert result.context == 0.0
 
     def test_a_cluster_aggregate_with_no_name_contributes_no_placement(self) -> None:
-        """A malformed cluster whose aggregate has neither name nor fqn is
-        skipped, so its elements are not keyed under an empty owner."""
         gold = {
             "domain": {"normalized_name": "gold"},
             "elements": {},
@@ -1031,8 +930,6 @@ class TestBoundaryDegenerateInputs:
 
 class TestBoundaryAmbiguousGold:
     def test_a_command_name_repeated_across_aggregates_is_rejected(self) -> None:
-        """A gold with the same command name under two aggregates has no defined
-        correct placement, so scoring refuses it (the base flat-elements guard)."""
         gold = boundary_ir(
             package="gold",
             clusters={
@@ -1044,8 +941,6 @@ class TestBoundaryAmbiguousGold:
             score_boundary(boundary_ir(package="p", clusters={"Order": {}}), gold)
 
     def test_an_entity_name_repeated_across_aggregates_is_rejected(self) -> None:
-        """Entities are not in the flat rubric, so the placement guard is what
-        rejects an entity name owned by two aggregates in the gold."""
         gold = boundary_ir(
             package="gold",
             clusters={
@@ -1059,18 +954,12 @@ class TestBoundaryAmbiguousGold:
     def test_two_entity_fqns_of_one_name_under_one_aggregate_are_rejected(
         self,
     ) -> None:
-        """Two entity classes of the same name under one aggregate collapse to a
-        single placement signature, so the denominator would count one where the
-        gold carries two. Entities are outside the flat rubric, so only the
-        placement guard sees it."""
         gold = boundary_ir(package="gold", clusters={"Order": {"entities": ("Line",)}})
         add_duplicate_entity(gold, aggregate="Order", name="Line", module="legacy")
         with pytest.raises(AmbiguousGoldError, match="entity/Line"):
             score_boundary(boundary_ir(package="p", clusters={"Order": {}}), gold)
 
     def test_a_produced_duplicate_entity_name_is_scored_not_rejected(self) -> None:
-        """The guard is on the gold alone. The produced project repeating an
-        entity name under one aggregate still recovers the gold's single entity."""
         gold = boundary_ir(package="gold", clusters={"Order": {"entities": ("Line",)}})
         produced = boundary_ir(package="p", clusters={"Order": {"entities": ("Line",)}})
         add_duplicate_entity(produced, aggregate="Order", name="Line", module="legacy")

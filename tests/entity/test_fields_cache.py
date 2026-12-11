@@ -1,7 +1,6 @@
 from protean.core.entity import _FieldsCacheDescriptor
 
 
-# A dummy class to test the descriptor
 class TestClass:
     fields_cache = _FieldsCacheDescriptor()
 

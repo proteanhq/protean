@@ -1,5 +1,3 @@
-# Test that limit provided in Entity options is respected
-
 from protean.core.aggregate import BaseAggregate
 from protean.core.entity import BaseEntity
 from protean.fields import Date, Float, HasMany, Integer, String

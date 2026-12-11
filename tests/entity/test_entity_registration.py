@@ -43,8 +43,7 @@ class TestEntityRegistration:
         assert Comment.meta_.part_of == Post
 
     def test_register_entity_against_a_dummy_aggregate(self, test_domain):
-        # Though the registration succeeds, this will eventually fail
-        #   when the domain tries to resolve the aggregate.
+        # The registration succeeds, and the domain fails later when it resolves the aggregate.
         from protean.fields import String
 
         @test_domain.entity(part_of="foo")

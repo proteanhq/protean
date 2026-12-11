@@ -11,7 +11,6 @@ def utc_now():
 
 
 def test_method_is_deprecated():
-    """Instantiating a Method field warns it is removed at v0.19.0."""
     # Match the concrete subject text so a copy-paste of the ``Nested`` message
     # into ``Method.__init__`` would fail this test.
     with pytest.warns(
@@ -43,10 +42,8 @@ def test_method_repr_and_str():
 
 
 def test_method_cast_to_type():
-    """Test that Method._cast_to_type returns value as is"""
     method_field = Method("fake_method")
 
-    # Test with various value types
     assert method_field._cast_to_type("test") == "test"
     assert method_field._cast_to_type(123) == 123
     assert method_field._cast_to_type(None) is None
@@ -55,10 +52,8 @@ def test_method_cast_to_type():
 
 
 def test_method_as_dict():
-    """Test that Method.as_dict returns value as is"""
     method_field = Method("fake_method")
 
-    # Test with various value types
     assert method_field.as_dict("test") == "test"
     assert method_field.as_dict(123) == 123
     assert method_field.as_dict(None) is None

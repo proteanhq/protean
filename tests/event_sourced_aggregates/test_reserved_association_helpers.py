@@ -1,13 +1,3 @@
-"""The ``add_``/``remove_`` helpers of a reserved association during replay.
-
-Removing a ``HasMany`` from an event-sourced aggregate and reserving its name
-must let a retained ``@apply`` handler that calls ``add_<name>`` or
-``remove_<name>`` still replay. During replay those calls do nothing and return
-``None``. On the live ``raise_`` path they still raise, and so do
-``get_one_from_<name>``, ``filter_<name>`` and a helper for a name that is
-neither a field nor reserved.
-"""
-
 import copy
 from uuid import uuid4
 
@@ -27,8 +17,7 @@ class CartOpened(BaseEvent):
 
 
 class ItemAdded(BaseEvent):
-    """A retired event. Its handler still calls ``add_items``, whose ``items``
-    association has been removed from the aggregate."""
+    """A retired event whose handler still calls ``add_items`` for the removed ``items`` association."""
 
     cart_id: Identifier(required=True)
     name: String(required=True)
@@ -157,7 +146,6 @@ def test_replay_drops_add_and_remove_helper_calls_on_a_reserved_name():
 
     assert cart.cart_id == opened.cart_id
     assert cart._version == 2
-    # Both helper calls ran and returned None.
     assert helper_results == [None, None]
     # No child entity was rebuilt for the removed association.
     assert "items" not in cart.to_dict()
@@ -183,10 +171,10 @@ def test_a_reserved_name_that_starts_with_add_is_matched_exactly():
 
 
 def test_apply_on_a_live_aggregate_also_drops_helper_calls():
-    """Snapshot catch-up calls ``_apply`` on an aggregate that is already
-    built, with invariant checks on. This calls ``_apply`` the same way on an
-    aggregate from ``from_events``. The helper drop is keyed on the replay
-    flag, so it still applies."""
+    # Snapshot catch-up calls ``_apply`` on a built aggregate with invariant
+    # checks on. ``__getattr__`` drops the helper call when the replay flag is
+    # set and the name is in ``meta_.reserved``. ``_disable_invariant_checks``
+    # plays no part.
     opened = _opened()
     cart = Cart.from_events([opened])
     assert cart._disable_invariant_checks is False
@@ -224,8 +212,10 @@ def test_replay_still_raises_on_a_helper_for_a_name_neither_field_nor_reserved()
     ["add_itemsx", "remove_items_old", "add_item", "add_xitems", "add_", "remove_"],
 )
 def test_replay_still_raises_on_a_near_miss_of_a_reserved_name(name):
-    """Only an exact reserved name after the prefix is dropped. A typo in a
-    retained handler still fails replay."""
+    """Only an exact reserved name after the prefix is dropped.
+
+    A typo in a retained handler still fails replay.
+    """
     cart = Cart.from_events([_opened()])
 
     cart._replaying = True
@@ -275,8 +265,8 @@ def test_replaying_flag_is_reset_when_a_helper_raises_mid_apply():
 
 
 def test_live_association_helpers_are_untouched_during_replay():
-    """A real ``HasMany`` binds its helpers on the instance, so normal lookup
-    finds them and the reserved drop never sees them."""
+    # A real ``HasMany`` binds its helpers on the instance. Normal attribute
+    # lookup finds them before the reserved-name handling runs.
     cart = LiveCart(cart_id=str(uuid4()))
 
     cart._replaying = True
@@ -289,8 +279,7 @@ def test_live_association_helpers_are_untouched_during_replay():
 
 
 def test_unknown_attribute_on_a_half_built_aggregate_raises_attribute_error():
-    """Before Pydantic's private storage exists, an unknown attribute still
-    raises ``AttributeError`` instead of recursing."""
+    """Before Pydantic's private storage exists, an unknown attribute raises ``AttributeError`` and does not recurse."""
     cart = Cart.__new__(Cart)
 
     with pytest.raises(AttributeError):
@@ -309,13 +298,7 @@ def test_deepcopy_of_an_aggregate_with_reserved_names_works():
 
 
 def _basket_domain(with_items: bool):
-    """Build one version of a basket domain.
-
-    ``with_items=True`` is the model before the change: ``Basket`` has a
-    ``HasMany`` ``items``. ``with_items=False`` is the model after it: the field
-    is removed and its name reserved, while the handler for ``BasketItemAdded``
-    is kept and still calls ``add_items``.
-    """
+    """Build the basket domain before or after the change that removes ``items``."""
     domain = Domain(name="Shop", root_path=".")
     options = {"event_sourced": True}
     if not with_items:
@@ -356,7 +339,6 @@ def test_removing_a_reserved_has_many_is_safe_and_old_streams_still_load():
     before, basket_before, opened_cls, added_cls = _basket_domain(with_items=True)
     after, basket_after, _, _ = _basket_domain(with_items=False)
 
-    # The diff reports the removal of the reserved HasMany as safe.
     left_ir = IRBuilder(before).build()
     right_ir = IRBuilder(after).build()
     report = classify_changes(diff_ir(left_ir, right_ir), left_ir, right_ir)

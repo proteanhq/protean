@@ -37,5 +37,4 @@ class TestFields:
         class Lottery(BaseEntity):
             jackpot: Boolean()
 
-        # By default, description is not auto-set.
         assert fields(Lottery)["jackpot"].description is None

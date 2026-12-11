@@ -19,7 +19,7 @@ class Customer(BaseEntity):
     addresses: List(content_type=ValueObject(Address))
 
 
-# Aggregate that encloses Customer Entity
+# Customer is an entity, so a persistence round-trip needs an enclosing aggregate.
 class Order(BaseAggregate):
     customer = HasOne(Customer)
 
@@ -120,7 +120,7 @@ def test_that_a_persisted_entity_with_list_of_value_objects_can_be_updated(test_
 
     retrieved_order = test_domain.repository_for(Order).get(order.id)
 
-    # [].append does not work.
+    # Appending to the existing list does not work.
     retrieved_order.customer.addresses = [
         Address(street="123 Main St", city="Anytown", state="CA", country="USA"),
         Address(street="321 Side St", city="Anytown", state="CA", country="USA"),

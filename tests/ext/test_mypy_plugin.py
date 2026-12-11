@@ -1,12 +1,6 @@
-"""Tests for the Protean mypy plugin.
+"""Fixtures are grouped into two mypy runs, one for field tests and one for decorator tests.
 
-Runs mypy programmatically on fixture files and verifies that field
-factory return types are correctly resolved by the plugin, and that
-decorator-based class registration injects the correct base classes.
-
-Fixtures are grouped into two mypy invocations (cached via
-``@lru_cache``) — one for field tests and one for decorator tests —
-so the expensive cold-start cost is paid at most twice.
+``@lru_cache`` caches each run, so mypy starts cold at most twice.
 """
 
 import re
@@ -22,12 +16,10 @@ from mypy import api as mypy_api
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 _TEST_CONFIG = Path(__file__).parent / "mypy_plugin_test_config.ini"
 
-# Common mypy flags used for all tests. An explicit --config-file isolates the
-# fixture runs from the project's pyproject [tool.mypy] (which is otherwise
-# auto-discovered by mypy_api): these tests verify plugin behavior
-# (reveal_type, base injection) on minimal fixtures, not strict compliance or
-# ignore hygiene, so the project's `strict = true` / `warn_unused_ignores` must
-# not apply to them.
+# An explicit --config-file stops mypy_api from reading the project's
+# [tool.mypy]. These tests check reveal_type output and base injection on
+# minimal fixtures, so these runs leave out the project's `strict = true` and
+# `warn_unused_ignores`.
 _MYPY_FLAGS = [
     "--config-file",
     str(_TEST_CONFIG),
@@ -37,7 +29,6 @@ _MYPY_FLAGS = [
     "--hide-error-context",
 ]
 
-# Field fixture files (original tests)
 _FIELD_FIXTURE_FILES = [
     "simple_fields.py",
     "optional_fields.py",
@@ -51,7 +42,6 @@ _FIELD_FIXTURE_FILES = [
     "field_annotations.py",
 ]
 
-# Decorator fixture files (new tests)
 _DECORATOR_FIXTURE_FILES = [
     "decorator_aggregate.py",
     "decorator_entity.py",
@@ -62,18 +52,16 @@ _DECORATOR_FIXTURE_FILES = [
     "decorator_non_domain.py",
 ]
 
-# Combined list for backwards compatibility
 _FIXTURE_FILES = _FIELD_FIXTURE_FILES + _DECORATOR_FIXTURE_FILES
 
 
 def _run_mypy_on(fixture_files: list[str]) -> dict[str, tuple[list[str], list[str]]]:
-    """Run mypy on the given fixture files and return results keyed by filename."""
+    """Return the mypy notes and errors for each fixture, keyed by file name."""
     filepaths = [str(FIXTURES_DIR / f) for f in fixture_files]
     result = mypy_api.run([*_MYPY_FLAGS, *filepaths])
     stdout = result[0].strip()
     lines = stdout.splitlines() if stdout else []
 
-    # Bucket lines by fixture filename
     results: dict[str, tuple[list[str], list[str]]] = {
         f: ([], []) for f in fixture_files
     }
@@ -92,36 +80,27 @@ def _run_mypy_on(fixture_files: list[str]) -> dict[str, tuple[list[str], list[st
 
 @lru_cache(maxsize=1)
 def _run_mypy_fields() -> dict[str, tuple[list[str], list[str]]]:
-    """Run mypy once on all field fixture files."""
     return _run_mypy_on(_FIELD_FIXTURE_FILES)
 
 
 @lru_cache(maxsize=1)
 def _run_mypy_decorators() -> dict[str, tuple[list[str], list[str]]]:
-    """Run mypy once on all decorator fixture files."""
     return _run_mypy_on(_DECORATOR_FIXTURE_FILES)
 
 
 def _get_field_results(fixture: str) -> tuple[list[str], list[str]]:
-    """Get mypy results for a specific field fixture file."""
     return _run_mypy_fields()[fixture]
 
 
 def _get_decorator_results(fixture: str) -> tuple[list[str], list[str]]:
-    """Get mypy results for a specific decorator fixture file."""
     return _run_mypy_decorators()[fixture]
 
 
 def _extract_revealed_types(notes: list[str]) -> list[str]:
-    """Extract the revealed type strings from mypy note output.
+    """Return the revealed type in each mypy note, without the ``builtins.`` prefix.
 
-    Each note looks like:
-        /path/to/file.py:6: note: Revealed type is "str"
-    Returns: ["str", ...]
-
-    mypy 2.x prints builtin types unqualified ("str"); older releases prefixed
-    them with "builtins." ("builtins.str"). Strip the prefix so the expected
-    values below stay stable regardless of which mypy renders the note.
+    mypy 2.x prints builtin types unqualified ("str"). Older releases print
+    "builtins.str". The expected values in these tests hold on both.
     """
     types = []
     for note in notes:
@@ -131,14 +110,7 @@ def _extract_revealed_types(notes: list[str]) -> list[str]:
     return types
 
 
-# =====================================================================
-# Field factory tests (original)
-# =====================================================================
-
-
 class TestSimpleFields:
-    """Field factories for simple types resolve to the correct Python types."""
-
     def test_required_fields_are_not_optional(self) -> None:
         notes, errors = _get_field_results("simple_fields.py")
         types = _extract_revealed_types(notes)
@@ -152,7 +124,7 @@ class TestSimpleFields:
             "datetime.date",  # Date(required=True)
             "datetime.datetime",  # DateTime(required=True)
         ]
-        # No errors expected (no class instantiation in this fixture)
+        # The fixture instantiates no class, so mypy reports no error.
         assert not errors
 
     def test_optional_fields(self) -> None:
@@ -197,8 +169,6 @@ class TestContainerFields:
 
 
 class TestIdentifierFields:
-    """Identifier and Auto fields resolve correctly."""
-
     def test_identifier_fields(self) -> None:
         notes, errors = _get_field_results("identifier_fields.py")
         types = _extract_revealed_types(notes)
@@ -211,8 +181,6 @@ class TestIdentifierFields:
 
 
 class TestStatusField:
-    """Status field factory resolves to str."""
-
     def test_status_fields_resolve_to_str(self) -> None:
         notes, errors = _get_field_results("status_field.py")
         types = _extract_revealed_types(notes)
@@ -225,8 +193,6 @@ class TestStatusField:
 
 
 class TestClassFields:
-    """Fields declared in domain element classes resolve correctly."""
-
     def test_aggregate_field_types(self) -> None:
         notes, errors = _get_field_results("class_fields.py")
         types = _extract_revealed_types(notes)
@@ -236,15 +202,13 @@ class TestClassFields:
             "float | None",  # price: optional
             "bool",  # is_active: has default
         ]
-        # call-arg errors from Order() are expected (no __init__ synthesis)
-        # but there should be no type errors
+        # mypy reports ``[call-arg]`` errors on ``Order()`` because the plugin
+        # synthesizes no ``__init__`` for it.
         type_errors = [e for e in errors if "[call-arg]" not in e]
         assert not type_errors
 
 
 class TestAssociationFields:
-    """Association fields resolve to the correct generic types."""
-
     def test_has_one_resolves_to_optional_entity(self) -> None:
         notes, _errors = _get_field_results("association_fields.py")
         types = _extract_revealed_types(notes)
@@ -268,8 +232,6 @@ class TestAssociationFields:
 
 
 class TestCustomField:
-    """The Custom factory resolves to the type given as its first argument."""
-
     def test_custom_resolves_to_the_declared_type(self) -> None:
         notes, errors = _get_field_results("custom_field.py")
         types = _extract_revealed_types(notes)
@@ -301,11 +263,6 @@ class TestFieldAnnotations:
         assert not errors
 
 
-# =====================================================================
-# Decorator base class injection tests
-# =====================================================================
-
-
 class TestDecoratorAggregate:
     """@domain.aggregate injects BaseAggregate methods and auto-id."""
 
@@ -320,7 +277,8 @@ class TestDecoratorAggregate:
 
     def test_no_attribute_errors(self) -> None:
         _notes, errors = _get_decorator_results("decorator_aggregate.py")
-        # raise_ and _events should be accessible without errors
+        # The fixture reads ``raise_`` and ``_events``, which only the injected
+        # base classes define.
         assert not errors
 
 
@@ -402,39 +360,22 @@ class TestDecoratorCrossUsage:
         assert not errors
 
 
-# =====================================================================
-# Non-Domain decorator and debug print coverage tests
-# =====================================================================
-
-
 class TestDecoratorNonDomain:
-    """Non-Domain object with aggregate() method should not inject base classes.
-
-    Exercises the mypy_plugin branch where the decorator receiver
-    resolves to a non-Domain type, so _extract_decorator_name_from_expr returns None.
-    """
+    """The fixture decorates a class with ``aggregate()`` on an object that is not a ``Domain``."""
 
     def test_no_base_injection_for_non_domain(self) -> None:
         notes, _errors = _get_decorator_results("decorator_non_domain.py")
         types = _extract_revealed_types(notes)
-        # Should reveal str for obj.name, NOT inject BaseAggregate methods
+        # ``str`` is the revealed type of ``obj.name``.
         assert "str" in types
 
     def test_no_attribute_errors_for_non_domain(self) -> None:
         _notes, errors = _get_decorator_results("decorator_non_domain.py")
-        # Should not have attribute errors (we're not accessing injected methods)
+        # The fixture reads no injected method, so mypy reports no attribute error.
         assert not errors
 
 
 class TestMypyDebugPrints:
-    """Running with PROTEAN_MYPY_DEBUG=1 covers the debug print statements.
-
-    Exercises the _DEBUG gated print statements in:
-    - _customize_class_mro_callback
-    - _inject_base_class
-    - _factory_field
-    """
-
     def test_debug_output_on_stderr(self) -> None:
         import os
         import subprocess
@@ -448,17 +389,13 @@ class TestMypyDebugPrints:
             env=env,
             check=False,
         )
-        # Debug output goes to stderr, one line per field factory call examined
+        # The plugin prints one debug line to stderr for each field factory call.
         assert "[protean-mypy-debug]" in result.stderr
         assert (
             "[protean-mypy-debug]   name: callee=NameExpr, "
             "fullname=protean.fields.simple.String"
         ) in result.stderr
 
-
-# =====================================================================
-# Class keywords and the class-form __init__
-# =====================================================================
 
 _CLASS_KEYWORD_FIXTURE_FILES = [
     "class_keywords_valid.py",
@@ -471,12 +408,10 @@ _NO_PLUGIN_CONFIG = Path(__file__).parent / "typed_dispatch_mypy_no_plugin_confi
 
 @lru_cache(maxsize=1)
 def _run_mypy_class_keywords() -> dict[str, tuple[list[str], list[str]]]:
-    """Run mypy once on all class keyword fixture files."""
     return _run_mypy_on(_CLASS_KEYWORD_FIXTURE_FILES)
 
 
 def _line_of(fixture: str, text: str) -> int:
-    """Return the number of the single fixture line that contains *text*."""
     lines = (FIXTURES_DIR / fixture).read_text().splitlines()
     found = [number for number, line in enumerate(lines, 1) if text in line]
     assert len(found) == 1, found
@@ -484,21 +419,17 @@ def _line_of(fixture: str, text: str) -> int:
 
 
 def _errors_on(fixture: str, text: str) -> list[str]:
-    """Return mypy's errors on the fixture line that contains *text*."""
     _notes, errors = _run_mypy_class_keywords()[fixture]
     return [e for e in errors if f"{fixture}:{_line_of(fixture, text)}:" in e]
 
 
 def _keyword_errors_on(fixture: str, text: str) -> list[str]:
-    """Return the ``[call-arg]`` and ``[arg-type]`` errors on a fixture line."""
     return [
         e for e in _errors_on(fixture, text) if e.endswith(("[call-arg]", "[arg-type]"))
     ]
 
 
 class TestClassKeywordsWrongName:
-    """A wrong keyword name on a Pydantic kind gives one ``[call-arg]`` error."""
-
     def test_misspelt_stream_category_on_aggregate(self) -> None:
         errors = _keyword_errors_on("class_keywords_wrong.py", "class Order(")
         assert len(errors) == 1
@@ -562,8 +493,6 @@ class TestClassKeywordsWrongName:
 
 
 class TestClassKeywordsWrongType:
-    """A wrong keyword type on a Pydantic kind gives one ``[arg-type]`` error."""
-
     def test_abstract_takes_a_bool(self) -> None:
         errors = _keyword_errors_on("class_keywords_wrong.py", "class BadAbstract(")
         assert len(errors) == 1
@@ -626,17 +555,16 @@ class TestClassKeywordsThroughOtherBases:
 
 
 class TestClassKeywordsValid:
-    """Correct keywords on each Pydantic kind give no error."""
-
     def test_no_errors_for_correct_keywords(self) -> None:
         _notes, errors = _run_mypy_class_keywords()["class_keywords_valid.py"]
         assert errors == []
 
     def test_enum_and_baseless_classes_are_checked_without_a_crash(self) -> None:
-        """mypy checks an enum module and a class with no bases with no error.
+        """The plugin's keyword hook runs for every class.
 
-        The plugin's hook sees every class. This test guards the order of the
-        checks before ``calculate_metaclass_type()``.
+        An early version of the keyword check crashed mypy on enum classes.
+        Guards in ``_check_class_keywords`` return before
+        ``calculate_metaclass_type()`` for such a class.
         """
         fixture = FIXTURES_DIR / "class_keywords_valid.py"
         text = fixture.read_text()

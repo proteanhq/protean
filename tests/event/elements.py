@@ -20,14 +20,12 @@ class Person(BaseAggregate):
 
     @classmethod
     def add_newcomer(cls, person_dict):
-        """Factory method to add a new Person to the system"""
         newcomer = Person(
             first_name=person_dict["first_name"],
             last_name=person_dict["last_name"],
             age=person_dict["age"],
         )
 
-        # Publish Event via the domain
         current_domain.publish(PersonAdded(**newcomer.to_dict()))
 
         return newcomer

@@ -44,7 +44,6 @@ class TestHasManyField:
 
         test_domain.register(InvalidAggregate)
         with pytest.raises(IncorrectUsageError):
-            # The `post` field is invalid because it is linked to another Aggregate
             test_domain._validate_domain()
 
 
@@ -72,15 +71,12 @@ class TestHasManyPersistence:
 
         comment = Comment(content="First Comment")
 
-        # Fetch the persisted book and update its author
         persisted_post = test_domain.repository_for(Post).get(post.id)
         persisted_post.add_comments(comment)
         test_domain.repository_for(Post).add(persisted_post)
 
-        # Fetch it again to ensure the author is persisted
         persisted_post = test_domain.repository_for(Post).get(post.id)
 
-        # Ensure that the author is persisted along with the book
         assert persisted_post.comments[0] == comment
         assert persisted_post.comments[0].id == comment.id
         assert persisted_post.comments[0].content == comment.content
@@ -100,7 +96,6 @@ class TestHasManyPersistence:
 
         test_domain.repository_for(Post).add(persisted_post)
 
-        # Fetch the post again to ensure comments are updated
         updated_book = test_domain.repository_for(Post).get(persisted_post.id)
         assert len(updated_book.comments) == 2
         assert updated_book.comments[0] == comment
@@ -120,11 +115,9 @@ class TestHasManyPersistence:
 
         persisted_post = test_domain.repository_for(Post).get(post.id)
 
-        # Remove the author from the book
         persisted_post.remove_comments(comment)
 
         test_domain.repository_for(Post).add(persisted_post)
 
-        # Fetch the book again to ensure the author is removed
         updated_post = test_domain.repository_for(Post).get(persisted_post.id)
         assert len(updated_post.comments) == 0

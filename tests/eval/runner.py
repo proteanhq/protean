@@ -1,25 +1,7 @@
-"""The multi-turn loop that drives a run, plus record and replay.
+"""The multi-turn run loop, with record and replay built on it.
 
-:func:`run` is lane-agnostic: it asks a driver for the next assistant turn,
-executes that turn's tool calls, feeds the results back into the conversation,
-and repeats until the driver stops. The live lane and the replay lane are the
-same loop with a different driver.
-
-- :func:`record` runs a driver against a task, produces a project in a temporary
-  workspace, and captures the run as a :class:`~tests.eval.transcript.Transcript`
-  keyed to the minor of the current ``PACK_VERSION``. The live lane doubles as
-  the recorder.
-- :func:`replay` runs a transcript's recorded turns through the same loop with a
-  :class:`~tests.eval.drivers.ReplayDriver`, into a caller-supplied workspace, so
-  the caller can then compare the recomputed project hash against the recorded
-  one and confirm ``protean verify`` is green.
-
-The build the agent produces is a pure function of the assistant turns: replay
-recomputes every tool result by re-running the tool. It also compares each
-recomputed result against the one the transcript recorded and reports the
-differences as :attr:`RunResult.result_divergences`, so a tool that now answers
-differently shows up as a stale transcript even when the project hash still
-matches.
+A live run drives the loop with a model. A replay drives the same loop with
+recorded turns.
 """
 
 from __future__ import annotations
@@ -61,25 +43,21 @@ __all__ = [
     "run",
 ]
 
-# A run that never stops is a runaway loop, not a valid transcript; cap it. A
-# real context-driven run works the pack over a handful of turns, well under
-# this. Replay stops when the recorded turns run out, so it never reaches it.
+# The cap stops a runaway loop. A real context-driven run finishes well under
+# it. Replay stops when its recorded turns run out.
 DEFAULT_MAX_TURNS = 40
 
 
 class RunnerError(Exception):
-    """A run that did not stop within its turn budget."""
+    """Raised when a run does not stop within its turn budget."""
 
 
 @dataclass
 class RunResult:
-    """The outcome of one run: the assistant turns (each carrying the results of
-    its tool calls), the produced project's hash, and the ``run_verify`` results
-    the run recorded, in order.
+    """Outcome of one run.
 
-    ``result_divergences`` is filled in by :func:`replay` only: one line per
-    recorded tool result the re-run tools no longer return. Empty on a live run,
-    which has nothing to compare against.
+    Only :func:`replay` fills ``result_divergences``, with one line per recorded
+    tool result the re-run tools no longer return.
     """
 
     turns: tuple[Turn, ...]
@@ -89,19 +67,18 @@ class RunResult:
 
 
 def eval_root() -> Path:
-    """The ``tests/eval`` directory, the root for tasks and transcripts."""
+    """Return the ``tests/eval`` directory, which holds the tasks and transcripts."""
     return Path(__file__).resolve().parent
 
 
 def read_task(task_id: str, *, root: Path | None = None) -> str:
-    """Return the prompt text of task *task_id* (its ``task.md``)."""
+    """Return the ``task.md`` prompt of task *task_id*."""
     base = root if root is not None else eval_root()
     return (base / TASKS_DIRNAME / task_id / TASK_FILE).read_text(encoding="utf-8")
 
 
 def build_pack_prompt() -> str:
-    """Assemble the system prompt a live driver gives the model: the packaged
-    AGENTS.md followed by each bundled skill, at the installed pack version."""
+    """Return the installed pack's AGENTS.md and skills as the live system prompt."""
     parts = [load_agents_source()]
     parts.extend(
         f"# Skill: {skill}\n\n{read_pack_text(SKILLS_DIR, skill, SKILL_FILE)}"
@@ -118,17 +95,16 @@ def run(
     system_prompt: str = "",
     max_turns: int = DEFAULT_MAX_TURNS,
 ) -> RunResult:
-    """Drive *driver* over the tools until it stops, producing a project in
-    *workspace*.
+    """Run *driver* over the tools in *workspace* until it stops.
 
-    The loop records each assistant turn, runs its tool calls, and appends the
-    results to the conversation the driver sees next. It stops when the driver
-    returns ``None`` or a turn with no tool calls (a final answer). A driver that
-    keeps calling tools past *max_turns* raises :class:`RunnerError`.
+    The loop runs each turn's tool calls and appends the results to the
+    conversation. It stops when the driver returns ``None`` or a turn with no
+    tool calls. Each returned turn carries the results the tools returned. The
+    loop ignores a driver's own ``tool_results``. A recording then holds the
+    results the agent saw.
 
-    The returned turns carry the results the tools actually returned, so a
-    recording captures what the agent saw. A driver's own ``tool_results`` are
-    ignored: the loop ran the tools, so its results are the ones that count.
+    Raises:
+        RunnerError: The driver still calls tools after *max_turns* turns.
     """
     conversation = Conversation(
         system_prompt=system_prompt,
@@ -151,9 +127,9 @@ def run(
         for call in turn.tool_calls:
             result = execute_tool_call(workspace, call)
             results.append(result)
-            # A malformed run_verify call (extra args) comes back as a plain
-            # error dict with no "verdict"; keep only real VerifyResults, so a
-            # later verify_results[-1]["verdict"] read cannot KeyError.
+            # A malformed run_verify call (extra args) returns an error dict with
+            # no "verdict". Skipping it keeps a later
+            # verify_results[-1]["verdict"] read from raising KeyError.
             if call.name == "run_verify" and "verdict" in result:
                 verify_results.append(result)
         turns[-1] = dataclass_replace(turn, tool_results=tuple(results))
@@ -175,13 +151,14 @@ def record(
     root: Path | None = None,
     max_turns: int = DEFAULT_MAX_TURNS,
 ) -> Transcript:
-    """Run *driver* against task *task_id* and capture it as a transcript.
+    """Run *driver* against task *task_id* and return the run as a transcript.
 
-    The run happens in a temporary workspace that is discarded afterwards; the
-    transcript holds everything replay needs to land the same project again. The
-    transcript is keyed to the minor of the current ``PACK_VERSION``
-    (``0.18.3`` records under ``0.18.0``). It carries no live mark: only the live
-    lane stamps one, through :func:`~tests.eval.drivers.stamp_live`.
+    The run uses a temporary workspace and then discards it. The transcript
+    holds everything replay needs to build the same project again. Its key is
+    the minor of the current ``PACK_VERSION``, so ``0.18.3`` records under
+    ``0.18.0``. The transcript leaves ``recorded_by`` and ``model_id`` as
+    ``None``. ``test_live_lane.py`` sets them through
+    :func:`~tests.eval.drivers.stamp_live`.
     """
     task_input = read_task(task_id, root=root)
     with TemporaryDirectory(prefix="protean-eval-") as tmp:
@@ -203,16 +180,15 @@ def record(
 
 
 def replay(transcript: Transcript, *, workspace: Workspace) -> RunResult:
-    """Replay *transcript*'s recorded turns into *workspace* with no model.
+    """Replay the recorded turns of *transcript* into *workspace* with no model.
 
-    The turn budget is the recorded turn count plus one: the extra turn lets the
-    replay driver return ``None`` and stop cleanly when the last recorded turn
-    still carries tool calls, so a replay cannot loop.
+    Replay re-runs every tool, so the project depends only on the assistant
+    turns. The extra turn in the budget lets the replay driver return
+    ``None`` when the last recorded turn still has tool calls.
 
-    Two signals tell the caller the transcript is stale, and it should check
-    both: ``result.project_hash`` against ``transcript.project_hash``, and
-    ``result.result_divergences`` for a recorded tool result the re-run tools no
-    longer return.
+    The caller checks two staleness signals: ``result.project_hash`` against
+    ``transcript.project_hash``, and ``result.result_divergences``. A tool that
+    answers differently today shows only in the divergences.
     """
     driver = ReplayDriver(transcript.turns)
     result = run(
@@ -227,17 +203,16 @@ def replay(transcript: Transcript, *, workspace: Workspace) -> RunResult:
     )
 
 
-# ``run_verify``'s free-form diagnostic text is not a replay invariant: an init
-# failure quotes a traceback naming files outside the workspace (the installed
-# framework, the interpreter), and those paths differ between the machine that
-# recorded the transcript and the one replaying it. The structured fields carry
-# the staleness signal, so the comparison drops the prose. The text stays in the
-# transcript; it is what the agent saw.
+# The free-form diagnostic text of ``run_verify`` differs between machines. An
+# init failure quotes a traceback that names files outside the workspace, such
+# as the installed framework and the interpreter. The structured fields alone
+# show a stale transcript. The comparison drops the prose. The transcript keeps
+# the text, because the agent saw it.
 _VOLATILE_VERIFY_KEYS = frozenset({"errors", "error"})
 
 
 def _comparable(call_name: str, result: dict[str, Any]) -> dict[str, Any]:
-    """The part of a tool result that must match on replay."""
+    """Return the part of a tool result that must match on replay."""
     if call_name != "run_verify":
         return result
     return {
@@ -248,21 +223,17 @@ def _comparable(call_name: str, result: dict[str, Any]) -> dict[str, Any]:
 def _result_divergences(
     recorded: tuple[Turn, ...], recomputed: tuple[Turn, ...]
 ) -> tuple[str, ...]:
-    """Compare the recorded tool results against the recomputed ones, one line
-    per difference and empty when they agree.
+    """Return one line per difference between the recorded and recomputed tool results.
 
-    A recorded turn carrying no results at all is skipped: there is nothing to
-    compare, which is what a transcript recorded before results were captured
-    looks like.
+    A transcript recorded before the recorder captured results has turns with no
+    results, and this function skips them.
 
-    A replay that does not cover every recorded turn is itself a divergence, and
-    it is reported before the turns are compared. ``run`` stops at a turn with no
-    tool calls, so a transcript carrying turns after a final answer (hand-edited,
-    or written by an older recorder) leaves the tail unreplayed. Those turns can
-    be read-only calls that change no file, in which case the project hash and
-    the last replayed verify both still pass and nothing else would flag it. The
-    common prefix is still compared, so the mismatch is reported alongside any
-    difference within it.
+    A replay that covers fewer turns than the recording is a divergence too. Its
+    line comes first. ``run`` stops at a turn with no tool calls, so later turns
+    stay unreplayed. Such turns come from hand-edited transcripts or older
+    recorders. Read-only calls in those turns leave the project hash and the
+    last verify passing. Only the turn-count line reports them. The function
+    still compares the turns both runs share.
     """
     lines: list[str] = []
     if len(recorded) != len(recomputed):
@@ -278,7 +249,7 @@ def _result_divergences(
                 f"recomputed {len(after.tool_results)}"
             )
             continue
-        # after came from run(), so its results are one per tool call.
+        # ``after`` came from run(), which returns one result per tool call.
         for position, call in enumerate(after.tool_calls):
             was = _comparable(call.name, before.tool_results[position])
             now = _comparable(call.name, after.tool_results[position])

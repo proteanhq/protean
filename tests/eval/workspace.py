@@ -1,17 +1,4 @@
-"""The sandbox directory an eval run writes a project into.
-
-A :class:`Workspace` is a directory plus the set of files the agent has written
-into it through the ``write_file`` tool. It is the boundary that keeps a run's
-file operations inside one directory: every path is resolved relative to the
-root and rejected if it escapes.
-
-The project hash covers the files the agent wrote through ``write_file``.
-``run_verify`` runs ``protean verify``, whose init stage imports the domain and
-whose tests stage runs pytest; both drop ``__pycache__`` and other byproducts
-into the tree. Hashing only the written set keeps the produced project a pure
-function of the agent's ``write_file`` calls, so a replay of the same turns
-always hashes the same.
-"""
+"""The sandbox directory an eval run writes a project into."""
 
 from __future__ import annotations
 
@@ -23,23 +10,19 @@ __all__ = ["Workspace", "WorkspaceError"]
 
 
 class WorkspaceError(Exception):
-    """A file operation that is not allowed: an absolute or drive-qualified
-    path, a path that escapes the workspace root, or a path that resolves to the
-    root itself."""
+    """A file operation the workspace does not allow."""
 
 
 @dataclass
 class Workspace:
-    """A sandbox directory plus the set of files written into it.
+    """A sandbox directory and the set of files written into it.
 
-    *root* must be an existing directory. It is resolved in place at
-    construction, so ``root`` is the one canonical, symlink-free base: path
-    checks and the verify subprocess both use it, and a later change of the
-    current directory cannot point them at different places.
-
-    ``_written`` is internal bookkeeping and takes no constructor argument. Only
-    :meth:`write` adds to it, so the project hash covers exactly the files
-    written through the workspace.
+    Every path resolves relative to the root and is rejected if it escapes.
+    *root* must be an existing directory and is resolved once at construction.
+    Path checks and the verify subprocess then share one symlink-free base, which
+    a later change of the current directory cannot move. Only :meth:`write` adds
+    to the written set, so the project hash covers exactly the files written
+    through the workspace.
     """
 
     root: Path
@@ -52,26 +35,23 @@ class Workspace:
         self.root = resolved
 
     def _resolve(self, rel: str, *, allow_root: bool = False) -> Path:
-        """Resolve a workspace-relative path, rejecting anything that escapes.
+        r"""Resolve a workspace-relative path and reject one that escapes the root.
 
-        *allow_root* permits the workspace root itself (for ``list_dir(".")``);
-        a file operation never allows it.
+        *allow_root* permits the root itself, for ``list_dir(".")``.
 
-        Tool paths are canonical POSIX, whichever OS runs the harness: a
-        backslash is read as a separator, and a Windows drive or UNC prefix is
-        rejected. Otherwise the same recorded path would land two different
-        projects, ``src\\pkg\\domain.py`` nesting directories on Windows and
-        becoming one literal filename on POSIX, and a transcript would no longer
-        replay the same tree across machines.
+        Tool paths are POSIX on every OS. A backslash is a separator, and a Windows
+        drive or UNC prefix is rejected. Without this rule, ``src\pkg\domain.py``
+        would nest directories on Windows and name one file on POSIX. A transcript
+        would then replay a different tree on each machine.
 
-        A non-string path is rejected as a :class:`WorkspaceError` (not an
-        ``AttributeError``), so a schema-invalid tool input becomes agent
-        feedback rather than crashing the run.
+        A non-string path raises :class:`WorkspaceError` in place of
+        ``AttributeError``, so a schema-invalid tool input becomes agent feedback
+        and the run continues.
         """
         if not isinstance(rel, str):
             raise WorkspaceError(f"path must be a string, got {type(rel).__name__}")
         # A NUL byte reaches the filesystem as a ValueError, which the tool layer
-        # does not treat as feedback; reject it here as a WorkspaceError.
+        # does not turn into feedback.
         if "\x00" in rel:
             raise WorkspaceError(f"path contains a NUL byte: {rel!r}")
         normalized = rel.strip().replace("\\", "/")
@@ -94,11 +74,10 @@ class Workspace:
         return target.relative_to(self.root).as_posix()
 
     def write(self, rel: str, content: str) -> str:
-        """Write *content* to *rel* (creating parent directories) and track it.
+        """Write *content* to *rel*, track it and return its relative POSIX path.
 
-        Returns the tracked, workspace-relative POSIX path. A non-string
-        *content* is rejected as a :class:`WorkspaceError`, so a schema-invalid
-        tool input becomes agent feedback rather than crashing the run.
+        A non-string *content* raises :class:`WorkspaceError`, so a schema-invalid
+        tool input becomes agent feedback and the run continues.
         """
         if not isinstance(content, str):
             raise WorkspaceError(
@@ -106,19 +85,21 @@ class Workspace:
             )
         target = self._resolve(rel)
         target.parent.mkdir(parents=True, exist_ok=True)
-        # newline="" writes the bytes as given, without platform newline
-        # translation, so a transcript recorded on one OS hashes the same on
-        # replay on another.
+        # newline="" skips platform newline translation, so a transcript recorded
+        # on one OS hashes the same on replay on another.
         target.write_text(content, encoding="utf-8", newline="")
         relpath = self._relpath(target)
         self._written.add(relpath)
         return relpath
 
     def read(self, rel: str) -> str:
-        """Return the text of *rel*. Raises :class:`WorkspaceError` if the file
-        is missing or is not UTF-8 text (a binary byproduct such as a ``.pyc``),
-        so a bad ``read_file`` becomes agent feedback rather than crashing the
-        run (``UnicodeDecodeError`` is a ``ValueError``, not an ``OSError``)."""
+        """Return the text of *rel*.
+
+        A missing file raises :class:`WorkspaceError`, and so does non-UTF-8 content
+        such as a ``.pyc`` byproduct. A bad ``read_file`` then becomes agent
+        feedback. ``UnicodeDecodeError`` is a ``ValueError``, which the tool layer
+        does not catch.
+        """
         target = self._resolve(rel)
         if not target.is_file():
             raise WorkspaceError(f"no such file in the workspace: {rel!r}")
@@ -128,10 +109,10 @@ class Workspace:
             raise WorkspaceError(f"file is not UTF-8 text: {rel!r}") from exc
 
     def list_dir(self, rel: str = ".") -> list[str]:
-        """Return the sorted entries of directory *rel* (default the root).
+        """Return the sorted entries of directory *rel*.
 
-        Directory entries carry a trailing ``/`` so a caller can tell them from
-        files without a second stat.
+        Directory entries end in ``/``, so a caller can tell them from files
+        without a second stat.
         """
         target = self._resolve(rel, allow_root=True)
         if not target.is_dir():
@@ -143,24 +124,23 @@ class Workspace:
         return sorted(entries)
 
     def project_hash(self) -> str:
-        """Return a stable hash of the files written into the workspace.
+        """Return a stable hash of the files written through :meth:`write`.
 
-        Each written file contributes two lines, its path then the hex
-        ``sha256`` of its bytes. The per-file blocks are sorted by path, joined
-        with newlines, and that whole blob is hashed once. A file written and
-        then deleted out of band is skipped. The result is prefixed ``sha256:``
-        so the algorithm is legible in the stored transcript.
+        Verify's init and tests stages write ``__pycache__`` and other byproducts
+        into the tree. The hash covers only the written files, so it depends only on
+        the agent's ``write_file`` calls. A replay of the same turns gives the same
+        hash. A written file deleted out of band is skipped. The ``sha256:`` prefix
+        names the algorithm in the stored transcript.
         """
         lines: list[str] = []
         for relpath in sorted(self._written):
             path = self.root / relpath
             if not path.is_file():
                 continue
-            # Only hash a file whose real location is still inside the workspace.
-            # write() never creates a symlink, so a tracked path (or a parent
-            # component) that resolves outside was swapped out of band (a
-            # generated test could point it at a host file); skip it rather than
-            # hash data from outside the workspace.
+            # write() never creates a symlink. A generated test can still replace a
+            # tracked path or a parent with a link to a host file, and that path then
+            # resolves outside the root. The code skips such a path, so the hash
+            # never reads data from outside the workspace.
             if not path.resolve().is_relative_to(self.root):
                 continue
             digest = hashlib.sha256(path.read_bytes()).hexdigest()

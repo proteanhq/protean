@@ -1,10 +1,3 @@
-"""Tests for event enrichment hooks.
-
-Event enrichers are callables registered on the domain that automatically
-add custom metadata (``metadata.extensions``) to every event raised via
-``aggregate.raise_()``.
-"""
-
 from uuid import uuid4
 
 import pytest
@@ -18,9 +11,6 @@ from protean.fields.basic import Identifier
 from protean.utils.eventing import Message
 
 
-# ---------------------------------------------------------------------------
-# Test domain elements
-# ---------------------------------------------------------------------------
 class UserRegistered(BaseEvent):
     user_id: Identifier(identifier=True)
     email: String()
@@ -59,13 +49,8 @@ def register_elements(test_domain):
     test_domain.init(traverse=False)
 
 
-# ---------------------------------------------------------------------------
-# Basic enrichment
-# ---------------------------------------------------------------------------
 class TestBasicEventEnrichment:
     def test_single_enricher(self, test_domain):
-        """A registered enricher populates metadata.extensions."""
-
         def add_audit(event, aggregate):
             return {"auditor": "system"}
 
@@ -78,8 +63,6 @@ class TestBasicEventEnrichment:
         assert event._metadata.extensions == {"auditor": "system"}
 
     def test_multiple_enrichers_merge(self, test_domain):
-        """Multiple enrichers contribute to extensions (merge semantics)."""
-
         def add_user(event, aggregate):
             return {"user_id": "u-123"}
 
@@ -99,8 +82,6 @@ class TestBasicEventEnrichment:
         }
 
     def test_later_enricher_overrides_earlier(self, test_domain):
-        """When two enrichers set the same key, the last one wins."""
-
         def first(event, aggregate):
             return {"source": "first"}
 
@@ -117,13 +98,8 @@ class TestBasicEventEnrichment:
         assert event._metadata.extensions["source"] == "second"
 
 
-# ---------------------------------------------------------------------------
-# Enricher access to event and aggregate
-# ---------------------------------------------------------------------------
 class TestEnricherAccess:
     def test_enricher_can_read_aggregate_fields(self, test_domain):
-        """Enricher receives the aggregate and can read its fields."""
-
         def add_tenant(event, aggregate):
             return {"tenant_id": aggregate.tenant_id}
 
@@ -136,8 +112,6 @@ class TestEnricherAccess:
         assert event._metadata.extensions["tenant_id"] == "acme-corp"
 
     def test_enricher_can_read_event_payload(self, test_domain):
-        """Enricher receives the event and can read its payload fields."""
-
         def mirror_email(event, aggregate):
             return {"event_email": event.email}
 
@@ -150,8 +124,6 @@ class TestEnricherAccess:
         assert event._metadata.extensions["event_email"] == "test@example.com"
 
     def test_enricher_can_read_aggregate_identity(self, test_domain):
-        """Enricher can access the aggregate's identity."""
-
         def add_agg_id(event, aggregate):
             return {"aggregate_id": aggregate.id}
 
@@ -165,12 +137,8 @@ class TestEnricherAccess:
         assert event._metadata.extensions["aggregate_id"] == user_id
 
 
-# ---------------------------------------------------------------------------
-# Edge cases
-# ---------------------------------------------------------------------------
 class TestEnricherEdgeCases:
     def test_no_enrichers_gives_empty_extensions(self, test_domain):
-        """Without enrichers, extensions defaults to empty dict."""
         user = User(id=str(uuid4()), email="a@b.com", name="A")
         user.register()
 
@@ -178,8 +146,6 @@ class TestEnricherEdgeCases:
         assert event._metadata.extensions == {}
 
     def test_enricher_returning_none(self, test_domain):
-        """An enricher returning None is treated as a no-op."""
-
         def noop(event, aggregate):
             return None
 
@@ -192,8 +158,6 @@ class TestEnricherEdgeCases:
         assert event._metadata.extensions == {}
 
     def test_enricher_returning_empty_dict(self, test_domain):
-        """An enricher returning {} is treated as a no-op."""
-
         def noop(event, aggregate):
             return {}
 
@@ -206,8 +170,6 @@ class TestEnricherEdgeCases:
         assert event._metadata.extensions == {}
 
     def test_error_in_enricher_propagates(self, test_domain):
-        """If an enricher raises, the exception propagates from raise_()."""
-
         def bad_enricher(event, aggregate):
             raise ValueError("enricher failed")
 
@@ -217,16 +179,13 @@ class TestEnricherEdgeCases:
         with pytest.raises(ValueError, match="enricher failed"):
             user.register()
 
-        # Event was not appended
         assert len(user._events) == 0
 
     def test_non_callable_raises_error(self, test_domain):
-        """Registering a non-callable raises IncorrectUsageError."""
         with pytest.raises(IncorrectUsageError, match="callable"):
             test_domain.register_event_enricher("not a function")
 
     def test_enrichers_run_for_all_events(self, test_domain):
-        """Enrichers run for every event, not just the first."""
         call_count = 0
 
         def counting_enricher(event, aggregate):
@@ -245,18 +204,12 @@ class TestEnricherEdgeCases:
         assert user._events[1]._metadata.extensions == {"call": 2}
 
 
-# ---------------------------------------------------------------------------
-# Decorator registration
-# ---------------------------------------------------------------------------
 class TestDecoratorRegistration:
     def test_event_enricher_decorator(self, test_domain):
-        """The @domain.event_enricher decorator registers and returns the fn."""
-
         @test_domain.event_enricher
         def add_source(event, aggregate):
             return {"source": "decorator"}
 
-        # Function is still callable
         assert callable(add_source)
         assert add_source.__name__ == "add_source"
 
@@ -267,13 +220,8 @@ class TestDecoratorRegistration:
         assert event._metadata.extensions == {"source": "decorator"}
 
 
-# ---------------------------------------------------------------------------
-# Serialization round-trip
-# ---------------------------------------------------------------------------
 class TestSerializationRoundTrip:
     def test_extensions_survive_message_round_trip(self, test_domain):
-        """Extensions survive: event → Message → dict → deserialize → extensions."""
-
         def add_context(event, aggregate):
             return {"user_id": "u-1", "tenant_id": "t-2"}
 
@@ -284,22 +232,18 @@ class TestSerializationRoundTrip:
 
         event = user._events[0]
 
-        # Serialize to Message
         message = Message.from_domain_object(event)
         msg_dict = message.to_dict()
 
-        # Verify extensions in serialized form
         assert msg_dict["metadata"]["extensions"] == {
             "user_id": "u-1",
             "tenant_id": "t-2",
         }
 
-        # Deserialize back
         restored = Message.deserialize(msg_dict)
         assert restored.metadata.extensions == {"user_id": "u-1", "tenant_id": "t-2"}
 
     def test_empty_extensions_in_serialization(self, test_domain):
-        """Empty extensions serialize as {} and deserialize back."""
         user = User(id=str(uuid4()), email="a@b.com", name="A")
         user.register()
 
@@ -313,7 +257,6 @@ class TestSerializationRoundTrip:
         assert restored.metadata.extensions == {}
 
     def test_extensions_absent_in_legacy_messages(self, test_domain):
-        """Messages stored before this feature (no extensions key) deserialize with default {}."""
         user = User(id=str(uuid4()), email="a@b.com", name="A")
         user.register()
 
@@ -321,16 +264,13 @@ class TestSerializationRoundTrip:
         message = Message.from_domain_object(event)
         msg_dict = message.to_dict()
 
-        # Simulate legacy message without extensions
+        # A message stored before enrichers existed has no extensions key.
         del msg_dict["metadata"]["extensions"]
 
         restored = Message.deserialize(msg_dict)
         assert restored.metadata.extensions == {}
 
 
-# ---------------------------------------------------------------------------
-# Fact events
-# ---------------------------------------------------------------------------
 class TestFactEventEnrichment:
     """Enrichers also run for auto-generated fact events."""
 
@@ -343,7 +283,6 @@ class TestFactEventEnrichment:
     def test_enrichers_run_on_fact_events(self, test_domain):
         """Fact events raised during repository.add() also get enriched."""
 
-        # Register a new aggregate with fact_events
         class Order(BaseAggregate):
             id: Identifier(identifier=True)
             amount: String()
@@ -363,17 +302,12 @@ class TestFactEventEnrichment:
         order = Order(id=str(uuid4()), amount="100")
         order.raise_(OrderPlaced(order_id=order.id))
 
-        # The manually raised event should be enriched
+        # The assertion covers the manually raised event and no fact event.
         assert order._events[0]._metadata.extensions == {"enriched": True}
 
 
-# ---------------------------------------------------------------------------
-# Event-sourced aggregate enrichment
-# ---------------------------------------------------------------------------
 class TestEventSourcedAggregateEnrichment:
     def test_enrichers_work_with_es_aggregates(self, test_domain):
-        """Event enrichers work correctly with event-sourced aggregates."""
-
         def add_version_tag(event, aggregate):
             return {"agg_version": aggregate._version}
 
@@ -382,13 +316,11 @@ class TestEventSourcedAggregateEnrichment:
         user = User(id=str(uuid4()), email="a@b.com", name="A")
         user.register()
 
+        # `raise_` moves `_version` from -1 to 0 before the enricher runs.
         event = user._events[0]
-        # After raise_, version was incremented to 0 (from -1)
         assert "agg_version" in event._metadata.extensions
 
     def test_multiple_events_on_es_aggregate(self, test_domain):
-        """Each event on an ES aggregate is independently enriched."""
-
         call_count = 0
 
         def add_seq(event, aggregate):
@@ -406,13 +338,8 @@ class TestEventSourcedAggregateEnrichment:
         assert user._events[1]._metadata.extensions["seq"] == 2
 
 
-# ---------------------------------------------------------------------------
-# Complex extension values
-# ---------------------------------------------------------------------------
 class TestComplexExtensionValues:
     def test_nested_dict_in_extensions(self, test_domain):
-        """Extensions can contain nested dicts."""
-
         def add_nested(event, aggregate):
             return {"context": {"user": "admin", "roles": ["read", "write"]}}
 
@@ -428,8 +355,6 @@ class TestComplexExtensionValues:
         }
 
     def test_nested_dict_survives_round_trip(self, test_domain):
-        """Nested extension values survive serialization round-trip."""
-
         def add_nested(event, aggregate):
             return {"context": {"user": "admin", "roles": ["read", "write"]}}
 

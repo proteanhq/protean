@@ -1,5 +1,3 @@
-"""Tests for Status field creation and value validation."""
-
 from enum import Enum
 
 import pytest
@@ -129,7 +127,6 @@ class TestStatusOnAggregate:
 
         test_domain.init(traverse=False)
 
-        # The status stores the string value
         order = Order(status="PLACED")
         assert order.status == "PLACED"
 
@@ -174,8 +171,6 @@ class TestStatusResolvedField:
 
 class TestStatusOnValueObject:
     def test_status_without_transitions_on_vo(self):
-        """Status without transitions is allowed on VOs (just choices)."""
-
         class StatusVO(BaseValueObject):
             status: Status(OrderStatus)
 

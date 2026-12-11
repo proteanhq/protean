@@ -1,14 +1,11 @@
-"""Entities take no ``database_model`` option.
-
-A custom model is registered with ``@domain.database_model(part_of=<Entity>)``.
-Passing ``database_model=`` to the entity itself raises ``ConfigurationError``.
-"""
-
 import pytest
 
 from protean.core.entity import BaseEntity
 from protean.exceptions import ConfigurationError
 from protean.fields import HasMany, String
+
+# A custom model attaches to an entity through
+# ``@domain.database_model(part_of=<Entity>)``.
 
 
 def test_registering_an_entity_with_database_model_raises(test_domain):

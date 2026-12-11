@@ -1,15 +1,3 @@
-"""Tests for association support on BaseEntity / BaseAggregate.
-
-Validates:
-- HasMany: add/remove/access, pseudo-methods, change tracking
-- HasOne: assign/replace/None
-- Reference: back-reference field, auto-generated ID
-- Root/owner propagation
-- __container_fields__ bridge
-- to_dict() serialization (Reference skipped)
-- Domain registration with part_of
-"""
-
 from uuid import uuid4
 
 import pytest
@@ -25,9 +13,6 @@ from protean.utils.reflection import (
 )
 
 
-# ---------------------------------------------------------------------------
-# Test domain elements
-# ---------------------------------------------------------------------------
 class Order(BaseAggregate):
     id: str = Field(
         json_schema_extra={"identifier": True},
@@ -57,9 +42,6 @@ class ShippingInfo(BaseEntity):
     order = Reference("tests.entity.test_entity_associations.Order")
 
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Order)
@@ -68,9 +50,6 @@ def register_elements(test_domain):
     test_domain.init(traverse=False)
 
 
-# ---------------------------------------------------------------------------
-# Tests: __container_fields__ bridge
-# ---------------------------------------------------------------------------
 class TestContainerFieldsBridge:
     def test_annotated_fields_in_container_fields(self):
         cf = getattr(Order, _FIELDS, {})
@@ -96,13 +75,9 @@ class TestContainerFieldsBridge:
         af = association_fields(Order)
         assert "items" in af
         assert "shipping" in af
-        # Regular model fields should not appear in association_fields
         assert "order_number" not in af
 
 
-# ---------------------------------------------------------------------------
-# Tests: HasMany
-# ---------------------------------------------------------------------------
 class TestHasMany:
     def test_construct_with_has_many_list(self):
         item1 = OrderItem(product_name="Widget", quantity=2)
@@ -157,13 +132,12 @@ class TestHasMany:
         assert hasattr(order._temp_cache["items"], "added")
 
     def test_add_updates_cache_instead_of_deleting(self):
-        """Adding items should update the field cache in-place rather than
-        deleting it, so subsequent reads don't require a DB round-trip."""
+        # The field cache keeps an added item, so a later read needs no database
+        # round-trip.
         order = Order(order_number="ORD-050")
         item = OrderItem(product_name="Widget")
         order.add_items(item)
 
-        # Cache should contain the added item
         items_field = Order.__dict__["items"]
         assert items_field.is_cached(order)
         cached = items_field.get_cached_value(order)
@@ -171,8 +145,8 @@ class TestHasMany:
         assert cached[0].product_name == "Widget"
 
     def test_remove_updates_cache_instead_of_deleting(self):
-        """Removing items should update the field cache with the remaining items
-        rather than deleting it, so subsequent reads don't require a DB round-trip."""
+        # The field cache keeps the remaining items after a remove, so a later read
+        # needs no database round-trip.
         item1 = OrderItem(product_name="Widget")
         item2 = OrderItem(product_name="Gadget")
         order = Order(order_number="ORD-051", items=[item1, item2])
@@ -186,8 +160,6 @@ class TestHasMany:
         assert cached[0].product_name == "Gadget"
 
     def test_cache_reflects_items_after_sequential_adds(self):
-        """Cache should always reflect the full item list after multiple
-        sequential add_* calls."""
         order = Order(order_number="ORD-052")
         item1 = OrderItem(product_name="Widget")
         item2 = OrderItem(product_name="Gadget")
@@ -202,8 +174,6 @@ class TestHasMany:
         assert names == {"Widget", "Gadget"}
 
     def test_assign_empty_list_clears_has_many(self):
-        """Assigning an empty list via `order.items = []` should remove
-        all items and leave the cache empty."""
         item = OrderItem(product_name="Widget")
         order = Order(order_number="ORD-053", items=[item])
         assert len(order.items) == 1
@@ -211,69 +181,57 @@ class TestHasMany:
         order.items = []
         assert len(order.items) == 0
 
-        # Cache should be present and empty
         items_field = Order.__dict__["items"]
         assert items_field.is_cached(order)
         cached = items_field.get_cached_value(order)
         assert cached == []
 
     def test_set_initializes_cache_before_add(self):
-        """HasMany.__set__ should initialize cache to [] when not already
-        cached, so add() doesn't trigger a DB fetch."""
+        # ``HasMany.__set__`` sets an empty cache when none exists. ``add()`` then
+        # triggers no database fetch.
         order = Order(order_number="ORD-054")
         items_field = Order.__dict__["items"]
 
-        # Delete cache to simulate a fresh state
         items_field.delete_cached_value(order)
 
-        # Assigning should not raise even though cache was missing
         order.items = [OrderItem(product_name="Widget")]
         assert len(order.items) == 1
 
     def test_get_recovers_from_temp_cache_when_field_cache_missing(self):
-        """When field cache is deleted but _temp_cache has added items,
-        __get__ should recover items from _temp_cache without a DB fetch."""
+        # ``__get__`` rebuilds a missing field cache from the added items in
+        # ``_temp_cache``, with no database fetch.
         order = Order(order_number="ORD-055")
         item = OrderItem(product_name="Widget")
         order.add_items(item)
 
         items_field = Order.__dict__["items"]
 
-        # Manually clear the field cache to simulate the cache being absent
         items_field.delete_cached_value(order)
 
-        # Access should recover from _temp_cache["items"]["added"]
         result = order.items
         assert len(result) == 1
         assert result[0].product_name == "Widget"
 
-        # Cache should now be re-populated
         assert items_field.is_cached(order)
 
     def test_add_to_empty_list_when_cache_missing(self):
-        """When add() re-reads cache after remove and cache is missing,
-        it should fall back to the original data reference."""
+        # ``add()`` falls back to the original data reference when the cache is missing
+        # after a remove.
         item1 = OrderItem(product_name="Widget")
         item2 = OrderItem(product_name="Gadget")
         order = Order(order_number="ORD-056", items=[item1, item2])
 
         items_field = Order.__dict__["items"]
 
-        # Clear the cache and remove _temp_cache to simulate a state where
-        # the KeyError path in add() is triggered after remove
+        # With both caches gone, ``add()`` takes its ``KeyError`` path.
         items_field.delete_cached_value(order)
         order._temp_cache.pop("items", None)
 
-        # Re-assigning should work — add() re-reads from cache, gets
-        # KeyError, falls back to data
         order.items = [OrderItem(product_name="Sprocket")]
         assert len(order.items) == 1
         assert order.items[0].product_name == "Sprocket"
 
 
-# ---------------------------------------------------------------------------
-# Tests: HasOne
-# ---------------------------------------------------------------------------
 class TestHasOne:
     def test_construct_with_has_one(self):
         shipping = ShippingInfo(address="123 Main St")
@@ -302,9 +260,6 @@ class TestHasOne:
         assert shipping.order_id == order.id
 
 
-# ---------------------------------------------------------------------------
-# Tests: Root/Owner propagation
-# ---------------------------------------------------------------------------
 class TestRootAndOwner:
     def test_has_many_children_have_root(self):
         item = OrderItem(product_name="Widget")
@@ -331,16 +286,12 @@ class TestRootAndOwner:
         assert shipping._owner == order
 
 
-# ---------------------------------------------------------------------------
-# Tests: State tracking
-# ---------------------------------------------------------------------------
 class TestStateTracking:
     def test_adding_has_many_updates_temp_cache(self):
         order = Order(order_number="ORD-030")
         item = OrderItem(product_name="Widget")
         order.add_items(item)
 
-        # HasMany.add tracks changes in _temp_cache
         assert "items" in order._temp_cache
         cache = order._temp_cache["items"]
         assert hasattr(cache, "added")
@@ -356,9 +307,6 @@ class TestStateTracking:
         assert order._state.is_changed
 
 
-# ---------------------------------------------------------------------------
-# Tests: Serialization
-# ---------------------------------------------------------------------------
 class TestSerialization:
     def test_to_dict_includes_has_many(self):
         item = OrderItem(product_name="Widget", quantity=2)
@@ -381,9 +329,8 @@ class TestSerialization:
         item = OrderItem(product_name="Widget")
         d = item.to_dict()
 
-        # Reference field should not appear in to_dict
         assert "order" not in d
-        # Shadow field (order_id) is also not in to_dict — it is in attributes()
+        # The shadow field ``order_id`` is in attributes() and stays out of to_dict().
         assert "order_id" not in d
 
     def test_to_dict_empty_has_many(self):
@@ -399,9 +346,6 @@ class TestSerialization:
         assert d["shipping"] is None
 
 
-# ---------------------------------------------------------------------------
-# Tests: Domain registration
-# ---------------------------------------------------------------------------
 class TestDomainRegistration:
     def test_aggregate_with_associations_registered(self, test_domain):
         assert _fully_qualified_name(Order) in test_domain.registry.aggregates

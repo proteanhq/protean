@@ -1,11 +1,3 @@
-"""Opt-in lenient deserialization of legacy payloads.
-
-Strict `extra="forbid"` stays the default. Opt-in (config key or per-event
-`lenient` option) drops fields no longer on the class and records them on the
-message metadata; the current-name-wins alias resolution still runs
-first, so a renamed old key is kept rather than dropped.
-"""
-
 import pytest
 
 from protean.core.aggregate import BaseAggregate
@@ -91,7 +83,6 @@ class TestLenientConfig:
         assert event._metadata.extensions["_dropped_fields"] == ["gone", "old"]
 
     def test_lenient_with_no_unknown_fields_records_nothing(self, test_domain):
-        """Negative: the `_dropped_fields` key is absent when nothing is dropped."""
         self._setup(test_domain, lenient=True)
         event = _load(test_domain, {"order_id": "1", "name": "A"})
         assert "_dropped_fields" not in event._metadata.extensions
@@ -102,8 +93,6 @@ class TestLenientConfig:
             _load(test_domain, {"order_id": "1", "name": "A", "gone": "X"})
 
     def test_all_unknown_fields_still_raises_on_required(self, test_domain):
-        """Lenient mode drops unknowns but does not fabricate required fields:
-        a payload of only unknown keys still fails required-field validation."""
         test_domain.config["lenient_deserialization"] = True
 
         class Order(BaseAggregate):
@@ -149,7 +138,7 @@ class TestPerEventOverride:
             _load(test_domain, {"order_id": "1", "name": "A", "gone": "X"})
 
     def test_default_option_is_none(self, test_domain):
-        """The per-event `lenient` option defaults to None (defers to config)."""
+        """`None` defers to the domain config."""
 
         class Order(BaseAggregate):
             order_id = Identifier(identifier=True)
@@ -166,8 +155,7 @@ class TestPerEventOverride:
 
 class TestLenientWithRename:
     def test_alias_is_kept_only_truly_unknown_is_dropped(self, test_domain):
-        """Alias resolution runs before the lenient drop, so a renamed
-        old key loads into the new field and only genuinely-unknown keys drop."""
+        """Alias resolution runs before the lenient drop, so a renamed key loads into its field."""
         test_domain.config["lenient_deserialization"] = True
 
         class Order(BaseAggregate):
@@ -182,8 +170,8 @@ class TestLenientWithRename:
         test_domain.init(traverse=False)
 
         event = _load(test_domain, {"order_id": "1", "name": "Alice", "gone": "X"})
-        assert event.customer_name == "Alice"  # alias kept
-        assert event._metadata.extensions["_dropped_fields"] == ["gone"]  # only unknown
+        assert event.customer_name == "Alice"
+        assert event._metadata.extensions["_dropped_fields"] == ["gone"]
 
 
 class TestCommandParity:

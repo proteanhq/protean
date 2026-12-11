@@ -50,14 +50,14 @@ class TestValueGeneration:
         test_domain.register(AutoTest)
 
         auto1 = AutoTest()
-        assert auto1.auto_field is None  # Ensure value is unset before saving
+        assert auto1.auto_field is None
         test_domain.repository_for(AutoTest).add(auto1)
         refreshed_auto1 = test_domain.repository_for(AutoTest).query.all().items[0]
         assert refreshed_auto1.auto_field == 1
 
         auto2 = AutoTest()
         test_domain.repository_for(AutoTest).add(auto2)
-        # Dicts are ordered in insertion order, so we can look for the second item in the DB
+        # The memory provider keeps rows in insertion order.
         refreshed_auto2 = test_domain.repository_for(AutoTest).query.all().items[1]
         assert refreshed_auto2.auto_field == 2
 
@@ -68,14 +68,14 @@ class TestValueGeneration:
         test_domain.register(AutoTest)
 
         auto1 = AutoTest()
-        assert auto1.auto_field is None  # Ensure value is unset before saving
+        assert auto1.auto_field is None
         test_domain.repository_for(AutoTest).add(auto1)
         refreshed_auto1 = test_domain.repository_for(AutoTest).query.all().items[0]
         assert refreshed_auto1.auto_field == 1
 
         auto2 = AutoTest()
         test_domain.repository_for(AutoTest).add(auto2)
-        # Dicts are ordered in insertion order, so we can look for the second item in the DB
+        # The memory provider keeps rows in insertion order.
         refreshed_auto2 = test_domain.repository_for(AutoTest).query.all().items[1]
         assert refreshed_auto2.auto_field == 2
 
@@ -161,9 +161,9 @@ class TestCustomIdentityType:
         with test_domain.domain_context():
             auto = AutoTest()
 
-            # identity_type="integer" generates uuid4().int but the field's
-            # python_type is str, so validate_default coerces it to a
-            # string representation — consistent with DB-loaded values.
+            # identity_type="integer" generates ``uuid4().int``. The field's
+            # python_type is str, so ``validate_default`` coerces the value to a
+            # string. A value loaded from the database is a string too.
             assert isinstance(auto.auto_field, str)
             assert_int_is_uuid(int(auto.auto_field))
 
@@ -177,20 +177,20 @@ class TestCustomIdentityType:
         with test_domain.domain_context():
             auto = AutoTest()
 
-            # identity_type="uuid" generates a UUID but the field's
-            # python_type is str, so validate_default coerces it to
-            # a string representation — consistent with DB-loaded values.
+            # identity_type="uuid" generates a UUID. The field's python_type is
+            # str, so ``validate_default`` coerces the value to a string. A value
+            # loaded from the database is a string too.
             assert isinstance(auto.auto_field, str)
             assert UUID(auto.auto_field).version == 4
 
 
 class TestCustomIdentityStrategy:
     def gen_ids() -> str:
-        timestamp = int(time.time() * 1000)  # Milliseconds since epoch
+        timestamp = int(time.time() * 1000)
         return f"id-{timestamp}-{random.randint(0, 1000)}"
 
     def gen_ids2() -> str:
-        timestamp = int(time.time() * 1000)  # Milliseconds since epoch
+        timestamp = int(time.time() * 1000)
         return f"foo-{timestamp}-{random.randint(0, 1000)}"
 
     def gen_ids3() -> int:
@@ -251,20 +251,16 @@ class TestCustomIdentityStrategy:
         with customized_domain.domain_context():
             auto = AutoTest()
 
-            # The custom function returns int, but the field's python_type
-            # is str, so validate_default coerces it to str.
+            # The custom function returns int. The field's python_type is str,
+            # so ``validate_default`` coerces the value to str.
             assert isinstance(auto.auto_field, str)
             assert int(auto.auto_field) > 0
 
 
 class TestIdentityCoercionConsistency:
-    """Tests that identity fields are consistently typed (str) whether
-    created in-memory or loaded from the database.  Covers the
-    validate_default=True fix on FieldSpec."""
+    """``FieldSpec`` sets ``validate_default=True``, so an identity is a str in memory and after a database load."""
 
     def test_default_identity_type_is_str(self, test_domain):
-        """Default identity type (string) should produce str id."""
-
         class DefaultIdAggregate(BaseAggregate):
             name: String()
 
@@ -276,8 +272,6 @@ class TestIdentityCoercionConsistency:
             assert isinstance(agg.id, str)
 
     def test_uuid_identity_type_coerced_to_str(self, test_domain):
-        """identity_type='uuid' should generate UUID but coerce to str."""
-
         class UuidAggregate(BaseAggregate):
             auto_id: Auto(identifier=True, identity_type="uuid")
 
@@ -291,8 +285,6 @@ class TestIdentityCoercionConsistency:
             assert parsed.version == 4
 
     def test_string_identity_type_is_str(self, test_domain):
-        """identity_type='string' should produce str id."""
-
         class StrAggregate(BaseAggregate):
             auto_id: Auto(identifier=True, identity_type="string")
 
@@ -304,7 +296,6 @@ class TestIdentityCoercionConsistency:
             assert isinstance(agg.auto_id, str)
 
     def test_explicit_uuid_value_coerced_to_str(self, test_domain):
-        """Passing a UUID object explicitly should also be coerced to str."""
         from uuid import uuid4
 
         class CoerceAggregate(BaseAggregate):
@@ -321,13 +312,9 @@ class TestIdentityCoercionConsistency:
 
 
 class TestIdentityConsistencyAcrossPersistence:
-    """Tests that identity is consistently str both in-memory and from DB
-    (uses the default memory provider, no external DB needed)."""
+    """These tests use the default memory provider and need no external database."""
 
     def test_identity_type_consistent_after_round_trip(self, test_domain):
-        """id should have the same type whether created in-memory or loaded
-        from the database."""
-
         class RoundTripAggregate(BaseAggregate):
             name: String()
 
@@ -346,8 +333,6 @@ class TestIdentityConsistencyAcrossPersistence:
             assert type(loaded.id) is type(original_id)
 
     def test_uuid_identity_consistent_after_round_trip(self, test_domain):
-        """identity_type='uuid' should be str both in-memory and from DB."""
-
         class UuidRoundTrip(BaseAggregate):
             auto_id: Auto(identifier=True, identity_type="uuid")
 
@@ -366,8 +351,7 @@ class TestIdentityConsistencyAcrossPersistence:
             assert isinstance(loaded.auto_id, str)
 
     def test_identity_equality_after_round_trip(self, test_domain):
-        """Verify that == comparison between in-memory id and DB-loaded id
-        works correctly (both are str, no UUID vs str mismatch)."""
+        """A UUID in memory and a str loaded from the database would compare unequal."""
 
         class EqualityAggregate(BaseAggregate):
             name: String()

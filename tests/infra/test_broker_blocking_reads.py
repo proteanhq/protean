@@ -1,6 +1,3 @@
-"""Tests for the blocking reads on the ``Broker`` service and the
-``BlockingReadPort`` sub-protocol a ``BLOCKING_READ`` broker subclasses."""
-
 import time
 from collections.abc import Sequence
 from typing import Any

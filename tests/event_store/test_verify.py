@@ -1,14 +1,12 @@
-"""Tests for ``protean.infra.integrity.verify``.
+"""``verify`` runs here against an in-file store whose ``$all`` read pages over a preloaded list of raw rows.
 
-``verify`` reads the whole store through the adapter's ``$all`` read, so its
-logic is identical for every adapter. These tests
-drive it against a minimal in-file store whose ``$all`` pages over a preloaded
-list of raw message dicts. That lets each invariant be violated
-deterministically, including corruptions the real adapters do not readily
-produce: MessageDB keys both ``id`` and ``global_position`` as unique, and the
-memory adapter increments ``global_position`` and mints a fresh uuid4 ``id`` per
-write. Those corruptions only arise from an out-of-band restore, which is
-exactly what ``verify`` exists to catch.
+``verify`` reads the store only through the adapter's ``$all`` read, so its logic
+is the same for every adapter. The list store can hold corruptions the real
+adapters do not produce. Message DB refuses them, because it keys ``id`` and
+``global_position`` as unique. The memory adapter never writes them, because it
+assigns a new ``global_position`` and uuid4 ``id`` on each write.
+Only an out-of-band restore produces these corruptions. ``verify`` exists to catch
+them.
 """
 
 import json
@@ -27,11 +25,10 @@ from protean.port.event_store import EventStoreCapabilities, EventStorePort
 
 
 class _ListStore(EventStorePort):
-    """An ``EventStorePort`` backed by a preloaded list of raw dicts.
+    """An ``EventStorePort`` over a preloaded list of raw rows, with only the reads ``verify`` uses.
 
-    Only the reads ``verify`` uses are implemented: ``$all`` reads, which page
-    by ``global_position`` exactly like the real adapters, so the iterator's
-    paging is genuinely exercised, and the last message of a stream.
+    Its ``$all`` read pages by ``global_position`` like the real adapters, so the
+    iterator's paging code runs.
     """
 
     def __init__(self, messages: list[dict[str, Any]]) -> None:
@@ -162,7 +159,7 @@ def test_position_gap_names_stream_and_missing_position():
     store = _ListStore(
         [
             _msg(1, "test::user-abc", 0),
-            _msg(2, "test::user-abc", 2),  # skips position 1
+            _msg(2, "test::user-abc", 2),
         ]
     )
 
@@ -178,7 +175,7 @@ def test_position_gap_names_stream_and_missing_position():
 
 
 def test_position_gap_from_base_is_flagged():
-    store = _ListStore([_msg(1, "test::user-abc", 3)])  # first message not at 0
+    store = _ListStore([_msg(1, "test::user-abc", 3)])
 
     report = verify(store)
 
@@ -302,10 +299,8 @@ def test_most_recent_snapshot_wins_for_head_check():
         [
             _msg(1, "test::user-abc", 0),
             _msg(2, "test::user-abc", 1),
-            _msg(3, "test::user:snapshot-abc", 0, data={"_version": 9}),  # earlier
-            _msg(
-                4, "test::user:snapshot-abc", 1, data={"_version": 1}
-            ),  # latest, at head
+            _msg(3, "test::user:snapshot-abc", 0, data={"_version": 9}),
+            _msg(4, "test::user:snapshot-abc", 1, data={"_version": 1}),
         ]
     )
 
@@ -313,16 +308,14 @@ def test_most_recent_snapshot_wins_for_head_check():
 
 
 def test_latest_snapshot_ahead_is_flagged_even_after_a_clean_earlier_one():
+    # The earlier snapshot's version equals the stream head. The latest snapshot's
+    # version is past it.
     store = _ListStore(
         [
             _msg(1, "test::user-abc", 0),
             _msg(2, "test::user-abc", 1),
-            _msg(
-                3, "test::user:snapshot-abc", 0, data={"_version": 1}
-            ),  # earlier, at head
-            _msg(
-                4, "test::user:snapshot-abc", 1, data={"_version": 9}
-            ),  # latest, ahead
+            _msg(3, "test::user:snapshot-abc", 0, data={"_version": 1}),
+            _msg(4, "test::user:snapshot-abc", 1, data={"_version": 9}),
         ]
     )
 
@@ -333,17 +326,14 @@ def test_latest_snapshot_ahead_is_flagged_even_after_a_clean_earlier_one():
 
 
 def test_multiple_violations_accumulate_in_one_report():
-    # A single scan must report every violation, not stop at the first, and keep
-    # the counts correct across several streams.
+    # The snapshot is ahead of the user stream's head of 1.
     store = _ListStore(
         [
             _msg(1, "test::user-abc", 0),
-            _msg(2, "test::user-abc", 2),  # gap in stream A
+            _msg(2, "test::user-abc", 2),
             _msg(3, "test::order-xyz", 0, id="dup"),
-            _msg(4, "test::order-xyz", 1, id="dup"),  # duplicate id in stream B
-            _msg(
-                5, "test::user:snapshot-abc", 0, data={"_version": 9}
-            ),  # ahead of head (1)
+            _msg(4, "test::order-xyz", 1, id="dup"),
+            _msg(5, "test::user:snapshot-abc", 0, data={"_version": 9}),
         ]
     )
 
@@ -398,8 +388,8 @@ def test_messages_missing_required_field_are_flagged_malformed():
                 "global_position": 1,
                 "stream_name": "test::user-abc",
                 "id": "a",
-            },  # no position
-            {"global_position": 2, "position": 1, "id": "b"},  # no stream_name
+            },
+            {"global_position": 2, "position": 1, "id": "b"},
         ]
     )
 
@@ -423,7 +413,7 @@ def test_malformed_row_still_reports_non_monotonic_global_position():
     store = _ListStore(
         [
             _msg(2, "test::user-abc", 0),
-            {"global_position": 2, "position": 1, "id": "b"},  # missing stream, dup gp
+            {"global_position": 2, "position": 1, "id": "b"},
         ]
     )
 
@@ -443,7 +433,7 @@ def test_non_monotonic_violation_is_reported_before_the_malformed_one():
     store = _ListStore(
         [
             _msg(2, "test::user-abc", 0),
-            {"global_position": 2, "position": 1, "id": "b"},  # missing stream, dup gp
+            {"global_position": 2, "position": 1, "id": "b"},
         ]
     )
 
@@ -459,7 +449,7 @@ def test_duplicate_id_is_reported_before_the_position_gap_on_one_row():
     store = _ListStore(
         [
             _msg(1, "test::user-abc", 0, id="dup"),
-            _msg(2, "test::user-abc", 2, id="dup"),  # duplicate id and a gap
+            _msg(2, "test::user-abc", 2, id="dup"),
         ]
     )
 

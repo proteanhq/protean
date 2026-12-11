@@ -1,6 +1,8 @@
-"""The helpers the field classes call are module-level functions and never
-methods on a field class, because a subclass that defines a method of the same
-name would replace the helper with no error."""
+"""The helpers the field classes call are module-level functions, never methods on a field class.
+
+A subclass that defines a method of the same name would replace the helper with
+no error.
+"""
 
 import inspect
 

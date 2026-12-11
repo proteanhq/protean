@@ -1,5 +1,3 @@
-"""Tests for the typed _temp_cache classes in protean.fields.tempdata."""
-
 from protean.fields.tempdata import AssociationCache, HasManyChanges, HasOneChanges
 
 
@@ -56,8 +54,6 @@ class TestHasManyChanges:
         assert cache.removed == {}
 
     def test_in_operator_checks_keys(self):
-        """Verify that `item not in cache.updated` checks dict keys,
-        preserving behavior from the old defaultdict."""
         cache = HasManyChanges()
         cache.updated["uuid-1"] = "entity-obj"
         assert "uuid-1" in cache.updated
@@ -102,8 +98,9 @@ class TestHasOneChanges:
         assert cache.old_value == "old-entity"
 
     def test_set_updated_without_old_value(self):
-        """When the same entity is modified (not replaced), old_value stays None."""
         cache = HasOneChanges()
+        # "UPDATED" means the same entity was modified in place, so old_value
+        # stays None.
         cache.change = "UPDATED"
         assert cache.change == "UPDATED"
         assert cache.old_value is None
@@ -137,12 +134,11 @@ class TestHasOneChanges:
         assert cache.old_value is None
 
     def test_truthiness_of_change(self):
-        """Verify that `if cache.change:` works for detecting pending changes."""
         cache = HasOneChanges()
-        assert not cache.change  # None is falsy
+        assert not cache.change
 
         cache.change = "ADDED"
-        assert cache.change  # Non-empty string is truthy
+        assert cache.change
 
         cache.change = None
         assert not cache.change
@@ -178,7 +174,6 @@ class TestAssociationCache:
         assert "meta" in cache
 
     def test_setdefault_returns_existing(self):
-        """setdefault should return the existing entry, not create a new one."""
         cache = AssociationCache()
         first = cache.setdefault("items", HasManyChanges())
         first.added["id-1"] = "entity-1"
@@ -204,7 +199,6 @@ class TestAssociationCache:
         assert "items" in cache
 
     def test_pop(self):
-        """AssociationCache supports pop() since it's a dict subclass."""
         cache = AssociationCache()
         cache.setdefault("items", HasManyChanges())
         removed = cache.pop("items", None)

@@ -134,35 +134,31 @@ class TestReferencedAs:
         user_repo.add(user3)
         user_repo.add(user4)
 
-        # Should work with field name
         asc_ordered_users = user_repo.query.order_by("age").all().items
         assert asc_ordered_users[0].name == "Jim Doe"
         assert asc_ordered_users[1].name == "Jane Doe"
         assert asc_ordered_users[2].name in ["Uncle Doe", "John Doe"]
         assert asc_ordered_users[3].name in ["Uncle Doe", "John Doe"]
 
-        # Should work with referenced as as well
+        # `years` is the referenced_as name of the age field.
         asc_ordered_users = user_repo.query.order_by("years").all().items
         assert asc_ordered_users[0].name == "Jim Doe"
         assert asc_ordered_users[1].name == "Jane Doe"
         assert asc_ordered_users[2].name in ["Uncle Doe", "John Doe"]
         assert asc_ordered_users[3].name in ["Uncle Doe", "John Doe"]
 
-        # Should work irrespective of asc or desc
         desc_ordered_users = user_repo.query.order_by("-years").all().items
         assert desc_ordered_users[0].name in ["Uncle Doe", "John Doe"]
         assert desc_ordered_users[1].name in ["Uncle Doe", "John Doe"]
         assert desc_ordered_users[2].name == "Jane Doe"
         assert desc_ordered_users[3].name == "Jim Doe"
 
-        # Should work with multiple fields
         asc_ordered_users = user_repo.query.order_by(["age", "name"]).all().items
         assert asc_ordered_users[0].name == "Jim Doe"
         assert asc_ordered_users[1].name == "Jane Doe"
         assert asc_ordered_users[2].name in ["Uncle Doe", "John Doe"]
         assert asc_ordered_users[3].name in ["Uncle Doe", "John Doe"]
 
-        # Should work with multiple fields in descending order
         desc_ordered_users = user_repo.query.order_by(["-age", "-name"]).all().items
         assert desc_ordered_users[0].name in ["Uncle Doe", "John Doe"]
         assert desc_ordered_users[1].name in ["Uncle Doe", "John Doe"]

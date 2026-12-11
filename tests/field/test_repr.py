@@ -52,9 +52,9 @@ def test_description_in_repr():
 
 
 def test_string_repr_and_str():
-    # The factory default is now unset, so both explicit values show. They are
-    # not interchangeable: under `[field_defaults] sanitize = true` an unset
-    # field cleans while an explicit sanitize=False stays raw.
+    # The factory leaves sanitize unset, so both explicit values show. An unset
+    # field cleans under `[field_defaults] sanitize = true`. An explicit
+    # sanitize=False stays raw.
     str_obj1 = String(max_length=50)
     str_obj2 = String(min_length=50)
     str_obj3 = String(sanitize=True)

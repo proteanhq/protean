@@ -1,10 +1,3 @@
-"""Flattened value object arguments on an entity stop at one level.
-
-An entity accepts ``address_street=...`` for an embedded ``Address`` value
-object. A value object nested inside ``Address`` is passed as an object. A
-two-level flattened argument such as ``address_location_latitude`` is rejected.
-"""
-
 from uuid import uuid4
 
 import pytest

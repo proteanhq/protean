@@ -1,9 +1,6 @@
-"""``is_fact_event`` is framework-internal.
+"""Only fact-event generation sets ``is_fact_event``.
 
-It remains present on ``meta_`` (defaulting to ``False``) so every read site
-keeps working, but user code may not set it directly — the framework assigns it
-only during fact-event generation. Passing it to an event or command through the
-decorator or ``domain.register`` raises ``ConfigurationError``.
+The option stays on ``meta_`` with a default of ``False``.
 """
 
 import pytest
@@ -40,8 +37,8 @@ class TestIsFactEventRejected:
                 name: String()
 
         assert "is_fact_event" in str(exc.value)
-        # Assert the internal-option branch fired, not the generic
-        # unknown-option branch (whose message also contains "is_fact_event").
+        # The unknown-option message also names "is_fact_event", so "framework"
+        # marks the internal-option branch.
         assert "framework" in str(exc.value)
 
     def test_register_command_with_is_fact_event_raises(self, test_domain):
@@ -53,8 +50,6 @@ class TestIsFactEventRejected:
             test_domain.register(SomeCommand, part_of=User, is_fact_event=True)
 
         assert "is_fact_event" in str(exc.value)
-        # Assert the internal-option branch fired, not the generic
-        # unknown-option branch (whose message also contains "is_fact_event").
         assert "framework" in str(exc.value)
 
 

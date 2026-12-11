@@ -1,5 +1,3 @@
-"""A child loaded through its parent links to the loaded parent object."""
-
 import pytest
 
 from protean import invariant

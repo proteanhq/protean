@@ -1,15 +1,3 @@
-"""Tests for ValueObjectList field in fields/basic.py.
-
-Covers:
-- Unsupported content_type raises ValidationError
-- _cast_to_type with non-list input
-- _cast_to_type with ValueObject content
-- _cast_to_type with primitive Python types
-- as_dict with ValueObject content
-- as_dict with datetime content
-- as_dict with primitive content
-"""
-
 import datetime
 import warnings
 
@@ -24,8 +12,6 @@ from protean.fields.embedded import ValueObject
 
 class TestValueObjectListInit:
     def test_unsupported_content_type_raises_error(self):
-        """ValidationError when content_type is not supported."""
-
         class Dummy:
             pass
 
@@ -47,9 +33,10 @@ class TestValueObjectListInit:
         assert field.content_type is vo
 
     def test_pickled_is_live_and_not_deprecated(self):
-        """ValueObjectList keeps its own live ``pickled`` flag (honored by the
-        SQLAlchemy PickleType mapping) — unlike List's dead kwarg, it does not
-        warn and still records the value."""
+        """The SQLAlchemy PickleType mapping reads this field's ``pickled`` flag.
+
+        List's ``pickled`` kwarg has no effect.
+        """
 
         class Inner(BaseValueObject):
             name: str | None = None
@@ -67,14 +54,11 @@ class TestValueObjectListInit:
 
 class TestValueObjectListCastToType:
     def test_non_list_value_fails(self):
-        """fail('invalid') when value is not a list."""
         field = ValueObjectList(content_type=str)
         with pytest.raises(ValidationError):
             field._cast_to_type("not a list")
 
     def test_value_object_content_type_cast(self):
-        """ValueObject content type path - valid data."""
-
         class Inner(BaseValueObject):
             name: str | None = None
 
@@ -86,8 +70,6 @@ class TestValueObjectListCastToType:
         assert result[1].name == "Bob"
 
     def test_value_object_content_type_invalid_data(self):
-        """fail('invalid_content') for invalid VO data."""
-
         class Inner(BaseValueObject):
             name: str
 
@@ -97,19 +79,16 @@ class TestValueObjectListCastToType:
             field._cast_to_type(["not a valid vo input"])
 
     def test_primitive_content_type_cast(self):
-        """Python primitive type cast."""
         field = ValueObjectList(content_type=int)
         result = field._cast_to_type([1, 2, 3])
         assert result == [1, 2, 3]
 
     def test_primitive_content_type_cast_coerces(self):
-        """Primitive content type casts string to int."""
         field = ValueObjectList(content_type=int)
         result = field._cast_to_type(["1", "2", "3"])
         assert result == [1, 2, 3]
 
     def test_primitive_content_type_invalid_data(self):
-        """fail('invalid_content') for bad primitive cast."""
         field = ValueObjectList(content_type=int)
         with pytest.raises(ValidationError):
             field._cast_to_type(["not_a_number"])
@@ -117,8 +96,6 @@ class TestValueObjectListCastToType:
 
 class TestValueObjectListAsDict:
     def test_as_dict_with_value_object_content(self):
-        """ValueObject content path in as_dict."""
-
         class Inner(BaseValueObject):
             name: str | None = None
 
@@ -129,7 +106,6 @@ class TestValueObjectListAsDict:
         assert result == [{"name": "Alice"}, {"name": "Bob"}]
 
     def test_as_dict_with_datetime_content(self):
-        """datetime content type path in as_dict."""
         field = ValueObjectList(content_type=datetime.datetime)
         dt1 = datetime.datetime(2024, 1, 1, 12, 0)
         dt2 = datetime.datetime(2024, 6, 15, 18, 30)
@@ -137,7 +113,6 @@ class TestValueObjectListAsDict:
         assert result == [str(dt1), str(dt2)]
 
     def test_as_dict_with_date_content(self):
-        """datetime.date content type also uses str conversion."""
         field = ValueObjectList(content_type=datetime.date)
         d1 = datetime.date(2024, 1, 1)
         d2 = datetime.date(2024, 6, 15)
@@ -145,13 +120,11 @@ class TestValueObjectListAsDict:
         assert result == [str(d1), str(d2)]
 
     def test_as_dict_with_none_in_datetime_list(self):
-        """datetime path handles None items."""
         field = ValueObjectList(content_type=datetime.datetime)
         result = field.as_dict([None])
         assert result == [None]
 
     def test_as_dict_with_primitive_content(self):
-        """primitive content returns list(value)."""
         field = ValueObjectList(content_type=str)
         result = field.as_dict(["hello", "world"])
         assert result == ["hello", "world"]
@@ -162,9 +135,6 @@ class TestValueObjectListAsDict:
         assert result == [1, 2, 3]
 
 
-# ---------------------------------------------------------------------------
-# Method field tests
-# ---------------------------------------------------------------------------
 class TestMethodField:
     def test_init(self):
         from protean.fields.basic import Method
@@ -188,9 +158,6 @@ class TestMethodField:
         assert field.as_dict("hello") == "hello"
 
 
-# ---------------------------------------------------------------------------
-# Nested field tests
-# ---------------------------------------------------------------------------
 class TestNestedField:
     def test_init(self):
         from protean.fields.basic import Nested

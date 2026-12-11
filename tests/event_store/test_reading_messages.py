@@ -88,7 +88,7 @@ def test_reading_a_message(test_domain, registered_user):
     assert message.metadata.headers.stream == f"test::user-{registered_user.id}"
     assert message.metadata.domain.kind == "EVENT"
     assert message.data == registered_user._events[-1].payload
-    # Compare metadata fields (except envelope which now has checksum in message)
+    # The envelope stays out of the comparison because the message's envelope carries a checksum.
     assert (
         message.metadata.domain.fqn == registered_user._events[-1]._metadata.domain.fqn
     )
@@ -112,7 +112,7 @@ def test_reading_many_messages(test_domain, activated_user):
     assert messages[0].metadata.headers.stream == f"test::user-{activated_user.id}"
     assert messages[0].metadata.domain.kind == "EVENT"
     assert messages[0].data == activated_user._events[0].payload
-    # Compare metadata fields (except envelope which now has checksum in message)
+    # The envelope stays out of the comparison because the message's envelope carries a checksum.
     assert (
         messages[0].metadata.domain.fqn
         == activated_user._events[0]._metadata.domain.fqn
@@ -155,7 +155,8 @@ def test_limiting_the_number_of_messages(test_domain, renamed_user):
 def test_reading_messages_from_position(test_domain, renamed_user):
     messages = test_domain.event_store.read(f"test::user-{renamed_user.id}", position=5)
 
-    assert len(messages) == 7  # Read until end, 1000 messages by default
+    # With no limit, the read returns up to 1000 messages, so it reaches the end of the stream.
+    assert len(messages) == 7
     assert messages[0].data["name"] == "John Doe 3"
 
 
@@ -178,7 +179,7 @@ def test_reading_messages_by_category(test_domain, activated_user):
     assert messages[0].metadata.headers.stream == f"test::user-{activated_user.id}"
     assert messages[0].metadata.domain.kind == "EVENT"
     assert messages[0].data == activated_user._events[0].payload
-    # Compare metadata fields (except envelope which now has checksum in message)
+    # The envelope stays out of the comparison because the message's envelope carries a checksum.
     assert (
         messages[0].metadata.domain.fqn
         == activated_user._events[0]._metadata.domain.fqn
@@ -210,7 +211,6 @@ def test_reading_messages_by_category(test_domain, activated_user):
 
 @pytest.mark.eventstore
 def test_reading_last_message(test_domain, renamed_user):
-    # Reading by stream
     message = test_domain.event_store.read_last_message(f"test::user-{renamed_user.id}")
     assert message.metadata.headers.type == Renamed.__type__
     assert message.data["name"] == "John Doe 9"

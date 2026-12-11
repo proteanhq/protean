@@ -29,7 +29,7 @@ def test_appending_raw_events(test_domain):
     identifier = str(uuid4())
     user = User(user_id=identifier)
     user.raise_(UserLoggedIn(user_id=identifier))
-    event = user._events[0]  # Remember event for later comparison
+    event = user._events[0]
     test_domain.repository_for(User).add(user)
 
     messages = test_domain.event_store.read("test::authentication")
@@ -42,7 +42,7 @@ def test_appending_raw_events(test_domain):
     assert message.metadata.headers.stream == f"test::authentication-{identifier}"
     assert message.metadata.domain.kind == "EVENT"
     assert message.data == event.payload
-    # Compare metadata fields (except envelope which now has checksum in message)
+    # The envelope stays out of the comparison because the message's envelope carries a checksum.
     assert message.metadata.domain.fqn == event._metadata.domain.fqn
     assert message.metadata.domain.kind == event._metadata.domain.kind
     assert message.metadata.headers.stream == event._metadata.headers.stream

@@ -1,5 +1,3 @@
-"""Test cases for validators"""
-
 import re
 
 import pytest
@@ -14,22 +12,21 @@ from protean.fields.validators import (
 )
 
 TEST_DATA = [
-    # (validator, value, expected),
     (MinLengthValidator(5), "abcde", None),
     (MinLengthValidator(5), "abcdef", None),
     (MinLengthValidator(5), "abcd", ValidationError),
-    (MinLengthValidator(0), "", None),  # Minimum length of 0 with empty string
+    (MinLengthValidator(0), "", None),
     (
         MinLengthValidator(1),
         "",
         ValidationError,
-    ),  # Minimum length of 1 with empty string
+    ),
     (MaxLengthValidator(10), "abcde", None),
     (MaxLengthValidator(10), "abcdefghij", None),
     (MaxLengthValidator(10), "abcdefghijkl", ValidationError),
-    (MaxLengthValidator(0), "", None),  # Maximum length of 0 with empty string
-    (MaxLengthValidator(1), "a", None),  # Maximum length of 1 with single character
-    (MaxLengthValidator(1), "ab", ValidationError),  # Exceeding maximum length
+    (MaxLengthValidator(0), "", None),
+    (MaxLengthValidator(1), "a", None),
+    (MaxLengthValidator(1), "ab", ValidationError),
     (MinValueValidator(100), 100, None),
     (MinValueValidator(100), 101, None),
     (MinValueValidator(100), 99, ValidationError),
@@ -37,13 +34,13 @@ TEST_DATA = [
     (MaxValueValidator(100), 100, None),
     (MaxValueValidator(100), 101, ValidationError),
     (MaxValueValidator(100), 99, None),
-    (MinValueValidator(-10), -10, None),  # Minimum value with negative number
-    (MaxValueValidator(0), 0, None),  # Maximum value with zero
+    (MinValueValidator(-10), -10, None),
+    (MaxValueValidator(0), 0, None),
     (
         MaxValueValidator(0),
         1,
         ValidationError,
-    ),  # Exceeding maximum value with positive number
+    ),
     (RegexValidator(), "", None),
     (RegexValidator(), "x1x2", None),
     (RegexValidator("[0-9]+"), "xxxxxx", ValidationError),
@@ -61,33 +58,33 @@ TEST_DATA = [
     (RegexValidator("x", flags=re.IGNORECASE), "y", ValidationError),
     (RegexValidator("a"), "A", ValidationError),
     (RegexValidator("a", flags=re.IGNORECASE), "A", None),
-    (RegexValidator("[a-z]+"), "abc", None),  # Matching regex with lowercase letters
+    (RegexValidator("[a-z]+"), "abc", None),
     (
         RegexValidator("[a-z]+"),
         "ABC",
         ValidationError,
-    ),  # Not matching regex with uppercase letters
+    ),
     (
         RegexValidator("[a-z]+", flags=re.IGNORECASE),
         "ABC",
         None,
-    ),  # Matching regex with ignore case flag
+    ),
     (
         RegexValidator("[a-z]+", inverse_match=True),
         "123",
         None,
-    ),  # Inverse match with non-matching string
+    ),
     (
         RegexValidator("[a-z]+", inverse_match=True),
         "abc",
         ValidationError,
-    ),  # Inverse match with matching string
-    (RegexValidator(r"\d+"), "123abc", None),  # Regex with digits in a mixed string
+    ),
+    (RegexValidator(r"\d+"), "123abc", None),
     (
         RegexValidator(r"\d+", inverse_match=True),
         "123abc",
         ValidationError,
-    ),  # Inverse match with digits in a mixed string
+    ),
     (RegexValidator("[0-9]+", message="Digits only!"), "abcd", ValidationError),
     (RegexValidator("[0-9]+", message="Digits only!"), "abcd", ValidationError),
     (
@@ -123,7 +120,6 @@ class TestValidators:
 
     def test_regex_type_error_exception(self):
         with pytest.raises(TypeError) as exc:
-            # Test case for TypeError when flags are set and regex is not a string
             RegexValidator(re.compile("[0-9]+"), flags=re.IGNORECASE)
 
         assert (

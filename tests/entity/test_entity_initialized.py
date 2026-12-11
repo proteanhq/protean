@@ -29,17 +29,13 @@ def register_elements(test_domain):
 
 
 class TestEntityInitializedFlag:
-    """Test that entity's _initialized flag is set correctly."""
-
     def test_initialized_is_true_after_successful_initialization(self):
-        """_initialized should be True after successful entity creation."""
         item = Item(name="Widget", price=10.0, quantity=5)
 
         assert item._initialized is True
 
     def test_initialized_is_true_with_default_values(self):
-        """_initialized should be True even when using default values."""
         item = Item(name="Widget", price=10.0)
 
         assert item._initialized is True
-        assert item.quantity == 0  # default value
+        assert item.quantity == 0

@@ -1,6 +1,3 @@
-"""An empty value that is not ``None`` on an optional field with no default
-goes on to the field's cast instead of being returned as is."""
-
 import pytest
 
 from protean.core.aggregate import BaseAggregate

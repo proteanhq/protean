@@ -1,9 +1,3 @@
-"""Entities take the ``abstract`` option, as aggregates do.
-
-An abstract entity is a base that holds shared fields. It names no aggregate,
-gets no ``id`` from a class statement, and its concrete subclasses register.
-"""
-
 import pytest
 
 from protean import Entity

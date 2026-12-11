@@ -1,16 +1,6 @@
-"""Tests for annotation-style descriptor declarations on domain elements.
+"""An annotation-style ``ValueObject``, ``HasMany``, ``HasOne`` or ``Reference`` must move into ``vars(cls)``.
 
-Verifies that descriptor fields (ValueObject, HasMany, HasOne, Reference)
-work correctly when declared using annotation syntax:
-
-    class Customer(BaseAggregate):
-        email: ValueObject(EmailAddress, required=True)
-        addresses: HasMany(Address)
-
-Previously, these descriptors ended up only in ``__annotations__`` and were
-never migrated to ``vars(cls)``, breaking descriptor protocols.
-
-See also: Bug 1 (entity.py) and Bug 2 (value_object.py) in the bug tracker.
+The descriptor protocol breaks when such a field stays only in ``__annotations__``.
 """
 
 from protean.core.aggregate import BaseAggregate
@@ -23,9 +13,6 @@ from protean.utils.reflection import (
 )
 
 
-# ---------------------------------------------------------------------------
-# Shared domain element definitions
-# ---------------------------------------------------------------------------
 class EmailAddress(BaseValueObject):
     address = String(max_length=254, required=True)
 
@@ -49,12 +36,7 @@ class ShippingInfo(BaseEntity):
     method = String(max_length=30, required=True)
 
 
-# =========================================================================
-# Bug 1: Annotation-style descriptors on Aggregates/Entities
-# =========================================================================
 class TestAnnotationStyleValueObjectOnAggregate:
-    """ValueObject() descriptor declared with annotation syntax on an aggregate."""
-
     def test_annotation_style_vo_descriptor_instantiation(self, test_domain):
         class Customer(BaseAggregate):
             name = String(max_length=50, required=True)
@@ -80,11 +62,9 @@ class TestAnnotationStyleValueObjectOnAggregate:
         test_domain.register(Profile)
         test_domain.init(traverse=False)
 
-        # Without providing profile
         customer = Customer(name="Bob")
         assert customer.profile is None
 
-        # With profile
         profile = Profile(first_name="Bob")
         customer2 = Customer(name="Bob", profile=profile)
         assert customer2.profile.first_name == "Bob"
@@ -113,7 +93,7 @@ class TestAnnotationStyleValueObjectOnAggregate:
         email = EmailAddress(address="test@example.com")
         customer = Customer(name="Test", email=email)
 
-        # Shadow fields should be populated
+        # ``email_address`` is the shadow field for the value object's ``address``.
         assert customer.__dict__.get("email_address") == "test@example.com"
 
     def test_annotation_style_vo_to_dict(self, test_domain):
@@ -133,8 +113,6 @@ class TestAnnotationStyleValueObjectOnAggregate:
         assert d["email"]["address"] == "test@example.com"
 
     def test_annotation_style_vo_equivalence_with_assignment(self, test_domain):
-        """Annotation and assignment styles produce equivalent behavior."""
-
         class CustAssign(BaseAggregate):
             name = String(max_length=50, required=True)
             email = ValueObject(EmailAddress)
@@ -159,8 +137,6 @@ class TestAnnotationStyleValueObjectOnAggregate:
 
 
 class TestAnnotationStyleHasManyOnAggregate:
-    """HasMany() descriptor declared with annotation syntax on an aggregate."""
-
     def test_annotation_style_has_many_instantiation(self, test_domain):
         class Order(BaseAggregate):
             name = String(max_length=50, required=True)
@@ -203,8 +179,6 @@ class TestAnnotationStyleHasManyOnAggregate:
         assert isinstance(df["items"], Association)
 
     def test_annotation_style_has_many_equivalence_with_assignment(self, test_domain):
-        """Annotation and assignment styles produce equivalent HasMany behavior."""
-
         class AddressAssign(BaseEntity):
             street = String(max_length=100, required=True)
 
@@ -230,8 +204,6 @@ class TestAnnotationStyleHasManyOnAggregate:
 
 
 class TestAnnotationStyleHasOneOnAggregate:
-    """HasOne() descriptor declared with annotation syntax on an aggregate."""
-
     def test_annotation_style_has_one_instantiation(self, test_domain):
         class Order(BaseAggregate):
             name = String(max_length=50, required=True)
@@ -262,8 +234,6 @@ class TestAnnotationStyleHasOneOnAggregate:
 
 
 class TestAnnotationStyleMixedDescriptors:
-    """Mixed annotation-style and assignment-style descriptors."""
-
     def test_mixed_styles_on_aggregate(self, test_domain):
         class Customer(BaseAggregate):
             name = String(max_length=50, required=True)
@@ -287,12 +257,7 @@ class TestAnnotationStyleMixedDescriptors:
         assert "profile" in df
 
 
-# =========================================================================
-# Bug 2: Annotation-style ValueObject in ValueObject._resolve_fieldspecs
-# =========================================================================
 class TestAnnotationStyleNestedValueObject:
-    """ValueObject() descriptor declared with annotation syntax inside another VO."""
-
     def test_annotation_style_nested_vo_instantiation(self):
         class Location(BaseValueObject):
             city = String(max_length=50, required=True)
@@ -316,8 +281,6 @@ class TestAnnotationStyleNestedValueObject:
         assert loc.coordinates is None
 
     def test_annotation_style_nested_vo_equivalence(self):
-        """Assignment and annotation styles produce equivalent nested VOs."""
-
         class LocAssign(BaseValueObject):
             city = String(max_length=50, required=True)
             coordinates = ValueObject(GeoCoordinates)

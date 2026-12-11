@@ -5,7 +5,6 @@ from protean.exceptions import NotSupportedError
 from protean.fields import String
 
 
-# Aggregates to test Abstraction # START #
 class AbstractRole(BaseAggregate):
     foo: String(max_length=25)
 

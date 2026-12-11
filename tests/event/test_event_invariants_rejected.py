@@ -1,8 +1,6 @@
-"""An event with an ``@invariant`` method raises ``IncorrectUsageError``.
+"""Only aggregates, entities, value objects and domain services run invariants.
 
-Invariants run only on aggregates, entities, value objects and domain
-services. An event takes rules on its data as field constraints and
-``validators=[...]``.
+An event takes rules on its data as field constraints and ``validators=[...]``.
 """
 
 import pytest

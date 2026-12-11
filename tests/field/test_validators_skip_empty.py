@@ -1,9 +1,6 @@
-"""Regression for validators skipping empty values.
+"""Per-field ``validators=[...]`` skip empty values, so an optional validated field stays optional.
 
-Per-field ``validators=[...]`` must not run against empty values (notably ``None``
-for an omitted optional field). The legacy field system skipped validators for
-``empty_values``; the Pydantic-based field system must do the same so that an
-optional validated field stays optional.
+An omitted optional field arrives as ``None``, one of the ``empty_values``.
 """
 
 import pytest
@@ -29,7 +26,6 @@ def register(test_domain):
 
 
 def test_omitted_optional_field_skips_validators():
-    """An unset optional field arrives as None and must not be validated."""
     account = Account(name="Acme")
     assert account.referral_code is None
 

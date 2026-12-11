@@ -41,7 +41,6 @@ class TestHasOneRecursiveAccess:
 
         test_domain.repository_for(University).add(university)
 
-        # Reload the university from the repository
         return test_domain.repository_for(University).get(university.id)
 
     def test_1st_level_associations(self):
@@ -67,7 +66,6 @@ class TestHasOneRecursiveAccess:
 
         test_domain.repository_for(University).add(university)
 
-        # Reload the university from the repository
         reloaded_university = test_domain.repository_for(University).get(university.id)
 
         assert reloaded_university.dean.name == "Jane Doe"
@@ -78,7 +76,6 @@ class TestHasOneRecursiveAccess:
 
         test_domain.repository_for(University).add(university)
 
-        # Reload the university from the repository
         reloaded_university = test_domain.repository_for(University).get(university.id)
 
         assert reloaded_university.dean.name == "John Doe"
@@ -89,7 +86,6 @@ class TestHasOneRecursiveAccess:
 
         test_domain.repository_for(University).add(university)
 
-        # Reload the university from the repository
         reloaded_university = test_domain.repository_for(University).get(university.id)
 
         assert reloaded_university.dean.office.room == 103
@@ -102,7 +98,6 @@ class TestHasOneRecursiveAccess:
 
         test_domain.repository_for(University).add(university)
 
-        # Reload the university from the repository
         reloaded_university = test_domain.repository_for(University).get(university.id)
 
         assert reloaded_university.dean.office.room == 104
@@ -115,7 +110,6 @@ class TestHasOneRecursiveAccess:
 
         test_domain.repository_for(University).add(university)
 
-        # Reload the university from the repository
         reloaded_university = test_domain.repository_for(University).get(university.id)
 
         assert reloaded_university.dean is None
@@ -125,7 +119,6 @@ class TestHasOneRecursiveAccess:
 
         test_domain.repository_for(University).add(university)
 
-        # Reload the university from the repository
         reloaded_university = test_domain.repository_for(University).get(university.id)
 
         assert reloaded_university.dean.office is None

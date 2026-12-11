@@ -1,17 +1,4 @@
-"""Unit tests for mypy plugin functions in ext/mypy_plugin.py.
-
-Tests the plugin helper functions directly to cover edge cases
-that are hard to trigger through full mypy runs.
-
-Covers:
-- Re-export path in get_function_hook
-- Type not available fallback in _field_factory_hook
-- _get_kwarg_bool returning False for explicit False
-- _extract_decorator_name for all 15 decorators and prefix patterns
-- _extract_decorator_name_from_expr for AST node matching
-- DECORATOR_BASE_CLASS_MAP completeness and correctness
-- get_class_decorator_hook and get_customize_class_mro_hook
-"""
+"""These tests call the plugin's helper functions directly to reach edge cases that a full mypy run rarely triggers."""
 
 from unittest.mock import MagicMock
 
@@ -35,9 +22,7 @@ from protean.ext.mypy_plugin import (
 
 class TestReexportMap:
     def test_reexport_map_built(self):
-        """The re-export map should be populated for all canonical names."""
         assert len(_REEXPORT_MAP) > 0
-        # protean.fields.simple.String → protean.fields.String
         assert "protean.fields.String" in _REEXPORT_MAP
         assert _REEXPORT_MAP["protean.fields.String"] == "protean.fields.simple.String"
 
@@ -57,7 +42,6 @@ class TestProteanPluginGetFunctionHook:
         return ProteanPlugin(options)
 
     def _make_ctx(self, type_name="builtins.str"):
-        """Create a mock FunctionContext."""
         ctx = MagicMock()
         mock_type = MagicMock(name=type_name)
         ctx.api.named_generic_type.return_value = mock_type
@@ -67,19 +51,17 @@ class TestProteanPluginGetFunctionHook:
         return ctx, mock_type
 
     def test_canonical_name_returns_hook(self):
-        """Canonical fullname returns a hook."""
         plugin = self._make_plugin()
         hook = plugin.get_function_hook("protean.fields.simple.String")
         assert hook is not None
 
     def test_canonical_hook_invocation_required(self):
-        """Calling hook from canonical path with required=True."""
         from mypy.nodes import NameExpr
 
         plugin = self._make_plugin()
         hook = plugin.get_function_hook("protean.fields.simple.String")
         ctx, mock_type = self._make_ctx()
-        # Set required=True so we get the base type (no Optional wrapping)
+        # With required=True the hook returns the base type with no Optional.
         true_expr = NameExpr("True")
         true_expr.name = "True"
         ctx.arg_names = [["required"]]
@@ -88,13 +70,11 @@ class TestProteanPluginGetFunctionHook:
         assert result is mock_type
 
     def test_reexport_name_returns_hook(self):
-        """Re-exported fullname returns a hook."""
         plugin = self._make_plugin()
         hook = plugin.get_function_hook("protean.fields.String")
         assert hook is not None
 
     def test_reexport_hook_invocation_required(self):
-        """Calling hook from re-export path with required=True."""
         from mypy.nodes import NameExpr
 
         plugin = self._make_plugin()
@@ -108,7 +88,6 @@ class TestProteanPluginGetFunctionHook:
         assert result is mock_type
 
     def test_unknown_name_returns_none(self):
-        """Unknown fullname returns None."""
         plugin = self._make_plugin()
         hook = plugin.get_function_hook("unknown.module.Unknown")
         assert hook is None
@@ -116,7 +95,6 @@ class TestProteanPluginGetFunctionHook:
 
 class TestFieldFactoryHook:
     def test_type_not_available_fallback(self):
-        """KeyError/AssertionError falls back to default."""
         ctx = MagicMock()
         ctx.api.named_generic_type.side_effect = KeyError("not found")
         ctx.default_return_type = MagicMock(name="default_return")
@@ -127,7 +105,6 @@ class TestFieldFactoryHook:
         assert result is ctx.default_return_type
 
     def test_assertion_error_fallback(self):
-        """AssertionError also falls back."""
         ctx = MagicMock()
         ctx.api.named_generic_type.side_effect = AssertionError("assertion failed")
         ctx.default_return_type = MagicMock(name="default_return")
@@ -146,10 +123,8 @@ class TestGetKwargBool:
         return ctx
 
     def test_true_value(self):
-        """NameExpr.name == 'True' returns True."""
         expr = MagicMock()
         expr.__class__.__name__ = "NameExpr"
-        # Use actual NameExpr-like check
         from mypy.nodes import NameExpr
 
         name_expr = NameExpr("True")
@@ -160,7 +135,6 @@ class TestGetKwargBool:
         assert result is True
 
     def test_false_value(self):
-        """NameExpr.name == 'False' returns False."""
         from mypy.nodes import NameExpr
 
         name_expr = NameExpr("False")
@@ -171,14 +145,12 @@ class TestGetKwargBool:
         assert result is False
 
     def test_non_name_expr_returns_default(self):
-        """Non-NameExpr returns default."""
-        expr = MagicMock()  # Not a NameExpr
+        expr = MagicMock()
         ctx = self._make_ctx([["required"]], [[expr]])
         result = _get_kwarg_bool(ctx, "required", default=False)
         assert result is False
 
     def test_missing_arg_returns_default(self):
-        """Missing arg returns default."""
         ctx = self._make_ctx([["other"]], [[MagicMock()]])
         result = _get_kwarg_bool(ctx, "required", default=True)
         assert result is True
@@ -208,26 +180,20 @@ class TestHasDefault:
 
 
 class TestExtractDecoratorName:
-    """Tests for _extract_decorator_name (fullname-based matching)."""
-
     def test_all_15_decorators_canonical_prefix(self):
-        """All 15 decorators are recognized with the canonical prefix."""
         for name in DECORATOR_BASE_CLASS_MAP:
             fullname = f"protean.domain.Domain.{name}"
             assert _extract_decorator_name(fullname) == name
 
     def test_all_15_decorators_init_prefix(self):
-        """All 15 decorators are recognized with the __init__ prefix."""
         for name in DECORATOR_BASE_CLASS_MAP:
             fullname = f"protean.domain.__init__.Domain.{name}"
             assert _extract_decorator_name(fullname) == name
 
     def test_unknown_method_returns_none(self):
-        """Unknown method name returns None."""
         assert _extract_decorator_name("protean.domain.Domain.unknown_method") is None
 
     def test_unknown_prefix_returns_none(self):
-        """Unrecognized prefix returns None even with valid method name."""
         assert _extract_decorator_name("other.module.Domain.aggregate") is None
 
     def test_empty_string_returns_none(self):
@@ -238,10 +204,7 @@ class TestExtractDecoratorName:
 
 
 class TestExtractDecoratorNameFromExpr:
-    """Tests for _extract_decorator_name_from_expr (AST-based matching)."""
-
     def test_member_expr_known_decorator(self):
-        """MemberExpr with a known decorator name is recognized."""
         from mypy.nodes import MemberExpr, NameExpr
 
         receiver = NameExpr("domain")
@@ -249,7 +212,6 @@ class TestExtractDecoratorNameFromExpr:
         assert _extract_decorator_name_from_expr(expr) == "aggregate"
 
     def test_call_expr_wrapping_member_expr(self):
-        """CallExpr(@domain.aggregate()) is unwrapped to the MemberExpr."""
         from mypy.nodes import CallExpr, MemberExpr, NameExpr
 
         receiver = NameExpr("domain")
@@ -258,7 +220,6 @@ class TestExtractDecoratorNameFromExpr:
         assert _extract_decorator_name_from_expr(call) == "aggregate"
 
     def test_unknown_method_name_returns_none(self):
-        """MemberExpr with unknown method name returns None."""
         from mypy.nodes import MemberExpr, NameExpr
 
         receiver = NameExpr("domain")
@@ -266,14 +227,12 @@ class TestExtractDecoratorNameFromExpr:
         assert _extract_decorator_name_from_expr(expr) is None
 
     def test_name_expr_returns_none(self):
-        """A plain NameExpr (not MemberExpr) returns None."""
         from mypy.nodes import NameExpr
 
         expr = NameExpr("aggregate")
         assert _extract_decorator_name_from_expr(expr) is None
 
     def test_all_15_decorators_via_member_expr(self):
-        """All 15 decorator names are recognized as MemberExpr."""
         from mypy.nodes import MemberExpr, NameExpr
 
         for name in DECORATOR_BASE_CLASS_MAP:
@@ -283,8 +242,6 @@ class TestExtractDecoratorNameFromExpr:
 
 
 class TestDecoratorBaseClassMap:
-    """Tests for DECORATOR_BASE_CLASS_MAP completeness and correctness."""
-
     def test_has_18_entries(self):
         assert len(DECORATOR_BASE_CLASS_MAP) == 18
 
@@ -312,7 +269,6 @@ class TestDecoratorBaseClassMap:
         assert set(DECORATOR_BASE_CLASS_MAP.keys()) == expected
 
     def test_base_class_fqns_follow_naming_convention(self):
-        """Each FQN should be protean.core.<module>.Base<ClassName>."""
         for fqn in DECORATOR_BASE_CLASS_MAP.values():
             assert fqn.startswith("protean.core."), (
                 f"{fqn} doesn't start with protean.core."
@@ -330,8 +286,6 @@ class TestDecoratorBaseClassMap:
 
 
 class TestGetClassDecoratorHook:
-    """Tests for ProteanPlugin.get_class_decorator_hook."""
-
     def _make_plugin(self):
         from mypy.options import Options
 
@@ -339,27 +293,23 @@ class TestGetClassDecoratorHook:
         return ProteanPlugin(options)
 
     def test_known_decorator_returns_hook(self):
-        """A known Domain decorator fullname returns a hook callback."""
         plugin = self._make_plugin()
         hook = plugin.get_class_decorator_hook("protean.domain.Domain.aggregate")
         assert hook is not None
         assert callable(hook)
 
     def test_all_15_decorators_return_hooks(self):
-        """All 15 decorators return hooks via canonical prefix."""
         plugin = self._make_plugin()
         for name in DECORATOR_BASE_CLASS_MAP:
             hook = plugin.get_class_decorator_hook(f"protean.domain.Domain.{name}")
             assert hook is not None, f"No hook returned for {name}"
 
     def test_unknown_fullname_returns_none(self):
-        """Unknown fullname returns None."""
         plugin = self._make_plugin()
         hook = plugin.get_class_decorator_hook("unknown.module.SomeClass")
         assert hook is None
 
     def test_get_customize_class_mro_hook_returns_callback(self):
-        """get_customize_class_mro_hook always returns the MRO callback."""
         plugin = self._make_plugin()
         hook = plugin.get_customize_class_mro_hook("any.class.Name")
         assert hook is not None
@@ -367,8 +317,6 @@ class TestGetClassDecoratorHook:
 
 
 class TestIsSubclass:
-    """Tests for _is_subclass helper."""
-
     def test_is_subclass_when_present(self):
         from protean.ext.mypy_plugin import _is_subclass
 
@@ -402,8 +350,6 @@ class TestIsSubclass:
 
 
 class TestMakeSymbolTableNode:
-    """Tests for _make_symbol_table_node helper."""
-
     def test_creates_mdef_node(self):
         from mypy.nodes import MDEF, Var
 
@@ -416,8 +362,6 @@ class TestMakeSymbolTableNode:
 
 
 class TestMaybeInjectAutoId:
-    """Tests for _maybe_inject_auto_id."""
-
     def test_skips_non_auto_id_decorators(self):
         from protean.ext.mypy_plugin import _maybe_inject_auto_id
 
@@ -436,7 +380,8 @@ class TestMaybeInjectAutoId:
         info.names = {"id": MagicMock()}
         info.mro = [info]
         _maybe_inject_auto_id(ctx, info, "aggregate")
-        # id should still be the original, not replaced
+        # ``named_type`` builds the type of an injected id. No call to it means
+        # the original id stays.
         ctx.api.named_type.assert_not_called()
 
     def test_injects_id_for_aggregate(self):
@@ -453,7 +398,7 @@ class TestMaybeInjectAutoId:
         mro_entry.names = {}
         info.mro = [mro_entry]
 
-        # Patch both Var and _make_symbol_table_node to avoid mypy internal validation
+        # A real Var and symbol table node trigger mypy's internal validation.
         mock_sym = MagicMock()
         with (
             patch("protean.ext.mypy_plugin.Var") as MockVar,
@@ -494,8 +439,6 @@ class TestMaybeInjectAutoId:
 
 
 class TestInjectBaseClass:
-    """Tests for _inject_base_class."""
-
     def test_returns_when_base_sym_is_none(self):
         from protean.ext.mypy_plugin import _inject_base_class
 
@@ -503,7 +446,6 @@ class TestInjectBaseClass:
         ctx.api.lookup_fully_qualified_or_none.return_value = None
         ctx.cls.info = MagicMock()
         _inject_base_class(ctx, "protean.core.aggregate.BaseAggregate", "aggregate")
-        # Should return early without error
 
     def test_returns_when_base_sym_node_not_typeinfo(self):
         from protean.ext.mypy_plugin import _inject_base_class
@@ -514,19 +456,15 @@ class TestInjectBaseClass:
         ctx.api.lookup_fully_qualified_or_none.return_value = base_sym
         ctx.cls.info = MagicMock()
         _inject_base_class(ctx, "protean.core.aggregate.BaseAggregate", "aggregate")
-        # Should return early without error
 
 
 class TestCustomizeClassMroCallback:
-    """Tests for _customize_class_mro_callback."""
-
     def test_no_decorators_does_nothing(self):
         from protean.ext.mypy_plugin import _customize_class_mro_callback
 
         ctx = MagicMock()
         ctx.cls.decorators = []
         _customize_class_mro_callback(ctx)
-        # Should return without error
 
     def test_non_matching_decorator_does_nothing(self):
         from mypy.nodes import NameExpr
@@ -534,15 +472,13 @@ class TestCustomizeClassMroCallback:
         from protean.ext.mypy_plugin import _customize_class_mro_callback
 
         ctx = MagicMock()
-        # A plain NameExpr is not a MemberExpr, so it won't match
+        # The callback matches only a ``MemberExpr`` such as ``domain.aggregate``.
         ctx.cls.decorators = [NameExpr("some_decorator")]
         _customize_class_mro_callback(ctx)
         ctx.api.lookup_fully_qualified_or_none.assert_not_called()
 
 
 class TestCustomFieldHook:
-    """The Custom factory's hook, driven directly."""
-
     def test_reexported_name_resolves_to_canonical(self):
         assert (
             _resolve_custom_fullname("protean.fields.Custom")
@@ -553,7 +489,6 @@ class TestCustomFieldHook:
         assert _resolve_custom_fullname("protean.fields.simple.String") is None
 
     def test_missing_first_argument_falls_back(self):
-        """Custom() with no positional argument keeps the default return type."""
         ctx = MagicMock()
         ctx.args = []
         ctx.arg_types = []
@@ -562,7 +497,6 @@ class TestCustomFieldHook:
         assert _custom_field_hook(ctx) is ctx.default_return_type
 
     def test_unresolvable_first_argument_falls_back(self):
-        """A first argument mypy cannot resolve keeps the default return type."""
         from mypy.types import AnyType, TypeOfAny
 
         ctx = MagicMock()
@@ -588,7 +522,6 @@ class TestCustomFieldHook:
         ctx.arg_names = []
 
         result = _custom_field_hook(ctx)
-        # Optional by default: Custom(Color) is Color | None
         assert isinstance(result, UnionType)
         assert color in result.items
         assert any(isinstance(item, NoneType) for item in result.items)

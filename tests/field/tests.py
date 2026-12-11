@@ -1,5 +1,3 @@
-"""Test Field Functionality"""
-
 import pytest
 
 from protean.exceptions import ValidationError
@@ -7,15 +5,12 @@ from protean.fields import Field
 
 
 class DummyStringField(Field):
-    """This is a dummy Field class for testing"""
-
     default_error_messages = {
         "invalid_type": "Field value must be of str type.",
         "invalid_type_formatted": "Field value must be of {type} type.",
     }
 
     def _cast_to_type(self, value: str):
-        """Value must me a string type"""
         if not isinstance(value, str):
             self.fail("invalid_type")
         return value
@@ -36,59 +31,44 @@ class MinLengthValidator:
 
 class TestField:
     def test_init(self):
-        """Test successful String Field initialization"""
-
         name = DummyStringField()
         assert name is not None
 
     def test_required(self):
-        """Test errors if required field has no value"""
-
         with pytest.raises(ValidationError):
             name = DummyStringField(required=True)
             name._load(None)
 
     def test_defaults(self):
-        """Test default value is set when no value is supplied"""
-        # Test with default value as constant
         name = DummyStringField(default="dummy")
         assert name._load("") == "dummy"
 
-        # Test with default value as callable
         name = DummyStringField(default=lambda: "dummy")
         assert name._load("") == "dummy"
 
     def test_type_validation(self):
-        """Test type checking validation for the Field"""
         with pytest.raises(ValidationError):
             name = DummyStringField()
             name._load(1)
 
     def test_validators(self):
-        """Test custom validators defined for the field"""
-
         with pytest.raises(ValidationError):
             name = DummyStringField(validators=[MinLengthValidator(min_length=5)])
             name._load("Dum")
 
     def test_error_message(self):
-        """Test that proper error message is generated"""
-
-        # Test the basic error message
         try:
             name = DummyStringField(required=True)
             name._load(None)
         except ValidationError as err:
             assert err.messages == {"unlinked": [name.error_messages["required"]]}
 
-        # Test overriding of error message
         try:
             name = DummyStringField()
             name._load(1)
         except ValidationError as err:
             assert err.messages == {"unlinked": ["Field value must be of str type."]}
 
-        # Test multiple error messages
         try:
             name = DummyStringField(
                 validators=[
@@ -106,10 +86,7 @@ class TestField:
             }
 
     def test_default_validators(self):
-        """Test that default validators for a Field are called"""
-
         def medium_string_validator(value):
-            """Function checks the max length of a field"""
             if len(value) > 15:
                 raise ValidationError("Value cannot be more than 15 characters long.")
 
@@ -119,8 +96,6 @@ class TestField:
             name._load("Dummy Dummy Dummy")
 
     def test_repr(self):
-        """Test that Field repr is generated correctly"""
-
         name = DummyStringField()
         assert repr(name) == "DummyStringField()"
 
@@ -134,8 +109,6 @@ class TestField:
         assert repr(name) == "DummyStringField(required=True, default='dummy')"
 
     def test_fail_method(self):
-        """Test that Field fail method raises a ValidationError"""
-
         name = DummyStringField()
         with pytest.raises(ValidationError) as exc:
             name.fail("invalid_type")
@@ -154,7 +127,6 @@ class TestField:
             ]
         }
 
-        # Test that error message is formatted correctly
         with pytest.raises(ValidationError) as exc:
             name.fail("invalid_type_formatted", type="int")
 

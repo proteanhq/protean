@@ -82,7 +82,6 @@ def test_switch_1st_level_has_one_entity(test_domain, shipment):
 
     test_domain.repository_for(Shipment).add(shipment)
 
-    # Reload the shipment from the repository
     reloaded_shipment = test_domain.repository_for(Shipment).get(shipment.id)
 
     assert reloaded_shipment.order.ordered_on == datetime.today().date() - timedelta(
@@ -98,7 +97,6 @@ def test_direct_update_1st_level_has_one_entity(test_domain, shipment):
 
     test_domain.repository_for(Shipment).add(shipment)
 
-    # Reload the shipment from the repository
     reloaded_shipment = test_domain.repository_for(Shipment).get(shipment.id)
 
     assert reloaded_shipment.order.ordered_on == datetime.today().date() - timedelta(
@@ -114,7 +112,6 @@ def test_add_2nd_level_has_many_entities(test_domain, shipment):
 
     test_domain.repository_for(Shipment).add(shipment)
 
-    # Reload the shipment from the repository
     reloaded_shipment = test_domain.repository_for(Shipment).get(shipment.id)
 
     assert len(reloaded_shipment.order.items) == 4
@@ -127,7 +124,6 @@ def test_remove_a_2nd_level_has_many_entity(test_domain, shipment):
 
     test_domain.repository_for(Shipment).add(shipment)
 
-    # Reload the shipment from the repository
     reloaded_shipment = test_domain.repository_for(Shipment).get(shipment.id)
 
     assert len(reloaded_shipment.order.items) == 1

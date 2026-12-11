@@ -47,7 +47,6 @@ class TestHasOneField:
         # Resolve the "Book" reference so _validate_domain sees the class
         test_domain._resolve_references()
         with pytest.raises(IncorrectUsageError, match="is not linked to an Entity"):
-            # The `author` HasOne field is invalid because it is linked to an Aggregate
             test_domain._validate_domain()
 
 
@@ -75,15 +74,12 @@ class TestHasOnePersistence:
 
         author = Author(name="John Doe")
 
-        # Fetch the persisted book and update its author
         persisted_book = test_domain.repository_for(Book).get(book.id)
         persisted_book.author = author
         test_domain.repository_for(Book).add(persisted_book)
 
-        # Fetch it again to ensure the author is persisted
         persisted_book = test_domain.repository_for(Book).get(book.id)
 
-        # Ensure that the author is persisted along with the book
         assert persisted_book.author == author
         assert persisted_book.author.id == author.id
         assert persisted_book.author.name == author.name
@@ -98,13 +94,11 @@ class TestHasOnePersistence:
 
         persisted_book = test_domain.repository_for(Book).get(book.id)
 
-        # Switch the author to a new one
         new_author = Author(name="Jane Doe")
         persisted_book.author = new_author
 
         test_domain.repository_for(Book).add(persisted_book)
 
-        # Fetch the book again to ensure the author is updated
         updated_book = test_domain.repository_for(Book).get(persisted_book.id)
         assert updated_book.author == new_author
         assert updated_book.author.id == new_author.id
@@ -118,11 +112,9 @@ class TestHasOnePersistence:
 
         persisted_book = test_domain.repository_for(Book).get(book.id)
 
-        # Remove the author from the book
         persisted_book.author = None
 
         test_domain.repository_for(Book).add(persisted_book)
 
-        # Fetch the book again to ensure the author is removed
         updated_book = test_domain.repository_for(Book).get(persisted_book.id)
         assert updated_book.author is None

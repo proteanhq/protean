@@ -1,9 +1,9 @@
-"""Test Text field sanitization behavior through domain objects.
+"""Text sanitization, tested through domain objects.
 
-The framework default is ``sanitize=False``: a Text field declared without an
-explicit ``sanitize=`` kwarg stores the raw input. ``test_string.py`` carries the
-full precedence matrix; the domain-default tests here cover what is specific to
-Text, which reaches the sanitization branch through its own ``field_kind``.
+A Text field with no ``sanitize=`` kwarg stores the raw input, because the
+framework default is ``sanitize=False``. ``test_string.py`` holds the full
+precedence matrix. The domain-default tests here cover Text, which reaches the
+sanitization branch through its own ``field_kind``.
 """
 
 import pytest
@@ -46,13 +46,12 @@ def test_that_sanitization_can_be_explicitly_switched_off():
 
 @pytest.mark.no_test_domain
 class TestDomainLevelSanitizeDefaultForText:
-    """``Text`` resolves through ``field_kind == "text"``, a different branch
-    from ``String``'s ``"standard"``. Without these, a regression could leave
-    Text ignoring ``[field_defaults] sanitize`` while the String tests stayed
-    green.
+    """Text honours ``[field_defaults] sanitize`` through ``field_kind == "text"``.
 
-    ``no_test_domain`` keeps the suite's autouse fixture from initializing an
-    unrelated domain: these tests build and enter their own.
+    String resolves through ``"standard"``, a different branch. The String tests
+    alone could pass while Text ignored the domain default. The tests build
+    and enter their own domains, so ``no_test_domain`` stops the autouse fixture
+    from initializing an unrelated one.
     """
 
     def _domain(self, sanitize_default=None):

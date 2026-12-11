@@ -1,33 +1,4 @@
-"""Run both approaches over a task and report each one's verify-green + score.
-
-For one task the comparison runs two approaches and reports, per approach, a
-``verify``-green bool, a base correctness score, and a boundary/aggregate recovery
-score against the same gold:
-
-- **Approach A (deterministic).** Build the gold project from the spec, run
-  ``protean verify`` over it, and score its IR against itself. This is 1.0 by
-  construction and is the scorer's own oracle check.
-- **Approach B (context-driven).** Replay the task's committed transcript for
-  the installed pack's minor into a workspace with no model, run
-  ``protean verify`` over the tree the replay produced, and score its IR against
-  the gold.
-
-Both verdicts come from a fresh ``protean verify`` of the final project, not
-from a verify the run recorded along the way: a transcript can verify green and
-then write a breaking change, and the reported verdict has to describe the same
-project whose IR is scored.
-
-A replayed transcript is only scored when it still reproduces what it recorded.
-:func:`compare` raises :class:`StaleTranscriptError` when the replayed tree
-hashes differently than the recording, or when a re-run tool no longer answers
-what the recording saw, rather than publishing a score for a stale transcript.
-
-The base score is the per-element rubric (:mod:`tests.eval.scoring`); the recovery
-score is that module's boundary/aggregate layer (placement and context). Approach
-B's distance from 1.0 is the intended signal: the deterministic scaffold's canned
-command and event names differ from the task's own, so a context-driven project
-recovers some but not all of the gold's elements.
-"""
+"""Comparison of the deterministic and context-driven approaches on one eval task."""
 
 from __future__ import annotations
 
@@ -54,9 +25,6 @@ class StaleTranscriptError(RuntimeError):
 
 @dataclass(frozen=True)
 class ApproachResult:
-    """One approach's outcome on a task: whether it verified green, its base
-    correctness against the gold, and its boundary/aggregate recovery."""
-
     verify_green: bool
     correctness: Correctness
     recovery: Recovery
@@ -64,22 +32,19 @@ class ApproachResult:
 
 @dataclass(frozen=True)
 class Comparison:
-    """The two approaches' results for a task, side by side."""
-
     task_id: str
     deterministic: ApproachResult
     context_driven: ApproachResult
 
 
 def _reject_stale(transcript: Transcript, result: RunResult) -> None:
-    """Raise when *result* diverges from what *transcript* recorded.
+    """Raise :class:`StaleTranscriptError` when *result* diverges from *transcript*.
 
-    Both of replay's staleness signals are checked. The project hash covers only
-    the files the agent wrote, so a tool that now answers differently (a changed
-    verify verdict, a new diagnostic code) is invisible to it; the recorded tool
-    results are the second signal. Either one differing means the transcript no
-    longer describes a run of today's code, and a score read off it would
-    describe the recording rather than the harness.
+    The project hash covers only the files the agent wrote. A changed verify
+    verdict or a new diagnostic code leaves the hash unchanged, so this check
+    also compares the recorded tool results.
+    A score from a stale transcript would describe the recording and not
+    today's harness.
     """
     reasons = list(result.result_divergences)
     if result.project_hash != transcript.project_hash:
@@ -96,19 +61,32 @@ def _reject_stale(transcript: Transcript, result: RunResult) -> None:
 
 
 def compare(task_id: str, gold_dest: Path | str, replay_dest: Path | str) -> Comparison:
-    """Run Approach A and Approach B over *task_id* and report both.
+    """Score both approaches on *task_id* against the same gold.
 
-    *gold_dest* and *replay_dest* are caller-owned directories (a test's temp
-    dirs): the gold project lands under *gold_dest*, and the replayed
-    context-driven project under *replay_dest*. The task's transcript for the
-    minor of the installed ``PACK_VERSION`` must exist, or replay has nothing to
-    run, and it must replay clean or this raises :class:`StaleTranscriptError`.
+    The deterministic approach builds the gold project from the spec. It then
+    scores the gold IR against itself as a check on the scorer, which must give
+    1.0. The
+    context-driven approach replays the task's committed transcript for the
+    minor of the installed ``PACK_VERSION``, with no model. Its score stays
+    below 1.0 by design: the scaffold's command and event names differ from the
+    task's own.
 
-    Both recovery scores are taken against the task spec's declared contexts, so
-    a task that names a bounded-context grouping has its layout judged instead of
-    matching whatever module each aggregate landed in. Each one passes its own
-    project's import package, read off that project's layout, so the context
-    segment is read after the package whatever package the project chose.
+    Each verdict comes from a fresh ``protean verify`` of the final project. The
+    agent in a transcript can pass verify and then write a breaking change. A
+    verify the
+    run recorded would then describe a different project than the scored IR.
+
+    ``score_boundary`` judges each layout against the contexts the task spec
+    declares. Each project's own import package, read from its layout, marks
+    where the context segment starts.
+
+    Args:
+        task_id: Name of the task directory under ``tests/eval/tasks``.
+        gold_dest: Directory the caller owns, for the gold project.
+        replay_dest: Directory the caller owns, for the replayed project.
+
+    Raises:
+        StaleTranscriptError: The replay no longer reproduces the recording.
     """
     spec = read_spec(task_id)
     gold = build_gold(spec, gold_dest)

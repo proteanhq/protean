@@ -1,8 +1,6 @@
-"""The minor-version key, the transcript guard and the live stamp.
+"""Each test builds its own eval root and passes a pack version.
 
-Every test here builds its own eval root under ``tmp_path`` and passes an
-explicit pack version, so none of them depends on the committed transcripts or
-the installed pack.
+No test here depends on the committed transcripts or the installed pack.
 """
 
 from __future__ import annotations
@@ -47,8 +45,6 @@ def _transcript(
 
 
 def _write(root: Path, transcript: Transcript, *, directory: str | None = None) -> Path:
-    """Write *transcript* under *root*, in *directory* when given instead of its
-    own ``pack_version``, and return the path."""
     path = transcript_path(
         root, directory or transcript.pack_version, transcript.task_id
     )
@@ -78,8 +74,6 @@ class TestTranscriptVersion:
 
 class TestGuard:
     def test_a_patch_replays_its_minors_live_transcript(self, tmp_path: Path) -> None:
-        """Pack 0.19.1 reads the 0.19.0 directory, and a live transcript there
-        passes the guard."""
         written = _write(tmp_path, _transcript())
 
         assert current_transcripts(tmp_path, "0.19.1") == [written]
@@ -89,8 +83,6 @@ class TestGuard:
     def test_a_new_minor_does_not_fall_back_to_the_previous_one(
         self, tmp_path: Path
     ) -> None:
-        """Pack 0.19.0 with only 0.18.0 recorded fails, and the message names the
-        directory it looked in and the live lane."""
         _write(tmp_path, _transcript("0.18.0"))
 
         assert current_transcripts(tmp_path, "0.19.0") == []
@@ -114,8 +106,6 @@ class TestGuard:
         assert "recorded_by" in problems[0]
 
     def test_a_file_written_before_the_mark_existed_fails(self, tmp_path: Path) -> None:
-        """A transcript whose JSON has no ``recorded_by`` or ``model_id`` key, as
-        the earlier recordings had, loads and fails on both marks."""
         path = transcript_path(tmp_path, "0.19.0", "place_order")
         path.parent.mkdir(parents=True)
         path.write_text(
@@ -146,7 +136,6 @@ class TestGuard:
     def test_a_pack_version_other_than_its_directory_fails(
         self, tmp_path: Path
     ) -> None:
-        """A transcript recording 0.18.0 copied into 0.19.0/ is caught."""
         path = _write(tmp_path, _transcript("0.18.0"), directory="0.19.0")
 
         problems = guard_problems(tmp_path, "0.19.0")
@@ -156,8 +145,8 @@ class TestGuard:
         assert "'0.18.0'" in problems[0]
 
     def test_a_patch_number_in_pack_version_fails(self, tmp_path: Path) -> None:
-        """The key is the minor, so a transcript recording ``0.19.1`` in 0.19.0/
-        does not match."""
+        # Transcripts are stored by minor version, so a 0.19.1 transcript in
+        # 0.19.0/ fails.
         _write(tmp_path, _transcript("0.19.1"), directory="0.19.0")
 
         problems = guard_problems(tmp_path, "0.19.1")

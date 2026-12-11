@@ -56,7 +56,6 @@ class NotAPerson(BaseEntity):
     age: Integer(default=21)
 
 
-# Entities to test Meta Info overriding # START #
 class DbPerson(BaseEntity):
     first_name: String(max_length=50, required=True)
     last_name: String(max_length=50)

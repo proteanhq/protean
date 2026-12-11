@@ -1,16 +1,4 @@
-"""Guard test: the README Quick Start block must match the reference module.
-
-The README cannot use pymdownx snippet markers (GitHub does not render
-them), so this test gives it equivalent anti-drift protection in CI by
-extracting both sides and comparing them verbatim:
-
-- the fenced ```python``` block under the README's "## Quick Start" heading
-- the region of ``examples/reference_app/blog.py`` marked with
-  ``# --8<-- [start:quickstart]`` / ``# --8<-- [end:quickstart]``
-
-It also runs the extracted README block in a subprocess to prove it is
-copy-paste runnable and prints the expected write-then-read arc.
-"""
+"""GitHub does not render pymdownx snippet markers, so the README holds a copy of the quickstart region of blog.py."""
 
 import os
 import re
@@ -29,24 +17,20 @@ _NEXT_HEADING_RE = re.compile(r"^#{1,2} ", re.MULTILINE)
 _START_MARKER = "# --8<-- [start:quickstart]"
 _END_MARKER = "# --8<-- [end:quickstart]"
 
-# A pymdownx snippet section marker, e.g. ``# --8<-- [start:aggregate]``. The
-# docs quickstart pulls named regions out of blog.py, so the module carries
-# these markers nested inside the ``quickstart`` region. pymdownx drops the
-# marker lines when it extracts a section, so this strips the canonical
-# markers blog.py writes the same way, letting the marker-free README block
-# compare verbatim against the code between the ``quickstart`` markers.
+# pymdownx copies named regions of blog.py into the docs quickstart. The
+# module therefore nests markers such as ``# --8<-- [start:aggregate]`` inside
+# the ``quickstart`` region. pymdownx drops marker lines when it extracts a
+# region. The README copy has none, so the comparison drops them too.
 _SNIPPET_SECTION_MARKER_RE = re.compile(r"^# --8<-- \[(?:start|end):[a-z][\w-]*\]$")
 
 
 def _strip_snippet_section_markers(text: str) -> str:
-    """Drop pymdownx snippet section-marker lines from ``text``."""
     return "\n".join(
         line for line in text.split("\n") if not _SNIPPET_SECTION_MARKER_RE.match(line)
     )
 
 
 def _extract_readme_quickstart_block(readme_text: str) -> str:
-    """Return the text inside the first fenced ```python block in the Quick Start section."""
     heading_matches = list(_QUICKSTART_HEADING_RE.finditer(readme_text))
     assert len(heading_matches) == 1, (
         f"Expected exactly one {_QUICKSTART_HEADING!r} heading line in README.md, "
@@ -75,13 +59,6 @@ def _extract_readme_quickstart_block(readme_text: str) -> str:
 
 
 def _extract_blog_quickstart_region(blog_text: str) -> str:
-    """Return the code between the quickstart markers, minus nested markers.
-
-    ``blog.py`` carries the outer ``quickstart`` markers the README block
-    mirrors, plus nested ``[start:...]`` / ``[end:...]`` markers the docs page
-    pulls named regions from. The nested marker lines are stripped so the
-    comparison is against code only, the same content pymdownx renders.
-    """
     start_count = blog_text.count(_START_MARKER)
     end_count = blog_text.count(_END_MARKER)
     assert start_count == 1, (
@@ -113,7 +90,7 @@ class TestReadmeQuickstartMatchesSource:
     def test_extracted_blocks_are_non_empty_with_anchor_lines(
         self, readme_block, blog_region
     ):
-        """A vacuous extractor (returning "") must not be able to pass the guard."""
+        """An extractor that returns "" for both sides would pass the verbatim comparison."""
         for block in (readme_block, blog_region):
             assert block, "Extracted block is empty"
             assert "from protean import Domain" in block
@@ -122,7 +99,6 @@ class TestReadmeQuickstartMatchesSource:
     def test_quickstart_takes_current_domain_from_the_public_api(
         self, readme_block, blog_region
     ):
-        """current_domain is public at the top level, so the snippet must import it there."""
         for block in (readme_block, blog_region):
             assert "from protean import Domain, current_domain, handle" in block
             assert "protean.utils.globals" not in block
@@ -158,8 +134,6 @@ class TestReadmeQuickstartMatchesSource:
 
 @pytest.mark.no_test_domain
 class TestExtractorsAreVerbatim:
-    """The extractors must keep blank lines at the edges, or drift slips through."""
-
     def test_readme_extractor_keeps_edge_blank_lines(self):
         readme = "## Quick Start\n\n```python\n\nx = 1\n\n```\n"
         assert _extract_readme_quickstart_block(readme) == "\nx = 1\n"
@@ -190,12 +164,6 @@ class TestExtractorsAreVerbatim:
             )
 
     def test_blog_extractor_strips_nested_section_markers(self):
-        """Nested docs-region markers must not leak into the compared code.
-
-        The docs page pulls named regions with ``--8<--``, so blog.py has
-        nested markers inside the ``quickstart`` region. A README block has
-        none, so the extractor drops them before comparing.
-        """
         blog = (
             f"{_START_MARKER}\n"
             "# --8<-- [start:aggregate]\n"
@@ -208,7 +176,6 @@ class TestExtractorsAreVerbatim:
         assert region == "x = 1"
 
     def test_readme_matches_a_source_that_carries_nested_markers(self):
-        """A README with no markers matches source whose region has them."""
         readme = "## Quick Start\n\n```python\nx = 1\ny = 2\n```\n"
         blog = (
             f"{_START_MARKER}\n"
@@ -225,7 +192,6 @@ class TestExtractorsAreVerbatim:
         ) == _extract_blog_quickstart_region(blog)
 
     def test_a_code_drift_inside_a_marked_region_still_fails(self):
-        """Stripping markers must not hide a real code difference."""
         readme = "## Quick Start\n\n```python\nx = 1\ny = 2\n```\n"
         blog = (
             f"{_START_MARKER}\n"

@@ -57,7 +57,6 @@ def test_that_event_messages_have_the_right_type():
     assert hasattr(PersonAdded, "__type__")
     assert PersonAdded.__type__ == "Test.PersonAdded.v1"
 
-    # The type should also be reflected in the event's metadata after enrichment
     assert event._metadata.headers.type == "Test.PersonAdded.v1"
 
 
@@ -73,7 +72,6 @@ def test_event_payload_construction():
         "age": 35,
     }
 
-    # Payload should not contain metadata
     assert "_metadata" not in payload
 
 
@@ -83,13 +81,11 @@ def test_stringified_message():
 
     event_dict = event.to_dict()
 
-    # to_dict() should include both payload and metadata
     assert "first_name" in event_dict
     assert "last_name" in event_dict
     assert "age" in event_dict
     assert "_metadata" in event_dict
 
-    # The dict should be JSON-serializable
     json_str = json.dumps(event_dict, default=str)
     parsed = json.loads(json_str)
 
@@ -103,7 +99,6 @@ def test_reconstruction_of_event_from_message():
     person_id = str(uuid4())
     original = PersonAdded(id=person_id, first_name="John", last_name="Doe", age=30)
 
-    # Serialize to Message and back
     message = Message.from_domain_object(original)
     reconstructed = message.to_domain_object()
 
@@ -125,17 +120,14 @@ def test_that_dates_in_message_are_serialized_and_deserialized():
         registered_at=now,
     )
 
-    # DateTime should serialize to string in payload
     payload = event.payload
     assert payload["registered_at"] == now.isoformat()
 
-    # Full dict should be JSON-serializable
     event_dict = event.to_dict()
     json_str = json.dumps(event_dict, default=str)
     parsed = json.loads(json_str)
     assert parsed["registered_at"] == now.isoformat()
 
-    # Round-trip through Message should preserve the datetime
     message = Message.from_domain_object(event)
     reconstructed = message.to_domain_object()
 
@@ -144,9 +136,8 @@ def test_that_dates_in_message_are_serialized_and_deserialized():
 
 
 def test_that_date_field_in_message_is_serialized_and_deserialized():
-    # Regression: a Date field used to raise "Object of type date is
-    # not JSON serializable" because as_dict had no branch for plain dates, so
-    # the raw date reached compute_checksum's json.dumps.
+    # A plain date needs its own branch in `as_dict`, or the raw date reaches
+    # the `json.dumps` call in `compute_checksum` and raises.
     scheduled_on = date(2024, 1, 2)
     event = PersonScheduled(
         id=str(uuid4()),
@@ -155,19 +146,15 @@ def test_that_date_field_in_message_is_serialized_and_deserialized():
         scheduled_on=scheduled_on,
     )
 
-    # Date serializes to an ISO string in the payload (not a raw date object)
     assert event.payload["scheduled_on"] == scheduled_on.isoformat()
 
-    # The message must be JSON-serializable — the bug raised inside
-    # MessageEnvelope.compute_checksum, which Message.from_domain_object calls.
+    # `from_domain_object` calls `compute_checksum`, which raises on a value
+    # that JSON cannot encode.
     message = Message.from_domain_object(event)
 
-    # to_dict() is JSON-clean too: a json round-trip keeps the date as its
-    # ISO string.
     parsed = json.loads(json.dumps(event.to_dict()))
     assert parsed["scheduled_on"] == scheduled_on.isoformat()
 
-    # Round-trip through Message should preserve the date
     reconstructed = message.to_domain_object()
     assert isinstance(reconstructed, PersonScheduled)
     assert reconstructed.scheduled_on == scheduled_on

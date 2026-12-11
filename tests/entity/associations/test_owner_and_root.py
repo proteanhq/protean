@@ -72,7 +72,6 @@ def test_root_linkage_when_aggregate_and_entities_are_constructed_together():
         ],
     )
 
-    # Test owner linkages
     assert university._owner == university
     assert university.departments[0]._owner == university
     assert university.departments[0].dean._owner == university.departments[0]
@@ -80,7 +79,6 @@ def test_root_linkage_when_aggregate_and_entities_are_constructed_together():
         university.departments[0].dean.office._owner == university.departments[0].dean
     )
 
-    # Test root linkages
     assert university._root == university
     assert university.departments[0]._root == university
     assert university.departments[0].dean._root == university
@@ -104,7 +102,6 @@ def test_root_linkage_is_preserved_after_persistence_and_retrieval(test_domain):
 
     refreshed_university = test_domain.repository_for(University).get(university.id)
 
-    # Test owner linkages
     assert refreshed_university._owner == university
     assert refreshed_university.departments[0]._owner == refreshed_university
     assert (
@@ -116,7 +113,6 @@ def test_root_linkage_is_preserved_after_persistence_and_retrieval(test_domain):
         == refreshed_university.departments[0].dean
     )
 
-    # Test root linkages
     assert refreshed_university._root == refreshed_university
     assert refreshed_university.departments[0]._root == refreshed_university
     assert refreshed_university.departments[0].dean._root == refreshed_university
@@ -147,12 +143,10 @@ def test_root_linkage_on_newly_added_entity(test_domain):
 
     university.add_departments(new_department)
 
-    # Test owner linkages
     assert new_department._owner == university
     assert new_department.dean._owner == new_department
     assert new_department.dean.office._owner == new_department.dean
 
-    # Test root linkages
     assert new_department._root == university
     assert new_department.dean._root == university
     assert new_department.dean.office._root == university
@@ -165,7 +159,6 @@ def test_root_linkage_on_newly_added_entity(test_domain):
 
     refreshed_university = test_domain.repository_for(University).get(university.id)
 
-    # Test owner linkages
     assert refreshed_university._owner == refreshed_university
     assert refreshed_university.departments[0]._owner == refreshed_university
     assert (
@@ -173,7 +166,6 @@ def test_root_linkage_on_newly_added_entity(test_domain):
         == refreshed_university.departments[0]
     )
 
-    # Test root linkages
     assert refreshed_university.departments[1]._root == university
     assert refreshed_university.departments[1].dean._root == university
     assert refreshed_university.departments[1].dean.office._root == university

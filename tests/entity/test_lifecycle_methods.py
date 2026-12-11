@@ -25,13 +25,8 @@ class TestDefaults:
         assert building.status == BuildingStatus.WIP.value
 
     def test_defaults_are_applied_after_field_validation(self):
-        """Field validation happens during __init__ before defaults() can
-        run.  So a required field without any value will still raise a
-        ValidationError.
-
-        However, defaults() can augment optional fields or override
-        non-required field values after construction.
-        """
+        # Field validation runs before ``defaults()``, so a required field with no value
+        # still raises ``ValidationError``.
 
         class Foo(BaseEntity):
             name: String(default="placeholder")

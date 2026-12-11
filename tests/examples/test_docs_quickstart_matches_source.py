@@ -1,19 +1,4 @@
-"""Guard test: the docs quickstart must stay single-sourced from blog.py.
-
-``docs/guides/getting-started/quickstart.md`` pulls every code block from
-``examples/reference_app/blog.py`` with pymdownx ``--8<--`` section includes,
-and its "Run it" shell block is a copy of what the module prints. CI builds
-the docs only on the ``main`` deploy, so these checks run on the PR gate
-instead:
-
-- every ``--8<--`` include targets the reference module;
-- every named section it pulls has a real ``[start:...]`` / ``[end:...]``
-  region in blog.py, so a renamed marker fails here rather than on deploy;
-- each pulled region still encloses the element the page describes, so a
-  moved marker cannot mis-slice a step;
-- the "Run it" block matches what blog.py actually prints to stdout;
-- the page no longer references the removed ``docs_src`` module.
-"""
+"""CI builds the docs only on the ``main`` deploy, so these tests catch drift between the quickstart page and blog.py on each PR."""
 
 import os
 import re
@@ -33,10 +18,9 @@ _MODULE_PREFIX = "reference_app/blog.py:"
 _SNIPPET_INCLUDE_RE = re.compile(r'--8<--\s*"([^"]+)"')
 _RUN_COMMAND_LINE = "$ python blog.py"
 
-# One region per pulled section, keyed by its marker name. Each entry lists
-# lines that must appear in the region and lines that must not, so a marker
-# moved across a class boundary (truncating a step or spilling into the next)
-# fails here. The docs page pulls the whole module through ``quickstart``.
+# Each entry gives required lines and forbidden lines for one section. A
+# marker moved across a class boundary fails one of the two checks.
+# ``quickstart`` wraps the whole module and has no entry.
 _SECTION_ANCHORS = {
     "imports": (
         ["from protean import Domain", "domain = Domain()"],
@@ -75,7 +59,6 @@ def _read(path: str) -> str:
 
 
 def _snippet_includes(doc_text: str) -> list[str]:
-    """Every ``--8<-- "path:section"`` target on the page, in order."""
     return _SNIPPET_INCLUDE_RE.findall(doc_text)
 
 
@@ -83,11 +66,11 @@ _START_MARKER_RE = re.compile(r"^# --8<-- \[start:([a-z][\w-]*)\]$", re.MULTILIN
 
 
 def _blog_sections(blog_text: str) -> dict[str, str]:
-    """Map each ``[start:name]`` / ``[end:name]`` region to its inner text.
+    """Map each ``[start:name]`` region of blog.py to its inner text.
 
-    Regions nest (``quickstart`` wraps every other), so each ``start`` marker
-    is paired with its own ``end`` marker independently rather than with a
-    single non-overlapping scan.
+    ``quickstart`` wraps every other region. Each ``start`` marker searches
+    for its own ``end`` marker, because one non-overlapping regex scan would
+    skip the inner regions.
     """
     sections: dict[str, str] = {}
     for match in _START_MARKER_RE.finditer(blog_text):
@@ -101,12 +84,10 @@ def _blog_sections(blog_text: str) -> dict[str, str]:
 
 
 def _documented_output(shell_block: str) -> list[str]:
-    """Program-output lines in a ```shell block, dropping the ``$`` prompt."""
     return [line for line in shell_block.splitlines() if not line.startswith("$")]
 
 
 def _extract_run_shell_block(doc_text: str) -> str:
-    """Return the text inside the single fenced ```shell block on the page."""
     fence = "```shell"
     count = doc_text.count(fence)
     assert count == 1, f"Expected exactly one ```shell block, found {count}"
@@ -128,7 +109,6 @@ class TestDocsQuickstartSingleSourced:
         return _read(_BLOG_PATH)
 
     def test_every_snippet_comes_from_the_reference_module(self, doc_text):
-        """All code blocks pull from examples/reference_app/blog.py."""
         includes = _snippet_includes(doc_text)
         assert len(includes) > 0, "The quickstart page pulls no snippets"
         for target in includes:
@@ -137,10 +117,10 @@ class TestDocsQuickstartSingleSourced:
             )
 
     def test_every_referenced_section_exists_in_the_module(self, doc_text, blog_text):
-        """Each pulled section has real markers, so a rename fails on the PR.
+        """A renamed section marker fails on the PR.
 
-        Without this the failure would only surface on the main-only docs
-        deploy, where pymdownx raises SnippetMissingError.
+        Without this test, the rename fails only on the docs deploy from
+        ``main``, where pymdownx raises ``SnippetMissingError``.
         """
         sections = _blog_sections(blog_text)
         includes = _snippet_includes(doc_text)
@@ -154,7 +134,6 @@ class TestDocsQuickstartSingleSourced:
             assert sections[section].strip(), f"Section {section!r} in blog.py is empty"
 
     def test_each_pulled_section_encloses_its_element(self, blog_text):
-        """A moved marker that mis-slices a documented step fails here."""
         sections = _blog_sections(blog_text)
         for name, (present, absent) in _SECTION_ANCHORS.items():
             assert name in sections, f"blog.py is missing the {name!r} section"
@@ -165,11 +144,9 @@ class TestDocsQuickstartSingleSourced:
                 assert line not in body, f"Section {name!r} has spilled into {line!r}"
 
     def test_page_does_not_reference_the_removed_source(self, doc_text):
-        """The quickstart page no longer references the old docs_src module."""
         assert _REMOVED_SOURCE not in doc_text
 
     def test_run_output_block_matches_the_module_stdout(self, doc_text):
-        """The 'Run it' block is exactly what blog.py prints to stdout."""
         result = subprocess.run(
             [sys.executable, _BLOG_PATH],
             capture_output=True,
@@ -195,8 +172,6 @@ class TestDocsQuickstartSingleSourced:
 
 
 class TestExtractorsAreHonest:
-    """The extractors must not pass on empty or malformed input."""
-
     def test_run_block_extractor_requires_a_closing_fence(self):
         with pytest.raises(AssertionError, match="closing fence"):
             _extract_run_shell_block("Run it:\n\n```shell\n$ python blog.py\n")

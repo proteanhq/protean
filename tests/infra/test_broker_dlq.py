@@ -1,6 +1,3 @@
-"""Tests for the dead-letter queue operations on the ``Broker`` service and the
-``DeadLetterQueuePort`` sub-protocol a ``DEAD_LETTER_QUEUE`` broker subclasses."""
-
 from datetime import UTC, datetime
 from typing import Any
 

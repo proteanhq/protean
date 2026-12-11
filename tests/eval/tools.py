@@ -1,22 +1,13 @@
-"""The tools an eval run drives the agent over.
+"""The tools an eval run gives the agent.
 
-The agent gets generic file operations plus a verify signal, and nothing else.
-Deliberately no ``protean add``: handing the agent the scaffold command would
-collapse the context-driven path into the deterministic ``add`` path and void
-the comparison the eval exists to make.
+The eval compares an agent that works from context with the deterministic
+``protean add`` scaffold. The agent's tools leave out ``protean add``, so the two
+approaches stay separate.
 
-- ``write_file(path, content)``: write a text file into the workspace.
-- ``read_file(path)``: read a file back.
-- ``list_dir(path=".")``: list a directory.
-- ``run_verify()``: run ``protean verify`` on the produced project and return
-  its verdict, so the agent gets the same feedback a developer would.
-
-Every tool returns a plain dict carrying ``ok`` plus its result or an ``error``
-string. :func:`execute_tool_call` is the single entry point the runner and
-replay share; it turns an unknown tool, a bad-argument call, and a workspace
-error into ``{"ok": False, "error": ...}`` feedback, so one bad call becomes
-something the agent can react to. An unexpected exception from inside a tool is
-a real bug and propagates.
+Every tool returns a plain dict with ``ok`` and either its result or an ``error``
+string. :func:`execute_tool_call` is the one entry point that the runner and
+replay share. ``run_verify`` returns the ``protean verify`` verdict. The agent gets
+the same feedback a developer gets.
 """
 
 from __future__ import annotations
@@ -40,13 +31,10 @@ __all__ = ["TOOLS", "TOOL_SPECS", "VerifyResult", "execute_tool_call", "run_veri
 
 
 class VerifyResult(TypedDict):
-    """The structured result of a ``run_verify`` call.
+    """Summary of one ``protean verify`` run.
 
-    ``ok`` is the pass/fail discriminator and equals every stage passing with a
-    clean exit. ``codes`` are the sorted check-stage diagnostic and error codes;
-    ``errors`` are stage failure messages (an init import error, a check config
-    or fatal error, a failing test suite), so the agent has something to act on.
-    ``error`` is present only when verify's output could not be parsed as the
+    ``ok`` holds only when every stage passed and the process exited 0. ``codes``
+    come from the check stage. ``error`` is present only when the output held no
     JSON envelope or the run timed out.
     """
 
@@ -59,9 +47,8 @@ class VerifyResult(TypedDict):
     error: NotRequired[str]
 
 
-# A ceiling on the verify subprocess. The live lane runs model-generated code
-# through pytest, whose import or a test could hang; the cap keeps a hung run
-# from stalling the whole recording.
+# The live lane runs model-generated code through pytest, and an import or a test
+# can hang. The cap keeps a hung run from stalling the whole recording.
 _VERIFY_TIMEOUT_SECONDS = 300
 
 _EMPTY_COUNTS = {"errors": 0, "warnings": 0, "infos": 0}
@@ -85,8 +72,6 @@ def _tool_run_verify(workspace: Workspace) -> VerifyResult:
     return run_verify(workspace.root)
 
 
-# The tool registry: the names the agent may call, mapped to their
-# implementations. execute_tool_call dispatches through this.
 TOOLS: dict[str, Callable[..., dict[str, Any]]] = {
     "write_file": _tool_write_file,
     "read_file": _tool_read_file,
@@ -94,8 +79,8 @@ TOOLS: dict[str, Callable[..., dict[str, Any]]] = {
     "run_verify": _tool_run_verify,
 }
 
-# Provider-neutral descriptions a live driver hands to a model as its tool
-# schema. The runner and replay lane do not read these; only a live driver does.
+# Only a live driver reads these provider-neutral schemas, and it hands them to
+# its model.
 TOOL_SPECS: list[dict[str, Any]] = [
     {
         "name": "write_file",
@@ -143,22 +128,22 @@ TOOL_SPECS: list[dict[str, Any]] = [
 
 
 def execute_tool_call(workspace: Workspace, call: ToolCall) -> dict[str, Any]:
-    """Dispatch *call* to its tool and return the tool's result dict.
+    """Dispatch *call* to its tool and return the tool's result.
 
-    An unknown tool name, an argument mismatch (a missing or unexpected key),
-    and a workspace error (a bad path, an I/O failure) all come back as
-    ``{"ok": False, "error": ...}`` so the run loop treats a malformed call as
-    agent-visible feedback. Argument binding is checked before the tool runs, so
-    only a genuine binding failure is reported as "bad arguments"; an unexpected
-    exception from inside a tool is a real bug and propagates.
+    An unknown tool name, an argument mismatch and a workspace error each return
+    ``{"ok": False, "error": ...}``. A mismatch is a missing or unexpected key. A
+    workspace error is a bad path or an I/O failure. The agent then sees a
+    malformed call as feedback. An exception raised inside a tool is a bug and
+    propagates.
     """
-    # A non-string (unhashable) name would raise on the dict lookup; treat it as
-    # a malformed call, like an unknown tool.
+    # A non-string name can be unhashable and would raise on the dict lookup.
     if not isinstance(call.name, str):
         return {"ok": False, "error": f"tool name must be a string: {call.name!r}"}
     tool = TOOLS.get(call.name)
     if tool is None:
         return {"ok": False, "error": f"unknown tool: {call.name!r}"}
+    # Binding first keeps a TypeError raised inside the tool from reading as bad
+    # arguments.
     try:
         inspect.signature(tool).bind(workspace, **call.input)
     except TypeError as exc:
@@ -172,39 +157,32 @@ def execute_tool_call(workspace: Workspace, call: ToolCall) -> dict[str, Any]:
 def run_verify(root: Path | str) -> VerifyResult:
     """Run ``protean verify --json`` on the project at *root* and summarize it.
 
-    Returns ``ok`` (a pass verdict AND a clean exit), the ``verdict``, the
-    check-stage ``counts``, the sorted diagnostic and error ``codes``, the
-    check-stage error ``errors``, and the process ``exit_code``. The domain is
-    discovered the way a developer's project is laid out: a root ``domain.py``
-    uses the default discovery; a single ``src/<pkg>/domain.py`` is addressed by
-    its path, which ``protean verify`` resolves to the domain the module
-    defines. Output with no JSON envelope, or a run that exceeds the timeout, is
-    reported as a failed verdict. The workspace's own path is rewritten to
-    ``<workspace>`` in the free-form text, so the result does not depend on
-    which directory the run happened in.
+    A root ``domain.py`` uses the default discovery. A single
+    ``src/<pkg>/domain.py`` is passed by its path, and verify resolves the domain
+    the module defines. Output with no JSON envelope and a run past the timeout
+    give a failed verdict. The workspace's path reads ``<workspace>`` in the error
+    text, so the result is the same in any directory.
 
-    ``verify`` executes the generated project (it imports the domain and runs
-    pytest), so generated code can print to stdout. The envelope is decoded from
-    the output rather than requiring stdout to be pure JSON, and a pass verdict
-    is only honoured when the process also exited 0. Defending against a
-    deliberately hostile generated project (one that fabricates an envelope and
-    exits 0) needs a sandbox and is out of scope for this harness.
+    Verify imports the domain and runs pytest, so generated code can print to
+    stdout. The envelope is decoded from the output around such prints. A pass
+    counts only when the process also exited 0. This harness does not defend
+    against a hostile project that fakes an envelope and exits 0. That defence
+    needs a sandbox.
     """
     root_path = Path(root)
     env = stripped_env()
-    # `-P` keeps the agent's workspace off this interpreter's module search, so a
-    # generated `protean.py` at the root cannot shadow the framework CLI on
-    # `-m protean`. It is a flag on the outer interpreter, not an inherited env
-    # var, so verify's nested `python -m pytest` still sees the workspace on its
-    # path and a root-layout project's own tests still import their modules.
+    # `-P` keeps the workspace off this interpreter's module path, so a generated
+    # `protean.py` at the root cannot shadow the framework CLI on `-m protean`.
+    # The nested `python -m pytest` does not inherit the flag. That run still sees
+    # the workspace, so a root-layout project's tests still import their modules.
     args = [sys.executable, "-P", "-m", "protean", "verify", "--json", "--path", "."]
     domain_arg = discover_domain_arg(root_path)
     if domain_arg is not None:
         args += ["-d", domain_arg]
 
-    # Run in its own session (a new process group) so a timeout can kill the
-    # whole tree. verify launches pytest as a child; killing only the parent
-    # would leave a hung generated test running and holding the workspace.
+    # A new session makes verify a process group, so a timeout can kill the whole
+    # tree. Killing only verify would leave a hung generated test running and
+    # holding the workspace.
     process = subprocess.Popen(
         args,
         cwd=root_path,
@@ -234,20 +212,17 @@ def run_verify(root: Path | str) -> VerifyResult:
 
 
 def _scrub_workspace_paths(result: VerifyResult, root: Path) -> VerifyResult:
-    """Rewrite the workspace's absolute path to ``<workspace>`` in verify's
-    free-form text.
+    """Replace the workspace's absolute path with ``<workspace>`` in error text.
 
-    Verify quotes the paths it resolved: an init ``ImportError`` traceback names
-    the domain module by its full path. That path is never the same twice
-    (``record`` verifies in a temporary directory, a replay in another one), so
-    leaving it in makes the recorded and the recomputed result differ for the
-    same turns, and it commits the recording machine's directory layout into the
-    fixture. The agent addresses files by their workspace-relative path anyway,
-    so the placeholder costs it nothing.
+    An init ``ImportError`` traceback names the domain module by its full path.
+    ``record`` and a replay verify in different temporary directories. With the raw
+    path, the recorded and recomputed results would differ for the same turns. Each
+    recording would also write the recording machine's directory layout into the
+    fixture. The agent addresses files by workspace-relative paths, so it loses
+    nothing.
     """
     paths = sorted({str(root), str(root.resolve())}, key=len, reverse=True)
-    # A relative root (".") would match text everywhere; only an absolute path
-    # identifies the workspace.
+    # A relative root (".") would match text everywhere.
     paths = [path for path in paths if Path(path).is_absolute()]
 
     def scrub(text: str) -> str:
@@ -264,24 +239,23 @@ def _scrub_workspace_paths(result: VerifyResult, root: Path) -> VerifyResult:
 def _terminate_tree(process: subprocess.Popen) -> None:
     """Kill the timed-out verify process and its children, then reap it.
 
-    ``start_new_session`` made the process a group leader, so on POSIX one
-    ``killpg`` takes down verify and its nested pytest together. Platforms
-    without process groups fall back to killing the direct process only, so a
-    nested pytest could outlive the timeout there; this harness is maintainer-
-    side and runs on POSIX, so that fallback is a known, accepted limitation.
+    ``start_new_session`` made verify a group leader. On POSIX one ``killpg`` then
+    stops verify and its nested pytest. Without process groups only the direct
+    process dies, and a nested pytest can outlive the timeout. The harness is
+    maintainer-side and runs on POSIX. The maintainer accepts that limit.
 
-    A kill that fails is swallowed: :func:`run_verify` still has to return the
-    failed ``VerifyResult`` for the timeout, and raising here would lose it. The
-    reap in the ``finally`` runs either way."""
+    A failed kill is swallowed, because :func:`run_verify` still has to return the
+    failed ``VerifyResult`` for the timeout.
+    """
     try:
         if hasattr(os, "killpg") and hasattr(os, "getpgid"):
             os.killpg(os.getpgid(process.pid), signal.SIGKILL)
         else:  # pragma: no cover - exercised only on non-POSIX platforms
             process.kill()
     except OSError:
-        # The group signal failed: the tree exited between the timeout and this
-        # call, or the OS refused the signal. Killing the direct process is the
-        # best remaining effort, and it may fail for the same reason.
+        # The tree exited between the timeout and this call, or the OS refused the
+        # signal. Killing the direct process is the last option, and it can fail
+        # for the same reason.
         with contextlib.suppress(OSError):
             process.kill()
     finally:
@@ -290,20 +264,17 @@ def _terminate_tree(process: subprocess.Popen) -> None:
 
 
 def _decode_envelope(stdout: str) -> dict[str, Any] | None:
-    """Decode verify's JSON envelope from stdout, tolerating stray output around
-    it (a generated domain may print during import).
+    """Return the last top-level JSON object in verify's stdout, or ``None``.
 
-    ``verify`` prints its envelope last, so this returns the **last** top-level
-    JSON object in the output: a stray print earlier, even one that looks like a
-    JSON object, does not win over the real trailing envelope. Returns ``None``
-    when there is no JSON object at all.
+    A generated domain can print during import, even text that parses as JSON.
+    Verify prints its envelope last, so the last object wins.
     """
     decoder = json.JSONDecoder()
     last: dict[str, Any] | None = None
     index = stdout.find("{")
     while index != -1:
         try:
-            # Scanning only from "{", so a successful decode is always an object.
+            # The scan starts only at "{", so a successful decode is an object.
             candidate, end = decoder.raw_decode(stdout, index)
         except json.JSONDecodeError:
             index = stdout.find("{", index + 1)
@@ -334,10 +305,8 @@ def _summarize_verify(stdout: str, exit_code: int, stderr: str = "") -> VerifyRe
         err["code"] for err in check_errors if isinstance(err, dict) and err.get("code")
     }
 
-    # A pass is derived from the stage tree, not the top-level verdict field:
-    # every stage must report pass and the process must have exited 0. A
-    # truncated envelope missing a stage, or one claiming pass alongside a
-    # non-zero exit, is a fail.
+    # The top-level verdict field is ignored. A truncated envelope missing a
+    # stage, or one that claims a pass with a non-zero exit, is a fail.
     passed = exit_code == 0 and all(
         stage.get("status") == "pass" for stage in (init, check, tests)
     )
@@ -353,8 +322,7 @@ def _summarize_verify(stdout: str, exit_code: int, stderr: str = "") -> VerifyRe
 
 def _unparseable_verify(exit_code: int, stderr: str) -> VerifyResult:
     """Return the failed result of a verify that emitted no JSON envelope."""
-    # verify crashed or emitted no JSON envelope. Keep a stderr tail in the
-    # error so the failure is diagnosable without re-running by hand.
+    # The stderr tail makes the failure diagnosable without a manual re-run.
     detail = stderr.strip().splitlines()[-5:]
     suffix = f": {' / '.join(detail)}" if detail else ""
     return {
@@ -371,10 +339,6 @@ def _unparseable_verify(exit_code: int, stderr: str) -> VerifyResult:
 def _verify_stages(
     envelope: dict[str, Any],
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
-    """Return the envelope's init, check and tests stages.
-
-    A stage that is absent or not an object comes back as ``{}``.
-    """
     data = envelope.get("data") if isinstance(envelope.get("data"), dict) else {}
     stages = data.get("stages") if isinstance(data.get("stages"), dict) else {}
 
@@ -386,7 +350,6 @@ def _verify_stages(
 
 
 def _list_at(stage: dict[str, Any], key: str) -> list[Any]:
-    """Return ``stage[key]`` when it is a list, else an empty list."""
     value = stage.get(key)
     return value if isinstance(value, list) else []
 
@@ -396,12 +359,9 @@ def _stage_errors(
 ) -> list[str]:
     """Return the error lines the agent sees from a verify run.
 
-    The lines are init's error when init failed, every check error message
-    whatever the check status, and a summary line when tests failed.
+    An init import error (exit 3) and a failing test suite (exit 5) are feedback
+    the agent can act on. They appear beside every check error message.
     """
-    # Surface every stage's failure detail, not just check's: an init import
-    # error (exit 3) or a failing test suite (exit 5) is the actionable feedback
-    # run_verify exists to give the agent.
     errors: list[str] = []
     if init.get("status") == "fail" and init.get("error"):
         errors.append(str(init["error"]))
