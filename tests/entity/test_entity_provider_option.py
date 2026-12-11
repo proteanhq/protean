@@ -8,6 +8,7 @@ from protean.core.entity import BaseEntity
 from protean.exceptions import ConfigurationError
 from protean.fields import HasMany, HasOne, Integer, String
 from protean.ir.builder import IRBuilder
+from protean.port.database import element_database
 from protean.utils import fqn
 from protean.utils.class_form import public_options
 
@@ -237,6 +238,13 @@ class TestAbstractEntity:
         assert Book.meta_.database == "default"
         entities = ir["clusters"][fqn(Shelf)]["entities"]
         assert entities[fqn(Book)]["options"]["provider"] == "default"
+
+    def test_abstract_entity_names_no_database(self, test_domain):
+        @test_domain.entity(abstract=True)
+        class Named:
+            name: String()
+
+        assert element_database(Named) is None
 
 
 class TestIRProvider:
