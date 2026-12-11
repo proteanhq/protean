@@ -309,8 +309,8 @@ def _apply_folder_rules(
     Raises:
         IncorrectUsageError: When the class statement, a base class or a linked
             class gives *cls* a domain other than the one whose folder holds
-            it, or when the class statement runs in the folder of a domain
-            that has already initialised.
+            it, or when the statement of a concrete class with no domain runs
+            in the folder of a domain that has already initialised.
     """
     folder_domain = folders.domain_of_class(cls)
     if resolved is not None:

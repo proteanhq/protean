@@ -179,7 +179,7 @@ database on the duplicate model.
 | **Category** | `usage` |
 | **Level** | `error` |
 | **Exception** | `IncorrectUsageError` |
-| **Raised by** | `Domain.repository_for`, `Domain.view_for`, `Domain.connection_for`, `Domain.create_snapshot`, `Domain.create_snapshots`, building an element instance, dispatching to a handler or process manager |
+| **Raised by** | `Domain.repository_for`, `Domain.view_for`, `Domain.connection_for`, `Domain.create_snapshot`, `Domain.create_snapshots`, building an element instance, dispatching to a handler, subscriber or process manager |
 
 **Why.** A runtime accessor resolves the element it is given against the registry; an
 unregistered element, or a name string instead of the class, has no entry to
