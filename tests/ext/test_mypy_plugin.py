@@ -554,6 +554,12 @@ class TestClassKeywordsWrongName:
         assert f'Unexpected keyword argument "{keyword}"' in errors[0]
         assert errors[0].endswith("[call-arg]")
 
+    def test_database_is_not_an_entity_keyword(self) -> None:
+        errors = _keyword_errors_on("class_keywords_wrong.py", "class StoredItem(")
+        assert len(errors) == 1
+        assert 'Unexpected keyword argument "database"' in errors[0]
+        assert '"__init_subclass__" of "BaseEntity"' in errors[0]
+
 
 class TestClassKeywordsWrongType:
     """A wrong keyword type on a Pydantic kind gives one ``[arg-type]`` error."""

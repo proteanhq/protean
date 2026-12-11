@@ -45,7 +45,6 @@ def build_with_class_statements():
         auto_add_id_field=True,
         indexes=(Index("sku"),),
         part_of=Order,
-        database="default",
         schema_name="line_items",
         limit=20,
         suppress_checks=("AGGREGATE_WITHOUT_COMMAND_HANDLER",),

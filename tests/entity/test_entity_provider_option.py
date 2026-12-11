@@ -1,9 +1,15 @@
+"""An entity has no ``database`` option and uses its aggregate's database."""
+
 import pytest
 
+from protean import Entity
 from protean.core.aggregate import BaseAggregate
 from protean.core.entity import BaseEntity
-from protean.exceptions import IncorrectUsageError
-from protean.fields import HasOne, Integer, String
+from protean.exceptions import ConfigurationError
+from protean.fields import HasMany, HasOne, Integer, String
+from protean.ir.builder import IRBuilder
+from protean.utils import fqn
+from protean.utils.class_form import public_options
 
 
 class Department(BaseAggregate):
@@ -16,43 +22,85 @@ class Dean(BaseEntity):
     age: Integer(min_value=21)
 
 
-class TestAggregateAndEntityDefaultProvider:
-    @pytest.fixture(autouse=True)
-    def register_elements(self, test_domain):
+class TestEntityUsesTheAggregateDatabase:
+    def test_entity_uses_the_default_database(self, test_domain):
         test_domain.register(Department)
         test_domain.register(Dean, part_of=Department)
-
-    def test_default_provider_is_none(self, test_domain):
         test_domain.init(traverse=False)
 
         assert Department.meta_.database == "default"
         assert Dean.meta_.database == "default"
 
+    def test_entity_under_an_aggregate_on_another_database(self, test_domain):
+        test_domain.config["databases"]["other"] = {"provider": "memory"}
 
-class TestWhenEntityHasSameProviderAsAggregate:
-    @pytest.fixture(autouse=True)
-    def register_elements(self, test_domain):
-        test_domain.register(Department, database="primary")
-        test_domain.register(Dean, part_of=Department, database="primary")
+        @test_domain.aggregate(database="other")
+        class Order:
+            items = HasMany("Item")
 
-    def test_entity_provider_is_same_as_aggregate_provider(self, test_domain):
+        @test_domain.entity(part_of=Order)
+        class Item:
+            name: String()
+
         test_domain.init(traverse=False)
 
-        assert Department.meta_.database == "primary"
-        assert Dean.meta_.database == "primary"
+        assert Order.meta_.database == "other"
+        assert Item.meta_.database == "other"
 
 
-class TestWhenEntityDoesNotHaveSameProviderAsAggregate:
+class TestEntityRefusesTheDatabaseOption:
     @pytest.fixture(autouse=True)
-    def register_elements(self, test_domain):
-        test_domain.register(Department, database="primary")
-        test_domain.register(Dean, part_of=Department, database="secondary")
+    def register_aggregate(self, test_domain):
+        test_domain.register(Department)
 
-    def test_entity_provider_is_same_as_aggregate_provider(self, test_domain):
-        with pytest.raises(IncorrectUsageError) as exc:
-            test_domain.init(traverse=False)
+    @pytest.mark.parametrize("option", ["database", "provider"])
+    def test_decorator_refuses_the_option(self, test_domain, option):
+        with pytest.raises(ConfigurationError) as exc:
 
-        assert (
-            exc.value.args[0]
-            == "Entity `Dean` has a different database than its aggregate `Department`"
-        )
+            @test_domain.entity(part_of=Department, **{option: "other"})
+            class Item:
+                name: String()
+
+        assert exc.value.args[0] == f"Unknown option(s) {{'{option}'}}"
+
+    @pytest.mark.parametrize("option", ["database", "provider"])
+    def test_register_refuses_the_option(self, test_domain, option):
+        with pytest.raises(ConfigurationError) as exc:
+            test_domain.register(Dean, part_of=Department, **{option: "other"})
+
+        assert exc.value.args[0] == f"Unknown option(s) {{'{option}'}}"
+
+    def test_class_statement_refuses_the_keyword(self, test_domain):
+        with pytest.raises(ConfigurationError, match="database"):
+
+            class Item(
+                Entity, domain=test_domain, part_of=Department, database="other"
+            ):
+                name: String()
+
+    def test_database_is_not_a_public_entity_option(self):
+        assert "database" not in public_options(BaseEntity)
+
+
+class TestAbstractEntity:
+    def test_abstract_entity_has_no_database(self, test_domain):
+        @test_domain.entity(abstract=True)
+        class Named:
+            name: String()
+
+        @test_domain.aggregate
+        class Shelf:
+            label: String()
+            books = HasMany("Book")
+
+        @test_domain.entity(part_of=Shelf)
+        class Book(Named):
+            pass
+
+        test_domain.init(traverse=False)
+        ir = IRBuilder(test_domain).build()
+
+        assert not hasattr(Named.meta_, "database")
+        assert Book.meta_.database == "default"
+        entities = ir["clusters"][fqn(Shelf)]["entities"]
+        assert entities[fqn(Book)]["options"]["provider"] == "default"

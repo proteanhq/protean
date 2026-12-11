@@ -45,7 +45,6 @@ class LineItem(
     auto_add_id_field=True,
     indexes=(),
     part_of=Order,
-    database="default",
     schema_name="line_items",
     limit=None,
     suppress_checks=(),

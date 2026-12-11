@@ -228,6 +228,10 @@ class Databases(collections.abc.MutableMapping[str, BaseDatabase]):
         registry = self.domain.registry
         for records in (registry.aggregates, registry.entities, registry.projections):
             for record in records.values():
+                # An abstract class builds no model, and an abstract entity
+                # has no aggregate to take a database from.
+                if record.cls.meta_.abstract:
+                    continue
                 provider = providers.get(record.cls.meta_.database)
                 if isinstance(provider, SADatabase):
                     _refuse_unstorable_identity(record.cls, provider)

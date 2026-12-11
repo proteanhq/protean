@@ -460,3 +460,39 @@ class TestElementsWithNoSqlTableAreNotChecked:
             name: String(max_length=50)
 
         domain.init(traverse=False)
+
+    def test_an_abstract_entity(self):
+        domain = sqlite_domain(identity_type="integer")
+
+        @domain.entity(abstract=True)
+        class Named(BaseEntity):
+            name: String(max_length=50)
+
+        domain.init(traverse=False)
+
+        assert not hasattr(Named.meta_, "database")
+
+    def test_a_concrete_entity_of_an_abstract_entity_is_refused(self):
+        domain = sqlite_domain(identity_type="integer")
+
+        @domain.entity(abstract=True)
+        class Named(BaseEntity):
+            name: String(max_length=50)
+
+        @domain.aggregate
+        class Shelf(BaseAggregate):
+            shelf_id: Auto(
+                identifier=True,
+                identity_strategy="function",
+                identity_function=next_int,
+            )
+            books: HasMany("Book")
+
+        @domain.entity(part_of=Shelf)
+        class Book(Named):
+            pass
+
+        with pytest.raises(ConfigurationError) as exc:
+            domain.init(traverse=False)
+
+        _assert_refused(exc, "Book", kind="Entity")
